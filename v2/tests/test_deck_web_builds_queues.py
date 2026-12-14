@@ -2,7 +2,8 @@
 import pytest
 
 from conftest import integration_only
-from deck_support import Elements, call_js, classes, has_token, needs_node, split_parts, two_queue_builds
+from dan.testing.deck import two_queue_builds
+from deck_support import Elements, call_js, classes, has_token, needs_node, split_parts
 
 
 @integration_only

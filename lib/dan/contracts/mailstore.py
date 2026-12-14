@@ -104,6 +104,12 @@ def test_deck_and_status(mail):
     mail.mark(done, "delivered")
     last = _add(mail, kind="runtime")
     assert mail.latest_id() == last
+    assert mail.delivery_parties(done) == {"sender": "Orc", "recipient": "All", "target": "a", "ride": 0}
+    assert mail.delivery_parties(last + 1) is None
+    assert mail.previews(2, 3) == [
+        {"id": mid, "ts": mail.get(mid)["ts"], "sender": "Orc", "kind": "NOTE", "recipient": "All",
+         "target": "a", "body": "hi\n"} for mid in (done, held)]
+    assert mail.previews(0, 400) == []
     assert _ids(mail.delivery_window("9999")) == [waiting, held]
     assert _ids(mail.delivery_window("1900")) == [waiting, held, done]
     assert mail.delivery_window("1900")[-1] == {

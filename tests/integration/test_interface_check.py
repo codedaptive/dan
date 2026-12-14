@@ -219,3 +219,29 @@ def test_loop_scheduler_and_program_bindings(interface_repo, interface_api):
     loop = interface_api.extract(repo, manifest, list(sources), teams_root, launchd_dir)["loop"]
     assert "backup.log" in loop["Records and state files"]
     assert loop["Environment variables"] == ["CODETEAM_CTX_WINDOW", "CODETEAM_MODEL_TURNS", "CODETEAM_RESUME_TURN"]
+
+
+def test_land_loop_imports(interface_repo, interface_api):
+    repo, _, _, teams_root, launchd_dir, _, _ = interface_repo
+    sources = {
+        "bin/land_v55/session/use.py": (
+            'writer = host.loop_module("plugin_ports").register\n'
+            'client = loop_module(name="herdr").Herdr(session)\n'
+            'program = host.loop_module("program")\n'
+            'team = program.open_team(path)\n'
+            'host.loop_module("herdr").removed()\n'
+            'host.loop_module("herdr.extra")\n'
+        ),
+        "v2/codeteam2/plugin_ports.py": "def register(): pass",
+        "v2/codeteam2/program.py": "def open_team(path): pass",
+        "v2/codeteam2/herdr/__init__.py": "from .client import Herdr",
+        "v2/codeteam2/herdr/extra.py": "",
+    }
+    for name, source in sources.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(source)
+    manifest = {"lanes": [{"name": "loop", "path": "v2/codeteam2"}, {"name": "runtime", "path": "bin/land_v55"}]}
+    loop = interface_api.extract(repo, manifest, list(sources), teams_root, launchd_dir)["loop"]
+    assert loop["Imported by other lanes"] == [
+        "codeteam2.herdr.Herdr", "codeteam2.herdr.extra", "codeteam2.plugin_ports.register", "codeteam2.program.open_team",
+    ]

@@ -5,10 +5,13 @@ facts one gauge row shows are the rows of gauge_cases(), each a deck_support.cas
 import copy
 import re
 
-from deck_support import (A3, LEFT_120, LONG_TRACE, NOW, RenderCase, TURNS, a_session, broken_boxes, case, colour_at,
-                          colour_of, hhmm, row_text, set_session)
-from codeteam2.deck.render._bar import _bar
-from codeteam2.deck.render._ctx_colour import _ctx_colour
+from dan.testing.deck import (
+    A3, LEFT_120, LONG_TRACE, NOW, TURNS, a_session, broken_boxes, case, colour_at, colour_of, hhmm, row_text,
+    set_session
+)
+from deck_support import RenderCase
+from dan.deck.render._bar import _bar
+from dan.deck.render._ctx_colour import _ctx_colour
 
 
 CURSOR = {"Orc-Alpha": 0, "Coord-a": 1, "Coord-b": 2, "Kong": 3}

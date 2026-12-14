@@ -21,6 +21,9 @@ class FakeLedger:
         self.local, self.remote, self.unmirrored = [], [], []
         self.begin_round()
 
+    def patrol_team(self, team):
+        return team.t
+
     def begin_round(self):
         self._sample = None
 

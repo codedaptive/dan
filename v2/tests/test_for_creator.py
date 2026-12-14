@@ -1,13 +1,10 @@
 """Coverage for messages routed to the creator's inbox."""
-import sys
-from pathlib import Path
+from dan.testing.commands import commands
+from dan.cli.for_creator import for_creator
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import cli  # noqa: E402
 
 
 @pytest.mark.parametrize("sender,assistants,kind,recipient,text,taken", [
@@ -27,11 +24,11 @@ from codeteam2 import cli  # noqa: E402
 ])
 def test_for_creator(tmp_path, sender, assistants, kind, recipient, text, taken):
     inbox = tmp_path / "creator-inbox.log"
-    inbox.write_text("existing mail\n")
-    team = SimpleNamespace(t=SimpleNamespace(assistants=assistants))
-    with patch.object(cli.constants, "CREATOR_INBOX", inbox):
-        assert cli.for_creator(team, SimpleNamespace(sender=sender), kind, recipient, text) is taken
-    lines = inbox.read_text().splitlines()
+    from dan.testing import scheduler as loop
+    loop.files.write_text(inbox, "existing mail\n")
+    team = SimpleNamespace(data=SimpleNamespace(assistants=assistants))
+    assert for_creator(commands(inbox=inbox), team, SimpleNamespace(sender=sender), kind, recipient, text) is taken
+    lines = loop.files.read_text(inbox).splitlines()
     assert lines[0] == "existing mail"
     assert len(lines) == 1 + taken
     if taken:

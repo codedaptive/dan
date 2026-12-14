@@ -1,11 +1,12 @@
 """cmd_up's starts (work order up-stagger): up starts its staff one at a time, each waiting for the one before to show
 its first turn or for START_STAGGER_S, and resumes per start_resumes with --resume standing in for the manifest's
 resume. Unit tests: a fake team, runtime, clock and sleep; the log goes to an in-memory sink."""
+from dan.testing.commands import commands
+from dan.cli.cmd_up import cmd_up
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-from codeteam2 import cli
 from dan.testing.stagger import A_NO_TURN, A_TURNED, ABSENT, Clock, FakeRuntime, FakeTeam
 
 
@@ -14,9 +15,8 @@ def up(views, state=None, resume=False):
     team = FakeTeam(["a", "b"], state or {})
     rt = FakeRuntime(team, clock, views)
     args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=resume, no_loop=True)
-    with mock.patch("codeteam2.program.clock.now", clock.now), mock.patch("codeteam2.program.clock.sleep", clock.sleep), \
-            mock.patch("builtins.print"):
-        cli.cmd_up(team, rt, args)
+    with mock.patch("builtins.print"):
+        cmd_up(commands(clock=clock), team, rt, args)
     return rt, clock
 
 

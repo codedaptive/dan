@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import integration_module
-from codeteam2.cli.cmd_halt import cmd_halt
+from dan.cli.cmd_halt import cmd_halt
 
 pytestmark = integration_module
 
@@ -24,7 +24,7 @@ pytestmark = integration_module
 def test_cmd_halt(halt_teams, capsys, case, v55):
     setup = halt_teams(case, v55)
     roots, zones = setup.roots, setup.zones
-    cmd_halt(setup.teams[0], setup.rt, SimpleNamespace(reason="test halt", wait=0, grace=0))
+    cmd_halt(setup.commands, setup.teams[0], setup.rt, SimpleNamespace(reason="test halt", wait=0, grace=0))
 
     if case == "halted-build-output":
         assert [str(zone / output) for zone in zones[0] for output in ("cargo-target", "target", ".build")

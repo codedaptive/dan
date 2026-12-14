@@ -1,14 +1,11 @@
+from conftest import deck_inputs
 import json
 import os
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from deck_support import ReadOnlyHerdr  # noqa: E402
-from codeteam2.deck import collect  # noqa: E402
+from dan.testing.deck import ReadOnlyHerdr
+from dan.deck.collect import snapshot as collect  # noqa: E402
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -39,7 +36,7 @@ def collect_team(root, enabled, create_tasks):
         (folder / ".lock").touch()
     for folder in ("projects", "metrics", "queue"):
         (root / folder).mkdir()
-    snapshot = collect.collect(
+    snapshot = collect.collect(deck_inputs(),
         teams_dir=teams, now=1_700_000_000, herdr=ReadOnlyHerdr(agents=[], panes=[]), ps_text="",
         queue_dir=root / "queue", metrics_dir=root / "metrics", projects_dir=root / "projects",
         tasks_dir=tasks, state_dir=root / "state",

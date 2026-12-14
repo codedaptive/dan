@@ -1,7 +1,9 @@
 """Tests for collect/read_metrics.py: a session's last status-line record."""
 
-from deck_support import NOW, CollectReaderCase, assert_same, iso, write_jsonl
-from codeteam2.deck.collect.read_metrics import read_metrics
+from conftest import deck_inputs
+from dan.testing.deck import NOW, iso
+from deck_support import CollectReaderCase, assert_same, write_jsonl
+from dan.deck.collect.read_metrics import read_metrics
 
 
 class CollectTests(CollectReaderCase):
@@ -35,7 +37,7 @@ class CollectTests(CollectReaderCase):
             if records is not None:
                 write_jsonl(path, records)
             with self.subTest(name):
-                got = read_metrics(path, sid)
+                got = read_metrics(deck_inputs(), path, sid)
                 if want is None:
                     self.assertIsNone(got)
                 else:

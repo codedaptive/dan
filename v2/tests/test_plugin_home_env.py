@@ -8,11 +8,13 @@ import sys
 from pathlib import Path
 
 from conftest import integration_module
+from codeteam2.plugin_ports import plugin_ports
+from dan.plugin.config_path import config_path
+from dan.plugin.cmd_startup import cmd_startup
 
 def test_plugin_herdr_bin_expands_home(tilde_home, monkeypatch):
-    from codeteam2 import plugin
     monkeypatch.setenv("HERDR_BIN_PATH", "~/b/herdr")
-    assert plugin.herdr_bin() == str(tilde_home / "b/herdr")
+    assert plugin_ports().herdr == str(tilde_home / "b/herdr")
 
 
 def test_herdr_bin_constant_expands_home(tilde_home, monkeypatch):
@@ -23,9 +25,8 @@ def test_herdr_bin_constant_expands_home(tilde_home, monkeypatch):
 
 
 def test_plugin_config_path_expands_home(tilde_home, monkeypatch):
-    from codeteam2 import plugin
     monkeypatch.setenv("HERDR_PLUGIN_CONFIG_DIR", "~/cfg")
-    assert plugin.config_path() == tilde_home / "cfg/teams.toml"
+    assert config_path(plugin_ports()) == tilde_home / "cfg/teams.toml"
 
 
 def test_approve_dirs_claude_json_expands_home(tmp_path, team_inputs):
@@ -44,10 +45,9 @@ def test_approve_dirs_claude_json_expands_home(tmp_path, team_inputs):
 
 @integration_module
 def test_plugin_startup_log_expands_home(tilde_home, monkeypatch):
-    from codeteam2 import plugin
     monkeypatch.setenv("HERDR_PLUGIN_STATE_DIR", "~/s")
     monkeypatch.setenv("HERDR_PLUGIN_CONFIG_DIR", str(tilde_home / "empty-config"))
-    plugin.cmd_startup(None)
+    cmd_startup(plugin_ports(), None)
     assert (tilde_home / "s/startup.log").is_file()
 
 

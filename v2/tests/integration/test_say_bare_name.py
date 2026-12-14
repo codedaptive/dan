@@ -19,7 +19,7 @@ class SayBareNameTests(unittest.TestCase):
     def test_say_routes_bare_team_names(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            cli = root / "v2" / "codeteam2" / "cli" / "main.py"
+            cli = root / "v2" / "codeteam2" / "cli.py"
             cli.parent.mkdir(parents=True)
             cli.touch()
             teams = root / "teams"
@@ -40,7 +40,7 @@ class SayBareNameTests(unittest.TestCase):
             for name, expected in (("moot", str(teams / "moot.toml")), ("ghost", "ghost")):
                 with self.subTest(name=name):
                     argv = ["say", name, "general", "Orc-Codeteam", "NOTE", "Kong", "hello"]
-                    with patch.object(sys.modules["codeteam2.cli.main"], "__file__", str(cli)), \
+                    with patch.object(sys.modules["codeteam2.cli"], "__file__", str(cli)), \
                             patch("codeteam2.cli.Team", side_effect=AssertionError("Team constructed")), \
                             patch("codeteam2.cli.Runtime", side_effect=AssertionError("Runtime constructed")):
                         main(argv)

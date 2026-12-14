@@ -1,0 +1,4 @@
+- Typed drafts exclude faint suggestions — v2/tests/test_v2.py::ScreenTests::test_draft
+- A selected task row is not a draft — v2/tests/test_v2.py::TaskListFocusTests::test_selected_task_row_is_not_a_draft
+- Permission prompts carry the command and selected choice — v2/tests/test_screen_permission_prompt.py::test_permission_prompt
+- Agent views identify the selected child — v2/tests/test_v2.py::ScreenTests::test_agent_view

@@ -1,6 +1,7 @@
 """Tests for collect/_transcript_info.py: the warm transcript window's trace, turns and turns left match the same
 deciders over a plain read of the file's tail (last_records) through appends, compaction, truncation and
 replacement."""
+from conftest import deck_inputs
 import json
 import os
 import tempfile
@@ -10,16 +11,16 @@ from pathlib import Path
 import deck_support
 from deck_support import (BOUNDARY, assistant, last_records, outputs, tool_result, user,
                           user_blocks, write_jsonl)
-from codeteam2.deck.collect._read_new import TAIL
-from codeteam2.deck.collect._transcript_info import _transcript_info
-from codeteam2.deck.collect.recent_trace import recent_trace
-from codeteam2.deck.collect.turn_stats import turn_stats
-from codeteam2.deck.collect.turns_left import turns_left
+from dan.deck.collect._read_new import TAIL
+from dan.deck.collect._transcript_info import _transcript_info
+from dan.deck.collect.recent_trace import recent_trace
+from dan.deck.collect.turn_stats import turn_stats
+from dan.deck.collect.turns_left import turns_left
 
 
 class IncrementalTurnWindowTests(unittest.TestCase):
     def test_warm_transcript_window_matches_tail_oracle_through_file_changes(self):
-        from codeteam2.deck import collect
+        from dan.deck.collect import snapshot as collect
 
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "session.jsonl"
@@ -28,7 +29,7 @@ class IncrementalTurnWindowTests(unittest.TestCase):
             def check(step):
                 records = last_records(path)
                 expected_turns = turn_stats(records)
-                info = _transcript_info(str(path), cache)
+                info = _transcript_info(deck_inputs(), str(path), cache)
                 with self.subTest(step=step, field="trace"):
                     self.assertEqual(info["trace"], recent_trace(records))
                 with self.subTest(step=step, field="turns"):

@@ -4,15 +4,13 @@ turns). `sleep` without --force sends /exit with the reason "sleep" (background 
 "asked", and each prints a line saying which. The refusal to stop a session the loop just restarted, and the forced
 stop's exit-dialog answer (Exit and stop tasks), are proven for real in test_cmd_scheduler.py
 (test_real_cmd_sleep). The team and the runtime are fakes."""
+from dan.testing.commands import commands
+from dan.cli.cmd_sleep import cmd_sleep
 import io
-import sys
 import pytest
 from contextlib import redirect_stdout
-from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import cli  # noqa: E402
 
 COORD = SimpleNamespace(key="coord-extract", display="Coord-extract")
 
@@ -62,7 +60,7 @@ class FakeRuntime:
 def test_cmd_sleep(status, force, background, stopped, saved_count, reasons, included, excluded):
     team, rt, out = FakeTeam(), FakeRuntime(status, background), io.StringIO()
     with redirect_stdout(out):
-        cli.cmd_sleep(team, rt, SimpleNamespace(name="Coord-extract", force=force))
+        cmd_sleep(commands(), team, rt, SimpleNamespace(name="Coord-extract", force=force))
     assert rt.stopped == stopped
     if saved_count is not None:
         assert len(team.saved) == saved_count

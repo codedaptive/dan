@@ -1,7 +1,7 @@
 import pytest
 
 
-from codeteam2.deck.milestones_panel_rows import milestones_panel_rows
+from dan.deck.render.milestones_panel_rows import milestones_panel_rows
 
 
 def task(status, subject="Ship deck", task_id="1"):

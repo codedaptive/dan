@@ -21,6 +21,7 @@ class FileInfo:
     is_dir: bool
     is_file: bool
     atime_ns: int | None = None
+    birth: float | None = None
 
     @property
     def atime(self) -> float:

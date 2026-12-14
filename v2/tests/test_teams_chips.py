@@ -2,7 +2,7 @@
 only."""
 import unittest
 
-from codeteam2.deck.teams_chips import teams_chips
+from dan.deck.render.teams_chips import teams_chips
 
 
 class TeamsChipsTests(unittest.TestCase):

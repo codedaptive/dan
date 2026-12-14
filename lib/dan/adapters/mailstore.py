@@ -146,6 +146,14 @@ class SqliteMailStore:
                           "AND (ts>=? OR delivered_at>=? OR state IN ('queued','held')) ORDER BY id",
                           RUNTIME, since, since)
 
+    def delivery_parties(self, mid):
+        rows = self._rows("SELECT sender, recipient, target, ride FROM messages WHERE id=?", mid)
+        return rows[0] if rows else None
+
+    def previews(self, limit, characters):
+        return self._rows("SELECT id, ts, sender, kind, recipient, target, substr(body, 1, ?) AS body "
+                          "FROM messages WHERE kind!=? ORDER BY id DESC LIMIT ?", characters, RUNTIME, limit)
+
     def traffic(self):
         return self._rows("SELECT ts, sender, target, kind FROM messages ORDER BY id")
 

@@ -1,9 +1,10 @@
 """`say` refuses a FROM that is not the sending session (CODETEAM_SESSION) and records each message once
 (2026-11-12: a message for the creator was recorded twice, once as the creator's mail and again as mail for no session,
 so general.log showed it twice). The store, herdr and the team are fakes."""
-import importlib
-import os
-import tempfile
+from dan.testing.commands import SayStore as FakeStore, SayTeam as FakeTeam, commands
+from dan.cli.cmd_say import cmd_say
+from dan.model.process import Result
+from dan.testing import scheduler as loop
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
@@ -11,80 +12,17 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from codeteam2 import cli
-from codeteam2.program import v1
-from codeteam2.store import FLAG_NO_WAKE
+from dan.model.mail import FLAG_NO_WAKE
 from dan.team.constants import CODETEAM2
 
-peers_module = importlib.import_module("codeteam2.cli.peers")
-
-
-@pytest.fixture(autouse=True)
-def no_live_teams(tmp_path, monkeypatch):
-    """No test reads the live teams/ folder: the checkout's teams/ is an empty tmp folder unless a test fills it."""
-    teams = tmp_path / "teams"
-    monkeypatch.setattr(peers_module, "TEAMS", teams)
-    return teams
-
-
-ORC = SimpleNamespace(key="orc", display="Orc-Codeteam")
-KONG = SimpleNamespace(key="kong", display="Kong")
-BILBY = SimpleNamespace(key="bilby", display="Bilby")
-
-
-class FakeStore:
-    def __init__(self):
-        self.rows, self.marks, self.add_flags = [], [], []
-
-    def add(self, channel, sender, kind, to, recipient, text, flags=0):
-        self.rows.append((to, recipient, text))
-        self.add_flags.append(flags)
-        return len(self.rows)
-
-    def mark(self, mid, state, note=None, flags=0, only_from=None):
-        self.marks.append((mid, state, note, flags))
-
-
-class FakeTeam:
-    product = "codeteam"
-    manifest = "/nonexistent/teams/codeteam.toml"
-
-    def __init__(self):
-        self.t = SimpleNamespace(assistants={}, managed=lambda ch: False,
-                                 m={"seats": {"orchestrator": "Orc-Codeteam"}})
-        self.logged = []
-
-    def sessions(self):
-        return [ORC, KONG, BILBY]
-
-    def is_user(self, to):
-        return False
-
-    def session(self, name):
-        return {"Orc-Codeteam": ORC, "orc": ORC, "Kong": KONG, "kong": KONG, "Bilby": BILBY}.get(name)
-
-    def resolve_recipient(self, to, channel):
-        return self.session(to) or ORC
-
-    def mirror_to_channel_log(self, channel, sender, kind, to, text):
-        self.logged.append((kind, to, text))
-
-
-def say_env(session=None, manifest=None):
-    env = {k: v for k, v in os.environ.items() if k not in ("CODETEAM_SESSION", "CODETEAM_MANIFEST")}
-    if session is not None:
-        env["CODETEAM_SESSION"] = session
-    if manifest is not None:
-        env["CODETEAM_MANIFEST"] = manifest
-    return patch.dict(os.environ, env, clear=True)
+pytestmark = pytest.mark.usefixtures("no_live_teams")
 
 
 def say(to, kind="NOTE", text="hello", sender="Orc-Codeteam"):
     team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
-    with say_env(), tempfile.TemporaryDirectory() as d, \
-            patch.object(cli.constants, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
-        cli.cmd_say(team, rt, SimpleNamespace(type=kind, text=[text], channel="general", sender=sender, to=to))
-        inbox = (Path(d) / "creator-inbox.log").read_text().splitlines() if (Path(d) / "creator-inbox.log").exists() else []
+    ports = commands()
+    cmd_say(ports, team, rt, SimpleNamespace(type=kind, text=[text], channel="general", sender=sender, to=to))
+    inbox = ports.files.read_text(ports.inbox).splitlines() if ports.files.exists(ports.inbox) else []
     return team, rt.store, inbox
 
 
@@ -104,7 +42,7 @@ def say(to, kind="NOTE", text="hello", sender="Orc-Codeteam"):
 ])
 def test_cmd_say_delivery(to, kind, text, sender, rows, logged, inbox_count, mark):
     team, store, inbox = say(to, kind=kind, text=text, sender=sender)
-    assert store.rows == rows
+    assert store.deliveries == rows
     if logged is not None:
         assert team.logged == logged
     if inbox_count == 0:
@@ -123,8 +61,7 @@ def test_say_no_wake_flags(to, no_wake, expected):
     rt = SimpleNamespace(store=store, herdr=SimpleNamespace(notify=lambda *a: None))
     args = SimpleNamespace(type="NOTE", text=["hello"], channel="general", sender="Orc-Codeteam",
                            to=to, no_wake=no_wake)
-    with say_env():
-        cli.cmd_say(team, rt, args)
+    cmd_say(commands(), team, rt, args)
     assert store.add_flags == expected
     assert [(mid, state, note) for mid, state, note, _ in store.marks] == [
         (1, "queued", "broadcast"), (2, "queued", "broadcast")]
@@ -141,12 +78,12 @@ def test_say_no_wake_routing(tmp_path, channel, to, no_wake, refused, symlink):
     team, store = FakeTeam(), FakeStore()
     team.manifest = str(tmp_path / "codeteam.toml")
     manifest = tmp_path / "other.toml"
-    manifest.write_text('product = "other"\n')
+    loop.files.write_text(manifest, 'product = "other"\n')
     if symlink:
         manifest = tmp_path / "team-jin" / "jin.toml"
-        manifest.parent.mkdir()
-        manifest.write_text('product = "jin"\n')
-        (tmp_path / "jin-team.toml").symlink_to(manifest)
+        loop.files.ensure_folder(manifest.parent)
+        loop.files.write_text(manifest, 'product = "jin"\n')
+        loop.files.symlink(tmp_path / "jin-team.toml", manifest)
     team.t.assistants = {"external": object()}
     team.t.links = ["other"]
     team.t.assistant_links = lambda sender: []
@@ -155,24 +92,24 @@ def test_say_no_wake_routing(tmp_path, channel, to, no_wake, refused, symlink):
     rt = SimpleNamespace(store=store, herdr=SimpleNamespace(notify=lambda *a: None))
     args = SimpleNamespace(type="NOTE", text=["hello"], channel=channel, sender="Orc-Codeteam",
                            to=to, no_wake=no_wake)
-    with say_env(), patch.object(v1, "post", return_value="") as post, \
-            patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as run:
+    ports = commands()
+    with patch.object(loop.machine.proc, "run", return_value=Result(0)) as run:
         if refused:
             with pytest.raises(SystemExit) as exc:
-                cli.cmd_say(team, rt, args)
+                cmd_say(ports, team, rt, args)
             assert "--no-wake" in str(exc.value)
-            post.assert_not_called()
+            ports.post.assert_not_called()
         else:
             error = None
             try:
-                cli.cmd_say(team, rt, args)
+                cmd_say(ports, team, rt, args)
             except SystemExit as exc:
                 error = exc
             assert error is None
             assert team.logged == [("NOTE", to, "hello")]
             argv = run.call_args.args[0]
             assert argv[:2] == [str(CODETEAM2), "say"]
-            assert argv[2] == str(manifest.resolve())
+            assert argv[2] == str(manifest)
             assert ("--no-wake" in argv) == no_wake
             if symlink:
                 assert store.marks[-1][2] == "forwarded to jin"
@@ -184,7 +121,7 @@ def test_say_no_wake_routing(tmp_path, channel, to, no_wake, refused, symlink):
 def test_cmd_say_refuses_ruling(kind):
     # No team and no store: the refusal comes before either is touched, so a type that got past it fails here.
     with pytest.raises(SystemExit) as exc:
-        cli.cmd_say(None, None, SimpleNamespace(type=kind, text=["hello"], channel="general",
+        cmd_say(commands(), None, None, SimpleNamespace(type=kind, text=["hello"], channel="general",
                                                 sender="Orc-Codeteam", to="Kong"))
     assert str(exc.value) == "type must be one of REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY"
 
@@ -199,10 +136,10 @@ class SayTest(unittest.TestCase):
 
     def test_a_refused_name_in_a_list_stops_the_whole_message(self):
         team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
-        with say_env(), self.assertRaises(SystemExit):
-            cli.cmd_say(team, rt, SimpleNamespace(type="NOTE", text=["x"], channel="general", sender="Orc-Codeteam",
+        with self.assertRaises(SystemExit):
+            cmd_say(commands(), team, rt, SimpleNamespace(type="NOTE", text=["x"], channel="general", sender="Orc-Codeteam",
                                                   to="Kong,Orc-Codeteam-jj"))
-        self.assertEqual((rt.store.rows, team.logged), ([], []))
+        self.assertEqual((rt.store.deliveries, team.logged), ([], []))
 
 @pytest.mark.parametrize(
     "session,manifest,sender,to,got,expect",    # got: the session the message is stored for; None: nothing sent
@@ -225,17 +162,19 @@ class SayTest(unittest.TestCase):
     ],
 )
 def test_say_sender_is_session(monkeypatch, session, manifest, sender, to, got, expect):
-    monkeypatch.setenv("HOME", "/h")
+    loop.files.home = Path("/h")
     team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
     orc = SimpleNamespace(key="orc", display="Orc-Other")
     own, loaded = SimpleNamespace(session={"orc": orc, "Orc-Other": orc}.get), []   # loaded: manifests Team got
-    with say_env(session, manifest), \
-            patch("codeteam2.program.open_team", lambda m: (loaded.append(m), own)[1]), \
-            (pytest.raises(SystemExit) if expect else nullcontext()) as exc:
-        cli.cmd_say(team, rt, SimpleNamespace(type="NOTE", text=["hello"], channel="general", sender=sender, to=to))
+    env = {"CODETEAM_SESSION": session} if session else {}
+    if manifest:
+        env["CODETEAM_MANIFEST"] = manifest
+    ports = commands(env=env, open_team=lambda m: (loaded.append(m), own)[1])
+    with (pytest.raises(SystemExit) if expect else nullcontext()) as exc:
+        cmd_say(ports, team, rt, SimpleNamespace(type="NOTE", text=["hello"], channel="general", sender=sender, to=to))
     if expect:
         assert exc.value.code not in (None, 0)
         assert expect in str(exc.value.code)
-    assert rt.store.rows == ([(to, got, "hello")] if got else [])
+    assert rt.store.deliveries == ([(to, got, "hello")] if got else [])
     assert team.logged == ([("NOTE", to, "hello")] if got else [])
     assert loaded == ([manifest] if manifest else [])

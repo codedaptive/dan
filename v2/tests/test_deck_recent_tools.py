@@ -2,7 +2,7 @@
 import random
 import unittest
 
-from codeteam2.deck.collect.recent_tools import recent_tools
+from dan.deck.collect.recent_tools import recent_tools
 
 
 class Unvisited(dict):

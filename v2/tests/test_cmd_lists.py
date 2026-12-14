@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam2.cli.main import main
+from codeteam2.cli import main
 
 
 @pytest.mark.parametrize(

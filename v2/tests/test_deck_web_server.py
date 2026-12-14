@@ -1,6 +1,7 @@
 """Unit tests for the deck web server; all collector dependencies are fakes."""
+from conftest import deck_inputs
+from dan.testing.deck import fake_deck
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +11,7 @@ from unittest.mock import Mock, call, patch
 
 class RouteTests(unittest.TestCase):
     def test_route_table(self):
-        from codeteam2.deck.server.route import route
+        from dan.deck.server.route import route
 
         host = {"Host": "localhost:8770"}
         cases = [
@@ -40,7 +41,7 @@ class RouteTests(unittest.TestCase):
 
 class PayloadTests(unittest.TestCase):
     def test_web_files_only_regular_allowed_suffixes(self):
-        from codeteam2.deck.server.web_files import web_files
+        from dan.deck.server.web_files import web_files
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -48,12 +49,12 @@ class PayloadTests(unittest.TestCase):
             for name in ("index.html", "deck.css", "js/main.js", "secret.json", "notes.txt"):
                 (root / name).write_text("fixture")
             (root / "folder.css").mkdir()
-            self.assertEqual(web_files(root), {"index.html": root / "index.html",
+            self.assertEqual(web_files(deck_inputs().files, root), {"index.html": root / "index.html",
                                                "deck.css": root / "deck.css",
                                                "js/main.js": root / "js/main.js"})
 
     def test_page_html_replaces_motion_and_interval(self):
-        from codeteam2.deck.server.page_html import page_html
+        from dan.deck.server.page_html import page_html
 
         template = '<html data-motion="{{motion}}" data-interval="{{interval}}">{{motion}}</html>'
         self.assertEqual(page_html(template, True, 2.0),
@@ -62,7 +63,7 @@ class PayloadTests(unittest.TestCase):
                          '<html data-motion="off" data-interval="0.5">off</html>')
 
     def test_snapshot_payload_preserves_json_fixture_and_adds_alert_log(self):
-        from codeteam2.deck.server.snapshot_payload import snapshot_payload
+        from dan.deck.server.snapshot_payload import snapshot_payload
 
         fixture = json.loads((Path(__file__).parent / "deck_snapshot_golden.json").read_text())
         payload = json.loads(snapshot_payload(fixture, [{"text": "alert é"}]).decode("utf-8"))
@@ -72,12 +73,17 @@ class PayloadTests(unittest.TestCase):
 
 class HandlerFileLookupTests(unittest.TestCase):
     def setUp(self):
-        from codeteam2.deck.server.handler import make_handler
+        from codeteam2.deck_handler import make_handler
 
         self.files = self.listed()
-        self.listing = patch("codeteam2.deck.server.handler.web_files", side_effect=lambda _: dict(self.files))
+        self.listing = patch("codeteam2.deck_handler.web_files", side_effect=lambda files, root: dict(self.files))
         self.web_files = self.listing.start()
         self.addCleanup(self.listing.stop)
+        files = deck_inputs().files
+        for method in ("read_text", "read_bytes"):
+            reader = patch.object(files, method, side_effect=lambda path, m=method: getattr(path, m)())
+            reader.start()
+            self.addCleanup(reader.stop)
         cls = make_handler(Mock(), Path("/fake/web"), False, 2.0)
         self.handler = cls.__new__(cls)
         self.handler.command = "GET"
@@ -91,7 +97,7 @@ class HandlerFileLookupTests(unittest.TestCase):
         return {
             "index.html": Mock(suffix=".html", read_text=Mock(return_value="<html></html>")),
             "js/existing.js": Mock(suffix=".js", read_bytes=Mock(return_value=b"existing();")),
-            "js/gone.js": Mock(suffix=".js", read_bytes=Mock(side_effect=FileNotFoundError)),
+            "js/gone.js": Mock(suffix=".js", read_bytes=Mock(side_effect=FileNotFoundError(2, "gone"))),
         }
 
     def request(self, path):
@@ -116,7 +122,7 @@ class HandlerFileLookupTests(unittest.TestCase):
             del files["index.html"]
 
         def page_vanishes(files):
-            files["index.html"].read_text.side_effect = FileNotFoundError
+            files["index.html"].read_text.side_effect = FileNotFoundError(2, "gone")
 
         # (case, steps of (change to the web folder's listing or None, path, the _send arguments or only the
         # status)): the folder is listed on each request, and a file gone when read is not found.
@@ -142,7 +148,7 @@ class HandlerFileLookupTests(unittest.TestCase):
         self.web_files.reset_mock()
         self.request("/js/existing.js")
         self.request("/js/existing.js")
-        self.assertEqual(self.web_files.call_args_list, [call(Path("/fake/web")), call(Path("/fake/web"))])
+        self.assertEqual(self.web_files.call_args_list, [call(deck_inputs().files, Path("/fake/web")), call(deck_inputs().files, Path("/fake/web"))])
 
 
 class FakeCollect:
@@ -154,7 +160,7 @@ class FakeCollect:
         self.fail = False
         self.at = 100.0
 
-    def collect(self, names, *, cache, thresholds):
+    def collect(self, ports, names, *, cache, thresholds):
         self.calls += 1
         if self.fail:
             raise ValueError("fake collect failed")
@@ -164,17 +170,15 @@ class FakeCollect:
 
 class CollectorTests(unittest.TestCase):
     def setUp(self):
-        from codeteam2.deck.server.collector import Collector
+        from dan.deck.server.collector import Collector
 
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.log = Path(tmp.name) / "deck.log"
-        env = patch.dict(os.environ, {"CODETEAM_DECK_LOG": str(self.log)})
-        env.start()
-        self.addCleanup(env.stop)
+        from dan.testing import scheduler
+        self.log = scheduler.root / "deck.log"
+        self.inputs = fake_deck(environ={"CODETEAM_DECK_LOG": str(self.log)})
         self.now = 100.0
+        scheduler.clock.wall_ns = int(self.now * 1e9)
         self.collect_mod = FakeCollect()
-        self.collector = Collector(["alpha"], 2.0, None, collect_mod=self.collect_mod, clock=lambda: self.now)
+        self.collector = Collector(self.inputs, ["alpha"], 2.0, None, collect_mod=self.collect_mod)
 
     def test_first_tick_collects(self):
         self.assertTrue(self.collector.tick(100.0))
@@ -188,12 +192,12 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(self.collect_mod.calls, 0)
 
     def test_latest_after_idle_returns_fresh_snapshot(self):
-        from codeteam2.deck.server.collector import Collector
+        from dan.deck.server.collector import Collector
 
         for case, idle_tick in (("idle seen by a tick", True), ("idle by the clock, no tick since", False)):
             with self.subTest(case=case):
                 collect_mod = FakeCollect()
-                collector = Collector(["alpha"], 2.0, None, collect_mod=collect_mod, clock=lambda: self.now)
+                collector = Collector(self.inputs, ["alpha"], 2.0, None, collect_mod=collect_mod)
                 self.assertTrue(collector.tick(100.0))
                 if idle_tick:
                     self.assertFalse(collector.tick(130.0))
@@ -221,10 +225,10 @@ class CollectorTests(unittest.TestCase):
         self.collect_mod.fail = True
         self.collector.tick(101.0)
         self.assertEqual(self.collector.latest(101.0), previous)
-        self.assertIn("fake collect failed", self.log.read_text())
+        self.assertIn("fake collect failed", self.inputs.files.read_text(self.log))
 
     def test_run_logs_tick_exception(self):
-        from codeteam2.deck import app
+        from dan.deck.server import collector as app
 
         def bad_refresh(*args):
             self.collector.stop()
@@ -232,4 +236,4 @@ class CollectorTests(unittest.TestCase):
 
         with patch.object(app, "_refresh", side_effect=bad_refresh):
             self.collector.run()
-        self.assertIn("fake tick failed", self.log.read_text())
+        self.assertIn("fake tick failed", self.inputs.files.read_text(self.log))

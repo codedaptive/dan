@@ -121,10 +121,12 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 - `../lib/dan/lists/` reads task lists and builds milestone summaries and exceptions.
 - `../lib/dan/scheduler/`: layout in herdr, and the loop (`plan.py` holds its rules as a pure function; Runtime's
   methods are in `runtime_<method>.py`, bound in `runtime.py`).
-- `codeteam2/screen/`: reading a session's screen: unsent text in its input box, a permission question, an API error, Claude Code's API retry line, vim's `-- INSERT --`.
+- `../lib/dan/screen/`: reading a session's screen: unsent text in its input box, a permission question, an API error, Claude Code's API retry line, vim's `-- INSERT --`.
 - `../lib/dan/patrol/`: v1's patrol checks, run by the loop.
 - `../lib/dan/policy/stalled_waits.py`: the STALLED WAIT rule (pure); `../lib/dan/patrol/patrol_stalled_waits.py` reads the team for it.
-- `codeteam2/cli/`: the commands. `codeteam2/plugin/` and `plugin/`: the herdr plugin.
+- `../lib/dan/cli/` implements the verbs parsed by `codeteam2/cli.py`.
+- `../lib/dan/plugin/` implements the herdr plugin actions configured in `plugin/`.
+- `../lib/dan/deck/` collects and displays snapshots. `codeteam2/deck_app.py` selects the output mode.
 - `tests/`: the unit tests, grouped by part. `test_scheduler_*.py`, `test_tick_stagger.py` and `test_up_start.py`: the
   loop’s rules. `test_loop.py` runs the loop against a fake herdr; `test_herdr.py`, `test_herdr_client.py`: herdr; `test_plugin_layer.py`,
   `test_wake_run.py`: the plugin; `test_store_store.py`: `real_mail`; `integration/test_store_sqlite.py`: the store on a real sqlite file; `test_team_launch.py`: launch parity with v1;
@@ -153,7 +155,7 @@ manifest = "~/devlop/team-codeteam-jj/design/codeteam-jj/teams/forge.toml"
 autostart = true      # on herdr server start, try to bring the team back if it was up
 ```
 
-`codeteam init` can add the team's `[[team]]` entry (`codeteam2.plugin.add_team.add_team`; nothing calls it yet): it
+`codeteam init` can add the team's `[[team]]` entry through `codeteam2.plugin_ports.register` and `dan.plugin.add_team.add_team`: it
 is appended with `autostart = false` only when no entry resolves to the same manifest; the manifest written is the
 absolute path as given (a symlinked `teams/<team>.toml` keeps its name); the file is replaced atomically with its
 mode kept; the rest of the file is left as it was.

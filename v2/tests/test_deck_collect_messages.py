@@ -1,20 +1,20 @@
-"""Tests for collect/_messages.py, the incremental messages.db summary. The expected summary comes from recount,
-defined in this file: a plain SQL recount of the same rows, with no cache and nothing imported from collect/."""
+"""Check the incremental mail summary against an independent recount of every message."""
 import datetime as dt
 import gc
-import os
+import heapq
 import random
-import sqlite3
 import tracemalloc
-from pathlib import Path
+import unittest
+from dataclasses import replace
 from types import SimpleNamespace
-from unittest.mock import patch
-from urllib.parse import quote
+from unittest.mock import Mock, patch
 
-from deck_support import HOUR, MIN, NOW, CollectReaderCase, fresh_messages, iso
+from dan.deck.collect._messages import _messages
+from dan.deck.collect.cache import Cache
+from dan.model.mail import RUNTIME
+from dan.testing import scheduler as loop
+from dan.testing.deck import HOUR, MIN, NOW, iso, mailbox
 from dan.timefmt.epoch import epoch as _epoch
-from codeteam2.deck.collect._messages import _messages
-from codeteam2.store import RUNTIME
 
 
 def at(text):
@@ -25,21 +25,9 @@ def at(text):
         return None
 
 
-def top5(counts):
-    return [[name, n] for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:5]]
-
-
-def read_rows(path):
-    """(every non-RUNTIME row in id order, the newest id of any kind), opened as the deck opens the database:
-    immutable with no -wal file, so the recount never adds -wal or -shm files."""
-    mode = "mode=ro" if Path(f"{path}-wal").exists() else "mode=ro&immutable=1"
-    db = sqlite3.connect(f"file:{quote(str(Path(path).resolve()))}?{mode}", uri=True)
-    try:
-        rows = db.execute("SELECT id, ts, sender, kind, recipient, target, body, state, delivered_at, ride FROM messages "
-                          "WHERE kind != ? ORDER BY id", (RUNTIME,)).fetchall()
-        return rows, db.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]
-    finally:
-        db.close()
+def ranking(counts):
+    names = heapq.nsmallest(5, counts, key=lambda name: (-counts[name], name))
+    return [[name, counts[name]] for name in names]
 
 
 def target_entry(by_target, name):
@@ -106,57 +94,56 @@ def recent_list(rows):
             for i, ts, sender, kind, recipient, name, body, _, _, _ in reversed(rows)][:200]
 
 
-def recount(path, now):
+def recount(store, now):
     """The summary the deck shows for messages.db, recounted from every row at once with no cache and nothing from
     collect/. RUNTIME commands count nowhere; last is the newest 10 of recent."""
-    rows, max_id = read_rows(path)
+    fields = ("id", "ts", "sender", "kind", "recipient", "target", "body", "state", "delivered_at", "ride")
+    rows = [tuple(m[k] for k in fields) for m in store.rows.values() if m["kind"] != RUNTIME]
+    max_id = max(store.rows, default=0)
     counts = window_counts(rows, now)
     waiting = waiting_counts(rows, counts["by_target"])
     recent = recent_list(rows)
     hourly = counts["hourly"]
-    return {"hourly": hourly, "last_hour": hourly[23], "top_senders": top5(counts["senders"]),
-            "top_recipients": top5(counts["recipients"]), "broadcasts_today": counts["broadcasts"], **waiting,
+    return {"hourly": hourly, "last_hour": hourly[23], "top_senders": ranking(counts["senders"]),
+            "top_recipients": ranking(counts["recipients"]), "broadcasts_today": counts["broadcasts"], **waiting,
             "delivered_today": counts["delivered"], "last": [dict(r) for r in recent[:10]], "recent": recent,
             "by_target": counts["by_target"], "max_id": max_id}
 
 
-class CollectTests(CollectReaderCase):
+class CollectTests(unittest.TestCase):
     """The incremental summary equals a full recount; it stays small in memory, after one insert parses at most 20
     rows, and opens no unchanged database."""
 
     def test_incremental_messages_match_full_summary_through_changes_and_replacements(self):
-        from codeteam2.store import Store
-
-        path = self.root / "messages.db"
-        store = Store(path)
-        self.addCleanup(lambda: store.db.close())
+        path = loop.root / "messages.db"
+        store, inputs = mailbox(path)
         midnight = dt.datetime.fromtimestamp(NOW).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-        ctx = SimpleNamespace(now=midnight + 2 * HOUR, cache=self.c.Cache())
+        ctx = SimpleNamespace(now=midnight + 2 * HOUR, cache=Cache())
         old = store.add("general", "sender", "REQUEST", "person", "old", "old waiting")
-        store.db.execute("UPDATE messages SET ts=?, state='held' WHERE id=?", (iso(ctx.now - 72 * HOUR), old))
+        store.rows[old].update(ts=iso(ctx.now - 72 * HOUR), state="held")
         offset = store.add("general", "sender", "REQUEST", "person", "offset", "offset waiting")
         offset_text = dt.datetime.fromtimestamp(ctx.now - 23 * HOUR, dt.timezone(-dt.timedelta(hours=23))) \
             .isoformat(timespec="seconds")
-        store.db.execute("UPDATE messages SET ts=?, delivered_at=?, state='queued' WHERE id=?",
-                         (offset_text, offset_text, offset))
+        store.rows[offset].update(ts=offset_text, delivered_at=offset_text)
         since = dt.datetime.fromtimestamp(min(midnight, ctx.now - 86400) - 3 * HOUR).strftime("%Y-%m-%dT%H:%M:%S")
         self.assertLess(offset_text, since)
-        result = _messages(ctx, path)
-        self.assertEqual(result, recount(path, ctx.now))
+        result = _messages(inputs, ctx, path)
+        self.assertEqual(result, recount(store, ctx.now))
         self.assertEqual((result["held"], result["queued"], sum(result["hourly"])), (1, 1, 0))
-        store.db.execute("UPDATE messages SET state='dropped' WHERE id=?", (old,))
+        store.mark(old, "dropped")
         ctx.now += MIN
-        result = _messages(ctx, path)
-        self.assertEqual(result, recount(path, ctx.now))
+        result = _messages(inputs, ctx, path)
+        self.assertEqual(result, recount(store, ctx.now))
         self.assertNotIn("old", result["by_target"])
 
         returning = store.add("general", "sender", "REQUEST", "person", "returning", "clock rewind")
-        store.db.execute("UPDATE messages SET ts=?, delivered_at=?, state='delivered' WHERE id=?",
-                         (iso(midnight - 25 * HOUR), iso(midnight - 25 * HOUR), returning))
-        self.assertEqual(_messages(ctx, path), recount(path, ctx.now))
+        store.rows[returning].update(ts=iso(midnight - 25 * HOUR), delivered_at=iso(midnight - 25 * HOUR),
+                                     state="delivered")
+        loop.files.append(path, b"change")
+        self.assertEqual(_messages(inputs, ctx, path), recount(store, ctx.now))
         ctx.now = midnight - 2 * HOUR
-        result = _messages(ctx, path)
-        self.assertEqual(result, recount(path, ctx.now))
+        result = _messages(inputs, ctx, path)
+        self.assertEqual(result, recount(store, ctx.now))
         self.assertGreaterEqual(sum(result["hourly"]), 1)
 
         ctx.now = NOW - 10 * HOUR
@@ -178,7 +165,7 @@ class CollectTests(CollectReaderCase):
                         .isoformat(timespec="seconds")
                 else:
                     text = iso(timestamp)
-                store.db.execute("UPDATE messages SET ts=? WHERE id=?", (text, mid))
+                store.rows[mid]["ts"] = text
             else:
                 mid = rng.choice(ids)
                 action = step % 10
@@ -189,49 +176,39 @@ class CollectTests(CollectReaderCase):
                 elif action == 5:
                     store.mark(mid, "dropped")
                 elif action == 7:
-                    store.db.execute("UPDATE messages SET state='delivered', delivered_at=? WHERE id=?",
-                                     (iso(ctx.now - rng.randrange(0, 30 * HOUR)), mid))
+                    store.rows[mid].update(state="delivered", delivered_at=iso(ctx.now - rng.randrange(0, 30 * HOUR)))
                 else:
-                    store.db.execute("UPDATE messages SET state='delivered', delivered_at=NULL, ts=? WHERE id=?",
-                                     (iso(ctx.now - rng.randrange(0, 30 * HOUR)), mid))
-            expected = recount(path, ctx.now)
-            self.assertEqual(_messages(ctx, path), expected, f"warm step {step}")
-            self.assertEqual(fresh_messages(path, ctx.now), expected, f"fresh step {step}")
+                    store.rows[mid].update(state="delivered", delivered_at=None, ts=iso(ctx.now - rng.randrange(0, 30 * HOUR)))
+            expected = recount(store, ctx.now)
+            self.assertEqual(_messages(inputs, ctx, path), expected, f"warm step {step}")
+            self.assertEqual(_messages(inputs, SimpleNamespace(now=ctx.now, cache=Cache()), path), expected, f"fresh step {step}")
 
-        store.db.close()
         for step, count in (("replaced", 8), ("rows vanished", 1)):
-            replacement = self.root / f"{count}.db"
-            other = Store(replacement)
+            replacement = loop.root / f"{count}.db"
+            store, inputs = mailbox(replacement)
             for i in range(count):
-                other.add("general", "replacement", "REQUEST", "all", "a", f"replacement {i}")
-            other.db.close()
-            os.replace(replacement, path)
+                store.add("general", "replacement", "REQUEST", "all", "a", f"replacement {i}")
+            loop.files.move_atomic(replacement, path)
             ctx.now += MIN
-            self.assertEqual(_messages(ctx, path), recount(path, ctx.now), step)
+            self.assertEqual(_messages(inputs, ctx, path), recount(store, ctx.now), step)
 
     def test_incremental_messages_cache_memory(self):
         """Old delivered rows are not retained, and rows inside the window are held compactly."""
-        from codeteam2.store import Store
-
         for old_count, recent_count, limit in ((5000, 20, 200_000), (0, 2000, 2000 * 600)):
-            path = self.root / f"memory-{old_count}-{recent_count}.db"
-            store = Store(path)
-            old, recent = iso(NOW - 72 * HOUR), iso(NOW - HOUR)
-            store.db.execute("BEGIN")
-            store.db.executemany(
-                "INSERT INTO messages (ts, channel, sender, kind, recipient, target, body, state, delivered_at) "
-                "VALUES (?, 'general', 'sender', 'REQUEST', 'person', 'target', 'body', 'delivered', ?)",
-                [(old, old)] * old_count + [(recent, recent)] * recent_count)
-            store.db.execute("COMMIT")
-            store.db.close()
-            ctx = SimpleNamespace(now=NOW, cache=self.c.Cache())
+            path = loop.root / f"memory-{old_count}-{recent_count}.db"
+            store, inputs = mailbox(path)
+            for i in range(old_count + recent_count):
+                when = iso(NOW - (72 * HOUR if i < old_count else HOUR))
+                mid = store.add("general", "sender", "REQUEST", "person", "target", "body")
+                store.rows[mid].update(ts=when, state="delivered", delivered_at=when)
+            ctx = SimpleNamespace(now=NOW, cache=Cache())
 
             # Separate tracing runs count the same returned summary in each; subtracting the recount's retained
             # allocations isolates the cache overhead, including rows held beyond the newest 200.
             gc.collect()
             tracemalloc.start()
             try:
-                expected = recount(path, NOW)
+                expected = recount(store, NOW)
                 gc.collect()
                 baseline = tracemalloc.get_traced_memory()[0]
             finally:
@@ -239,7 +216,7 @@ class CollectTests(CollectReaderCase):
             gc.collect()
             tracemalloc.start()
             try:
-                result = _messages(ctx, path)
+                result = _messages(inputs, ctx, path)
                 gc.collect()
                 retained = tracemalloc.get_traced_memory()[0]
             finally:
@@ -251,28 +228,28 @@ class CollectTests(CollectReaderCase):
                                 f"baseline={baseline}, limit={limit}")
 
     def test_incremental_messages_parse_only_changed_rows_after_insert(self):
-        from codeteam2.store import Store
-
-        path = self.root / "messages.db"
-        store = Store(path)
-        self.addCleanup(store.db.close)
+        path = loop.root / "messages.db"
+        store, inputs = mailbox(path)
         for i in range(500):
             store.add("general", "sender", "REQUEST", "recipient", "target", f"message {i}")
-        store.db.execute("UPDATE messages SET ts=?", (iso(NOW - HOUR),))
-        ctx = SimpleNamespace(now=NOW, cache=self.c.Cache())
-        _messages(ctx, path)
+        for row in store.rows.values():
+            row["ts"] = iso(NOW - HOUR)
+        ctx = SimpleNamespace(now=NOW, cache=Cache())
+        _messages(inputs, ctx, path)
         store.add("general", "sender", "REQUEST", "recipient", "target", "new message")
         ctx.now += MIN
-        with patch("codeteam2.deck.collect._mail_summary._epoch", wraps=_epoch) as parse:
-            result = _messages(ctx, path)
+        with patch("dan.deck.collect._mail_summary._epoch", wraps=_epoch) as parse:
+            result = _messages(inputs, ctx, path)
         self.assertLessEqual(parse.call_count, 20)
-        self.assertEqual(result, recount(path, ctx.now))
+        self.assertEqual(result, recount(store, ctx.now))
 
     def test_incremental_messages_reuse_same_object_without_opening_unchanged_db(self):
-        path, _, _ = self._mail()
-        ctx = SimpleNamespace(now=NOW, cache=self.c.Cache())
-        first = _messages(ctx, path)
+        path = loop.root / "messages.db"
+        store, inputs = mailbox(path)
+        store.add("general", "Orc", "NOTE", "Coord-a", "a", "queued")
+        ctx = SimpleNamespace(now=NOW, cache=Cache())
+        first = _messages(inputs, ctx, path)
         ctx.now += 1
-        with patch("codeteam2.deck.collect._messages.sqlite3.connect", side_effect=AssertionError("database opened")):
-            second = _messages(ctx, path)
+        guarded = replace(inputs, read_mail=Mock(side_effect=AssertionError("database opened")))
+        second = _messages(guarded, ctx, path)
         self.assertIs(second, first)

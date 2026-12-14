@@ -6,6 +6,9 @@ class SessionLedger:
     def __init__(self, runtime):
         self.runtime = runtime
 
+    def patrol_team(self, team):
+        return team.ports.seats.session
+
     def begin_round(self):
         # The session library caches one lsof listing per process. A loop lives for days.
         self.runtime._CWDS = None

@@ -31,3 +31,8 @@
 ## Scheduler
 
 - Scripted pane observations and a private mailbox preserve prompt order across polls — v2/tests/test_scheduler_run.py::RealTickRunTests::test_run_delivers_three_due_messages_in_three_ticks_with_quick_pauses
+
+## Deck and commands
+
+- Fake command and plugin inputs share the scheduler machine — v2/tests/test_plugin_layer.py::PluginTests::test_startup_brings_back_autostart_teams_only
+- Reusable snapshots reproduce the deck's expected rows — v2/tests/test_deck_render.py::RenderTests::test_each_screen_row_shows_its_facts_and_colours

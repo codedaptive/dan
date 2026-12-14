@@ -3,8 +3,8 @@ DECISIONS 209)."""
 import unittest
 
 from deck_support import records_with_contexts, synthetic, user
-from codeteam2.deck.collect.turn_stats import turn_stats
-from codeteam2.deck.collect.turns_left import turns_left
+from dan.deck.collect.turn_stats import turn_stats
+from dan.deck.collect.turns_left import turns_left
 
 # (case, records, window, turns left)
 TURNS_LEFT = (

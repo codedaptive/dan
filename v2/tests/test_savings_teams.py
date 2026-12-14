@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from codeteam2.deck.savings_teams import savings_teams
+from dan.deck.collect.savings_teams import savings_teams
 
 
 @pytest.mark.parametrize("failure", [ValueError("bad manifest"), SystemExit(1)])

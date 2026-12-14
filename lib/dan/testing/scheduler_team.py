@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 class FakeTeam:
     def __init__(self, d, keys):
-        self.dir = Path(d)
+        self.home = self.dir = Path(d)
         self.product = "fake"
         self.herdr_session = "test"
         self.cfg = {}
@@ -15,7 +15,7 @@ class FakeTeam:
         self.t = SimpleNamespace(manifest="/m.toml", inbox=lambda k: self.dir / "no-inbox" / k,
                                  m={"seats": {"orchestrator": "Orc-Fake"}},
                                  orc_name=lambda: "Orc-Fake", root=self.dir)
-        self.ports = SimpleNamespace(seats=SimpleNamespace(inbox=self.t.inbox))
+        self.ports = SimpleNamespace(seats=SimpleNamespace(inbox=self.t.inbox, session=self.t))
         self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="lane", agent=k, cwd=self.dir)
                           for k in keys]
         self.state = {}

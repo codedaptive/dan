@@ -1,9 +1,10 @@
 """Tests for collect/read_queue.py: the build queue's classes, jobs, waits and runner from its folder."""
+from conftest import deck_inputs
 import json
 
-from deck_support import (DIR, HOUR, NOW, QUEUE_TOML, RUNNER_KEYS, QueueReadCase, assert_same, job,
-                          put_file, put_job, queue_class, tickets, write_runner)
-from codeteam2.deck.collect.read_queue import read_queue
+from dan.testing.deck import HOUR, NOW, RUNNER_KEYS, job, queue_class
+from deck_support import DIR, QUEUE_TOML, QueueReadCase, assert_same, put_file, put_job, tickets, write_runner
+from dan.deck.collect.read_queue import read_queue
 
 
 def read_queue_rows():
@@ -146,6 +147,6 @@ class QueueReadTests(QueueReadCase):
             if "runner" in row:
                 write_runner(run / "queue-runner.json", **row["runner"])
             with self.subTest(row["name"]):
-                got = read_queue(run / "nope" if row.get("missing") else queue, run / "queue.toml",
+                got = read_queue(deck_inputs(), run / "nope" if row.get("missing") else queue, run / "queue.toml",
                                         row.get("alive", frozenset({111})), NOW)
                 assert_same(self, row["get"](got), row["want"])

@@ -28,7 +28,7 @@ def test_write_launch_script_bytes(tmp_path, monkeypatch, key, kind):
         '[v2.session_env.alpha]\nREMOVE_ME = ""\nADDED = "overlay"\n'
     )
     team = open_team(manifest)
-    team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {
+    (team.home / "team.json").write_text(json.dumps({"lanes": {"alpha": {
         "path": "pkg/alpha", "test": "make check", "owns": ["pkg/a", "pkg/b"]}}}))
     path, sid = team.write_launch_script(Session(key, key, kind, key, tmp_path), first_prompt="First prompt")
     script = path.read_text().replace(str(tmp_path), "<TMP>").replace(str(CT_HOME), "<CT_HOME>")

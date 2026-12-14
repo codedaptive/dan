@@ -1,5 +1,6 @@
 """Tests for a team's messages.db summary (collect/_messages.py, read on a new Cache: fresh_messages), its waiting
 broadcasts counted apart, and each message's target, the last read through collect()."""
+from conftest import deck_inputs
 import datetime as dt
 import json
 import os
@@ -8,8 +9,8 @@ import unittest
 from pathlib import Path
 
 import deck_support
-from deck_support import (HOUR, MIN, NOW, CollectReaderCase, ReadOnlyHerdr, fresh_messages, iso,
-                          orc_team, orc_team_snapshot, silent_lane_fixture)
+from dan.testing.deck import HOUR, MIN, NOW, ReadOnlyHerdr, iso, mailbox, seed_messages
+from deck_support import CollectReaderCase, fresh_messages, orc_team, orc_team_snapshot, silent_lane_fixture
 
 
 def epoch(text):
@@ -21,8 +22,10 @@ class CollectTests(CollectReaderCase):
 
     def test_message_summary(self):
         """seed_messages' mail: the 29 h old message and the runtime command count nowhere."""
-        path, ids, _ = self._mail()
-        m = fresh_messages(path, NOW)
+        path = self.root / "messages.db"
+        store, inputs = mailbox(path)
+        ids = seed_messages(store)
+        m = fresh_messages(path, NOW, inputs)
 
         def direct(m):
             text = next(r for r in m["last"] if r["id"] == ids["direct"])["text"]
@@ -55,7 +58,10 @@ class CollectTests(CollectReaderCase):
                 self.assertEqual(get(m), want)
 
     def test_reading_a_wal_database_with_no_wal_file_leaves_the_folder_as_it_was(self):
-        path, _, store = self._mail()
+        from codeteam2.store import Store
+        path = self.root / "mail" / "messages.db"
+        store = Store(path)
+        store.add("general", "Orc", "REQUEST", "Coord-a", "a", "a note")
         store.db.close()
         for suffix in ("-wal", "-shm"):
             Path(f"{path}{suffix}").unlink(missing_ok=True)
@@ -81,8 +87,7 @@ class BroadcastCollectTests(unittest.TestCase):
     they still count in the window and recent log."""
 
     def setUp(self):
-        from codeteam2.deck import collect
-        from codeteam2.store import Store
+        from dan.deck.collect import snapshot as collect
         self.c = collect
         deck_support.quiet_disk_free(self)
         tmp = tempfile.TemporaryDirectory()
@@ -95,12 +100,11 @@ class BroadcastCollectTests(unittest.TestCase):
         team["lanes"]["d"] = {"path": "."}
         team_file.write_text(json.dumps(team))
         self.db = v2 / "messages.db"
-        store = Store(self.db)
+        store, self.inputs = mailbox(self.db, deck_inputs())
 
         def put(ts, kind, recipient, target, state="queued", ride=False):
             mid = store.add("general", "Orc-Tessa", kind, recipient, target, "a note", ride=ride)
-            store.db.execute("UPDATE messages SET ts=?, state=?, delivered_at=? WHERE id=?",
-                             (iso(ts), state, iso(ts) if state == "delivered" else None, mid))
+            store.rows[mid].update(ts=iso(ts), state=state, delivered_at=iso(ts) if state == "delivered" else None)
             return mid
 
         ride_orc = put(NOW - 6 * HOUR, "REQUEST", "Orc-Tessa", "orc", ride=True)
@@ -115,10 +119,9 @@ class BroadcastCollectTests(unittest.TestCase):
         put(NOW - 20 * MIN, "REQUEST", "Orc-Tessa", "orc")
         ride_delivered = put(NOW - 10 * MIN, "NOTE", "all", "d", state="delivered", ride=True)
         self.ride_ids = (ride_orc, ride_a, ride_d, ride_delivered)
-        store.db.close()
 
     def test_message_summary_counts_the_waiting_broadcasts_and_each_targets_oldest_mail(self):
-        m = fresh_messages(self.db, NOW)
+        m = fresh_messages(self.db, NOW, self.inputs)
         orc = m["by_target"]["orc"]
         a = m["by_target"]["a"]
         d = m["by_target"].get("d", {})
@@ -150,7 +153,7 @@ class BroadcastCollectTests(unittest.TestCase):
 
     def test_the_team_row_and_the_session_mail_cells_count_the_broadcasts_apart(self):
         """mail_waiting stays the total; a session's mail cell gives its broadcasts and its oldest mail's age."""
-        team = orc_team_snapshot(self.c, self.dirs)["teams"][0]
+        team = orc_team_snapshot(self.c, self.dirs, self.inputs)["teams"][0]
         sessions = {s["key"]: s["mail"] for s in team["sessions"]}
         orc, lane = sessions["orc"], sessions["a"]
         rows = [
@@ -173,8 +176,7 @@ class BroadcastCollectTests(unittest.TestCase):
 
 class TeamMessageTargetTests(unittest.TestCase):
     def setUp(self):
-        from codeteam2.deck import collect
-        from codeteam2.store import Store
+        from dan.deck.collect import snapshot as collect
 
         self.c = collect
         deck_support.quiet_disk_free(self)
@@ -183,10 +185,9 @@ class TeamMessageTargetTests(unittest.TestCase):
         root = Path(tmp.name)
         self.folders = silent_lane_fixture(root, root / "wt")
         self.path = root / "team-tessa" / "team" / "v2" / "messages.db"
-        store = Store(self.path)
-        self.addCleanup(store.db.close)
-        ids = deck_support.seed_messages(store)
-        store.db.execute("UPDATE messages SET recipient=? WHERE id=?", ("all", ids["broadcast"]))
+        store, self.inputs = mailbox(self.path, deck_inputs())
+        ids = seed_messages(store)
+        store.rows[ids["broadcast"]]["recipient"] = "all"
         self.expected = []
         for name in ("broadcast", "direct", "queued", "held", "old"):
             r = store.get(ids[name])
@@ -197,7 +198,7 @@ class TeamMessageTargetTests(unittest.TestCase):
     def test_collected_team_last_carries_the_target_even_for_a_broadcast(self):
         herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
                               panes=[{"pane_id": "p-a", "label": "tessa-a"}])
-        snap = self.c.collect(now=NOW, herdr=herdr, ps_text="", **self.folders)
+        snap = self.c.collect(self.inputs, now=NOW, herdr=herdr, ps_text="", **self.folders)
         last = snap["teams"][0]["messages"]["last"]
         self.assertEqual(self.expected[0]["recipient"], "all")
         self.assertEqual(last, self.expected)

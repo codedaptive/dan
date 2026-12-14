@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from codeteam2.cli.main import main
+from codeteam2.cli import main
 from codeteam2.program import open_team as Team
 from codeteam2.store import FLAG_NO_WAKE, Store
 
@@ -26,7 +26,7 @@ def test_say_and_tick_no_wake(tmp_path, monkeypatch, case):
         '[v2]\ngather_s = 0\npatrol_min = 0\nmirror_min = 0\n'
     )
     team = Team(manifest)
-    team.t.team_file.write_text(json.dumps({"lanes": {}}))
+    (team.home / "team.json").write_text(json.dumps({"lanes": {}}))
     session = team.session("designer")
     herdr = FakeHerdr({s.agent: "absent" for s in team.sessions()})
     herdr.status[session.agent] = "idle" if case == "running" else "absent"

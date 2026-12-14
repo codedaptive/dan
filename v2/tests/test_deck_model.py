@@ -1,15 +1,15 @@
-"""Tests for the codeteam2.deck.model package: the flags and alerts derived from plain session, team and snapshot
+"""Tests for the dan.deck.model package: the flags and alerts derived from plain session, team and snapshot
 dicts, and the alert log. The flags between_turns, blocked, held, stalled, orphan and waiting_on_finished_child each
 have a row that raises them and one that does not; superseded_by has rows that name a successor and rows that do not.
 """
 import unittest
 
-from codeteam2.deck.model.agent_flags import agent_flags
-from codeteam2.deck.model.alert_log import AlertLog
-from codeteam2.deck.model.alerts import alerts
-from codeteam2.deck.model.derive import THRESHOLDS, derive
-from codeteam2.deck.model.session_flags import session_flags
-from deck_support import HOUR, MIN, NOW
+from dan.deck.model.agent_flags import agent_flags
+from dan.deck.model.alert_log import AlertLog
+from dan.deck.model.alerts import alerts
+from dan.deck.model.derive import THRESHOLDS, derive
+from dan.deck.model.session_flags import session_flags
+from dan.testing.deck import HOUR, MIN, NOW
 
 HELD = {"key": "held:tessa:Coord-a", "kind": "held", "team": "tessa", "session": "Coord-a",
         "text": "Coord-a has held mail", "since": NOW}

@@ -35,7 +35,7 @@ from types import SimpleNamespace
 HOME = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HOME / "v2"))
 sys.path.insert(0, str(HOME / "lib"))
-from codeteam2 import screen as screen_mod         # noqa: E402
+from dan.screen import reader as screen_mod         # noqa: E402
 from dan.model.errors import HerdrError
 from dan.model.scheduler import READY
 from codeteam2.program import open_runtime as Runtime    # noqa: E402

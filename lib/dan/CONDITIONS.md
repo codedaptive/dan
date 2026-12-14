@@ -16,16 +16,11 @@
 - Wave notes grant no import exceptions — tests/unit/test_dan_layers.py::test_wave_notes_cannot_allow_an_import
 - Contract tests use pytest and receive implementations from the test entry point — tests/unit/test_dan_layers.py::test_contract_dependencies
 - Only the matching program module supplies a contract’s pytest fixtures — tests/unit/test_dan_layers.py::test_contract_plugin
+- The codeteam2 CLI module remains executable — tests/program/test_child_entries.py::test_cli_module
+- Land can load every loop module and attribute it names — tests/program/test_loop_modules.py::test_land_loop_modules
+- Patrol receives its session through the ledger port — lib/dan/contracts/patrol.py::test_lane_evidence
 
 ## Owed
-
-The layer check scans `lib/dan`. The following modules under `v2/codeteam2` still import
-`codeteam2.program`. Their waves must inject the remaining dependencies and retire the program's
-`team.t` binding once the last v1 caller moves.
-
-- W3d owns `deck/collect/_load_team.py`, `deck/collect/_no_git.py`, `cli/__init__.py`, `cli/cmd_await.py`,
-  `cli/cmd_halt.py`, `cli/cmd_say.py`, `cli/cmd_launch.py`, `cli/cmd_up.py`, `cli/cmd_status.py`,
-  `plugin/cmd_questions.py` and `plugin/cmd_say.py`.
 
 The scheduler receives the patrol ledger and seat source as ports. In the program,
 `dan.adapters.team.LegacySeats` binds the session inbox lookup. The remaining v1 dependencies

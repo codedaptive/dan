@@ -3,8 +3,6 @@
 confirm_exit presses Stay and holds the exit for pending non-forced stops while background work runs. With no
 pending exit, or on a permission prompt, it presses nothing. The forced ("asked") answers and screen_hold's reads
 are proven for real in test_loop.py (test_real_screen_hold_exit_dialog, test_real_confirm_exit)."""
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -14,8 +12,7 @@ from dan.testing import scheduler as loop
 
 from conftest import loop_screen
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.screen import exit_dialog  # noqa: E402
+from dan.screen.exit_dialog import exit_dialog  # noqa: E402
 
 NOW = 1_000_000.0
 SESSION = SimpleNamespace(key="a", agent="agent-a", display="Coord-a")

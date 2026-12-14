@@ -360,7 +360,7 @@ def _halt_team(root, v55):
     from codeteam2.program import open_team
     team = open_team(root / "team.toml")
     team.poll_s = 0
-    team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "."}, "beta": {"path": "."}}}))
+    (team.home / "team.json").write_text(json.dumps({"lanes": {"alpha": {"path": "."}, "beta": {"path": "."}}}))
     for lane in ("alpha", "beta"):
         ledger = root / "workcrews" / lane / "ledger" / "orders" / "order.txt"
         ledger.parent.mkdir(parents=True, exist_ok=True)
@@ -374,10 +374,7 @@ def _halt_zone(zone, enclosed):
     output too."""
     zone.mkdir(parents=True)
     (zone / "source.txt").write_bytes(b"tracked source\n")
-    subprocess.run(["git", "init", "-q"], cwd=zone.parent if enclosed else zone, check=True, capture_output=True)
-    subprocess.run(["git", "add", "source.txt"], cwd=zone, check=True)
-    subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@local", "commit", "-qm", "source"],
-                   cwd=zone, check=True, capture_output=True)
+    loop.machine.git.init(str(zone.parent if enclosed else zone))
     for place in (zone, zone.parent) if enclosed else (zone,):
         for output in ("cargo-target", "target", ".build"):
             (place / output).mkdir()
@@ -386,13 +383,22 @@ def _halt_zone(zone, enclosed):
 
 @pytest.fixture
 def halt_teams(tmp_path, monkeypatch):
-    """build(case, v55): two teams ("halted", "other") with lanes alpha and beta, each lane's ledger file, and in each
-    zone tracked source.txt and build output, each zone its own repo except in not-own-work-tree; the halted team
-    gets a real Runtime with no session in herdr. Git runs under isolated_git for the whole test, its scratch repo
-    beside the team roots. Faked: herdr (FakeHerdr, no agents) and v1._someone_inside (the process table); the store
-    is real."""
-    from codeteam2.program import v1
+    """Team records are scoped to tmp_path. Git, processes, store and clock share the loop machine."""
+    from dataclasses import replace
+    from codeteam2.command_ports import command_ports
+    from dan.model.process import Result
 
+    def clean(request):
+        assert request.argv == ("make", "--no-print-directory", "zone-clean")
+        assert request.env["MAKEFILES"].endswith("/zone/zone.mk")
+        for name in ("cargo-target", "target", ".build"):
+            artifact = Path(request.cwd) / name / "artifact"
+            assert artifact.is_relative_to(tmp_path)
+            artifact.unlink()
+            artifact.parent.rmdir()
+        return 0, Result(0)
+
+    loop.machine.proc.programs["make"] = clean
     def build(case, v55):
         roots, teams, zones = [tmp_path / "halted", tmp_path / "other"], [], []
         for root in roots:
@@ -402,13 +408,12 @@ def halt_teams(tmp_path, monkeypatch):
         for zone in [zone for team_zones in zones for zone in team_zones]:
             # not-own-work-tree: the halted team's first zone sits inside a repo at its lane folder.
             _halt_zone(zone, case == "not-own-work-tree" and zone == zones[0][0])
-        monkeypatch.setattr(v1, "_someone_inside",
-                            lambda folder: case == "someone-inside" and Path(folder) == zones[0][0])
-        rt = make_runtime(teams[0], log=[].append, herdr=FakeHerdr({}), store=store)
-        return SimpleNamespace(roots=roots, teams=teams, zones=zones, rt=rt)
+        ports = replace(command_ports(), clock=loop.clock, proc=loop.machine.proc, git=loop.machine.git,
+                              someone_inside=lambda folder: case == "someone-inside" and Path(folder) == zones[0][0])
+        rt = make_runtime(teams[0], log=[].append, herdr=FakeHerdr({}), store=FakeStore())
+        return SimpleNamespace(roots=roots, teams=teams, zones=zones, rt=rt, commands=ports)
 
-    with isolated_git(tmp_path / "scratch"), real_store() as store:
-        yield build
+    return build
 
 
 class KilledStartSetup:
@@ -516,7 +521,7 @@ def patrol_case(tmp_path, monkeypatch):
         )
         from codeteam2.program import open_team
         team = open_team(manifest)
-        team.t.team_file.write_text(json.dumps({"product": "demo", "lanes": {"core": {"path": "."}}}))
+        (team.home / "team.json").write_text(json.dumps({"product": "demo", "lanes": {"core": {"path": "."}}}))
         return team
 
     with real_store() as store:
@@ -611,9 +616,9 @@ def patrol_inputs():
 
 
 def loop_screen():
-    from codeteam2 import screen
-    from codeteam2.screen.own_paste import own_paste
-    from codeteam2.screen.permission_prompt import QUESTION
+    from dan.screen import reader as screen
+    from dan.screen.own_paste import own_paste
+    from dan.screen.permission_prompt import QUESTION
 
     return SimpleNamespace(screen=screen, own_paste=own_paste, question=QUESTION)
 
@@ -644,3 +649,25 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
 def docs_review_scenario(tmp_path, monkeypatch):
     from dan.testing.docs_review import docs_review_scenario as scenario
     return scenario(tmp_path, monkeypatch, make_runtime, SCREEN_EMPTY)
+
+
+def deck_inputs():
+    """Fixture trees use the program readers with process, volume and clock inputs under test control."""
+    from dataclasses import replace
+    from codeteam2.deck_ports import deck_ports
+    from dan.fakes.panes import FakePanes
+    return replace(deck_ports(), disk_free_gib=volume_reading, proc=loop.machine.proc, clock=loop.clock,
+                   open_panes=lambda session: FakePanes(loop.clock))
+
+
+def volume_reading(path):
+    return 100.0
+
+
+@pytest.fixture
+def no_live_teams(tmp_path, monkeypatch):
+    """No test reads the live teams/ folder: the checkout's teams/ is an empty tmp folder unless a test fills it."""
+    from dan.cli import peers as peers_module
+    teams = tmp_path / "teams"
+    monkeypatch.setattr(peers_module, "TEAMS", teams)
+    return teams

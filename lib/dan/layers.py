@@ -20,7 +20,7 @@ ALLOWED = {
 
 # Each step may use all earlier steps in its chain. Siblings are independent.
 LOGIC_CHAINS = (
-    ({"team"}, {"lists"}, {"patrol"}, {"scheduler"}, {"deck", "cli"}),
+    ({"team"}, {"lists"}, {"patrol"}, {"scheduler"}, {"deck", "cli", "plugin", "screen"}),
     ({"zone"}, {"hooks"}),
     ({"zone", "buildq"}, {"wujiflow"}, {"runtime"}, {"landing"}),
 )

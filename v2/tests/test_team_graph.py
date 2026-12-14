@@ -9,7 +9,8 @@ from dan.layers_imports import imports
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGES = {"codeteam2": ROOT / "v2/codeteam2", "dan.team": ROOT / "lib/dan/team",
             "dan.lists": ROOT / "lib/dan/lists", "dan.patrol": ROOT / "lib/dan/patrol",
-            "dan.scheduler": ROOT / "lib/dan/scheduler"}
+            "dan.scheduler": ROOT / "lib/dan/scheduler", "dan.deck": ROOT / "lib/dan/deck",
+            "dan.cli": ROOT / "lib/dan/cli", "dan.plugin": ROOT / "lib/dan/plugin", "dan.screen": ROOT / "lib/dan/screen"}
 
 
 def package_graph(sources):
@@ -33,12 +34,16 @@ def test_team_graph():
             module = name + "." + ".".join(path.relative_to(root).with_suffix("").parts)
             sources[module.removesuffix(".__init__")] = module.rpartition(".")[0], path.read_text()
     graph = package_graph(sources)
-    assert graph["codeteam2"] == {"dan.scheduler", "dan.team", "dan.lists", "dan.patrol"}
+    assert graph["codeteam2"] == {"dan.scheduler", "dan.team", "dan.cli", "dan.plugin", "dan.deck", "dan.screen"}
+    assert graph["dan.cli"] == {"dan.scheduler", "dan.team", "dan.lists", "dan.patrol"}
+    assert graph["dan.deck"] == {"dan.team", "dan.lists"}
+    assert graph["dan.plugin"] == {"dan.team"}
+    assert not graph["dan.screen"]
     assert graph["dan.scheduler"] == {"dan.team", "dan.lists", "dan.patrol"}
     assert graph["dan.patrol"] == {"dan.team", "dan.lists"}
     assert graph["dan.lists"] == {"dan.team"}
     assert not graph["dan.team"]
-    for old in ("team", "lists", "patrol", "scheduler"):
+    for old in ("team", "lists", "patrol", "scheduler", "cli", "deck", "plugin", "screen"):
         assert not list((PACKAGES["codeteam2"] / old).rglob("*.py"))
     tuple(TopologicalSorter(graph).static_order())
 

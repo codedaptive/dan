@@ -43,7 +43,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     they ride along once when first seen and never wake (patrol_wakes)."""
     ports.ledger.begin_round()
     now = now or ports.clock.now()
-    t, tj = team.t, team.team_json()
+    t, tj = ports.ledger.patrol_team(team), team.team_json()
     pending = {}
     # per key, pending counts and wake_mail lists the store ts of waiting mail neither ride-along nor FLAG_NO_WAKE:
     # queued it starts an absent session (runtime_tick, plan); held or behind a no-turn episode it does not, yet counts
@@ -131,7 +131,7 @@ def _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, or
     names = {n} | ({s.display, s.agent} if s else set())
     orc_names, orc_rows = orc
     rows = {**orc_rows, **{m["id"]: m for x in names for m in store.recent(target=x, limit=200)}}
-    has_work = ports.ledger.has_rows(team.t, n, r, now, lane_session(st, n)) \
+    has_work = ports.ledger.has_rows(ports.ledger.patrol_team(team), n, r, now, lane_session(st, n)) \
         or any(rec["zone"] == n and directory(ports.files, Path(rec["tree"])) for rec in records)
     return unanswered_requests(n, names, list(rows.values()), status.get(n, "absent"),
                                        st.get(n, {}).get("state_since"), has_work, now, idle_min,

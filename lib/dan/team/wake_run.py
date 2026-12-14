@@ -12,4 +12,4 @@ def wake_run(launch, notify, a) -> None:
     if len(a.rest) != 2:  # launch takes any number of targets, so the count is checked here
         raise ValueError(f"wake-run takes a manifest and an agent, got {a.rest!r}")
     r = launch("launch", *a.rest, capture=True)
-    notify("codeteam launch", ((r.stdout or r.stderr).strip() or "done")[-300:])
+    notify("codeteam launch", ((r.text() or r.error_text()).strip() or "done")[-300:])

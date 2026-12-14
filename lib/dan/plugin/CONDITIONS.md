@@ -1,0 +1,4 @@
+- Session filtering respects the invoking herdr socket — v2/tests/test_plugin_layer.py::PluginTests::test_session_and_teams_here
+- Startup continues after a team fails — v2/tests/test_plugin_layer.py::PluginTests::test_startup_goes_on_after_a_failed_up
+- Wake detaches launch and returns immediately — v2/tests/test_wake_run.py::test_wake_detaches_and_returns_without_waiting
+- Registration preserves existing config bytes, permissions and symlinks — v2/tests/integration/test_plugin_add_team.py::test_add_team_filesystem

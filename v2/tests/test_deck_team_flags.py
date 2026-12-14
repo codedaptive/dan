@@ -1,7 +1,9 @@
 """Tests for collect/team_flags.py: a team's state and heartbeat age from its folder."""
 
-from deck_support import NOW, CollectReaderCase, assert_same, put_file
-from codeteam2.deck.collect.team_flags import team_flags
+from conftest import deck_inputs
+from dan.testing.deck import NOW
+from deck_support import CollectReaderCase, assert_same, put_file
+from dan.deck.collect.team_flags import team_flags
 
 
 class CollectTests(CollectReaderCase):
@@ -23,4 +25,4 @@ class CollectTests(CollectReaderCase):
             for rel, text in files.items():
                 put_file(home / rel, text)
             with self.subTest(name):
-                assert_same(self, team_flags(home, NOW)[key], want)
+                assert_same(self, team_flags(deck_inputs(), home, NOW)[key], want)

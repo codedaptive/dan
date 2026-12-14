@@ -1,6 +1,6 @@
 import unittest
 
-from codeteam2.deck.collect.read_lock_holder import read_lock_holder
+from dan.deck.collect.read_lock_holder import read_lock_holder
 
 
 class ReadLockHolderTests(unittest.TestCase):

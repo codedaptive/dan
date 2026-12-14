@@ -1,4 +1,5 @@
 """The loop refreshes at the hook's point before delivering waiting mail."""
+from dan.testing.commands import commands
 import json
 from types import SimpleNamespace
 
@@ -131,8 +132,8 @@ def test_compact_now_respects_refresh(scenario, in_progress):
     before = [r["body"] for r in store.pending("a", held=True) if r["kind"] == RUNTIME]
     lines = []
     rt.log = lines.append
-    from codeteam2.cli.cmd_compact_now import cmd_compact_now
-    cmd_compact_now(team, rt, SimpleNamespace(name="a"))
+    from dan.cli.cmd_compact_now import cmd_compact_now
+    cmd_compact_now(commands(), team, rt, SimpleNamespace(name="a"))
     assert len(lines) == 1 and team.session("a").display in lines[0]
     after = [r["body"] for r in store.pending("a", held=True) if r["kind"] == RUNTIME]
     assert after == (before if in_progress else [COMPACT[2],

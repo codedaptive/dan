@@ -27,6 +27,7 @@ from dan.model.team import Team
 class _Record:
     inode: int
     mtime_ns: int
+    birth_ns: int
     mode: int
     data: bytes = b""
     locked: bool = False
@@ -62,7 +63,8 @@ class FakeFiles:
                 self._folders[parent] = self._new(0o777 & ~umask)
 
     def _new(self, mode: int, data: bytes = b"") -> _Record:
-        return _Record(next(self._ids), self.clock.now_ns(), mode, data)
+        now = self.clock.now_ns()
+        return _Record(next(self._ids), now, now, mode, data)
 
     def _check(self, name: Path) -> None:
         if name in self._folders:
@@ -294,7 +296,8 @@ class FakeFiles:
         if name in self.links and name not in self._link_info:
             self._link_info[name] = self._new(0o777, os.fsencode(self.links[name]))
         entry = self._folders.get(name) or self._link_info.get(name) or self._file(name)
-        return FileInfo(len(entry.data), entry.mtime_ns, entry.inode, entry.mode, name in self._folders, name in self._files)
+        return FileInfo(len(entry.data), entry.mtime_ns, entry.inode, entry.mode, name in self._folders, name in self._files,
+                        birth=entry.birth_ns / 1e9)
 
     def symlink(self, path, target):
         name = _path(path)

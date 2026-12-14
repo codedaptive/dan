@@ -72,10 +72,10 @@ BASH_DEFAULT_TIMEOUT_MS = "123"
         path = tmp_path / "team.toml"
         path.write_text(source)
         team = open_team(path)
-        team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {
+        team.ports.seats.session.team_file.write_text(json.dumps({"lanes": {"alpha": {
             "path": "pkg/alpha", "test": "make check", "owns": ["pkg/a", "pkg/b"]}}}))
-        assert team.t.cmd("say") == f"{tool}/v2/bin/codeteam2 say {path}"
-        assert team.t.cmd("sweep") == f"{tool}/bin/codeteam sweep {path}"
+        assert team.ports.seats.session.cmd("say") == f"{tool}/v2/bin/codeteam2 say {path}"
+        assert team.ports.seats.session.cmd("sweep") == f"{tool}/bin/codeteam sweep {path}"
         capsys.readouterr()
         return team.ports, team.settings, lambda: capsys.readouterr().err.splitlines()
 

@@ -1,6 +1,7 @@
 """Tests for collect/_session_sources.py through collect(): which status-line log gives a session's context and cost."""
 
-from deck_support import NOW, CollectReaderCase, iso, orc_team, orc_team_snapshot, write_jsonl
+from dan.testing.deck import NOW, iso
+from deck_support import CollectReaderCase, orc_team, orc_team_snapshot, write_jsonl
 
 
 def status_row(sid, ts, used, cost, cwd):

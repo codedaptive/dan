@@ -1,8 +1,9 @@
 """Tests for collect/count_compactions.py: the compactions in a transcript's tail, followed across appends."""
+from conftest import deck_inputs
 import json
 
 from deck_support import BOUNDARY, USER_TURN, CollectReaderCase, append_text
-from codeteam2.deck.collect.count_compactions import count_compactions
+from dan.deck.collect.count_compactions import count_compactions
 
 
 class CollectTests(CollectReaderCase):
@@ -35,5 +36,5 @@ class CollectTests(CollectReaderCase):
                         path.write_text(text)
                     else:
                         append_text(path, text)
-                    got = count_compactions(path, cache) if cached else count_compactions(path)
+                    got = count_compactions(deck_inputs(), path, cache) if cached else count_compactions(deck_inputs(), path)
                     self.assertEqual(got if isinstance(want, tuple) else got[0], want)

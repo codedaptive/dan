@@ -1,8 +1,10 @@
 """Tests for collect/read_job.py: one build queue job file read into the fields the deck shows."""
+from conftest import deck_inputs
 import json
 
-from deck_support import DIR, NOW, QueueReadCase, assert_same, job, put_file
-from codeteam2.deck.collect.read_job import read_job
+from dan.testing.deck import NOW, job
+from deck_support import DIR, QueueReadCase, assert_same, put_file
+from dan.deck.collect.read_job import read_job
 
 
 # The read_job fields a row may miss when the file does not give them; every other field is always there.
@@ -58,7 +60,7 @@ class QueueReadTests(QueueReadCase):
                 path.rmdir()
             put_file(path, content)
             with self.subTest(name):
-                got = read_job(path)
+                got = read_job(deck_inputs(), path)
                 if want is None:
                     self.assertIsNone(got)
                     continue

@@ -11,7 +11,8 @@ from unittest.mock import patch
 
 from conftest import integration_only
 
-from deck_support import WEB, needs_node, render_snapshot
+from dan.testing.deck import render_snapshot
+from deck_support import WEB, needs_node
 
 
 class FakeCollector:
@@ -25,7 +26,7 @@ class ServedPageTests(unittest.TestCase):
     """The real web folder through build_server on 127.0.0.1, port 0, motion off."""
 
     def setUp(self):
-        from codeteam2.deck.server.build_server import build_server
+        from codeteam2.deck_build_server import build_server
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

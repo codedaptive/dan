@@ -5,7 +5,7 @@ import unittest
 
 from deck_support import (BOUNDARY, assistant, outputs, synthetic, text, tool_result, user,
                           user_blocks)
-from codeteam2.deck.collect.turn_stats import turn_stats
+from dan.deck.collect.turn_stats import turn_stats
 
 
 def meta_user(content="Base directory for this skill: /x"):

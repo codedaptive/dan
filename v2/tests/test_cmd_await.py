@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from codeteam2.store import Store  # noqa: E402
+from dan.testing.scheduler import FakeStore  # noqa: E402
 
 from conftest import FakeHerdr, FakeTeam, integration_only, make_runtime  # noqa: E402
 
@@ -24,12 +24,11 @@ class CliAwaitTests(unittest.TestCase):
         (root / "team.json").write_text(json.dumps({"lanes": {"a": {}, "b": {}}}))
         self.team.t.team_file = root / "team.json"
         self.team.t.ledger = lambda n: root / n / "ledger"
-        self.store = Store(root / "m.db")
+        self.store = FakeStore()
         self.rt = make_runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "idle"}),
                           store=self.store)
 
     def tearDown(self):
-        self.store.db.close()
         self.d.cleanup()
 
     def run_cli(self, *argv):

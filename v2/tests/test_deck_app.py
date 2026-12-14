@@ -1,4 +1,4 @@
-"""Tests for codeteam2.deck.app: `deck --json` and `deck --pane` through cli.main (herdr faked: a workspace created, a
+"""Tests for codeteam2.deck_app: `deck --json` and `deck --pane` through cli.main (herdr faked: a workspace created, a
 running pane reused, herdr's errors printed), `deck --web` handing its options to serve, _parse's defaults, and
 --no-motion with the environment switches that turn motion off.
 """
@@ -6,12 +6,12 @@ import contextlib
 import io
 import json
 import os
-import subprocess
 import unittest
 from unittest.mock import patch
 
 from dan.model.errors import HerdrError
-from deck_support import NOW, FakeDeckHerdr
+from dan.testing.deck import NOW
+from deck_support import FakeDeckHerdr
 
 
 class AppTests(unittest.TestCase):
@@ -27,11 +27,11 @@ class AppTests(unittest.TestCase):
     def test_json_prints_the_collected_snapshot_before_any_team_is_built(self):
         snap = {"version": 1, "at": NOW, "teams": []}
         with patch("codeteam2.cli.Team") as team, \
-                patch("codeteam2.deck.collect.collect", return_value=snap) as collect:
+                patch("dan.deck.collect.snapshot.collect", return_value=snap) as collect:
             code, out, _ = self.run_main("deck", "--json", "x")
         self.assertEqual(code, 0)
         collect.assert_called_once()
-        self.assertEqual(tuple(collect.call_args.args[0]), ("x",))
+        self.assertEqual(tuple(collect.call_args.args[1]), ("x",))
         self.assertEqual(json.loads(out), snap)
         team.assert_not_called()
 
@@ -54,7 +54,7 @@ class AppTests(unittest.TestCase):
              0, ("p5",), (), (), None,
              {("pane", "run"), ("pane", "rename"), ("workspace", "create")}, []),
             ("herdr fails", [], ([], [], HerdrError("exit", "boom")), 1, (), ("herdr:", "boom"), (), None, set(), []),
-            ("herdr times out", [], ([], [], subprocess.TimeoutExpired(["herdr", "workspace", "list"], 10)),
+            ("herdr times out", [], ([], [], TimeoutError("herdr workspace list after 10s")),
              1, (), ("herdr:",), ("Traceback",), None, set(), []),
             ("herdr is not installed", [], ([], [], FileNotFoundError(2, "No such file or directory", "herdr")),
              1, (), ("herdr:",), ("Traceback",), None, set(), []),
@@ -62,7 +62,7 @@ class AppTests(unittest.TestCase):
         for case, argv, (workspaces, panes, fail), code, prints, says, lacks, verbs, never, calls in rows:
             with self.subTest(case):
                 fake = FakeDeckHerdr(workspaces, panes, fail=fail)
-                with patch("codeteam2.deck.app.Herdr", return_value=fake):
+                with patch("codeteam2.deck_app.open_panes", return_value=fake):
                     try:
                         got, out, err = self.run_main("deck", "--pane", *argv)
                     except Exception as e:
@@ -81,15 +81,15 @@ class AppTests(unittest.TestCase):
                     self.assertIn(made, fake.calls)
 
     def test_main_web_passes_options_and_returns_serve_result(self):
-        from codeteam2.deck.app import main
-        from codeteam2.deck.server import serve as serve_module
+        from codeteam2.deck_app import main
+        from codeteam2 import deck_serve as serve_module
 
         with patch.object(serve_module, "serve", return_value=17) as serve:
             self.assertEqual(main(["--web", "alpha", "--port", "9000", "--no-motion"]), 17)
         serve.assert_called_once_with(["alpha"], port=9000, interval=2.0, thresholds=None, motion_on=False)
 
     def test_parse_web_default_port(self):
-        from codeteam2.deck.app import _parse
+        from codeteam2.deck_app import _parse
 
         args = _parse(["--web"])
         self.assertTrue(args.web)
@@ -102,7 +102,7 @@ class MotionAppTests(unittest.TestCase):
     def main(self, argv, env):
         """app.main(argv) under env (NO_MOTION and TERM unset unless given) with curses.wrapper faked; the
         wrapper's call."""
-        from codeteam2.deck import app
+        from codeteam2 import deck_app as app
         with patch.dict(os.environ, env), patch("curses.wrapper") as wrapper, \
                 contextlib.redirect_stderr(io.StringIO()):
             for name in {"NO_MOTION", "TERM"} - env.keys():
@@ -118,11 +118,11 @@ class MotionAppTests(unittest.TestCase):
         return call.kwargs.get("motion_on", call.args[-1])
 
     def test_pane_passes_no_motion_to_the_deck_it_runs(self):
-        from codeteam2.deck import app
+        from codeteam2 import deck_app as app
         from dan.team.constants import CODETEAM2
         fake = FakeDeckHerdr([{"workspace_id": "w1", "label": "tessa"}],
                              [{"pane_id": "p1", "workspace_id": "w1", "label": "tessa-orc"}])
-        with patch("codeteam2.deck.app.Herdr", return_value=fake), contextlib.redirect_stdout(io.StringIO()), \
+        with patch("codeteam2.deck_app.open_panes", return_value=fake), contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()):
             try:
                 self.assertEqual(app.main(["--pane", "--no-motion", "moot"]), 0)

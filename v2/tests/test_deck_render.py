@@ -1,4 +1,4 @@
-"""Tests for codeteam2.deck.render's render: the screen drawn from a fixture snapshot, every screen's facts and
+"""Tests for dan.deck.render's render: the screen drawn from a fixture snapshot, every screen's facts and
 colours (the screen tables, the *_cases functions: each row a deck_support.case, checked and reported on its own),
 every width, a failed source, FLEET's wrap, sparkline, the golden screen at 120 columns (deck_golden_120.txt) and
 the key line. Over 300 lines: test_each_screen_row_shows_its_facts_and_colours reads every screen table below, so
@@ -7,11 +7,13 @@ the tables stay in this file with that test.
 import copy
 from pathlib import Path
 
-from deck_support import (BUDGET_WIDTHS, KEY_LINE, NOW, RenderCase, WARM, a_session, a_team, box_bodies, broken_boxes,
-                          case, chain, find_box, hhmm, render_empty_queue, render_messages, render_session,
-                          render_snapshot, row_text, set_flags, set_mail, set_session, set_team, set_volume,
-                          tall_snapshot)
-from codeteam2.deck.render.sparkline import sparkline
+from dan.testing.deck import (
+    BUDGET_WIDTHS, KEY_LINE, NOW, WARM, a_session, a_team, box_bodies, broken_boxes, case, chain, find_box,
+    hhmm, render_empty_queue, render_messages, render_session, render_snapshot, row_text, set_flags, set_mail,
+    set_session, set_team, set_volume, tall_snapshot
+)
+from deck_support import RenderCase
+from dan.deck.render.sparkline import sparkline
 
 
 GOLDEN = Path(__file__).resolve().parent / "deck_golden_120.txt"
@@ -93,7 +95,7 @@ def fleet_cases():
 
 
 def team_cases():
-    from codeteam2.deck.render.sparkline import sparkline
+    from dan.deck.render.sparkline import sparkline
     spark = sparkline(render_messages()["hourly"])
     badges = (("child done", chain(set_flags("Orc-Alpha", waiting_on_finished_child=True, typing=True),
                                    set_session("Orc-Alpha", draft_since=NOW - 5)),

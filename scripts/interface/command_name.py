@@ -3,11 +3,11 @@ from pathlib import PurePosixPath
 
 # Which command runs a package's parsers, so a lane moving parser code inside its package keeps the names.
 # Longest prefix first: land_v55/session is codeteam's, the rest of land_v55 is codeteam-land's, and codeteam2
-# hands its `deck` verb to deck/app.py's own parser (cli.py main's first line).
+# hands its `deck` verb to deck_app.py's own parser (cli.py main's first line).
 RUNNERS = (
     ("bin/land_v55/session/", "codeteam"),
     ("bin/land_v55/", "codeteam-land"),
-    ("v2/codeteam2/deck/", "codeteam2 deck"),
+    ("v2/codeteam2/deck_app.py", "codeteam2 deck"),
     ("v2/codeteam2/", "codeteam2"),
 )
 

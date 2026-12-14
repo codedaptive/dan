@@ -12,7 +12,8 @@
 ## Moves to W2a (files port)
 
 W2a owns the file read. Feed its result to the pure `reader.loads` once. Keep each caller's path selection,
-cache lifetime, diagnostics and failure policy. The W8 entries below remain in the landing hosts until that wave.
+cache lifetime, diagnostics and failure policy. The CLI, deck and plugin readers now use the files port.
+The W8 entries below remain in the landing hosts until that wave.
 
 ### Five wrappers and their direct callers
 
@@ -25,7 +26,7 @@ cache lifetime, diagnostics and failure policy. The W8 entries below remain in t
   Its callers are `cargo_group_tests.py`, `ccjin_selector.py`, `is_zone_target.py`, `jin_team.py` and `session_lane.py`.
 - `share/codeteam_jj_manifest.py` — `codeteam_jj_manifest` converts read and parse failures to `JjError` through
   `codeteam_jj.py`. Its callers are `codeteam_jj_history.py` and `codeteam_jj_widen_request.py`.
-- `v2/codeteam2/cli/peers.py` — `peer_data` skips unreadable peers. Its callers are `peer_manifest` in that file,
+- `lib/dan/cli/peers.py` — `peer_data` skips unreadable peers. Its callers are `peer_manifest` in that file,
   `link_target.py`, `other_team.py` and `say_hint.py`.
 
 ### Other team manifest reads
@@ -48,10 +49,10 @@ cache lifetime, diagnostics and failure policy. The W8 entries below remain in t
 | `share/codeteam_prune_reused.py` | `_prune_team` |
 | `share/codeteam_stale_target.py` | `_opted_in_root` |
 | `share/lane_walls_load_walls.py` | `load_walls` |
-| `v2/codeteam2/deck/collect/add_landing.py` | `_landing` |
-| `v2/codeteam2/deck/collect/queue_dirs.py` | `_repo` |
+| `lib/dan/deck/collect/add_landing.py` | `_landing` |
+| `lib/dan/deck/collect/queue_dirs.py` | `_repo` |
 | `v2/codeteam2/helpers/seat_of_sid.py` | `_state_path` |
-| `v2/codeteam2/plugin/manifest_info.py` | `manifest_info` |
+| `lib/dan/plugin/manifest_info.py` | `manifest_info` |
 | `v2/smoke/smoke_restart/run_restart_test.py` | `run_restart_test` |
 | `v2/smoke/smoke_run/run_smoke.py` | `run_smoke` |
 | `v2/tools/status_counts/team_counts.py` | `team_counts` |

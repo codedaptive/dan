@@ -1,9 +1,10 @@
-"""Tests for codeteam2.deck.collect's team_manifests over a fixture home and devlop folder."""
+"""Tests for dan.deck.collect's team_manifests over a fixture home and devlop folder."""
+from conftest import deck_inputs
 import tempfile
 import unittest
 from pathlib import Path
 
-from codeteam2.deck.collect.team_manifests import team_manifests
+from dan.deck.collect.team_manifests import team_manifests
 
 
 class TeamManifestsTest(unittest.TestCase):
@@ -44,5 +45,5 @@ class TeamManifestsTest(unittest.TestCase):
                 for rel in files:
                     (root / rel).parent.mkdir(parents=True, exist_ok=True)
                     (root / rel).write_text("")
-                got = team_manifests(teams_dir, home=root / "codeteam", devlop=root / "devlop")
+                got = team_manifests(deck_inputs(), teams_dir, home=root / "codeteam", devlop=root / "devlop")
                 self.assertEqual([str(p.relative_to(root)) for p in got], want)

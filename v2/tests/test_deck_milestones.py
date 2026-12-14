@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 
 from conftest import integration_only
-from deck_support import find_box, render_snapshot, row_text
-from codeteam2.deck import render
+from dan.testing.deck import find_box, render_snapshot, row_text
+from dan.deck.render import render
 
 TASKS = [
     {"id": "1", "subject": "Ship the deck panel", "status": "completed"},

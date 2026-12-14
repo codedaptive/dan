@@ -140,3 +140,15 @@ def test_malformed_identity(herdr_command, key):
         with pytest.raises(KeyError) as failure:
             read("seat")
         assert failure.value.args == (key,)
+
+
+def test_plugin_inherits_socket(plugin_command):
+    panes, command, env = plugin_command
+    command.return_value = Result(1, b'{"result":{"panes":[{"pane_id":"p"}]}}\n{broken')
+    assert panes.panes() == [{"pane_id": "p"}]
+    command.assert_called_once_with(["herdr", "pane", "list"], stdin=None)
+    command.return_value = Result(1, b'{"error":{"code":"offline"}}')
+    assert panes.workspaces() == []
+    panes.notify("title", "text")
+    command.assert_called_with(["herdr", "notification", "show", "title", "--body", "text"], stdin=None)
+    assert env["HERDR_SOCKET_PATH"] == "/other/socket"

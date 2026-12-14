@@ -1,12 +1,10 @@
 """Landing queue line in the terminal and web team boxes."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from conftest import integration_only
-from deck_support import box_bodies, call_js, needs_node, row_text, rows_of
-from codeteam2.deck.render._team_box import _team_box
+from dan.testing.deck import box_bodies, row_text
+from deck_support import call_js, needs_node, rows_of
+from dan.deck.render._team_box import _team_box
 
 
 @integration_only

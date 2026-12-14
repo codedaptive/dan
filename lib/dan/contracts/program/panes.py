@@ -207,8 +207,7 @@ def listed_windows(request, tmp_path):
                          herdr="herdr", tmux="tmux", env={}, use_terminal=False)
 
 
-@pytest.fixture
-def herdr_command(tmp_path, monkeypatch):
+def _command(tmp_path, monkeypatch, *, plugin=False):
     """Record the process boundary before FakeProc resolves inherited stdin."""
     from unittest.mock import Mock
 
@@ -218,5 +217,15 @@ def herdr_command(tmp_path, monkeypatch):
     command = Mock(return_value=Result(0))
     monkeypatch.setattr(proc, "run", command)
     panes = TerminalPanes(proc, FakeFiles(clock=clock), clock, "mine", directory=tmp_path, socket="private",
-                          herdr="herdr", tmux="tmux", env=env, use_terminal=False)
+                          herdr="herdr", tmux="tmux", env=env, use_terminal=False, plugin=plugin)
     return panes, command, env
+
+
+@pytest.fixture
+def herdr_command(tmp_path, monkeypatch):
+    return _command(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def plugin_command(tmp_path, monkeypatch):
+    return _command(tmp_path, monkeypatch, plugin=True)

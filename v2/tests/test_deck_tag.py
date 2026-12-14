@@ -2,12 +2,18 @@
 deck-motion "The contract between units (tags)"), draw ignoring them, and every row fitting the width with motion
 off and on. Fixtures come from deck_support; nothing here reads a file, a team or a terminal.
 """
+from dan.deck.motion.strip import strip as motion_strip
+from dan.deck.render.draw import draw
+from dan.deck.render._colour_attrs import _colour_attrs
 import copy
 import curses
 from unittest.mock import patch
 
-from deck_support import (A3, LONG_TRACE, NOW, RenderCase, TURNS, a_session, a_team, find_box, fleet_snapshot,
-                          render_snapshot, row_text, stress_snapshot)
+from dan.testing.deck import (
+    A3, LONG_TRACE, NOW, TURNS, a_session, a_team, find_box, fleet_snapshot, render_snapshot, row_text,
+    stress_snapshot
+)
+from deck_support import RenderCase
 
 
 WIDTHS = (60, 80, 120, 200)
@@ -250,28 +256,27 @@ class MotionTagTests(RenderCase):
         self.assertEqual(words(both[0][3])[0], "green", both[0])
 
     def test_motion_off_carries_no_tilde_word_and_motion_on_stripped_is_motion_off(self):
-        from codeteam2.deck import motion
         for label, snap, width, kwargs in motion_screens():
             with self.subTest(snap=label, width=width, height=kwargs["height"]):
                 still = self.rows(snap, width, motion=False, **kwargs)
                 self.assertEqual([p for p in placed(still) if any(w.startswith("~") for w in words(p[3]))], [])
                 moving = self.rows(snap, width, motion=True, **kwargs)
                 self.assertEqual(strip_tags(moving), still)
-                self.assertEqual(motion.strip(moving), still)
+                self.assertEqual(motion_strip(moving), still)
 
     def test_draw_ignores_tilde_words(self):
         plain = [[("● ", "green"), ("x", None)]]
         tagged = [[("● ", "green ~pulse ~flash:alpha:9"), ("x", "~flash:alpha:9")]]
         screens = []
         # The attributes are set up once per process: start from none, and leave none built on the fake curses.
-        self.r._colour_attrs.cache_clear()
-        self.addCleanup(self.r._colour_attrs.cache_clear)
+        _colour_attrs.cache_clear()
+        self.addCleanup(_colour_attrs.cache_clear)
         with patch("curses.start_color"), patch("curses.use_default_colors"), patch("curses.init_pair"), \
                 patch("curses.color_pair", side_effect=lambda n: n << 8), patch("curses.COLORS", 256, create=True):
             for rows in (plain, tagged):
                 screen = FakeScreen(3, 10)
                 try:
-                    self.r.draw(screen, rows)
+                    draw(curses, screen, rows)
                 except KeyError as e:
                     self.fail(f"draw looked up a ~ word: {e}")
                 screens.append(screen.calls)

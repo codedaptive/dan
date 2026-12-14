@@ -1,0 +1,2 @@
+- Importing the motion engine does not initialize curses — v2/tests/test_deck_motion.py::MotionTests::test_importing_motion_does_not_import_curses
+- Only tagged segments change between frames — v2/tests/test_deck_motion.py::MotionTests::test_two_frames_differ_only_inside_tagged_segments

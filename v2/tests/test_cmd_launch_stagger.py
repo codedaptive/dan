@@ -1,9 +1,10 @@
 """Unit tests for launch's staggered staff starts and its resume rule (up's, start_resumes), using a fake clock and runtime."""
+from dan.testing.commands import commands
+from dan.cli.cmd_launch import cmd_launch
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-from codeteam2 import cli
 from dan.testing.stagger import A_NO_TURN, A_TURNED, ABSENT, Clock, FakeRuntime, FakeTeam
 
 
@@ -12,9 +13,8 @@ def launch(views, state=None, resume=False):
     team = FakeTeam(["a", "b"], state or {})
     rt = FakeRuntime(team, clock, views)
     args = SimpleNamespace(targets=["a", "b"], now=False, resume=resume)
-    with mock.patch("codeteam2.program.clock.now", clock.now), mock.patch("codeteam2.program.clock.sleep", clock.sleep), \
-            mock.patch("builtins.print"):
-        cli.cmd_launch(team, rt, args)
+    with mock.patch("builtins.print"):
+        cmd_launch(commands(clock=clock), team, rt, args)
     return rt, clock
 
 

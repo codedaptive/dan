@@ -306,6 +306,9 @@ name = "loop"
 path = "."
 role = "zone"
 owns = [
+        "lib/dan/cli",
+        "lib/dan/plugin",
+        "lib/dan/screen",
         "lib/dan/scheduler",
         "lib/dan/program/mirror.py",
         "lib/dan/program/transcripts.py",
@@ -319,6 +322,7 @@ owns = [
         "lib/dan/testing/patrol_records.py",
         "lib/dan/testing/team.py",
         "lib/dan/testing/stagger.py",
+        "lib/dan/testing/commands.py",
         "v2/[!ct]*",
         "v2/teams",
         "v2/tools",
@@ -331,7 +335,6 @@ owns = [
         "v2/tests/integration/test_plugin*",
         "v2/tests/integration/test_cmd_say*",
         "v2/tests/integration/test_scheduler_*",
-        "v2/tests/integration/test_backup_*",
         "v2/tests/integration/test_say_no_wake.py",
         "v2/tests/test_check_agents_resume.py",
         "v2/tests/integration/test_say_bare_name.py",
@@ -421,7 +424,9 @@ name = "deck"
 path = "."
 role = "zone"
 owns = [
-        "v2/codeteam2/deck",
+        "lib/dan/deck",
+        "lib/dan/testing/deck.py",
+        "v2/codeteam2/deck_*.py",
         "v2/tests/deck_*",
         "v2/tests/integration/test_deck_*",
         "v2/tests/integration/test_milestones_panel_web.py",
@@ -441,7 +446,7 @@ owns = [
         ]
 deps = ["loop", "runtime", "buildq"]
 jin_checks = { unit = ["v2-tests"], zone = ["v2-tests-zone", "v2-tests-integration"] }
-job = "Deck: v2/codeteam2/deck, the loop's status deck (collect, panels, web view), and its tests and goldens."
+job = "Deck: lib/dan/deck, the loop's status deck (collect, panels, web view), and its tests and goldens."
 
 [[lanes]]
 name = "hooks"

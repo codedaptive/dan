@@ -1,7 +1,7 @@
 """Tests for collect/read_ps.py: a ps listing read into pids, elapsed seconds and arguments."""
 import unittest
 
-from codeteam2.deck.collect.read_ps import read_ps
+from dan.deck.collect.read_ps import read_ps
 
 
 class CollectTests(unittest.TestCase):

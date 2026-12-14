@@ -2,7 +2,7 @@
 import unittest
 
 from deck_support import assistant, tool_result, user, user_blocks
-from codeteam2.deck.collect.recent_trace import recent_trace
+from dan.deck.collect.recent_trace import recent_trace
 
 # (case, records, n or None for the default, the trace)
 TRACES = (

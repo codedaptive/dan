@@ -1,20 +1,20 @@
 """Tests for collect/_tail_window.py: a first read drops the line the window cuts and an unreadable tail is empty,
 and a transcript's tail window read through short reads gives the transcript's state, tools and trace. Both read real
 files, so both are in the integration group."""
+from conftest import deck_inputs
 import builtins
 import io
 import json
 import os
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import integration_only  # noqa: E402
-from deck_support import NOW, USER_TURN, CacheRefreshCase, append_text, write_jsonl  # noqa: E402
-from codeteam2.deck.collect._tail_window import _tail_window  # noqa: E402
+from dan.testing.deck import NOW
+from deck_support import USER_TURN, CacheRefreshCase, append_text, write_jsonl
+from dan.deck.collect._tail_window import _tail_window  # noqa: E402
 
 # Ten lines; line 7 (index 6) is text ending in a whole JSON object, so a window that cuts line 7 just before that
 # object leaves a fragment that parses: only dropping the cut line keeps id 66 out of the records.
@@ -37,11 +37,11 @@ class TailWindowTests(unittest.TestCase):
             for i, (name, gone, tail, ids, state) in enumerate(rows):
                 path = Path(tmp) / f"t-{i}.jsonl"
                 path.write_text("".join(line + "\n" for line in LINES))
-                st = os.stat(path)
+                st = deck_inputs().files.info(path)
                 if gone:
                     path.unlink()
-                with self.subTest(name), patch("codeteam2.deck.collect._tail_window.TAIL", tail):
-                    window = _tail_window(path, st)
+                with self.subTest(name), patch("dan.deck.collect._tail_window.TAIL", tail):
+                    window = _tail_window(deck_inputs(), path, st)
                     self.assertEqual([r["i"] for r in window["records"]], ids)
                     if state is not None:
                         self.assertEqual(window["state"], state)

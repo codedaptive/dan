@@ -1,11 +1,13 @@
 """Command and loop interleavings on the same team's state."""
-import time
+from dan.testing.commands import commands
+from dan.cli.cmd_drop import cmd_drop
+from dan.cli.cmd_down import cmd_down
+from dan.cli.cmd_sleep import cmd_sleep
+from dan.cli.cmd_up import cmd_up
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
-from codeteam2 import cli
 from dan.testing import scheduler as loop
 
 from conftest import NOW, ExitDialogPane, KilledStartSetup, owned
@@ -14,15 +16,11 @@ from conftest import NOW, ExitDialogPane, KilledStartSetup, owned
 class CommandStartTests(KilledStartSetup, unittest.TestCase):
     def setUp(self):
         super().setUp()
-        self.cmd_up = cli.cmd_up
         self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)
-        self.enterContext(patch.object(time, "time", loop.clock.now))
 
     def test_killed_start_up_persists_first_staff(self):
-        from functools import partial
         from unittest import mock
 
-        from dan.team.up_start import up_start
         from dan.testing.stagger import Clock
 
         def run(pane, command):
@@ -32,9 +30,9 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
 
         clock = Clock()
         self.herdr.pane_run = run
-        with mock.patch("dan.testing.scheduler.clock.now", clock.now), mock.patch("codeteam2.cli.cmd_up.up_start", partial(up_start, clock)):
+        with mock.patch("dan.testing.scheduler.clock.now", clock.now), mock.patch("dan.testing.scheduler.clock.sleep", clock.sleep):
             with self.assertRaises(KeyboardInterrupt):
-                self.cmd_up(self.team, self.rt, self.args)
+                cmd_up(commands(), self.team, self.rt, self.args)
         record = self.team.load_state().get("a", {})
         self.assertTrue(record.get("starting_at"))
         self.assertEqual(record.get("sid"), "sid-1")
@@ -42,7 +40,7 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
     def test_killed_start_later_up_refuses_recent_start(self):
         self.team.save_state({"a": {"starting_at": loop.clock.now() - 10, "sid": "sid-existing"}})
         self.args.targets = ["a"]
-        self.cmd_up(self.team, self.rt, self.args)
+        cmd_up(commands(), self.team, self.rt, self.args)
         self.assertEqual(self.herdr.runs, [])
         self.assertTrue(any("Coord-a: started" in line and "not started again" in line for line in self.logs))
 
@@ -52,7 +50,7 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
         self.herdr.status["a"] = "idle"
         self.team.save_state({"a": {"status": "idle", "awaiting_turn": True, "last_mids": [mid],
                                     "last_mid": mid, "delivered_at": loop.clock.now()}})
-        self.rt.backup = lambda st, now: cli.cmd_drop(
+        self.rt.backup = lambda st, now: cmd_drop(commands(),
             self.team, self.rt, SimpleNamespace(ids=[str(mid)], note=None))
         self.rt.tick()
         record = self.team.load_state()["a"]
@@ -74,7 +72,7 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
             return obs
 
         self.rt.observe = observe_with_tick
-        cli.cmd_sleep(self.team, self.rt, SimpleNamespace(name="Coord-a", force=False))
+        cmd_sleep(commands(), self.team, self.rt, SimpleNamespace(name="Coord-a", force=False))
         record = self.team.load_state()["a"]
         self.assertEqual(record["stop_reason"], "sleep")
         self.assertIs(record["exit_confirmed"], False)
@@ -83,7 +81,7 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
         self.assertEqual(record["delivered_seq"], 7)
 
     def test_killed_start_gap_launch_keeps_concurrent_other_record(self):
-        from codeteam2.cli import cmd_launch
+        from dan.cli.cmd_launch import cmd_launch
         self.team.session("a").kind = "lane"
         observe = self.rt.observe
         newer = {"sid": "other-process", "starting_at": loop.clock.now()}
@@ -94,7 +92,7 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
             return obs
 
         self.rt.observe = observe_with_start
-        cmd_launch(self.team, self.rt, SimpleNamespace(targets=["a"], now=False, resume=False))
+        cmd_launch(commands(), self.team, self.rt, SimpleNamespace(targets=["a"], now=False, resume=False))
         disk = self.team.load_state()
         self.assertEqual(disk.get("b", {}).get("sid"), "other-process")
         self.assertTrue(disk.get("a", {}).get("wake_requested"))
@@ -112,7 +110,6 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
 def test_real_cmd_sleep(exit_dialog_setup, capsys, monkeypatch, status, age, dialog, prompts, first_key, included, excluded,
                         reason, bg):
     setup = exit_dialog_setup
-    monkeypatch.setattr(time, "time", loop.clock.now)
     now = loop.clock.now()
     rec = {"state_since": now - 120} if dialog else {"starting_at": now - age}
     setup.herdr.births["extract"] = now - 400
@@ -122,7 +119,7 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, monkeypatch, status, age, dia
     if dialog:
         setup.herdr.pane = ExitDialogPane(1, "close")
         setup.herdr.screen = setup.herdr.pane.screen()
-    cli.cmd_sleep(setup.team, setup.rt, SimpleNamespace(name="Coord-extract", force=True))
+    cmd_sleep(commands(), setup.team, setup.rt, SimpleNamespace(name="Coord-extract", force=True))
     out = capsys.readouterr().out
     saved = setup.team.load_state()["extract"]
     assert setup.herdr.prompts == prompts
@@ -147,9 +144,8 @@ def test_real_cmd_down(exit_dialog_setup, monkeypatch):
     owned(setup.herdr, st, "extract")                       # its pane holds the process its start recorded
     setup.team._write_state(st)
     setup.herdr.screen = "❯ "
-    monkeypatch.setattr(time, "sleep", lambda _: None)
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
-    cli.cmd_down(setup.team, setup.rt, SimpleNamespace(close=False))
+    cmd_down(commands(), setup.team, setup.rt, SimpleNamespace(close=False))
     saved = setup.team.load_state()["extract"]
     assert setup.herdr.prompts == [("extract", "/exit")]
     assert (saved.get("stop_reason"), saved.get("stopping_at")) == ("asked", NOW)

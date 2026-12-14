@@ -1,8 +1,9 @@
+from conftest import deck_inputs
 from importlib import import_module
 
 import pytest
 
-from codeteam2.deck.read_savings import read_savings
+from dan.deck.collect.read_savings import read_savings
 
 # A good line after each bad one: a bad line is skipped without losing the next.
 GOOD = b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n'
@@ -93,7 +94,7 @@ def test_read_savings(tmp_path, files, want):
         else:
             path = put(tmp_path, tool, content)
             before[path] = (path.read_bytes(), path.stat().st_mtime_ns)
-    assert read_savings(tmp_path) == want
+    assert read_savings(deck_inputs(), tmp_path) == want
     for path, state in before.items():
         assert (path.read_bytes(), path.stat().st_mtime_ns) == state
 
@@ -118,7 +119,7 @@ def test_read_savings_default_root(tmp_path, monkeypatch, xdg_value, ccwuji_reco
     put(xdg, "tessera", at("1970-01-01T00:00:04Z", "/xdg", 1))
     put(xdg, "cctao", at("1970-01-01T00:00:04Z", "/xdg", 1))
     put(xdg, "ccwuji", at("1970-01-01T00:00:04Z", "/xdg", 4))
-    assert read_savings() == [
+    assert read_savings(deck_inputs()) == [
         {"tool": "ts", "time": 1.0, "folder": "/home", "saving": 8},
         {"tool": "cctao", "time": 2.0, "folder": "/home", "saving": 7},
         ccwuji_record,
@@ -127,7 +128,7 @@ def test_read_savings_default_root(tmp_path, monkeypatch, xdg_value, ccwuji_reco
 
 def test_json_recursion_error_skips_only_the_bad_line(tmp_path, monkeypatch):
     put(tmp_path, "tessera", b'{"deep":true}\n' + GOOD)
-    module = import_module("codeteam2.deck.read_savings")
+    module = import_module("dan.deck.collect.read_savings")
     original = module.json.loads
 
     def loads(line, *args, **kwargs):
@@ -136,4 +137,4 @@ def test_json_recursion_error_skips_only_the_bad_line(tmp_path, monkeypatch):
         return original(line, *args, **kwargs)
 
     monkeypatch.setattr(module.json, "loads", loads)
-    assert read_savings(tmp_path) == [GOOD_RECORD]
+    assert read_savings(deck_inputs(), tmp_path) == [GOOD_RECORD]

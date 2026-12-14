@@ -10,8 +10,7 @@ V2 = Path(__file__).resolve().parents[4] / "v2"
 
 
 def loop_module(name: str):
-    """The loop's module codeteam2.<name> (e.g. "herdr", "scheduler.runtime_workspace"), imported with <repo>/v2 put
-    first on sys.path when it is not there yet. The one place runtime imports the loop's code."""
+    """Load a codeteam2 program module with <repo>/v2 on sys.path. Import dan packages directly."""
     if str(V2) not in sys.path:
         sys.path.insert(0, str(V2))
     return importlib.import_module(f"codeteam2.{name}")

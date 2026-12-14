@@ -3,7 +3,7 @@ tests: the pure function, with a stand-in for collect's finite."""
 import math
 import unittest
 
-from codeteam2.deck.live_fields import live_fields
+from dan.deck.collect.live_fields import live_fields
 
 
 def finite(x):

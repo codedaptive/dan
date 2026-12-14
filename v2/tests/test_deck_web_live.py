@@ -20,7 +20,7 @@ class FakeCollector:
 @integration_only
 class LiveServerTests(unittest.TestCase):
     def setUp(self):
-        from codeteam2.deck.server.build_server import build_server
+        from codeteam2.deck_build_server import build_server
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -87,7 +87,7 @@ class LiveServerTests(unittest.TestCase):
 @integration_only
 class LiveFileLookupTests(unittest.TestCase):
     def setUp(self):
-        from codeteam2.deck.server.build_server import build_server
+        from codeteam2.deck_build_server import build_server
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -128,7 +128,7 @@ class PortZeroTests(unittest.TestCase):
         # codeteam-jj S-12: --port 0 printed http://127.0.0.1:0/ while the server listened on a free port
         from http.server import ThreadingHTTPServer
 
-        from codeteam2.deck.server import serve as serve_module
+        from codeteam2 import deck_serve as serve_module
 
         class StillCollector:
             def __init__(self, *args):
@@ -159,7 +159,7 @@ class PortZeroTests(unittest.TestCase):
 @integration_only
 class BusyPortTests(unittest.TestCase):
     def test_busy_port_returns_one_line_naming_port_option(self):
-        from codeteam2.deck.server.serve import serve
+        from codeteam2.deck_serve import serve
 
         # The port held on the loopback address the deck binds, and on every address.
         for address in ("127.0.0.1", "0.0.0.0"):

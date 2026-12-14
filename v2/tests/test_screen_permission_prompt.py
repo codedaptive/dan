@@ -1,7 +1,7 @@
 """Permission-question recognition (SPEC-permission-prompt-2026-11-30 §1)."""
 import pytest
 
-from codeteam2.screen import permission_prompt
+from dan.screen.permission_prompt import permission_prompt
 from conftest import (SCREEN_EMPTY, SCREEN_PERMISSION, SCREEN_PERMISSION_FITTED, SCREEN_PERMISSION_NO_COMMAND,
                       SCREEN_PERMISSION_QUOTED, SCREEN_PERMISSION_THREE, SCREEN_SUGGESTION, SCREEN_TYPED)
 

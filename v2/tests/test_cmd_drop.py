@@ -1,11 +1,11 @@
 """codeteam v2 unit tests: `codeteam2 drop`."""
+from dan.testing.commands import commands
 import copy
 import tempfile
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 
-from codeteam2.store import Store  # noqa: E402
+from dan.testing.scheduler import FakeStore  # noqa: E402
 
 from conftest import FakeHerdr, FakeTeam, make_runtime  # noqa: E402
 
@@ -18,23 +18,22 @@ class CliDropTests(unittest.TestCase):
         self.d = tempfile.TemporaryDirectory()
         self.team = FakeTeam(self.d.name, ["a", "b"])
         self.team._read_state = lambda: copy.deepcopy(self.team.state)   # only a write-back changes the state
-        self.store = Store(Path(self.d.name) / "m.db")
+        self.store = FakeStore()
         self.rt = make_runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "working"}),
                           store=self.store)
 
     def tearDown(self):
-        self.store.db.close()
         self.d.cleanup()
 
     def drop(self, *ids):
         import contextlib
         import io
 
-        from codeteam2.cli import cmd_drop
+        from dan.cli.cmd_drop import cmd_drop
         out, code = io.StringIO(), None
         with contextlib.redirect_stdout(out):
             try:
-                cmd_drop(self.team, self.rt, SimpleNamespace(ids=[f"#{i}" for i in ids], note=""))
+                cmd_drop(commands(), self.team, self.rt, SimpleNamespace(ids=[f"#{i}" for i in ids], note=""))
             except SystemExit as e:
                 code = e.code
         return out.getvalue(), code

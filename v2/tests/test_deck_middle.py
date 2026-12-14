@@ -1,8 +1,10 @@
 """Tests for render/_middle.py: the layout between the pinned rows at every width and height.
 """
 
-from deck_support import (KEY_LINE, LEFT_120, RenderCase, colour_at, coral_box, find_box, middle_rows, row_text,
-                          stress_snapshot, tall_snapshot)
+from dan.testing.deck import (
+    KEY_LINE, LEFT_120, colour_at, coral_box, find_box, middle_rows, row_text, stress_snapshot, tall_snapshot
+)
+from deck_support import RenderCase
 
 
 class RenderLayoutTests(RenderCase):

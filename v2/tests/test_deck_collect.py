@@ -1,11 +1,12 @@
-"""Tests for collect() (collect/__init__.py) end to end over fixture folders: the build queue in the snapshot, the
+"""Tests for collect() (collect/snapshot.py) end to end over fixture folders: the build queue in the snapshot, the
 team rows, and a silent subagent's stalled flag. Every path is a tempdir fixture, herdr is a fake and ps is text: no
 live team, no herdr, no git, no network. Each reader has its own test file (test_deck_<reader>.py).
 """
+from conftest import deck_inputs
 import contextlib
 import json
 import os
-import subprocess
+from dan.model.errors import ProcessError
 import threading
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
@@ -14,9 +15,11 @@ from unittest.mock import patch
 
 import pytest
 
-from deck_support import (NOW, QUEUE_TOML, RUNNER_KEYS, CollectEndToEndCase, CollectReaderCase, QueueReadCase,
-                          ReadOnlyHerdr, assert_same, job, lane_agent, put_file, put_job, queue_class, quiet_disk_free,
-                          silent_lane_fixture, silent_lane_snapshot, tickets, write_manifest, write_runner)
+from dan.testing.deck import NOW, RUNNER_KEYS, ReadOnlyHerdr, job, queue_class
+from deck_support import (
+    QUEUE_TOML, CollectEndToEndCase, CollectReaderCase, QueueReadCase, assert_same, lane_agent, put_file,
+    put_job, quiet_disk_free, silent_lane_fixture, silent_lane_snapshot, tickets, write_manifest, write_runner
+)
 
 # A ps listing in which the build queue's runner (pid 111) is alive.
 PS_RUNNER = "  111 00:10 codeteam-buildq\n"
@@ -24,7 +27,7 @@ PS_RUNNER = "  111 00:10 codeteam-buildq\n"
 
 @pytest.mark.parametrize("source", ["list", "environment", "discovery", "list-conf", "environment-conf"])
 def test_collect_multiple_queues(tmp_path, monkeypatch, source):
-    from codeteam2.deck.collect import collect
+    from dan.deck.collect.snapshot import collect
 
     for key in ("CODETEAM_QUEUE_DIR", "CODETEAM_QUEUE_CONF"):
         monkeypatch.delenv(key, raising=False)
@@ -48,14 +51,14 @@ def test_collect_multiple_queues(tmp_path, monkeypatch, source):
     elif source.startswith("environment"):
         monkeypatch.setenv("CODETEAM_QUEUE_DIR", os.pathsep.join(map(str, (alpha, missing, empty, beta))))
     if source == "discovery":
-        monkeypatch.setattr("codeteam2.deck.collect.CT_HOME", tmp_path / "home")
+        monkeypatch.setattr("dan.deck.collect.snapshot.CT_HOME", tmp_path / "home")
         put_job(tmp_path / "home" / "run" / "queue", "home-ticket", job("home-ticket", submitted=NOW - 45))
     if source == "list-conf":
         kwargs["queue_conf"] = override
     elif source == "environment-conf":
         monkeypatch.setenv("CODETEAM_QUEUE_CONF", str(override))
-    with patch("codeteam2.deck.collect._free_gb.disk_free_gib", return_value=100.0):
-        snap = collect(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text=PS_RUNNER,
+    with patch("conftest.volume_reading", return_value=100.0):
+        snap = collect(deck_inputs(), teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text=PS_RUNNER,
                        metrics_dir=tmp_path / "metrics", projects_dir=tmp_path / "projects",
                        state_dir=tmp_path / "state", **kwargs)
     assert "queue" not in snap["builds"]
@@ -80,7 +83,7 @@ class QueueCollectTests(QueueReadCase):
 
     def setUp(self):
         super().setUp()
-        from codeteam2.deck import collect
+        from dan.deck.collect import snapshot as collect
         self.c = collect
         quiet_disk_free(self)
         self.run = self.root / "run"
@@ -95,7 +98,7 @@ class QueueCollectTests(QueueReadCase):
         self.herdr = ReadOnlyHerdr(agents=[], panes=[])
 
     def snapshot(self, now=NOW, cache=None):
-        return self.c.collect(teams_dir=self.teams, now=now, herdr=self.herdr, ps_text=PS_RUNNER,
+        return self.c.collect(deck_inputs(), teams_dir=self.teams, now=now, herdr=self.herdr, ps_text=PS_RUNNER,
                               queue_dir=self.queue, metrics_dir=self.metrics, projects_dir=self.projects, cache=cache,
                               state_dir=self.root / "empty-state")
 
@@ -157,9 +160,9 @@ class QueueCollectTests(QueueReadCase):
             kwargs = {"queue_dir": root / "run" / "queue"} if given_dir else {}
             if given_conf:
                 kwargs["queue_conf"] = root / given_conf
-            with self.subTest(name), patch("codeteam2.deck.collect.CT_HOME", root), \
+            with self.subTest(name), patch("dan.deck.collect.snapshot.CT_HOME", root), \
                     patch.dict(os.environ, {k: v and str(root / v) for k, v in env.items()}):
-                snap = self.c.collect(teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text=PS_RUNNER,
+                snap = self.c.collect(deck_inputs(), teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text=PS_RUNNER,
                                       metrics_dir=self.metrics, projects_dir=self.projects,
                                       state_dir=self.root / "empty-state", **kwargs)
                 full = queue_class(snap["builds"]["queues"][0], "full")
@@ -170,7 +173,7 @@ class QueueCollectTests(QueueReadCase):
             write_manifest(self.teams / f"{name}.toml", name, self.root / f"team-{name}", self.root / name)
         for free, expected in ((123.456, 123.46), (None, None)):
             with self.subTest(free=free):
-                with patch("codeteam2.deck.collect._free_gb.disk_free_gib", return_value=free) as disk_free:
+                with patch("conftest.volume_reading", return_value=free) as disk_free:
                     snap = self.snapshot()
                 disk_free.assert_called_once_with(Path.home())
                 self.assertGreaterEqual(len(snap["teams"]), 2)
@@ -188,7 +191,7 @@ class QueueCollectTests(QueueReadCase):
             calls.append(argv)
             raise FileNotFoundError(2, "not run in a test", argv[0])
 
-        with patch("codeteam2.deck.collect.subprocess.run", side_effect=refuse):
+        with patch("dan.testing.scheduler.machine.proc.run", side_effect=refuse):
             self.snapshot()
         self.assertEqual([argv for argv in calls if "sysctl" in str(argv)], [])
 
@@ -251,7 +254,7 @@ class IntegrationTests(CollectEndToEndCase):
 
 @pytest.mark.parametrize("row", ["volume", "herdr", "inflight"])
 def test_collect_blocked_sources(tmp_path, request, row):
-    from codeteam2.deck.collect import Cache, collect
+    from dan.deck.collect.snapshot import Cache, collect
 
     release = threading.Event()
     request.addfinalizer(release.set)
@@ -273,13 +276,13 @@ def test_collect_blocked_sources(tmp_path, request, row):
 
     folders = silent_lane_fixture(tmp_path, tmp_path / "wt-a")
     cache = Cache()
-    with patch("codeteam2.deck.collect._free_gb.disk_free_gib", side_effect=volume), \
-            patch("codeteam2.deck.collect.VOLUME_WAIT_S", 0), \
-            patch("codeteam2.deck.collect._v2_team.HERDR_WAIT_S", 0), \
-            patch("codeteam2.deck.collect.ThreadPoolExecutor", RecordingPool):
-        snap = collect(now=NOW, herdr=SimpleNamespace(run=herdr), ps_text="", cache=cache, **folders)
+    with patch("conftest.volume_reading", side_effect=volume), \
+            patch("dan.deck.collect.snapshot.VOLUME_WAIT_S", 0), \
+            patch("dan.deck.collect._v2_team.HERDR_WAIT_S", 0), \
+            patch("dan.deck.collect.snapshot.ThreadPoolExecutor", RecordingPool):
+        snap = collect(deck_inputs(), now=NOW, herdr=SimpleNamespace(panes=lambda: herdr("pane", "list"), agents=lambda: herdr("agent", "list")), ps_text="", cache=cache, **folders)
         if row == "inflight":
-            collect(now=NOW, herdr=SimpleNamespace(run=herdr), ps_text="", cache=cache, **folders)
+            collect(deck_inputs(), now=NOW, herdr=SimpleNamespace(panes=lambda: herdr("pane", "list"), agents=lambda: herdr("agent", "list")), ps_text="", cache=cache, **folders)
         release.set()
         wait(futures)
 
@@ -297,7 +300,7 @@ class SilentAgentTests(CollectReaderCase):
     stalled (no process list says it has no build), and the snapshot's errors name ps."""
 
     def test_collect_ps_timeout(self):
-        from codeteam2.deck.collect import PS_TIMEOUT_S
+        from dan.deck.collect.snapshot import PS_TIMEOUT_S
 
         release = threading.Event()
         self.addCleanup(release.set)
@@ -315,11 +318,11 @@ class SilentAgentTests(CollectReaderCase):
                         timeouts.append(timeout)
                         if hangs:
                             release.wait()
-                        raise subprocess.TimeoutExpired(argv, timeout)
+                        raise ProcessError("ps timed out", timeout=timeout)
                     raise FileNotFoundError(2, "not run in a test", argv[0])
 
-                wait = patch("codeteam2.deck.collect.PS_WAIT_S", 0) if hangs else contextlib.nullcontext()
-                with patch("codeteam2.deck.collect.subprocess.run", side_effect=refuse), wait:
+                wait = patch("dan.deck.collect.snapshot.PS_WAIT_S", 0) if hangs else contextlib.nullcontext()
+                with patch("dan.testing.scheduler.machine.proc.run", side_effect=refuse), wait:
                     snap = silent_lane_snapshot(self.c, self.root / f"timeout-{i}", self.root / "wt-a", None)
                 if not hangs:
                     self.assertEqual(timeouts, [PS_TIMEOUT_S])
@@ -334,7 +337,7 @@ class SilentAgentTests(CollectReaderCase):
         ]
         for i, (name, ps_text, stalled) in enumerate(rows):
             root = self.root / f"row-{i}"
-            ps_fails = patch("codeteam2.deck.collect.subprocess.run", side_effect=FileNotFoundError(2, "no ps", "ps"))
+            ps_fails = patch("dan.testing.scheduler.machine.proc.run", side_effect=FileNotFoundError(2, "no ps", "ps"))
             with self.subTest(name), ps_fails if ps_text is None else contextlib.nullcontext():
                 snap = silent_lane_snapshot(self.c, root, wt, ps_text)
                 self.assertIs(lane_agent(snap)["flags"]["stalled"], stalled)

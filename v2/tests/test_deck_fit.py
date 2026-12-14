@@ -3,8 +3,10 @@ or absent.
 """
 import re
 
-from deck_support import (BUDGET_WIDTHS, NOW, RenderCase, STRESS_HOLDS, STRESS_TEAM, box_bodies, coral_box, hhmm,
-                          stress_name, stress_snapshot)
+from dan.testing.deck import (
+    BUDGET_WIDTHS, NOW, STRESS_HOLDS, STRESS_TEAM, box_bodies, coral_box, hhmm, stress_name, stress_snapshot
+)
+from deck_support import RenderCase
 
 
 DAY = "23h59m"

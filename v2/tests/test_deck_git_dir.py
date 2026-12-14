@@ -1,8 +1,9 @@
 """Tests for collect/git_dir.py: a worktree's git folder."""
+from conftest import deck_inputs
 from pathlib import Path
 
 from deck_support import CollectReaderCase
-from codeteam2.deck.collect.git_dir import git_dir
+from dan.deck.collect.git_dir import git_dir
 
 
 class CollectTests(CollectReaderCase):
@@ -19,7 +20,7 @@ class CollectTests(CollectReaderCase):
             elif kind == "file":
                 (wt / ".git").write_text(f"gitdir: {real}\n")
             with self.subTest(name):
-                got = git_dir(wt)
+                got = git_dir(deck_inputs(), wt)
                 if kind == "dir":
                     self.assertEqual(Path(got), wt / ".git")
                 elif kind == "file":

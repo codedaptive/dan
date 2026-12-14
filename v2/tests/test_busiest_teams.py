@@ -2,7 +2,7 @@
 the pure function only."""
 import unittest
 
-from codeteam2.deck.busiest_teams import busiest_teams
+from dan.deck.render.busiest_teams import busiest_teams
 
 
 class BusiestTeamsTests(unittest.TestCase):

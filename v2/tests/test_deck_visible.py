@@ -2,7 +2,8 @@
 """
 import copy
 
-from deck_support import RenderCase, a_team, render_agent, render_session
+from dan.testing.deck import a_team, render_agent, render_session
+from deck_support import RenderCase
 
 
 class RenderHaltedTests(RenderCase):

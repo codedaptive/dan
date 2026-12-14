@@ -24,6 +24,7 @@ def test_text_and_bytes(files: Files, record_folder):
     path = record_folder / "log"
     files.write_atomic(path, "café\r\nsecond\r")
     files.append(str(path), b"\xff")
+    assert files.info(path).birth is not None
     assert files.read_bytes(path) == b"caf\xc3\xa9\r\nsecond\r\xff"
     assert list(files.binary_lines(path)) == [b"caf\xc3\xa9\r\n", b"second\r\xff"]
     assert files.is_dir(record_folder) and not files.is_dir(path) and not files.is_dir(record_folder / "missing")

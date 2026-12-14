@@ -2,7 +2,7 @@
 function only."""
 import unittest
 
-from codeteam2.deck.build_shown import build_shown
+from dan.deck.render.build_shown import build_shown
 
 JOB = {"team": "moot"}
 

@@ -1,37 +1,7 @@
+from dan.testing import scheduler as loop
 import pytest
 
-from codeteam2.deck.read_task_list import read_task_list
-
-
-class FakeFile:
-    def __init__(self, stem, text):
-        self.stem = stem
-        self.text = text
-
-    def read_text(self):
-        if isinstance(self.text, Exception):
-            raise self.text
-        return self.text
-
-
-class FakeFolder:
-    def __init__(self, folders):
-        self.folders = folders
-
-    def __truediv__(self, name):
-        return FakeList(self.folders.get(name))
-
-
-class FakeList:
-    def __init__(self, files):
-        self.files = files
-
-    def is_dir(self):
-        return self.files is not None
-
-    def glob(self, pattern):
-        assert pattern == "*.json"
-        return self.files
+from dan.deck.collect.read_task_list import read_task_list
 
 
 GOOD = ("2", '{"subject":"Good", "status":"pending"}')
@@ -76,5 +46,21 @@ ROWS = [
 @pytest.mark.parametrize(("files", "want"), ROWS)
 def test_read_task_list(files, want):
     """files: (stem, text or the exception reading it raises) in the mortar-milestones folder; None: no folder."""
-    folders = {} if files is None else {"mortar-milestones": [FakeFile(stem, text) for stem, text in files]}
-    assert read_task_list(FakeFolder(folders), "mortar-milestones") == want
+    folder = loop.root / "mortar-milestones"
+    for stem, text in files or []:
+        path = folder / f"{stem}.json"
+        if isinstance(text, OSError):
+            loop.files.ensure_folder(path)
+        elif isinstance(text, RecursionError):
+            loop.write(path, "[]")
+            read = loop.files.read_text
+
+            def nested(p, *, bad=path, error=text):
+                if p == bad:
+                    raise error
+                return read(p)
+
+            loop.files.read_text = nested
+        else:
+            loop.write(path, text)
+    assert read_task_list(loop.machine, loop.root, "mortar-milestones") == want

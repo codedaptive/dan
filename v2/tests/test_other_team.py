@@ -1,23 +1,21 @@
 """Unit coverage for routing messages to another team's manifest."""
-import sys
-from pathlib import Path
+from dan.testing.commands import commands
+from dan.testing import scheduler as loop
+from dan.cli.other_team import other_team
 from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import cli  # noqa: E402
-from test_say import no_live_teams  # noqa: E402,F401
 
 
 @pytest.fixture
 def teams(tmp_path):
     for name in ("tessera", "codeteam", "codeteam-jj", "moot"):
-        (tmp_path / f"{name}.toml").write_text(f'product = "{name}"\n')
-    (tmp_path / "ccjin.toml").write_text('product = "jin"\n')
-    (tmp_path / "aaa.toml").write_bytes(b"\xff\xfe")
-    (tmp_path / "moot.toml").write_text('product = "moot"\n[seats]\norchestrator = "Boss"\n')
-    (tmp_path / "tessera.toml").write_text('product = "tessera"\n[seats]\norchestrator = "Chief"\n')
+        loop.files.write(tmp_path / f"{name}.toml", f'product = "{name}"\n')
+    loop.files.write(tmp_path / "ccjin.toml", 'product = "jin"\n')
+    loop.files.write(tmp_path / "aaa.toml", b"\xff\xfe")
+    loop.files.write(tmp_path / "moot.toml", 'product = "moot"\n[seats]\norchestrator = "Boss"\n')
+    loop.files.write(tmp_path / "tessera.toml", 'product = "tessera"\n[seats]\norchestrator = "Chief"\n')
     return {
         "tessera": SimpleNamespace(product="tessera", manifest=str(tmp_path / "tessera.toml"),
                                    t=SimpleNamespace(m={"seats": {"orchestrator": "Chief"}})),
@@ -49,13 +47,13 @@ def teams(tmp_path):
     pytest.param("tessera", "Chief", "NOTE", None, id="own-seat"),
 ])
 def test_other_team(teams, tmp_path, no_live_teams, source, recipient, kind, expected):
-    no_live_teams.mkdir()
-    (no_live_teams / "ting-team.toml").write_text('product = "ting"\n')
+    loop.files.ensure_folder(no_live_teams)
+    loop.files.write(no_live_teams / "ting-team.toml", 'product = "ting"\n')
     if expected == "explicit-default.toml":
-        (tmp_path / "explicit-default.toml").write_text(
+        loop.files.write(tmp_path / "explicit-default.toml",
             'product = "explicit-default"\n[seats]\norchestrator = "Orchestrator"\n'
         )
-    actual = cli.other_team(teams[source], recipient, kind)
+    actual = other_team(commands(), teams[source], recipient, kind)
     if expected is None:
         assert actual is None
     else:

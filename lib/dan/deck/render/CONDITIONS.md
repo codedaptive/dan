@@ -1,0 +1,2 @@
+- A 120-column screen matches the golden rendering — v2/tests/test_deck_render.py::RenderTests::test_the_render_at_120_matches_the_golden_file
+- Screen rows fit the requested width — v2/tests/test_deck_render.py::RenderTests::test_every_screen_fits_its_width

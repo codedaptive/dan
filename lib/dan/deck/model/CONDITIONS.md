@@ -1,0 +1,2 @@
+- Session flags reflect the supplied observations — v2/tests/test_deck_model.py::ModelTests::test_session_flags
+- Alert history records changes across snapshots — v2/tests/test_deck_model.py::ModelTests::test_alert_log_update

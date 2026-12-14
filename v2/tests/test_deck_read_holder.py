@@ -1,9 +1,11 @@
 """Tests for collect/read_holder.py: a build lock's holder, read without changing the file."""
+from conftest import deck_inputs
 import json
 import os
 
-from deck_support import DIR, NOW, CollectReaderCase, put_file
-from codeteam2.deck.collect.read_holder import read_holder
+from dan.testing.deck import NOW
+from deck_support import DIR, CollectReaderCase, put_file
+from dan.deck.collect.read_holder import read_holder
 
 
 class CollectTests(CollectReaderCase):
@@ -28,7 +30,7 @@ class CollectTests(CollectReaderCase):
                 os.utime(path, (NOW - 90, NOW - 90))
                 before = (path.read_bytes(), path.stat().st_mtime_ns)
             with self.subTest(name):
-                got = read_holder(path, alive)
+                got = read_holder(deck_inputs(), path, alive)
                 self.assertEqual({k: got[k] for k in want}, want)
                 if content is not DIR:
                     self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), before)

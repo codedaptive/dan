@@ -180,3 +180,11 @@
 
 - Each scheduler receives the machine, mailbox and pane dependencies used for its delivery stamps — v2/tests/test_scheduler_deadlines.py::test_clear_then_resume_stamps_follow_prompt
 - The current herdr label waits through a pending bootout while the old label checks only once — lib/dan/contracts/launchd.py::test_bootout_already_pending
+
+## Deck and commands
+
+- File metadata includes the agent transcript start time — lib/dan/contracts/files.py::test_text_and_bytes
+- Message previews cap text at the storage boundary and exclude runtime commands — lib/dan/contracts/mailstore.py::test_deck_and_status
+- Plugin pane queries inherit the socket and notifications omit the session sound — lib/dan/contracts/panes.py::test_plugin_inherits_socket
+- A command can replace process and repository access independently — v2/tests/test_cmd_halt.py::test_cmd_halt
+- Deck inputs can replace the mailbox independently of the clock — v2/tests/test_deck_collect_messages.py::CollectTests::test_incremental_messages_reuse_same_object_without_opening_unchanged_db

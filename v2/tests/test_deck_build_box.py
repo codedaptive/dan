@@ -8,11 +8,13 @@ import re
 
 import pytest
 
-from deck_support import (NOW, RenderCase, WARM, box_bodies, case, colour_at, colour_of, has, hhmm, queue_class,
-                          render_class, render_empty_queue, render_job, render_queue, render_runner, render_snapshot,
-                          row_text, two_queue_builds)
-from codeteam2.deck.render._build_box import _build_box
-from codeteam2.deck.render._build_rows import _build_rows
+from dan.testing.deck import (
+    NOW, WARM, box_bodies, case, colour_at, colour_of, has, hhmm, queue_class, render_class,
+    render_empty_queue, render_job, render_queue, render_runner, render_snapshot, row_text, two_queue_builds
+)
+from deck_support import RenderCase
+from dan.deck.render._build_box import _build_box
+from dan.deck.render._build_rows import _build_rows
 
 
 class NoLoadRunner(dict):

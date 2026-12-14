@@ -57,17 +57,14 @@ def test_check_agents_resume(patrol_inputs, team_inputs, tmp_path, key, resumed,
         rec["agents_listed"] = base
     state = {key: rec}
     session = SimpleNamespace(key=key, display=key, kind="staff", agent=key, cwd=tmp_path)
-    t = SimpleNamespace(home=tmp_path, repo=tmp_path, m={"seats": {"orchestrator": "Orc-Fake"}},
-                        orc_name=lambda: "Orc-V1", orc_agent="seat",
-                        orc_permission_mode="", orc_model="", assistants={"a": {"agent": "seat"}},
-                        assistant_cwd=lambda _: tmp_path, lane_permission_mode="", model="")
     notes, logs, stops = [], [], []
-    rt = SimpleNamespace(team=SimpleNamespace(t=t, cfg={}, team_json=lambda: {}),
+    rt = SimpleNamespace(team=SimpleNamespace(cfg={}, team_json=lambda: {}),
                          store=SimpleNamespace(add=lambda *args: notes.append(args)),
                          herdr=SimpleNamespace(notify=lambda *args: None), log=logs.append,
                          transcript=lambda _: transcript, needs_observation=lambda: False,
                          stop=lambda *args: stops.append(args) or True)
     rt.team.ports = seats(team_inputs, tmp_path)
+    rt.team.data = rt.team.ports.seats.data
     for _ in range(3):
         check_agents(ports.files, tmp_path / "turn", rt, {key: session}, {key: "idle"}, state, start + 121, set())
     assert stops == []
@@ -114,16 +111,14 @@ def test_check_agents_resume_chain(patrol_inputs, team_inputs, tmp_path, count, 
            "agents_resumed": s0, "agents_resume": True, "agents_resumes": count}
     state = {"a": rec}
     session = SimpleNamespace(key="a", display="a", kind="staff", agent="a", cwd=tmp_path)
-    team = SimpleNamespace(t=SimpleNamespace(home=tmp_path, repo=tmp_path, m={"seats": {"orchestrator": "Orc-Fake"}},
-                           orc_agent="seat", orc_permission_mode="", orc_model="",
-                           assistants={"a": {"agent": "seat"}}, assistant_cwd=lambda _: tmp_path,
-                           lane_permission_mode="", model=""), cfg={}, team_json=lambda: {})
+    team = SimpleNamespace(cfg={}, team_json=lambda: {})
     notes, notices, stops = [], [], []
     rt = SimpleNamespace(team=team, store=SimpleNamespace(add=lambda *args: notes.append(args)),
                          herdr=SimpleNamespace(notify=lambda *args: notices.append(args)), log=lambda _: None,
                          transcript=lambda _: transcript, needs_observation=lambda: False,
                          stop=lambda *args: stops.append(args) or True)
     rt.team.ports = seats(team_inputs, tmp_path)
+    rt.team.data = rt.team.ports.seats.data
     for _ in range(3):
         check_agents(ports.files, tmp_path / "turn", rt, {"a": session}, {"a": "idle"}, state, s1 + 60, set())
     if next_count is not None:
@@ -177,11 +172,7 @@ def test_check_agents_resume_one_at_a_time(patrol_inputs, team_inputs, tmp_path,
         team.manifest = f"/teams/{key}.toml"
         team.cfg = {}
         team.team_json = lambda: {}
-        team.t = SimpleNamespace(manifest=team.manifest, home=tmp_path, repo=tmp_path,
-                                 m={"seats": {"orchestrator": "Orc-Fake"}},
-                                 orc_agent="seat", orc_permission_mode="",
-                                 orc_model="", assistants={key: {"agent": "seat"}},
-                                 assistant_cwd=lambda _: tmp_path, lane_permission_mode="", model="")
+        team.data = team.ports.seats.data
         def stop(session, state, reason, key=key):
             stops[key].append((session.key, reason))
             return case != "refused" or key != "a"
@@ -235,7 +226,7 @@ def test_check_agents_resume_one_at_a_time(patrol_inputs, team_inputs, tmp_path,
 def seats(team_inputs, root):
 
     _, _, ports = team_inputs(root, assistants={key: {"agent": "seat"} for key in ("a", "b", "c")},
-                              manifest={"repo": str(root), "orc_agent": "seat"})
+                              manifest={"repo": str(root), "orc_agent": "seat", "seats": {"orchestrator": "Orc-Fake"}})
     return ports
 
 

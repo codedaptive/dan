@@ -1,10 +1,11 @@
 import os
+from codeteam2.plugin_ports import plugin_ports
 import stat
 
 import pytest
 
-from codeteam2.plugin.add_team import add_team
-from codeteam2.plugin.configured_teams import EXAMPLE_CONFIG
+from dan.plugin.add_team import add_team
+from dan.plugin.configured_teams import EXAMPLE_CONFIG
 from conftest import integration_module
 
 pytestmark = integration_module
@@ -80,7 +81,7 @@ def test_add_team(tmp_path, monkeypatch, initial, manifest, options, wrote, expe
         path.parent.mkdir()
         path.write_bytes(initial.replace("{root}", str(tmp_path)).encode())
 
-    result = add_team(manifest.replace("{root}", str(tmp_path)), path=path, **options)
+    result = add_team(plugin_ports(), manifest.replace("{root}", str(tmp_path)), path=path, **options)
 
     assert result is wrote
     assert path.read_bytes() == expected.replace("{root}", str(tmp_path)).encode()
@@ -124,7 +125,7 @@ def test_add_team_filesystem(tmp_path, monkeypatch, case):
 
     old_umask = os.umask(0o022)
     try:
-        assert add_team(argument, path=path) is True
+        assert add_team(plugin_ports(), argument, path=path) is True
     finally:
         os.umask(old_umask)
     expected = initial + f'[[team]]\nmanifest = "{manifest}"\nautostart = false\n'.encode()
@@ -136,5 +137,5 @@ def test_add_team_filesystem(tmp_path, monkeypatch, case):
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
     if case == "new-mode-0644":
         assert stat.S_IMODE(path.stat().st_mode) == 0o644
-    assert add_team(argument, path=path) is False
+    assert add_team(plugin_ports(), argument, path=path) is False
     assert path.read_bytes() == expected

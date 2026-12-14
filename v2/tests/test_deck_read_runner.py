@@ -1,11 +1,12 @@
 """Tests for collect/read_runner.py: the build queue runner's state from queue-runner.json."""
+from conftest import deck_inputs
 import json
 import os
 from unittest.mock import patch
 
-from deck_support import (DIR, NOW, RUNNER_FIELDS, RUNNER_KEYS, QueueReadCase, assert_same,
-                          put_file, write_runner)
-from codeteam2.deck.collect.read_runner import read_runner
+from dan.testing.deck import NOW, RUNNER_KEYS
+from deck_support import DIR, RUNNER_FIELDS, QueueReadCase, assert_same, put_file, write_runner
+from dan.deck.collect.read_runner import read_runner
 
 
 # read_runner of a live runner (RUNNER_FIELDS, read 5 s after its beat).
@@ -67,7 +68,7 @@ class QueueRunnerTests(QueueReadCase):
                 put_file(path, content)
             before = self.run_listing()
             with self.subTest(name), patch.dict(os.environ, env):
-                got = read_runner(path, alive, NOW)
+                got = read_runner(deck_inputs(), path, alive, NOW)
                 assert_same(self, got if "pid" in want else {k: v for k, v in got.items() if k != "pid"}, want)
                 self.assertEqual(self.run_listing(), before)
 

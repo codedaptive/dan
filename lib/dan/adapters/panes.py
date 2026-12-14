@@ -28,15 +28,17 @@ def _text(data):
         return stream.read()
 
 
-def _answer(returncode, stdout, stderr):
+def _answer(returncode, stdout, stderr, *, plugin=False):
     text = stdout.strip() or stderr.strip()
     for line in reversed(text.splitlines()):
-        if not line.strip().startswith("{"):
+        if not (line if plugin else line.strip()).startswith("{"):
             continue
         try:
             data = json.loads(line)
         except ValueError:
             continue
+        if plugin:
+            return data.get("result", {})
         if error := data.get("error"):
             raise HerdrError(error.get("code", "error"), error.get("message", ""))
         return data.get("result", data)
@@ -47,12 +49,14 @@ def _answer(returncode, stdout, stderr):
 
 class TerminalPanes:
     def __init__(self, proc: Proc, files: Files, clock: Clock, session: str, *, herdr: str, tmux: str,
-                 socket: str, env: Mapping[str, str], directory: Path, use_terminal: bool, launchd: Launchd | None = None):
+                 socket: str, env: Mapping[str, str], directory: Path, use_terminal: bool, launchd: Launchd | None = None,
+                 plugin: bool = False):
         self.proc, self.files, self.clock = proc, files, clock
         self.session, self._jobs, self._dir = session, launchd, directory
         self._herdr, self._tmux, self._socket = herdr, tmux, socket
         self._use_terminal = use_terminal
         self._environment = env
+        self._plugin = plugin
         self.last_action = 0.0
 
     def _env(self, *, detached=False):
@@ -62,6 +66,12 @@ class TerminalPanes:
         return env
 
     def _call(self, group, action, *args, raw=False, timeout=30):
+        if self._plugin:
+            # The plugin inherits HERDR_SOCKET_PATH. A focused-pane lookup tolerates malformed output.
+            result = self.proc.run([self._herdr, group, action, *map(str, args)], stdin=None)
+            stdout = _text(result.stdout)
+            _text(result.stderr)  # The plugin also decodes captured stderr in text mode.
+            return _answer(0, stdout, "", plugin=True)
         try:
             r = self.proc.run([self._herdr, group, action, *map(str, args)], env=self._env(),
                               stdin=None, timeout=timeout)
@@ -224,6 +234,9 @@ class TerminalPanes:
         return self._call("agent", "read", target, "--source", "visible", "--lines", lines, "--format", "ansi", raw=True)
 
     def notify(self, title, body="", *, detached=False):
+        if self._plugin:
+            self.proc.run([self._herdr, "notification", "show", title, "--body", body], stdin=None)
+            return
         if detached:
             self.proc.spawn_detached([self._herdr, "notification", "show", title, "--body", body,
                                       "--sound", "request"], env=self._env(detached=True))

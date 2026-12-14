@@ -1,8 +1,9 @@
 """Tests for collect/transcript_path.py: where a session's transcript is."""
+from conftest import deck_inputs
 from pathlib import Path
 
 from deck_support import CollectReaderCase, put_file
-from codeteam2.deck.collect.transcript_path import transcript_path
+from dan.deck.collect.transcript_path import transcript_path
 
 
 class CollectTests(CollectReaderCase):
@@ -26,6 +27,6 @@ class CollectTests(CollectReaderCase):
                 rec = {**rec, "transcript": str(root / rec["transcript"])}
             given = dict(rec)
             with self.subTest(name):
-                got = transcript_path(rec, root / "projects")
+                got = transcript_path(deck_inputs(), rec, root / "projects")
                 self.assertEqual(got and Path(got), want and root / want)
                 self.assertEqual(rec, given)

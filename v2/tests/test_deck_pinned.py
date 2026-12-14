@@ -1,6 +1,7 @@
 """At a fixed height, ALERTS shows six alerts and counts the rest."""
 
-from deck_support import NOW, RenderCase
+from dan.testing.deck import NOW
+from deck_support import RenderCase
 
 
 class RenderAlertsTests(RenderCase):

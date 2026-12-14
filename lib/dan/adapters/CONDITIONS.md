@@ -165,7 +165,7 @@
 
 ## Replaces
 
-The remaining callers are listed below. W3b moved patrol, agent checks, helper transcripts, resume locks and launch waits to the shared ports. W3c moved loop time, transcripts, state, branch reads and detached jobs to those ports. The loop receives Panes and MailStore from the program. Paths and line numbers refer to the workers’ W1a base 8b1f63273. Process sites include launches underneath Git and other ports. Commas separate lines in the same file.
+The remaining callers are listed below. W3b moved patrol, agent checks, helper transcripts, resume locks and launch waits to the shared ports. W3c moved loop time, transcripts, state, branch reads and detached jobs to those ports. W3d moved CLI, deck and plugin access to the clock, files, processes, panes and mail to ports. The loop receives Panes and MailStore from the program. Paths and line numbers refer to the workers’ W1a base 8b1f63273. Process sites include launches underneath Git and other ports. Commas separate lines in the same file.
 
 ### clock
 
@@ -395,34 +395,8 @@ The remaining callers are listed below. W3b moved patrol, agent checks, helper t
 - `share/codeteam_tmux_terminal_start.py:36`
 - `share/lane_cleanup_landing.py:23,47`
 - `share/lane_hold_moved.py:29`
-- `v2/codeteam2/cli/cmd_down.py:9,10,36`
-- `v2/codeteam2/cli/cmd_ensure_loop.py:17`
-- `v2/codeteam2/cli/cmd_halt.py:36,40,49,63,67,87`
-- `v2/codeteam2/cli/cmd_launch.py:32`
-- `v2/codeteam2/cli/cmd_lists.py:10`
-- `v2/codeteam2/cli/cmd_say.py:42,59,85,101,108`
-- `v2/codeteam2/cli/cmd_sleep.py:18,46`
-- `v2/codeteam2/cli/cmd_status.py:11`
-- `v2/codeteam2/cli/cmd_tail.py:11`
-- `v2/codeteam2/cli/cmd_up.py:16`
-- `v2/codeteam2/cli/cmd_watch.py:18,22,24`
-- `v2/codeteam2/cli/for_creator.py:21`
-- `v2/codeteam2/cli/forward.py:29`
-- `v2/codeteam2/cli/logger.py:11`
-- `v2/codeteam2/deck/_live.py:82,86,87,88,95`
-- `v2/codeteam2/deck/_log.py:15`
-- `v2/codeteam2/deck/_refresh.py:13`
-- `v2/codeteam2/deck/collect/__init__.py:88,89,125`
-- `v2/codeteam2/deck/collect/_messages.py:23`
-- `v2/codeteam2/deck/render/_clock.py:13`
-- `v2/codeteam2/deck/server/collector.py:16`
 - `v2/codeteam2/herdr/herdr_ensure_server.py:88`
 - `v2/codeteam2/herdr/herdr_run.py:25`
-- `v2/codeteam2/plugin/cmd_board.py:18`
-- `v2/codeteam2/plugin/cmd_questions.py:13`
-- `v2/codeteam2/plugin/cmd_say.py:15,27`
-- `v2/codeteam2/plugin/cmd_startup.py:11`
-- `v2/codeteam2/plugin/cmd_tail.py:11`
 - `v2/codeteam2/store/now.py:4,5`
 - `v2/codeteam2/store/store_add.py:10,14`
 - `v2/codeteam2/store/store_mark.py:15`
@@ -465,7 +439,7 @@ The remaining callers are listed below. W3b moved patrol, agent checks, helper t
 
 #### File choices
 
-- Publication combines the exclusive sibling creation and cleanup in `zone/zone_tool/_guards_save.py:18`, optional sync in `bin/land_v55/core/shared/save_record.py:12` and mode preservation in `v2/codeteam2/plugin/add_team.py:40`. Job writers specify 0600.
+- Publication combines the exclusive sibling creation and cleanup in `zone/zone_tool/_guards_save.py:18`, optional sync in `bin/land_v55/core/shared/save_record.py:12` and mode preservation in `lib/dan/plugin/add_team.py`. Job writers specify 0600.
 - Of 27 os.replace calls here, `bin/codeteam-mail-forward:87` and `share/claude-hooks/zone_guard/hotfix_notice.py:36` move an existing record. The other 25 publish new contents. Path.replace and record renames are included below.
 - The 49 flock calls include explicit unlocks. A lock token stays with the acquiring Files instance. Release it in a finally block. Existing-only probes use create=False. Immediate contention returns None, which callers can use for a refusal, a false result or a retry.
 - `bin/buildq/runner/wait_lock.py:30,81` tries once, then queues a blocking flock for a bounded wait. A subsequent wait can reclaim a timed-out helper. The queue owns its heartbeat and conversion to LockStall at `bin/buildq/runner/queue.py:47`. No callback or descriptor crosses the port.
@@ -516,11 +490,7 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_prune_reused.py:114`
 - `share/codeteam_stale_target.py:21`
 - `share/lane_walls_load_walls.py:41`
-- `v2/codeteam2/cli/peers.py:37`
-- `v2/codeteam2/deck/collect/add_landing.py:16`
-- `v2/codeteam2/deck/collect/queue_dirs.py:13`
 - `v2/codeteam2/helpers/seat_of_sid.py:36`
-- `v2/codeteam2/plugin/manifest_info.py:6`
 - `v2/smoke/smoke_restart/run_restart_test.py:25`
 - `v2/smoke/smoke_run/run_smoke.py:60`
 - `v2/tools/status_counts/team_counts.py:27`
@@ -542,10 +512,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_jj_history.py:14`
 - `share/codeteam_jj_manifest.py:8`
 - `share/codeteam_jj_widen_request.py:31`
-- `v2/codeteam2/cli/link_target.py:16`
-- `v2/codeteam2/cli/other_team.py:27`
-- `v2/codeteam2/cli/peers.py:28,34`
-- `v2/codeteam2/cli/say_hint.py:10`
 - `zone/zone_tool/cargo_group_tests.py:18`
 - `zone/zone_tool/ccjin_selector.py:32`
 - `zone/zone_tool/configured_manifest.py:13`
@@ -589,9 +555,7 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_host_reservation.py:53`
 - `share/codeteam_jj_write_record.py:13`
 - `share/codeteam_mail_route.py:105`
-- `v2/codeteam2/cli/logger.py:15`
 - `v2/codeteam2/herdr/herdr_ensure_server.py:82`
-- `v2/codeteam2/plugin/add_team.py:46`
 - `v2/codeteam2/team/team_approve_dirs.py:104`
 - `v2/codeteam2/team/team_write_state.py:10`
 - `zone/zone_tool/_guards_save.py:22`
@@ -705,11 +669,7 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_jj_exclusive.py:8`
 - `share/codeteam_jj_try_exclusive.py:8`
 - `share/codeteam_warm_itest.py:31`
-- `v2/codeteam2/cli/for_creator.py:20`
-- `v2/codeteam2/cli/logger.py:18`
-- `v2/codeteam2/deck/_log.py:14`
 - `v2/codeteam2/herdr/herdr_ensure_server.py:35`
-- `v2/codeteam2/plugin/cmd_startup.py:15`
 - `v2/codeteam2/store/store_add.py:13`
 - `v2/codeteam2/team/append_channel_line.py:9`
 - `v2/codeteam2/team/team_state_lock.py:10`
@@ -1002,32 +962,8 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/lane_own_owns.py:22`
 - `share/lane_walls_load_walls.py:26,32,40`
 - `share/lane_whole_unlocked.py:48`
-- `v2/codeteam2/cli/cmd_status.py:14`
-- `v2/codeteam2/cli/peers.py:37`
-- `v2/codeteam2/deck/collect/_builds.py:68`
-- `v2/codeteam2/deck/collect/_no_git.py:12,32`
-- `v2/codeteam2/deck/collect/_read_new.py:26`
-- `v2/codeteam2/deck/collect/_tail_window.py:14`
-- `v2/codeteam2/deck/collect/add_landing.py:16`
-- `v2/codeteam2/deck/collect/git_dir.py:11`
-- `v2/codeteam2/deck/collect/queue_dirs.py:13`
-- `v2/codeteam2/deck/collect/read_holder.py:11`
-- `v2/codeteam2/deck/collect/read_job.py:35`
-- `v2/codeteam2/deck/collect/read_landing.py:14`
-- `v2/codeteam2/deck/collect/read_queue_config.py:25`
-- `v2/codeteam2/deck/collect/read_runner.py:42`
-- `v2/codeteam2/deck/collect/read_running_batch.py:23`
-- `v2/codeteam2/deck/collect/read_state.py:9`
-- `v2/codeteam2/deck/collect/read_subagents.py:40`
-- `v2/codeteam2/deck/collect/team_flags.py:16`
-- `v2/codeteam2/deck/read_savings.py:31`
-- `v2/codeteam2/deck/read_task_list.py:16`
-- `v2/codeteam2/deck/server/handler.py:48,50`
 - `v2/codeteam2/helpers/seat_of_sid.py:25,36,58`
 - `v2/codeteam2/lists/read_lists.py:20`
-- `v2/codeteam2/plugin/add_team.py:26`
-- `v2/codeteam2/plugin/configured_teams.py:26`
-- `v2/codeteam2/plugin/manifest_info.py:6`
 - `v2/codeteam2/team/team_approve_dirs.py:87`
 - `v2/codeteam2/team/team_cap.py:15`
 - `v2/codeteam2/team/team_read_state.py:8`
@@ -1172,14 +1108,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_runner_jobs.py:33`
 - `share/codeteam_stale_copies.py:22`
 - `share/lane_whole_unlocked.py:46`
-- `v2/codeteam2/cli/peers.py:15`
-- `v2/codeteam2/deck/collect/project_dirs.py:8`
-- `v2/codeteam2/deck/collect/read_landing.py:34`
-- `v2/codeteam2/deck/collect/read_queue.py:22`
-- `v2/codeteam2/deck/collect/read_running_batch.py:21`
-- `v2/codeteam2/deck/collect/read_subagents.py:85`
-- `v2/codeteam2/deck/collect/team_manifests.py:15,18,23`
-- `v2/codeteam2/deck/read_task_list.py:43`
 - `v2/codeteam2/helpers/seat_of_sid.py:23`
 - `v2/codeteam2/lists/read_lists.py:18`
 - `v2/codeteam2/team/team_render_roles.py:7`
@@ -1586,36 +1514,8 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/lane_failures_gone.py:28`
 - `share/lane_run_tmpdir.py:27`
 - `v2/bin/codeteam2:14`
-- `v2/codeteam2/cli/cmd_down.py:7`
-- `v2/codeteam2/cli/cmd_ensure_loop.py:12`
-- `v2/codeteam2/cli/cmd_launch.py:15`
-- `v2/codeteam2/cli/cmd_unhalt.py:8`
-- `v2/codeteam2/cli/cmd_up.py:13,17`
-- `v2/codeteam2/cli/logger.py:14`
-- `v2/codeteam2/cli/resolve_and_route_away.py:17,19`
-- `v2/codeteam2/deck/collect/_load_team.py:8,12`
-- `v2/codeteam2/deck/collect/_messages.py:14,16,20`
-- `v2/codeteam2/deck/collect/_no_git.py:31`
-- `v2/codeteam2/deck/collect/_read_new.py:16`
-- `v2/codeteam2/deck/collect/_session_sources.py:24`
-- `v2/codeteam2/deck/collect/_sig.py:8,11`
-- `v2/codeteam2/deck/collect/_tail_window.py:25,26,35,36,37,92,94,95,100`
-- `v2/codeteam2/deck/collect/_transcript_info.py:14,17,22`
-- `v2/codeteam2/deck/collect/_worktree_root.py:9`
-- `v2/codeteam2/deck/collect/git_dir.py:8`
-- `v2/codeteam2/deck/collect/read_landing.py:30`
-- `v2/codeteam2/deck/collect/read_subagents.py:13,36,37,51,53,65,82`
-- `v2/codeteam2/deck/collect/read_warm.py:16`
-- `v2/codeteam2/deck/collect/team_flags.py:9,11,14`
-- `v2/codeteam2/deck/collect/team_manifests.py:24`
-- `v2/codeteam2/deck/collect/transcript_path.py:15,18`
-- `v2/codeteam2/deck/read_task_list.py:41`
-- `v2/codeteam2/deck/server/web_files.py:11`
 - `v2/codeteam2/herdr/herdr_ensure_server.py:84,116`
 - `v2/codeteam2/lists/read_lists.py:21`
-- `v2/codeteam2/plugin/add_team.py:26,40,48`
-- `v2/codeteam2/plugin/cmd_questions.py:18`
-- `v2/codeteam2/plugin/configured_teams.py:19`
 - `v2/codeteam2/team/team_approve_dirs.py:107`
 - `v2/codeteam2/team/team_cap.py:13`
 - `v2/codeteam2/team/team_halted.py:7`
@@ -1813,17 +1713,9 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_warm_itest.py:20`
 - `share/lane_branch_head.py:10`
 - `v2/bin/codeteam2:17`
-- `v2/codeteam2/cli/cmd_halt.py:109`
-- `v2/codeteam2/cli/forward.py:19`
-- `v2/codeteam2/deck/collect/__init__.py:51`, `v2/codeteam2/deck/collect/__init__.py:60`
 - `v2/codeteam2/herdr/herdr_ensure_server.py:50`, `v2/codeteam2/herdr/herdr_ensure_server.py:107`, `v2/codeteam2/herdr/herdr_ensure_server.py:113`, `v2/codeteam2/herdr/herdr_ensure_server.py:125`
 - `v2/codeteam2/herdr/herdr_run.py:19`
 - `v2/codeteam2/herdr/herdr_server_running.py:8`
-- `v2/codeteam2/plugin/cmd_open.py:14`
-- `v2/codeteam2/plugin/cmd_questions.py:22`
-- `v2/codeteam2/plugin/ct2.py:11`, `v2/codeteam2/plugin/ct2.py:12`
-- `v2/codeteam2/plugin/herdr_json.py:8`
-- `v2/codeteam2/plugin/notify.py:7`
 - `v2/smoke/smoke_restart/run.py:7`
 - `v2/smoke/smoke_run/run_smoke.py:32`, `v2/smoke/smoke_run/run_smoke.py:82`, `v2/smoke/smoke_run/run_smoke.py:97`
 - `v2/smoke/smoke_run/sh.py:8`
@@ -1856,7 +1748,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/claude-hooks/worktree-create.py:88`
 - `share/claude-hooks/zone_guard/ccwuji_snapshot.py:27`
 - `share/claude-hooks/zone_guard/mode_stop.py:76`
-- `v2/codeteam2/plugin/cmd_wake.py:20`
 - `zone/zone_tool/run_here.py:80`
 
 #### Supervised jobs
@@ -2324,11 +2215,11 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 
 ### panes
 
-- Session environment, executable and command decoding — `v2/codeteam2/herdr/constants.py:5`, `v2/codeteam2/herdr/herdr.py:13`, `v2/codeteam2/herdr/herdr_run.py:16`, `v2/codeteam2/plugin/herdr_bin.py:4`, `v2/codeteam2/plugin/herdr_json.py:7`.
+- Session environment, executable and command decoding — `v2/codeteam2/herdr/constants.py:5`, `v2/codeteam2/herdr/herdr.py:13`, `v2/codeteam2/herdr/herdr_run.py:16`.
 - Server checks, label and launch — `v2/codeteam2/herdr/herdr_server_running.py:7`, `v2/codeteam2/herdr/launchd_label.py:11`, `v2/codeteam2/herdr/herdr_ensure_server.py:26`, `v2/codeteam2/herdr/herdr_ensure_server.py:94`, `v2/codeteam2/herdr/herdr_ensure_server.py:123`.
-- Workspace, tab and pane commands — `v2/codeteam2/herdr/herdr.py:31-75`, `v2/codeteam2/deck/app.py:64`, `v2/codeteam2/deck/app.py:70`, `v2/codeteam2/deck/collect/_start_herdr.py:12-13`, `v2/codeteam2/plugin/focused_agent.py:15`, `v2/codeteam2/plugin/focused_workspace_label.py:15`.
+- Workspace, tab and pane commands — `v2/codeteam2/herdr/herdr.py:31-75`.
 - Agent operations and foreground ownership — `v2/codeteam2/herdr/herdr.py:78-105`, `v2/codeteam2/herdr/herdr_agent_identity.py:6`, `v2/codeteam2/herdr/herdr_agent_process.py:6`, `v2/codeteam2/herdr/herdr_foreground_leader.py:5`, `v2/codeteam2/herdr/process_birth.py:14`.
-- Notifications — `v2/codeteam2/herdr/herdr.py:107`, `v2/codeteam2/plugin/notify.py:7`, `bin/buildq/watchdog/notify.py:7`, `bin/land_v55/core/review/tell_bob.py:10`.
+- Notifications — `v2/codeteam2/herdr/herdr.py:107`, `bin/buildq/watchdog/notify.py:7`, `bin/land_v55/core/review/tell_bob.py:10`.
 - Window creation and configuration — `share/codeteam_tmux_terminal_start.py:18`, `bin/land_v55/session/launch/tmux.py:6`, `bin/land_v55/session/launch/tmux_add.py:6`, `bin/land_v55/session/launch/tmux_setup.py:6`, `bin/land_v55/session/launch/tmux_attached.py:6`.
 - Window discovery, ownership and typing — `bin/land_v55/session/sleep/live_tabs.py:6`, `bin/land_v55/session/runtime/owned_pane.py:19`, `bin/land_v55/session/runtime/type_into.py:14-16`, `bin/land_v55/session/runtime/type_checked.py:26-28`.
 
@@ -2340,7 +2231,7 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - Message creation, log and retrieval — `v2/codeteam2/store/store_add.py:6`, `v2/codeteam2/store/store_get.py:4`, `v2/codeteam2/store/store_pending.py:4`.
 - Delivery and drop updates — `v2/codeteam2/store/store_mark.py:5`, `v2/codeteam2/store/store_settle_held.py:7`, `v2/codeteam2/store/store_release.py:4`, `v2/codeteam2/store/store_drop.py:4`.
 - History and counts — `v2/codeteam2/store/store_recent.py:5`, `v2/codeteam2/store/store_after.py:5`, `v2/codeteam2/store/store_counts.py:4`.
-- Read-only connections and queries — `v2/codeteam2/deck/collect/_messages.py:18`, `v2/codeteam2/deck/collect/_mail_summary.py:105`, `v2/codeteam2/deck/collect/_mail_summary.py:135`, `v2/codeteam2/deck/collect/_summarise_messages.py:14`, `v2/codeteam2/deck/collect/_summarise_messages.py:22`, `v2/tools/status_counts/team_counts.py:53-57`.
+- Read-only connections and queries — `v2/tools/status_counts/team_counts.py:53-57`.
 - In-memory store — `v2/tests/test_say.py:37`.
 
 ### launchd

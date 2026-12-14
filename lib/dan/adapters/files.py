@@ -217,7 +217,8 @@ class LocalFiles:
         with _file_errors(path):
             info = os.stat(path, follow_symlinks=follow)
             return FileInfo(info.st_size, info.st_mtime_ns, info.st_ino,
-                            stat.S_IMODE(info.st_mode), stat.S_ISDIR(info.st_mode), stat.S_ISREG(info.st_mode), info.st_atime_ns)
+                            stat.S_IMODE(info.st_mode), stat.S_ISDIR(info.st_mode), stat.S_ISREG(info.st_mode), info.st_atime_ns,
+                            getattr(info, "st_birthtime", info.st_ctime))
 
     def resolve(self, path: FilePath) -> Path:
         with _file_errors(path):

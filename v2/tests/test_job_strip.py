@@ -2,7 +2,7 @@
 only."""
 import unittest
 
-from codeteam2.deck.job_strip import job_strip
+from dan.deck.render.job_strip import job_strip
 
 
 class JobStripTests(unittest.TestCase):

@@ -1,4 +1,4 @@
-"""What a Python file imports from repo modules: `from M import a`, and `import M` with each `M.attr` used.
+"""Repo imports via `from M import a`, `import M` with each `M.attr` used, and land's `loop_module("M").a`.
 
 Items are named by the imported file's module_name, so an absolute and a relative import of one name agree. Not
 seen: names reached through a from-imported module (`from codeteam2 import store` then `store.x` gives only
@@ -7,6 +7,7 @@ folders other than share/, v2/ (codeteam2) and bin/ (land_v55).
 """
 import ast
 
+from interface.loop_loads import loop_loads
 from interface.module_file import module_file
 from interface.module_name import module_name
 from interface.package_start import package_start
@@ -33,6 +34,12 @@ def _chain(node: ast.Attribute) -> tuple[str | None, list[str]]:
 def import_items(rel: str, tree: ast.Module, tracked: set[str]) -> set[tuple[str, str]]:
     """{(imported file, item)} for the file at repo path rel."""
     found, bound = set(), {}
+    if rel.startswith("bin/land_v55/"):
+        for name, attr in loop_loads(tree):
+            parts = ["codeteam2", *name.split(".")]
+            hit = module_file(parts, tracked)
+            if hit and hit[1] == len(parts):
+                found.add(_found(hit, [*parts, attr] if attr else parts, True))
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             base = node.module.split(".") if node.module else []

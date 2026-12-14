@@ -5,9 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from deck_support import (RenderCase, box_span, broken_boxes, find_box, plain_snapshot, plain_team, render_snapshot,
-                          row_text)
-from codeteam2.deck import render
+from dan.testing.deck import (
+    box_span, broken_boxes, find_box, plain_snapshot, plain_team, render_snapshot, row_text
+)
+from deck_support import RenderCase
+from dan.deck.render import render
 
 
 class RenderMasonryTests(RenderCase):

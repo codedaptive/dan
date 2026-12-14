@@ -1,9 +1,11 @@
 """CLI halt and down must respect the running session identity."""
+from dan.testing.commands import commands
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
-from codeteam2.cli.cmd_down import cmd_down
-from codeteam2.cli.cmd_halt import cmd_halt
+from dan.cli.cmd_down import cmd_down
+from dan.cli.cmd_halt import cmd_halt
 from dan.testing import scheduler as loop
 
 from conftest import (
@@ -28,12 +30,10 @@ def test_cmd_halt_nudge_identity(halt_teams, monkeypatch, capsys, case):
         rt.herdr.reads = ["Exit and stop tasks"] * 3
     team.save_state({session.key: {"starting_at": 1000.0, "identity": {"pid": 4100, "birth": 1000.0}}})
     clock = Clock()
-    monkeypatch.setattr("time.time", clock.now)
-    monkeypatch.setattr("time.sleep", clock.sleep)
     monkeypatch.setattr(loop.clock, "now", clock.now)
 
     with pytest.raises(SystemExit):
-        cmd_halt(team, rt, SimpleNamespace(reason="test", wait=6, grace=0))
+        cmd_halt(replace(setup.commands, clock=clock), team, rt, SimpleNamespace(reason="test", wait=6, grace=0))
     assert [text for target, text in rt.herdr.prompts if target == session.agent and text == "/exit"] == []
     assert rt.herdr.keys == []
     output = capsys.readouterr().out
@@ -53,9 +53,8 @@ def test_cmd_down_close_identity(exit_dialog_setup, monkeypatch, capsys, birth, 
     setup.herdr.screen = SCREEN_EMPTY
     setup.herdr.births["extract"] = birth
     setup.team.save_state({"extract": {"starting_at": 1000.0, "identity": {"pid": 4100, "birth": 1000.0}}})
-    monkeypatch.setattr("time.sleep", lambda _: None)
 
-    cmd_down(setup.team, setup.rt, SimpleNamespace(close=True))
+    cmd_down(commands(), setup.team, setup.rt, SimpleNamespace(close=True))
 
     assert setup.herdr.workspace_closes == closed
     if not closed:

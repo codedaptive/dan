@@ -1,14 +1,18 @@
 """Tests for collect/_session_row.py through collect(): a session row keeps its fields and carries the tool trace,
 the turns and turns left (SPEC-deck-motion B3-B5, DECISIONS 207-209)."""
+from conftest import deck_inputs
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
 import deck_support
-from deck_support import (BOUNDARY, NOW, ReadOnlyHerdr, assistant, records_with_contexts,
-                          silent_lane_fixture, tool_result, user, user_blocks, write_jsonl)
-from codeteam2.deck.collect._read_new import TAIL
+from dan.testing.deck import NOW, ReadOnlyHerdr, iso
+from deck_support import (
+    BOUNDARY, assistant, records_with_contexts, silent_lane_fixture, tool_result, user, user_blocks,
+    write_jsonl
+)
+from dan.deck.collect._read_new import TAIL
 
 NEW_ROW_KEYS = {"turns", "turns_left"}
 NEW_RECENT_KEYS = {"trace"}
@@ -64,7 +68,7 @@ class SessionRowTurnsTests(unittest.TestCase):
     """collect() over a fresh silent_lane_fixture per case, the lane's transcript and status-line log replaced."""
 
     def setUp(self):
-        from codeteam2.deck import collect
+        from dan.deck.collect import snapshot as collect
         self.c = collect
         deck_support.quiet_disk_free(self)
 
@@ -78,12 +82,12 @@ class SessionRowTurnsTests(unittest.TestCase):
         write_jsonl(transcript, records)
         cwd = root / "team-tessa" / "workcrews" / "a" / "tessa-exchange-a"
         write_jsonl(folders["metrics_dir"] / f"{cwd.name}.jsonl", [{
-            "ts": deck_support.iso(NOW - 60), "session_id": "sid-a", "cwd": str(cwd),
+            "ts": iso(NOW - 60), "session_id": "sid-a", "cwd": str(cwd),
             "raw": {"session_id": "sid-a", "context_window": {"used_percentage": 10.0,
                                                               "context_window_size": 200000}}}])
         herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
                               panes=[{"pane_id": "p-a", "label": "tessa-a"}])
-        snap = self.c.collect(now=NOW, herdr=herdr, ps_text="", **folders)
+        snap = self.c.collect(deck_inputs(), now=NOW, herdr=herdr, ps_text="", **folders)
         json.dumps(snap)
         return snap["teams"][0]["sessions"][0], transcript.stat().st_size
 

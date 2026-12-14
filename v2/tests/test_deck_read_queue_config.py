@@ -1,8 +1,9 @@
 """Tests for collect/read_queue_config.py: queue.toml read as the build queue runner reads it."""
+from conftest import deck_inputs
 import copy
 
 from deck_support import DIR, QUEUE_TOML, QueueReadCase, put_file
-from codeteam2.deck.collect.read_queue_config import read_queue_config
+from dan.deck.collect.read_queue_config import read_queue_config
 
 # What read_queue_config gives when queue.toml says nothing: zone's defaults (INTERFACE.md, "queue.toml").
 ZONE_DEFAULTS = {"retention_hours": 24,
@@ -58,4 +59,4 @@ class QueueConfigTests(QueueReadCase):
             if content is not None:
                 put_file(path, content)
             with self.subTest(name):
-                self.assertEqual(read_queue_config(path), want)
+                self.assertEqual(read_queue_config(deck_inputs(), path), want)

@@ -1,9 +1,9 @@
 """Tests for worktree build processes and their effect on stalled agents via model/agent_flags.py."""
 import unittest
 
-from codeteam2.deck.collect.build_procs import build_procs
-from codeteam2.deck.collect.read_ps import read_ps
-from codeteam2.deck.model.agent_flags import agent_flags
+from dan.deck.collect.build_procs import build_procs
+from dan.deck.collect.read_ps import read_ps
+from dan.deck.model.agent_flags import agent_flags
 
 
 class CollectTests(unittest.TestCase):

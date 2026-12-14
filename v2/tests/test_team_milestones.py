@@ -1,33 +1,7 @@
+from dan.testing import scheduler as loop
 import pytest
 
-from codeteam2.deck.team_milestones import team_milestones
-
-
-class FakeFile:
-    stem = "1"
-
-    def read_text(self):
-        return '{"id":"1", "subject":"Ship", "status":"in_progress"}'
-
-
-class FakeList:
-    def __init__(self, files):
-        self.files = files
-
-    def is_dir(self):
-        return self.files is not None
-
-    def glob(self, pattern):
-        assert pattern == "*.json"
-        return self.files
-
-
-class FakeRoot:
-    def __init__(self, folders):
-        self.folders = folders
-
-    def __truediv__(self, name):
-        return FakeList(self.folders.get(name))
+from dan.deck.collect.team_milestones import team_milestones
 
 
 class ForbiddenRoot:
@@ -41,11 +15,15 @@ ENABLED = {"status_lists": True}
 @pytest.mark.parametrize(("cfg", "root", "want"), [
     *(pytest.param(cfg, ForbiddenRoot(), {}, id=f"disabled_does_not_touch_root_{cfg}")
       for cfg in ({}, {"status_lists": False}, {"status_lists": "false"}, {"status_lists": "true"})),
-    pytest.param(ENABLED, FakeRoot({"mortar-milestones": [FakeFile()]}),
+    pytest.param(ENABLED, ["mortar-milestones"],
                  {"milestones": [{"id": "1", "subject": "Ship", "status": "in_progress"}]}, id="enabled_gives_tasks"),
-    pytest.param(ENABLED, FakeRoot({}), {}, id="enabled_missing_list_is_empty"),
-    pytest.param(ENABLED, FakeRoot({"other-milestones": [FakeFile()], "mortar": [FakeFile()]}), {},
+    pytest.param(ENABLED, [], {}, id="enabled_missing_list_is_empty"),
+    pytest.param(ENABLED, ["other-milestones", "mortar"], {},
                  id="the_product_list_not_another"),
 ])
 def test_team_milestones(cfg, root, want):
-    assert team_milestones(cfg, "mortar", root) == want
+    if isinstance(root, list):
+        for name in root:
+            loop.write(loop.root / name / "1.json", '{"id":"1", "subject":"Ship", "status":"in_progress"}')
+        root = loop.root
+    assert team_milestones(loop.machine, cfg, "mortar", root) == want

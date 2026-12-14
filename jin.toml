@@ -144,7 +144,7 @@ kind   = "command"
 level  = "integration"
 env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP = "integration" }
 run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "tests/program", "-m", "program"]
-covers = ["tests/program/", "teams/codeteam-jj.toml", "bin/", "share/", "lib/dan/zone/", "v2/bin/", "v2/codeteam2/", "v2/smoke/", "v2/tools/", "scripts/", "mcp.json", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/team/", "lib/dan/lists/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/hooks/", "lib/dan/program/", "lib/dan/fakes/", "lib/dan/jin/", "lib/dan/buildq/", "lib/dan/patrol/", "lib/dan/policy/", "lib/dan/scheduler/"]
+covers = ["tests/program/", "teams/codeteam-jj.toml", "bin/", "share/", "lib/dan/zone/", "v2/bin/", "v2/codeteam2/", "v2/smoke/", "v2/tools/", "scripts/", "mcp.json", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/team/", "lib/dan/lists/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/hooks/", "lib/dan/program/", "lib/dan/fakes/", "lib/dan/jin/", "lib/dan/buildq/", "lib/dan/patrol/", "lib/dan/policy/", "lib/dan/scheduler/", "lib/dan/cli/", "lib/dan/plugin/", "lib/dan/screen/", "lib/dan/deck/"]
 
 # --- land's tool check: the one check that is not a test folder --------------------------------------------------
 
@@ -244,7 +244,7 @@ kind   = "command"
 level  = "unit"
 env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="unit" }
 run    = ["bash", "-c", "rc=0; d=$1; shift 2; inc=(); exc=(); cur=inc; for a in \"$@\"; do if [ \"$a\" = not ]; then cur=exc; elif [ $cur = inc ]; then inc+=(\"$a\"); else exc+=(\"$a\"); fi; done; tests=0; skip=(); scripts=(); for f in \"$d\"/*.py \"$d\"/*.sh; do [ -f \"$f\" ] || continue; b=${f##*/}; hit=0; for g in \"${inc[@]}\"; do case \"$b\" in $g) hit=1; break ;; esac; done; for g in \"${exc[@]}\"; do case \"$b\" in $g) hit=0; break ;; esac; done; case \"$b\" in conftest.py|__init__.py|run.sh) ;; test_*.py|*_test.py) if [ $hit = 1 ]; then tests=$((tests+1)); else skip+=(\"--ignore=$f\"); fi ;; *) if [ $hit = 1 ]; then scripts+=(\"$f\"); fi ;; esac; done; if [ \"$tests\" -gt 0 ]; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. \"$d\" \"${skip[@]}\" || rc=1; fi; for f in \"${scripts[@]}\"; do case \"$f\" in *.sh) bash \"$f\" ;; *) if ! grep -Eq \"__main__|^(sys\\.exit|raise SystemExit)\" \"$f\" && grep -Eq \"^(async )?def test_|^    def test_\" \"$f\"; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. \"$f\"; else /opt/homebrew/bin/python3 \"$f\"; fi ;; esac || { echo \"FAIL $f\"; rc=1; }; done; exit $rc", "bash", "tests/unit", "pick", "*", "not", "land-*", "test_land_repo_tests.py", "test_codeteam_step_run_build.py", "land-v55-append_findings.py", "land-v55-zit_log_lines.py", "land-v55-zone-folders.py", "test_land_queued.py", "test_code_package_folder.py", "test_command_words.py", "test_git_folder.py", "test_orc_*", "test_part_folders.py", "test_provenance.py", "test_redirects.py", "test_segments.py", "test_shell_*", "cron-run-elsewhere.py", "sweep-land-tmp.py", "land-check-team.py", "test_interface_env_items.py", "test_codeteam_*", "test_lane_*", "lane-own-owns.py", "lock-reach.py", "newest-write.py", "order-trees.py", "reached-*", "refresh-lanes.py", "rit-*", "runner-down-note.py", "slow-repeat.py", "stale-*", "unit-record-refusal.py", "test_loose_owned_tests.py", "detached-wo-branches.py", "host-reservation.py", "kinds-switch.py", "land-diff-plus-lines.py", "land-merged-base.py", "land-recheck-logs.py", "land-slow-drop.py", "land-check-team-labels.py"]
-covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "scripts/interface/", "tests/unit/", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/layers*", "lib/dan/layers_allowlist.txt", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/fakes/", "lib/dan/contracts/", "lib/dan/jin/", "lib/dan/tests/", "lib/dan/team/", "lib/dan/scheduler/", "lib/dan/program/"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "scripts/interface/", "tests/unit/", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/layers*", "lib/dan/layers_allowlist.txt", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/fakes/", "lib/dan/contracts/", "lib/dan/jin/", "lib/dan/tests/", "lib/dan/team/", "lib/dan/scheduler/", "lib/dan/cli/", "lib/dan/plugin/", "lib/dan/screen/", "lib/dan/deck/", "lib/dan/program/"]
 
 [[check]]
 id     = "tests-integration"
@@ -333,7 +333,7 @@ kind   = "command"
 level  = "zone"
 env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="integration" }
 run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.py "$1"/*.sh; do [ -f "$f" ] || continue; case "${f##*/}" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash "$f" ;; *) if ! grep -Eq "__main__|^(sys\.exit|raise SystemExit)" "$f" && grep -Eq "^(async )?def test_|^    def test_" "$f"; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$f"; else /opt/homebrew/bin/python3 "$f"; fi ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "tests/runtime/tests/integration"]
-covers = ["bin/", "share/", "tests/runtime/*.*", "tests/runtime/tests/integration/", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/policy/", "lib/dan/scheduler/", "lib/dan/ports/", "lib/dan/fakes/", "lib/dan/team/", "lib/dan/adapters/", "v2/codeteam2/", "lib/dan/program/"]
+covers = ["bin/", "share/", "tests/runtime/*.*", "tests/runtime/tests/integration/", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/policy/", "lib/dan/scheduler/", "lib/dan/cli/", "lib/dan/plugin/", "lib/dan/screen/", "lib/dan/deck/", "lib/dan/ports/", "lib/dan/fakes/", "lib/dan/team/", "lib/dan/adapters/", "v2/codeteam2/", "lib/dan/program/"]
 
 # The runtime lane's validation tests: the real tests/run.sh runs moved out of integration (run-sh-real-selector-move,
 # runtime #29094). A folder that holds no test_*.py passes with nothing run.
@@ -372,21 +372,21 @@ id     = "v2-tests"
 level  = "unit"
 env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="unit" }
 run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "v2/tests", "--ignore=v2/tests/integration"]
-covers = ["v2/bin/", "v2/codeteam2/", "v2/plugin/", "v2/teams/", "v2/tools/", "bin/", "share/", "teams/", "v2/tests/*.*", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/team/", "lib/dan/lists/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/fakes/", "lib/dan/layers_imports.py", "lib/dan/patrol/", "lib/dan/policy/", "lib/dan/program/", "lib/dan/scheduler/"]
+covers = ["v2/bin/", "v2/codeteam2/", "v2/plugin/", "v2/teams/", "v2/tools/", "bin/", "share/", "teams/", "v2/tests/*.*", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/team/", "lib/dan/lists/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/fakes/", "lib/dan/layers_imports.py", "lib/dan/patrol/", "lib/dan/policy/", "lib/dan/program/", "lib/dan/scheduler/", "lib/dan/cli/", "lib/dan/plugin/", "lib/dan/screen/", "lib/dan/deck/"]
 
 [[check]]
 id     = "v2-tests-zone"
 level  = "zone"
 env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="integration", PYTHONPATH = "share" }
 run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "-p", "codeteam_kinds_pytest", "--codeteam-kind=integration", "v2/tests", "--ignore=v2/tests/integration"]
-covers = ["v2/bin/", "v2/codeteam2/", "v2/plugin/", "v2/teams/", "v2/tools/", "bin/", "share/", "teams/", "v2/tests/*.*", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/team/", "lib/dan/lists/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/fakes/", "lib/dan/layers_imports.py", "lib/dan/patrol/", "lib/dan/policy/", "lib/dan/program/", "lib/dan/scheduler/"]
+covers = ["v2/bin/", "v2/codeteam2/", "v2/plugin/", "v2/teams/", "v2/tools/", "bin/", "share/", "teams/", "v2/tests/*.*", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/team/", "lib/dan/lists/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/fakes/", "lib/dan/layers_imports.py", "lib/dan/patrol/", "lib/dan/policy/", "lib/dan/program/", "lib/dan/scheduler/", "lib/dan/cli/", "lib/dan/plugin/", "lib/dan/screen/", "lib/dan/deck/"]
 
 [[check]]
 id     = "v2-tests-integration"
 level  = "zone"
 env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="integration" }
 run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "v2/tests/integration"]
-covers = ["v2/bin/", "v2/codeteam2/", "v2/plugin/", "v2/teams/", "v2/tools/", "bin/", "share/", "teams/", "v2/tests/conftest.py", "v2/tests/deck_*", "v2/tests/integration/", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/team/", "lib/dan/lists/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/fakes/", "lib/dan/layers_imports.py", "lib/dan/patrol/", "lib/dan/policy/", "lib/dan/program/", "lib/dan/scheduler/"]
+covers = ["v2/bin/", "v2/codeteam2/", "v2/plugin/", "v2/teams/", "v2/tools/", "bin/", "share/", "teams/", "v2/tests/conftest.py", "v2/tests/deck_*", "v2/tests/integration/", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/team/", "lib/dan/lists/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/fakes/", "lib/dan/layers_imports.py", "lib/dan/patrol/", "lib/dan/policy/", "lib/dan/program/", "lib/dan/scheduler/", "lib/dan/cli/", "lib/dan/plugin/", "lib/dan/screen/", "lib/dan/deck/"]
 
 # --- zone/tests: the zone tool, the build queue, the hooks and share/ through zone.mk ----------------------------
 
@@ -537,13 +537,6 @@ covers = ["lib/dan/zone/", "zone/zone.mk", "tests/zone/conftest.py", "tests/zone
 # tests/zone/integration is cut in four, so a run stopped part way keeps the receipts of the checks it
 # finished (creator #24928): the ccjin files, the fallback/queue files and the record/kind files each have a check
 # selected with python_files, and zone-tool-tests-integration is the folder with those three sets ignored.
-[[check]]
-id     = "zone-tool-tests-integration-ccjin"
-level  = "zone"
-env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="integration" }
-run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "tests/zone/integration", "-o", "python_files=test_ccjin_*.py test_zone_tool_ccjin_*.py"]
-covers = ["lib/dan/zone/", "zone/zone.mk", "tests/zone/conftest.py", "tests/zone/integration/", "bin/zone-tool", "bin/py-syntax-check", "bin/buildq/", "bin/codeteam-buildq", "share/*.py", "conftest.py", "pyproject.toml", "lib/dan/__init__.py", "lib/dan/testing/", "lib/dan/model/", "lib/dan/manifest/", "lib/dan/failures/", "lib/dan/paths/", "lib/dan/timefmt/", "lib/dan/transcripts/", "lib/dan/program/", "lib/dan/ports/", "lib/dan/adapters/", "lib/dan/fakes/", "lib/dan/jin/", "lib/dan/buildq/"]
-
 [[check]]
 id     = "zone-tool-tests-integration-queue"
 level  = "zone"

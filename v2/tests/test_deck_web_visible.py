@@ -11,7 +11,7 @@ from deck_support import call_js, needs_node, snapshot
 @needs_node
 class VisibleTests(unittest.TestCase):
     def test_visible_matches_render_visible(self):
-        from codeteam2.deck import render
+        from dan.deck.render import render
         for team_filter, expected in ((None, ["alpha/orc", "alpha/a", "alpha/b", "beta/kong"]),
                                       ("beta", ["beta/kong"])):
             with self.subTest(team_filter=team_filter):

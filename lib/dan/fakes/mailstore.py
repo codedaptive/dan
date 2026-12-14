@@ -98,6 +98,20 @@ class FakeMailStore:
                 if m["kind"] != RUNTIME and (m["state"] in ("queued", "held") or m["ts"] >= since
                                              or (m["delivered_at"] or "") >= since)]
 
+    def delivery_parties(self, mid):
+        row = self.rows.get(mid)
+        return {key: row[key] for key in ("sender", "recipient", "target", "ride")} if row else None
+
+    def previews(self, limit, characters):
+        fields = ("id", "ts", "sender", "kind", "recipient", "target")
+        out = []
+        for row in reversed(self.rows.values()):
+            if len(out) == limit:
+                break
+            if row["kind"] != RUNTIME:
+                out.append({**{key: row[key] for key in fields}, "body": row["body"].split("\0", 1)[0][:max(characters, 0)]})
+        return out
+
     def traffic(self):
         return [{k: m[k] for k in ("ts", "sender", "target", "kind")} for m in self.rows.values()]
 

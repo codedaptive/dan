@@ -9,23 +9,14 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
-from codeteam2.deck.collect._read_new import TAIL
-from codeteam2.deck.collect.cache import RECENT_END_S
-from codeteam2.deck.collect.recent_tools import recent_tools
+from dan.deck.collect._read_new import TAIL
+from dan.deck.collect.cache import RECENT_END_S
+from dan.deck.collect.recent_tools import recent_tools
 from dan.testing import scheduler as loop
+from dan.testing.deck import MIN, NOW, iso
 from deck_support import (
-    BOUNDARY,
-    MIN,
-    NOW,
-    USER_TURN,
-    CacheRefreshCase,
-    append_text,
-    clear_queue_env,
-    iso,
-    last_records,
-    metrics_row,
-    write_jsonl,
-    write_subagent,
+    BOUNDARY, USER_TURN, CacheRefreshCase, append_text, clear_queue_env, last_records, metrics_row,
+    write_jsonl, write_subagent
 )
 
 
@@ -39,8 +30,8 @@ class CacheRefreshTests(CacheRefreshCase):
         write_jsonl(self.transcript, [{**USER_TURN, "cwd": str(launch)}])
         self.touch(self.transcript, NOW + 1)
         write_jsonl(self.metrics / f"{launch.name}.jsonl", [metrics_row("sid-a", NOW, 1.25, launch)])
-        with patch("codeteam2.deck.collect._session_sources.read_metrics",
-                   wraps=importlib.import_module("codeteam2.deck.collect.read_metrics").read_metrics) as read_metrics:
+        with patch("dan.deck.collect._session_sources.read_metrics",
+                   wraps=importlib.import_module("dan.deck.collect.read_metrics").read_metrics) as read_metrics:
             row = self.row(self.refresh(NOW + 5))
         self.assertEqual(row["cost"]["session_usd"], 1.25)
         self.assertEqual(read_metrics.call_count, 1)
@@ -153,7 +144,7 @@ class CacheRefreshTests(CacheRefreshCase):
         # test_derive_raises_alerts covers the alert itself.
         agent_path = self.subs / "agent-s1.jsonl"
         mid = self.store.add("general", "Orc-Tessa", "REQUEST", "Coord-a", "a", "check the dialog")
-        self.store.db.execute("UPDATE messages SET ts=? WHERE id=?", (iso(NOW - 60), mid))
+        self.store.rows[mid]["ts"] = iso(NOW - 60)
         write_jsonl(self.transcript, [{**USER_TURN, "cwd": str(self.wt)}])
         write_jsonl(self.metrics / "wt-a.jsonl", [metrics_row("sid-a", NOW - 30, 1.25, self.wt)])
         self.touch(self.transcript, NOW - 10)
@@ -243,9 +234,10 @@ class CacheRefreshTests(CacheRefreshCase):
 
     def test_a_message_marked_held_shows_in_the_session_mail_by_the_next_5_second_refresh(self):
         mid = self.store.add("general", "Orc-Tessa", "REQUEST", "Coord-a", "a", "check the dialog")
-        self.store.db.execute("UPDATE messages SET ts=? WHERE id=?", (iso(NOW - 10 * MIN), mid))
+        self.store.rows[mid]["ts"] = iso(NOW - 10 * MIN)
         self.assertEqual(self.row(self.refresh(NOW))["mail"]["held"], 0)
         self.assertTrue(self.store.mark(mid, "held", "agent_blocked"))
+        self.inputs.files.write_atomic(self.home / "v2/messages.db-wal", b"held")
         self.refresh(NOW + 2)
         row = self.row(self.refresh(NOW + 5))
         self.assertEqual(row["mail"]["held"], 1)

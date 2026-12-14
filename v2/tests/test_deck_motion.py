@@ -1,14 +1,18 @@
 """Motion engine tests over tagged render rows (SPEC-deck-motion §A)."""
+import importlib
 import math
-import subprocess
 import sys
 import unittest
-from pathlib import Path
+from unittest.mock import patch
 
-V2 = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from conftest import integration_only  # noqa: E402
-from deck_support import NOW, changed, grid, tagged_span, words  # noqa: E402
+from dan.deck.motion.state import State
+from dan.deck.motion.gauge import FPS
+from dan.deck.motion.cells import cells as motion_cells
+from dan.deck.enabled import enabled as motion_enabled
+from dan.deck.motion.frame import frame as motion_frame
+from dan.deck.motion.frame_cells import frame_cells as motion_frame_cells
+from dan.deck.motion.strip import strip as motion_strip
+from dan.testing.deck import NOW, changed, grid, tagged_span, words
 
 PULSE_SHADES = {"green", "pulse2", "pulse3"}
 CTX_KEY = "row:alpha/a:ctx"
@@ -33,22 +37,25 @@ class MotionTests(unittest.TestCase):
     """The motion package on hand-built tagged rows: the switch, strip, cells and the frames."""
 
     def setUp(self):
-        from codeteam2.deck import motion
-        from codeteam2.deck.motion.gauge import EASE_FRAMES
-        from codeteam2.deck.motion.frame_cells import PULSE_S
-        from codeteam2.deck.motion.state import FLASH_S
-        self.m = motion
+        from dan.deck.motion.gauge import EASE_FRAMES
+        from dan.deck.motion.frame_cells import PULSE_S
+        from dan.deck.motion.state import FLASH_S
         self.EASE_FRAMES, self.FLASH_S, self.PULSE_S = EASE_FRAMES, FLASH_S, PULSE_S
 
     def frame_at(self, rows, t, state=None):
-        return self.m.frame(rows, t, self.m.State() if state is None else state)
+        return motion_frame(rows, t, State() if state is None else state)
 
-    # integration: starts a real Python child process
-    @integration_only
     def test_importing_motion_does_not_import_curses(self):
-        code = "import sys; import codeteam2.deck.motion; print('curses' in sys.modules)"
-        out = subprocess.run([sys.executable, "-c", code], cwd=V2, capture_output=True, text=True)
-        self.assertEqual(out.stdout.strip(), "False", out.stderr)
+        import dan.deck
+        with patch.object(dan.deck, "motion"), patch.object(dan.deck, "enabled"), patch.dict(sys.modules):
+            for name in list(sys.modules):
+                if name in {"curses", "dan.deck.enabled"} or name.startswith("dan.deck.motion"):
+                    del sys.modules[name]
+            # Exercise the same modules that the former package initializer loaded.
+            for module in ("enabled", "motion", "motion.gauge", "motion.cells", "motion.frame",
+                           "motion.frame_cells", "motion.state", "motion.strip"):
+                importlib.import_module(f"dan.deck.{module}")
+            self.assertNotIn("curses", sys.modules)
 
     def test_enabled_is_off_with_the_flag_a_non_empty_no_motion_or_a_dumb_terminal(self):
         for no_motion, env, on in ((False, {"TERM": "xterm-256color"}, True),
@@ -57,7 +64,7 @@ class MotionTests(unittest.TestCase):
                                    (False, {"NO_MOTION": "", "TERM": "xterm-256color"}, True),
                                    (False, {"TERM": "dumb"}, False)):
             with self.subTest(no_motion=no_motion, env=env):
-                self.assertEqual(bool(self.m.enabled(no_motion, env)), on)
+                self.assertEqual(bool(motion_enabled(no_motion, env)), on)
 
     def test_strip_removes_every_tilde_word_and_leaves_an_emptied_colour_none(self):
         for rows, stripped in (([[("ab", None), ("●", "green ~pulse"), ("x", "dim")],
@@ -66,13 +73,13 @@ class MotionTests(unittest.TestCase):
                                ([[("plain ", None), ("text", "blue bold")], []],
                                 [[("plain ", None), ("text", "blue bold")], []])):
             with self.subTest(rows=rows):
-                self.assertEqual(self.m.strip(rows), stripped)
+                self.assertEqual(motion_strip(rows), stripped)
 
     def test_cells_lists_the_tagged_segments_with_x_in_cells_and_their_effects(self):
         rows = [[("▰▰", "green"), ("●", "green ~pulse"), (" ", None), ("██", "teal ~sweep")],
                 [("─", "dim"), ("━━━", "blue ~flow ~flash:alpha:41")],
                 [("ctx ", None), ("▰", "green ~ease:row:alpha/a:ctx"), ("▱", "~ease:row:alpha/a:ctx")]]
-        got = sorted(self.m.cells(rows), key=lambda c: (c[0], c[1]))
+        got = sorted(motion_cells(rows), key=lambda c: (c[0], c[1]))
         self.assertEqual([c[:4] for c in got], [(0, 2, "●", "green"), (0, 4, "██", "teal"), (1, 1, "━━━", "blue"),
                                                 (2, 4, "▰", "green"), (2, 5, "▱", None)])
         effects = [c[4] for c in got]
@@ -89,15 +96,15 @@ class MotionTests(unittest.TestCase):
         rows = [[("ab ", None), ("●", "green ~pulse"), (" Lane-a ", "blue"), ("████", "teal ~sweep"), (" end", "dim")],
                 [("agent ", None), ("━━━━━━", "blue ~flow"), (" ok", None)],
                 [("ctx ", None), ("▰▰", "green ~ease:row:alpha/a:ctx"), ("▱▱▱▱", "faint ~ease:row:alpha/a:ctx")]]
-        cells = self.m.cells(rows)
-        state = self.m.State()
+        cells = motion_cells(rows)
+        state = State()
         state.retarget(cells)
-        fps = self.m.FPS
+        fps = FPS
         a, b = (grid(self.frame_at(rows, 10.0 + k / fps, state)) for k in (0.5, 2.5))
         diff = changed(a, b)
         self.assertTrue(diff, "the frames are identical")
         self.assertLessEqual(diff, tagged_span(cells))
-        still = grid(self.m.strip(rows))
+        still = grid(motion_strip(rows))
         for pos in still.keys() - tagged_span(cells):
             self.assertEqual(a[pos], still[pos], pos)
             self.assertEqual(b[pos], still[pos], pos)
@@ -110,13 +117,13 @@ class MotionTests(unittest.TestCase):
     def test_pulse_at_phase_zero_is_the_still_frame(self):
         rows = [[("ab ", None), ("●", "green ~pulse"), (" Lane-a", "blue")]]
         for t in (0.0, 3 * self.PULSE_S):
-            self.assertEqual(grid(self.frame_at(rows, t)), grid(self.m.strip(rows)), t)
+            self.assertEqual(grid(self.frame_at(rows, t)), grid(motion_strip(rows)), t)
 
     def test_pulse_changes_shade_within_one_pulse(self):
         rows = [[("●", "green ~pulse")]]
         shades = set()
-        for k in range(self.m.FPS):
-            colour = grid(self.frame_at(rows, k * self.PULSE_S / self.m.FPS))[(0, 0)][1]
+        for k in range(FPS):
+            colour = grid(self.frame_at(rows, k * self.PULSE_S / FPS))[(0, 0)][1]
             self.assertEqual(len(colour), 1, colour)
             shades |= colour
         self.assertEqual(shades, PULSE_SHADES)
@@ -127,44 +134,44 @@ class MotionTests(unittest.TestCase):
                 rows = [[("ab", None), (text, f"{colour} ~{effect}")]]
                 cycle = len(text) + 2
                 for k in range(2 * cycle + 1):
-                    g = grid(self.frame_at(rows, (k + 0.5) / self.m.FPS))
+                    g = grid(self.frame_at(rows, (k + 0.5) / FPS))
                     for i in range(len(text)):
                         want = {"sky", "bold"} if i == k % cycle else {colour}
                         self.assertEqual(g[(0, 2 + i)], (text[i], want), f"frame {k} cell {i}")
 
     def test_one_cell_sweep_is_lit_then_dark_for_two_frames(self):
         rows = [[("█", "teal ~sweep")]]
-        state = self.m.State()
+        state = State()
         for tick, colour in enumerate(({"sky", "bold"}, {"teal"}, {"teal"}, {"sky", "bold"})):
             with self.subTest(tick=tick):
-                frame = self.m.frame(rows, (tick + 0.5) / self.m.FPS, state)
+                frame = motion_frame(rows, (tick + 0.5) / FPS, state)
                 self.assertEqual(grid(frame)[(0, 0)], ("█", colour))
 
     def test_frame_cells_redraws_one_cell_sweep_only_when_it_changes(self):
-        tagged = self.m.cells([[('█', 'teal ~sweep')]])
-        state = self.m.State()
+        tagged = motion_cells([[('█', 'teal ~sweep')]])
+        state = State()
         for tick, expected in enumerate(([(0, 0, '█', 'sky bold')], [(0, 0, '█', 'teal')], [],
                                          [(0, 0, '█', 'sky bold')])):
             with self.subTest(tick=tick):
-                self.assertEqual(self.m.frame_cells(tagged, (tick + 0.5) / self.m.FPS, state), expected)
+                self.assertEqual(motion_frame_cells(tagged, (tick + 0.5) / FPS, state), expected)
 
     def test_arrived_flashes_only_ids_above_the_previous_max(self):
-        state = self.m.State()
+        state = State()
         self.assertEqual(state.arrived(mail_snapshot(), {"alpha": 40}, 100.0), {("alpha", 41)})
 
     def test_nothing_flashes_on_the_first_refresh(self):
-        state = self.m.State()
+        state = State()
         self.assertEqual(state.arrived(mail_snapshot(), {}, 100.0), set())
         rows = [[("log", "blue ~flash:alpha:41")]]
-        self.assertEqual(grid(self.frame_at(rows, 100.5, state)), grid(self.m.strip(rows)))
+        self.assertEqual(grid(self.frame_at(rows, 100.5, state)), grid(motion_strip(rows)))
 
     def flash_colour(self, rows, t, state):
-        return grid(self.m.frame(rows, t, state))[(0, 0)][1]
+        return grid(motion_frame(rows, t, state))[(0, 0)][1]
 
     def test_flash_colour_and_expiry(self):
         for refresh in (False, True):
             with self.subTest(refresh=refresh):
-                state = self.m.State()
+                state = State()
                 state.arrived(mail_snapshot(), {"alpha": 40}, 100.0)
                 rows = [[("log", "blue ~flash:alpha:41")]]
                 self.assertEqual(self.flash_colour(rows, 100.0, state), {"amber", "bold"})
@@ -176,10 +183,10 @@ class MotionTests(unittest.TestCase):
                     self.assertEqual(state.arrived(mail_snapshot(), {"alpha": 41}, 100.0 + self.FLASH_S + 0.1), set())
 
     def test_flash_holds_back_pulse_while_lit_and_pulse_resumes_after(self):
-        state = self.m.State()
+        state = State()
         state.arrived(mail_snapshot(), {"alpha": 40}, 0.0)
         rows = [[("●", "green ~pulse ~flash:alpha:41")]]
-        steps = [k * self.PULSE_S / self.m.FPS for k in range(self.m.FPS)]
+        steps = [k * self.PULSE_S / FPS for k in range(FPS)]
         for t in steps:
             self.assertEqual(self.flash_colour(rows, t, state), {"amber", "bold"}, t)
         after = math.ceil(self.FLASH_S / self.PULSE_S + 1) * self.PULSE_S
@@ -189,15 +196,15 @@ class MotionTests(unittest.TestCase):
 
     def ease_frames(self, before, after, state=None, t0=0.0):
         """Retarget from `before` to `after` and return the easing frames."""
-        state = self.m.State() if state is None else state
-        state.retarget(self.m.cells(before))
-        self.m.frame(before, t0, state)
-        state.retarget(self.m.cells(after))
-        return [self.m.frame(after, t0 + k / self.m.FPS, state) for k in range(self.EASE_FRAMES + 1)]
+        state = State() if state is None else state
+        state.retarget(motion_cells(before))
+        motion_frame(before, t0, state)
+        state.retarget(motion_cells(after))
+        return [motion_frame(after, t0 + k / FPS, state) for k in range(self.EASE_FRAMES + 1)]
 
     def test_flash_and_ease_on_one_segment_ease_the_number_in_amber_bold(self):
         key = "~ease:focus:alpha/a:ctx:n"
-        state = self.m.State()
+        state = State()
         state.arrived(mail_snapshot(), {"alpha": 40}, 0.0)
         before = [[(" 20%", f"green bold {key}")]]
         after = [[(" 60%", f"salmon bold {key} ~flash:alpha:41")]]
@@ -205,7 +212,7 @@ class MotionTests(unittest.TestCase):
         self.assertEqual([gauge(f, 0, 4)[0] for f in frames], [" 20%", " 30%", " 40%", " 50%", " 60%"])
         for f in frames:
             self.assertEqual(set(gauge(f, 0, 4)[1]), {frozenset({"amber", "bold"})})
-        settled = self.m.frame(after, self.FLASH_S + 1.0, state)
+        settled = motion_frame(after, self.FLASH_S + 1.0, state)
         self.assertEqual(gauge(settled, 0, 4), (" 60%", [frozenset({"salmon", "bold"})] * 4))
 
     def test_a_gauge_eases_over_ease_frames_in_the_target_colours(self):
@@ -243,30 +250,30 @@ class MotionTests(unittest.TestCase):
 
     def test_a_gauge_stays_at_its_target_after_ease_frames(self):
         key = f"~ease:{CTX_KEY}:n"
-        state = self.m.State()
+        state = State()
         frames = self.ease_frames([[(" 20%", f"green {key}")]], [[(" 60%", f"amber {key}")]], state)
-        later = self.m.frame([[(" 60%", f"amber {key}")]], (self.EASE_FRAMES + 3) / self.m.FPS, state)
+        later = motion_frame([[(" 60%", f"amber {key}")]], (self.EASE_FRAMES + 3) / FPS, state)
         self.assertEqual(gauge(frames[-1], 0, 4)[0], " 60%")
         self.assertEqual(gauge(later, 0, 4)[0], " 60%")
 
     def test_a_new_key_shows_its_target_at_once(self):
-        state = self.m.State()
-        state.retarget(self.m.cells([[("other", "green ~ease:builds:codeteam:budget")]]))
+        state = State()
+        state.retarget(motion_cells([[("other", "green ~ease:builds:codeteam:budget")]]))
         rows = [[("ctx ", None), ("▰▰▰▰▰", f"salmon ~ease:{CTX_KEY}"), ("▱", f"faint ~ease:{CTX_KEY}")]]
-        state.retarget(self.m.cells(rows))
-        self.assertEqual(grid(self.m.frame(rows, 0.0, state)), grid(self.m.strip(rows)))
+        state.retarget(motion_cells(rows))
+        self.assertEqual(grid(motion_frame(rows, 0.0, state)), grid(motion_strip(rows)))
 
     def test_frame_cells_draws_only_the_cells_whose_style_changed(self):
         rows = [[("ab ", None), ("●", "green ~pulse"), (" ", None), ("████", "teal ~sweep"), (" end", "dim")],
                 [("agent ", None), ("━━━━━━", "blue ~flow"), (" ok", None)]]
-        cells = self.m.cells(rows)
-        state = self.m.State()
+        cells = motion_cells(rows)
+        state = State()
         state.retarget(cells)
-        fps, t0 = self.m.FPS, 50.0
-        screen = grid(self.m.frame(rows, t0, state))
+        fps, t0 = FPS, 50.0
+        screen = grid(motion_frame(rows, t0, state))
 
         def draw(t):
-            drawn = self.m.frame_cells(cells, t, state)
+            drawn = motion_frame_cells(cells, t, state)
             before = dict(screen)
             for y, x, text, colour in drawn:
                 for i, ch in enumerate(text):
@@ -288,7 +295,7 @@ class MotionTests(unittest.TestCase):
             return want
 
         draw(t0 + 0.1 / fps)
-        self.assertEqual(self.m.frame_cells(cells, t0 + 0.1 / fps, state), [])
+        self.assertEqual(motion_frame_cells(cells, t0 + 0.1 / fps, state), [])
         for k in range(1, 3 * fps):
             t = t0 + (k + 0.1) / fps
             drawn, before = draw(t)

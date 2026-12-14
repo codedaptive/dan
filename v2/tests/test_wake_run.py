@@ -1,18 +1,14 @@
 """Wake's detached launch, its no-focus notice and sleep's unlimited wait, with no real processes."""
-import importlib
-import subprocess
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import plugin  # noqa: E402
-
-# cmd_sleep looks these names up in its own module (the package re-exports the function, so import the module).
-SLEEP = importlib.import_module("codeteam2.plugin.cmd_sleep")
+from dan.model.process import Result
+from dan.plugin import cmd_wake as wake, cmd_sleep as sleep
+from dan.team.constants import CODETEAM2
+from dan.testing.commands import plugin_inputs
 
 
 MANIFEST = "demo.toml"
@@ -20,16 +16,16 @@ AGENT = "target"
 
 
 def test_wake_detaches_and_returns_without_waiting():
-    with mock.patch.object(plugin, "focused_team", return_value=MANIFEST), \
-            mock.patch.object(plugin, "focused_agent", return_value=AGENT), \
-            mock.patch.object(plugin.subprocess, "Popen") as popen, \
-            mock.patch.object(plugin.subprocess, "run") as run, \
-            mock.patch.object(plugin, "notify") as notify:
-        plugin.cmd_wake(SimpleNamespace())
+    ports = plugin_inputs()
+    with mock.patch.object(wake, "focused_team", return_value=MANIFEST), \
+            mock.patch.object(wake, "focused_agent", return_value=AGENT), \
+            mock.patch.object(ports.proc, "spawn_detached") as popen, \
+            mock.patch.object(ports.proc, "run") as run, \
+            mock.patch.object(ports.panes, "notify") as notify:
+        wake.cmd_wake(ports, SimpleNamespace())
 
     popen.assert_called_once_with(
-        [sys.executable, str(plugin.CODETEAM2), "plugin", "wake-run", MANIFEST, AGENT],
-        start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        [sys.executable, str(CODETEAM2), "plugin", "wake-run", MANIFEST, AGENT],
     )
     run.assert_not_called()
     notify.assert_called_once()
@@ -39,12 +35,13 @@ def test_wake_detaches_and_returns_without_waiting():
 
 @pytest.mark.parametrize("team,agent", [(MANIFEST, None), (None, AGENT)])
 def test_wake_without_focus_notifies_without_starting(team, agent):
-    with mock.patch.object(plugin, "focused_team", return_value=team), \
-            mock.patch.object(plugin, "focused_agent", return_value=agent), \
-            mock.patch.object(plugin.subprocess, "Popen") as popen, \
-            mock.patch.object(plugin.subprocess, "run") as run, \
-            mock.patch.object(plugin, "notify") as notify:
-        plugin.cmd_wake(SimpleNamespace())
+    ports = plugin_inputs()
+    with mock.patch.object(wake, "focused_team", return_value=team), \
+            mock.patch.object(wake, "focused_agent", return_value=agent), \
+            mock.patch.object(ports.proc, "spawn_detached") as popen, \
+            mock.patch.object(ports.proc, "run") as run, \
+            mock.patch.object(ports.panes, "notify") as notify:
+        wake.cmd_wake(ports, SimpleNamespace())
 
     popen.assert_not_called()
     run.assert_not_called()
@@ -52,16 +49,17 @@ def test_wake_without_focus_notifies_without_starting(team, agent):
 
 
 def test_sleep_runs_without_time_limit():
-    result = subprocess.CompletedProcess([], 0, stdout="asleep", stderr="")
-    with mock.patch.object(SLEEP, "focused_team", return_value=MANIFEST), \
-            mock.patch.object(SLEEP, "focused_agent", return_value=AGENT), \
-            mock.patch.object(plugin.subprocess, "run", return_value=result) as run, \
-            mock.patch.object(SLEEP, "notify") as notify:
-        plugin.cmd_sleep(SimpleNamespace())
+    ports = plugin_inputs()
+    result = Result(0, b"asleep")
+    with mock.patch.object(sleep, "focused_team", return_value=MANIFEST), \
+            mock.patch.object(sleep, "focused_agent", return_value=AGENT), \
+            mock.patch.object(ports.proc, "run", return_value=result) as run, \
+            mock.patch.object(ports.panes, "notify") as notify:
+        sleep.cmd_sleep(ports, SimpleNamespace())
 
     assert run.call_count == 1
-    assert run.call_args.args == ([sys.executable, str(plugin.CODETEAM2), "sleep", MANIFEST, AGENT],)
-    assert run.call_args.kwargs.get("capture_output") is True
-    assert run.call_args.kwargs.get("text") is True
+    assert run.call_args.args == ([sys.executable, str(CODETEAM2), "sleep", MANIFEST, AGENT],)
+    assert run.call_args.kwargs["capture"] == "both"
+    assert result.text() == "asleep"
     assert run.call_args.kwargs.get("timeout") is None
     notify.assert_called_once_with("codeteam sleep", "asleep")

@@ -94,3 +94,11 @@ class Files(Protocol):
         ...
 
     def unlock(self, token: int) -> None: ...
+
+
+class HomePaths:
+    """Resolve a user's home with Path.expanduser's strict failure semantics."""
+    files: Files
+
+    def expand(self, path: FilePath) -> Path:
+        return Path(self.files.expanduser(str(path), strict=True))

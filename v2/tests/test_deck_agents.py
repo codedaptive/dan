@@ -3,8 +3,11 @@
 import copy
 import re
 
-from deck_support import (LEFT_120, NOW, RenderCase, a_session, broken_boxes, colour_of, coral_box, middle_rows,
-                          render_agent, row_text, tall_snapshot)
+from dan.testing.deck import (
+    LEFT_120, NOW, a_session, broken_boxes, colour_of, coral_box, middle_rows, render_agent, row_text,
+    tall_snapshot
+)
+from deck_support import RenderCase
 
 
 class RenderAgentsTests(RenderCase):

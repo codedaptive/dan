@@ -1,45 +1,53 @@
-"""codeteam v2 tests: bin/codeteam2 run as a real process."""
+"""codeteam2 exit handling and the interpreter handoff."""
 import os
+import runpy
 import sys
-import tempfile
-import unittest
 from pathlib import Path
 
-from conftest import integration_only  # noqa: E402
+import pytest
+
+from conftest import integration_module
+from dan.model.process import Result
+from dan.testing.commands import plugin_inputs
 
 
-class EntryPointTests(unittest.TestCase):
-    # integration: runs bin/codeteam2 as a real process
-    @integration_only
-    def test_plugin_exit_status_reaches_the_shell(self):
-        import subprocess
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
-            manifest = root / "broken.toml"
-            manifest.write_text('product = "alpha"\n')  # Missing required repo and base.
-            cfg = root / "cfg"
-            cfg.mkdir()
-            (cfg / "teams.toml").write_text(f'[[team]]\nmanifest = "{manifest}"\nautostart = true\n')
-            env = dict(os.environ, HOME=str(root), HERDR_PLUGIN_CONFIG_DIR=str(cfg),
-                       HERDR_PLUGIN_STATE_DIR=str(root / "state"), HERDR_SESSION="",
-                       HERDR_SOCKET_PATH=str(root / "sessions" / "codeteam" / "herdr.sock"),
-                       CODETEAM_HERDR_BIN="/usr/bin/false", HERDR_BIN_PATH="/usr/bin/false")
-            exe = Path(__file__).resolve().parent.parent / "bin" / "codeteam2"
-            result = subprocess.run([sys.executable, str(exe), "plugin", "startup"], env=env,
-                                    capture_output=True, text=True)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+def test_plugin_exit_status_reaches_the_shell(tmp_path, monkeypatch):
+    from codeteam2 import plugin_main
 
-    # integration: probes /usr/bin/python3 and, when it is pre-3.11, runs bin/codeteam2 as a real process
-    @integration_only
-    def test_runs_as_codeteam2_under_an_old_python(self):
-        """With macOS's python3 (3.9) first on PATH, codeteam2 must re-run itself under a current Python,
-        not end up running v1 (restart test, 2026-10-26)."""
-        import os
-        import subprocess
-        old = "/usr/bin/python3"
-        if not Path(old).exists() or subprocess.run([old, "-c", "import sys; sys.exit(sys.version_info >= (3, 11))"]).returncode:
-            self.skipTest("no pre-3.11 python3 at /usr/bin")
-        exe = Path(__file__).resolve().parent.parent / "bin" / "codeteam2"
-        r = subprocess.run([str(exe), "--help"], capture_output=True, text=True,
-                           env=dict(os.environ, PATH="/usr/bin:/bin:/usr/sbin:/sbin"))
-        self.assertIn("usage: codeteam2", r.stdout + r.stderr)
+    manifest = tmp_path / "broken.toml"
+    cfg = tmp_path / "cfg"
+    ports = plugin_inputs(environ={"HERDR_PLUGIN_CONFIG_DIR": str(cfg),
+                                   "HERDR_PLUGIN_STATE_DIR": str(tmp_path / "state"),
+                                   "HERDR_SOCKET_PATH": str(tmp_path / "sessions/codeteam/herdr.sock")})
+    ports.files.ensure_folder(cfg)
+    ports.files.write_text(manifest, 'product = "alpha"\n')
+    ports.files.write_text(cfg / "teams.toml", f'[[team]]\nmanifest = "{manifest}"\nautostart = true\n')
+
+    def up(request):
+        assert request.argv[2:] == ("up", str(manifest), "--resume", "--if-was-up")
+        data = ports.files.read_manifest(request.argv[3])
+        return 0, Result(int(not {"repo", "base"} <= data.keys()))
+
+    ports.proc.programs[ports.python] = up
+    monkeypatch.setattr(plugin_main, "plugin_ports", lambda command: ports)
+    exe = Path(__file__).resolve().parents[1] / "bin/codeteam2"
+    monkeypatch.setattr(sys, "argv", [str(exe), "plugin", "startup"])
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    with pytest.raises(SystemExit) as exit_status:
+        runpy.run_path(str(exe), run_name="__main__")
+    assert exit_status.value.code == 1
+    assert len(ports.proc.processes) == 1
+
+
+@integration_module
+def test_runs_as_codeteam2_under_an_old_python():
+    """With macOS's python3 (3.9) first on PATH, codeteam2 must re-run itself under a current Python,
+    not end up running v1 (restart test, 2026-10-26)."""
+    import subprocess
+    old = "/usr/bin/python3"
+    if not Path(old).exists() or subprocess.run([old, "-c", "import sys; sys.exit(sys.version_info >= (3, 11))"]).returncode:
+        pytest.skip("no pre-3.11 python3 at /usr/bin")
+    exe = Path(__file__).resolve().parent.parent / "bin" / "codeteam2"
+    r = subprocess.run([str(exe), "--help"], capture_output=True, text=True,
+                       env=dict(os.environ, PATH="/usr/bin:/bin:/usr/sbin:/sbin"))
+    assert "usage: codeteam2" in r.stdout + r.stderr

@@ -2,7 +2,7 @@ import importlib
 import json
 import re
 
-from codeteam2.cli.main import main
+from codeteam2.cli import main
 from codeteam2.store import Store
 from codeteam2.program import open_team as Team
 from conftest import integration_module
@@ -23,7 +23,7 @@ def test_cmd_say_link_delivers_and_logs(tmp_path, monkeypatch):
     hosts.write_text(json.dumps({"machines": {}, "teams": {}}))
     teams = tmp_path / "teams"
     teams.mkdir()
-    monkeypatch.setattr(importlib.import_module("codeteam2.cli.peers"), "TEAMS", teams)
+    monkeypatch.setattr(importlib.import_module("dan.cli.peers"), "TEAMS", teams)
     for product in ("alpha", "beta"):
         (teams / f"{product}.toml").write_text(
             f'product = "{product}"\nrepo = {json.dumps(str(tmp_path / "repo"))}\n'
@@ -31,7 +31,7 @@ def test_cmd_say_link_delivers_and_logs(tmp_path, monkeypatch):
             + ('links = ["beta"]\n' if product == "alpha" else "")
         )
         team = Team(teams / f"{product}.toml")
-        team.t.team_file.write_text(json.dumps({"lanes": {}}))
+        (team.home / "team.json").write_text(json.dumps({"lanes": {}}))
 
     main(["say", str(teams / "alpha.toml"), "link:beta", "Orc-Alpha", "NOTE", "Kong", "hello beta"])
 
@@ -45,5 +45,5 @@ def test_cmd_say_link_delivers_and_logs(tmp_path, monkeypatch):
     log = tmp_path / "team-links" / "alpha--beta.log"
     content = log.read_text() if log.exists() else ""
     assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d \| Orc-Alpha \| NOTE Kong \| hello beta\n", content)
-    general = Team(teams / "alpha.toml").t.general
+    general = Team(teams / "alpha.toml").data.general
     assert "hello beta" not in (general.read_text() if general.exists() else "")

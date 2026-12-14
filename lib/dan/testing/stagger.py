@@ -2,6 +2,7 @@
 import copy
 from types import SimpleNamespace
 
+from dan.testing import scheduler as loop
 from dan.fakes.clock import FakeClock
 
 
@@ -24,46 +25,12 @@ class Clock(FakeClock):
         super().sleep(s)
 
 
-class Sink:
-    def __init__(self, lines):
-        self.lines = lines
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def write(self, text):
-        self.lines.append(text)
-
-
-class FakePath:
-    def __init__(self, sink):
-        self.sink = sink
-
-    def __truediv__(self, name):
-        return self
-
-    def exists(self):
-        return False
-
-    def write_text(self, text):
-        pass
-
-    def unlink(self, missing_ok=False):
-        pass
-
-    def open(self, mode):
-        return Sink(self.sink)
-
-
 class FakeTeam:
     def __init__(self, keys, state):
-        self.dir = FakePath([])
+        self.dir = loop.root
         self.product = "demo"
         self.herdr_session = "demo"
-        self.t = SimpleNamespace(home=self.dir, manifest="demo.toml")
+        self.home, self.manifest = self.dir, "demo.toml"
         self.disk = state
         self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="staff") for k in keys]
 

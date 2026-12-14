@@ -2,6 +2,7 @@
 
 Over 150 lines because idle, hook-triggered, and transcript-following cases share one runtime scenario.
 """
+from dan.testing.commands import commands
 import json
 from types import SimpleNamespace
 
@@ -248,8 +249,8 @@ def test_clear_refresh_allows_mail_and_compact_now(scenario, monkeypatch):
     clear_rows = store.pending("a", held=True)
     assert [r["body"] for r in clear_rows] == ["/refocus", "/start-clean seat/fake/a/handoff"]
     mail = store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting mail")
-    from codeteam2.cli.cmd_compact_now import cmd_compact_now
-    cmd_compact_now(team, rt, SimpleNamespace(name="a"))
+    from dan.cli.cmd_compact_now import cmd_compact_now
+    cmd_compact_now(commands(), team, rt, SimpleNamespace(name="a"))
     compact = [r["body"] for r in store.pending("a", held=True) if r["kind"] == RUNTIME][2:]
     for row in clear_rows:
         store.mark(row["id"], "delivered")

@@ -52,10 +52,10 @@ def test_add_herdr_team(case, load_session_module):
         return case == "added"
 
     def loop_module(name):
-        assert name == "plugin.add_team"
+        assert name == "plugin_ports"
         if case == "module-missing":
             raise ImportError(name)
-        return SimpleNamespace() if case == "function-missing" else SimpleNamespace(add_team=add_team)
+        return SimpleNamespace() if case == "function-missing" else SimpleNamespace(register=add_team)
 
     host = SimpleNamespace(loop_module=loop_module, say_line=lines.append)
     module = load_session_module("init/add_herdr_team", host)

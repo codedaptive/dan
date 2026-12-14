@@ -1,9 +1,11 @@
 """Tests for collect/read_subagents.py: a session's running and recently finished subagents."""
+from conftest import deck_inputs
 import json
 import os
 
-from deck_support import NOW, CollectReaderCase, assert_same, iso, write_jsonl
-from codeteam2.deck.collect.read_subagents import read_subagents
+from dan.testing.deck import NOW, iso
+from deck_support import CollectReaderCase, assert_same, write_jsonl
+from dan.deck.collect.read_subagents import read_subagents
 
 
 class CollectTests(CollectReaderCase):
@@ -39,7 +41,7 @@ class CollectTests(CollectReaderCase):
 
     def test_read_subagents(self):
         """Running agents and recently finished ones (d4 finished and e5 went silent 30000 s ago)."""
-        got = {a["id"]: a for a in read_subagents(self._subagents(), NOW)}
+        got = {a["id"]: a for a in read_subagents(deck_inputs(), self._subagents(), NOW)}
         self.assertEqual(set(got), {"a1", "b2", "c3"})
         rows = [
             ("a running agent's fields", "a1",

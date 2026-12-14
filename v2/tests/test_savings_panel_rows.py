@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam2.deck.savings_panel_rows import savings_panel_rows
+from dan.deck.render.savings_panel_rows import savings_panel_rows
 
 
 DAYS = [

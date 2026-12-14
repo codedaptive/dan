@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam2.deck.collect.landing_summary import landing_summary
+from dan.deck.collect.landing_summary import landing_summary
 
 
 @pytest.mark.parametrize(("entries", "reviews", "landed", "published", "running", "want"), [

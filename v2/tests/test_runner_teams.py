@@ -2,7 +2,7 @@
 "teams" object. Unit tests: the pure function only."""
 import unittest
 
-from codeteam2.deck.runner_teams import runner_teams
+from dan.deck.collect.runner_teams import runner_teams
 
 
 class RunnerTeamsTests(unittest.TestCase):

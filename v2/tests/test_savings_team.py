@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam2.deck.savings_team import savings_team
+from dan.deck.collect.savings_team import savings_team
 
 CODETEAM_ROOTS = [("codeteam", "/x/team-codeteam"), ("codeteam-jj", "/x/team-codeteam-jj")]
 OUTER, INNER = ("outer", "/x/a"), ("inner", "/x/a/nested")

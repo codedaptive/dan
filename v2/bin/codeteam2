@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
 if len(sys.argv) > 1 and sys.argv[1] == "plugin":
-    from codeteam2.plugin import main  # noqa: E402
+    from codeteam2.plugin_main import main  # noqa: E402
     sys.exit(main(sys.argv[2:]))
 else:
     from codeteam2.cli import main  # noqa: E402

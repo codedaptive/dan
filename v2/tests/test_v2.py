@@ -12,7 +12,7 @@ class ScreenTests:
     __test__ = True
 
     def test_draft(self):
-        from codeteam2 import screen
+        from dan.screen import reader as screen
         assert screen.draft(SCREEN_SUGGESTION) == ""           # Claude Code's faint suggestion
         assert screen.draft(SCREEN_EMPTY) == ""
         assert screen.draft(SCREEN_TYPED) == "please also check the"
@@ -27,7 +27,7 @@ class ScreenTests:
         ("API error · retrying in 2h · attempt 1/300", None),
     ])
     def test_api_error(self, text, expected):
-        from codeteam2.screen import api_error
+        from dan.screen.api_error import api_error
         assert api_error(text) == expected
 
     @pytest.mark.parametrize("text, expected", [
@@ -43,7 +43,7 @@ class ScreenTests:
         ("retrying in 2h · attempt 1/300", None),
     ])
     def test_retry_line(self, text, expected):
-        from codeteam2.screen import retry_line
+        from dan.screen.retry_line import retry_line
         assert retry_line(text) == expected
 
     @pytest.mark.parametrize("text, expected", [
@@ -52,11 +52,11 @@ class ScreenTests:
         ("-- INSERT --\n" + "other\n" * 15, False),
     ])
     def test_insert_mode(self, text, expected):
-        from codeteam2.screen import insert_mode
+        from dan.screen.insert_mode import insert_mode
         assert insert_mode(text) is expected
 
     def test_agent_view(self):
-        from codeteam2 import screen
+        from dan.screen import reader as screen
         assert screen.agent_view(SCREEN_SUBAGENT_VIEW) == "request-lead"
         assert screen.agent_view(SCREEN_MAIN_VIEW) is None
         assert screen.agent_view(SCREEN_SUGGESTION) is None           # no agent list, a faint suggestion
@@ -71,7 +71,7 @@ class ScreenTests:
     def test_view_key(self):
         """The next key back to `main` through the agent list: down from the box, up from any other row, enter
         on `main`; None with no `main` row to walk to."""
-        from codeteam2 import screen
+        from dan.screen import reader as screen
         rows = [("keyboard in the box", SCREEN_SUBAGENT_VIEW, "down"),
                 ("on request-lead", SCREEN_SUBAGENT_VIEW.replace("  ⏺ request-lead", "❯ ⏺ request-lead"), "up"),
                 ("on a child row", SCREEN_SUBAGENT_VIEW.replace("  └ ◯ change-reviewer", "❯ └ ◯ change-reviewer"),
@@ -122,7 +122,7 @@ class TaskListFocusTests(unittest.TestCase):
     """The background-tasks list's selected row ("❯ ⏺ main") is not the input box (tessera parity, 2026-11-05)."""
 
     def test_selected_task_row_is_not_a_draft(self):
-        from codeteam2 import screen
+        from dan.screen import reader as screen
         rule = "\x1b[0m\x1b[38;2;136;136;136m" + "─" * 40 + "\x1b[0m"
         box = "\x1b[0m\x1b[38;2;153;153;153m❯\xa0\x1b[0m\x1b[2mPress up to edit queued messages\x1b[0m"
         focused = "\n".join([rule, box, rule, "  -- INSERT -- ↑/↓ to select", "", "\x1b[0m\x1b[1m❯ ⏺ main\x1b[0m",
@@ -133,7 +133,3 @@ class TaskListFocusTests(unittest.TestCase):
         normal = focused.replace("\x1b[1m❯ ⏺ main", "  ⏺ main")
         self.assertFalse(screen.task_list_focused(normal))
         self.assertEqual(screen.draft(normal.replace("\x1b[2mPress up to edit queued messages", "hi")), "hi")
-
-
-if __name__ == "__main__":
-    unittest.main()

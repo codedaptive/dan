@@ -1,10 +1,12 @@
-"""Tests for codeteam2.deck.collect's _no_git: collect() names a lane's folder from its repo's git config as v1
+"""Tests for dan.deck.collect's _no_git: collect() names a lane's folder from its repo's git config as v1
 does, and runs no git. Every path is a tempdir fixture and herdr is a fake."""
+from conftest import deck_inputs
 import json
 import os
 from unittest.mock import patch
 
-from deck_support import NOW, CollectReaderCase, ReadOnlyHerdr
+from dan.testing.deck import NOW, ReadOnlyHerdr
+from deck_support import CollectReaderCase
 
 
 class NoGitTests(CollectReaderCase):
@@ -44,7 +46,7 @@ class NoGitTests(CollectReaderCase):
 
         with patch("subprocess.run", side_effect=refuse), patch("subprocess.Popen", side_effect=refuse), \
                 patch("subprocess.check_output", side_effect=refuse):
-            snap = self.c.collect(teams_dir=teams, now=NOW, herdr=herdr, ps_text="",
+            snap = self.c.collect(deck_inputs(), teams_dir=teams, now=NOW, herdr=herdr, ps_text="",
                                   queue_dir=root / "run" / "queue",
                                   metrics_dir=root / "metrics", projects_dir=root / "projects",
                                   state_dir=root / "empty-state")

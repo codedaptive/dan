@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from codeteam2.deck.savings_by_day import savings_by_day
+from dan.deck.collect.savings_by_day import savings_by_day
 
 
 UTC = timezone.utc

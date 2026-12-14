@@ -2,8 +2,8 @@
 """
 
 from deck_support import RenderCase
-from codeteam2.deck.render._placements import _placements
-from codeteam2.deck.render.palette import palette
+from dan.deck.render._placements import _placements
+from dan.deck.render.palette import palette
 
 
 class RenderDrawTests(RenderCase):
@@ -12,7 +12,7 @@ class RenderDrawTests(RenderCase):
     def test_palette_256_gives_the_xterm_numbers(self):
         words = {"coral": 173, "purple": 183, "teal": 80, "blue": 111, "green": 114, "sky": 117, "amber": 221,
                  "salmon": 210, "dim": 243, "edge": 241, "faint": 238, "orange": 215, "pulse2": 72, "pulse3": 65}
-        got = palette(256)
+        got = palette(256, None)
         self.assertEqual({word: got.get(word) for word in words}, words)
 
     def test_palette_under_256_gives_the_16_colour_fallback(self):
@@ -23,7 +23,7 @@ class RenderDrawTests(RenderCase):
         for colours, extra in ((8, {}), (16, {"orange": curses.COLOR_YELLOW, "pulse2": curses.COLOR_GREEN})):
             with self.subTest(colours=colours):
                 want = fallback | extra
-                got = palette(colours)
+                got = palette(colours, curses)
                 self.assertEqual({word: got.get(word) for word in want}, want)
                 for grey in ("dim", "edge", "faint"):
                     self.assertNotIn(got.get(grey), (243, 241, 238), grey)

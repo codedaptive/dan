@@ -41,7 +41,7 @@ def session(key):
 class FakeRuntime:
     def __init__(self):
         self.disk = {}
-        self.team = SimpleNamespace(cfg={}, t=SimpleNamespace(m={"seats": {"orchestrator": "Orc-Fake"}}),
+        self.team = SimpleNamespace(cfg={}, data=SimpleNamespace(manifest={"seats": {"orchestrator": "Orc-Fake"}}),
                                     state_lock=nullcontext, _read_state=lambda: self.disk, _write_state=self._write_state)
         self.notes = []
         self.notified = []

@@ -1,16 +1,13 @@
 """class_chips (work order teamslot, decision 7): the BUILDS box's class chips. Unit tests: the pure function, with
-stand-in readers for the renderer's number and dicts."""
+the renderer's dictionary filter and a stand-in number formatter."""
 import unittest
 
-from codeteam2.deck.class_chips import class_chips
+from dan.deck.render._dicts import _dicts as dicts
+from dan.deck.render.class_chips import class_chips
 
 
 def number(x):
     return "?" if not isinstance(x, int) else str(x)
-
-
-def dicts(items):
-    return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else []
 
 
 class ClassChipsTests(unittest.TestCase):

@@ -1,4 +1,4 @@
-"""The deck's browser page (v2/codeteam2/deck/web): its ES modules pass node's check, and deck.js's renderDeck runs
+"""The deck's browser page (lib/dan/deck/web): its ES modules pass node's check, and deck.js's renderDeck runs
 under node. Every case needs node, so every class is integration (rule 11) and skips without node. handleKey is
 test_deck_web_keys', visible test_deck_web_visible', and the served page test_deck_web_served_page'. Expected
 facts are copied by hand from v2/tests/deck_golden_120.txt, the terminal screen of the same fixture
@@ -11,8 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from conftest import integration_only
 
-from deck_support import (BASE_UI, JS, NODE, NOW, Elements, call_js, classes, needs_node, render_agent,
-                          snapshot)
+from dan.testing.deck import NOW, render_agent
+from deck_support import BASE_UI, JS, NODE, Elements, call_js, classes, needs_node, snapshot
 
 # Box-drawing and block characters the terminal draws with; the page draws bars and boxes with CSS or SVG.
 TERMINAL_GLYPHS = "╭╮╰╯│─▰▱▮▯█▁▂▃▄▅▆▇▏▎▍▌▋▊▉"

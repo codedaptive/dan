@@ -1,9 +1,11 @@
 """Tests for collect/read_warm.py: a worktree's warm lock."""
+from conftest import deck_inputs
 import json
 import os
 
-from deck_support import NOW, CollectReaderCase
-from codeteam2.deck.collect.read_warm import read_warm
+from dan.testing.deck import NOW
+from deck_support import CollectReaderCase
+from dan.deck.collect.read_warm import read_warm
 
 
 class CollectTests(CollectReaderCase):
@@ -30,7 +32,7 @@ class CollectTests(CollectReaderCase):
                 if mtime is not None:
                     os.utime(path, (mtime, mtime))
             with self.subTest(name):
-                got = read_warm(wt, alive, NOW)
+                got = read_warm(deck_inputs(), wt, alive, NOW)
                 if want is None:
                     self.assertIsNone(got)
                 else:

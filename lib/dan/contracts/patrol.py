@@ -1,5 +1,7 @@
 """Patrol's session evidence, on a real ledger and on the in-memory implementation."""
 
+from types import SimpleNamespace
+
 from dan.model.patrol import BranchLeftovers, LaneStates
 
 pytest_plugins = ["dan.contracts.program.patrol"]
@@ -7,6 +9,8 @@ pytest_plugins = ["dan.contracts.program.patrol"]
 
 def test_lane_evidence(evidence):
     ledger, team, tree, _ = evidence
+    runtime = SimpleNamespace(t=team, ports=SimpleNamespace(seats=SimpleNamespace(session=team)))
+    assert ledger.patrol_team(runtime) is team
     assert ledger.ledger_dir(team, "z", {}) == team.root / "workcrews/z"
     assert ledger.lane_states(team, "z", {}, 1000, "") == LaneStates([["q", "queued", "-"]], [], [], 0, ["q"], {})
     assert ledger.has_rows(team, "z", {}, 1000, "")
