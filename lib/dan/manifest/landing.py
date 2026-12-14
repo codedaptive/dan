@@ -1,6 +1,11 @@
 """The landing settings shared by patrol and the session library."""
 
 
+def jin2(manifest) -> bool:
+    jin = (manifest.get("land") or {}).get("jin")
+    return type(jin) is int and jin == 2
+
+
 def landing(t):
     """The team lands with codeteam-land (branch flow v5.4 or v5.5; `land_v55` tells them apart)."""
     return bool((t.m.get("land") or {}).get("enabled"))
