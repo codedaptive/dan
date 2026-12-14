@@ -50,7 +50,7 @@ class CliAwaitTests(unittest.TestCase):
 
     @integration_only   # runs v1's await for real (three calls, real files): not pure code
     def test_two_name_form_writes_the_awaits_file_sorted_and_without_repeats(self):
-        from codeteam2.team import v1
+        from codeteam2.program import v1
         out, code, err = self.run_cli("await", self.MANIFEST, "a", "feat-b")
         self.assertIn(code, (None, 0), err)
         self.assertEqual(out, "a waits for feature feat-b; you are told when it is pushed\n")
@@ -60,7 +60,7 @@ class CliAwaitTests(unittest.TestCase):
         self.assertEqual(v1.await_file(self.team.t, "a").read_text(), "feat-a\nfeat-b\n")
 
     def test_unknown_lane_is_refused_and_writes_no_awaits_file(self):
-        from codeteam2.team import v1
+        from codeteam2.program import v1
         out, code, err = self.run_cli("await", self.MANIFEST, "zz", "f")
         self.assertIsInstance(code, str, f"exit code {code!r}, stderr: {err}")
         self.assertIn("unknown lane 'zz'", code)

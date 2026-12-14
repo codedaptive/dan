@@ -1,12 +1,10 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 
 import pytest
 
-from test_zone_guard_run_hook import run_hook, warm
+from test_zone_guard_run_hook import run_hook
 
 
 HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
@@ -37,15 +35,9 @@ def scratch_team(tmp_path_factory):
     harness_manifest.write_text(f'product = "moot"\nworktree_root = "{worktree}"\n')
     harness_env = dict(env, HOME=str(home), CODETEAM_MANIFEST=str(harness_manifest),
                        CODETEAM_HOME=str(harness_home))
-    xdg, template = base / "xdg", base / "template"
-    xdg.mkdir()
-    template.mkdir()
-    git_env = dict(env, HOME=str(home), XDG_CONFIG_HOME=str(xdg), GIT_CONFIG_NOSYSTEM="1",
-                   GIT_TEMPLATE_DIR=str(template), GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
-                   GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
-    review_repo = base / "agent-review-record"
-    subprocess.run(["git", "init", str(review_repo)], cwd=base, check=True, capture_output=True, env=git_env)
-    review_env = dict(env, HOME=str(home), XDG_CONFIG_HOME=str(xdg), CODETEAM_SESSION="hooks")
+    review_repo = home / "agent-review-record"
+    (review_repo / ".git").mkdir(parents=True)
+    review_env = dict(env, HOME=str(home), CODETEAM_SESSION="hooks")
     review_guard = review_repo / ".git/codeteam-test-guards.json"
     review_guard.write_bytes(b"{not json")
     return {"repo": repo, "inside": inside, "outside": outside, "harness_home": harness_home,
@@ -84,19 +76,17 @@ def test_run_hook_matches_subprocess(scratch_team, monkeypatch, script, args, to
         payload_cwd.mkdir(parents=True)
         env.update(CODETEAM_SWT=str(team / "workcrews/zone/swt"), CODETEAM_SESSION="zone",
                    CODETEAM_ZONE="zone", CODETEAM_OWNS="zone")
-        subprocess.run(["git", "init", "-q", str(payload_cwd)], env=env, check=True, capture_output=True)
+        (payload_cwd / ".git").mkdir()
         payload = {"tool_name": "Bash", "tool_input": {"command": "git config alias.zz update-ref"},
                    "cwd": str(payload_cwd)}
         first = run_hook(HOOKS / script, args, input=json.dumps(payload), env=env)
-        assert warm(HOOKS / script, env) is True
         assert (first.returncode, first.stdout, first.stderr) == (0, "", "")
         payload["tool_input"]["command"] = "git zz refs/heads/zone/x HEAD"
         data = json.dumps(payload)
     elif target == "process-cwd":
         first = run_hook(HOOKS / script, args, input="{}", env=env)
-        assert warm(HOOKS / script, env) is True
         assert (first.returncode, first.stdout, first.stderr) == (0, "", "")
-        monkeypatch.chdir(tree["repo"])
+        payload_cwd = tree["repo"]
         data = json.dumps({"tool_name": tool, "tool_input": {"file_path": "outside/file"}})
     elif target == "damaged-guard":
         data = json.dumps({
@@ -115,19 +105,18 @@ def test_run_hook_matches_subprocess(scratch_team, monkeypatch, script, args, to
         })
         if target == "env-keyed":
             first = run_hook(HOOKS / script, args, input=data, env=env)
-            assert warm(HOOKS / script, env) is True
             assert first.returncode == 2
             env["CODETEAM_SESSION"] = ""
-    reference = subprocess.run([sys.executable, str(HOOKS / script), *args], input=data, env=env,
-                               text=True, capture_output=True)
+    result = run_hook(HOOKS / script, args, input=data, env=env, cwd=payload_cwd)
     if target == "damaged-guard":
-        assert tree["review_guard"].read_bytes() == b"{not json"
-    result = run_hook(HOOKS / script, args, input=data, env=env)
-    assert warm(HOOKS / script, env) is True
-    if target == "damaged-guard":
-        assert tree["review_guard"].read_bytes() == b"{not json"
-    assert (result.returncode, result.stdout, result.stderr) == (
-        reference.returncode, reference.stdout, reference.stderr)
+        assert result.files.read_bytes(tree["review_guard"]) == b"{not json"
+    if target in ("fresh-state", "env-keyed", "process-cwd"):
+        assert first.ctx.state is not result.ctx.state
+        assert first.ctx.ports.files is not result.files
+    reference = json.loads(Path(__file__).with_name("hook_wiring.json").read_text())[target or "invalid"]
+    base = str(Path(env["HOME"]).parent)
+    assert [result.returncode, result.stdout, result.stderr] == [
+        reference[0], reference[1].replace("{base}", base), reference[2].replace("{base}", base)]
     if expected == "zone-deny":
         assert result.returncode == 2
         assert result.stderr.startswith("Zone guard")

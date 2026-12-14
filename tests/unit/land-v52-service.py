@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """Landing launchd service contracts; install runs shared's real reinstall with launchctl and sleep faked.
 The integration tests join real launchd adapters and plist files with isolated OS callbacks.
-This file exceeds 150 lines because the install and status/remove tables share FakeLaunchctl.
+This file exceeds 150 lines because the install and status/remove tables share LaunchctlCommands.
 """
 import importlib.machinery
 import importlib.util
@@ -16,42 +16,13 @@ from unittest.mock import patch
 
 import pytest
 
+from dan.fakes.launchd import LaunchctlCommands
+
 setup = importlib.import_module("land-v55-setup")
 
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 ROOT = Path(__file__).resolve().parents[2]
 cl = setup.load_entry("cl_service", run={"stdout": "", "stderr": "", "returncode": 0})
-
-
-class FakeLaunchctl:
-    def __init__(self, loaded=None, bootstraps=None, failed_bootouts=()):
-        self.failed_bootouts = set(failed_bootouts)
-        self.loaded = dict(loaded or {})
-        self.bootstraps = {label: list(results) for label, results in (bootstraps or {}).items()}
-        self.events = []
-        self.prints = {}
-
-    def run(self, argv, **kwargs):
-        assert argv[0] == "launchctl"
-        self.events.append(("run", list(argv)))
-        action = argv[1]
-        label = Path(argv[-1]).stem if action == "bootstrap" else argv[-1].rsplit("/", 1)[-1]
-        if action == "print":
-            self.prints[label] = self.prints.get(label, 0) + 1
-            assert self.prints[label] <= 300, "print polling did not stop at the bound"
-            remaining = self.loaded.get(label, 0)
-            self.loaded[label] = max(remaining - 1, 0)
-            return SimpleNamespace(returncode=0 if remaining else 113,
-                                   stdout="state = running\n" if remaining else "", stderr="")
-        if action == "bootstrap":
-            results = self.bootstraps.get(label, [])
-            rc, stderr = results.pop(0) if results else (0, "")
-            return SimpleNamespace(returncode=rc, stdout="", stderr=stderr)
-        assert action == "bootout"
-        return SimpleNamespace(returncode=5 if label in self.failed_bootouts else 0, stdout="", stderr="")
-
-    def sleep(self, seconds):
-        self.events.append(("sleep", seconds))
 
 
 # refused: the old job's bootout fails and launchctl print still finds it loaded (SPEC-launchd-labels 3.2); the new
@@ -72,7 +43,7 @@ def test_service_install(tmp_path, monkeypatch, capsys, case, loaded):
         (agents / f"{old}.plist").write_text("")
     if case == "refused-existing":
         (agents / f"{new}.plist").write_bytes(b"existing plist\x00bytes")
-    fake = FakeLaunchctl(loaded={old: loaded}, failed_bootouts={old} if case.startswith("refused") else ())
+    fake = LaunchctlCommands(loaded={old: loaded}, failed_bootouts={old} if case.startswith("refused") else ())
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(cl.codeteam_launchd.subprocess, "run", fake.run)
     monkeypatch.setattr(cl.codeteam_launchd.time, "sleep", fake.sleep)
@@ -145,7 +116,7 @@ def test_service_status_remove(tmp_path, monkeypatch, capsys, action, loaded, ex
     agents.mkdir(parents=True)
     for name, contents in plists.items():
         (agents / name).write_bytes(contents)
-    fake = FakeLaunchctl(loaded=loaded)
+    fake = LaunchctlCommands(loaded=loaded)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(cl.codeteam_launchd.subprocess, "run", fake.run)
     monkeypatch.setattr(cl.codeteam_launchd.time, "sleep", fake.sleep)
@@ -183,7 +154,7 @@ def test_imports_launchd_from_own_checkout():
 
 
 def test_launchd_reinstall_delegates_to_shared_module():
-    fake = FakeLaunchctl()
+    fake = LaunchctlCommands()
     run, sleep = fake.run, fake.sleep
     plist = Path("/tmp/sample.plist")
     result = cl.codeteam_launchd.ReinstallResult(False, "fake reason from shared module")

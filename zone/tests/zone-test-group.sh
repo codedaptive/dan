@@ -56,7 +56,7 @@ fi
 
 "$py" -I - "$here" "$A" <<'PY' || fail=1
 import json, os, pathlib, sys
-sys.path[:0] = [sys.argv[1] + '/share', sys.argv[1] + '/zone']
+sys.path[:0] = [sys.argv[1] + '/share', sys.argv[1] + '/zone', sys.argv[1] + '/lib']
 from zone_tool._key_groups import _key_groups
 from zone_tool._key_parts import _key_parts
 from zone_tool.guard_run import guard_run

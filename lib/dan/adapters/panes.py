@@ -44,7 +44,8 @@ class TerminalPanes:
         self.session, self._jobs, self._dir = session, launchd, directory
         self._herdr, self._tmux, self._socket = herdr, tmux, socket
         self._use_terminal = use_terminal
-        self._env = dict(env, HERDR_SESSION=session)
+        self._notify_env = dict(env, HERDR_SESSION=session)
+        self._env = self._notify_env.copy()
         self._env.pop("HERDR_SOCKET_PATH", None)
         self.last_action = 0.0
 
@@ -207,7 +208,11 @@ class TerminalPanes:
     def agent_screen(self, target, lines=40):
         return self._call("agent", "read", target, "--source", "visible", "--lines", lines, "--format", "ansi", raw=True)
 
-    def notify(self, title, body=""):
+    def notify(self, title, body="", *, detached=False):
+        if detached:
+            self.proc.spawn_detached([self._herdr, "notification", "show", title, "--body", body,
+                                      "--sound", "request"], env=self._notify_env)
+            return
         try:
             self._call("notification", "show", title, "--body", body, "--sound", "request")
         except HerdrError:

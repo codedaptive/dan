@@ -14,7 +14,8 @@ import subprocess
 
 from dan.model.errors import HerdrError
 from ..herdr import Herdr
-from ..team import CODETEAM2, CT_HOME
+from dan.team.constants import CODETEAM2
+from dan.team.constants import CT_HOME
 # _log and _refresh are server/'s too: it reads them through this module.
 from ._live import _live
 from ._log import _log  # noqa: F401

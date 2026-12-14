@@ -295,22 +295,19 @@ Import by path as above: `from codeteam_source_mtimes import source_mtimes`. Pur
   below `dest_tree`. Commit times are never used. An OSError on one file skips that file; a `source_tree` that is
   not a folder changes nothing.
 
-### share/codeteam_seat_name.py: the name a team gives one of its seats (SPEC v5.5 §24.3)
+### Seat names in `lib/dan/manifest/seats.py` (SPEC v5.5 §24.3)
 
-Import by path as above: `from codeteam_seat_name import seat_name`. Pure stdlib (`collections.abc`). Only zone/tests/test_codeteam_seat_name.py imports it yet; no runtime, hook or loop code does.
+Runtime code, hooks and zone tests import `seat_name` from `dan.manifest.seats`.
 
-- `seat_name(manifest: Mapping, seat: str, zone: str | None = None) -> str` (`share/codeteam_seat_name.py:20`): the
-  name `manifest["seats"][seat]` gives the seat, else the seat's default. A manifest with no `seats` table, or one
-  that leaves the key out, gets the default. The name is returned as the table has it; nothing is checked or changed.
-- The seven keys and their defaults (`_DEFAULTS`, private, `:9-17`): `orchestrator` `Orchestrator`, `designer`
-  `Designer`, `reviewer` `Reviewer`, `lander` `Lander`, `publisher` `Publisher`, `security_reviewer`
-  `Security reviewer`, `coordinator` `Coordinator`.
-- The coordinator form: for `seat="coordinator"` with a `zone` that is not None, the result is `<name>-<zone>`
-  (`Coordinator-shared`, or `Coord-shared` when the table sets `coordinator = "Coord"`). With no `zone` the bare name is
-  returned. For every other seat `zone` is ignored.
-- Raises `ValueError` with `unknown seat key: <seat!r>` (`:23`) when `seat` is not one of the seven keys.
-- It reads only `manifest["seats"]`: neither `orc_name` nor `guard` is read, so a manifest that sets only those gets the
-  defaults.
+- `seat_name(manifest: Mapping, seat: str, zone: str | None = None) -> str` returns the configured value
+  from `manifest["seats"]`, including an empty string. Missing keys use the defaults below.
+- The eight keys and their defaults are `orchestrator` (Orchestrator), `designer` (Designer), `reviewer` (Reviewer),
+  `lander` (Lander), `publisher` (Publisher), `security_reviewer` (Security reviewer), `coordinator` (Coordinator)
+  and `docs` (Docs).
+- A coordinator with a zone gets the suffix `-<zone>`. Other seats ignore the zone.
+- An unknown key raises `ValueError`. The lookup ignores `orc_name` and `guard`.
+- The loop uses `loop_seat_name` to treat blank names as missing. Its separate `docs_review_seat_name`
+  lookup defaults to `docs-review`.
 
 ### share/codeteam_jin_receipts_passing.py: which ccjin receipts a request may carry across its walls
 

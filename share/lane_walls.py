@@ -4,7 +4,7 @@ zone-guard.py asks it before every edit. `codeteam push-up` asks it too (walls_r
 bin/land_v55/session/doors/, cli lane), by path import (`share/lane_walls.py`), before a push
 goes up (ruling R-3), so the hook and the push give one answer.
 Pure stdlib. Importing it reads no environment and none of the lane's facts files (team.json, the
-zone-docs mapping, the manifest); it loads its own sibling pieces by path. The caller passes the lane's
+zone-docs mapping, the manifest); the ownership rule lives in dan.paths.walls. The caller passes the lane's
 facts (lane, zone, owns, team.json's lanes, the zone-docs mapping, the manifest's
 orchestrator_owns and lane_shared) as arguments, or builds them with load_walls(), which reads the two JSON
 files and the manifest TOML it is pointed at, only when called.
@@ -13,30 +13,23 @@ Paths are repo-relative, as git records them (`V2/x` is not inside `v2`). Case i
 folded to let a path through; it is folded only to refuse more (see Walls.in_area and
 refused_by).
 """
-import importlib.util
 import sys
 from pathlib import Path
 
-ORCHESTRATOR = "orchestrator"
-LOCKFILES = frozenset({"Cargo.lock", "Package.resolved"})   # change with a zone's own builds, anywhere
-# A zone's SPEC, INTERFACE and their public copies live in these folders, named for the zone.
-OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference", "docs/internal/reference")
-
-
-# The rest lives in sibling files, one symbol each, loaded by path so this file still loads by path with share off
-# sys.path (`python -I`). Each piece that needs this module's names reads them through `host`, a live view of this
-# namespace; the loader's own names are deleted afterwards, so they are not taken for lane_walls' own.
-_here = Path(__file__).resolve().parent
-_lib = str(_here.parent / "lib")
+_lib = str(Path(__file__).resolve().parents[1] / "lib")
 if _lib not in sys.path:
     sys.path.insert(0, _lib)
-from dan.paths.patterns import lane_area as _area, path_matches as _matches
+del sys, _lib
 
-_spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host", _here / "codeteam_jj_load_with_host.py")
-_loader = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_loader)
-_norm = _loader.codeteam_jj_load_with_host(_here / "lane_walls_norm.py", globals())._norm
-Walls = _loader.codeteam_jj_load_with_host(_here / "lane_walls_walls.py", globals()).Walls
-refused_by = _loader.codeteam_jj_load_with_host(_here / "lane_walls_refused_by.py", globals()).refused_by
-load_walls = _loader.codeteam_jj_load_with_host(_here / "lane_walls_load_walls.py", globals()).load_walls
-del importlib, sys, _here, _lib, _spec, _loader
+from dan.paths.walls import ORCHESTRATOR, OWNED_DOC_DIRS, LOCKFILES, Walls, refused_by, _norm, _area, _matches
+from dan.hooks.zone_guard.ownership import load_walls as _load
+from dan.manifest import reader
+import os
+from functools import partial
+
+
+def _read_manifest(path):
+    return reader.loads(Path(path).read_bytes())
+
+
+load_walls = partial(_load, read_text=Path.read_text, read_manifest=_read_manifest, expand=os.path.expanduser)

@@ -1,20 +1,14 @@
-import importlib.util
-from pathlib import Path
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("segments", ROOT / "share" / "claude-hooks" / "segments.py")
-segments_module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(segments_module)
-segments = segments_module.segments
+from dan.hooks.words.segments import segments
 
-from harness_guard.echo_only import echo_only
-from harness_guard.edit_script import edit_script
-from harness_guard.literal_text import literal_text
-from harness_guard.loop_readings import loop_readings
-from harness_guard.quoted_literal import quoted_literal
+from dan.hooks.harness_guard.echo_only import echo_only
+from dan.hooks.harness_guard.edit_script import edit_script
+from dan.hooks.harness_guard.literal_text import literal_text
+from dan.hooks.harness_guard.loop_readings import loop_readings
+from dan.hooks.harness_guard.quoted_literal import quoted_literal
 
 
 @pytest.mark.parametrize("command,mode,expected,protected,real", [

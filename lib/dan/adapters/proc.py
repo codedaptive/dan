@@ -1,8 +1,10 @@
 """Process boundary for buildq, land and sessions."""
-import ctypes
-import ctypes.util
+from __future__ import annotations
+
+import errno
 import functools
 import os
+import selectors
 import struct
 import subprocess
 from contextlib import nullcontext
@@ -11,6 +13,7 @@ from dan.model.errors import ProcessError
 from dan.model.process import Result
 
 _STREAMS = {
+    "stderr": (2, 2),
     "both": (subprocess.PIPE, subprocess.PIPE),
     "merged": (subprocess.PIPE, subprocess.STDOUT),
     "stdout": (subprocess.PIPE, None),
@@ -20,9 +23,11 @@ _STREAMS = {
 
 
 class ProcAdapter:
-    def __init__(self):
+    def __init__(self, *, cpu_reader=None):
+        self._cpu_reader = cpu_reader
         self._children = {}
         self._jobs = {}
+        self._streams = {}
 
     def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False, log=None):
         try:
@@ -49,15 +54,61 @@ class ProcAdapter:
         self._children[child.pid] = child
         return child.pid
 
-    def start_job(self, argv, *, cwd=None, env=None, new_session=False, stream=True):
+    def start_job(self, argv, *, cwd=None, env=None, new_session=False, stream=True,
+                  log=None, nice=None, watch=False):
+        channels = []
         try:
-            child = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=new_session,
-                                     stdout=subprocess.PIPE if stream else None,
-                                     stderr=subprocess.STDOUT if stream else None)
-        except (OSError, ValueError, IndexError) as e:
+            if watch:
+                for fd in (1, 2):
+                    channels.append(_channel(fd))
+            with open(log, "ab", opener=_private_log) if log else nullcontext() as dest:
+                out, err = ((channels[0][1], channels[1][1]) if watch else
+                            (dest, subprocess.STDOUT) if dest else
+                            (subprocess.PIPE, subprocess.STDOUT) if stream else (None, None))
+                child = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=new_session,
+                                         stdin=subprocess.DEVNULL if log else None, stdout=out, stderr=err,
+                                         preexec_fn=None if nice is None else lambda: os.setpriority(os.PRIO_PROCESS, 0, nice))
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
+            for read, _ in channels:
+                os.close(read)
             raise ProcessError(str(e)) from e
+        finally:
+            for _, write in channels:
+                os.close(write)
         self._jobs[child.pid] = child
+        if watch:
+            selector = self._streams[child.pid] = selectors.DefaultSelector()
+            for target, (read, _) in enumerate(channels, 1):
+                selector.register(read, selectors.EVENT_READ, target)
         return child.pid
+
+    def close_output(self, pid):
+        selector = self._streams.pop(pid)
+        for key in list(selector.get_map().values()):
+            os.close(key.fd)
+        selector.close()
+
+    def pump(self, pid, timeout):
+        selector = self._streams[pid]
+        chunks = []
+        for key, _ in selector.select(timeout):
+            try:
+                data = os.read(key.fd, 65536)
+            except OSError as e:
+                if e.errno != errno.EIO:
+                    raise
+                data = b""
+            if data:
+                try:
+                    _write_all(key.data, data)
+                except BrokenPipeError:
+                    pass
+                else:
+                    chunks.append((key.data, data))
+                    continue
+            selector.unregister(key.fd)
+            os.close(key.fd)
+        return bool(selector.get_map()), chunks
 
     def read_line(self, pid):
         child = self._jobs.get(pid)
@@ -115,11 +166,11 @@ class ProcAdapter:
         except (OSError, ValueError, OverflowError) as e:
             raise ProcessError(str(e)) from e
 
-    def kill_tree(self, pid, sig):
+    def descendants(self, pid):
         _positive(pid)
         me = os.getpid()
         if pid == me:
-            return
+            return []
         table = self.run(["ps", "-A", "-o", "pid=,ppid="])
         if table.returncode:
             raise ProcessError(table.stderr.decode(errors="replace"))
@@ -144,13 +195,22 @@ class ProcAdapter:
                     stack.append(child)
                     if child not in ancestors:
                         below.append(child)
-        for target in [*reversed(below), pid]:
+        return below
+
+    def kill_tree(self, pid, sig):
+        _positive(pid)
+        if pid == os.getpid():
+            return
+        for target in [*reversed(self.descendants(pid)), pid]:
             try:
                 os.kill(target, sig)
             except (ProcessLookupError, PermissionError):
                 pass
             except (ValueError, OverflowError, OSError) as e:
                 raise ProcessError(str(e)) from e
+
+    def cpu_seconds(self, pid):
+        return self._cpu_reader(pid) if self._cpu_reader and self.pid_alive(pid) else None
 
     def birth(self, pid):
         proc = _read_proc(pid) if type(pid) is int and pid > 0 else None
@@ -174,6 +234,7 @@ _SZOMB = 5
 @functools.cache
 def _sysctl():
     """libc's sysctl with its argument types set, loaded once (pid_alive runs every 0.1 s)."""
+    import ctypes.util
     sysctl = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True).sysctl
     sysctl.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_uint, ctypes.c_void_p,
                        ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t]
@@ -183,6 +244,7 @@ def _sysctl():
 def _read_proc(pid: int) -> tuple[int, int, int] | None:
     """(p_stat, start in epoch seconds, microseconds) for `pid`, or None when the read fails in any way."""
     try:
+        import ctypes
         mib = (ctypes.c_int * 4)(*_MIB, pid)
         buf = ctypes.create_string_buffer(_KINFO_PROC_SIZE)
         size = ctypes.c_size_t(_KINFO_PROC_SIZE)
@@ -192,3 +254,27 @@ def _read_proc(pid: int) -> tuple[int, int, int] | None:
     # The contract's fallback covers every failure of the read: no libc, a missing symbol, a ctypes error.
     except Exception:
         return None
+
+
+def _private_log(path, flags):
+    return os.open(path, flags, 0o600)
+
+
+def _channel(fd: int) -> tuple[int, int]:
+    """(our read end, the child's end) for one of the child's streams: a pty when ours is a tty, so the child sees
+    a tty as an exec'd tool would, with OPOST off so the terminal driver adds no CR to what we copy; else a pipe."""
+    if not os.isatty(fd):
+        return os.pipe()
+    import pty
+    import termios
+    read, write = pty.openpty()
+    attrs = termios.tcgetattr(write)
+    attrs[1] &= ~termios.OPOST
+    termios.tcsetattr(write, termios.TCSANOW, attrs)
+    return read, write
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        view = view[os.write(fd, view):]

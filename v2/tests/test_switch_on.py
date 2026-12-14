@@ -1,0 +1,30 @@
+"""v5.5 launch environment and script compatibility."""
+from dan.team.constants import CT_HOME, V2_DIR
+from dan.team.team import Team
+
+
+def script_lines(team_inputs, root, *, remove=True):
+    manifest = {"land": {"v55": True}, "env": {"BASE_ONLY": "/x/base.toml", "JJ_CONFIG": "/x/jj.toml",
+                                               "FAKE_ONLY": "{root}/from-session"}}
+    cfg = {"session_env": {"orc": {"BASE_ONLY": ""}}} if remove else {}
+    team = Team(*team_inputs(root, product="Test", manifest=manifest, cfg=cfg))
+    team.ports.seats.path_head.insert(0, str(CT_HOME / "share/head"))
+    path, _ = team.write_launch_script(team.session("orc"))
+    return team.ports.files.read_text(path).splitlines()
+
+
+def test_base_environment_comes_from_session_env_and_is_expanded(tmp_path, team_inputs):
+    assert "export BASE_ONLY=/x/base.toml" in script_lines(team_inputs, tmp_path, remove=False)
+    lines = script_lines(team_inputs, tmp_path)
+    assert "export BASE_ONLY=/x/base.toml" not in lines
+    assert not any(line.startswith(("export BASE_ONLY=", "export JJ_CONFIG=")) for line in lines)
+    assert f"export FAKE_ONLY={tmp_path}/from-session" in lines
+
+
+def test_path_puts_session_path_head_before_codeteam_bin(tmp_path, team_inputs):
+    assert (f'export PATH="{CT_HOME}/share/head:{CT_HOME}/bin:'
+            f'{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"') in script_lines(team_inputs, tmp_path)
+
+
+def test_v55_script_unsets_only_the_task_list(tmp_path, team_inputs):
+    assert [line for line in script_lines(team_inputs, tmp_path) if line.startswith("unset ")] == ["unset CLAUDE_CODE_TASK_LIST_ID"]

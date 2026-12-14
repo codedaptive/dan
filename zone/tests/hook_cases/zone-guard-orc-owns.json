@@ -1,0 +1,345 @@
+[
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SESSION": "AKit",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/orc.toml",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"packages/kits/AKit/Sources/x.swift\", \"README\"]\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}, \"bench\": {\"path\": \".\", \"owns\": []}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/internal/reference/AKIT_SPEC.md": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/internal/reference/AKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SESSION": "bench",
+        "CODETEAM_ZONE": ".",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/orc.toml",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"packages/kits/AKit/Sources/x.swift\", \"README\"]\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}, \"bench\": {\"path\": \".\", \"owns\": []}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/internal/reference/AKIT_SPEC.md": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/internal/reference/AKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README` is in another lane's folder (bench lane). You work for the bench lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `packages/kits/AKit` (AKit), `packages/kits/BKit` (BKit). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SESSION": "AKit",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-key.toml",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"packages/kits/AKit/Sources/x.swift\", \"README\"]\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}, \"bench\": {\"path\": \".\", \"owns\": []}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/internal/reference/AKIT_SPEC.md": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/internal/reference/AKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SESSION": "bench",
+        "CODETEAM_ZONE": ".",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-key.toml",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"packages/kits/AKit/Sources/x.swift\", \"README\"]\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}, \"bench\": {\"path\": \".\", \"owns\": []}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/internal/reference/AKIT_SPEC.md": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/internal/reference/AKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SESSION": "AKit",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-such-manifest.toml",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"packages/kits/AKit/Sources/x.swift\", \"README\"]\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}, \"bench\": {\"path\": \".\", \"owns\": []}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/internal/reference/AKIT_SPEC.md": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/internal/reference/AKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SESSION": "bench",
+        "CODETEAM_ZONE": ".",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-such-manifest.toml",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"packages/kits/AKit/Sources/x.swift\", \"README\"]\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}, \"bench\": {\"path\": \".\", \"owns\": []}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/internal/reference/AKIT_SPEC.md": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/internal/reference/AKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SESSION": "AKit",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-key.toml",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"packages/kits/AKit/Sources/x.swift\", \"README\"]\n\n[[lanes]]\nname = \"AKit\"\npath = \"packages/kits/AKit\"\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}, \"bench\": {\"path\": \".\", \"owns\": []}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/internal/reference/AKIT_SPEC.md": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/internal/reference/AKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git add docs/internal"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  }
+]

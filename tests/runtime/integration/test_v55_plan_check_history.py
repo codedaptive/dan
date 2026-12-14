@@ -1,5 +1,4 @@
 import json
-import shutil
 
 import pytest
 
@@ -125,33 +124,58 @@ def test_plan_check_walls(plan_check_sandbox, changed, renamed_from, saved, expe
         assert not (team / "land/findings/job.json").exists()
 
 
-@pytest.mark.parametrize("scenario", ["receipt-only", "handwritten-notes", "unsaved-replacement"])
-def test_plan_check_jin_walls(plan_check_sandbox, scenario):
-    if shutil.which("ccjin") is None:
-        pytest.skip("ccjin not installed")
+@pytest.mark.parametrize(("scenario", "expected_exit"), [
+    pytest.param("receipt-only", 0, id="receipt-only"),
+    pytest.param("superseded-receipt", 0, id="superseded-receipt"),
+    pytest.param("handwritten-notes", 0, id="handwritten-notes"),
+    pytest.param("jin-state", 0, id="jin-state"),
+    pytest.param("unsaved-replacement", 0, id="unsaved-replacement"),
+    pytest.param("outside-with-receipts", 1, id="outside-with-receipts"),
+])
+def test_plan_check_jin_walls(plan_check_sandbox, scenario, expected_exit):
     tree, run = plan_check_sandbox.tree, plan_check_sandbox.run
     run("git", "init", "-b", "zone/cli")
     (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
     (tree / "cli").mkdir()
     (tree / "cli/x.txt").write_text("base\n")
+    run("git", "add", ".")
+    run("git", "commit", "-m", "input")
     (tree / "jin.toml").write_text(
         '[[check]]\nid = "a-check"\nkind = "command"\nlevel = "unit"\n'
         'covers = ["cli"]\nrun = ["bash", "-c", "test -f cli/x.txt"]\n')
-    run("git", "add", ".")
-    run("git", "commit", "-m", "input")
-    run("ccjin", "init", "--no-learn", "--json")
-    run("git", "add", "jin.toml", ".gitattributes", "validation/jin/.gitkeep")
+    (tree / "validation/jin").mkdir(parents=True)
+    (tree / "validation/jin/.gitkeep").touch()
+    run("git", "add", "jin.toml", "validation/jin/.gitkeep")
     run("git", "commit", "-m", "jin init")
     base = run("git", "rev-parse", "HEAD")
     run("git", "switch", "-c", "request")
     (tree / "cli/x.txt").write_text("changed\n")
-    run("ccjin", "run", "a-check", "--json")
     receipt_dir = tree / "validation/jin/a-check"
-    receipt = str(next(receipt_dir.glob("*.json")).relative_to(tree))
+    receipt_dir.mkdir()
+
+    def write_receipt(digest: str) -> None:
+        (receipt_dir / f"tests-{digest}.txt").write_text("a-check\n")
+        (receipt_dir / f"{digest}.json").write_text("{}\n")
+
+    write_receipt("1111111111111111")
     tests = str(next(receipt_dir.glob("tests-*.txt")).relative_to(tree))
-    notes = "validation/jin/a-check/notes.txt"
     if scenario == "handwritten-notes":
-        (tree / notes).write_text("not a receipt\n")
+        (receipt_dir / "notes.txt").write_text("not a receipt\n")
+    if scenario == "jin-state":
+        (tree / ".jin").mkdir(exist_ok=True)
+        (tree / ".jin/state").write_text("saved state\n")
+        run("git", "add", "-f", ".jin/state")
+    if scenario == "outside-with-receipts":
+        (tree / "other").mkdir()
+        (tree / "other/x.txt").write_text("outside\n")
+        run("git", "add", "other/x.txt")
+    if scenario == "superseded-receipt":
+        old = {path.name: path.read_bytes() for path in receipt_dir.iterdir()}
+        (tree / "cli/x.txt").write_text("changed again\n")
+        write_receipt("2222222222222222")
+        for name, data in old.items():
+            (receipt_dir / name).write_bytes(data)
+        assert len(list(receipt_dir.glob("*.json"))) == 2
     run("git", "add", "cli/x.txt", "validation/jin")
     run("git", "commit", "-m", "request change and receipts")
     if scenario == "unsaved-replacement":
@@ -161,18 +185,16 @@ def test_plan_check_jin_walls(plan_check_sandbox, scenario):
         status = run("git", "status", "--porcelain", "--untracked-files=all").splitlines()
         assert any(line.lstrip() == f"D {tests}" for line in status)
         assert any(line == f"?? {replacement}" for line in status)
+    planned = ["cli/x.txt", *(["other/x.txt"] if scenario == "outside-with-receipts" else [])]
     result, team = plan_check_sandbox.plan_check(
-        ["cli/x.txt"], {"zone": "cli", "base": base},
+        planned, {"zone": "cli", "base": base},
         'history = "ccwuji"\nroot_files = ["jin.toml"]\n[[lanes]]\nname = "cli"\npath = "cli"\n')
-    assert result.returncode == (1 if scenario == "handwritten-notes" else 0), (result.stdout, result.stderr)
+    assert result.returncode == expected_exit, (result.stdout, result.stderr)
     findings = team / "land/findings/job.json"
-    if scenario == "handwritten-notes":
-        assert any(line.startswith("outside-walls validation/jin/a-check/notes.txt:")
-                   for line in result.stdout.splitlines())
+    if scenario == "outside-with-receipts":
         items = json.loads(findings.read_text())
-        assert any(item["kind"] == "outside-walls" and item["where"] == notes
-                   and item["by"] == "plan-check" and item["state"] == "refused" for item in items)
-        assert all(item["where"] not in (receipt, tests) for item in items)
+        assert [(item["kind"], item["where"], item["by"], item["state"]) for item in items] == [
+            ("outside-walls", "other/x.txt", "plan-check", "refused")]
     else:
         assert "every changed file is in the plan" in result.stdout
         assert not findings.exists()

@@ -1,13 +1,13 @@
 """Runtime.patrol: v1's and v5's patrol checks, their new findings sent to the orchestrator, and the milestone
 summary riding along to the designers."""
 from .. import patrol as patrol_mod
-from ..lists.milestone_lines import milestone_lines
-from ..lists.seat_list_ids import seat_list_ids
-from ..milestones_list_id import milestones_list_id
+from codeteam2.reports import milestone_lines
+from dan.team.seat_list_ids import seat_list_ids
+from dan.team.task_list_env import milestones_list_id
 from ..patrol.review_requests import review_requests
 from ..patrol.review_waits import review_waits
 from ..patrol_text import patrol_text
-from ..team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 from .patrol_notify import patrol_notify
 from .patrol_wakes import patrol_wakes
 

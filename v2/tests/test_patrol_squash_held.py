@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.team import v1  # noqa: E402
+from codeteam2.program import v1  # noqa: E402
 from conftest import integration_module, squash_held_test_no_send_back_line, squash_held_test_record  # noqa: E402
 
 

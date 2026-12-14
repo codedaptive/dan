@@ -14,7 +14,7 @@ def open_work_order_leads(t, lane, records, skip, now, rec) -> list[str]:
     tree, a tree in skip (resolved paths a ledger row already judges or waits on), and one the landing tool holds
     (v1._landing_holds). The landing tool's own docs- and revert-orders count like any other. A tree named by two
     records counts once. t: v1's team."""
-    from .team import v1
+    from codeteam2.program import v1
     out, seen = [], set(skip)
     for wo in records:
         if wo["zone"] != lane or wo.get("queued") or wo.get("held"):

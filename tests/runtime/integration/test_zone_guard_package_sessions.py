@@ -3,37 +3,34 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
-import sys
-import tempfile
 from types import SimpleNamespace
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
 @pytest.fixture(scope="module")
-def project_tree():
+def project_tree(tmp_path_factory):
     """A lane repo whose app holds a package.json, and a second package.json outside the team."""
-    with tempfile.TemporaryDirectory(prefix="zone-guard-sessions-", dir="/private/tmp") as temp:
-        home = Path(temp).resolve()
-        team = home / "devlop/team-x"
-        repo = team / "workcrews/Widget/repo-Widget"
-        inside = repo / "app"
-        outside = home / "outside"
-        inside.mkdir(parents=True)
-        outside.mkdir()
-        (inside / "package.json").write_text("{}")
-        (outside / "package.json").write_text("{}")
-        (team / "team").mkdir()
-        (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
-        manifest = team / "team.toml"
-        manifest.write_text('product = "codeteam"\n\n[[lanes]]\nname = "Widget"\npath = "."\n')
-        subprocess.run(["git", "init", "-q", str(repo)], env=_env(home, manifest, "kong", repo), check=True,
-                       capture_output=True)
-        yield SimpleNamespace(home=home, repo=repo, inside=inside, outside=outside, manifest=manifest)
+    home = tmp_path_factory.mktemp("lane")
+    team = home / "devlop/team-x"
+    repo = team / "workcrews/Widget/repo-Widget"
+    inside = repo / "app"
+    outside = home / "outside"
+    inside.mkdir(parents=True)
+    outside.mkdir()
+    (inside / "package.json").write_text("{}")
+    (outside / "package.json").write_text("{}")
+    (team / "team").mkdir()
+    (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
+    manifest = team / "team.toml"
+    manifest.write_text('product = "codeteam"\n\n[[lanes]]\nname = "Widget"\npath = "."\n')
+    (repo / ".git").mkdir()
+    yield SimpleNamespace(home=home, repo=repo, inside=inside, outside=outside, manifest=manifest)
 
 
 def _env(home, manifest, session, repo):
@@ -77,9 +74,7 @@ def test_integration_package_sessions_pretool(project_tree, session, tool, value
     replacement = shlex.quote(str(tree.outside)) if tool == "Bash" else str(tree.outside)
     payload = {"tool_name": tool, "tool_input": {key: value.format(outside=replacement)},
                "cwd": str(tree.inside if location == "inside" else tree.outside)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=_env(tree.home, tree.manifest, session, tree.repo),
-                            check=False)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=_env(tree.home, tree.manifest, session, tree.repo))
     assert result.returncode == exit_code
     if exit_code:
         assert "Zone guard:" in result.stderr

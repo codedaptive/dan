@@ -1,10 +1,11 @@
 """Deep input is refused by zone pretool (lane and packages-only) and harness pretool."""
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 @pytest.mark.parametrize("guard,session", [
@@ -29,7 +30,7 @@ def test_deep_input_refused(tmp_path, guard, session):
     if guard == "zone":
         command.append("pretool")
     payload = '{"tool_name":"Bash","tool_input":' + '[' * 200000 + '0' + ']' * 200000 + '}'
-    result = subprocess.run(command, input=payload, text=True, capture_output=True, env=env, check=False)
+    result = run_hook(Path(command[1]), command[2:], input=payload, env=env)
     if guard == "zone":
         assert result.returncode == 2
     else:

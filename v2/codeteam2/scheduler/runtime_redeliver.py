@@ -2,7 +2,7 @@
 from .. import scheduler as _pkg
 from ..store import FLAG_NO_TURN_NOTED
 from dan.model.team import Session
-from ..team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 from .transcript_state import transcript_state
 
 

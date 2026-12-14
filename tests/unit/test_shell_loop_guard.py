@@ -1,32 +1,9 @@
-"""share/claude-hooks/shell_loop.py and shell-loop-guard.py's decide (Bob's ruling on Q-rm-check, creator #4554,
-2026-11-16): a Bash command holding a for, while or until loop is refused with rule 6's reason; a plain command, a
-pipeline, `cd x && make` and a quoted `for` go through, and so does input the hook cannot read. Both functions are
-loaded from their files and called directly; nothing runs a shell."""
-import importlib.machinery
-import importlib.util
+"""Shell loops and the exact decision for Claude Code."""
 import json
-import sys
-from pathlib import Path
-
 import pytest
 
-HOOKS = Path(__file__).resolve().parents[2] / "share" / "claude-hooks"
-
-
-def load(name, path):
-    loader = importlib.machinery.SourceFileLoader(name, str(path))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
-    dont_write_bytecode = sys.dont_write_bytecode
-    try:
-        sys.dont_write_bytecode = True
-        loader.exec_module(module)
-    finally:
-        sys.dont_write_bytecode = dont_write_bytecode
-    return module
-
-
-has_loop = load("shell_loop_under_test", HOOKS / "shell_loop.py").has_loop
-decide = load("shell_loop_guard_under_test", HOOKS / "shell-loop-guard.py").decide
+from dan.hooks.shell_loop_guard.loops import has_loop
+from dan.hooks.shell_loop_guard.main import decide
 
 
 @pytest.mark.parametrize("cmd", [

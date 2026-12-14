@@ -1,4 +1,6 @@
 """The two generations of job labels and the information Dan reads from a plist."""
+from __future__ import annotations
+
 import plistlib
 from dataclasses import dataclass
 from pathlib import Path

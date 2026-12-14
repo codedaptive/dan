@@ -10,22 +10,26 @@ from __future__ import annotations
 host: object  # set by bind in this folder's __init__.py; this file reads none of it
 
 import fnmatch
-import importlib.util
+import sys
 import os
 import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 
-_HOOK = Path(__file__).resolve().parents[3] / "share" / "claude-hooks" / "code_package_folder.py"
 _GLOB_CHARS = frozenset("*?[")
 
 
 def unowned_packages(repo: Path, ref: str, lanes: Sequence[Mapping]) -> list[str]:
     """One line, `<folder> has no lane; its code would fall to the orc zone`, per code package folder tracked at ref
-    (a folder below the root holding a marker of share/claude-hooks/code_package_folder.py) that no lane covers;
+    (a folder below the root holding a marker of dan.hooks.zone_guard.code_package_folder) that no lane covers;
     folders relative to repo, posix, sorted; a byte of a folder name that is not UTF-8 shows as \\xNN. A lane with
     `repo` set lives in another repository and covers nothing here. An unknown ref raises CalledProcessError."""
-    hook = _load_hook()
+    lib = str(Path(__file__).resolve().parents[3] / "lib")
+    if lib not in sys.path:
+        sys.path.insert(0, lib)
+    from dan.hooks.zone_guard.code_package_folder import PACKAGE_MARKERS, code_package_folder
+    from dan.adapters.files import LocalFiles
+    files = LocalFiles()
     # -z: without it git quotes a non-ASCII path ("caf\303\251/Cargo.toml"), which no marker name matches. Bytes,
     # decoded by os.fsdecode: a path that is not UTF-8 keeps its real bytes (as surrogates) for Path and matching.
     out = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "-z", "--name-only", ref],
@@ -34,8 +38,8 @@ def unowned_packages(repo: Path, ref: str, lanes: Sequence[Mapping]) -> list[str
     root = Path(repo).resolve()
     folders = set()
     for rel in tracked:
-        if PurePosixPath(rel).name in hook.PACKAGE_MARKERS:
-            folder = hook.code_package_folder(Path(repo) / rel, repo)
+        if PurePosixPath(rel).name in PACKAGE_MARKERS:
+            folder = code_package_folder(files, Path(repo) / rel, repo)
             if folder is not None:
                 folders.add(folder.relative_to(root).as_posix())
     patterns = [p for lane in lanes if not lane.get("repo") for p in _lane_patterns(lane)]
@@ -43,14 +47,6 @@ def unowned_packages(repo: Path, ref: str, lanes: Sequence[Mapping]) -> list[str
     return [os.fsencode(folder).decode("utf-8", "backslashreplace")
             + " has no lane; its code would fall to the orc zone"
             for folder in sorted(folders) if not any(_covers(p, folder) for p in patterns)]
-
-
-def _load_hook():
-    """share/claude-hooks/code_package_folder.py, loaded by path from this checkout."""
-    spec = importlib.util.spec_from_file_location("code_package_folder", _HOOK)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _lane_patterns(lane: Mapping) -> list[str]:

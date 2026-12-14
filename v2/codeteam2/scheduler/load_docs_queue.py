@@ -1,7 +1,7 @@
 """load_docs_queue: land's docs queue reader, bin/land_v55/docs_queue.py, loaded by path at call time."""
 import importlib.util
 
-from ..team.constants import CT_HOME
+from dan.team.constants import CT_HOME
 
 
 def load_docs_queue():

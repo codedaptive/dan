@@ -1,0 +1,544 @@
+[
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/orc.toml",
+        "CODETEAM_ZONE": ".",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "Widget"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/.git",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"Widget\"\npath = \".\"\n",
+        "/home/devlop/fixture/stderr.txt": "",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"teams\"]\n\n[[lanes]]\nname = \"Widget\"\npath = \".\"\n\n[seats]\norchestrator = \"Boss-Q\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \".\"}}}\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/bin/foo": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone/teams/x.toml": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget": [
+          "bin/foo",
+          "docs/x.md",
+          "teams/x.toml"
+        ],
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone": [
+          "teams/x.toml"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml` belongs to the orchestrator (Boss-Q): the team manifest's orchestrator_owns names it (Widget lane). A change there goes to Boss-Q as a NOTE naming the file and what it needs.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/orc.toml",
+        "CODETEAM_ZONE": ".",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "Widget"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/.git",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"Widget\"\npath = \".\"\n",
+        "/home/devlop/fixture/stderr.txt": "",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"teams\"]\n\n[[lanes]]\nname = \"Widget\"\npath = \".\"\n\n[seats]\norchestrator = \"Boss-Q\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \".\"}}}\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/bin/foo": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone/teams/x.toml": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget": [
+          "bin/foo",
+          "docs/x.md",
+          "teams/x.toml"
+        ],
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone": [
+          "teams/x.toml"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo x > teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: writing `/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml` belongs to the orchestrator (Boss-Q): the team manifest's orchestrator_owns names it (Widget lane). A change there goes to Boss-Q as a NOTE naming the file and what it needs.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "rm teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: rm `/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml` belongs to the orchestrator (Boss-Q): the team manifest's orchestrator_owns names it (Widget lane). A change there goes to Boss-Q as a NOTE naming the file and what it needs.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cp bin/foo teams/"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: cp into `/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams` belongs to the orchestrator (Boss-Q): the team manifest's orchestrator_owns names it (Widget lane). A change there goes to Boss-Q as a NOTE naming the file and what it needs.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo x | tee teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: writing `/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml` belongs to the orchestrator (Boss-Q): the team manifest's orchestrator_owns names it (Widget lane). A change there goes to Boss-Q as a NOTE naming the file and what it needs.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git add teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git add on `teams/x.toml` belongs to the orchestrator (Boss-Q): the team manifest's orchestrator_owns names it (Widget lane). A change there goes to Boss-Q as a NOTE naming the file and what it needs.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git add teams"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git add on `teams` belongs to the orchestrator (Boss-Q): the team manifest's orchestrator_owns names it (Widget lane). A change there goes to Boss-Q as a NOTE naming the file and what it needs.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git rm teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git rm on `teams/x.toml` belongs to the orchestrator (Boss-Q): the team manifest's orchestrator_owns names it (Widget lane). A change there goes to Boss-Q as a NOTE naming the file and what it needs.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git mv bin/foo teams/y.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git mv on `teams/y.toml` belongs to the orchestrator (Boss-Q): the team manifest's orchestrator_owns names it (Widget lane). A change there goes to Boss-Q as a NOTE naming the file and what it needs.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git mv teams/x.toml bin/z"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git mv on `teams/x.toml` belongs to the orchestrator (Boss-Q): the team manifest's orchestrator_owns names it (Widget lane). A change there goes to Boss-Q as a NOTE naming the file and what it needs.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/bin/foo"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo x > bin/foo"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git add bin/foo"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git restore teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git checkout -- teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git commit -m x"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cargo build --manifest-path bin/Cargo.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cargo build"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cargo test"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: `cargo test` runs tests outside ccjin; run `make zone-test-one DIR=<package>`\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make build"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-key.toml",
+        "CODETEAM_ZONE": ".",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "Widget"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/.git",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"Widget\"\npath = \".\"\n",
+        "/home/devlop/fixture/stderr.txt": "",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"teams\"]\n\n[[lanes]]\nname = \"Widget\"\npath = \".\"\n\n[seats]\norchestrator = \"Boss-Q\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \".\"}}}\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/bin/foo": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone/teams/x.toml": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget": [
+          "bin/foo",
+          "docs/x.md",
+          "teams/x.toml"
+        ],
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone": [
+          "teams/x.toml"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git rm teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/orc.toml",
+        "CODETEAM_ZONE": ".",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "Widget"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/.git",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"Widget\"\npath = \".\"\n",
+        "/home/devlop/fixture/stderr.txt": "",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"teams\"]\n\n[[lanes]]\nname = \"Widget\"\npath = \".\"\n\n[seats]\norchestrator = \"Boss-Q\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \".\"}}}\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/bin/foo": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone/teams/x.toml": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget": [
+          "bin/foo",
+          "docs/x.md",
+          "teams/x.toml"
+        ],
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone": [
+          "teams/x.toml"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git -C /home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone commit -m x"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git -C /home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone add teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/orc.toml",
+        "CODETEAM_ZONE": ".",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "Widget"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/.git",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/no-key.toml": "product = \"codeteam\"\n\n[[lanes]]\nname = \"Widget\"\npath = \".\"\n",
+        "/home/devlop/fixture/stderr.txt": "",
+        "/home/devlop/fixture/orc.toml": "product = \"codeteam\"\norchestrator_owns = [\"teams\"]\n\n[[lanes]]\nname = \"Widget\"\npath = \".\"\n\n[seats]\norchestrator = \"Boss-Q\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \".\"}, \"Other\": {\"path\": \"other\"}}}\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/bin/foo": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone/teams/x.toml": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget": [
+          "bin/foo",
+          "docs/x.md",
+          "teams/x.toml"
+        ],
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone": [
+          "teams/x.toml"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git -C /home/devlop/fixture/home/devlop/team-x/workcrews/Widget/scratchpad/clone commit -m x"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is in another lane's folder (Widget lane). You work for the Widget lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `other` (Other). A change one of them needs goes to Boss-Q as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+      }
+    ]
+  }
+]

@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -28,13 +27,12 @@ def built(tmp_path_factory):
     (team / "zwt/other").mkdir(parents=True)
     (request / "packages").mkdir()
     (request / "packages/fixture").write_text("fixture\n")
-    subprocess.run(["git", "init", "-q", str(request)], env=env, capture_output=True, check=True)
-    subprocess.run(["git", "-C", str(request), "add", "packages"], env=env, capture_output=True, check=True)
+    (request / ".git").mkdir()
     return SimpleNamespace(home=home, team=team, request=request, env=env)
 
 
 @pytest.fixture
-def check_pretool(built):
+def check_pretool(built, tmp_path):
     # The hook writes only its audit log: remove it so each case reads its own.
     log = built.home / ".claude/audit/hook-events.log"
     log.unlink(missing_ok=True)
@@ -47,7 +45,7 @@ def check_pretool(built):
                         "CODETEAM_HOME": str(built.home / "devlop/codeteam")})
         cwd = built.team / "zwt/other" if session == "foreign" else built.request
         payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
-        result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
+        result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, extra=tmp_path)
         assert not log.exists() or "error_fail_open" not in log.read_text()
         assert result.returncode == (2 if refused else 0), result.stderr
         if refused:
@@ -212,12 +210,8 @@ def test_git_ref_moves(tmp_path, check_pretool, session, command, refused, token
         command = command.replace("{common_dir}", shlex.quote(str(common_dir)))
     if "{bare_repo}" in command:
         bare_repo = tmp_path / "bare.git"
-        git_env = {key: value for key, value in os.environ.items()
-                   if not key.startswith(("GIT_", "CODETEAM_", "CT_", "PYTHON"))}
-        git_env.update({"HOME": str(tmp_path), "GIT_CONFIG_NOSYSTEM": "1"})
-        subprocess.run(["git", "init", "--bare", str(bare_repo)], env=git_env, capture_output=True, check=True)
-        subprocess.run(["git", f"--git-dir={bare_repo}", "config", "alias.zz", "update-ref"],
-                       env=git_env, capture_output=True, check=True)
+        bare_repo.mkdir()
+        (bare_repo / "config").write_text("[alias]\nzz = update-ref\n")
         command = command.replace("{bare_repo}", shlex.quote(str(bare_repo)))
     check_pretool(session, command, refused, token, not command.startswith("rm "))
 

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ..team.seat_name import seat_is_set, seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 from .peers import peer_data, peer_manifest, peers
 
 
@@ -29,7 +29,7 @@ def _by_orchestrator(team, low: str) -> Path | None:
                 continue
             name = seat_name(m, "orchestrator")
             if name.lower() == low and (
-                name != seat_name({}, "orchestrator") or seat_is_set(m, "orchestrator")
+                name != seat_name({}, "orchestrator") or m.get("seats", {}).get("orchestrator")
             ):
                 return path
     return None

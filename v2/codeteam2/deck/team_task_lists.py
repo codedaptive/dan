@@ -2,7 +2,7 @@
 milestone-summary lines, verbatim, when `[v2] status_lists` is the boolean true."""
 from typing import Any
 
-from ..team import Team
+from dan.team.team import Team
 
 
 def team_task_lists(t2: Team, now: float) -> dict[str, Any]:
@@ -11,10 +11,10 @@ def team_task_lists(t2: Team, now: float) -> dict[str, Any]:
     imported or either raises."""
     if t2.cfg.get("status_lists") is not True:
         return {}
-    # Imported here, not at the top: codeteam2.lists is loop's module, and the deck runs without it ("?").
+    # Imported here, not at the top: codeteam2.reports is loop's module, and the deck runs without it ("?").
     try:
-        from ..lists.exception_lines import exception_lines
-        from ..lists.milestone_lines import milestone_lines
+        from codeteam2.reports import exception_lines
+        from codeteam2.reports import milestone_lines
         exceptions, summary = list(exception_lines(t2, now)), list(milestone_lines(t2, now))
     except Exception:     # loop's code can fail in any way; the row shows "?" and stays up
         return {"task_lists": "?"}

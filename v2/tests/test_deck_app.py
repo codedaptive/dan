@@ -36,7 +36,7 @@ class AppTests(unittest.TestCase):
         team.assert_not_called()
 
     def test_pane(self):
-        from codeteam2.team import CODETEAM2
+        from dan.team.constants import CODETEAM2
         everything = {("workspace", "list"), ("workspace", "create"), ("pane", "list"), ("pane", "rename"),
                       ("pane", "run")}
         # (case, argv after `deck --pane`, FakeDeckHerdr(workspaces, panes, fail), exit code, words stdout carries,
@@ -119,7 +119,7 @@ class MotionAppTests(unittest.TestCase):
 
     def test_pane_passes_no_motion_to_the_deck_it_runs(self):
         from codeteam2.deck import app
-        from codeteam2.team import CODETEAM2
+        from dan.team.constants import CODETEAM2
         fake = FakeDeckHerdr([{"workspace_id": "w1", "label": "tessa"}],
                              [{"pane_id": "p1", "workspace_id": "w1", "label": "tessa-orc"}])
         with patch("codeteam2.deck.app.Herdr", return_value=fake), contextlib.redirect_stdout(io.StringIO()), \

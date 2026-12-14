@@ -15,7 +15,6 @@ import plistlib
 import re
 import shlex
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -72,21 +71,17 @@ def harness_decide(tmp_path):
 
         env = {key: value for key, value in os.environ.items() if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
         env.update(HOME=str(folder / "home"), CODETEAM_MANIFEST=str(manifest), CODETEAM_HOME=str(home))
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "share/claude-hooks/harness-guard.py")],
-            input=json.dumps(
-                {
-                    "tool_name": "Bash",
-                    "tool_input": {"command": expand(command)},
-                    "cwd": expand(cwd) if cwd else str(folder),
-                }
-            ),
-            capture_output=True,
-            text=True,
-            env=env,
-        )
-        assert result.returncode == 0, result.stderr
-        return "deny" if '"deny"' in result.stdout else "allow"
+        from dan.hooks.session import Session
+        from dan.hooks.harness_guard.main import main
+        from dan.testing.hooks import tree_inputs
+        raw = json.dumps({"tool_name": "Bash", "tool_input": {"command": expand(command)},
+                          "cwd": expand(cwd) if cwd else str(folder)})
+        ctx = Session(**tree_inputs(folder, env, raw))
+        try:
+            main(ctx)
+        except SystemExit as result:
+            assert result.code == 0, ctx.stderr.getvalue()
+        return "deny" if '"deny"' in ctx.stdout.getvalue() else "allow"
 
     return decide
 
@@ -133,66 +128,47 @@ def print_job(tmp_path):
 
 @pytest.fixture
 def stop_hook(tmp_path):
-    home = tmp_path / "ct"
-    (home / "run/ctx").mkdir(parents=True)
-    (home / "teams").mkdir()
-    (home / "teams/tessera.toml").write_text('product = "tessera"\n')
-    called = tmp_path / "called"
-    fake = tmp_path / "codeteam2"
-    fake.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$FIXTURE_CALLED"\n')
-    fake.chmod(0o755)
+    from dan.hooks.session import Session
+    from dan.hooks.zone_guard.main import main
+    from dan.model.process import Result
+    from dan.testing.hooks import hook_inputs, populate
 
     def record(kind, text):
         content = text if kind == "user" else [{"type": "text", "text": text}]
         return json.dumps({"type": kind, "message": {"content": content}}) + "\n"
 
-    transcript = tmp_path / "t.jsonl"
-    transcript.write_text(record("user", "[codeteam] #1 REQUEST") + record("assistant", "Writing the handoff now."))
-
     def run(late_reply, state, given):
-        state_path = home / "run/ctx/tessera-Kong.json"
-        state_path.write_text(json.dumps(dict(state, session="s-1")))
+        transcript = "/home/t.jsonl"
+        manifest = "/ct/teams/tessera.toml"
+        state_path = "/ct/run/ctx/tessera-Kong.json"
+        env = dict(CODETEAM_SESSION="Kong", CODETEAM_HOME="/ct", CODETEAM_MANIFEST=manifest,
+                   CODETEAM_BIN="/codeteam")
+        event = dict(transcript_path=transcript, session_id="s-1", stop_hook_active=False)
+        if given is not None:
+            event["last_assistant_message"] = given
+        ctx = Session(**hook_inputs(env, json.dumps(event)))
+        files, clock, proc = ctx.ports.files, ctx.ports.clock, ctx.ports.proc
+        clock.sleep(10)
+        populate(files, [], {
+            manifest: 'product = "tessera"\n',
+            state_path: json.dumps(dict(state, session="s-1")),
+            transcript: record("user", "[codeteam] #1 REQUEST") + record("assistant", "Writing the handoff now."),
+        }, {})
         reply = record("assistant", "Filed.\n\nReady. Run /compact now.")
         if late_reply is None:
-            with transcript.open("a") as stream:
-                stream.write(reply)
+            files.append(transcript, reply)
+        else:
+            clock.call_later(late_reply, lambda: files.append(transcript, reply))
 
-        def write_late():
-            time.sleep(late_reply)
-            with transcript.open("a") as stream:
-                stream.write(reply)
+        def compact(call):
+            assert call.new_session
+            assert call.argv == ("/codeteam", "compact-now", manifest, "Kong", transcript)
+            return 0, Result(0)
 
-        writer = threading.Thread(target=write_late) if late_reply is not None else None
-        env = {key: value for key, value in os.environ.items() if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-        env.update(
-            HOME=str(tmp_path),
-            CODETEAM_SESSION="Kong",
-            CODETEAM_HOME=str(home),
-            CODETEAM_MANIFEST=str(home / "teams/tessera.toml"),
-            CODETEAM_BIN=str(fake),
-            FIXTURE_CALLED=str(called),
-        )
-        stdin = {"transcript_path": str(transcript), "session_id": "s-1", "stop_hook_active": False}
-        if given is not None:
-            stdin["last_assistant_message"] = given
-        if writer:
-            writer.start()
-        ours, hooks = socket.socketpair()
-        with ours:
-            ours.sendall(json.dumps(stdin).encode())
-            ours.shutdown(socket.SHUT_WR)
-            with hooks:
-                subprocess.run(
-                    [sys.executable, str(ROOT / "share/claude-hooks/zone-guard.py"), "stop"],
-                    stdin=hooks,
-                    capture_output=True,
-                    env=env,
-                )
-            while ours.recv(4096):
-                pass
-        if writer:
-            writer.join()
-        return called.exists(), json.loads(state_path.read_text())
+        proc.programs["/codeteam"] = compact
+        main(ctx, "stop")
+        assert len(proc.processes) <= 1
+        return bool(proc.processes), json.loads(files.read_text(state_path))
 
     return run
 
@@ -923,32 +899,7 @@ def services(tmp_path, monkeypatch):
     cl = _land_module("cl_service", "bin/codeteam-land", tmp_path, monkeypatch)
     team = _land_team(cl, tmp_path, "", observe_notices=False)
 
-    class FakeLaunchctl:
-        def __init__(self, loaded=None, bootstraps=None):
-            self.loaded = dict(loaded or {})
-            self.bootstraps = {label: list(results) for label, results in (bootstraps or {}).items()}
-            self.events, self.prints = [], {}
-
-        def run(self, argv, **kwargs):
-            assert argv[0] == "launchctl"
-            self.events.append(("run", list(argv)))
-            action = argv[1]
-            label = Path(argv[-1]).stem if action == "bootstrap" else argv[-1].rsplit("/", 1)[-1]
-            if action == "print":
-                self.prints[label] = self.prints.get(label, 0) + 1
-                assert self.prints[label] <= 300, "print polling did not stop at the bound"
-                remaining = self.loaded.get(label, 0)
-                self.loaded[label] = max(remaining - 1, 0)
-                return SimpleNamespace(returncode=0 if remaining else 113, stdout="", stderr="")
-            if action == "bootstrap":
-                results = self.bootstraps.get(label, [])
-                rc, stderr = results.pop(0) if results else (0, "")
-                return SimpleNamespace(returncode=rc, stdout="", stderr=stderr)
-            assert action == "bootout"
-            return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-        def sleep(self, seconds):
-            self.events.append(("sleep", seconds))
+    from dan.fakes.launchd import LaunchctlCommands
 
     @contextlib.contextmanager
     def environment(fake):
@@ -962,7 +913,7 @@ def services(tmp_path, monkeypatch):
             ):
                 yield agents
 
-    return SimpleNamespace(cl=cl, team=team, fake=FakeLaunchctl, environment=environment)
+    return SimpleNamespace(cl=cl, team=team, fake=LaunchctlCommands, environment=environment)
 
 
 @pytest.fixture(scope="module")

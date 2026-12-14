@@ -1,14 +1,8 @@
 """shell_text.code_only blanks text the shell does not run while preserving offsets (D557)."""
-import importlib.util
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("shell_text", ROOT / "share" / "claude-hooks" / "shell_text.py")
-shell_text = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(shell_text)
-code_only = shell_text.code_only
+from dan.hooks.words.shell_text import code_only
 
 
 @pytest.mark.parametrize("command, expected", [

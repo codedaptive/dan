@@ -2,7 +2,7 @@ import datetime as dt
 import os
 from pathlib import Path
 
-from ..team import CODETEAM2
+from dan.team.constants import CODETEAM2
 
 
 def forward(team, rt, a, kind, name, manifest, text, to="orc") -> bool:

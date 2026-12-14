@@ -1,6 +1,7 @@
 """Run against a fresh temporary folder and the same namespace in memory."""
 import errno
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from threading import Event
 
 import pytest
@@ -88,7 +89,9 @@ def test_append_and_info(files: Files, record_folder):
     after = files.info(path)
     assert after.inode == before.inode and after.mode == 0o600
     assert after.size == 6 and files.read_text(path) == "café\n"
-    assert after.mtime_ns >= before.mtime_ns and after.mtime == after.mtime_ns / 1e9
+    # A float divisor rounds epoch nanoseconds before division. Round only the final seconds.
+    assert after.mtime_ns >= before.mtime_ns
+    assert after.mtime == float(Decimal(after.mtime_ns).scaleb(-9))
 
 
 def test_claim_and_remove(files: Files, record_folder):
@@ -261,3 +264,128 @@ def test_private_copy(files, record_folder):
     finally:
         files.discard_folder(folder)
     assert not files.exists(folder) and files.exists(source)
+
+
+def test_glob_forms(files: Files, record_folder):
+    visible = record_folder / "visible"
+    hidden = record_folder / ".hidden"
+    for path in (visible, hidden):
+        files.write(path, "queued")
+    assert set(files.glob(record_folder, "*")) == {visible, hidden}
+    assert files.glob("*", root_dir=record_folder) == [visible.name]
+    assert files.glob(str(record_folder / "*")) == [str(visible)]
+
+
+def test_output_tree(files, record_folder):
+    tree = record_folder / "target"
+    trash = record_folder / "trash"
+    files.ensure_folder(tree / "debug")
+    tool = tree / "debug/tool"
+    files.write_atomic(tool, "tool")
+    assert not files.executable(tool)
+    files.chmod(tool, 0o700)
+    assert files.executable(tool) and files.info(tool).mode == 0o700
+    assert files.info(tool).atime >= 0
+    assert not files.is_link(tool)
+    assert files.resolve(tree / "debug/../debug/tool") == tool
+    assert files.glob(record_folder, "*/debug/*") == [tool]
+    files.move_atomic(tree, trash)
+    assert not files.exists(tree)
+    assert files.walk_files(trash) == [trash / "debug/tool"]
+    files.remove_tree(trash)
+    assert not files.exists(trash)
+
+
+def test_symlink_metadata(files, record_folder, make_link):
+    target, link = record_folder / "program", record_folder / "wrapper"
+    files.write_atomic(target, "tool", mode=0o700)
+    make_link(link, target)
+    assert files.is_link(link) and files.resolve(link) == target
+    folder = record_folder / "dir"
+    files.ensure_folder(folder)
+    make_link(record_folder / "alias", folder)
+    assert set(files.walk_files(record_folder)) == {link, target}
+    assert files.executable(link) and files.read_bytes(link) == b"tool"
+    assert files.info(link).inode == files.info(target).inode
+    entry = files.info(link, follow=False)
+    assert not entry.is_file and not entry.is_dir and entry.inode != files.info(target).inode
+    token = files.lock(link, timeout=0)
+    assert token is not None
+    try:
+        assert files.lock(target, timeout=0) is None
+    finally:
+        files.unlock(token)
+    token = files.lock(target, timeout=0)
+    assert token is not None
+    files.unlock(token)
+    files.remove(link)
+    assert not files.exists(link) and files.exists(target)
+
+
+def test_script_write(files: Files, record_folder):
+    path = record_folder / "launch.sh"
+    files.write_text(path, "old script\n", mode=0o600)
+    inode = files.info(path).inode
+    files.write_text(path, "exec é\n", mode=0o755)
+    assert files.info(path).inode == inode
+    assert files.info(path).mode == 0o755
+    assert files.read_bytes(path) == "exec é\n".encode()
+    files.write_text(path, "short")
+    assert files.read_text(path) == "short"
+    assert files.info(path).mode == 0o755
+
+
+def test_expanduser(files, record_folder):
+    assert files.expanduser("~") == str(record_folder)
+    assert files.expanduser("~/a//b/") == f"{record_folder}/a//b/"
+    assert files.expanduser("~/a//b/", strict=True) == str(record_folder / "a/b")
+    assert files.expanduser("here/~/x") == "here/~/x"
+
+
+def test_script_through_link(files: Files, record_folder, make_link):
+    script = record_folder / "launch.sh"
+    link = record_folder / "current"
+    files.write(script, b"old")
+    inode = files.info(script).inode
+    make_link(link, script.name)
+    files.write_text(link, "exec é\n", mode=0o755)
+    assert files.link_target(link) == script.name
+    assert files.info(script).inode == inode
+    assert files.info(script).mode == 0o755
+    assert files.read_text(script) == "exec é\n"
+
+
+def test_hook_records(files, record_folder, make_link):
+    import stat
+    directory = record_folder / "dir"
+    files.ensure_folder(directory)
+    path = directory / "entry"
+    files.write(path, "previous")
+    before = files.info(path)
+    link = record_folder / "link"
+    make_link(link, "dir")
+    assert files.exists(link / "entry")
+    assert files.info(link).is_dir and stat.S_ISLNK(files.link_mode(link))
+    assert files.link_target(link) == "dir"
+    assert files.same_file(link / "entry", path)
+    assert files.realpath(link / "entry") == files.realpath(path)
+    files.write(link / "entry", "new")
+    files.append(path, " line", locked=True)
+    assert files.read_text(link / "entry") == "new line"
+    assert files.info(path).inode == before.inode
+    files.copy_metadata_and_bytes(link, record_folder / "copy", follow_symlinks=False)
+    assert files.link_target(record_folder / "copy") == "dir"
+    assert files.info(record_folder / "copy", follow=False).inode != files.info(link, follow=False).inode
+    assert files.resolve(record_folder / "copy/entry") == path
+    assert files.expand_home("~/dir", str(record_folder)) == str(directory)
+    assert files.expand_home("~", "/") == "/"
+    assert files.expand_home("~/dir", "/") == "/dir"
+    assert files.expand_home("dir/~", "/other") == "dir/~"
+    assert files.glob("d*/e*", root_dir=record_folder) == ["dir/entry"]
+    assert list(files.walk(directory)) == [(str(directory), [], ["entry"])]
+    token = files.lock(path)
+    try:
+        assert files.lock_descriptor(token) >= 0
+        assert files.lock_descriptor(token) == files.lock_descriptor(token)
+    finally:
+        files.unlock(token)

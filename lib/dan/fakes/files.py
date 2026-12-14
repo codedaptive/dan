@@ -10,12 +10,12 @@ from dan.fakes.clock import FakeClock
 from dan.manifest.reader import manifest_data
 from dan.model.clock import duration
 from dan.model.errors import FileError
+from dan.model.encoding import record_bytes
 from dan.model.files import (
     Decoding,
     FileInfo,
     FilePath,
     check_range,
-    record_bytes,
     record_text,
 )
 from dan.model.team import Team
@@ -39,9 +39,15 @@ def _path(path: FilePath) -> Path:
 
 
 class FakeFiles:
-    def __init__(self, *folders: FilePath, clock: FakeClock, umask: int = 0o022):
+    def __init__(self, *folders: FilePath, clock: FakeClock, umask: int = 0o022, home: Path = Path("/home/user")):
         self.clock = clock
+        self.home = home
         self.umask = umask
+        self.links: dict[Path, str] = {}
+        self._link_info: dict[Path, _Record] = {}
+        self.homes: dict[str, str] = {}
+        self.special_modes: dict[Path, int] = {}
+        self.read_only: set[Path] = set()
         self._scratch: set[Path] = set()
         self._ids = count(1)
         self._files: dict[Path, _Record] = {}
@@ -59,6 +65,8 @@ class FakeFiles:
     def _check(self, name: Path) -> None:
         if name in self._folders:
             raise _error(errno.EISDIR, name)
+        if name.parent in self.read_only and name not in self._files:
+            raise _error(errno.EACCES, name)
         if name.parent not in self._folders:
             code = errno.ENOTDIR if any(p in self._files for p in name.parents) else errno.ENOENT
             raise _error(code, name)
@@ -75,16 +83,110 @@ class FakeFiles:
     def _touch(self, parent: Path) -> None:
         self._folders[parent].mtime_ns = self.clock.now_ns()
 
+    def expanduser(self, value: str, *, strict: bool = False) -> str:
+        value = self.expand_home(value, str(self.home))
+        if strict and value.startswith("~"):
+            raise RuntimeError("Could not determine home directory.")
+        return str(Path(value)) if strict else value
+
+    def hardlink(self, source, destination):
+        """Seed a second name for the same file record."""
+        self._check(_path(destination))
+        self._files[_path(destination)] = self._file(_path(source))
+
+    def realpath(self, path):
+        return str(self._resolve(path, strict=False))
+
+    def _resolve(self, path, *, strict):
+        if "\0" in str(path):
+            raise ValueError("embedded null byte")
+        path = Path(path)
+        for _ in range(40):
+            for parent in (*reversed(path.parents), path):
+                if parent in self.links:
+                    path = _path(parent.parent / self.links[parent] / path.relative_to(parent))
+                    break
+            else:
+                return _path(path)
+        if strict:
+            raise _error(errno.ELOOP, path)
+        return _path(path)
+
+    def expand_home(self, path, home):
+        from dan.paths.home import expand_home
+        return expand_home(os.fspath(path), home, self.homes.get)
+
+    def link_target(self, path):
+        if _path(path) not in self.links:
+            raise OSError(errno.EINVAL, "not a link")
+        return self.links[_path(path)]
+
+    def link_mode(self, path):
+        import stat
+        if _path(path) in self.special_modes:
+            return self.special_modes[_path(path)]
+        if _path(path) in self.links:
+            return stat.S_IFLNK | 0o777
+        if not self.exists(path):
+            raise FileNotFoundError(str(path))
+        info = self.info(path)
+        return (stat.S_IFDIR if info.is_dir else stat.S_IFREG) | info.mode
+
+    def same_file(self, left, right):
+        return self.info(left).inode == self.info(right).inode
+
+    def glob(self, folder=None, pattern=None, *, root_dir=None):
+        import fnmatch
+        paths = folder is not None and pattern is not None
+        root = _path(folder if paths else root_dir or ".")
+        mask = Path(folder if pattern is None else pattern)
+        matches = []
+        for name in self._files.keys() | self._folders.keys() | self.links.keys():
+            if not mask.is_absolute():
+                if not name.is_relative_to(root) or name == root:
+                    continue
+                name = name.relative_to(root)
+            if len(name.parts) == len(mask.parts) and all(
+                fnmatch.fnmatchcase(s, pat) and (paths or not s.startswith(".") or pat.startswith("."))
+                for s, pat in zip(name.parts, mask.parts)
+            ):
+                matches.append(root / name if paths else str(name))
+        return sorted(matches) if paths else matches
+
+    def walk(self, path):
+        if _path(path) not in self._folders:
+            return
+        dirs, files = [], []
+        for name in self.list_folder(path):
+            (dirs if _path(path) / name in self._folders else files).append(name)
+        yield str(path), dirs, files
+        for name in dirs:
+            yield from self.walk(Path(path) / name)
+
+    def write(self, path, data):
+        record = self._file(self.resolve(path), 0o666)
+        record.data = record_bytes(data)
+        record.mtime_ns = self.clock.now_ns()
+
+    def lock_descriptor(self, token):
+        record, _ = self._held[token]
+        return record.inode
+
     def read_bytes(self, path: FilePath, *, offset: int = 0, limit: int | None = None) -> bytes:
         check_range(path, offset, limit)
-        data = self._file(_path(path)).data
+        data = self._file(self.resolve(path)).data
         return data[offset:] if limit is None else data[offset:offset + limit]
 
     def read_text(self, path: FilePath, *, errors: Decoding = "strict") -> str:
-        return record_text(self._file(_path(path)).data, errors)
+        return record_text(self.read_bytes(path), errors)
 
     def read_manifest(self, path: FilePath, *, binary: bool = False) -> Team:
-        return manifest_data(self._file(_path(path)).data, binary=binary)
+        return manifest_data(self.read_bytes(path), binary=binary)
+
+    def write_text(self, path: FilePath, text: str, *, mode: int | None = None) -> None:
+        self.write(path, text)
+        if mode is not None:
+            self._file(self.resolve(path)).mode = mode
 
     def write_atomic(self, path: FilePath, data: str | bytes, *, mode: int = 0o666,
                      durable: bool = False, preserve_mode: bool = False) -> None:
@@ -99,16 +201,30 @@ class FakeFiles:
 
     def move_atomic(self, source: FilePath, target: FilePath) -> None:
         old, new = _path(source), _path(target)
+        if old in self._folders:
+            if new in self._files:
+                raise _error(errno.ENOTDIR, new)
+            if new in self._folders and self.list_folder(new):
+                raise _error(errno.ENOTEMPTY, new)
+            if not self.exists(new.parent):
+                raise _error(errno.ENOENT, new.parent)
+            for entries in (self._files, self._folders, self.links, self._link_info):
+                for name in list(entries):
+                    if name.is_relative_to(old):
+                        entries[new / name.relative_to(old)] = entries.pop(name)
+            self._touch(old.parent)
+            self._touch(new.parent)
+            return
         self._file(old)
         self._check(new)
         self._files[new] = self._files.pop(old)
         self._touch(old.parent)
         self._touch(new.parent)
 
-    def append(self, path: FilePath, data: str | bytes, *, mode: int = 0o666) -> None:
+    def append(self, path: FilePath, data: str | bytes, *, mode: int = 0o666, locked: bool = False) -> None:
         payload = record_bytes(data)
         with self._changed:
-            record = self._file(_path(path), mode)
+            record = self._file(self.resolve(path), mode)
             record.data += payload
             if payload:
                 record.mtime_ns = self.clock.now_ns()
@@ -134,14 +250,14 @@ class FakeFiles:
         folder = _path(path)
         if folder not in self._scratch:
             raise _error(errno.EINVAL, path)
-        for entries in (self._files, self._folders):
-            for name in list(entries):
-                if name.is_relative_to(folder):
-                    del entries[name]
+        self.remove_tree(folder)
         self._scratch.remove(folder)
 
-    def copy_metadata_and_bytes(self, source, target):
-        record = self._file(_path(source))
+    def copy_metadata_and_bytes(self, source, target, *, follow_symlinks=True):
+        if not follow_symlinks and _path(source) in self.links:
+            self.symlink(target, self.link_target(source))
+            return
+        record = self._file(self.resolve(source))
         self.write_atomic(target, record.data)
         copied = self._file(_path(target))
         copied.mode, copied.mtime_ns = record.mode, record.mtime_ns
@@ -151,19 +267,62 @@ class FakeFiles:
         if folder not in self._folders:
             self._file(folder)
             raise _error(errno.ENOTDIR, folder)
-        return sorted(p.name for p in self._files.keys() | self._folders.keys() if p.parent == folder and p != folder)
+        return sorted(p.name for p in self._files.keys() | self._folders.keys() | self.links.keys() if p.parent == folder and p != folder)
 
-    def info(self, path: FilePath) -> FileInfo:
-        name = _path(path)
-        entry = self._folders.get(name) or self._file(name)
+    def info(self, path: FilePath, *, follow: bool = True) -> FileInfo:
+        name = self.resolve(path) if follow else _path(path)
+        if name in self.links and name not in self._link_info:
+            self._link_info[name] = self._new(0o777, os.fsencode(self.links[name]))
+        entry = self._folders.get(name) or self._link_info.get(name) or self._file(name)
         return FileInfo(len(entry.data), entry.mtime_ns, entry.inode, entry.mode, name in self._folders, name in self._files)
 
-    def exists(self, path: FilePath) -> bool:
+    def symlink(self, path, target):
         name = _path(path)
+        self._check(name)
+        if self.exists(name) or name in self.links:
+            raise _error(errno.EEXIST, name)
+        self.links[name] = os.fspath(target)
+        self._touch(name.parent)
+
+    def resolve(self, path):
+        return self._resolve(path, strict=True)
+
+    def is_link(self, path):
+        return _path(path) in self.links
+
+    def walk_files(self, folder):
+        root = _path(folder)
+        links = (p for p in self.links if p.is_relative_to(root) and self.resolve(p) not in self._folders)
+        return [p for p in self._files if p.is_relative_to(root)] + list(links)
+
+    def remove_tree(self, folder):
+        folder = _path(folder)
+        if folder not in self._folders:
+            raise _error(errno.ENOENT, folder)
+        for entries in (self._files, self._folders, self.links, self._link_info):
+            for name in list(entries):
+                if name.is_relative_to(folder):
+                    del entries[name]
+
+    def chmod(self, path, mode):
+        name = self.resolve(path)
+        entry = self._folders.get(name) or self._file(name)
+        entry.mode = mode
+
+    def executable(self, path):
+        return self.resolve(path) in self._files and bool(self.info(path).mode & 0o111)
+
+    def exists(self, path: FilePath) -> bool:
+        name = self.resolve(path)
         return name in self._files or name in self._folders
 
     def remove(self, path: FilePath, *, missing_ok: bool = False) -> None:
         name = _path(path)
+        if name in self.links:
+            del self.links[name]
+            self._link_info.pop(name, None)
+            self._touch(name.parent)
+            return
         if missing_ok and not self.exists(name) and not any(p in self._files for p in name.parents):
             return
         self._file(name)
@@ -175,7 +334,7 @@ class FakeFiles:
         if timeout is not None:
             timeout = duration(max(timeout, 0))
         with self._changed:
-            record = self._file(_path(path), mode if create else None)
+            record = self._file(self.resolve(path), mode if create else None)
             if record.locked and timeout != 0:
                 self.clock.advance_until(timeout, lambda: not record.locked)
             if timeout is None:

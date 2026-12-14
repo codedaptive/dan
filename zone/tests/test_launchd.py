@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.fakes.launchd import LaunchctlCommands
 from dan.model.queue import ReinstallResult
 
 
@@ -31,34 +32,6 @@ def load_launchd(name):
 launchd = load_launchd("codeteam_launchd_under_test")
 
 
-class FakeLaunchctl:
-    def __init__(self, prints=(), bootstraps=(), default_print=113, bootout=1):
-        self.prints = iter(prints)
-        self.bootstraps = iter(bootstraps)
-        self.default_print = default_print
-        self.bootout = bootout
-        self.events = []
-        self.calls = []
-
-    def run(self, argv, **kwargs):
-        self.events.append(("run", list(argv)))
-        self.calls.append((list(argv), kwargs))
-        assert len(self.calls) <= 300, "launchctl call bound exceeded"
-        assert argv[0] == "launchctl"
-        if argv[1] == "bootout":
-            rc, stderr = self.bootout, "bootout failed"
-        elif argv[1] == "print":
-            rc, stderr = next(self.prints, self.default_print), ""
-        elif argv[1] == "bootstrap":
-            rc, stderr = next(self.bootstraps, (0, ""))
-        else:
-            raise AssertionError(f"unexpected launchctl command: {argv}")
-        return SimpleNamespace(returncode=rc, stderr=stderr, stdout="")
-
-    def sleep(self, seconds):
-        self.events.append(("sleep", seconds))
-
-
 def polls(count, sleep=0.2, event=PRINT):
     """count prints of the target with a sleep between each two, none after the last."""
     return [event, ("sleep", sleep)] * (count - 1) + [event]
@@ -72,7 +45,7 @@ def polls(count, sleep=0.2, event=PRINT):
     pytest.param([0] * 150 + [1], "gui/501/sample", {}, polls(151), id="polls-past-150-until-unloaded"),
 ])
 def test_wait_for_bootout(prints, target, options, events):
-    fake = FakeLaunchctl(prints=prints)
+    fake = LaunchctlCommands.for_polling(prints=prints)
     assert launchd.wait_for_bootout(target, run=fake.run, sleep=fake.sleep, **options) is True
     assert fake.events == events
 
@@ -85,7 +58,7 @@ def test_wait_for_bootout(prints, target, options, events):
     pytest.param([(5, "first"), (7, "  \n")], {}, "", [BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="empty-stderr"),
 ])
 def test_bootstrap(bootstraps, options, expected, events):
-    fake = FakeLaunchctl(bootstraps=bootstraps)
+    fake = LaunchctlCommands.for_polling(bootstraps=bootstraps)
     assert launchd.bootstrap("gui/501", PLIST, run=fake.run, sleep=fake.sleep, **options) == expected
     assert fake.events == events
 
@@ -128,7 +101,7 @@ def test_reinstall(tmp_path, label, fake, options, installed, reason, events, ol
     old = agents / "com.bob.codeteam-land.x.plist"
     plist.write_text("new")
     old.write_text("old")
-    fake = FakeLaunchctl(**fake)
+    fake = LaunchctlCommands.for_polling(**fake)
     result = launchd.reinstall(label, plist, 501, run=fake.run, sleep=fake.sleep, **options)
     assert result.installed is installed
     assert result.reason is None if reason is None else reason(result.reason)
@@ -140,7 +113,7 @@ def test_reinstall(tmp_path, label, fake, options, installed, reason, events, ol
 
 @pytest.mark.parametrize("operation", ["wait", "bootstrap", "reinstall"])
 def test_launchctl_kwargs_for_each_operation(operation):
-    fake = FakeLaunchctl(prints=[0, 113], bootstraps=[(5, "first"), (0, "")])
+    fake = LaunchctlCommands.for_polling(prints=[0, 113], bootstraps=[(5, "first"), (0, "")])
     if operation == "wait":
         assert launchd.wait_for_bootout("gui/501/sample", run=fake.run, sleep=fake.sleep) is True
     elif operation == "bootstrap":
@@ -159,7 +132,7 @@ def test_launchctl_kwargs_for_each_operation(operation):
                  [BOOTOUT, *polls(2), BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="reinstall"),
 ])
 def test_default_seams_are_resolved_at_call_time(monkeypatch, call, result, events):
-    fake = FakeLaunchctl(prints=[0, 113], bootstraps=[(5, "first"), (0, "")])
+    fake = LaunchctlCommands.for_polling(prints=[0, 113], bootstraps=[(5, "first"), (0, "")])
     monkeypatch.setattr(subprocess, "run", fake.run)
     monkeypatch.setattr(time, "sleep", fake.sleep)
     assert call() == result
@@ -252,7 +225,7 @@ def test_retire_old_label(tmp_path, bootout, prints, old_present, expected, even
             with (tmp_path / name).open("wb") as stream:
                 plistlib.dump({"Label": label}, stream)
     new.write_text("new")
-    fake = FakeLaunchctl(bootout=bootout, prints=prints)
+    fake = LaunchctlCommands.for_polling(bootout=bootout, prints=prints)
     assert launchd.retire_old_label("com.codeteam.codeteam-land.x", tmp_path, 501,
                                     run=fake.run, sleep=fake.sleep) is expected
     assert fake.events == events
@@ -317,7 +290,7 @@ def test_old_job_present(tmp_path, label, files, prints, expected, events):
     for name, plist_label in files.items():
         with (tmp_path / name).open("wb") as stream:
             plistlib.dump({"Label": plist_label}, stream)
-    fake = FakeLaunchctl(prints=prints)
+    fake = LaunchctlCommands.for_polling(prints=prints)
     if expected is None:
         with pytest.raises(ValueError):
             launchd.old_job_present(label, tmp_path, 501, run=fake.run)

@@ -516,7 +516,15 @@ WRAPPED_PROMPT = ('<pasted_content id="189a"> [codeteam] 2 messages for you, old
 
 # The loop's rules (scheduler.plan) on the three sessions most plan tests use, and what its actions did.
 from codeteam2.scheduler import plan  # noqa: E402
-from codeteam2.team import Team  # noqa: E402
+from codeteam2.program import open_team
+from dan.team.team import Team
+from dan.testing.team import team_inputs as make_inputs
+
+
+@pytest.fixture
+def team_inputs():
+    return make_inputs
+
 
 NOW = 1_000_000.0
 S = [("orc", "staff"), ("a", "lane"), ("b", "lane")]
@@ -535,9 +543,15 @@ def delivered(acts, key):
 
 
 class DiskTeam(Team, FakeTeam):
-    """Real state-file operations, with session and launch setup kept in memory."""
+    """Exercise Team state operations against a private file store and seat source."""
 
-    __init__ = FakeTeam.__init__
+    def __init__(self, d, keys):
+        FakeTeam.__init__(self, d, keys)
+        _, self.settings, self.ports = make_inputs(self.dir)
+        self.team_json = self.ports.seats.team_json
+        self.home = self.dir
+        self.data = self.ports.seats.data
+
     sessions = FakeTeam.sessions
     session = FakeTeam.session
     held = FakeTeam.held
@@ -599,7 +613,7 @@ def _halt_team(root, v55):
         f'worktree_root = {json.dumps(str(root))}\nrepo_name = "fixture"\nbase = "main"\n'
         '[[lanes]]\nname = "alpha"\npath = "."\n[[lanes]]\nname = "beta"\npath = "."\n'
         f'[land]\nv55 = {str(v55).lower()}\n')
-    team = Team(root / "team.toml")
+    team = open_team(root / "team.toml")
     team.poll_s = 0
     team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "."}, "beta": {"path": "."}}}))
     for lane in ("alpha", "beta"):
@@ -633,7 +647,7 @@ def halt_teams(tmp_path, monkeypatch):
     beside the team roots. Faked: herdr (FakeHerdr, no agents) and v1._someone_inside (the process table); the store
     is real."""
     from codeteam2.scheduler import Runtime
-    from codeteam2.team.load_v1 import v1
+    from codeteam2.program import v1
 
     def build(case, v55):
         roots, teams, zones = [tmp_path / "halted", tmp_path / "other"], [], []
@@ -685,8 +699,6 @@ def review_patrol_team(tmp_path):
     team.patrol_min = 30
     team.manifest = team.t.manifest = "/m/team.toml"
     team.t.m = {}
-    team.t.team_file = tmp_path / "team.json"
-    team.t.team_file.write_text(json.dumps({"lanes": {}}))
     team.session("kong").display = "Kong"
     return team
 
@@ -711,7 +723,7 @@ def bounced_wait_boundary(now):
     """Fake the filesystem, a lane ledger reading "A · waits for B · -", git log's commit time (any other
     subprocess prints nothing) and v1._CWDS (reset to None) for stalled-wait patrol, with B's bounce an hour newer
     than its last commit. Yields the team stand-in t."""
-    from codeteam2.team import v1
+    from codeteam2.program import v1
 
     t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True, "v55": False}},
                         lane_dir=lambda name: Path("/ledger"))
@@ -880,7 +892,7 @@ def stalled_staged_case(tmp_path, request):
 
 @pytest.fixture
 def staged_wait_case(tmp_path, request, monkeypatch):
-    from codeteam2.team import v1
+    from codeteam2.program import v1
 
     zone, wo, ledgers = request.param
     root = tmp_path / "team"
@@ -907,10 +919,9 @@ def staged_wait_case(tmp_path, request, monkeypatch):
 
 @pytest.fixture
 def patrol_case(tmp_path, monkeypatch):
-    """A demo team builder, a task-file writer, a real message store and the current time, under a tmp HOME."""
+    """A demo team builder and a real message store under a temporary HOME."""
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
-    now = time.time()
     root = tmp_path / "team"
     manifest = tmp_path / "demo.toml"
 
@@ -922,53 +933,33 @@ def patrol_case(tmp_path, monkeypatch):
             '[[lanes]]\nname = "core"\npath = "."\n'
             f'[v2]\nstatus_lists = {str(enabled).lower()}\npatrol_min = 30\n'
         )
-        team = Team(manifest)
+        team = open_team(manifest)
         team.t.team_file.write_text(json.dumps({"product": "demo", "lanes": {"core": {"path": "."}}}))
         return team
 
-    def task(list_name, ident, subject, status, age=0):
-        folder = tmp_path / ".claude" / "tasks" / list_name
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{ident}.json"
-        path.write_text(json.dumps({"id": ident, "subject": subject, "description": "", "status": status,
-                                    "blocks": [], "blockedBy": []}))
-        os.utime(path, (now - age, now - age))
-        return path
-
     with real_store() as store:
-        yield build, task, store, now
+        yield build, store
 
 
 @pytest.fixture
 def lists_case(tmp_path, monkeypatch):
-    """A builder that writes a fixture team manifest and its task lists under a tmp HOME and returns the manifest."""
-    monkeypatch.setenv("HOME", str(tmp_path))
+    """Exercise CLI parsing and output with the team's private clock, files, panes and mailbox."""
+    import tomllib
+    from codeteam2 import cli
+    from dan.fakes.mailstore import FakeMailStore
+    from dan.fakes.panes import FakePanes
+    from dan.testing.team import write_tasks
 
     def build(settings, tasks):
-        manifest = tmp_path / "team.toml"
-        manifest.write_text(
-            'product = "fixture"\n'
-            f'repo = {json.dumps(str(tmp_path / "repo"))}\n'
-            f'worktree_root = {json.dumps(str(tmp_path))}\n'
-            'repo_name = "fixture"\nbase = "main"\n'
-            '[[lanes]]\nname = "alpha"\npath = "."\n'
-            '[[assistants]]\nname = "designer"\nrole = "designer"\ntier = "design"\n'
-            f'[v2]\n{settings}'
-        )
-        team = Team(manifest)
-        team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "."}}}))
-        for list_name, task_id, subject, status, age_h in tasks:
-            folder = tmp_path / ".claude" / "tasks" / list_name
-            folder.mkdir(parents=True, exist_ok=True)
-            (folder / ".lock").touch()
-            (folder / ".highwatermark").write_text(task_id)
-            task = folder / f"{task_id}.json"
-            task.write_text(json.dumps({"id": task_id, "subject": subject, "description": "",
-                                        "activeForm": "working", "status": status,
-                                        "blocks": [], "blockedBy": []}))
-            timestamp = time.time() - age_h * 3600
-            os.utime(task, (timestamp, timestamp))
-        return manifest
+        team = Team(*make_inputs(tmp_path, lanes=["alpha"], assistants={"designer": {"role": "designer"}},
+                                cfg=tomllib.loads(settings)))
+        clock = team.ports.clock
+        write_tasks(team.ports, tasks)
+        monkeypatch.setattr(cli, "Team", lambda manifest: team)
+        runtime = cli.Runtime
+        monkeypatch.setattr(cli, "Runtime", lambda team, log: runtime(
+            team, log=log, herdr=FakePanes(clock), store=FakeMailStore(clock)))
+        return team.manifest
 
     return build
 

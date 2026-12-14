@@ -32,6 +32,7 @@ def test_layout(herdr: Panes, tmp_path):
     before = herdr.last_action
     herdr.pane_metadata(pane, "codeteam2", display="Writer", tokens={"mail": 2, "hold": ""})
     herdr.notify("Dan contract", "disposable session")
+    herdr.notify("Dan contract", "detached", detached=True)
     assert any(p["pane_id"] == pane and p["label"] == "writer" for p in herdr.panes(ws))
     assert herdr.last_action == before
     herdr.pane_close(pane)

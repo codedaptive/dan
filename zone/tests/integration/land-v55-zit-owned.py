@@ -13,11 +13,12 @@ cl = setup.load_entry("cl_v55_zit_owned")
 
 
 @pytest.mark.parametrize("zone,owns,files,expected", [
-    ("buildq", ["zone/tests/integration/disk-and-gate.py", "zone/tests/integration/queue-sweeper.py",
-                "zone/tests/integration/slot-same-build.py", "zone/tests/test_buildq_hang.py", "bin/buildq"],
-     {"zone/tests/integration/disk-and-gate.py": "script", "zone/tests/integration/queue-sweeper.py": "script",
-      "zone/tests/integration/slot-same-build.py": "script", "zone/tests/test_buildq_hang.py": "pytest",
-      "bin/buildq": "other"}, {"disk-and-gate.py", "queue-sweeper.py", "slot-same-build.py"}),
+    ("buildq", ["tests/buildq", "lib/dan/buildq"],
+     {"tests/buildq/watchdog/integration/test_check_disk_pass.py": "pytest",
+      "tests/buildq/runner/integration/test_buildq_lock_wait_beat.py": "pytest",
+      "tests/buildq/slot/integration/test_slot_nesting.py": "pytest",
+      "tests/buildq/runner/test_buildq_hang.py": "pytest", "lib/dan/buildq/queue.py": "other"},
+     {"test_check_disk_pass.py", "test_buildq_lock_wait_beat.py", "test_slot_nesting.py"}),
     ("shared", ["zone/tests/integration/test_codeteam_*", "zone/tests/integration/conftest.py", "share/x.py"],
      {"zone/tests/integration/test_codeteam_b.py": "pytest", "zone/tests/integration/test_codeteam_a.py": "pytest",
       "zone/tests/integration/conftest.py": "other", "share/x.py": "other"},

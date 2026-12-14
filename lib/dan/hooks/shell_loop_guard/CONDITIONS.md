@@ -1,0 +1,2 @@
+- A shell loop is denied with the rule-six reason, other calls pass — tests/unit/test_shell_loop_guard.py::test_decide
+- Excessive nesting never breaks a tool call — tests/unit/test_shell_loop_guard.py::test_decide_allows_when_real_parser_exceeds_recursion_limit

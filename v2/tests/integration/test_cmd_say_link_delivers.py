@@ -4,7 +4,7 @@ import re
 
 from codeteam2.cli.main import main
 from codeteam2.store import Store
-from codeteam2.team import Team
+from codeteam2.program import open_team as Team
 from conftest import integration_module
 
 pytestmark = integration_module

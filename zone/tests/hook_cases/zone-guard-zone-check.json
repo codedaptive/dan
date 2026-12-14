@@ -1,0 +1,135 @@
+[
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/rust"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/tracked": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/tracked": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/tracked",
+          "packages/kits/BKit/tracked"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-check DIR=packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-check DIR=packages/kits/AKit/rust"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-check DIR=packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+          "agent_id": "a1"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-check DIR=packages/kits/BKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make DIR=packages/kits/BKit is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-check DIR=."
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make DIR=. is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-check DIR="
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make DIR=. is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-check DIR=/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make DIR=/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-check"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make zone-check without DIR= (it would reach the whole product; give DIR=<a path in your zone>) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      }
+    ]
+  }
+]

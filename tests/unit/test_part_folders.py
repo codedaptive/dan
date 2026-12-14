@@ -1,14 +1,8 @@
-import importlib.util
 import posixpath
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("part_folders", ROOT / "share" / "claude-hooks" / "part_folders.py")
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-part_folders = module.part_folders
+from dan.hooks.words.part_folders import part_folders
 
 
 def resolve(path, cwd):

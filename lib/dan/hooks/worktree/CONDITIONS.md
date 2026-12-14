@@ -1,0 +1,2 @@
+- Team requests inherit the base revision and pass the lock to a detached warmer even when the holder write fails — zone/tests/test_warm_lock_record.py::test_warm_lock_record
+- Cold creation leaves no warm log or lock, and removal requires a clean marked checkout still at its starting commit — zone/tests/test_warm_lock_record.py::test_cold_worktree_cleanup

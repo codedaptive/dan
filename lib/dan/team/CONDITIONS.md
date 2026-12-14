@@ -1,0 +1,32 @@
+- The team package has no import path back to the loop or lists — v2/tests/test_team_graph.py::test_team_graph
+- The loop reads live lane limits, holds and halt flags on each request — v2/tests/test_team_ports.py::test_live_settings
+- A state update takes a separate lock, preserves other fields and replaces the state record — v2/tests/test_team_ports.py::test_state_lock_and_update
+- Saving an older snapshot retains a newer start as a whole — v2/tests/test_team_merge_save.py::test_save_moves_newer_start_whole
+- Channel records use the supplied wall clock and collapse embedded whitespace — v2/tests/test_team_ports.py::test_channel_line
+- Trust updates require installer consent and honor manifest refusal — v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes
+- Malformed trust data is preserved and reported — v2/tests/test_team_approve_dirs.py::test_approve_dirs
+- Role rendering preserves the owner's role — v2/tests/test_team_roles.py::test_render_roles_preserves_owner_role
+- A session resumes only with a transcript at the launch directory — v2/tests/test_team_launch.py::test_write_launch_script_resume_requires_transcript_at_launch_cwd
+- An explicitly empty agent suppresses the lane and orchestrator agent flag while assistants retain theirs — v2/tests/test_launch_agent.py::test_launch_agent
+- The task list switch and seat role select the exported ID — v2/tests/test_task_list_env.py::test_task_list_env
+- The seat environment retains shared flags and settings in launch order — v2/tests/test_seat_env_shape.py::test_seat_env_shape
+- Per-seat task list selection honors aliases, overrides and removals — v2/tests/test_team_ports.py::test_lists_match_launch_overlays
+- Scripts clear inherited task list IDs when the seat has none — v2/tests/test_launch_task_list.py::test_launched_task_list
+- Staff and lane launch scripts retain their exact bytes — v2/tests/integration/test_launch_seat_bytes.py::test_write_launch_script_bytes
+- A lazy import that closes the loop is detected by the package graph — v2/tests/test_team_graph.py::test_graph_catches_lazy_return_edge
+- A newer start carries the full agent check state and prior session IDs — v2/tests/test_team_merge_starts.py::test_a_newer_disk_start_carries_its_fields
+- An older start leaves the current agent check state alone — v2/tests/test_team_merge_starts.py::MergeStartsTests::test_an_older_disk_start_leaves_the_agent_check_state
+- Stop records move as a whole while unrelated saved fields survive — v2/tests/test_team_merge_stops.py::TestMergeStops::test_stop_records_move_whole
+- A directory at the configuration path stays intact and produces one warning — v2/tests/test_team_approve_dirs.py::test_approve_dirs_config_is_directory
+- Launch exports expand paths against the isolated home — v2/tests/test_team_launch.py::test_write_launch_script_uses_isolated_home
+- Landing lanes keep the session's incremental build setting — v2/tests/test_team_launch.py::test_landing_lane_keeps_session_incremental_setting
+- Every session gets zone.mk and only lanes receive zone variables — v2/tests/test_team_launch.py::test_every_session_gets_zone_mk_and_only_a_lane_gets_its_walls
+- Each lane exports the ledger directory the patrol reads — v2/tests/test_team_launch.py::test_a_lane_names_the_ledger_folder_the_patrol_reads
+- The docs seat has its own model and clears the standing worktree — v2/tests/test_seat_env_shape.py::test_seat_env_model
+- The shared session exports supply expanded launch values — v2/tests/test_switch_on.py::test_base_environment_comes_from_session_env_and_is_expanded
+- The session path prefix precedes the loop binaries — v2/tests/test_switch_on.py::test_path_puts_session_path_head_before_codeteam_bin
+- The v5.5 launcher drops the shared trailing unset and clears an absent task list — v2/tests/test_switch_on.py::test_v55_script_unsets_only_the_task_list
+- Designers share the product's milestone list — v2/tests/test_milestones_list_id.py::test_milestones_list_id_uses_product_name
+- Only an absent list key requests an unset — v2/tests/test_task_list_unset.py::test_task_list_unset
+- The launcher emits exactly the selected seat's task list assignment — v2/tests/test_launch_task_list.py::test_launch_script_task_list
+- Installer errors produce a single warning through the supplied log — v2/tests/test_team_ports.py::test_default_log_receives_installer_failure_once

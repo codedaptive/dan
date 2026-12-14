@@ -1,11 +1,8 @@
 """The final launch environment determines whether the inherited task list is unset."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.task_list_unset import task_list_unset  # noqa: E402
+from dan.team.task_list_unset import task_list_unset
 
 
 @pytest.mark.parametrize("env, expected, check_unchanged", [

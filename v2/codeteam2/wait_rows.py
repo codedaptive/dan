@@ -5,5 +5,5 @@ team."""
 def wait_rows(rows) -> set:
     """The names of the ledger rows (v1.lane_states' rows: name, stage, tree tokens) whose stage matches
     v1.WAIT_STAGE."""
-    from .team import v1
+    from codeteam2.program import v1
     return {name for name, stage, _ in rows if v1.WAIT_STAGE.match(stage)}

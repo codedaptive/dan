@@ -292,12 +292,10 @@ owns = [
         "bin/codeteam-watchdog",
         "bin/buildq",
         "zone/docs/build-queue.md",
-        "zone/tests/buildq-*",
-        "zone/tests/fake-launchctl",
-        "zone/tests/integration/disk-and-gate.py",
-        "zone/tests/integration/queue-sweeper.py",
-        "zone/tests/integration/slot-same-build.py",
-        "zone/tests/slot-*"
+        "lib/dan/buildq",
+        "tests/buildq",
+        "tests/buildq_program",
+        "zone/tests/fake-launchctl"
         ]
 deps = ["shared", "runtime", "land", "zonetool"]
 jin_checks = { unit = ["buildq-runner-tests", "buildq-slot-tests", "buildq-xcode-tests", "buildq-watchdog-tests", "zone-tests"], zone = ["buildq-runner-tests-integration", "buildq-slot-tests-integration", "buildq-watchdog-tests-integration", "zone-tests-integration-buildq"], integration = ["buildq-runner-tests-integration", "buildq-slot-tests-integration", "buildq-watchdog-tests-integration"] }
@@ -313,10 +311,9 @@ owns = [
         "v2/tools",
         "v2/codeteam2/[!d]*",
         "v2/tests/conftest.py",
-        "v2/tests/integration/test_launch_task_list.py",
+        "v2/tests/test_launch_task_list.py",
         "v2/tests/integration/test_helper_state.py",
         "v2/tests/integration/test_quiet_judges_*",
-        "v2/tests/integration/test_seat_env_*",
         "v2/tests/integration/test_plugin*",
         "v2/tests/integration/test_cmd_say*",
         "v2/tests/integration/test_scheduler_*",
@@ -331,7 +328,7 @@ owns = [
         "v2/tests/integration/test_patrol_queue_refusals_findings.py",
         "v2/tests/integration/test_status_*",
         "v2/tests/integration/test_statuscount.py",
-        "v2/tests/integration/test_switch_on.py",
+        "v2/tests/test_switch_on.py",
         "v2/tests/integration/test_wake_run_launch.py",
         "v2/tests/test_agent_check_action.py",
         "v2/tests/test_allowed_agents.py",
@@ -347,6 +344,8 @@ owns = [
         "v2/tests/test_initial_agents.py",
         "v2/tests/test_lane_lines.py",
         "v2/tests/test_launch_agent.py",
+        "v2/tests/test_list_reports.py",
+        "v2/tests/test_seat_env_shape.py",
         "v2/tests/test_milestones_list_id.py",
         "v2/tests/test_open_work_order_leads.py",
         "v2/tests/test_other_team.py",
@@ -420,6 +419,18 @@ path = "."
 role = "zone"
 owns = [
         "share/claude-hooks",
+        "lib/dan/hooks/**",
+        "lib/dan/program",
+        "lib/dan/testing/hooks.py",
+        "lib/dan/testing/request.py",
+        "tests/program/test_hook_entries.py",
+        "tests/program/golden/*-guard.py.json",
+        "tests/program/golden/worktree-*.py.json",
+        "tests/program/golden/effort-mode.py.json",
+        "tests/program/golden/provenance.py.json",
+        "tests/program/golden/review-record.py.json",
+        "tests/program/golden/capture-metrics.sh.json",
+        "tests/program/golden/gate-push.sh.json",
         "tests/unit/test_code_package_folder.py",
         "tests/unit/test_command_words.py",
         "tests/unit/test_git_folder.py",
@@ -429,28 +440,44 @@ owns = [
         "tests/unit/test_redirects.py",
         "tests/unit/test_segments.py",
         "tests/unit/test_shell_*",
-        "tests/integration/harness-guard.py",
         "tests/runtime/integration/test_orc_*",
         "tests/runtime/integration/test_zone_guard_*",
         "tests/runtime/test_orc_pathspec.py",
         "tests/runtime/test_provenance_backporter.py",
         "tests/runtime/test_zone_*",
-        "tests/runtime/tests/zone-guard.sh",
+        "tests/runtime/integration/hook_wiring.json",
         "zone/tests/test_zone_guard_*",
         "zone/tests/integration/test_agent_effort_guard_hook.py",
-        "zone/tests/warm-lock-record.sh",
-        "zone/tests/zone-guard-*"
+        "zone/tests/test_warm_lock_record.py",
+        "zone/tests/hook_cases",
+        "zone/tests/validation/test_hook_*.py"
         ]
 deps = ["shared", "buildq", "runtime", "land", "zonetool", "loop"]
 jin_checks = { unit = ["tests-unit-land", "tests-unit-land-files", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "tests-runtime", "tests-runtime-tests", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration-hooks", "zone-tests-zone", "zone-tests-integration-hooks"], integration = ["tests-runtime-integration-hooks", "zone-tests-integration-hooks"] }
-job = "Hooks: share/claude-hooks, the session hooks (zone-guard, harness-guard, agent-effort and the rest), and their tests."
+job = "Hooks: lib/dan/hooks and share/claude-hooks, the session hooks (zone-guard, harness-guard, agent-effort and the rest), and their tests."
 
 [[lanes]]
 name = "shared"
 path = "."
 role = "zone"
 owns = [
-        "lib/dan/**",
+        "lib/dan/__init__.py",
+        "lib/dan/CONDITIONS.md",
+        "lib/dan/layers*",
+        "lib/dan/adapters",
+        "lib/dan/contracts",
+        "lib/dan/failures",
+        "lib/dan/fakes",
+        "lib/dan/jin",
+        "lib/dan/manifest",
+        "lib/dan/model",
+        "lib/dan/paths",
+        "lib/dan/ports",
+        "lib/dan/testing/__init__.py",
+        "lib/dan/testing/CONDITIONS.md",
+        "lib/dan/tests",
+        "lib/dan/timefmt",
+        "lib/dan/transcripts",
         "share/codeteam_*.py",
         "share/lane_*.py",
         "share/jj_*.py",

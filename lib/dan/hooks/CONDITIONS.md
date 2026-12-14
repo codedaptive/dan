@@ -1,0 +1,6 @@
+- The guard uses the manifest orchestrator name or its default when absent — zone/tests/test_zone_guard_seat_name.py::test_config_orchestrator_seat_name
+- Each event receives its own settings, recursion state, paths, streams and file namespace — tests/runtime/integration/test_zone_guard_hook_wiring.py::test_run_hook_matches_subprocess
+- A status line shows cumulative tokens and cost and appends one raw turn under the workspace basename — zone/tests/test_zone_guard_status.py::test_status_totals
+- The push gate checks the targeted repository, tracked changes, author and running wormhole and preserves the audit and refusal text — zone/tests/test_zone_guard_gate_push.py::test_push
+- Stop and SubagentStop start a snapshot without waiting — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_stop_ccwuji_snapshot
+- Snapshot failures log the last stderr line, the stdout fallback or the launch error — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_snapshot_child_log

@@ -1,10 +1,25 @@
 ## clock
 
+- Fresh session IDs are distinct version 4 UUIDs — lib/dan/contracts/clock.py::test_session_ids
 - Both clocks supply elapsed and wall readings — lib/dan/contracts/clock.py::test_sleep
 
 ## files
 
+- Home expansion preserves shell spelling or normalizes strict paths — lib/dan/contracts/files.py::test_expanduser
+- Writing a script retains its inode and sets permissions only when requested — lib/dan/contracts/files.py::test_script_write
+- The link fixture creates matching relative symlinks on disk and in memory — lib/dan/contracts/files.py::test_script_through_link
 - Scheduled handoff uses the corresponding clock — lib/dan/contracts/files.py::test_timed_handoff
+
+## team
+
+- Launch flags and exports preserve manifest precedence, ordering and the v5.5 unset — lib/dan/contracts/team.py::test_launch_order
+- Seat reads follow team.json changes and retain pre-v5.5 JJ_CONFIG — lib/dan/contracts/team.py::test_pre_v55_and_live_lanes
+- A missing team.json gives the initialization diagnostic — lib/dan/contracts/team.py::test_missing_team_json
+- Model overrides select the context window and blank flags are omitted — lib/dan/contracts/team.py::test_model_override_and_empty_flags
+- The seat source supplies managed staff, launch targets, transcripts and lane paths — lib/dan/contracts/team.py::test_session_inputs
+- Team settings retain their opening limit, trust path and installer result — lib/dan/contracts/team.py::test_session_machine
+- Rendering writes the orchestrator role under the team home — lib/dan/contracts/team.py::test_session_roles
+- Each session warning is delivered once with its text intact — lib/dan/contracts/team.py::test_session_warning
 
 ## proc
 

@@ -4,6 +4,12 @@
 import codeteam_program_modules
 
 
+def buildq_restart_files(files, runs):
+    """Names in diff order, including queue code outside the share import graph."""
+    return [path for path in files if path in runs or path.startswith("bin/buildq/")
+            or (path.startswith("lib/dan/buildq/") and path.endswith(".py"))]
+
+
 def restart_targets(files: Iterable[str], root: Path = HERE.parent) -> dict[str, bool]:
     """What a promote that changed files must restart. The runners and the build queue restart when their program or a
     share/ module it imports changed, as root's own import lines say (D558: the hand-kept lists missed codeteam_tm,
@@ -31,7 +37,5 @@ def restart_targets(files: Iterable[str], root: Path = HERE.parent) -> dict[str,
             "runners": bool(files & codeteam_program_modules.program_modules(root, "bin/codeteam-land")) or
                        any(path.startswith(("bin/land_v55/", "share/codeteam_jj_", "share/lane_"))
                            for path in files),
-            # bin/buildq/ holds bin/codeteam-buildq's package once the build queue's split lands; matched by prefix, as
-            # bin/land_v55/ is above, since program_modules reads import lines only.
-            "buildq": bool(files & codeteam_program_modules.program_modules(root, "bin/codeteam-buildq")) or
-                      any(path.startswith("bin/buildq/") for path in files)}
+            "buildq": bool(buildq_restart_files(
+                files, codeteam_program_modules.program_modules(root, "bin/codeteam-buildq")))}

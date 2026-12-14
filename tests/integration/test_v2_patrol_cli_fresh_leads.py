@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'v2'))
 from codeteam2 import patrol  # noqa: E402
-from codeteam2.team import v1  # noqa: E402
+from codeteam2.program import v1  # noqa: E402
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",

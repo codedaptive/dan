@@ -11,7 +11,7 @@ from .squash_held import squash_held
 
 class _Team(Protocol):
     """What this function reads of v1's Team (the `team.t` that patrol.findings passes). A Protocol because v1 is
-    bin/codeteam loaded at runtime (team/load_v1.py), so `v1.Team` cannot be imported for typing.
+    bin/codeteam loaded at runtime (codeteam2/program.py), so `v1.Team` cannot be imported for typing.
     """
 
     @property
@@ -26,7 +26,7 @@ class _Team(Protocol):
 
 def patrol_squash_held(t: _Team, now: float) -> list[str]:
     """squash_held's lines for a [land] v55 team; [] for any other team, or when the check fails."""
-    from .team import v1
+    from codeteam2.program import v1
     try:
         if v1.land_v55(t):
             # share/codeteam_jj.py's STATE_FOLDER["ccwuji"], where codeteam-land writes the S-2 records; a literal so

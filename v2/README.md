@@ -116,8 +116,9 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 
 - `codeteam2/herdr/`: herdr CLI client.
 - `codeteam2/store/`: the message store (SQLite now, moot later; one interface).
-- `codeteam2/team/`: the team (v1 loaded as a library, `load_v1.py`), sessions, launch scripts, role rendering
-  with the runtime verbs pointed at codeteam2.
+- `../lib/dan/team/` manages sessions, launch scripts, roles and state. `codeteam2/program.py` loads v1,
+  selects the codeteam2 runtime verbs and supplies the seat, file and clock ports.
+- `../lib/dan/lists/` reads task lists and builds milestone summaries and exceptions.
 - `codeteam2/scheduler/`: layout in herdr, and the loop (`plan.py` holds its rules as a pure function; Runtime's
   methods are in `runtime_<method>.py`, bound in `runtime.py`).
 - `codeteam2/screen/`: reading a session's screen: unsent text in its input box, a permission question, an API error, Claude Code's API retry line, vim's `-- INSERT --`.

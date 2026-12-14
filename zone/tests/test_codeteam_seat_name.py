@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_seat_name import seat_name
+from dan.manifest.seats import seat_name
 
 
 @pytest.mark.parametrize("manifest,seat,zone,expected", [

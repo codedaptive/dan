@@ -2,8 +2,7 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
+from test_zone_guard_run_hook import run_hook
 
 import pytest
 
@@ -34,8 +33,7 @@ def test_pretool_orc_owns(tmp_path, path, exit_code):
     env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_SESSION": "orc", "CODETEAM_MANIFEST": str(manifest)})
     payload = {"tool_name": "Edit", "tool_input": {"file_path": str(repo / path)}, "cwd": str(repo)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
+    result = run_hook(HOOK, ["pretool"], input=json.dumps(payload), env=env)
     assert result.returncode == exit_code
     if exit_code:
         assert "`crates/cli` is a code package folder" in result.stderr
@@ -43,4 +41,4 @@ def test_pretool_orc_owns(tmp_path, path, exit_code):
     else:
         assert result.stderr == ""
     log = home / ".claude/audit/hook-events.log"
-    assert not log.exists() or "error_fail_open" not in log.read_text()
+    assert not result.files.exists(log) or "error_fail_open" not in result.files.read_text(log)

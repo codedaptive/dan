@@ -65,9 +65,9 @@ def test_claude_settings_missing(case, tmp_path, monkeypatch, load_session_modul
         pytest.param((None, None, "Z"), "Z", ["mission", "repo", "settings"], id="third-missing"),
     ],
 )
-def test_hand_step_missing(results, expected, expected_calls, load_session_module):
+def test_hand_step_missing(results, expected, expected_calls, tmp_path, load_session_module):
     calls = []
-    team = SimpleNamespace()
+    team = SimpleNamespace(sessions_file=tmp_path / "sessions.json")
 
     def check(name, result):
         def run(actual_team):

@@ -5,7 +5,7 @@ import pytest
 
 from codeteam2 import scheduler
 from codeteam2.scheduler import Runtime
-from codeteam2.team import Team
+from codeteam2.program import open_team as Team
 from conftest import (FakeHerdr, SCREEN_DRAFTED_SUBAGENT_VIEW, SCREEN_SUBAGENT_VIEW,
                       integration_module, real_store)
 

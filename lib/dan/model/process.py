@@ -2,9 +2,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from dan.model.files import record_text
-
-Capture = Literal["both", "merged", "stdout", "inherit", "discard"]
+Capture = Literal["both", "merged", "stdout", "inherit", "discard", "stderr"]
 
 
 @dataclass(frozen=True)
@@ -14,7 +12,9 @@ class Result:
     stderr: bytes = b""
 
     def text(self) -> str:
+        from dan.model.files import record_text
         return record_text(self.stdout, "replace")
 
     def error_text(self) -> str:
+        from dan.model.files import record_text
         return record_text(self.stderr, "replace")

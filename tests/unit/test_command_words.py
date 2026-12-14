@@ -1,13 +1,7 @@
-import importlib.util
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("command_words", ROOT / "share" / "claude-hooks" / "command_words.py")
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-command_words = module.command_words
+from dan.hooks.words.command_words import command_words
 
 
 @pytest.mark.parametrize("words, expected", [

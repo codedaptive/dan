@@ -1,0 +1,4 @@
+- Command words, quoting and redirects survive shell tokenization — tests/unit/test_command_words.py::test_command_words
+- Separators split compound commands outside quoted literals — tests/unit/test_segments.py::test_segments_examples
+- Each segment sees the working folder established by its predecessors — tests/unit/test_part_folders.py::test_part_folders
+- Recursive globs honor link boundaries and visit limits — tests/runtime/integration/test_zone_guard_write_words.py::test_decide_write_words

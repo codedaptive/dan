@@ -181,7 +181,7 @@ class FakePanes:
     def agent_read(self, target, lines=60):
         return re.sub(r"\x1b\[[0-9;]*m", "", self.agent_screen(target, lines))
 
-    def notify(self, title, body=""):
+    def notify(self, title, body="", *, detached=False):
         if self.running:
             self.notifications.append((title, body))
 

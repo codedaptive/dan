@@ -30,7 +30,7 @@ def _mirror_remote(t) -> str:
 def _pushable(self, t, remote: str) -> bool:
     """A named remote of the repo, or else a URL or path (it holds ':' or '/'), pushed as given. Any other name
     is not a remote: one log line, and no push."""
-    from ..team import v1
+    from codeteam2.program import v1
     named = v1.git(str(t.repo), "remote", "get-url", remote, check=False).returncode == 0
     if named or ":" in remote or "/" in remote:
         return True
@@ -52,7 +52,7 @@ def backup(self, st, now):
     every = getattr(self.team, "mirror_min", 0)
     t = getattr(self.team, "t", None)
     try:
-        from ..team import CT_HOME
+        from dan.team.constants import CT_HOME
         manifest = getattr(self.team, "manifest", None)
         sweep = bool(t and manifest)
         remote = _mirror_remote(t) if t else ""

@@ -1,5 +1,6 @@
 """_load_team: a manifest's v1 and codeteam2 Team objects, rebuilt when it changes."""
-from ...team import Team, v1
+from codeteam2.program import open_team as Team
+from codeteam2.program import v1
 
 
 def _load_team(cache, path):

@@ -3,9 +3,9 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
-import tempfile
+from dan.hooks.session import Session
+from dan.hooks.zone_guard.main import main
+from dan.testing.hooks import tree_inputs
 
 import pytest
 
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_guard_pretool_and_push_up_agree_with_real_lane_walls() -> None:
+def test_guard_pretool_and_push_up_agree_with_real_lane_walls(tmp_path, monkeypatch) -> None:
     paths = ["A/item.py", "shared/A/item.py", "shared/whole/item.py", "B/item.py",
              "A/private/key", "teams/fixture.toml", "docs/reference/A_SPEC.md",
              "docs/reference/B_SPEC.md", "B/Cargo.lock"]
@@ -33,67 +33,50 @@ def test_guard_pretool_and_push_up_agree_with_real_lane_walls() -> None:
              "B": {"path": "B"},
              "whole": {"path": ".", "owns": ["shared/whole"]}}
     # HOME/devlop makes these real protected paths, not the guard's free-path exemption.
-    with tempfile.TemporaryDirectory(prefix="guard-walls-rit-", dir=ROOT) as folder:
-        home = Path(folder) / "home"
-        team = home / "devlop" / "team-fixture"
-        (team / "team").mkdir(parents=True)
-        team_file = team / "team" / "team.json"
-        team_file.write_text(json.dumps({"lanes": lanes}))
-        manifest = team / "fixture.toml"
-        manifest.write_text('orchestrator_owns = ["A/private", "teams"]\n')
-        env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(home),
-               "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-               "GIT_TERMINAL_PROMPT": "0", "PYTHONDONTWRITEBYTECODE": "1"}
-        script = '''import importlib.machinery, importlib.util, json, sys
-loader = importlib.machinery.SourceFileLoader("ct_walls_rit", sys.argv[1])
-ct = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-loader.exec_module(ct)
-with open(sys.argv[2]) as stream:
-    lanes = json.load(stream)["lanes"]
-print(json.dumps(ct.walls_refusals(sys.argv[2], lanes, sys.argv[4],
-                                 json.loads(sys.argv[5]), manifest=sys.argv[3])))
-'''
-        for lane in expected:
-            repo = team / "workcrews" / lane / "fixture-exchange"
-            repo.mkdir(parents=True)
-            result = subprocess.run(["git", "init", "-q", str(repo)], env=env,
-                                    capture_output=True, text=True)
-            assert result.returncode == 0, result.stderr
-            for rel in paths:
-                (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-                (repo / rel).write_text("fixture\n")
-            # Track the tops so a foreign path cannot pass as an untracked-root file.
-            result = subprocess.run(["git", "add", "."], cwd=repo, env=env,
-                                    capture_output=True, text=True)
-            assert result.returncode == 0, result.stderr
-            push = subprocess.run(
-                [sys.executable, "-I", "-c", script, str(ROOT / "bin" / "codeteam"),
-                 str(team_file), str(manifest), lane, json.dumps(paths)],
-                cwd=repo, env=env, capture_output=True, text=True,
-            )
-            assert push.returncode == 0, push.stdout + push.stderr
-            refusals = json.loads(push.stdout)
-            assert refusals == [[rel, owner] for rel, owner in expected[lane].items()]
-            guard_env = dict(env, CODETEAM_HOME=str(ROOT), CODETEAM_SESSION=lane,
-                             CODETEAM_ZONE=lanes[lane]["path"], CODETEAM_SWT=str(repo),
-                             CODETEAM_OWNS=":".join(lanes[lane]["owns"]),
-                             CODETEAM_MANIFEST=str(manifest))
-            for rel in paths:
-                guard = subprocess.run(
-                    [sys.executable, str(ROOT / "share" / "claude-hooks" / "zone-guard.py"),
-                     "pretool"], cwd=repo, env=guard_env, capture_output=True, text=True,
-                    input=json.dumps({"tool_name": "Write", "cwd": str(repo),
-                                      "tool_input": {"file_path": str(repo / rel),
-                                                     "content": "replacement\n"}}),
-                )
-                refused = rel in expected[lane]
-                assert guard.returncode == (2 if refused else 0), (lane, rel, guard.stderr)
-                assert bool(guard.returncode) == any(path == rel for path, _ in refusals)
-                if refused:
-                    assert "Zone guard:" in guard.stderr, (lane, rel, guard.stderr)
-                assert (repo / rel).read_text() == "fixture\n"
-        audit = home / ".claude" / "audit" / "hook-events.log"
-        if audit.exists():
-            assert "error_fail_open" not in audit.read_text()
-        assert json.loads(team_file.read_text()) == {"lanes": lanes}
-        assert not (team / "team" / "general.log").exists()
+    monkeypatch.syspath_prepend(str(ROOT / "share"))
+    monkeypatch.syspath_prepend(str(ROOT / "bin" / "land_v55" / "session" / "doors"))
+    import walls_refusals as cli
+    import sys
+    from types import SimpleNamespace
+    monkeypatch.setattr(cli, "host", SimpleNamespace(TOOL_DIR=ROOT, sys=sys), raising=False)
+    home = tmp_path / "home"
+    team = home / "devlop" / "team-fixture"
+    (team / "team").mkdir(parents=True)
+    team_file = team / "team" / "team.json"
+    team_file.write_text(json.dumps({"lanes": lanes}))
+    manifest = team / "fixture.toml"
+    manifest.write_text('orchestrator_owns = ["A/private", "teams"]\n')
+    env = {"HOME": str(home)}
+    for lane in expected:
+        repo = team / "workcrews" / lane / "fixture-exchange"
+        repo.mkdir(parents=True)
+        (repo / ".git").mkdir()
+        for rel in paths:
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_text("fixture\n")
+        refusals = cli.walls_refusals(team_file, lanes, lane, paths, manifest=manifest)
+        assert refusals == list(expected[lane].items())
+        guard_env = dict(env, CODETEAM_HOME=str(ROOT), CODETEAM_SESSION=lane,
+                         CODETEAM_ZONE=lanes[lane]["path"], CODETEAM_SWT=str(repo),
+                         CODETEAM_OWNS=":".join(lanes[lane]["owns"]),
+                         CODETEAM_MANIFEST=str(manifest))
+        for rel in paths:
+            event = {"tool_name": "Write", "cwd": str(repo),
+                     "tool_input": {"file_path": str(repo / rel), "content": "replacement\n"}}
+            ctx = Session(**tree_inputs(home, guard_env, json.dumps(event), cwd=str(repo)))
+            assert ctx.ports.git.tracks_top(str(repo), rel.split("/")[0])
+            try:
+                code = main(ctx, "pretool") or 0
+            except SystemExit as e:
+                code = e.code
+            refused = rel in expected[lane]
+            assert code == (2 if refused else 0), (lane, rel, ctx.stderr.getvalue())
+            assert bool(code) == any(path == rel for path, _ in refusals)
+            if refused:
+                assert "Zone guard:" in ctx.stderr.getvalue()
+            files = ctx.ports.files
+            assert files.read_text(repo / rel) == "fixture\n"
+            if files.exists(ctx.LOG):
+                assert "error_fail_open" not in files.read_text(ctx.LOG)
+            assert json.loads(files.read_text(team_file)) == {"lanes": lanes}
+            assert not files.exists(team / "team" / "general.log")

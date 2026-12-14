@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import scheduler  # noqa: E402
-from codeteam2.team import v1  # noqa: E402
+from codeteam2.program import v1  # noqa: E402
 
 
 LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}]

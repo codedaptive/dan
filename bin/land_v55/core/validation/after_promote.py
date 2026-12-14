@@ -16,4 +16,4 @@ def after_promote(team: Team, old: str, new: str) -> None:
         restart_repo_loops(team, new)
     if targets["buildq"] and own_checkout(team):
         runs = codeteam_program_modules.program_modules(team.repo, "bin/codeteam-buildq")
-        request_buildq_restart(buildq_dir(), new, [path for path in files if path in runs])
+        request_buildq_restart(buildq_dir(), new, buildq_restart_files(files, runs))

@@ -6,7 +6,8 @@ import pytest
 
 from conftest import FakeTeam
 from codeteam2.scheduler import Runtime
-from codeteam2.team import CT_HOME, Team
+from dan.team.constants import CT_HOME
+from codeteam2.program import open_team as Team
 from conftest import integration_module  # noqa: E402
 
 # integration: every case here runs real git (the repo fixture; backup_runtime's remote and v1's git calls) or

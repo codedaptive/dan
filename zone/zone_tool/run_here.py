@@ -8,6 +8,7 @@ import sys
 import time
 from pathlib import Path
 
+from dan.model.exit_fields import exit_fields
 from zone_tool.cmd_test_run import cmd_test
 from zone_tool.exit_on_crash import exit_on_crash
 from zone_tool.jin_team import jin_team
@@ -19,15 +20,10 @@ from zone_tool.update_job import update_job
 
 TICKET = "CODETEAM_BUILDQ_TICKET"
 _ZONE = Path(__file__).resolve().parent.parent
-# bin goes last on sys.path, in this process and the child alike, so buildq imports without shadowing zone_tool or the
-# stdlib.
-sys.path.append(str(_ZONE.parent / "bin"))
-from buildq.exit_fields import exit_fields  # noqa: E402
 
 _NO_EXIT = "no exit code was collected"
 # The child's first lines: zone, lib and share go on sys.path (argv 1 to 3) as bin/zone-tool puts them, not
-# on PYTHONPATH, which cmd_test's own child would inherit and so see an environment a runner's run does not; this
-# module then adds bin itself.
+# on PYTHONPATH, which cmd_test's own child would inherit and so see an environment a runner's run does not.
 _BOOT = ("import runpy, sys; sys.path[0:0] = sys.argv[1:4]; sys.argv = ['zone_tool.run_here', *sys.argv[4:]]; "
          "runpy.run_module('zone_tool.run_here', run_name='__main__')")
 

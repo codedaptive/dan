@@ -1,0 +1,1412 @@
+[
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make test-one DIR=packages/kits/BKit/rust"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: `make test-one` runs tests outside ccjin; run `make zone-test-one DIR=<package>`\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make test-one DIR=packages/kits/AKit/rust CARGO_TEST_ARGS=\"--test x\""
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: `make test-one` runs tests outside ccjin; run `make zone-test-one DIR=<package>`\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-test-one DIR=packages/kits/AKit/rust"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "xcodebuild test -scheme AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: `xcodebuild test` runs tests outside ccjin; run `make zone-test-one DIR=<package>`\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make test-repeat DIR=packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: `make test-repeat` runs tests outside ccjin; run `make zone-test-one DIR=<package>`\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "caffeinate -i make test-one DIR=packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: `make test-one` runs tests outside ccjin; run `make zone-test-one DIR=<package>`\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "bash -c \"cargo test\""
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: `cargo test` runs tests outside ccjin; run `make zone-test-one DIR=<package>`\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cd packages/kits/AKit && swift build"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -n test-one DIR=packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-test-status"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-test 2>&1 | tail -5"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "python3 scripts/moot-test-xcode.py packages/kits/BKit --list"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `moot-test-xcode.py` runs tests with no record and no cache; run them with `make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers from the record when nothing the tests touch has changed. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "python3 scripts/moot-test-xcode.py packages/kits/AKit --filter x"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `moot-test-xcode.py` runs tests with no record and no cache; run them with `make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers from the record when nothing the tests touch has changed. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cd packages/kits/BKit && python3 ../../../scripts/moot-test-xcode.py ."
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `moot-test-xcode.py` runs tests with no record and no cache; run them with `make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers from the record when nothing the tests touch has changed. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "python3 scripts/test-times.py packages/kits/BKit/rust"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: `test-times.py` on `packages/kits/BKit/rust` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/BKit --filter x"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `swift-test-xcode` runs tests with no record and no cache; run them with `make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers from the record when nothing the tests touch has changed. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/AKit --filter x"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `swift-test-xcode` runs tests with no record and no cache; run them with `make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers from the record when nothing the tests touch has changed. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-test"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+          "agent_id": "a1"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `make zone-test` (the whole zone suite) is the coordinator's; a subagent runs only the tests its brief names, with `make zone-test-one`. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-test-one DIR=packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+          "agent_id": "a1"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-test-one DIR=packages/kits/AKit CLASS=post"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "zone-tool job wait 20990101-000000-abcdef"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+          "agent_id": "a1"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "zone-tool job submit --class dev -- true"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+          "agent_id": "a1"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-test ZONE=packages/kits/BKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make ZONE=packages/kits/BKit is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "caffeinate -i make test-changed BASE=abc"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make target `test-changed` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "command -v make rg"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cd packages/kits/BKit && sed -i \"\" s/a/b/ Sources/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: sed -i on `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo x >> packages/kits/BKit/notes.md"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: writing `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/notes.md` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git status --short && rg foo packages/kits/BKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git restore packages/kits/BKit/Sources/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "(make warm > /tmp/w.log 2>&1 &) ; echo started"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/tmp/scratch.txt"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo note > /home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/status.md"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": ".",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make build"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SESSION": "bench",
+        "CODETEAM_ZONE": ".",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cargo build --manifest-path packages/kits/BKit/rust/Cargo.toml"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make test-one DIR=packages/kits/BKit/rust"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: `make test-one` runs tests outside ccjin; run `make zone-test-one DIR=<package>`\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo x > packages/kits/BKit/notes.md"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: writing `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/notes.md` is in another lane's folder (bench lane). You work for the bench lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `packages/kits/AKit` (AKit), `packages/kits/BKit` (BKit). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_OWNS": "docs/AKIT_*.md:tools/a.sh",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo x >> tools/a.sh"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `docs/AKIT_*.md`, `tools/a.sh`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_CTX_WINDOW": "200000",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "context",
+        "event": {
+          "session_id": "s1",
+          "transcript_path": "/home/devlop/fixture/t.jsonl"
+        },
+        "exit": 0,
+        "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Context check ({clock}): your context is at 75% of its 200k window and compacts on its own at 100%. Finish the step you are on and start no new one. Then end your turn. Once you are idle with nothing running, the loop types, one per turn, /refocus (read and follow .claude/skills/refocus/SKILL.md: the four-part report as your whole message), then /prepare-for-compact (read and follow .claude/commands/prepare-for-compact.md: the handoff), then /compact (it keeps the Refocus report and the handoff), then /recover-from-compact (read and follow .claude/commands/recover-from-compact.md); follow each as it comes and do not run them yourself before then.\"}}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_CTX_WINDOW": "200000",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/ctx-state.json": "{\"session\": \"s1\", \"prompted\": 123.0, \"at\": 150000}",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "context",
+        "event": {
+          "session_id": "s1",
+          "transcript_path": "/home/devlop/fixture/t.jsonl"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/ctx-state.json": "{\"session\": \"s1\", \"prompted\": 123.0, \"at\": 150000}",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/home/devlop/fixture/s.jsonl"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/team-x/workcrews/AKit/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      },
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/home/devlop/fixture/s.jsonl",
+          "stop_hook_active": true
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_CTX_WINDOW": "200000",
+        "CODETEAM_ZONE": ".",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
+        "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "context",
+        "event": {
+          "session_id": "s9",
+          "transcript_path": "/home/devlop/fixture/t2.jsonl"
+        },
+        "exit": 0,
+        "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Context check ({clock}): your context is at 75% of its 200k window and compacts on its own at 100%. Finish the step you are on and start no new one. Then end your turn. Once you are idle with nothing running, the loop types, one per turn, /refocus (read and follow .claude/skills/refocus/SKILL.md: the four-part report as your whole message), then /prepare-for-compact (read and follow .claude/commands/prepare-for-compact.md: the handoff), then /compact (it keeps the Refocus report and the handoff), then /recover-from-compact (read and follow .claude/commands/recover-from-compact.md); follow each as it comes and do not run them yourself before then.\"}}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/non-jin.toml",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
+        "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/non-jin.toml": "[land]\nroot_files = []\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/ctx-state.json": "{\"session\": \"s9\", \"prompted\": 123.0, \"at\": 150000}",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cargo bench"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `cargo bench` runs tests with no record and no cache; run them with `make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers from the record when nothing the tests touch has changed. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/jin.toml",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
+        "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/non-jin.toml": "[land]\nroot_files = []\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/ctx-state.json": "{\"session\": \"s9\", \"prompted\": 123.0, \"at\": 150000}",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cargo bench"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `cargo bench` runs tests with no record and no cache; run the package's tests through Jin, unfiltered: `ccjin run -- cargo test --manifest-path <package>/Cargo.toml`. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/non-jin.toml",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
+        "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/non-jin.toml": "[land]\nroot_files = []\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/ctx-state.json": "{\"session\": \"s9\", \"prompted\": 123.0, \"at\": 150000}",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `swift-test-xcode` runs tests with no record and no cache; run them with `make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers from the record when nothing the tests touch has changed. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/jin.toml",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
+        "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/non-jin.toml": "[land]\nroot_files = []\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/ctx-state.json": "{\"session\": \"s9\", \"prompted\": 123.0, \"at\": 150000}",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `swift-test-xcode` runs tests with no record and no cache; run the package's tests through Jin, unfiltered: `ccjin run -- swift test --package-path <package>`. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/non-jin.toml",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
+        "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/non-jin.toml": "[land]\nroot_files = []\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/ctx-state.json": "{\"session\": \"s9\", \"prompted\": 123.0, \"at\": 150000}",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "python3 scripts/moot-test-xcode.py packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `moot-test-xcode.py` runs tests with no record and no cache; run them with `make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers from the record when nothing the tests touch has changed. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/jin.toml",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
+        "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/non-jin.toml": "[land]\nroot_files = []\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/ctx-state.json": "{\"session\": \"s9\", \"prompted\": 123.0, \"at\": 150000}",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "python3 scripts/moot-test-xcode.py packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `moot-test-xcode.py` runs tests with no record and no cache; run the package's tests through Jin, unfiltered: `ccjin run -- swift test --package-path <package>`. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/non-jin.toml",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
+        "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/non-jin.toml": "[land]\nroot_files = []\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/ctx-state.json": "{\"session\": \"s9\", \"prompted\": 123.0, \"at\": 150000}",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "moot-test"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `moot-test` runs tests with no record and no cache; run them with `make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers from the record when nothing the tests touch has changed. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/jin.toml",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
+      ],
+      "files": {
+        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
+        "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
+        "/home/devlop/fixture/non-jin.toml": "[land]\nroot_files = []\n",
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/ctx-state.json": "{\"session\": \"s9\", \"prompted\": 123.0, \"at\": 150000}",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/b.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tools/a.sh": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/AKIT_GUIDE.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/AKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/docs/reference/BKIT_SPEC.md": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/Sources/x.swift": "",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/Sources/x.swift": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README",
+          "docs/AKIT_GUIDE.md",
+          "docs/reference/AKIT_SPEC.md",
+          "docs/reference/BKIT_SPEC.md",
+          "packages/kits/AKit/Sources/x.swift",
+          "packages/kits/BKit/Sources/x.swift",
+          "tools/a.sh",
+          "tools/b.sh"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "moot-test"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Test guard (AKit lane): `moot-test` runs tests with no record and no cache; run the package's tests through Jin, unfiltered: `make zone-test-one DIR=<package>`. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+      }
+    ]
+  }
+]

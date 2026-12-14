@@ -6,7 +6,8 @@ import pytest
 
 from test_say import FakeStore, FakeTeam, no_live_teams, say_env  # noqa: F401
 from codeteam2 import cli
-from codeteam2.team import CODETEAM2, v1
+from dan.team.constants import CODETEAM2
+from codeteam2.program import v1
 from conftest import integration_module
 
 pytestmark = integration_module

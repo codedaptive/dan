@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from ..team import v1
+from codeteam2.program import v1
 from .cmd_watch import cmd_watch
 
 

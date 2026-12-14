@@ -1,0 +1,3 @@
+- A ladder sets the session mode, prompts remind it and a changed rung blocks Stop once — zone/tests/test_zone_guard_status.py::test_mode_changes_once
+- Ladder state is confined to the configured home — tests/runtime/integration/test_zone_guard_home_neutral.py::test_hooks_resolve_paths_under_home
+- An unrelated event or missing role skips session creation — zone/tests/test_zone_guard_status.py::test_irrelevant_mode_events_skip_session

@@ -84,11 +84,29 @@ def test_job_list(listing):
             service.list_jobs()
 
 
-def test_bootout_deadline(stuck_job):
-    service, label, clock = stuck_job
+@pytest.mark.parametrize("pending", [False, True], ids=["accepted", "already-unloading"])
+def test_slow_reinstall(delayed_job, pending):
+    service, label, clock, plist = delayed_job(35, pending=pending)
+    assert service.reinstall(label, plist) == ReinstallResult(True)
+    assert clock.monotonic() >= 35
+    assert service.job_status(label) is not None
+
+
+def test_bootout_deadline(delayed_job):
+    service, label, clock, _ = delayed_job(2, timeout=1)
     start = clock.monotonic()
     assert not service.unload(label)
     assert clock.monotonic() - start == pytest.approx(1)
     assert service.job_status(label) is not None
     clock.sleep(1)
     assert service.job_status(label) is None
+
+
+def test_queue_kickstart(installable):
+    service, label, publish, folder = installable
+    env = {"CODETEAM_QUEUE_DIR": str(folder)}
+    missing = service.start_queue(label, env)
+    assert missing.returncode != 0 and (missing.stderr or missing.stdout)
+    assert service.install(publish(label, "runner.plist")).installed
+    assert service.start_queue(label, env).returncode == 0
+    assert "pid =" in service.job_status(label)

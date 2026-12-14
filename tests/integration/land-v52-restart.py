@@ -43,7 +43,8 @@ def test_stage7_after_promote_only_when_base_moves(already, restart, tmp_path):
         stamp.assert_not_called()
 
 
-def test_after_promote_buildq_requests_restart(restart, tmp_path):
+@pytest.mark.parametrize("changed", ["share/codeteam_hang.py", "lib/dan/buildq/slot/client.py"])
+def test_after_promote_buildq_requests_restart(restart, tmp_path, changed):
     tmp = str(tmp_path)
     root = Path(tmp)
     team = restart.team_at(root)
@@ -53,7 +54,9 @@ def test_after_promote_buildq_requests_restart(restart, tmp_path):
     with (
         patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(root / "queue")}),
         patch.object(restart.cl, "HERE", team.repo / "bin"),
-        patch.object(restart.cl, "out", return_value="share/codeteam_hang.py\n"),
+        patch.object(restart.cl, "out", return_value=changed + "\n"),
+        patch.object(restart.cl, "restart_repo_loops") as loops,
+        patch.object(restart.cl, "request_runner_restarts") as runners,
         patch.object(restart.cl.subprocess, "run") as run,
         patch.object(restart.cl.os, "kill") as kill,
         patch.object(restart.cl, "spawn") as spawn,
@@ -62,7 +65,8 @@ def test_after_promote_buildq_requests_restart(restart, tmp_path):
     path = root / "restart" / "buildq.json"
     assert path.exists(), "build queue restart marker not written"
     data = json.loads(path.read_text())
-    assert data["tip"] == restart.TIP and data["files"] == ["share/codeteam_hang.py"] and ("waited" not in data)
+    assert data["tip"] == restart.TIP and data["files"] == [changed] and ("waited" not in data)
+    assert loops.called == runners.called == changed.startswith("lib/dan/")
     assert not run.called and (not kill.called) and (not spawn.called)
 
 

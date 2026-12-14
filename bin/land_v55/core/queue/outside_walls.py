@@ -37,9 +37,7 @@ def _inside_walls(team: Team, zone: str, walls, f: str) -> bool:
 
 def _in_code_package(tree: str, f: str) -> bool:
     """f lies in a code package folder of tree: a folder strictly below the tree root holding Cargo.toml,
-    Package.swift or pyproject.toml, by the orchestrator guard's own rule (share/claude-hooks/code_package_folder)."""
-    hooks = str(HERE.parent / "share" / "claude-hooks")
-    if hooks not in sys.path:
-        sys.path.append(hooks)
-    from code_package_folder import code_package_folder
-    return code_package_folder(Path(tree) / f, tree) is not None
+    Package.swift or pyproject.toml, by the orchestrator guard's own rule (dan.hooks.zone_guard.code_package_folder)."""
+    from dan.hooks.zone_guard.code_package_folder import code_package_folder
+    from dan.adapters.files import LocalFiles
+    return code_package_folder(LocalFiles(), Path(tree) / f, tree) is not None

@@ -15,11 +15,12 @@ def record_folder(tmp_path):
 
 
 @pytest.fixture(params=["disk", "memory"])
-def files(request, record_folder):
+def files(request, record_folder, monkeypatch):
+    monkeypatch.setenv("HOME", str(record_folder))
     if request.param == "disk":
         record_folder.mkdir()
         return LocalFiles()
-    return FakeFiles(record_folder, clock=FakeClock())
+    return FakeFiles(record_folder, clock=FakeClock(), home=record_folder)
 
 
 @pytest.fixture
@@ -38,3 +39,8 @@ def wait_clock(files):
     yield monotonic, call_later
     for timer in timers:
         timer.join()
+
+
+@pytest.fixture
+def make_link(files):
+    return files.symlink if isinstance(files, FakeFiles) else lambda name, target: name.symlink_to(target)

@@ -6,7 +6,7 @@ host: object  # a live view of share/codeteam_hang.py's namespace, set before th
 
 
 def tree_cpu(root_pid: int, table: host.Mapping[int, tuple[int, float]] | None = None,
-             exclude: tuple[int, ...] = ()) -> dict[int, float] | None:
+             exclude: tuple[int, ...] = (), *, sample=None) -> dict[int, float] | None:
     """Sample the root and live descendants, excluding each named pid's entire subtree."""
     if table is None:
         table = host._process_table()
@@ -21,7 +21,7 @@ def tree_cpu(root_pid: int, table: host.Mapping[int, tuple[int, float]] | None =
         pid = pending.pop()
         if pid in exclude or pid in cpu_by_pid:
             continue
-        cpu = host._rusage_cpu(pid)
+        cpu = (sample or host._rusage_cpu)(pid)
         if cpu is None:
             # An exiting child may not yet be accounted for by its parent: the whole sample is unknown.
             return None

@@ -2,21 +2,22 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
 import tempfile
 from types import SimpleNamespace
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 NUL_MESSAGE = "a diff header name holding a NUL byte"
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-def _build_tree(prefix, nested):
+def _build_tree(base, prefix, nested):
     """Yield a lane worktree whose packages are added to git: AKit's zone and BKit's, each holding f, and with
     `nested` also AKit's a/f."""
-    with tempfile.TemporaryDirectory(prefix=prefix, dir="/private/tmp") as directory:
+    with tempfile.TemporaryDirectory(prefix=prefix, dir=base) as directory:
         home = Path(directory).resolve()
         team = home / "devlop/team-x"
         worktree = team / "workcrews/AKit/repo-AKit"
@@ -36,9 +37,7 @@ def _build_tree(prefix, nested):
             "BKit": {"path": "packages/kits/BKit"},
         }}))
         tree = SimpleNamespace(home=home, worktree=worktree, zone=zone, other=other)
-        subprocess.run(["git", "init", "-q", str(worktree)], env=_env(tree), check=True, capture_output=True)
-        subprocess.run(["git", "-C", str(worktree), "add", "packages"], env=_env(tree), check=True,
-                       capture_output=True)
+        (worktree / ".git").mkdir()
         yield tree
 
 
@@ -54,21 +53,20 @@ def _env(tree):
 def _pretool(tree, tool, tool_input):
     """Run the hook's pretool on one call from the zone, after removing the audit log, the one file it writes."""
     (tree.home / ".claude/audit/hook-events.log").unlink(missing_ok=True)
-    return subprocess.run(
-        ["/opt/homebrew/bin/python3", str(HOOK), "pretool"],
+    return run_hook(HOOK, ("pretool",),
         input=json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": str(tree.zone)}),
-        env=_env(tree), capture_output=True, text=True,
+        env=_env(tree),
     )
 
 
 @pytest.fixture(scope="module")
-def flat_tree():
-    yield from _build_tree("zone-guard-nul-", nested=False)
+def flat_tree(tmp_path_factory):
+    yield from _build_tree(tmp_path_factory.mktemp("diff"), "zone-guard-nul-", nested=False)
 
 
 @pytest.fixture(scope="module")
-def nested_tree():
-    yield from _build_tree("zone-guard-path-nul-", nested=True)
+def nested_tree(tmp_path_factory):
+    yield from _build_tree(tmp_path_factory.mktemp("diff"), "zone-guard-path-nul-", nested=True)
 
 
 @pytest.mark.parametrize("command,old,new,expected,expected_message", [

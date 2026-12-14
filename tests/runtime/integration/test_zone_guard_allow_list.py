@@ -188,7 +188,7 @@ def test_mode_pretool_allow_list(guard, capsys, case):
         except SystemExit as exc:
             result = exc.code
         assert result == (2 if case == "mv-lifted-dest-refused-source" else None)
-        lines = (home / ".claude/audit/hook-events.log").read_text().splitlines()
+        lines = guard.files.read_text(home / ".claude/audit/hook-events.log").splitlines()
         assert any(line.rsplit(" | ", 1)[-1] == f"guard-allow lifted lane=AKit path={path} kind=write" for line in lines)
         return
     try:

@@ -609,9 +609,7 @@ def launch():
     return write
 
 
-# Top-level modules (lane_walls and lane_own_owns in share/, the rest in share/claude-hooks) the guard fixture drops
-# with the zone_guard package, so each test imports them fresh (zone_guard_own_name, strip_prefix and joined_line are
-# top-level modules in share/claude-hooks).
+# Remove legacy, unqualified names left by other test fixtures. The package itself has no global session.
 _GUARD_MODULES = ("lane_walls", "lane_own_owns", "zone_guard_own_name", "strip_prefix", "joined_line")
 
 
@@ -622,14 +620,11 @@ def _drop_guard_modules(drop):
 
 
 @pytest.fixture
-def guard(monkeypatch, request):
-    """A team-x home with lanes AKit and BKit, the guard's environment for lane AKit, and zone_guard imported fresh
-    (its config reads the environment once, at import). Yields decide, mode_pretool, home, a (AKit's app folder),
+def guard(monkeypatch, tmp_path):
+    """A team-x home with lanes AKit and BKit and a fresh session for lane AKit on every call. Yields decide, mode_pretool, home, a (AKit's app folder),
     b (BKit's), outside, allow_file (team/guard-allow.toml, not created) and make_production(), which creates
     home/devlop/codeteam with an empty .git folder and returns it."""
-    base = tempfile.TemporaryDirectory(prefix="zone-guard-", dir="/private/tmp")
-    request.addfinalizer(base.cleanup)
-    home = Path(base.name).resolve()
+    home = tmp_path.resolve()
     for key in list(os.environ):
         if key.startswith(("CODETEAM_", "GIT_")):
             monkeypatch.delenv(key)
@@ -652,7 +647,9 @@ def guard(monkeypatch, request):
     monkeypatch.setenv("CODETEAM_SESSION", "AKit")
     monkeypatch.setenv("CODETEAM_SWT", str(wt))
     monkeypatch.setenv("CODETEAM_HOME", str(wt))
-    monkeypatch.syspath_prepend(str(ROOT / "share/claude-hooks"))
+    monkeypatch.syspath_prepend(str(ROOT / "share"))
+    from dan.hooks.zone_guard.decide import decide
+    from dan.hooks.zone_guard.mode_pretool import mode_pretool
     _drop_guard_modules(partial(monkeypatch.delitem, sys.modules))
 
     def make_production():
@@ -660,20 +657,32 @@ def guard(monkeypatch, request):
         (production / ".git").mkdir(parents=True, exist_ok=True)
         return production
 
-    yield SimpleNamespace(
-        decide=importlib.import_module("zone_guard.decide").decide,
-        mode_pretool=importlib.import_module("zone_guard.mode_pretool").mode_pretool,
+    def pretool(*args):
+        ctx = guard_context(home)
+        fixture.files = ctx.ports.files
+        return mode_pretool(ctx, *args)
+
+    fixture = SimpleNamespace(
+        decide=lambda *args: decide(guard_context(home), *args),
+        mode_pretool=pretool,
         home=home, a=a, b=b, outside=outside, allow_file=team / "team/guard-allow.toml",
         make_production=make_production,
     )
+    yield fixture
     _drop_guard_modules(lambda name: sys.modules.pop(name, None))
 
 
 @pytest.fixture
-def shell_expansion():
-    """Return expand(shell, word): the words `shell` expands `word` to. The caller quotes `word`."""
-    def expand(shell, word):
-        return subprocess.run([shell, "-c", f"echo {word}"], capture_output=True, text=True, check=True).stdout.split()
+def shell_expansion(tmp_path):
+    """Check fixture expansion independently of the guard, without running a shell."""
+    def expand(pattern):
+        from pathlib import PurePath
+        from dan.testing.hooks import tree_inputs
+        if "**" not in pattern:
+            return tree_inputs(Path(pattern).parents[1])["ports"].files.glob(pattern)
+        files = tree_inputs(tmp_path)["ports"].files
+        return [str(PurePath(top) / name) for top, _, names in files.walk(tmp_path)
+                for name in names if (PurePath(top) / name).full_match(pattern)]
     return expand
 
 
@@ -979,3 +988,54 @@ def session_team(watch_transcript, monkeypatch, tmp_path):
 
     return build
 
+
+def guard_context(home):
+    from dan.hooks.session import Session
+    from dan.testing.hooks import tree_inputs
+
+    ctx = Session(**tree_inputs(home, dict(os.environ)))
+    ctx.stdout, ctx.stderr = sys.stdout, sys.stderr
+    return ctx
+
+
+@pytest.fixture
+def session_for_guard(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "share"))
+    return guard_context
+
+
+@pytest.fixture(autouse=True)
+def hook_share(request, monkeypatch):
+    if request.path.name.startswith("test_zone_guard_"):
+        monkeypatch.syspath_prepend(str(ROOT / "zone"))
+        monkeypatch.syspath_prepend(str(ROOT / "share"))
+
+
+@pytest.fixture
+def request_tree(hook_share):
+    from dan.testing.request import Request
+    from dan.testing.hooks import hook_inputs
+    from dan.hooks.zone_guard.main import main
+    from dan.hooks.session import Session
+    from codeteam_generated_key import generated_key
+    from codeteam_generated_crossing import generated_crossing
+
+    tree = Request()
+    tree.ports.generated_key = generated_key
+    tree.ports.generated_crossing = generated_crossing
+    tree.ports.jin = tree.jin
+
+    def event(mode, payload):
+        inputs = hook_inputs(tree.env, json.dumps(payload), cwd=payload.get("cwd", tree.work))
+        inputs["ports"] = tree.ports
+        ctx = Session(**inputs)
+        try:
+            status = main(ctx, mode)
+        except SystemExit as stop:
+            status = stop.code
+        if tree.files.exists(ctx.LOG):
+            assert "error_fail_open" not in tree.files.read_text(ctx.LOG)
+        return SimpleNamespace(returncode=status or 0, stdout=ctx.stdout.getvalue(), stderr=ctx.stderr.getvalue())
+
+    tree.event = event
+    return tree

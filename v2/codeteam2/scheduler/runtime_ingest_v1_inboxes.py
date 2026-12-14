@@ -1,6 +1,6 @@
 """Runtime.ingest_v1_inboxes: v1's inbox files brought into the store."""
 from ..store import FLAG_NO_WAKE
-from ..team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 
 
 def ingest_v1_inboxes(self):

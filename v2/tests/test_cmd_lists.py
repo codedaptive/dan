@@ -1,10 +1,6 @@
-from conftest import integration_module
-
 import pytest
 
 from codeteam2.cli.main import main
-
-pytestmark = integration_module
 
 
 @pytest.mark.parametrize(

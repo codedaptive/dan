@@ -1,12 +1,9 @@
 """The task list variable is a pure function of the switch, the session and its assistant role."""
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.task_list_env import task_list_env  # noqa: E402
+from dan.team.task_list_env import task_list_env
 
 ON = {"status_lists": True}
 

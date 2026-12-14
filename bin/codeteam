@@ -140,20 +140,7 @@ from dan.manifest import reader  # Bound for land_v55. W8 retires its remaining 
 TOOL = TOOL_DIR / "bin" / "codeteam"
 ROLES_DIR = TOOL_DIR / "roles"
 MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
-# Environment every team's sessions get unless the manifest's [env] says otherwise (Bob, 2026-10-29: "an ALL
-# team repair"); under [land] v55 a manifest's JJ_CONFIG is never handed to a session
-# (bin/land_v55/session/session_env.py).
-# CLAUDE_CODE_FORK_SUBAGENT=0: a subagent's own Agent calls run in the foreground, so a lead is never stranded
-# waiting on a background child (moot, 10-28; codegraph's leads got 160 async children without it).
-SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0",
-                        # Bob, 2026-11-02: a build or test waiting its turn in the build queue must not be killed by the
-                        # Bash tool's 10-minute default; 30 minutes covers the queue plus the run.
-                        "BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000",
-                        # 2026-11-04: render fullscreen whatever happened before. Claude Code turns fullscreen off
-                        # machine-wide after two sessions crash before their first 10 s (the overload of 11-03/04
-                        # did that), and every later session came up in the classic renderer; this is honoured
-                        # regardless and isn't counted.
-                        "CLAUDE_CODE_NO_FLICKER": "1"}
+from dan.manifest.launch import SESSION_ENV_DEFAULTS
 WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
 # claude-home routes Claude and Codex models through the local MiniLLM proxy;
 # sessions use it when it is installed.

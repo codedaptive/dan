@@ -1,7 +1,5 @@
 """Route package writes using real folders and a manifest with fake lane walls."""
-import importlib.util
 import json
-import sys
 import types
 from pathlib import Path
 
@@ -53,11 +51,15 @@ def setup_team(tmp_path, monkeypatch):
     fake.Walls = Walls
     fake.load_walls = load_walls
     fake.refused_by = refused_by
-    monkeypatch.setitem(sys.modules, "lane_walls", fake)
-    monkeypatch.syspath_prepend(str(HOOKS))
-    spec = importlib.util.spec_from_file_location("orc_package_refusal_zut", HOOKS / "orc_package_refusal.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    from dan.hooks.zone_guard import orc_package_refusal as module
+    from dan.hooks.session import Session
+    from dan.testing.hooks import tree_inputs
+    monkeypatch.setattr(module, "lane_walls", fake)
+
+    def refuse(*args, **kwargs):
+        ctx = Session(**tree_inputs(tmp_path))
+        ctx.load_walls = load_walls
+        return module.orc_package_refusal(ctx, *args, **kwargs)
 
     def package(root, name):
         folder = root / name
@@ -66,7 +68,7 @@ def setup_team(tmp_path, monkeypatch):
         return folder
 
     return types.SimpleNamespace(team=team, repo=repo, manifest=manifest, home=home, state=state,
-                                 package=package, refuse=module.orc_package_refusal)
+                                 package=package, refuse=refuse)
 
 
 def test_load_walls_receives_orc_arguments(setup_team):
@@ -205,9 +207,9 @@ def test_orc_package_refusal(setup_team, tmp_path, made, target, expected):
 
 
 def test_orc_package_refusal_with_real_walls(tmp_path, monkeypatch):
-    monkeypatch.syspath_prepend(str(HOOKS))
-    monkeypatch.syspath_prepend(str(HOOKS.parent))
-    from orc_package_refusal import orc_package_refusal
+    from dan.hooks.zone_guard.orc_package_refusal import orc_package_refusal
+    from dan.hooks.session import Session
+    from dan.testing.hooks import tree_inputs
 
     team = tmp_path / "team-product"
     scratch = team / "scratch"
@@ -216,7 +218,7 @@ def test_orc_package_refusal_with_real_walls(tmp_path, monkeypatch):
     (package / "Cargo.toml").touch()
     manifest = tmp_path / "product.toml"
     manifest.write_text(f"worktree_root = {json.dumps(str(team))}\n")
-    reason = orc_package_refusal(package / "src/x.rs", manifest, tmp_path / "codeteam")
+    reason = orc_package_refusal(Session(**tree_inputs(tmp_path)), package / "src/x.rs", manifest, tmp_path / "codeteam")
     assert "`scratch/crates/cli` has no lane" in reason
 
 

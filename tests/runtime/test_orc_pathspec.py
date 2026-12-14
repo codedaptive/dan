@@ -1,11 +1,10 @@
 """Git pathspecs under the coordinator contract for R-41 item 2."""
-import sys
-from pathlib import Path
+from dan.hooks.session import Session
+from dan.testing.hooks import tree_inputs
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
-from orc_pathspec import orc_pathspec
+from dan.hooks.zone_guard.orc_pathspec import orc_pathspec
 
 
 @pytest.fixture
@@ -34,10 +33,10 @@ def repo(tmp_path):
     (":(exclude)crates/cli", ".", None),
 ])
 def test_orc_pathspec(repo, arg, cwd, expected):
-    assert orc_pathspec(arg, str(repo / cwd)) == (str(repo / expected) if expected is not None else None)
+    assert orc_pathspec(Session(**tree_inputs(repo)), arg, str(repo / cwd)) == (str(repo / expected) if expected is not None else None)
 
 
 def test_top_without_repository_returns_cwd(tmp_path):
     cwd = tmp_path / "no-repo/docs"
     cwd.mkdir(parents=True)
-    assert orc_pathspec(":/", str(cwd)) == str(cwd.resolve())
+    assert orc_pathspec(Session(**tree_inputs(tmp_path)), ":/", str(cwd)) == str(cwd.resolve())

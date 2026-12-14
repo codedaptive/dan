@@ -1,10 +1,7 @@
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
-import orc_stash_words
+from dan.hooks.zone_guard import orc_stash_words
 
 
 @pytest.mark.parametrize("rest, expected", [

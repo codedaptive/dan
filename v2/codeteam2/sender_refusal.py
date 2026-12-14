@@ -8,7 +8,7 @@ A CODETEAM_SESSION naming no session of its team is refused too; only an unset o
 import shlex
 from pathlib import Path
 
-from .team import Team
+from codeteam2.program import open_team as Team
 
 
 def _own_team(team, environ):

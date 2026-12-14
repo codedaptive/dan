@@ -3,13 +3,30 @@
 
 ## clock
 
+- Fresh session IDs are distinct version 4 UUIDs — lib/dan/contracts/clock.py::test_session_ids
 - Both clocks run the wall, monotonic and sleep contracts in clock.py — lib/dan/contracts/clock.py::test_sleep
 
 ## files
 
+- Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/files.py::test_glob_forms
+- Home expansion preserves shell spelling or normalizes strict paths — lib/dan/contracts/files.py::test_expanduser
+- Writing a script retains its inode and sets permissions only when requested — lib/dan/contracts/files.py::test_script_write
+- Writing a script through a symlink updates the target contents and mode without replacing the link or inode — lib/dan/contracts/files.py::test_script_through_link
+- Hook file operations preserve links, glob roots, inode identity, locked appends and borrowed lock descriptors — lib/dan/contracts/files.py::test_hook_records
 - Both file implementations run the record and manifest contracts in files.py — lib/dan/contracts/files.py::test_manifest
 - Both file implementations run the lock contracts on their corresponding clock — lib/dan/contracts/files.py::test_timed_handoff
 - Private scratch copies retain mode, mtime and contents and cannot discard unrelated folders — lib/dan/contracts/files.py::test_private_copy
+
+## team
+
+- Launch flags and exports preserve manifest precedence, ordering and the v5.5 unset — lib/dan/contracts/team.py::test_launch_order
+- Seat reads follow team.json changes and retain pre-v5.5 JJ_CONFIG — lib/dan/contracts/team.py::test_pre_v55_and_live_lanes
+- A missing team.json gives the initialization diagnostic — lib/dan/contracts/team.py::test_missing_team_json
+- Model overrides select the context window and blank flags are omitted — lib/dan/contracts/team.py::test_model_override_and_empty_flags
+- The seat source supplies managed staff, launch targets, transcripts and lane paths — lib/dan/contracts/team.py::test_session_inputs
+- Team settings retain their opening limit, trust path and installer result — lib/dan/contracts/team.py::test_session_machine
+- Rendering writes the orchestrator role under the team home — lib/dan/contracts/team.py::test_session_roles
+- Each session warning is delivered once with its text intact — lib/dan/contracts/team.py::test_session_warning
 
 ## proc
 
@@ -23,6 +40,7 @@
 
 ## git
 
+- Hook Git queries preserve configuration overrides and tracked top-level names — lib/dan/contracts/git.py::test_hook_config_and_tracked_names
 - Repository paths, object types, nested trees and raw blob bytes survive revision lookup — lib/dan/contracts/git.py::test_objects
 - Branch checks and expected old ids protect ref creation, movement and deletion — lib/dan/contracts/git.py::test_ref_guards
 - History preserves parent order, messages, dates, reachability, ranges and filters — lib/dan/contracts/git.py::test_history
@@ -64,7 +82,8 @@
 
 ## launchd
 
-- A bootout that outlasts the deadline returns false while the job is still visible — lib/dan/contracts/launchd.py::test_bootout_deadline
+- Reinstall waits beyond 30 seconds for bootout and bootstrap — lib/dan/contracts/launchd.py::test_slow_reinstall
+- A standalone unload that outlasts an explicit deadline returns false while the job is still visible — lib/dan/contracts/launchd.py::test_bootout_deadline
 - Both job implementations report absent jobs and failed launches — lib/dan/contracts/launchd.py::test_absent_job
 - Herdr job names escape underscores and UTF-8 bytes — lib/dan/tests/test_jobs.py::test_server_labels
 

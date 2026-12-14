@@ -1,6 +1,6 @@
 """Runtime.alert: Bob told of an agent blocked in its pane; the orchestrator too unless it is the blocked session."""
 from dan.model.team import Session
-from ..team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 
 
 def alert(self, s: Session, mins, st):

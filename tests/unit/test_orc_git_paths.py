@@ -1,10 +1,7 @@
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
-from orc_git_paths import orc_git_paths
+from dan.hooks.zone_guard.orc_git_paths import orc_git_paths
 
 
 @pytest.mark.parametrize("sub, rest, expected", [

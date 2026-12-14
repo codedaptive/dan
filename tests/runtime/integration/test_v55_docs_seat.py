@@ -1,6 +1,4 @@
-import sys
 import tomllib
-from types import SimpleNamespace
 
 import pytest
 
@@ -44,10 +42,7 @@ def test_launch_target_docs(runtime_codeteam, v55_zone_team, setting, expected):
                  True, None, id="already-present"),
     pytest.param("", "", False, None, id="not-new"),
 ])
-def test_add_docs_seat(runtime_codeteam, v55_zone_team, monkeypatch, seats, existing, new, expected):
-    monkeypatch.setitem(sys.modules, "codeteam_seat_name", SimpleNamespace(
-        seat_name=lambda manifest, seat: manifest.get("seats", {}).get(seat, "Docs")
-    ))
+def test_add_docs_seat(runtime_codeteam, v55_zone_team, seats, existing, new, expected):
     path = v55_zone_team.team.manifest
     path.write_text(path.read_text().replace("[land]\n", existing + seats + "[land]\n"))
     before = path.read_bytes()

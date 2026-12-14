@@ -1,38 +1,38 @@
 """Local records. Use a sibling temporary file for publication and flock for exclusion."""
+from __future__ import annotations
+
 import errno
 import fcntl
 import os
-import secrets
-import shutil
 import stat
-import tempfile
-import threading
-from contextlib import contextmanager
+from _thread import allocate_lock
 from itertools import count
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from dan.manifest.reader import manifest_data
 from dan.model.clock import duration
+from dan.model.encoding import record_bytes
 from dan.model.errors import FileError
-from dan.model.files import (
-    Decoding,
-    FileInfo,
-    FilePath,
-    check_range,
-    record_bytes,
-    record_text,
-)
-from dan.model.team import Team
+from dan.model.files import Decoding, FileInfo, FilePath
+
+if TYPE_CHECKING:
+    from dan.model.team import Team
 
 
-@contextmanager
-def _file_errors(path: FilePath):
-    try:
-        yield
-    except OSError as error:
-        raise FileError(error.errno, error.strerror, str(path)) from error
-    except ValueError as error:
-        raise FileError(errno.EINVAL, str(error), str(path)) from error
+class _file_errors:
+    """Translate file and path failures without importing the generator context manager."""
+
+    def __init__(self, path: FilePath):
+        self.path = path
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, error, traceback):
+        if isinstance(error, OSError):
+            raise FileError(error.errno, error.strerror, str(self.path)) from error
+        if isinstance(error, ValueError):
+            raise FileError(errno.EINVAL, str(error), str(self.path)) from error
 
 
 class LocalFiles:
@@ -40,10 +40,47 @@ class LocalFiles:
         self._scratch: set[Path] = set()
         self._tokens = count(1)
         self._held: dict[int, int] = {}
-        self._mutex = threading.Lock()
+        self._mutex = allocate_lock()
         self._abandoned: dict[tuple[int, int], list[_Waiter]] = {}
 
+    def expanduser(self, value: str, *, strict: bool = False) -> str:
+        return str(Path(value).expanduser()) if strict else os.path.expanduser(value)
+
+    def realpath(self, path):
+        return os.path.realpath(path)
+
+    def expand_home(self, path, home):
+        from dan.paths.home import expand_home
+        return expand_home(os.fspath(path), home, lambda user: os.path.expanduser("~" + user))
+
+    def link_target(self, path):
+        return os.readlink(path)
+
+    def link_mode(self, path):
+        return os.lstat(path).st_mode
+
+    def same_file(self, left, right):
+        return os.path.samefile(left, right)
+
+    def glob(self, folder=None, pattern=None, *, root_dir=None):
+        if folder is not None and pattern is not None:
+            with _file_errors(folder):
+                return list(Path(folder).glob(pattern))
+        import glob
+        return glob.glob(folder if pattern is None else pattern, root_dir=root_dir)
+
+    def walk(self, path):
+        return os.walk(path)
+
+    def write(self, path, data):
+        with _file_errors(path), open(path, "wb") as stream:
+            stream.write(record_bytes(data))
+
+    def lock_descriptor(self, token):
+        return self._held[token]
+
     def read_bytes(self, path: FilePath, *, offset: int = 0, limit: int | None = None) -> bytes:
+        from dan.model.files import check_range
         check_range(path, offset, limit)
         with _file_errors(path), open(path, "rb") as stream:
             if offset:
@@ -51,13 +88,23 @@ class LocalFiles:
             return stream.read(limit)
 
     def read_text(self, path: FilePath, *, errors: Decoding = "strict") -> str:
+        from dan.model.files import record_text
         return record_text(self.read_bytes(path), errors)
 
     def read_manifest(self, path: FilePath, *, binary: bool = False) -> Team:
+        from dan.manifest.reader import manifest_data
         return manifest_data(self.read_bytes(path), binary=binary)
+
+    def write_text(self, path: FilePath, text: str, *, mode: int | None = None) -> None:
+        payload = record_bytes(text)
+        with _file_errors(path), open(path, "wb") as stream:
+            stream.write(payload)
+            if mode is not None:
+                os.fchmod(stream.fileno(), mode)
 
     def write_atomic(self, path: FilePath, data: str | bytes, *, mode: int = 0o666,
                      durable: bool = False, preserve_mode: bool = False) -> None:
+        import secrets
         payload = record_bytes(data)
         with _file_errors(path):
             target = Path(path)
@@ -65,7 +112,7 @@ class LocalFiles:
                 target = target.resolve()
                 mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else 0o644
             temp = target.with_name(f".dan-{secrets.token_hex(12)}.tmp")
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
             fd = os.open(temp, flags, mode)
             try:
                 with os.fdopen(fd, "wb") as stream:
@@ -84,21 +131,26 @@ class LocalFiles:
         with _file_errors(source):
             os.replace(source, target)
 
-    def append(self, path: FilePath, data: str | bytes, *, mode: int = 0o666) -> None:
-        payload = record_bytes(data)
+    def append(self, path: FilePath, data: str | bytes, *, mode: int = 0o666, locked: bool = False) -> None:
+        payload = data if isinstance(data, bytes) else record_bytes(data)
         with _file_errors(path):
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, mode)
-            with os.fdopen(fd, "ab") as stream:
+            with open(fd, "ab") as stream:
+                if locked:
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX)
+                    except OSError:
+                        pass  # Statusline capture still records the turn when flock is unavailable.
                 stream.write(payload)
 
     def ensure_folder(self, path, *, private=False):
         with _file_errors(path):
-            folder = Path(path)
-            folder.mkdir(parents=True, exist_ok=True, mode=0o700 if private else 0o777)
+            os.makedirs(path, exist_ok=True, mode=0o700 if private else 0o777)
             if private:
-                folder.chmod(0o700)
+                os.chmod(path, 0o700)
 
     def temporary_folder(self):
+        import tempfile
         with _file_errors("temporary folder"):
             folder = tempfile.mkdtemp()
             self._scratch.add(Path(folder))
@@ -108,30 +160,57 @@ class LocalFiles:
         folder = Path(path)
         if folder not in self._scratch:
             raise FileError(errno.EINVAL, "Not a temporary folder", str(path))
-        with _file_errors(path):
-            shutil.rmtree(folder)
-            self._scratch.remove(folder)
+        self.remove_tree(folder)
+        self._scratch.remove(folder)
 
-    def copy_metadata_and_bytes(self, source, target):
+    def copy_metadata_and_bytes(self, source, target, *, follow_symlinks=True):
+        import shutil
         with _file_errors(source):
-            shutil.copy2(source, target)
+            shutil.copy2(source, target, follow_symlinks=follow_symlinks)
 
     def list_folder(self, path: FilePath) -> list[str]:
         with _file_errors(path):
             return sorted(os.listdir(path))
 
-    def info(self, path: FilePath) -> FileInfo:
+    def info(self, path: FilePath, *, follow: bool = True) -> FileInfo:
         with _file_errors(path):
-            info = os.stat(path)
+            info = os.stat(path, follow_symlinks=follow)
             return FileInfo(info.st_size, info.st_mtime_ns, info.st_ino,
-                            stat.S_IMODE(info.st_mode), stat.S_ISDIR(info.st_mode), stat.S_ISREG(info.st_mode))
+                            stat.S_IMODE(info.st_mode), stat.S_ISDIR(info.st_mode), stat.S_ISREG(info.st_mode), info.st_atime_ns)
+
+    def resolve(self, path):
+        with _file_errors(path):
+            return Path(path).resolve()
+
+    def is_link(self, path):
+        return Path(path).is_symlink()
+
+    def walk_files(self, folder):
+        with _file_errors(folder):
+            return [Path(root) / name for root, _, names in os.walk(folder) for name in names]
+
+    def remove_tree(self, folder):
+        import shutil
+        with _file_errors(folder):
+            shutil.rmtree(folder)
+
+    def chmod(self, path, mode):
+        with _file_errors(path):
+            os.chmod(path, mode)
+
+    def executable(self, path):
+        return Path(path).is_file() and os.access(path, os.X_OK)
 
     def exists(self, path: FilePath) -> bool:
-        return Path(path).exists()
+        return os.path.exists(path)
 
     def remove(self, path: FilePath, *, missing_ok: bool = False) -> None:
         with _file_errors(path):
-            Path(path).unlink(missing_ok=missing_ok)
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                if not missing_ok:
+                    raise
 
     def lock(self, path: FilePath, *, timeout: float | None = None, create: bool = True,
              mode: int = 0o600) -> int | None:
@@ -139,7 +218,7 @@ class LocalFiles:
             timeout = duration(max(timeout, 0))
         flags = os.O_RDWR | os.O_CREAT if create else os.O_RDONLY
         with _file_errors(path):
-            fd = os.open(path, flags | os.O_NOFOLLOW, mode)
+            fd = os.open(path, flags, mode)
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | (0 if timeout is None else fcntl.LOCK_NB))
             except BlockingIOError:
@@ -157,6 +236,7 @@ class LocalFiles:
             return token
 
     def _wait(self, fd: int, timeout: float) -> int | None:
+        import threading
         # A blocking flock joins the kernel's wait queue. Polling can lose every release.
         # Reuse a timed-out waiter on the same inode rather than leaking a thread per tick.
         info = os.fstat(fd)
@@ -224,5 +304,6 @@ class LocalFiles:
 class _Waiter:
     def __init__(self, fd: int):
         self.fd = fd
+        import threading
         self.done = threading.Event()
         self.error: OSError | None = None

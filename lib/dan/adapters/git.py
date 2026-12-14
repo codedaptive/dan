@@ -1,11 +1,15 @@
 """Program wiring supplies a Proc and the caller's Git environment, including any temporary index."""
+from __future__ import annotations
+
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, GitError, ProcessError
-from dan.model.git import Change, Commit, Entry, Worktree
-from dan.ports.files import Files
-from dan.ports.proc import Proc
+
+if TYPE_CHECKING:
+    from dan.ports.files import Files
+    from dan.ports.proc import Proc
 
 
 def _fields(data):
@@ -13,6 +17,7 @@ def _fields(data):
 
 
 def _entry(mode, oid):
+    from dan.model.git import Entry
     if mode == "000000":
         return None
     return Entry(mode, "commit" if mode == "160000" else "blob", oid)
@@ -86,6 +91,7 @@ class GitAdapter:
         return self._run(repo, "cat-file", "blob", revision).stdout
 
     def tree(self, repo, revision, *, recursive=True, paths=(), directories=False):
+        from dan.model.git import Entry
         options = (["-r"] if recursive else []) + (["-d"] if directories else [])
         data = self._run(repo, "ls-tree", "-z", *options, revision, "--", *paths)
         result = {}
@@ -133,6 +139,7 @@ class GitAdapter:
 
     def log(self, repo, tips=("HEAD",), *, exclude=(), first_parent=False, merges=None, reverse=False,
             limit=None, since=None, grep=None, ignore_missing=False):
+        from dan.model.git import Commit
         options = [flag for flag, enabled in (("--first-parent", first_parent), ("--reverse", reverse),
                    ("--ignore-missing", ignore_missing), ("--merges", merges is True), ("--no-merges", merges is False))
                    if enabled]
@@ -168,6 +175,7 @@ class GitAdapter:
                                  *options, base, *([head] if head else []), "--", *paths).stdout)
 
     def changes(self, repo, base, head, *, detect_moves=False):
+        from dan.model.git import Change
         data = self._run(repo, "diff", "--raw", "-z", "--no-abbrev", "-M100%" if detect_moves else "--no-renames",
                          base, head)
         fields = iter(_fields(data.stdout))
@@ -207,6 +215,18 @@ class GitAdapter:
         data = self._run(repo, "grep", "-lzE", "-e", pattern, *([revision] if revision else []), "--", *paths, ok=(0, 1))
         return [p.removeprefix(f"{revision}:") if revision else p for p in _fields(data.stdout)]
 
+    def tracks_top(self, repo, top):
+        ignored = {"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"}
+        env = {key: value for key, value in self.env.items() if key not in ignored}
+        env["GIT_CEILING_DIRECTORIES"] = str(Path(repo).parent)
+        try:
+            result = self.proc.run([self.executable, "-C", repo, "ls-files", "--", f":(icase,literal){top}"], env=env)
+        except ProcessError as error:
+            raise GitError(str(error)) from error
+        if result.returncode:
+            raise GitError(result.error_text())
+        return bool(result.stdout.strip())
+
     def files(self, repo, *, untracked=False, paths=()):
         options = ["--others", "--exclude-standard"] if untracked else []
         return _fields(self._run(repo, "ls-files", "-z", *options, "--", *paths).stdout)
@@ -228,6 +248,7 @@ class GitAdapter:
         return tuple(line.strip().removesuffix("/") for line in listing.splitlines() if line.strip())
 
     def worktrees(self, repo):
+        from dan.model.git import Worktree
         data = self._run(repo, "worktree", "list", "--porcelain", "-z").stdout
         trees = []
         for record in data.split(b"\0\0"):
@@ -323,6 +344,9 @@ class GitAdapter:
 
     def revert(self, repo, revision, *, mainline=None):
         self._run(repo, "revert", "--no-edit", *(["-m", str(mainline)] if mainline else []), revision)
+
+    def query_config(self, repo, options, query, env):
+        return self.proc.run([self.executable, "-C", repo, *options, "config", *query], env=env)
 
     def config(self, repo, key, *, overrides=()):
         options = [arg for value in overrides for arg in ("-c", value)]

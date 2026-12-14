@@ -1,11 +1,9 @@
 """D587: identify code package folders below a repository root."""
-import sys
-from pathlib import Path
+from dan.testing.hooks import hook_inputs
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share" / "claude-hooks"))
-from code_package_folder import PACKAGE_MARKERS, code_package_folder
+from dan.hooks.zone_guard.code_package_folder import PACKAGE_MARKERS, code_package_folder
 
 
 def test_package_markers():
@@ -28,24 +26,26 @@ def test_package_markers():
 ])
 def test_code_package_folder(tmp_path, markers, path, expected, as_string):
     repo = tmp_path / "repo"
-    repo.mkdir()
+    files = hook_inputs()["ports"].files
+    files.ensure_folder(repo)
     for marker in markers:
         marker_path = tmp_path / marker
-        marker_path.parent.mkdir(parents=True, exist_ok=True)
-        marker_path.touch()
+        files.ensure_folder(marker_path.parent)
+        files.write(marker_path, "")
     path = tmp_path / path
     if path.name == "main.rs":
-        path.parent.mkdir(parents=True, exist_ok=True)
+        files.ensure_folder(path.parent)
     if as_string:
         path, repo = str(path), str(repo)
-    assert code_package_folder(path, repo) == (tmp_path / expected if expected else None)
+    assert code_package_folder(files, path, repo) == (tmp_path / expected if expected else None)
 
 
 def test_resolves_symlinks_before_containment(tmp_path):
     repo = tmp_path / "repo"
     pkg = repo / "pkg"
-    pkg.mkdir(parents=True)
-    (pkg / "pyproject.toml").touch()
+    files = hook_inputs()["ports"].files
+    files.ensure_folder(pkg)
+    files.write(pkg / "pyproject.toml", "")
     alias = tmp_path / "alias"
-    alias.symlink_to(pkg, target_is_directory=True)
-    assert code_package_folder(alias / "new.py", repo) == pkg.resolve()
+    files.links[alias] = str(pkg)
+    assert code_package_folder(files, alias / "new.py", repo) == pkg

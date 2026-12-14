@@ -1,13 +1,7 @@
-import importlib.util
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("redirects", ROOT / "share" / "claude-hooks" / "redirects.py")
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-redirects = module.redirects
+from dan.hooks.words.redirects import redirects
 
 
 @pytest.mark.parametrize("words, expected", [

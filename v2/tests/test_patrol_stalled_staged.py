@@ -4,7 +4,7 @@ import pytest
 from conftest import integration_module
 from codeteam2 import patrol
 from codeteam2.patrol_stalled_waits import patrol_stalled_waits
-from codeteam2.team import v1
+from codeteam2.program import v1
 
 pytestmark = integration_module
 

@@ -1,7 +1,9 @@
 """A controllable wall clock. Moving the wall leaves elapsed time alone."""
 from collections.abc import Callable
+from contextlib import contextmanager
 from heapq import heappop, heappush
 from itertools import count
+from uuid import UUID
 
 from dan.model.clock import duration
 
@@ -11,7 +13,11 @@ class FakeClock:
         self.wall_ns = round(now * 1_000_000_000)
         self.elapsed_ns = 0
         self._order = count()
+        self._sessions = count(1)
         self._events: list[tuple[int, int, Callable[[], None]]] = []
+
+    def new_sid(self) -> str:
+        return str(UUID(int=next(self._sessions), version=4))
 
     def now(self) -> float:
         return self.wall_ns / 1_000_000_000
@@ -24,6 +30,22 @@ class FakeClock:
 
     def sleep(self, seconds: float) -> None:
         self.advance_until(seconds, lambda: False)
+
+    @contextmanager
+    def periodic(self, seconds, action):
+        interval = max(duration(seconds), 1e-9)
+        active = True
+
+        def repeat():
+            if active:
+                action()
+                self.call_later(interval, repeat)
+
+        repeat()
+        try:
+            yield
+        finally:
+            active = False
 
     def call_later(self, seconds: float, action: Callable[[], None]) -> None:
         """Arrange a state change during a sleep or bounded wait, without a real timer."""

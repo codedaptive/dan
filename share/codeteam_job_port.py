@@ -9,7 +9,7 @@ _PORTS: dict = {}  # Cache only Cargo.toml/Package.swift walk results; recheck m
 _LANE_PORT = "lane tests"  # One port for every lane key; no folder port (one word, no spaces), "*" or "slot <name>" equals it.
 
 
-def job_port(j: dict) -> str:
+def job_port(j: dict, *, files=None) -> str:
     """Return the port the build queue compares: two running jobs in one worktree with the same port take turns, so
     they never share a build database, a target folder or a test folder (bar the known collision below); "*" holds
     the whole tree and matches every port.
@@ -44,19 +44,20 @@ def job_port(j: dict) -> str:
     wt = j.get("worktree")
     if not wt:
         return "swift"
-    return _PORTS.get((wt, d)) or _package_port(wt, d)
+    return _PORTS.get((wt, d)) or _package_port(wt, d, files)
 
 
-def _package_port(wt: str, d: str) -> str:
+def _package_port(wt: str, d: str, files=None) -> str:
     """The port of the first package at or above DIR inside the worktree, cached when found; swift when DIR is
     missing; DIR when it is in no package."""
     root = Path(wt)
     p = root / d
-    if not p.exists():
+    exists = files.exists if files else Path.exists
+    if not exists(p):
         return "swift"
     while True:
         for manifest, port in (("Cargo.toml", "rust"), ("Package.swift", "swift")):
-            if (p / manifest).exists():
+            if exists(p / manifest):
                 _PORTS[(wt, d)] = port
                 return port
         if p == root or root not in p.parents:

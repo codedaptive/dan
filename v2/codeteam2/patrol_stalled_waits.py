@@ -16,7 +16,7 @@ from .stalled_waits import stalled_waits
 
 class _Team(Protocol):
     """What this function reads of v1's Team itself; the rest it passes to v1 (bin/codeteam, loaded at runtime by
-    team/load_v1.py, so `v1.Team` cannot be imported for typing)."""
+    codeteam2/program.py, so `v1.Team` cannot be imported for typing)."""
 
     @property
     def root(self) -> Path: ...
@@ -122,7 +122,7 @@ def patrol_stalled_waits(t: _Team, lanes: Mapping[str, Any], records: Iterable[M
     the user holds; landing: work orders a live land names; st: the loop's state per session, keyed by lane, whose
     records show each lane's leads (lead_state). It passes the ledger rows as names, and as `staged` the
     records whose tree a waiting row of their own lane stages (staged_trees)."""
-    from .team import v1
+    from codeteam2.program import v1
     try:
         land = t.root / "land"
         if not (land / "wo").is_dir() or not v1.landing(t):

@@ -2,7 +2,7 @@
 from .. import screen as screen_mod
 from dan.model.errors import HerdrError
 from dan.model.team import Session
-from ..team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 from .constants import WALK_KEY_CAP
 
 

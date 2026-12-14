@@ -3,7 +3,7 @@ no git."""
 import contextlib
 from pathlib import Path
 
-from ...team import v1
+from codeteam2.program import v1
 from .git_dir import git_dir
 
 

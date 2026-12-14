@@ -1,0 +1,4 @@
+- A restart mark allows both seat and subagent starts until the next idle restart — tests/runtime/test_zone_restart_refuse.py::test_restart_mark_allows_start
+- Bake-off agents retain only supported overrides and log the choice — zone/tests/integration/test_agent_effort_guard_hook.py::test_bakeoff_start
+- Other agents inherit their own model and effort — zone/tests/integration/test_agent_effort_guard_hook.py::test_other_agent_drops_model_and_effort
+- Unreadable events pass silently — zone/tests/integration/test_agent_effort_guard_hook.py::test_bad_json_is_silent

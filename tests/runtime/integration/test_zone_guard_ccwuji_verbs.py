@@ -1,10 +1,10 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -106,7 +106,7 @@ def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
     folder = {"own": request, "other": other, "request-record": request,
               "zone-record": zone, "zone-plain": zone}[cwd]
     if cwd in ("request-record", "zone-record"):
-        gitdir = tmp_path / "gitdir"
+        gitdir = home / "gitdir"
         gitdir.mkdir()
         (folder / ".git").write_text(f"gitdir: {gitdir}\n")
         (gitdir / "wuji-folder.json").write_text(json.dumps({"kind": cwd.removesuffix("-record"), "zone": "zone"}))
@@ -119,8 +119,7 @@ def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
                 "CODETEAM_MANIFEST": str(team / "team.toml")})
     payload = {"tool_name": "Bash", "tool_input": {"command": command},
                "cwd": str(folder)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
     log = home / ".claude/audit/hook-events.log"
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected
@@ -185,8 +184,7 @@ def test_pretool_ccwuji_landing_sessions(tmp_path, session, command, agent_id, e
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
     if agent_id:
         payload["agent_id"] = agent_id
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
     log = home / ".claude/audit/hook-events.log"
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected

@@ -8,7 +8,7 @@ import pytest
 
 from conftest import integration_module
 from codeteam2.check_agents import check_agents
-from codeteam2.team import Team
+from dan.team.team import Team
 
 pytestmark = integration_module
 
@@ -169,6 +169,8 @@ def test_check_agents_resume_one_at_a_time(tmp_path, case, first_b, waits):
     for key in keys:
         team = Team.__new__(Team)
         team.dir = tmp_path / key
+        from dan.testing.team import team_inputs
+        _, _, team.ports = team_inputs(team.dir)
         team.dir.mkdir()
         team.manifest = f"/teams/{key}.toml"
         team.cfg = {}

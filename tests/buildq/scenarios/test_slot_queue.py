@@ -1,0 +1,168 @@
+"""Slot admission, delayed grants and fallbacks using the queue's actual file protocol."""
+import json
+import signal
+from pathlib import Path
+
+import pytest
+from dan.buildq.slot.admission import claim_fallback, write_job
+from dan.buildq.slot.client import command, real_tool
+from dan.buildq.slot.forward_signals import ForwardSignals
+from dan.buildq.slot.record_exit import record_exit
+from dan.buildq.slot.run_tool import run_tool
+from dan.model.errors import ToolNotFound
+from dan.model.process import Result
+from dan.testing.buildq import locked
+
+
+@pytest.fixture
+def cargo(ports, tmp_path):
+    tool = tmp_path / "tools/cargo"
+    ports.files.ensure_folder(tool.parent)
+    ports.files.write_atomic(tool, "cargo", mode=0o700)
+    ports.env.update(PATH=str(tool.parent), CODETEAM_BUILDQ_TICK="0.1")
+    ports.cwd = tmp_path / "team-x/proj"
+    ports.git.init(str(ports.cwd))
+    return str(tool)
+
+
+def execute(ports, tool, args, code):
+    ports.proc.programs[tool] = lambda call: (0, Result(code))
+    status = run_tool(ports, ForwardSignals(ports), tool, args)
+    assert status == code
+    return status
+
+
+@pytest.mark.parametrize("case", ["grant", "position", "warm", "warming", "slow", "no-session", "outside"])
+def test_grant(ports, world, cargo, case, capsys):
+    if case != "no-session":
+        ports.env["CODETEAM_SESSION"] = "s1"
+    if case == "outside":
+        ports.cwd = ports.home
+    if case == "warming":
+        ports.env["CODETEAM_WARMING"] = "1"
+    lock = ports.cwd / ".git/codeteam-warm.lock"
+    world.files.ensure_folder(lock.parent)
+    def update(**fields):
+        path, = world.files.glob(world.q, "*.json")
+        row = json.loads(world.files.read_text(path))
+        assert row["env"] == {}
+        world.write(path, row | fields)
+
+    def launch(call):
+        assert call.new_session and call.cwd == "/"
+        assert call.env["CODETEAM_QUEUE_DIR"] == str(world.q)
+        ports.clock.call_later(.3, lambda: world.files.lock(world.q / ".runner.lock"))
+        return 0, Result(0)
+
+    if case == "slow":
+        ports.env["CODETEAM_BUILDQ_LAUNCH"] = "launch"
+        ports.proc.programs["launch"] = launch
+    else:
+        world.files.lock(world.q / ".runner.lock")
+    world.write(world.beat, {"beat": ports.clock.now()})
+    if case == "position":
+        ports.clock.call_later(.1, lambda: update(position=2))
+    if case == "warm":
+        ports.clock.call_later(.1, lambda: update(hold="warm"))
+    ports.clock.call_later(.5, lambda: update(state="running", started=ports.clock.now()))
+    with locked(world.files, lock):
+        argv = command(ports, "cargo", ["build"])
+    assert argv[3:] == [cargo, "build"]
+    path = Path(argv[2])
+    row = world.read(path.stem)
+    assert row["kind"] == "slot" and row["class"] == "dev" and row["pid"] == ports.pid
+    assert row["command"] == ["cargo", "build"] and row["tool"] == "cargo" and row["key"] == "slot cargo"
+    assert row["worktree"] == (None if case == "outside" else str(ports.cwd))
+    assert row["team"] == (None if case == "outside" else "team-x")
+    assert row["session"] == (None if case == "no-session" else "s1")
+    assert row["warm_lock"] == (None if case in ("outside", "warming") else str(lock))
+    assert ports.clock.now() >= row["started"] >= row["submitted"] + .4
+    assert not row["fallback"] and world.files.info(path).mode == 0o600
+    assert ports.env["CODETEAM_SLOT_HELD"] == "1"
+    if case == "slow":
+        assert sum(p.invocation.argv[0] == "launch" for p in ports.proc.processes.values()) == 1
+    err = capsys.readouterr().err
+    if case in ("position", "warm"):
+        assert "A build share is free. Starting." in err
+        assert err.count("still being warmed" if case == "warm" else "number 2") == 1
+    record_exit(ports, path, execute(ports, cargo, argv[4:], 7))
+    saved = world.read(path.stem)
+    assert saved["state"] == "done" and saved["exit"] == 7 and saved["env"] == {}
+    assert sum(p.invocation.argv[0] == cargo for p in ports.proc.processes.values()) == 1
+
+
+@pytest.mark.parametrize("args,env", [
+    (["build"], {"CODETEAM_SLOT_HELD":"1"}), (["build"], {"CODETEAM_BUILDQ_TICKET":"x"}),
+    (["clippy", "--version"], {}), (["build", "--help"], {}), (["check", "-V"], {})])
+def test_direct(ports, cargo, args, env):
+    ports.env.update(env)
+    assert command(ports, "cargo", args) == [cargo, *args]
+    assert ports.env.items() >= env.items()
+    assert execute(ports, cargo, args, 7) == 7
+    assert not ports.files.glob(ports.root / "run/queue", "*.json")
+
+
+@pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator"])
+@pytest.mark.parametrize("code", [0, 7, -signal.SIGTERM])
+def test_fallback(ports, cargo, case, code, capsys):
+    q = ports.root / "run/queue"
+    if case == "stale":
+        ports.files.ensure_folder(q, private=True)
+        ports.files.lock(q / ".runner.lock")
+        ports.files.write_atomic(q.parent / "queue-runner.json", '{"beat":1}')
+    elif case == "never-alive":
+        ports.env.update(CODETEAM_BUILDQ_LAUNCH="dead", CODETEAM_BUILDQ_START_WAIT=".3")
+        ports.proc.programs["dead"] = lambda call: (0, Result(0))
+    args = ["run", "--", "--version"] if case == "separator" else ["build"]
+    argv = command(ports, "cargo", args)
+    assert argv[3:] == [cargo, *args] and ports.env["CODETEAM_SLOT_HELD"] == "1"
+    assert "build queue unavailable" in capsys.readouterr().err
+    path = Path(argv[2])
+    row = json.loads(ports.files.read_text(path))
+    assert row["fallback"] and row["env"] == {} and row["state"] == "running"
+    record_exit(ports, path, execute(ports, cargo, args, code))
+    row = json.loads(ports.files.read_text(path))
+    assert (row["state"], row["exit"]) == ("done", code)
+    assert row["exit_reason"] == ("killed by SIGTERM" if code < 0 else None)
+    assert ports.files.info(q).mode == 0o700 and not ports.files.exists(q.parent / "slots")
+    assert not any(p.invocation.argv[0] == "tmutil" for p in ports.proc.processes.values())
+
+
+def test_grant_wins_stale_heartbeat_race(ports, world, cargo):
+    path = write_job(ports, world.q, "cargo", ["build"])
+    world.write(path, world.read(path.stem) | {"state": "running"})
+    before = world.files.read_bytes(path)
+    assert claim_fallback(ports, world.q, path, "stale") == "running"
+    assert world.files.read_bytes(path) == before
+    record_exit(ports, path, execute(ports, cargo, ["build"], 7))
+    assert world.read(path.stem)["state"] == "done" and not world.read(path.stem)["fallback"]
+
+
+def test_unwritable_queue(ports, cargo, capsys):
+    ports.files.write_atomic(ports.home / "blocked", "existing")
+    ports.env["CODETEAM_QUEUE_DIR"] = str(ports.home / "blocked/queue")
+    assert command(ports, "cargo", ["build"]) == [cargo, "build"]
+    assert "build queue unavailable" in capsys.readouterr().err
+    assert ports.files.read_text(ports.home / "blocked") == "existing"
+    assert execute(ports, cargo, ["build"], 7) == 7
+
+
+@pytest.mark.parametrize("jobs", [None, "3"])
+def test_jobs_per_slot(ports, cargo, jobs):
+    if jobs:
+        ports.env["CODETEAM_JOBS_PER_SLOT"] = jobs
+    command(ports, "cargo", ["build"])
+    assert ports.env["CARGO_BUILD_JOBS"] == (jobs or "4")
+
+
+def test_no_wrapper_recursion(ports, cargo):
+    wrappers = [ports.home / x for x in ("A", "B")]
+    for folder in wrappers:
+        ports.files.ensure_folder(folder)
+        ports.files.write_atomic(folder / "cargo", 'exec "$(dirname "$0")/codeteam-slot" cargo "$@"', mode=0o700)
+    ports.env["PATH"] = ":".join(map(str, [*wrappers, Path(cargo).parent]))
+    assert command(ports, "cargo", ["--version"]) == [cargo, "--version"]
+    assert execute(ports, cargo, ["--version"], 7) == 7 and len(ports.proc.processes) == 1
+    ports.env["PATH"] = ":".join(map(str, wrappers))
+    with pytest.raises(ToolNotFound, match="codeteam-slot: no real cargo"):
+        real_tool(ports, "cargo")

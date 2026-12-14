@@ -19,7 +19,7 @@ def test_run(processes):
     assert processes.proc.run(words, cwd=processes.folder, env=env, capture="merged", new_session=True) == Result(
         17, expected + b"diagnostic\n")
     assert processes.proc.run(words, cwd=processes.folder, env=env, capture="stdout") == Result(17, expected)
-    for capture in ("discard", "inherit"):
+    for capture in ("discard", "inherit", "stderr"):
         assert processes.proc.run(words, cwd=processes.folder, env=env, capture=capture) == Result(17)
 
 
@@ -65,6 +65,8 @@ def test_signals(processes):
         pid = processes.proc.spawn_detached([processes.sleep, "60"], cwd=processes.folder)
         processes.children.append(pid)
         assert processes.proc.pid_alive(pid)
+        cpu = processes.proc.cpu_seconds(pid)
+        assert cpu is None or cpu >= 0
         birth = processes.proc.birth(pid)
         if birth is not None:
             assert len(birth.split(".")[1]) == 6
@@ -72,6 +74,7 @@ def test_signals(processes):
         processes.proc.signal(pid, signal.SIGTERM, group=group)
         processes.await_exit(pid)
         assert not processes.proc.pid_alive(pid)
+        assert processes.proc.cpu_seconds(pid) is None
     for bad in (0, -1):
         assert not processes.proc.pid_alive(bad)
         assert processes.proc.birth(bad) is None
@@ -79,11 +82,50 @@ def test_signals(processes):
             processes.proc.signal(bad, signal.SIGTERM)
         with pytest.raises(ProcessError):
             processes.proc.kill_tree(bad, signal.SIGTERM)
+        with pytest.raises(ProcessError):
+            processes.proc.descendants(bad)
 
 
 def test_descendants(processes):
     parent, child = processes.family()
     assert processes.proc.pid_alive(child)
+    assert child in processes.proc.descendants(parent)
     processes.proc.kill_tree(parent, signal.SIGTERM)
     processes.await_exit(child)
     processes.await_exit(parent)
+
+
+def test_watch_separates_streams(processes):
+    proc = processes.proc
+    pid = proc.start_job([processes.echo, "hello", "9"], cwd=processes.folder, env={"KEY": "x"}, watch=True)
+    processes.children.append(pid)
+    output = {1: b"", 2: b""}
+    try:
+        for _ in range(100):
+            more, chunks = proc.pump(pid, .1)
+            for channel, data in chunks:
+                output[channel] += data
+            if not more:
+                break
+        assert not more
+    finally:
+        proc.close_output(pid)
+    assert output == {1: (processes.folder + "\nx\nhello\n").encode(), 2: b"diagnostic\n"}
+    assert proc.wait(pid) == 9
+
+
+def test_supervised_log(processes):
+    pid = processes.proc.start_job([processes.echo, "line", "9"], cwd=processes.folder,
+                                   env={"KEY": "x"}, new_session=True, stream=False, log=processes.log)
+    processes.children.append(pid)
+    assert processes.proc.wait(pid) == 9
+    assert processes.log_mode() == 0o600
+    assert processes.read_log() == (processes.folder + "\nx\nline\ndiagnostic\n").encode()
+
+
+def test_supervised_priority(priority_processes):
+    case = priority_processes
+    pid = case.proc.start_job(case.priority, nice=19)
+    case.children.append(pid)
+    assert case.proc.read_line(pid) == b"19\n"
+    assert case.proc.wait(pid) == 0

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .. import patrol as _patrol
 from ..lane_session import lane_session
-from ..lists.exception_lines import exception_lines
+from codeteam2.reports import exception_lines
 from ..patrol_landing import patrol_landing
 from ..patrol_stalled_waits import patrol_stalled_waits
 from ..store import FLAG_NO_WAKE
@@ -28,7 +28,7 @@ def findings(team, status, st, store, now=None, log=None):
 
     A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
     they ride along once when first seen and never wake (patrol_wakes)."""
-    from ..team import v1
+    from codeteam2.program import v1
     v1._CWDS = None        # v1 caches its lsof listing per process and the loop lives for days: one listing a round
     now = now or time.time()
     t, tj = team.t, team.team_json()
@@ -113,7 +113,7 @@ def _unanswered(team, store, n, r, status, st, records, now, idle_min, orc, comm
     orchestrator's rows (orc: its names and rows, from _orchestrator) are joined to them by id. Work is a ledger
     row or an open work-order record of the lane whose tree exists, queued or held included. commits: the pass's
     base and landing branch commits, from _commits."""
-    from ..team import v1
+    from codeteam2.program import v1
     s = team.session(n)
     names = {n} | ({s.display, s.agent} if s else set())
     orc_names, orc_rows = orc
@@ -140,7 +140,7 @@ def _commits(t, now) -> tuple:
     """The last day's commits on the team's base and landing branches, as (epoch seconds, full message), read once a
     pass with v1's git; a failed read gives none. The read touches t.repo, t.base and t.m inside the
     try, so a team without them gives none too."""
-    from ..team import v1
+    from codeteam2.program import v1
     try:
         out = v1.git(t.repo, "log", "--ignore-missing", f"--since=@{int(now - DAY_S)}", "--format=%ct%x1f%B%x1e",
                      t.base, v1.landing_branch(t), check=False)

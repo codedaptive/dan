@@ -3,20 +3,21 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
-import sys
 
 import pytest
 
+from test_zone_guard_run_hook import run_hook
+
 
 def test_glob_matches_recursive_relative_slash(tmp_path, monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
-    glob_matches = importlib.import_module("glob_matches").glob_matches
+    from dan.hooks.words.glob_matches import glob_matches
+    from dan.testing.hooks import tree_inputs
+    from dan.hooks.session import Session
     (tmp_path / "a/b").mkdir(parents=True)
     (tmp_path / ".hidden").mkdir()
     (tmp_path / "file").touch()
 
-    assert glob_matches("**/", str(tmp_path)) == ["./", "a/", "a/b/"]
+    assert glob_matches(Session(**tree_inputs(tmp_path)), "**/", str(tmp_path)) == ["./", "a/", "a/b/"]
 
 
 @pytest.mark.parametrize("operation,grant,allowed", [
@@ -98,14 +99,14 @@ def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, gran
             (cwd / "deep/f").touch()
         root = cwd.parents[1] if operation == "recursive-glob-other" else cwd
         suffix = "/**/app/f" if operation == "recursive-glob-other" else "/**/f"
-        assert str(nested) in shell_expansion("zsh", f"{shlex.quote(str(root))}{suffix}")
+        assert str(nested) in shell_expansion(f"{root}{suffix}")
     if operation == "recursive-glob-cap":
         many = cwd / "many"
         many.mkdir()
         for i in range(1001):
             (many / f"f{i}").write_text("")
     elif operation in ("recursive-folder-cap", "recursive-folder-under-cap"):
-        monkeypatch.setattr(importlib.import_module("glob_matches"), "FOLDER_CAP", 5, raising=False)
+        monkeypatch.setattr(importlib.import_module("dan.hooks.words.glob_matches"), "FOLDER_CAP", 5, raising=False)
         root = cwd / "budget"
         root.mkdir()
         for i in range(8 if operation == "recursive-folder-cap" else 1):
@@ -225,8 +226,7 @@ def test_pretool_orc_nul_write_words(tmp_path, command, expected):
                CODETEAM_SESSION="orc", CODETEAM_MANIFEST=str(manifest))
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
     hook = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
-    result = subprocess.run([sys.executable, str(hook), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
+    result = run_hook(hook, ("pretool",), input=json.dumps(payload), env=env)
     assert result.returncode == expected
 
 

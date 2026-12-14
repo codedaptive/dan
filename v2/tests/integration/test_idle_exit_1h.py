@@ -7,7 +7,8 @@ import time
 import pytest
 
 from codeteam2.scheduler import Runtime
-from codeteam2.team import CT_HOME, Team
+from dan.team.constants import CT_HOME
+from codeteam2.program import open_team as Team
 from conftest import (ExitDialogPane, FakeHerdr, FakeStore, FakeTeam, _halt_team, integration_module, isolated_git,
                       owned)
 

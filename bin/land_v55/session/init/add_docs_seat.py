@@ -9,10 +9,8 @@ def add_docs_seat(t, new) -> None:
     when seat_name cannot be imported or refuses the manifest."""
     if not new or not host.land_v55(t) or any(a.get("agent") == "docs" for a in t.assistants.values()):
         return
-    if str(host.TOOL_DIR / "share") not in host.sys.path:
-        host.sys.path.insert(0, str(host.TOOL_DIR / "share"))
     try:
-        from codeteam_seat_name import seat_name
+        from dan.manifest.seats import seat_name
         name = seat_name(t.m, "docs")
     except (ImportError, ValueError):
         return

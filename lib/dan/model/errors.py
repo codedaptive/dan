@@ -1,8 +1,6 @@
 """Shared failures for Dan’s workflows and side-effect ports."""
 from __future__ import annotations
 
-from .history import Refusal
-
 
 class JjError(Exception):
     # ccwuji's parsed answer when the error is a ccwuji refusal (codeteam_ccwuji) or rework's nothing-to-squash, so a
@@ -49,6 +47,14 @@ class CouldNotRunRefusal(str):
     """guard_run's refusal when the check could not run; cmd_job_submit exits COULD_NOT_RUN for it."""
 
 
+class InstallFailed(Exception):
+    """A queue service could not be installed. The message names the label and reason."""
+
+
+class ToolNotFound(Exception):
+    """The slot client found no real tool outside the wrapper directories."""
+
+
 class QueueUnavailable(Exception):
     """The queue cannot give this build a turn; the message is the reason printed to the user."""
 
@@ -64,6 +70,7 @@ class Denied(Exception):
 class WujiRefused(JjError):
     """A parsed refusal. Extra fields such as paused_folder and refused_paths survive."""
     def __init__(self, answer: dict):
+        from .history import Refusal
         self.answer = answer
         value = answer["outcome"]
         try:

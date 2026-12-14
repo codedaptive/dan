@@ -7,7 +7,7 @@
 - History errors retain the Wuji answer or the refused base positions — tests/unit/test_dan_model.py::test_history_refusal
 - Session and guard errors carry their codes and refusal details — tests/unit/test_dan_model.py::test_session_errors
 - A carried order holds its name, unlanded commits and cut time — tests/unit/test_codeteam_carried_order.py::test_a_record_gives_its_name_unlanded_commits_and_cut_time
-- The queue client reports the runner start failure — bin/buildq/runner/tests/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
+- The queue client reports the runner start failure — tests/buildq/runner/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
 - A stalled job write carries the affected ticket — tests/unit/test_dan_model.py::test_stalled_ticket
 - A check that could not run has its own refusal type — zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_could_not_run_values
 - Join, squash and trial merge results are immutable and compare by value — tests/unit/test_dan_model.py::test_result_dataclasses_are_frozen_and_equal
@@ -23,9 +23,11 @@
 - File metadata exposes byte size and nanosecond and second times — lib/dan/contracts/files.py::test_append_and_info
 - Text conversion preserves binary records and distinguishes decoding policies — lib/dan/contracts/files.py::test_text_and_bytes
 - Invalid byte offsets report EINVAL — lib/dan/contracts/files.py::test_byte_window
+- Encoding a malformed record cannot replace a valid one — lib/dan/contracts/files.py::test_failed_write
 
 ## proc
 
+- Exit fields distinguish codes, signals and an unknown result after adoption — tests/buildq/runner/test_buildq_job_exit.py::test_reconcile_job_exit
 - Process exits retain raw streams and failures distinguish deadlines from start errors — lib/dan/contracts/proc.py::test_run, lib/dan/contracts/proc.py::test_failures
 
 ## git
@@ -55,7 +57,19 @@
 
 - Job labels and programs identify old copies independent of filename — lib/dan/contracts/launchd.py::test_installed_plists
 - Distinct UTF-8 session names retain distinct job labels — lib/dan/tests/test_jobs.py::test_server_labels
+- A failed service installation reports the label and reason — tests/buildq/watchdog/test_watchdog_install.py::test_launchd_arguments_and_error
+
+## buildq
+
+- Tool lookup reports a missing executable outside wrappers — tests/buildq/scenarios/test_slot_queue.py::test_no_wrapper_recursion
 
 ## net
 
 - A network error retains the HTTP status — lib/dan/contracts/net.py::test_http_error
+
+## team
+
+- A team view supplies report settings and seat list IDs — v2/tests/test_list_reports.py::test_reports
+- Launch configuration groups flags, settings, exports and paths — lib/dan/contracts/team.py::test_session_inputs
+- Seat data separates managed staff and live launch targets — lib/dan/contracts/team.py::test_session_inputs
+- Team settings capture the opening machine values — lib/dan/contracts/team.py::test_session_machine

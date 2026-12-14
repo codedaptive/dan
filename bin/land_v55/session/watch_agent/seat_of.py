@@ -55,7 +55,7 @@ def seat_of(session_id: str) -> dict | None:
                               (None, None))
         if key is None:
             continue
-        name = host.loop_module("team").agent_name
+        from dan.team.agent_name import agent_name as name
         return {"key": key, "label": name(product, key), "others": [name(product, k) for k in seats if k != key],
                 "product": product, "herdr_session": herdr_session, "team": root / "team",
                 "newer": seats[key]["sid"] if entry else None, "ended_at": entry.get("ended_at") if entry else None}

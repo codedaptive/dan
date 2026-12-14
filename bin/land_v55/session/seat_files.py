@@ -27,7 +27,7 @@ def seat_files(t, team, seats=()) -> dict:
     unknown = [s for s in seats if s not in names]
     if unknown:
         host.sys.exit(f"not a seat of {t.product}: {', '.join(unknown)}")
-    v2team = host.loop_module("team").Team(t.manifest) if (t.home / "v2" / "up").exists() else None
+    v2team = host.loop_module("program").open_team(t.manifest) if (t.home / "v2" / "up").exists() else None
     out = {}
     for name in seats or names:
         cwd, display, agent, role, mode, model = host.launch_target(t, team, name)

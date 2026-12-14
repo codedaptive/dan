@@ -5,7 +5,7 @@ copy it replaced, so a clone reused build after build piles up every old copy. A
 newest write and its newest read are a day back: another feature set or profile can still link a copy the latest
 build did not write, and reading a file updates its atime on this volume, so a copy still in use shows a recent atime.
 """
-import os
+from codeteam_newest_write import children, real_dir
 import re
 from pathlib import Path
 
@@ -14,12 +14,12 @@ ENTRY = re.compile(r"^(lib)?(?P<name>.+)-(?P<hash>[0-9a-f]{16})(?P<ext>\..+)?$")
 LIB_EXTS = (".rlib", ".rmeta", ".dylib", ".so", ".a")
 
 
-def _copies(deps):
+def _copies(deps, files=None):
     """{hash: [(name, path, ext, lstat)]} for the matching entries of deps; {} when it cannot be listed. Keyed by the
     hash alone: a crate named libc writes liblibc-<hash>.rlib beside libc-<hash>.d. Only lstat: opening a file to look
     at it would update its atime and make every copy look in use."""
     try:
-        entries = list(deps.iterdir())
+        entries = list(children(deps, files))
     except OSError:
         return {}
     copies = {}
@@ -28,7 +28,7 @@ def _copies(deps):
         if match is None:
             continue
         try:
-            st = path.lstat()
+            st = files.info(path, follow=False) if files else path.lstat()
         except OSError:
             continue
         copies.setdefault(match["hash"], []).append((match["name"], path, match["ext"], st))
@@ -44,16 +44,17 @@ def _kind(entries):
     return "exe" if None in exts else "other"
 
 
-def stale_copies(deps: Path, cutoff: float) -> list[list[Path]]:
+def stale_copies(deps: Path, cutoff: float, files=None) -> list[list[Path]]:
     """Every entry of each copy in deps that is not its artifact's newest (by mtime) and whose newest mtime and newest
     atime are both at or before cutoff, one list per copy. [] when deps is missing, not a real folder or unlistable."""
-    if not deps.is_dir() or deps.is_symlink():
+    if not real_dir(deps, files):
         return []
     artifacts = {}
-    for _, entries in sorted(_copies(deps).items()):
+    for _, entries in sorted(_copies(deps, files).items()):
         # The artifact's name from its library or executable, not its .d file (libc-<hash>.d reads as "c").
         name = min((n for n, _, ext, _ in entries if ext != ".d"), default=entries[0][0])
-        newest = (max(st.st_mtime for *_, st in entries), max(st.st_atime for *_, st in entries))
+        newest = (max(st.mtime if files else st.st_mtime for *_, st in entries),
+                  max(st.atime if files else st.st_atime for *_, st in entries))
         artifacts.setdefault((name, _kind(entries)), []).append((newest, sorted(p for _, p, _, _ in entries)))
     stale = []
     for copies in artifacts.values():

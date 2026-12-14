@@ -2,8 +2,6 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import tempfile
 from types import SimpleNamespace
 
 import pytest
@@ -14,41 +12,22 @@ from test_zone_guard_run_hook import run_hook
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-def _git(pins, cwd, *args):
-    # Every GIT_* goes: GIT_CONFIG_GLOBAL, GIT_CONFIG_COUNT/KEY/VALUE or GIT_DIR from the outer run would bring the
-    # user's signing, hooks or repository in. ~/.gitconfig and $XDG_CONFIG_HOME/git/config carry commit.gpgsign and
-    # core.hooksPath, the system gitconfig can set the same, git init copies hooks from the template folder (an
-    # empty one copies none), and a fixed identity keeps commits from depending on the OS user and host.
-    env = {key: val for key, val in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update(HOME=str(pins / "home"), XDG_CONFIG_HOME=str(pins / "xdg"), GIT_CONFIG_NOSYSTEM="1",
-               GIT_TEMPLATE_DIR=str(pins / "template"),
-               GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
-               GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
-    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, env=env)
-
-
 @pytest.fixture(scope="module")
 def lane_tree(tmp_path_factory):
     """A lane repo with packages/Widget/app/tracked and f added to git."""
-    pins = tmp_path_factory.mktemp("pinned-git")
-    for folder in ("home", "xdg", "template"):
-        (pins / folder).mkdir()
-    with tempfile.TemporaryDirectory(prefix="zone-guard-disk-", dir="/private/tmp") as temp:
-        home = Path(temp).resolve()
-        team = home / "devlop/team-x"
-        repo = team / "workcrews/Widget/repo-Widget"
-        inside = repo / "packages/Widget/app"
-        inside.mkdir(parents=True)
-        (team / "team").mkdir()
-        (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "packages/Widget"}}}))
-        manifest = team / "team.toml"
-        manifest.write_text('product = "codeteam"\n\n[[lanes]]\nname = "Widget"\npath = "packages/Widget"\n')
-        _git(pins, home, "init", "-q", str(repo))
-        (inside / "tracked").touch()
-        (repo / "f").touch()
-        _git(pins, home, "-C", str(repo), "add", "packages", "f")
-        yield SimpleNamespace(home=home, repo=repo, inside=inside, manifest=manifest)
+    home = tmp_path_factory.mktemp("disk")
+    team = home / "devlop/team-x"
+    repo = team / "workcrews/Widget/repo-Widget"
+    inside = repo / "packages/Widget/app"
+    inside.mkdir(parents=True)
+    (team / "team").mkdir()
+    (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "packages/Widget"}}}))
+    manifest = team / "team.toml"
+    manifest.write_text('product = "codeteam"\n\n[[lanes]]\nname = "Widget"\npath = "packages/Widget"\n')
+    (repo / ".git").mkdir()
+    (inside / "tracked").touch()
+    (repo / "f").touch()
+    yield SimpleNamespace(home=home, repo=repo, inside=inside, manifest=manifest)
 
 
 @pytest.mark.parametrize("session,command,exit_code", [

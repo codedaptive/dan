@@ -1,9 +1,9 @@
 """The agent file a session is launched with."""
 from pathlib import Path
 
-from .launch_agent import launch_agent
+from dan.team.launch_agent import launch_agent
 from dan.model.team import Session
-from .team import v1
+from codeteam2.program import v1
 
 
 def session_agent_file(team, s: Session) -> Path | None:

@@ -2,7 +2,7 @@
 (SPEC-api-retry-wait-2026-12-02 §3)."""
 from .. import scheduler as _pkg
 from .. import screen as screen_mod
-from ..team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 from .ended_on_api_error import ended_on_api_error
 from .last_request_model import last_request_model
 from .model_family import model_family

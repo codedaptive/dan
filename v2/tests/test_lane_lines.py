@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import codeteam2.patrol as patrol  # noqa: E402
 from codeteam2.lane_lines import lane_lines  # noqa: E402
 from codeteam2.retired_work_orders import retired_work_orders
-from codeteam2.team import v1  # noqa: E402
+from codeteam2.program import v1  # noqa: E402
 
 NOW = 1_000_000.0
 T = object()

@@ -1,16 +1,16 @@
 """The v2 launch script keeps its original bytes when sharing launch configuration."""
 import json
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from dan.model.team import Session
-from codeteam2.team import CT_HOME, Team, v1
-from codeteam2.team.constants import V2_DIR
-from conftest import integration_module
+from dan.team.constants import CT_HOME, V2_DIR
+from codeteam2.program import open_team, v1
 
-pytestmark = integration_module
+pytestmark = pytest.mark.program
 
 
 @pytest.mark.parametrize("key,kind", [("alpha", "lane"), ("orc", "staff")])
@@ -18,7 +18,7 @@ def test_write_launch_script_bytes(tmp_path, monkeypatch, key, kind):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     monkeypatch.delenv("CODETEAM_RC_OFF", raising=False)
-    monkeypatch.setattr("codeteam2.team.uuid.uuid4", lambda: "fixed-sid")
+    monkeypatch.setattr("uuid.uuid4", lambda: "fixed-sid")
     manifest = tmp_path / "team.toml"
     manifest.write_text(
         f'product = "fixture"\nrepo = "{tmp_path}/repo"\nworktree_root = "{tmp_path}/team"\n'
@@ -27,7 +27,7 @@ def test_write_launch_script_bytes(tmp_path, monkeypatch, key, kind):
         'EXPANDED = "{root}/shared"\n[v2]\nmcp = false\nstatus_lists = true\n'
         '[v2.session_env.alpha]\nREMOVE_ME = ""\nADDED = "overlay"\n'
     )
-    team = Team(manifest)
+    team = open_team(manifest)
     team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {
         "path": "pkg/alpha", "test": "make check", "owns": ["pkg/a", "pkg/b"]}}}))
     path, sid = team.write_launch_script(Session(key, key, kind, key, tmp_path), first_prompt="First prompt")
@@ -90,3 +90,17 @@ def test_write_launch_script_bytes(tmp_path, monkeypatch, key, kind):
     )
     assert sid == "fixed-sid"
     assert script == expected
+
+    # Exercise the generated exports in a real shell at this one program boundary.
+    probe = tmp_path / "print-list"
+    probe.write_text('#!/bin/bash\nprintf "%s" "${CLAUDE_CODE_TASK_LIST_ID-UNSET}"\n')
+    probe.chmod(0o755)
+    monkeypatch.setattr(v1, "CLAUDE_BIN", str(probe))
+    monkeypatch.setenv("SSH_AUTH_SOCK", str(tmp_path / "dummy"))
+    monkeypatch.setenv("CLAUDE_CODE_TASK_LIST_ID", "loop-inherited")
+    session = team.session(key)
+    session.cwd.mkdir(parents=True, exist_ok=True)
+    for enabled, value in [(True, f"fixture-{key}"), (False, "UNSET")]:
+        team.cfg["status_lists"] = enabled
+        path, _ = team.write_launch_script(session, first_prompt="First prompt")
+        assert subprocess.run(["bash", str(path)], capture_output=True, text=True, check=True).stdout == value

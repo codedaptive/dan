@@ -1,10 +1,7 @@
-import importlib
 import json
 import os
 from pathlib import Path
 import shlex
-import sys
-import tempfile
 
 import pytest
 
@@ -132,10 +129,8 @@ CASES = [
 
 
 @pytest.fixture
-def guard(monkeypatch, request):
-    base = tempfile.TemporaryDirectory(prefix="zone-guard-", dir="/private/tmp")
-    request.addfinalizer(base.cleanup)
-    home = Path(base.name).resolve()
+def guard(monkeypatch, request, tmp_path, session_for_guard):
+    home = tmp_path.resolve()
     scenario = request.node.callspec.params["scenario"]
     for key in list(os.environ):
         if key.startswith(("CODETEAM_", "GIT_")):
@@ -194,19 +189,12 @@ def guard(monkeypatch, request):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(content)
 
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
-    for name in list(sys.modules):
-        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
-            "lane_walls", "lane_own_owns", "zone_guard_own_name"
-        ):
-            monkeypatch.delitem(sys.modules, name)
-    decide = importlib.import_module("zone_guard.decide").decide
+    from dan.hooks.zone_guard.decide import decide as judge
+
+    def decide(*args):
+        return judge(session_for_guard(home), *args)
+
     yield decide, cwd, paths
-    for name in list(sys.modules):
-        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
-            "lane_walls", "lane_own_owns", "zone_guard_own_name"
-        ):
-            sys.modules.pop(name, None)
 
 
 @pytest.mark.parametrize("command,scenario,files,refused,token,absent", CASES)

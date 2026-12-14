@@ -1,6 +1,6 @@
 import time
 
-from ..team import CODETEAM2
+from dan.team.constants import CODETEAM2
 from .logger import logger
 
 

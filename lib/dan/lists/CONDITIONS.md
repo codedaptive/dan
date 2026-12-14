@@ -1,0 +1,9 @@
+- The report readers have no import path back into the loop — v2/tests/test_team_graph.py::test_team_graph
+- Missing lists are empty and unreadable or malformed task records are skipped — v2/tests/test_list_reports.py::test_task_files
+- Reports use unique enabled lists and compute staleness from the supplied time and file metadata — v2/tests/test_list_reports.py::test_reports
+- Stale work and overdue milestone exceptions preserve their thresholds and text — v2/tests/test_task_list_rules.py::test_exceptions
+- Milestone summaries retain tag order, status counts and stalled counts — v2/tests/test_task_list_rules.py::test_summary
+- The lists command prints only relevant exceptions and requested summaries — v2/tests/test_cmd_lists.py::test_integration_lists
+- Task list subjects never trigger patrol wakeups or notifications — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_exceptions
+- Patrol sends a stale task again only after it clears and recurs — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_rides_once_until_cleared
+- Designers receive milestone summaries only when they change — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_designer_summary_changes_only

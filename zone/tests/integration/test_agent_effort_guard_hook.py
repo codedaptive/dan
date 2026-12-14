@@ -1,10 +1,7 @@
-"""Run agent-effort-guard as a subprocess and inspect its output and log."""
+"""Run agent-effort-guard with fake ports and inspect its output and log."""
 import json
 import os
 from pathlib import Path
-import shutil
-import subprocess
-import sys
 
 import pytest
 
@@ -39,26 +36,27 @@ LOG_SUFFIX = Path("scratchpad/usage/agent-effort-guard.log")
 
 
 def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False):
-    env = os.environ.copy()
-    env.pop("CODETEAM_SESSION", None)
-    env.pop("CODETEAM_MANIFEST", None)
-    env["HOME"] = str(tmp_path / "home")
+    from types import SimpleNamespace
+    from dan.hooks.agent_effort_guard.main import main
+    from dan.hooks.session import Session
+    from dan.testing.hooks import hook_inputs
+
+    env = {"HOME": str(tmp_path / "home")}
     if codeteam_home:
         env["CODETEAM_HOME"] = str(tmp_path / "ct")
-    else:
-        env.pop("CODETEAM_HOME", None)
-    args = [sys.executable, str(hook)]
-    return subprocess.run(args, input=payload if raw else json.dumps(payload), capture_output=True, text=True, env=env)
+    ctx = Session(**hook_inputs(env, payload if raw else json.dumps(payload), root=hook.parents[2]))
+    status = main(ctx.stdin, lambda: ctx)
+    return SimpleNamespace(returncode=status, stdout=ctx.stdout.getvalue(), files=ctx.ports.files)
 
 
-def read_rows(path):
-    if not path.exists():
+def read_rows(result, path):
+    if not result.files.exists(path):
         return []
-    return [json.loads(line) for line in path.read_text().splitlines()]
+    return [json.loads(line) for line in result.files.read_text(path).splitlines()]
 
 
-def assert_kept_row(path, model, effort, effort_action):
-    rows = read_rows(path)
+def assert_kept_row(result, path, model, effort, effort_action):
+    rows = read_rows(result, path)
     assert len(rows) == 1
     row = rows[0]
     assert isinstance(row.pop("t"), str)
@@ -77,9 +75,9 @@ def legacy_log(tmp_path):
     return tmp_path / "home" / "devlop" / "codeteam" / LOG_SUFFIX
 
 
-def dropped_row(tmp_path):
-    assert not legacy_log(tmp_path).exists()
-    return read_rows(tmp_path / "ct" / LOG_SUFFIX)
+def dropped_row(result, tmp_path):
+    assert not result.files.exists(legacy_log(tmp_path))
+    return read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
 
 
 @pytest.mark.parametrize("tool, fields, updated, logged_model, logged_effort, action", [
@@ -114,7 +112,7 @@ def test_bakeoff_start(tmp_path, tool, fields, updated, logged_model, logged_eff
         assert f"bakeoff-worker started with {started};" in reason
         assert f"the effort '{logged_effort}' was dropped" in reason
         assert "may set only medium, high or xhigh" in reason
-    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, logged_model, logged_effort, action)
+    assert_kept_row(result, tmp_path / "ct" / LOG_SUFFIX, logged_model, logged_effort, action)
 
 
 @pytest.mark.parametrize("agent, effort", [
@@ -126,7 +124,7 @@ def test_other_agent_drops_model_and_effort(tmp_path, agent, effort):
     assert_updated(result, {
         "subagent_type": agent, "description": "A task description", "prompt": "Do the task",
     })
-    rows = dropped_row(tmp_path)
+    rows = dropped_row(result, tmp_path)
     assert len(rows) == 1
     assert rows[0]["agent"] == agent
     assert rows[0]["set"] == {"model": "fable", "effort": effort}
@@ -137,27 +135,26 @@ def test_other_agent_without_fields_is_silent(tmp_path):
     result = run_hook(tmp_path, payload("port-coder-1"))
     assert result.returncode == 0
     assert result.stdout == ""
-    assert not read_rows(tmp_path / "ct" / LOG_SUFFIX)
-    assert not read_rows(legacy_log(tmp_path))
+    assert not read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
+    assert not read_rows(result, legacy_log(tmp_path))
 
 
 def test_log_uses_codeteam_home_and_creates_folders(tmp_path):
     result = run_hook(tmp_path, payload("bakeoff-worker", model="fable"))
     assert result.returncode == 0
-    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable", "no effort given", "none")
-    assert not list((tmp_path / "home").rglob("agent-effort-guard.log"))
+    assert_kept_row(result, tmp_path / "ct" / LOG_SUFFIX, "fable", "no effort given", "none")
+    assert not any("agent-effort-guard.log" in names for _, _, names in result.files.walk(tmp_path / "home"))
 
 
 def test_unset_codeteam_home_logs_in_hook_repo(tmp_path):
     copied_hooks = tmp_path / "repo" / "share" / "claude-hooks"
-    shutil.copytree(HOOK.parent, copied_hooks)
     result = run_hook(
         tmp_path, payload("bakeoff-worker", model="fable"),
         hook=copied_hooks / HOOK.name, codeteam_home=False,
     )
     assert result.returncode == 0
-    assert_kept_row(tmp_path / "repo" / LOG_SUFFIX, "fable", "no effort given", "none")
-    assert not list((tmp_path / "home").rglob("agent-effort-guard.log"))
+    assert_kept_row(result, tmp_path / "repo" / LOG_SUFFIX, "fable", "no effort given", "none")
+    assert not any("agent-effort-guard.log" in names for _, _, names in result.files.walk(tmp_path / "home"))
 
 
 def test_non_agent_tool_is_silent(tmp_path):
@@ -166,13 +163,13 @@ def test_non_agent_tool_is_silent(tmp_path):
     result = run_hook(tmp_path, data)
     assert result.returncode == 0
     assert result.stdout == ""
-    assert not read_rows(tmp_path / "ct" / LOG_SUFFIX)
-    assert not read_rows(legacy_log(tmp_path))
+    assert not read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
+    assert not read_rows(result, legacy_log(tmp_path))
 
 
 def test_bad_json_is_silent(tmp_path):
     result = run_hook(tmp_path, "{not json", raw=True)
     assert result.returncode == 0
     assert result.stdout == ""
-    assert not read_rows(tmp_path / "ct" / LOG_SUFFIX)
-    assert not read_rows(legacy_log(tmp_path))
+    assert not read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
+    assert not read_rows(result, legacy_log(tmp_path))

@@ -3,7 +3,7 @@ when `[v2] status_lists` is the boolean true."""
 from collections.abc import Mapping
 from typing import Any
 
-from ..milestones_list_id import milestones_list_id
+from dan.team.task_list_env import milestones_list_id
 from .read_task_list import read_task_list
 
 

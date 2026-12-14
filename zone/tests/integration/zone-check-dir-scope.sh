@@ -54,7 +54,7 @@ rm -f "$R/.git/codeteam-test-guards.json"
 /opt/homebrew/bin/python3 - "$HERE" "$R" <<'PY' || fail=1
 import os, sys
 from pathlib import Path
-sys.path[:0] = [sys.argv[1] + '/share', sys.argv[1] + '/zone']
+sys.path[:0] = [sys.argv[1] + '/share', sys.argv[1] + '/zone', sys.argv[1] + '/lib']
 from zone_tool.code_hash import code_hash
 from zone_tool.guard_run import guard_run
 from zone_tool.snapshot import snapshot

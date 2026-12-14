@@ -173,9 +173,11 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         self.assertEqual(record["delivered_seq"], 7)
 
     def test_killed_start_real_team_save_preserves_newer_start_and_wake(self):
-        from codeteam2.team import Team
+        from dan.team.team import Team
         team = object.__new__(Team)
         team.dir = Path(self.d.name)
+        from dan.testing.team import team_inputs
+        _, _, team.ports = team_inputs(team.dir)
         team.save_state({"a": {"sid": "new", "starting_at": 200, "startup_mids": [7], "wake_requested": 300}})
         team.save_state({"a": {"sid": "old", "starting_at": 100, "startup_mids": [3], "wake_requested": 150,
                                "status": "absent"}})
@@ -212,9 +214,11 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         self.assertEqual(rec["wake_requested"], 1500.0)
 
     def test_killed_start_gap_wake_only_merge(self):
-        from codeteam2.team import Team
+        from dan.team.team import Team
         team = object.__new__(Team)
         team.dir = Path(self.d.name)
+        from dan.testing.team import team_inputs
+        _, _, team.ports = team_inputs(team.dir)
         team.save_state({"a": {"starting_at": 100, "wake_requested": 200}})
         team.save_state({"a": {"starting_at": 100, "wake_requested": 120}})
         self.assertEqual(team.load_state()["a"]["wake_requested"], 200)

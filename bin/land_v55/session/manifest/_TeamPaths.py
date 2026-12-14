@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dan.manifest.launch import expand_value
+
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
 
@@ -33,8 +35,7 @@ class _TeamPaths:
         return self.ledger(name) / "seen.json"
 
     def expand(self, value: str) -> str:
-        v = str(value).replace("{root}", str(self.root)).replace("{home}", str(self.home))
-        return str(host.Path(v).expanduser()) if v.startswith("~") else v
+        return expand_value(value, self.root, self.home, lambda v: str(host.Path(v).expanduser()))
 
     def pin_dir(self, name):
         return self.root / name

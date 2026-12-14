@@ -2,10 +2,10 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
-import sys
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -77,16 +77,15 @@ def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agen
                 "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
     if session == "Widget":
         env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
-    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
+    (repo / ".git").mkdir()
     if "{team}" in command:
         lane = team / "wo/Widget"
         lane.mkdir(parents=True)
         if command.endswith("/request"):
-            subprocess.run(["git", "-C", str(repo), "add", "docs/design/x.md"], env=env, check=True, capture_output=True)
-            subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                            "commit", "-qm", "fixture"], env=env, check=True, capture_output=True)
-            subprocess.run(["git", "-C", str(repo), "worktree", "add", "--detach", str(lane / "request")],
-                           env=env, check=True, capture_output=True)
+            (lane / "request").mkdir()
+            (lane / "request/.git").write_text(f"gitdir: {repo}/.git/worktrees/request\n")
+            (lane / "request/docs/design").mkdir(parents=True)
+            (lane / "request/docs/design/x.md").touch()
         else:
             (lane / "stray.sh").touch()
         command = command.replace("{team}", shlex.quote(str(team)))
@@ -94,8 +93,7 @@ def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agen
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
     if agent_id:
         payload.update({"agent_id": agent_id, "agent_type": "general-purpose"})
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, cwd=repo, check=False)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, cwd=repo)
     log = home / ".claude/audit/hook-events.log"
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected

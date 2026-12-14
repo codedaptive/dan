@@ -1,5 +1,5 @@
 """Runtime.docs: the docs seat started and handed the team's docs queue, one job at a time."""
-from ..team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 from .check_seen import check_seen
 from .in_flight import in_flight
 from .ready import ready

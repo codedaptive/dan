@@ -7,6 +7,7 @@ import pytest
 from dan.adapters.clock import SystemClock
 from dan.adapters.proc import ProcAdapter
 from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
 from dan.fakes.proc import FakeProc
 from dan.model.errors import ProcessError
 from dan.model.process import Result
@@ -37,10 +38,13 @@ def processes(request, tmp_path):
                         'echo diagnostic >&2\nexit "$2"\n')
         path.chmod(0o700)
         case.read_log = lambda: Path(case.log).read_bytes()
+        case.log_mode = lambda: Path(case.log).stat().st_mode & 0o777
     else:
-        case.proc = FakeProc(case.clock, cwd=case.folder)
+        files = FakeFiles(tmp_path, clock=case.clock)
+        case.proc = FakeProc(case.clock, cwd=case.folder, files=files)
         case.proc.programs.update({case.echo: echo, case.sleep: nap})
-        case.read_log = lambda: case.proc.logs[case.log]
+        case.read_log = lambda: files.read_bytes(case.log)
+        case.log_mode = lambda: files.info(case.log).mode
     case.children = []
     yield case
     for pid in case.children:
@@ -80,3 +84,21 @@ class Processes:
         if not self.real:
             self.children.append(parent)
         return parent, child
+
+
+@pytest.fixture
+def priority_processes(processes):
+    """Check permission independently so an adapter failure cannot turn into a skip."""
+    import subprocess
+    import sys
+
+    if processes.real:
+        probe = subprocess.run([sys.executable, "-c", "import os; os.setpriority(os.PRIO_PROCESS, 0, 19)"],
+                               capture_output=True)
+        if probe.returncode and b"PermissionError" in probe.stderr:
+            pytest.skip("setpriority denied by host")
+        probe.check_returncode()
+    else:
+        processes.proc.programs[sys.executable] = lambda call: (0, Result(0, f"{call.nice}\n".encode()))
+    processes.priority = [sys.executable, "-c", "import os; print(os.getpriority(os.PRIO_PROCESS, 0))"]
+    return processes

@@ -1,7 +1,7 @@
 """team_manifests: the manifests the deck shows, by team name."""
 from pathlib import Path
 
-from ...team import CT_HOME
+from dan.team.constants import CT_HOME
 
 
 def team_manifests(teams_dir=None, *, home=None, devlop=None):

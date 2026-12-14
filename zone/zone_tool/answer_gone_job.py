@@ -3,23 +3,15 @@ not collect."""
 import json
 import math
 import os
-import sys
 import time
 from pathlib import Path
 
+from dan.model.exit_fields import ADOPTED as _NOT_COLLECTED
+from dan.model.exit_fields import CCJIN_NO_VERDICT as _CCJIN_GONE
+from dan.model.exit_fields import exit_fields
+
 from zone_tool.jin_team import jin_team
 from zone_tool.print_done import print_done
-
-# bin goes last on sys.path, as run_here puts it, so buildq imports without shadowing zone_tool or the stdlib.
-sys.path.append(str(Path(__file__).resolve().parent.parent.parent / "bin"))
-from buildq.exit_fields import exit_fields  # noqa: E402
-
-# Exact copies of buildq's ADOPTED and CCJIN_NO_VERDICT (runner_reconcile.py). _NOT_COLLECTED, the runner's exit
-# reason for a job whose exit it could not collect, goes to every gone job answered broken and to a done job whose
-# record has no exit; _CCJIN_GONE is the reason of a ccjin job with no verdict.
-_NOT_COLLECTED = "the runner adopted the job after a restart and could not collect its exit"
-_CCJIN_GONE = ("ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among "
-               "them, a kill by signal, or a job the runner adopted after a restart)")
 
 
 def _fresh_record(job):

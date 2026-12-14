@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -39,14 +38,11 @@ def scratch_tree(tmp_path_factory):
     (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "packages/Widget"}}}))
     (repo / "tracked").write_text("initial\n")
     env = _env(home, repo)
-    for args in (["init", "-q", str(repo)],
-                 ["-C", str(repo), "add", "tracked"],
-                 ["-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"],
-                 ["clone", "-q", str(repo), str(clone)],
-                 ["-C", str(clone), "config", "alias.ci", "commit"],
-                 ["clone", "-q", str(repo), str(clone2)],
-                 ["-C", str(clone2), "config", "alias.ci", "commit"]):
-        subprocess.run(["git", *args], env=env, check=True, capture_output=True)
+    (repo / ".git").mkdir()
+    for path in (clone, clone2):
+        (path / ".git").mkdir(parents=True)
+        (path / ".git/config").write_text("[alias]\nci = commit\n")
+        (path / "tracked").write_text("initial\n")
     return SimpleNamespace(home=home, lane=lane, repo=repo, clone=clone, clone2=clone2)
 
 

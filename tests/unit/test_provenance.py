@@ -1,15 +1,15 @@
 """The provenance hook's pure command decisions (D549 and D557)."""
-import sys
+from dan.hooks.session import Session
+from dan.testing.hooks import hook_inputs
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share" / "claude-hooks"))
-from provenance_hook.add_trailers import add_trailers
-from provenance_hook.commit_dir import commit_dir
-from provenance_hook.is_commit import is_commit
+from dan.hooks.provenance.add_trailers import add_trailers
+from dan.hooks.provenance.commit_dir import commit_dir
+from dan.hooks.provenance.is_commit import is_commit
 provenance = SimpleNamespace(add_trailers=add_trailers, commit_dir=commit_dir, is_commit=is_commit)
 
 ADD = " --trailer 'Agent: lead'"
@@ -59,4 +59,4 @@ def test_add_trailers(command, expected):
     ("cd /w/tree && echo 'cd /other' && git commit -m x", "/w/tree"),
 ])
 def test_commit_dir(command, expected):
-    assert provenance.commit_dir(command, "/cwd") == expected
+    assert provenance.commit_dir(Session(**hook_inputs()), command, "/cwd") == expected

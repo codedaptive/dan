@@ -40,7 +40,7 @@ def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mai
     ledger rows can get. v1.lane_states splits the rows by the leads of the lane's current session transcript
     (st[n]["transcript"], the record lead_state reads); with no transcript it gets "", so v1 reads no registry and each
     judged row reads LEAD NOT FOUND. The queue excludes retired names."""
-    from .team import v1
+    from codeteam2.program import v1
     rows, active, dead, parked, queued, states = v1.lane_states(t, n, r, now, lane_session(st, n))
     queued = [name for name in queued if name not in retired]
     stuck = _absent_with_mail(n, status, (wake_mail or {}).get(n), now, idle_min)
@@ -76,7 +76,7 @@ def _running(waiting, active, leads) -> int:
 
 def _wait_trees(t, n, rows, waiting) -> set:
     """The resolved trees (v1._lead_paths of its tree tokens other than "-") of each ledger row named in waiting."""
-    from .team import v1
+    from codeteam2.program import v1
     return {p.resolve() for name, _, wts in rows
             if name in waiting and (ids := [w for w in wts.split(",") if w and w != "-"])
             for p in v1._lead_paths(t, n, ids)}

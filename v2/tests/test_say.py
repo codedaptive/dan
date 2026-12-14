@@ -16,7 +16,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import cli  # noqa: E402
 from codeteam2.store import FLAG_NO_WAKE  # noqa: E402
-from codeteam2.team import CODETEAM2, v1  # noqa: E402
+from dan.team.constants import CODETEAM2
+from codeteam2.program import v1  # noqa: E402
 
 peers_module = importlib.import_module("codeteam2.cli.peers")
 

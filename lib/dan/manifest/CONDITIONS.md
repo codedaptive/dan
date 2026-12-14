@@ -74,3 +74,15 @@ cache lifetime, diagnostics and failure policy. The W8 entries below remain in t
 
 - Text and binary input keep their original newline behavior when calling loads — lib/dan/contracts/files.py::test_manifest
 - Model errors distinguish encoding, syntax and nesting and preserve the parser diagnostic — lib/dan/contracts/files.py::test_manifest_errors
+
+## Seat names
+
+- Seat names retain defaults and coordinator suffixes — zone/tests/test_codeteam_seat_name.py::test_seat_name
+- Loop lookups treat blank names as absent — v2/tests/test_team_seat_name.py::test_seat_name
+- The docs review seat defaults to docs-review when omitted or empty — v2/tests/test_team_seat_name.py::test_docs_review_seat_name
+
+## Launch
+
+- Launch flags, settings, variable ordering and isolation follow the manifest — lib/dan/contracts/team.py::test_launch_order
+- Pre-v5.5 launch environments preserve JJ_CONFIG — lib/dan/contracts/team.py::test_pre_v55_and_live_lanes
+- Model selection and the compaction percentage set the exported window — lib/dan/contracts/team.py::test_model_override_and_empty_flags

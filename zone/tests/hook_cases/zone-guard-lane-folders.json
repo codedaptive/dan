@@ -1,0 +1,806 @@
+[
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/zoned.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/zoned.toml": "product = \"codeteam\"\n",
+        "/home/devlop/fixture/zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/AKit/x"
+          },
+          "cwd": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo y > /home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/AKit/x"
+          },
+          "cwd": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/BKit/x"
+          },
+          "cwd": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/AKit/x"
+          },
+          "cwd": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/AKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/zoned/team-x/zwt/AKitX/packages/kits/AKit/x"
+          },
+          "cwd": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/AKitX/packages/kits/AKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/zoned/team-x/zwt/AKitX/packages/kits/AKit/x (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/zoned/team-x/zwt/notes.txt"
+          },
+          "cwd": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/notes.txt` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/zoned/team-x/zwt/notes.txt (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SWT": "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/zoned.toml",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/zoned.toml": "product = \"codeteam\"\n",
+        "/home/devlop/fixture/zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/missing-zoned/team-x/zwt/AKit/packages/kits/AKit/x"
+          },
+          "cwd": "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/missing-zoned/team-x/zwt/AKit/packages/kits/BKit/x"
+          },
+          "cwd": "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/missing-zoned/team-x/zwt/AKit/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/zoned.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/zoned.toml": "product = \"codeteam\"\n",
+        "/home/devlop/fixture/zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-test-one DIR=packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/zoned/team-x/zwt/AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-test-one DIR=packages/kits/AKit"
+          },
+          "cwd": "/home/devlop/fixture/zoned/team-x/zwt/BKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make in `/home/devlop/fixture/zoned/team-x/zwt/BKit` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": ".",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/walled.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "zone"
+      },
+      "folders": [
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone/.git",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1/.git",
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1/.git",
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone/.git",
+        "/home/devlop/fixture/walled/team-x/zwt/cli/.git",
+        "/home/devlop/fixture/walled/team-x/zwt/zone/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/walled.toml": "product = \"codeteam\"\n",
+        "/home/devlop/fixture/zoned.toml": "product = \"codeteam\"\n",
+        "/home/devlop/fixture/walled/team-x/team/team.json": "{\"lanes\":{\"zone\":{\"path\":\".\",\"owns\":[\"zone\",\"share\"]},\"cli\":{\"path\":\".\",\"owns\":[\"bin/codeteam\",\"docs\"]}}}\n",
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/zone/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/zone/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/cli/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/cli/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x": "x\n",
+        "/home/devlop/fixture/missing-walled/team-x/team/team.json": "{\"lanes\":{\"zone\":{\"path\":\".\",\"owns\":[\"zone\",\"share\"]},\"cli\":{\"path\":\".\",\"owns\":[\"bin/codeteam\",\"docs\"]}}}\n",
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone/zone/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/zwt/zone": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/zwt/cli": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/walled/team-x/zwt/zone/zone/x"
+          },
+          "cwd": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo y > /home/devlop/fixture/walled/team-x/zwt/zone/zone/x"
+          },
+          "cwd": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/walled/team-x/zwt/zone/bin/codeteam/x"
+          },
+          "cwd": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/zone/bin/codeteam/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/walled/team-x/zwt/cli/zone/x"
+          },
+          "cwd": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/cli/zone/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x"
+          },
+          "cwd": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/walled/team-x/zwt/notes.txt"
+          },
+          "cwd": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/notes.txt` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/walled/team-x/zwt/notes.txt (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SWT": "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone",
+        "CODETEAM_ZONE": ".",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/walled.toml",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "zone"
+      },
+      "folders": [
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone/.git",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1/.git",
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1/.git",
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone/.git",
+        "/home/devlop/fixture/walled/team-x/zwt/cli/.git",
+        "/home/devlop/fixture/walled/team-x/zwt/zone/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/walled.toml": "product = \"codeteam\"\n",
+        "/home/devlop/fixture/zoned.toml": "product = \"codeteam\"\n",
+        "/home/devlop/fixture/walled/team-x/team/team.json": "{\"lanes\":{\"zone\":{\"path\":\".\",\"owns\":[\"zone\",\"share\"]},\"cli\":{\"path\":\".\",\"owns\":[\"bin/codeteam\",\"docs\"]}}}\n",
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/zone/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/zone/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/cli/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/cli/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x": "x\n",
+        "/home/devlop/fixture/missing-walled/team-x/team/team.json": "{\"lanes\":{\"zone\":{\"path\":\".\",\"owns\":[\"zone\",\"share\"]},\"cli\":{\"path\":\".\",\"owns\":[\"bin/codeteam\",\"docs\"]}}}\n",
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone/zone/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/zwt/zone": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/zwt/cli": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/missing-walled/team-x/zwt/zone/zone/x"
+          },
+          "cwd": "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/missing-walled/team-x/zwt/zone/bin/codeteam/x"
+          },
+          "cwd": "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/missing-walled/team-x/zwt/zone/bin/codeteam/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": ".",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/walled.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "zone"
+      },
+      "folders": [
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone/.git",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1/.git",
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1/.git",
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone/.git",
+        "/home/devlop/fixture/walled/team-x/zwt/cli/.git",
+        "/home/devlop/fixture/walled/team-x/zwt/zone/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/.git",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/.git",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/walled.toml": "product = \"codeteam\"\n",
+        "/home/devlop/fixture/zoned.toml": "product = \"codeteam\"\n",
+        "/home/devlop/fixture/walled/team-x/team/team.json": "{\"lanes\":{\"zone\":{\"path\":\".\",\"owns\":[\"zone\",\"share\"]},\"cli\":{\"path\":\".\",\"owns\":[\"bin/codeteam\",\"docs\"]}}}\n",
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/zone/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/zone/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/cli/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/zwt/cli/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1/zone/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x": "x\n",
+        "/home/devlop/fixture/missing-walled/team-x/team/team.json": "{\"lanes\":{\"zone\":{\"path\":\".\",\"owns\":[\"zone\",\"share\"]},\"cli\":{\"path\":\".\",\"owns\":[\"bin/codeteam\",\"docs\"]}}}\n",
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone/bin/codeteam/x": "x\n",
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone/zone/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/zwt/zone": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/zwt/cli": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/wo/zone/r1": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/walled/team-x/wo/cli/r1": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/missing-walled/team-x/workcrews/zone/repo-zone": [
+          "bin/codeteam/x",
+          "zone/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/zwt/BKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/AKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/zoned/team-x/wo/BKit/r1": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ],
+        "/home/devlop/fixture/missing-zoned/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x",
+          "packages/kits/BKit/x"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/walled/team-x/wo/zone/r1/zone/x"
+          },
+          "cwd": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x"
+          },
+          "cwd": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone/zone/x"
+          },
+          "cwd": "/home/devlop/fixture/walled/team-x/workcrews/zone/repo-zone"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  }
+]

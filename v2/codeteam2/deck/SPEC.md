@@ -114,7 +114,7 @@ messages.db.
   `in_progress`, `completed` or `?`. Ids that are 1 to 18 ASCII digits come first, ascending as numbers; the rest follow
   by id as text. The key is absent when `[v2] status_lists` is not true (the folder is then not touched), the list's folder is
   missing, or it holds no readable task. A task file that cannot be read or is not a JSON object is skipped.
-- `task_lists`: loop's `codeteam2 lists` lines for the team, verbatim from `codeteam2.lists`:
+- `task_lists`: loop's `codeteam2 lists` lines for the team, verbatim from `dan.lists` through `codeteam2.reports`:
   `{"exceptions": [str], "summary": [str]}`, the lines of `exception_lines(team, now)` and
   `milestone_lines(team, now)` (one line per milestone tag). It is `"?"` when those functions cannot be imported or
   either raises. The key is absent when `[v2] status_lists` is not true (nothing is imported or called) or both lists

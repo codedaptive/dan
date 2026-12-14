@@ -1,0 +1,434 @@
+[
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/userhome",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/present.toml",
+        "CODETEAM_HOME": "/home/devlop/fixture/codeteam-home",
+        "CODETEAM_SESSION": "orc"
+      },
+      "folders": [
+        "/home/devlop/fixture/codeteam-home",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/memory",
+        "/home/devlop/fixture/team/workcrews/Widget/repo-Widget/packages/Widget",
+        "/home/devlop/fixture/userhome"
+      ],
+      "files": {
+        "/home/devlop/fixture/missing.toml": "charter = \"/home/devlop/fixture/missing\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unreadable.toml": "charter = \"/home/devlop/fixture/unreadable\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unset.toml": "[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/empty.toml": "charter = \"\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/charter": "Charter marker 4c1d: the product's purpose.\n",
+        "/home/devlop/fixture/present.toml": "charter = \"/home/devlop/fixture/charter\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/team/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \"packages/Widget\"}}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "start",
+        "event": {
+          "source": "compact"
+        },
+        "exit": 0,
+        "stdout": "## Your product's charter (`/home/devlop/fixture/charter`), shown again after compaction:\n\nCharter marker 4c1d: the product's purpose.\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/userhome",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/present.toml",
+        "CODETEAM_HOME": "/home/devlop/fixture/codeteam-home",
+        "CODETEAM_SESSION": "Designer"
+      },
+      "folders": [
+        "/home/devlop/fixture/codeteam-home",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/memory",
+        "/home/devlop/fixture/team/workcrews/Widget/repo-Widget/packages/Widget",
+        "/home/devlop/fixture/userhome/.claude"
+      ],
+      "files": {
+        "/home/devlop/fixture/missing.toml": "charter = \"/home/devlop/fixture/missing\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unreadable.toml": "charter = \"/home/devlop/fixture/unreadable\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unset.toml": "[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/empty.toml": "charter = \"\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/charter": "Charter marker 4c1d: the product's purpose.\n",
+        "/home/devlop/fixture/present.toml": "charter = \"/home/devlop/fixture/charter\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/team/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \"packages/Widget\"}}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "start",
+        "event": {
+          "source": "compact"
+        },
+        "exit": 0,
+        "stdout": "## Your product's charter (`/home/devlop/fixture/charter`), shown again after compaction:\n\nCharter marker 4c1d: the product's purpose.\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/userhome",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/present.toml",
+        "CODETEAM_HOME": "/home/devlop/fixture/codeteam-home",
+        "CODETEAM_SESSION": "orc"
+      },
+      "folders": [
+        "/home/devlop/fixture/codeteam-home",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/memory",
+        "/home/devlop/fixture/team/workcrews/Widget/repo-Widget/packages/Widget",
+        "/home/devlop/fixture/userhome/.claude"
+      ],
+      "files": {
+        "/home/devlop/fixture/missing.toml": "charter = \"/home/devlop/fixture/missing\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unreadable.toml": "charter = \"/home/devlop/fixture/unreadable\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unset.toml": "[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/empty.toml": "charter = \"\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/charter": "Charter marker 4c1d: the product's purpose.\n",
+        "/home/devlop/fixture/present.toml": "charter = \"/home/devlop/fixture/charter\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/team/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \"packages/Widget\"}}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "start",
+        "event": {
+          "source": "startup"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "start",
+        "event": {
+          "source": "resume"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "start",
+        "event": {
+          "source": "clear"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/userhome",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/present.toml",
+        "CODETEAM_HOME": "/home/devlop/fixture/codeteam-home",
+        "CODETEAM_SESSION": "Designer"
+      },
+      "folders": [
+        "/home/devlop/fixture/codeteam-home",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/memory",
+        "/home/devlop/fixture/team/workcrews/Widget/repo-Widget/packages/Widget",
+        "/home/devlop/fixture/userhome/.claude"
+      ],
+      "files": {
+        "/home/devlop/fixture/missing.toml": "charter = \"/home/devlop/fixture/missing\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unreadable.toml": "charter = \"/home/devlop/fixture/unreadable\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unset.toml": "[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/empty.toml": "charter = \"\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/charter": "Charter marker 4c1d: the product's purpose.\n",
+        "/home/devlop/fixture/present.toml": "charter = \"/home/devlop/fixture/charter\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/team/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \"packages/Widget\"}}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "start",
+        "event": {
+          "source": "startup"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "start",
+        "event": {
+          "source": "resume"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "start",
+        "event": {
+          "source": "clear"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/userhome",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/present.toml",
+        "CODETEAM_HOME": "/home/devlop/fixture/codeteam-home",
+        "CODETEAM_SESSION": "Kong"
+      },
+      "folders": [
+        "/home/devlop/fixture/codeteam-home",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/memory",
+        "/home/devlop/fixture/team/workcrews/Widget/repo-Widget/packages/Widget",
+        "/home/devlop/fixture/userhome/.claude"
+      ],
+      "files": {
+        "/home/devlop/fixture/missing.toml": "charter = \"/home/devlop/fixture/missing\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unreadable.toml": "charter = \"/home/devlop/fixture/unreadable\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unset.toml": "[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/empty.toml": "charter = \"\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/charter": "Charter marker 4c1d: the product's purpose.\n",
+        "/home/devlop/fixture/present.toml": "charter = \"/home/devlop/fixture/charter\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/team/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \"packages/Widget\"}}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "start",
+        "event": {
+          "source": "compact"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/Widget",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/userhome",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/present.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/team/workcrews/Widget/repo-Widget",
+        "CODETEAM_HOME": "/home/devlop/fixture/codeteam-home",
+        "CODETEAM_SESSION": "Widget"
+      },
+      "folders": [
+        "/home/devlop/fixture/codeteam-home",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/memory",
+        "/home/devlop/fixture/team/workcrews/Widget/repo-Widget/packages/Widget",
+        "/home/devlop/fixture/userhome/.claude"
+      ],
+      "files": {
+        "/home/devlop/fixture/missing.toml": "charter = \"/home/devlop/fixture/missing\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unreadable.toml": "charter = \"/home/devlop/fixture/unreadable\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unset.toml": "[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/empty.toml": "charter = \"\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/charter": "Charter marker 4c1d: the product's purpose.\n",
+        "/home/devlop/fixture/present.toml": "charter = \"/home/devlop/fixture/charter\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/team/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \"packages/Widget\"}}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "start",
+        "event": {
+          "source": "compact"
+        },
+        "exit": 0,
+        "stdout": "## Your zone: `packages/Widget` (Widget lane, team team)\n\nYou are this zone's expert: its code, its SPEC and INTERFACE, its history in the moot memory chain and its place in the product. The repo is checked out whole only so the zone can build.\n\nYou work for the Widget lane, in zone `packages/Widget`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n\nNo handoff file yet.\n\nNotes: keep the moot memory chain as your role file directs: a moot memory pair for every request you close, and when codeteam prompts you at 70% of the compaction window, finish your step and end your turn: once you are idle the loop types /refocus, /prepare-for-compact, /compact and /recover-from-compact.\n\nYou have just compacted. Before anything else, do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check the repo), then carry on with the work in progress. Step 4's 'wait' does not apply to a lane session.\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/userhome",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/unset.toml",
+        "CODETEAM_HOME": "/home/devlop/fixture/codeteam-home",
+        "CODETEAM_SESSION": "orc"
+      },
+      "folders": [
+        "/home/devlop/fixture/codeteam-home",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/memory",
+        "/home/devlop/fixture/team/workcrews/Widget/repo-Widget/packages/Widget",
+        "/home/devlop/fixture/userhome/.claude"
+      ],
+      "files": {
+        "/home/devlop/fixture/missing.toml": "charter = \"/home/devlop/fixture/missing\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unreadable.toml": "charter = \"/home/devlop/fixture/unreadable\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unset.toml": "[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/empty.toml": "charter = \"\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/charter": "Charter marker 4c1d: the product's purpose.\n",
+        "/home/devlop/fixture/present.toml": "charter = \"/home/devlop/fixture/charter\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/team/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \"packages/Widget\"}}}\n",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/ctx-state.json": "{\"session\": \"\"}"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "start",
+        "event": {
+          "source": "compact"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/userhome",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/empty.toml",
+        "CODETEAM_HOME": "/home/devlop/fixture/codeteam-home",
+        "CODETEAM_SESSION": "orc"
+      },
+      "folders": [
+        "/home/devlop/fixture/codeteam-home",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/memory",
+        "/home/devlop/fixture/team/workcrews/Widget/repo-Widget/packages/Widget",
+        "/home/devlop/fixture/userhome/.claude"
+      ],
+      "files": {
+        "/home/devlop/fixture/missing.toml": "charter = \"/home/devlop/fixture/missing\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unreadable.toml": "charter = \"/home/devlop/fixture/unreadable\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unset.toml": "[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/empty.toml": "charter = \"\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/charter": "Charter marker 4c1d: the product's purpose.\n",
+        "/home/devlop/fixture/present.toml": "charter = \"/home/devlop/fixture/charter\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/team/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \"packages/Widget\"}}}\n",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/ctx-state.json": "{\"session\": \"\"}"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "start",
+        "event": {
+          "source": "compact"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/userhome",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/missing.toml",
+        "CODETEAM_HOME": "/home/devlop/fixture/codeteam-home",
+        "CODETEAM_SESSION": "orc"
+      },
+      "folders": [
+        "/home/devlop/fixture/codeteam-home",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/memory",
+        "/home/devlop/fixture/team/workcrews/Widget/repo-Widget/packages/Widget",
+        "/home/devlop/fixture/userhome/.claude"
+      ],
+      "files": {
+        "/home/devlop/fixture/missing.toml": "charter = \"/home/devlop/fixture/missing\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unreadable.toml": "charter = \"/home/devlop/fixture/unreadable\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unset.toml": "[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/empty.toml": "charter = \"\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/charter": "Charter marker 4c1d: the product's purpose.\n",
+        "/home/devlop/fixture/present.toml": "charter = \"/home/devlop/fixture/charter\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/team/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \"packages/Widget\"}}}\n",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/ctx-state.json": "{\"session\": \"\"}"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "start",
+        "event": {
+          "source": "compact"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/userhome",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/unreadable.toml",
+        "CODETEAM_HOME": "/home/devlop/fixture/codeteam-home",
+        "CODETEAM_SESSION": "orc"
+      },
+      "folders": [
+        "/home/devlop/fixture/codeteam-home",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/memory",
+        "/home/devlop/fixture/team/workcrews/Widget/repo-Widget/packages/Widget",
+        "/home/devlop/fixture/userhome/.claude"
+      ],
+      "files": {
+        "/home/devlop/fixture/missing.toml": "charter = \"/home/devlop/fixture/missing\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unreadable.toml": "charter = \"/home/devlop/fixture/unreadable\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/unset.toml": "[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/empty.toml": "charter = \"\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/charter": "Charter marker 4c1d: the product's purpose.\n",
+        "/home/devlop/fixture/present.toml": "charter = \"/home/devlop/fixture/charter\"\n[[assistants]]\nname = \"Designer\"\nrole = \"designer\"\n\n[[assistants]]\nname = \"Kong\"\n",
+        "/home/devlop/fixture/team/team/team.json": "{\"lanes\": {\"Widget\": {\"path\": \"packages/Widget\"}}}\n",
+        "/home/devlop/fixture/team/workcrews/Widget/ledger/ctx-state.json": "{\"session\": \"\"}"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "start",
+        "event": {
+          "source": "compact"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  }
+]

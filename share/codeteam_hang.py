@@ -27,7 +27,7 @@ _loader = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_loader)
 for _stem, _names in (
         ("settings", "settings"), ("parse_cputime", "parse_cputime"),
-        ("rusage_cpu", "_RusageInfoV2 _MachTimebase _rusage_api _rusage_cpu"), ("process_table", "_process_table"),
+        ("rusage_cpu", "_RusageInfoV2 _MachTimebase _rusage_api _rusage_cpu"), ("process_table", "_process_table parse_process_table"),
         ("tree_cpu", "tree_cpu"), ("hang_watch", "HangWatch")):
     _piece = _loader.codeteam_jj_load_with_host(_here / f"codeteam_hang_{_stem}.py", globals())
     globals().update({_name: getattr(_piece, _name) for _name in _names.split()})

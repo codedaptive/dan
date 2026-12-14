@@ -1,22 +1,11 @@
-"""codeteam v2 unit tests: Team.render_roles adds no rule to an owner's role."""
+"""Team.render_roles preserves the owner's role."""
+from dan.team.team import Team
 
 
-def test_render_roles_preserves_owner_role(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-    from codeteam2.team import Team
-    from codeteam2.team.team_render_roles import v1
-
-    team = Team.__new__(Team)
-    team.t = SimpleNamespace(home=tmp_path)
-    team.product = "codeteam-jj"
-    team.team_json = lambda: {}
-    monkeypatch.setattr(v1, "render_roles", lambda *_: None)
-    roles = tmp_path / "roles"
-    roles.mkdir()
-    role = roles / "x.md"
+def test_render_roles_preserves_owner_role(tmp_path, team_inputs):
+    team = Team(*team_inputs(tmp_path, product="codeteam-jj", assistants={"x": {}}))
+    role = team.home / "roles/x.md"
     text = "# Owner role\n\nOwner process rules.\n"
-    role.write_text(text)
-
+    team.ports.seats.role_templates["x"] = text
     team.render_roles()
-
-    assert role.read_text() == text
+    assert team.ports.files.read_text(role) == text

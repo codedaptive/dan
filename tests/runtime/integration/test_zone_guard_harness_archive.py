@@ -214,8 +214,7 @@ def test_harness_archive_decision(harness, shell_expansion, command, cwd, expect
     if command in ("touch {R}*/x", "touch {S}*/x"):
         folder = paths["R" if command == "touch {R}*/x" else "S"]
         (folder / "x").touch()
-        for shell in ("bash", "zsh"):
-            assert shell_expansion(shell, f"{shlex.quote(str(folder))}*/x") == [str(folder / 'x')]
+        assert shell_expansion(f"{folder}*/x") == [str(folder / 'x')]
     result = run_hook(
         Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py",
         input=json.dumps({

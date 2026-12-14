@@ -26,21 +26,10 @@ xcodebuild's (0 pass); 1 when a filter matches no test.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-
-# bin/, where the buildq package lives: `python3 bin/swift-test-xcode` puts it first on sys.path, a load by path does not.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from buildq.xcode.constants import CAS, CAS_LIMIT, FALLBACK, LIB_TYPES, REF, SCHEME_XML, SKIP_ENV
-from buildq.xcode.main import main
-from buildq.xcode.moot_scheme import moot_scheme
-from buildq.xcode.parse import parse
-from buildq.xcode.say import say
-from buildq.xcode.trait_defines import trait_defines
-
-# swift-test-xcode's names, for callers that load this file by path and read them here.
-__all__ = ["CAS", "CAS_LIMIT", "FALLBACK", "LIB_TYPES", "REF", "SCHEME_XML", "SKIP_ENV", "main", "moot_scheme", "parse",
-           "say", "trait_defines"]
-
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "lib"), str(ROOT / "share"), str(ROOT / "bin")]
+from buildq.wiring import local_ports
+from dan.buildq.xcode.main import main
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(local_ports(ROOT), sys.argv))

@@ -10,7 +10,7 @@ def judged_rows(t, n, rows, active, dead, waiting) -> dict:
     rules do not skip (a stage token naming an awaited feature; on a landing team a tree the landing tool holds). A row
     named in waiting (the lane's wait_rows) is never judged, on any team and in any list. rows, active and dead are
     v1.lane_states'. The skip rules are read only when a row in neither v1 list has a tree or an `agent-` token."""
-    from .team import v1
+    from codeteam2.program import v1
     listed = set(active) | set(dead)
     judged, rules = {}, None
     for m in dict.fromkeys([name for name, stage, _ in rows if stage != "queued" or name in listed] + list(dead)):
@@ -29,7 +29,7 @@ def judged_rows(t, n, rows, active, dead, waiting) -> dict:
 def _unskipped(t, n, rows) -> tuple[set, bool]:
     """The names of lane n's non-queued ledger rows whose stage names no awaited feature (no [A-Za-z0-9._-]+ token of
     it is in v1.awaited), and whether the team is a landing team (v1.landing)."""
-    from .team import v1
+    from codeteam2.program import v1
     waits = v1.awaited(t, n)
     return {name for name, stage, _ in rows if stage != "queued"
             and not waits.intersection(re.findall(r"[A-Za-z0-9._-]+", stage))}, v1.landing(t)

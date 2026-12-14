@@ -1,13 +1,9 @@
 import json
-import os
 from types import SimpleNamespace
 
 import pytest
 
-from conftest import integration_module
-from codeteam2.team import Team, team_approve_dirs
-
-pytestmark = integration_module
+from dan.team.team import Team
 
 INSTALL_YES = {
     "exists": True,
@@ -32,10 +28,7 @@ INSTALL_YES = {
         pytest.param(None, False, 0, "absent", id="no-sessions"),
     ],
 )
-def test_approve_dirs(tmp_path, monkeypatch, initial, has_sessions, expected_count, outcome):
-    monkeypatch.setattr(team_approve_dirs, "_install_record", lambda: INSTALL_YES)
-    if initial == "unreadable" and os.geteuid() == 0:
-        pytest.skip("root can read a chmod 000 file")
+def test_approve_dirs(tmp_path, team_inputs, monkeypatch, initial, has_sessions, expected_count, outcome):
     unreadable = initial == "unreadable"
     config = tmp_path / "claude.json"
     dirs = [tmp_path / "first", tmp_path / "second"] if has_sessions else []
@@ -46,35 +39,31 @@ def test_approve_dirs(tmp_path, monkeypatch, initial, has_sessions, expected_cou
         initial = json.dumps({"projects": {str(dirs[0]): 1}}).encode()
     elif initial == "unreadable":
         initial = b'{}'
-        config.write_bytes(initial)
-        original_mode = config.stat().st_mode & 0o777
-        config.chmod(0)
-    if initial is not None and not config.exists():
-        config.write_bytes(initial)
-    monkeypatch.setenv("CODETEAM_CLAUDE_JSON", str(config))
-    team = SimpleNamespace(t=SimpleNamespace(m={}), sessions=lambda: [SimpleNamespace(cwd=d) for d in dirs])
+    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES))
+    files = team.ports.files
+    if initial is not None:
+        files.write_atomic(config, initial)
+    team.sessions = lambda: [SimpleNamespace(cwd=d) for d in dirs]
     lines = []
-    try:
-        count = Team.approve_dirs(team, warn=lines.append)
-    finally:
-        if unreadable:
-            config.chmod(original_mode)
+    if unreadable:
+        monkeypatch.setattr(files, "read_text", _denied)
+    count = Team.approve_dirs(team, warn=lines.append)
     assert count == expected_count
     if outcome in ("unchanged", "missing-parent"):
         assert len(lines) == 1
         assert str(config) in lines[0]
     else:
         assert lines == []
-    assert not config.with_name(config.name + ".codeteam2.tmp").exists()
+    assert not files.exists(config.with_name(config.name + ".codeteam2.tmp"))
     if outcome == "missing-parent":
-        assert not config.exists()
-        assert not config.parent.exists()
+        assert not files.exists(config)
+        assert not files.exists(config.parent)
     elif outcome == "absent":
-        assert not config.exists()
+        assert not files.exists(config)
     elif outcome == "unchanged":
-        assert config.read_bytes() == initial
+        assert files.read_bytes(config) == initial
     else:
-        data = json.loads(config.read_text())
+        data = json.loads(files.read_text(config))
         if initial is not None:
             assert data["marker"] == "keep"
         for directory in dirs:
@@ -84,17 +73,21 @@ def test_approve_dirs(tmp_path, monkeypatch, initial, has_sessions, expected_cou
             assert project["hasClaudeMdExternalIncludesWarningShown"] is True
 
 
-def test_approve_dirs_config_is_directory(tmp_path, monkeypatch):
-    monkeypatch.setattr(team_approve_dirs, "_install_record", lambda: INSTALL_YES)
+def _denied(path):
+    raise PermissionError(13, "Permission denied", str(path))
+
+
+def test_approve_dirs_config_is_directory(tmp_path, team_inputs):
     config = tmp_path / "claude.json"
-    config.mkdir()
-    monkeypatch.setenv("CODETEAM_CLAUDE_JSON", str(config))
-    team = SimpleNamespace(t=SimpleNamespace(m={}), sessions=lambda: [SimpleNamespace(cwd=tmp_path / "first")])
+    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES))
+    files = team.ports.files
+    files.ensure_folder(config)
+    team.sessions = lambda: [SimpleNamespace(cwd=tmp_path / "first")]
     lines = []
     assert Team.approve_dirs(team, warn=lines.append) == 0
-    assert config.is_dir()
-    assert list(config.iterdir()) == []
-    assert not config.with_name(config.name + ".codeteam2.tmp").exists()
+    assert files.info(config).is_dir
+    assert files.list_folder(config) == []
+    assert not files.exists(config.with_name(config.name + ".codeteam2.tmp"))
     assert len(lines) == 1
     assert str(config) in lines[0]
 
@@ -114,24 +107,19 @@ def test_approve_dirs_config_is_directory(tmp_path, monkeypatch):
         pytest.param(INSTALL_YES, {"trust": False}, "trust = false", id="manifest-trust-false"),
     ],
 )
-def test_approve_dirs_needs_installer_yes(tmp_path, monkeypatch, record, manifest, token):
+def test_approve_dirs_needs_installer_yes(tmp_path, team_inputs, record, manifest, token):
     if record == "missing":
-        monkeypatch.setattr(team_approve_dirs, "CT_HOME", tmp_path / "empty")
+        record = FileNotFoundError("codeteam_install_record.py")
     elif record == "raise":
-        def broken_record():
-            raise ValueError("/tmp/home/.codeteam/install.toml: bad TOML")
-        monkeypatch.setattr(team_approve_dirs, "_install_record", broken_record)
-    else:
-        monkeypatch.setattr(team_approve_dirs, "_install_record", lambda: record)
+        record = ValueError("/tmp/home/.codeteam/install.toml: bad TOML")
     config = tmp_path / "claude.json"
-    config.write_bytes(b'{"marker": "keep"}')
-    monkeypatch.setenv("CODETEAM_CLAUDE_JSON", str(config))
-    team = SimpleNamespace(t=SimpleNamespace(m=manifest),
-                           sessions=lambda: [SimpleNamespace(cwd=tmp_path / "first"),
-                                             SimpleNamespace(cwd=tmp_path / "second")])
+    team = Team(*team_inputs(tmp_path, config=config, record=record, manifest=manifest))
+    files = team.ports.files
+    files.write_atomic(config, b'{"marker": "keep"}')
+    team.sessions = lambda: [SimpleNamespace(cwd=tmp_path / name) for name in ("first", "second")]
     lines = []
     assert Team.approve_dirs(team, warn=lines.append) == 0
-    assert config.read_bytes() == b'{"marker": "keep"}'
-    assert not config.with_name(config.name + ".codeteam2.tmp").exists()
+    assert files.read_bytes(config) == b'{"marker": "keep"}'
+    assert not files.exists(config.with_name(config.name + ".codeteam2.tmp"))
     assert len(lines) == 1
     assert token in lines[0]

@@ -1,7 +1,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from ..team.docs_review_seat_name import docs_review_seat_name
+from dan.manifest.seats import docs_review_seat_name
 from .check_seen import check_seen
 from .in_flight import in_flight
 from .ready import ready

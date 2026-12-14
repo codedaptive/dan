@@ -2,7 +2,7 @@ import datetime as dt
 import sys
 
 from ..start_resumes import start_resumes
-from ..team import CODETEAM2
+from dan.team.constants import CODETEAM2
 from ..up_start import up_start
 from .logger import logger
 

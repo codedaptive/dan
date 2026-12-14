@@ -1,7 +1,7 @@
 """Runtime.__init__: a team's runtime with its herdr, store and transport."""
 from ..herdr import Herdr
 from ..store import Store
-from ..team import Team
+from dan.team.team import Team
 from ..transport import PromptTransport
 
 

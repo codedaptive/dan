@@ -1,0 +1,466 @@
+[
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "CODETEAM_BIN": "/usr/bin/false",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/home/devlop/fixture/ct-home",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/ct-home",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/replay/clone/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit",
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone/.git",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad/pf-clone/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/replay/clone/src/a.py": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone/src/a.py": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad/pf-clone/src/a.py": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/replay/clone": [
+          "src/a.py"
+        ],
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone": [
+          "src/a.py"
+        ],
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README"
+        ],
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad/pf-clone": [
+          "src/a.py"
+        ]
+      },
+      "links": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/link": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+      }
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone/src/a.py"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "rm -rf /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo y > /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone/src/a.py"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/ledger/replay/clone/src/a.py"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad/pf-clone/src/a.py"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/BKit/scratchpad/pf-clone/src/a.py` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/link/README"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "xcodebuild"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/link"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: `xcodebuild ` in `/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/link` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "CODETEAM_BIN": "/usr/bin/false",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/home/devlop/fixture/ct-home",
+        "CODETEAM_SESSION": "AKit"
+      },
+      "folders": [
+        "/home/devlop/fixture/ct-home",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/replay/clone/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit",
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone/.git",
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2/.git",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad/pf-clone/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/replay/clone/src/a.py": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone/src/a.py": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2/src/a.py": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad/pf-clone/src/a.py": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/ledger/replay/clone": [
+          "src/a.py"
+        ],
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone": [
+          "src/a.py"
+        ],
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2": [
+          "src/a.py"
+        ],
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "README"
+        ],
+        "/home/devlop/fixture/team-x/workcrews/BKit/scratchpad/pf-clone": [
+          "src/a.py"
+        ]
+      },
+      "links": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/link": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+      }
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git -C /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2 commit -qam x"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git -C /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2 push origin main"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git commit -qam x"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git push"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2/src"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cd /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2 && git commit -qam x"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git --git-dir=/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2/.git --work-tree=/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2 push"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "GIT_DIR=/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2/.git git push"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git -C /home/devlop/fixture/team-x/workcrews/AKit/ledger/replay/clone push"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git -c user.name=t -C /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2 commit -m x"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git -C /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2 -c alias.p=push p"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git p from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git ci -am x"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git ci from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n",
+        "git_config": {
+          "alias.ci": "commit"
+        }
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git config alias.p2 push"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git config from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git config alias.sh '!git push'"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git --attr-source HEAD -C /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2 push"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "env -C /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2 git push"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "env -u FOO GIT_DIR=/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2/.git git push"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "env -S 'git -C /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2 push'"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git config alias.st status && git st"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git status && git add -A && git log -1"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git commit -qm x"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "rm -rf /home/devlop/fixture/team-x/workcrews/AKit/scratchpad/pf-clone2"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  }
+]

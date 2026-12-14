@@ -8,7 +8,7 @@ def backup_branches(self):
     exist only on landing. Under [land] v55 every zone/* branch is listed too, since the worktree
     scan may not see them (a detached folder has no branch). Never the base (shipped by the session that owns
     shipping), other teams' pins, codeteam-land's land/ tree branches or request leads' worktree-* branches."""
-    from ..team import v1
+    from codeteam2.program import v1
     t = self.team.t
     repo = str(t.repo)
     heads = v1.git(repo, "for-each-ref", "--format=%(refname:short)", f"refs/heads/{t.prefix}",
@@ -26,7 +26,7 @@ def backup_branches(self):
 
 def _mirrorable(repo: str, heads: list[str], base: str) -> list[str]:
     """Filter candidate heads to existing mirrorable branches in input order, without duplicates."""
-    from ..team import v1
+    from codeteam2.program import v1
     out = []
     for b in heads:
         if b.startswith("pin/"):

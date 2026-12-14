@@ -90,7 +90,7 @@ class FindingsTeam:
         store = SimpleNamespace(pending=lambda held=True: [])
         from unittest.mock import patch
         with patch.object(patrol, "running_lands", lambda m: set()), \
-                patch("codeteam2.team.v1.branch_leftovers", lambda t, tj: ([], [], [])):
+                patch("codeteam2.program.v1.branch_leftovers", lambda t, tj: ([], [], [])):
             return patrol.findings(team, {"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}, store, NOW)
 
 
@@ -127,13 +127,13 @@ class PatrolHeldFindingsTest(unittest.TestCase):
                                     held=lambda k: k in self.held)
         self.store = SimpleNamespace(pending=lambda held=True: [])
         self.work = ([['r', 'x', '-']], [], [], 0, ['r1'])
-        self.lane = patch("codeteam2.team.v1.lane_work", side_effect=lambda *a: self.work)
+        self.lane = patch("codeteam2.program.v1.lane_work", side_effect=lambda *a: self.work)
         self.lane.start()
         self.addCleanup(self.lane.stop)
-        states = patch("codeteam2.team.v1.lane_states", side_effect=lambda *a: (*self.work, {}))
+        states = patch("codeteam2.program.v1.lane_states", side_effect=lambda *a: (*self.work, {}))
         states.start()
         self.addCleanup(states.stop)
-        for target, result in (("codeteam2.team.v1.branch_leftovers", ([], [], [], 0, 0, 0)),
+        for target, result in (("codeteam2.program.v1.branch_leftovers", ([], [], [], 0, 0, 0)),
                                ("codeteam2.patrol.running_lands", set()),
                                ("codeteam2.patrol.waiting_reviews", []),
                                ("codeteam2.patrol.stalled_work_orders", []),

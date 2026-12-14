@@ -1,27 +1,31 @@
-"""orc_package_refusal finds lane_walls in its parent share; a ZIT because a child python imports copied files."""
-import shutil
-import subprocess
-import sys
+"""The guard uses the ownership module in the same copied package, even with a different checkout loaded."""
+import importlib
 from pathlib import Path
+import shutil
+import sys
 
 
-HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
-
-
-def test_import_finds_lane_walls_in_parent_share(tmp_path):
-    hooks = tmp_path / "share/claude-hooks"
-    hooks.mkdir(parents=True)
-    for name in ("orc_package_refusal.py", "code_package_folder.py"):
-        shutil.copyfile(HOOKS / name, hooks / name)
-    (tmp_path / "share/lane_walls.py").write_text(
-        'ORCHESTRATOR = "orc"\nMARK = "temp-share-walls"\nclass Walls: pass\n'
-    )
-    result = subprocess.run(
-        [sys.executable, "-I", "-c",
-         "import sys; sys.path.insert(0, sys.argv[1]); "
-         "import orc_package_refusal; print(orc_package_refusal.lane_walls.MARK)",
-         str(hooks)],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "temp-share-walls"
+def test_import_finds_checkout_walls(tmp_path, monkeypatch):
+    source = Path(__file__).resolve().parents[3] / "lib/dan"
+    for name in ("__init__.py", "hooks/__init__.py", "hooks/zone_guard/__init__.py",
+                 "hooks/zone_guard/orc_package_refusal.py", "hooks/zone_guard/code_package_folder.py",
+                 "model/__init__.py", "model/errors.py", "paths/__init__.py", "paths/walls.py", "paths/patterns.py"):
+        target = tmp_path / "dan" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / name, target)
+    with (tmp_path / "dan/paths/walls.py").open("a") as stream:
+        stream.write('\nMARK = "temp-share-walls"\n')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    # Restore the entire Dan namespace, including imports made while loading the copy.
+    original = {name: module for name, module in sys.modules.items() if name == "dan" or name.startswith("dan.")}
+    for name in original:
+        del sys.modules[name]
+    try:
+        guard = importlib.import_module("dan.hooks.zone_guard.orc_package_refusal")
+        assert guard.lane_walls.MARK == "temp-share-walls"
+        assert Path(guard.lane_walls.__file__) == tmp_path / "dan/paths/walls.py"
+    finally:
+        for name in tuple(sys.modules):
+            if name == "dan" or name.startswith("dan."):
+                del sys.modules[name]
+        sys.modules.update(original)

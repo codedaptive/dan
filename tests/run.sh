@@ -439,7 +439,7 @@ EOS
 # The table. Push-up's fact-sets: AKit, BKit and tooling under moot.toml, tooling under orc.toml (orchestrator_owns
 # teams), AKit under gate.toml and rec.toml, and the lab's training. zone-guard.sh's: its fixture's AKit (with and without
 # owns, and at zone .) and bench, under the manifest the guard derives from its default CODETEAM_HOME.
-ZGM="$HOME/devlop/codeteam/teams/x.toml"
+ZGM="/home/devlop/codeteam/teams/x.toml"   # normalized HOME of the recorded hook fixture
 cat > "$FZS/walls-table.json" <<EOT
 [
  {"lane": "AKit", "zone": "kits/AKit", "owns": [], "manifest": "$T/moot.toml", "walled": false, "orchestrator_owns": [],
@@ -899,7 +899,22 @@ check "tooling's worktree tracks teams/ after its pull-down (the guard reads a f
 # _HOME, _MANIFEST), and both must log the same facts and turn the table's answer into the same allowed or refused. Every row gives
 # both sides the same absolute manifest and owns, and the guard's CODETEAM_HOME is $FZ, push-up's TOOL_DIR. Each path's top
 # folder or file is tracked in its worktree, so the guard's own carve-outs (_untracked_root_file and the rest) do not decide it.
-GUARD=$FZW/zone-guard.py
+# Supply exactly the same walls table to the packaged guard as to the CLI.
+GUARD=$FZW/walls-test.py
+cat > "$GUARD" <<'EOS'
+import sys
+from pathlib import Path
+root = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(root / "lib"), str(root / "share")]
+import lane_walls
+from dan.program.hooks import session
+from dan.hooks.zone_guard import classify
+from dan.hooks.zone_guard.main import main
+ctx = session()
+ctx.load_walls = lane_walls.load_walls
+classify.refused_by = lane_walls.refused_by
+main(ctx, "pretool")
+EOS
 WPY="import importlib.machinery as m, importlib.util as u, json, sys; l=m.SourceFileLoader('ct','$CTF'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); tj='$R/team/team.json'; lanes=json.load(open(tj))['lanes']; print('refused' if ct.walls_refusals(tj, lanes, sys.argv[1], [sys.argv[2]], manifest=sys.argv[3]) else 'allowed')"
 push_verdict() { # LANE PATH MANIFEST: push-up's walls_refusals verdict
   /opt/homebrew/bin/python3 -c "$WPY" "$1" "$2" "$3" 2>/dev/null || echo error
@@ -968,11 +983,25 @@ check "product repo fingerprint unchanged" "[ \"$BEFORE\" = \"\$(fp)\" ]"
 check "team branches removed" "[ -z \"\$(git -C repos/mootx01-ee.git branch --list 'lane/*' 'unit/*' 'pin/*' exchange integration)\" ]"
 
 cd /; rm -rf "$T"
-# zone-guard.sh runs from a copy in $FZ/tests/runtime/tests/: its G is then $FZ's zone-guard.py, which imports the fake lane_walls in $FZS,
-# and its fixture goes under $FZ/scratchpad/. The table has rows for the fixture's fact-sets (AKit at packages/kits/AKit
-# with and without owns, AKit at zone ., and bench) under the manifest the guard derives from its default CODETEAM_HOME.
-cp -p "$(dirname "$CT")/../tests/runtime/tests/zone-guard.sh" "$FZ/tests/runtime/tests/zone-guard.sh"
-step "zone guard self-test (tests/runtime/tests/zone-guard.sh, on the fake lane_walls)" "bash '$FZ/tests/runtime/tests/zone-guard.sh' >/dev/null 2>&1"
-check "zone-guard.sh asked lane_walls nothing its table lacks (a miss gets the refusing answer, a verdict the table never gave)" "[ ! -s '$FZS/walls-miss.log' ]"
+# Replay the former runtime shell cases against the same fake walls as push-up.
+cat > "$FZW/guard-cases.py" <<'EOS'
+import sys
+from pathlib import Path
+root = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(root / "lib"), str(root / "share"), sys.argv[1]]
+import lane_walls
+from dan.hooks.session import Session
+from dan.hooks.zone_guard import classify
+from test_zone_guard_decisions import cases, test_zone_decision
+
+Session.load_walls = staticmethod(lane_walls.load_walls)
+classify.refused_by = lane_walls.refused_by
+rows = list(cases("zone-guard.json"))
+assert rows
+for row in rows:
+    test_zone_decision(*row.values)
+EOS
+step "zone guard self-test on the fake lane_walls" "/opt/homebrew/bin/python3 '$FZW/guard-cases.py' '$(dirname "$CT")/../zone/tests'"
+check "guard and push-up asked lane_walls nothing its table lacks" "[ ! -s '$FZS/walls-miss.log' ]"
 rm -rf "$FZ"
 run_end

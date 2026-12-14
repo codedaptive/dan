@@ -10,3 +10,5 @@
 - The module check rejects test names and pytest globs only outside test folders — tests/unit/test_dan_is_test_file.py::test_misplaced_test_modules
 - Test moves ignore test folders but keep full-path globs — tests/unit/test_dan_is_test_file.py::test_moves_ignore_folder_names
 - Interface checks keep their legacy test markers — tests/unit/test_dan_is_test_file.py::test_legacy_marks
+- The longest matching lane area wins and ties exclude foreign edits — tests/unit/test_lane_walls_in_area.py::test_in_area
+- The current account expands against the supplied home even when the host account differs — lib/dan/contracts/files.py::test_hook_records

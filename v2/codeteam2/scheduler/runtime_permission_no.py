@@ -7,7 +7,7 @@ from dan.model.errors import HerdrError
 from ..screen import permission_prompt, plain
 from ..screen.permission_prompt import QUESTION
 from dan.model.team import Session
-from ..team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 from .identity_refused import identity_refused
 
 # The spec's 2 minutes from when the loop first saw the question: long enough for a person at the pane to answer

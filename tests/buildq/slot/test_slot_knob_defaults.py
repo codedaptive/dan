@@ -1,0 +1,26 @@
+import json
+
+import pytest
+from dan.buildq.slot.admission import wait_in_queue
+from dan.buildq.slot.client import jobs_per_slot
+
+
+@pytest.mark.parametrize("value, expected", [(None, 4), ("", 4), ("  ", 4), ("3", 3)])
+def test_jobs(ports, monkeypatch, value, expected):
+    monkeypatch.delitem(ports.env, "CODETEAM_JOBS_PER_SLOT", raising=False)
+    if value is not None:
+        monkeypatch.setitem(ports.env, "CODETEAM_JOBS_PER_SLOT", value)
+    jobs = jobs_per_slot(ports.env)
+    assert type(jobs) is int
+    assert jobs == expected
+
+
+@pytest.mark.parametrize("name", ["CODETEAM_BUILDQ_TICK", "CODETEAM_BUILDQ_STALE"])
+@pytest.mark.parametrize("value", ["", "  "])
+def test_wait_in_queue(ports, monkeypatch, tmp_path, name, value):
+    for knob in ("CODETEAM_JOBS_PER_SLOT", "CODETEAM_BUILDQ_TICK", "CODETEAM_BUILDQ_STALE"):
+        monkeypatch.delitem(ports.env, knob, raising=False)
+    monkeypatch.setitem(ports.env, name, value)
+    job = tmp_path / "job.json"
+    ports.files.write_atomic(job, json.dumps({"state": "running"}))
+    assert wait_in_queue(ports, tmp_path, job, 0) is None

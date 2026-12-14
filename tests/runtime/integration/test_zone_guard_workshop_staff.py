@@ -2,10 +2,10 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
-import sys
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -99,23 +99,22 @@ def test_pretool_workshop_staff(tmp_path, session, command, workshop, expected):
     )
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    (tmp_path / "outside").mkdir()
-    (tmp_path / "outside/fix.diff").write_text(
+    (home / "outside").mkdir()
+    (home / "outside/fix.diff").write_text(
         "--- a/docs/design/x.md\n+++ b/docs/design/x.md\n@@ -1 +1 @@\n-old\n+new\n"
     )
     env.pop("UNSET_X", None)
-    env.update({"HOME": str(home), "TMPDIR": str(tmp_path / "outside"),
+    env.update({"HOME": str(home), "TMPDIR": str(home / "outside"),
                 "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
-    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
+    (repo / ".git").mkdir()
     if "{team}" in command:
         lane = team / "wo/Widget"
         lane.mkdir(parents=True)
         (lane / "stray.sh").touch()
         command = command.replace("{team}", shlex.quote(str(team)))
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, cwd=repo, check=False)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, cwd=repo)
     log = home / ".claude/audit/hook-events.log"
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected

@@ -21,7 +21,7 @@ with `CARGO_INCREMENTAL=0`, whatever the team manifest's `[env]` says (SPEC-carg
 `codeteam-slot` sets it in its cargo branch before any exec, so both a build a session runs there and a run job's
 cargo get it. Any other tree, a zone folder included, keeps the value it was given.
 
-The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file, and the tool runner it execs (`run_tool.py`, with the `xcodebuild` silence watch) lives in `bin/buildq/slot/`.
+The runner, slot client, watchdog and Xcode logic live under `lib/dan/buildq/`. The programs in `bin/` assemble their ports. The slot child scripts and the one-off incremental cleanup keep their executable paths under `bin/buildq/`.
 
 `python3 -m buildq.watchdog.clear_incremental` is run once, by hand, from a checkout's `bin/` (SPEC-cargo-incremental
 2). It is not part of the watchdog's pass. It removes the `cargo-target/<profile>/incremental` and

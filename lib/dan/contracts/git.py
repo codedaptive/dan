@@ -323,3 +323,19 @@ def test_check_clone(repository):
     assert not g.remote_refs(r, clone, (ref,))
     with pytest.raises(GitError):
         g.fetch_branch(clone, "absent")
+
+
+def test_hook_config_and_tracked_names(repository):
+    g, r = repository.git, repository.repo
+    assert g.tracks_top(r, "DiR")
+    assert g.tracks_top(r, "BYTES")
+    assert not g.tracks_top(r, "d*")
+    env = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+    query = ("--get", "alias.zz")
+    assert g.query_config(r, (), query, env).returncode == 1
+    g.set_config(r, "alias.zz", "status")
+    assert g.query_config(r, (), query, env).text() == "status\n"
+    override = g.query_config(r, ("-c", "alias.zz=log"), query, env)
+    assert override.returncode == 0 and override.text() == "log\n"
+    alias = g.query_config(r, ("--config-env=alias.zz=ACTION",), query, dict(env, ACTION="commit"))
+    assert alias.returncode == 0 and alias.text() == "commit\n"

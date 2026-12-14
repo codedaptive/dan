@@ -167,6 +167,15 @@ def test_move_live_checkout_dirty_history(tmp_path, monkeypatch):
     cl.git.assert_not_called()
 
 
+def test_restart_lists_buildq_package_changes(tmp_path, monkeypatch):
+    team = team_at(tmp_path)
+    files = ["lib/dan/buildq/runner/main.py", "lib/dan/buildq/queue.py"]
+    monkeypatch.setattr(cl, "own_checkout", lambda team: True)
+    monkeypatch.setattr(cl, "changed_since", lambda *args: files)
+    monkeypatch.setattr(cl.codeteam_program_modules, "program_modules", lambda *args: set())
+    assert cl._owed_restarts(team, OLD, TIP)[1] == files
+
+
 def test_move_live_checkout_requests_runner_restarts():
     """SPEC-branch-flow-v5.5 step 8: a publish that changed the landing tool, or cannot tell (a first publish), asks
     every runner of the checkout's codeteam-land to restart, and one that changed a runner's own teams/<team>.toml

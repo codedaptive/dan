@@ -40,7 +40,7 @@ if _lib not in sys.path:
     sys.path.insert(0, _lib)
 
 from ..scheduler import Runtime  # noqa: F401
-from ..team import Team  # noqa: F401
+from codeteam2.program import open_team as Team  # noqa: F401
 from .cmd_await import cmd_await  # noqa: F401
 from .cmd_compact_now import cmd_compact_now  # noqa: F401
 from .cmd_down import cmd_down  # noqa: F401

@@ -13,7 +13,7 @@ def cmd_questions(_):
         time.sleep(3)
         return
     sys.path.insert(0, str(V2_DIR))
-    from codeteam2.team import Team
+    from codeteam2.program import open_team as Team
     q = Team(mf).t.home / "questions.md"
     if not q.exists():
         print(f"No open questions ({q} does not exist).")

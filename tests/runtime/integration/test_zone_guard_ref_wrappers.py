@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -14,24 +13,10 @@ from test_zone_guard_run_hook import run_hook
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-def _pinned_git(pins, *args):
-    """Run git with nothing from the user's or the system's setup, as the runtime pinned_git fixture does: that
-    fixture is function-scoped, so the module's one build cannot use it."""
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    env.update(HOME=str(pins / "home"), XDG_CONFIG_HOME=str(pins / "xdg"), GIT_CONFIG_NOSYSTEM="1",
-               GIT_TEMPLATE_DIR=str(pins / "template"),
-               GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
-               GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
-    subprocess.run(["git", *args], check=True, capture_output=True, env=env)
-
-
 @pytest.fixture(scope="module")
 def scratch(tmp_path_factory):
     """The team tree and its git repo, built once for the module; `guard` puts back what a case changes."""
     base = tmp_path_factory.mktemp("ref-wrappers")
-    pins = base / "pinned-git"
-    for folder in ("home", "xdg", "template"):
-        (pins / folder).mkdir(parents=True)
     home = base / "home"
     team = home / "devlop/team-example"
     repo = team / "workcrews/Widget/repo"
@@ -51,8 +36,8 @@ def scratch(tmp_path_factory):
     env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": "Widget",
                 "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo)})
-    _pinned_git(pins, "init", "-q", str(repo))
-    _pinned_git(pins, "-C", str(repo), "add", "packages", "outside", "f")
+    (repo / ".git").mkdir()
+    (repo / ".git/config").touch()
     return SimpleNamespace(home=home, team=team, repo=repo, inside=inside, manifest=manifest, env=env,
                            saved={lanes: lanes.read_bytes(), manifest: manifest.read_bytes()})
 

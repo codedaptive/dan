@@ -13,7 +13,7 @@ import pytest
 from codeteam2 import cli, scheduler
 from codeteam2.scheduler import Runtime
 from codeteam2.store import RUNTIME, Store
-from codeteam2.team import Team
+from codeteam2.program import open_team as Team
 from conftest import FakeHerdr, FakeTeam, integration_module, owned
 
 pytestmark = integration_module

@@ -1,18 +1,12 @@
-import importlib
 import json
 import os
-from pathlib import Path
-import sys
-import tempfile
 
 import pytest
 
 
 @pytest.fixture
-def guard(monkeypatch, request):
-    base = tempfile.TemporaryDirectory(prefix="zone-guard-allow-", dir="/private/tmp")
-    request.addfinalizer(base.cleanup)
-    home = Path(base.name).resolve()
+def guard(monkeypatch, request, tmp_path, session_for_guard):
+    home = tmp_path.resolve()
     for key in list(os.environ):
         if key.startswith(("CODETEAM_", "GIT_")):
             monkeypatch.delenv(key)
@@ -31,19 +25,12 @@ def guard(monkeypatch, request):
     monkeypatch.setenv("CODETEAM_SESSION", "AKit")
     monkeypatch.setenv("CODETEAM_SWT", str(wt))
     monkeypatch.setenv("CODETEAM_HOME", str(wt))
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
-    for name in list(sys.modules):
-        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
-            "lane_walls", "lane_own_owns", "zone_guard_own_name"
-        ):
-            monkeypatch.delitem(sys.modules, name)
-    mode_pretool = importlib.import_module("zone_guard.mode_pretool").mode_pretool
+    from dan.hooks.zone_guard.mode_pretool import mode_pretool as judge
+
+    def mode_pretool(*args):
+        return judge(session_for_guard(home), *args)
+
     yield None, mode_pretool, home, team / "team/guard-allow.toml", cwd, None, None
-    for name in list(sys.modules):
-        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
-            "lane_walls", "lane_own_owns", "zone_guard_own_name"
-        ):
-            sys.modules.pop(name, None)
 
 
 @pytest.mark.parametrize("command,expected", [

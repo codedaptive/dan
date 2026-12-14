@@ -18,7 +18,7 @@ from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
-from ...team import CT_HOME
+from dan.team.constants import CT_HOME
 from .. import model
 from ..read_savings import read_savings
 from ..savings_by_day import savings_by_day

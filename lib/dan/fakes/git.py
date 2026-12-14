@@ -56,6 +56,8 @@ def _apply(base, current, incoming):
 
 class FakeGit:
     def __init__(self, clock: FakeClock):
+        self.config_files: dict[str, list[tuple[str, str]]] = {}
+        self.missing_folders: set[str] = set()
         self.repositories: dict[str, Repository] = {}
         self.clock = clock
 
@@ -299,6 +301,9 @@ class FakeGit:
             return sorted(p for p, data in files.items() if selected(p, paths) and re.search(pattern.encode(), data, re.MULTILINE))
         except re.error as e:
             raise GitError(str(e)) from e
+
+    def tracks_top(self, repo, top):
+        return any(p.split("/")[0].casefold() == top.casefold() for p in self.files(repo))
 
     def files(self, repo, *, untracked=False, paths=()):
         w = self.working(repo)
@@ -583,6 +588,52 @@ class FakeGit:
         prior = self._contents(repo, c.parents[(mainline or 1) - 1]) if c.parents else {}
         self._integrate(repo, self._contents(repo, c.oid), prior, "revert")
         self.commit(repo, f'Revert "{c.message.splitlines()[0]}"\n\nThis reverts commit {c.oid}.')
+
+    def query_config(self, repo, options, query, env):
+        from dan.model.process import Result
+        if repo in self.missing_folders:
+            return Result(128, stderr=f"fatal: cannot change to '{repo}': No such file or directory\n".encode())
+        try:
+            rows = list(self._repo(repo).settings.items())
+        except GitError:
+            rows = []
+        import shlex
+        sources = self.config_files
+        for index in range(int(env.get("GIT_CONFIG_COUNT", "0"))):
+            rows.append((env[f"GIT_CONFIG_KEY_{index}"].lower(), env[f"GIT_CONFIG_VALUE_{index}"]))
+        for option in shlex.split(env.get("GIT_CONFIG_PARAMETERS", "")):
+            key, _, value = option.partition("=")
+            rows.append((key.lower(), value))
+        for source in (str(PurePosixPath(env.get("HOME", "/")) / ".gitconfig"), env.get("GIT_CONFIG_GLOBAL"),
+                       env.get("GIT_CONFIG"), str(PurePosixPath(env.get("GIT_COMMON_DIR", "")) / "config"),
+                       str(PurePosixPath(env.get("GIT_DIR", "")) / "config")):
+            rows.extend(sources.get(source, ()))
+        options = iter(options)
+        for flag in options:
+            if flag.startswith("--git-dir=") or flag == "--git-dir":
+                folder = flag.partition("=")[2] or next(options, "")
+                rows.extend(sources.get(str(PurePosixPath(folder) / "config"), ()))
+                continue
+            if flag == "-c" or flag == "--config-env":
+                setting = next(options, "")
+            elif flag.startswith("--config-env="):
+                setting = flag.partition("=")[2]
+            elif flag.startswith("-c"):
+                setting = flag[2:]
+            else:
+                continue
+            key, _, value = setting.partition("=")
+            if flag.startswith("--config-env"):
+                value = env.get(value, "")
+            if key.lower() == "include.path":
+                rows.extend(sources.get(value, ()))
+            else:
+                rows.append((key.lower(), value))
+        if "--get" in query:
+            values = [v for k, v in rows if k == query[-1].lower()]
+            return Result(0, (values[-1] + "\n").encode()) if values else Result(1)
+        data = "".join(f"{k}\n{v}\0" for k, v in rows if re.search(query[-1], k))
+        return Result(0 if data else 1, data.encode())
 
     def config(self, repo, key, *, overrides=()):
         rows = self.settings(repo, "^" + re.escape(key.lower()) + "$", local=False, overrides=overrides)

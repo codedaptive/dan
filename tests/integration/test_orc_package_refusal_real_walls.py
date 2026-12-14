@@ -3,8 +3,6 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 import tempfile
 
 import pytest
@@ -61,9 +59,9 @@ pytestmark = pytest.mark.skipif(
     ],
 )
 def test_orc_package_refusal_joins_real_lane_walls(
-    lanes: dict, orchestrator_owns: list[str], team_state: str, expected: str | None,
+    tmp_path, lanes: dict, orchestrator_owns: list[str], team_state: str, expected: str | None,
 ) -> None:
-    with tempfile.TemporaryDirectory(prefix="orc-package-walls-rit-", dir=ROOT) as folder:
+    with tempfile.TemporaryDirectory(prefix="orc-package-walls-rit-", dir=tmp_path) as folder:
         team = Path(folder)
         repo = team / "repo"
         (repo / ".git").mkdir(parents=True)
@@ -85,20 +83,10 @@ def test_orc_package_refusal_joins_real_lane_walls(
         )
         (team / "zone").mkdir()
         (team / "zone" / "zone-docs.json").write_text("{}")
-        # A fresh interpreter keeps other RITs' imported wall doubles out of this real interface.
-        # share/ follows share/claude-hooks on the path, as the guard sets it (S-46): lane_walls
-        # is found in either folder, before and after R-42 moves it to share/.
-        script = '''import json, os, sys
-sys.path.insert(0, sys.argv[1])
-sys.path.insert(1, os.path.dirname(sys.argv[1]))
-from orc_package_refusal import orc_package_refusal
-print(json.dumps(orc_package_refusal(sys.argv[2], sys.argv[3], sys.argv[4])))
-'''
-        result = subprocess.run(
-            [sys.executable, "-I", "-B", "-c", script, str(ROOT / "share" / "claude-hooks"),
-             str(package / "item.py"), str(manifest), str(team)],
-            cwd=team, capture_output=True, text=True,
-        )
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert json.loads(result.stdout) == expected
-        assert "lane orc" not in result.stdout
+        from dan.hooks.zone_guard.orc_package_refusal import orc_package_refusal
+        from dan.hooks.session import Session
+        from dan.testing.hooks import tree_inputs
+        ctx = Session(**tree_inputs(team))
+        result = orc_package_refusal(ctx, package / "item.py", manifest, team)
+        assert result == expected
+        assert "lane orc" not in str(result)

@@ -1,0 +1,47 @@
+{
+  "zone-outside": [
+    2,
+    "",
+    "Zone guard: Edit of `{base}/home/devlop/team-example/workcrews/Widget/repo/outside/file` is outside zone `packages/Widget` (Widget lane). You work for the Widget lane, in zone `packages/Widget`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+  ],
+  "env-keyed": [
+    0,
+    "",
+    ""
+  ],
+  "fresh-state": [
+    0,
+    "",
+    ""
+  ],
+  "inside": [
+    0,
+    "",
+    ""
+  ],
+  "invalid": [
+    0,
+    "",
+    ""
+  ],
+  "harness_home": [
+    0,
+    "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"Refused: Write of `{base}/R/file`. That is, or may be, the harness (codeteam, the agent catalog, role files, Claude and herdr settings), not your team's product. Don't change it, propose changes to it, or ask about it. If it is wrong or missing, write one line in your status saying what, and carry on with the product. If it truly blocks the product, say so in one line to your orchestrator, who sends one REQUEST to creator with what is wrong, the evidence and the cost; creator lists it for the product's owner, and only what the owner approves is acted on.\"}}\n",
+    ""
+  ],
+  "outside": [
+    0,
+    "",
+    ""
+  ],
+  "process-cwd": [
+    2,
+    "",
+    "Zone guard: Edit of `{base}/home/devlop/team-example/workcrews/Widget/repo/outside/file` is outside zone `packages/Widget` (Widget lane). You work for the Widget lane, in zone `packages/Widget`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+  ],
+  "damaged-guard": [
+    0,
+    "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"review not recorded: {base}/home/agent-review-record/.git/codeteam-test-guards.json: not valid UTF-8 or JSON (Expecting property name enclosed in double quotes: line 1 column 2 (char 1))\"}}\n",
+    ""
+  ]
+}

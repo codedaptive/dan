@@ -60,7 +60,7 @@ def test_seat_files(runtime_codeteam, v55_zone_team, tmp_path, load_session_modu
                       "s is None" if case == "v2-assistant" else "t.write_launch_script(s)[0].read_text()")
         oracle = subprocess.run(["/opt/homebrew/bin/python3", "-c",
                                  "import json, sys; sys.path.insert(0, sys.argv[1]); "
-                                 "from codeteam2.team import Team; t = Team(sys.argv[2]); "
+                                 "from codeteam2.program import open_team as Team; t = Team(sys.argv[2]); "
                                  "s = t.session(sys.argv[3]); print(json.dumps(" + expression + "))",
                                  str(tool / "v2"), str(manifest), name], capture_output=True, text=True, check=True)
         expected = json.loads(oracle.stdout)

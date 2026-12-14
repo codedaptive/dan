@@ -1,7 +1,7 @@
 """Runtime.message_text: the prompt for one runtime command or for a session's waiting messages."""
 from ..store import RUNTIME
 from dan.model.team import Session
-from ..team import CODETEAM2
+from dan.team.constants import CODETEAM2
 from dan.transcripts.prompts import prompt_header
 
 

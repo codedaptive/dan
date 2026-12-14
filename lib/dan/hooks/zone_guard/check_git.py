@@ -1,0 +1,84 @@
+from dan.hooks.zone_guard.orc_git_refusal import orc_git_refusal
+from dan.hooks.words.config import PKG_ROUTE
+from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.docs_files_refusal import docs_files_refusal
+from dan.hooks.zone_guard.git_write_paths import git_write_paths
+from dan.hooks.zone_guard.holds_zone import holds_zone
+from dan.hooks.zone_guard.in_lane_scratch import in_lane_scratch
+from dan.hooks.zone_guard.lane_session import lane_session
+from dan.hooks.zone_guard.option_aliases import option_aliases
+from dan.hooks.zone_guard.orc_only import orc_only
+from dan.hooks.zone_guard.r1_others import r1_others
+from dan.hooks.zone_guard.refuse_scratch_commit import refuse_scratch_commit
+from dan.hooks.zone_guard.refuses_write import refuses_write
+from dan.hooks.zone_guard.resolve import resolve
+from dan.hooks.zone_guard.scratch_folders import scratch_folders
+from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
+from dan.hooks.zone_guard.workshop_refusal import workshop_refusal
+from dan.hooks.zone_guard.zone_ref_move import zone_ref_move
+
+
+def _options(ctx, args, cwd, envs):
+    gcwd, i, c_values = cwd, 0, []
+    others = [v for k, v in (envs or {}).items() if k in ("GIT_DIR", "GIT_WORK_TREE")]
+    while i < len(args) and args[i].startswith("-"):
+        a = args[i]
+        if a == "-C" and i + 1 < len(args):
+            c_values.append(args[i + 1])
+            gcwd = None if "$" in args[i + 1] else resolve(ctx, args[i + 1], gcwd or ctx.SWT); i += 2; continue
+        if a in ("--git-dir", "--work-tree") and i + 1 < len(args):
+            others.append(args[i + 1]); i += 2; continue
+        if a.startswith("--git-dir=") or a.startswith("--work-tree="):
+            others.append(a.split("=", 1)[1]); i += 1; continue
+        if a in ("-c", "--namespace", "--exec-path", "--config-env", "--attr-source"):
+            i += 2; continue
+        i += 1
+    return gcwd, i, c_values, others
+
+
+def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only: bool = False) -> None:
+    gcwd, i, c_values, others = _options(ctx, args, cwd, envs)
+    if i >= len(args):
+        return
+    sub, rest = args[i], args[i + 1:]
+    if workshop_only or ctx.ORC_ZONE:
+        _workshop_paths(ctx, sub, rest, gcwd)
+        if workshop_only:
+            return
+    where = [gcwd or ctx.SWT] + [resolve(ctx, o, gcwd or ctx.SWT) for o in others if "$" not in o]
+    if ctx.ORC_ZONE:
+        why = orc_git_refusal(ctx, sub, rest, gcwd, where, ctx.manifest, str(ctx.CT_HOME))
+        if why:
+            deny(why)
+        return
+    aliases = option_aliases(args[:i], envs or {})[0]
+    if lane_session(ctx):
+        zone_ref_move(ctx, args, where[0], aliases, envs or {})
+    if not orc_only(ctx):
+        r1 = r1_others(others, envs or {})
+        runs_in, folders, blind = scratch_folders(ctx, cwd, c_values, r1, ctx.SWT)
+        scratch = any(in_lane_scratch(ctx, w) for w in folders)
+        if blind or scratch:
+            readable = not any(shell_rewrites(w) for w in c_values + r1)
+            refuse_scratch_commit(ctx, args, i, runs_in, aliases, envs or {}, readable)
+        if scratch:
+            return
+    _workshop_paths(ctx, sub, rest, gcwd)
+    _lane_paths(ctx, sub, rest, gcwd)
+
+
+def _lane_paths(ctx, sub, rest, gcwd):
+    if sub not in ("add", "rm", "mv"):
+        return
+    for a, p, _ in git_write_paths(ctx, sub, rest, gcwd, workshop=False):
+        if not ctx.isfile(p) and holds_zone(ctx, p):
+            continue
+        if refuses_write(ctx, p):
+            deny(f"git {sub} on `{a}`")
+
+
+def _workshop_paths(ctx, sub, rest, gcwd):
+    for _, p, destructive in git_write_paths(ctx, sub, rest, gcwd, workshop=True):
+        why = workshop_refusal(ctx, p, destructive) or docs_files_refusal(ctx, p, destructive)
+        if why:
+            deny(f"{PKG_ROUTE}git {sub} on {why}")

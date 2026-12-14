@@ -1,7 +1,7 @@
 """The agent check's one report about a start: a NOTE to the orchestrator (none about the orchestrator itself) and
 one notice to Bob."""
 from dan.model.errors import HerdrError
-from .team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 
 
 def agent_check_alert(rt, s, missing: list[str], why: str) -> None:

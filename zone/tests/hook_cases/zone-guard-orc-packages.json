@@ -1,0 +1,540 @@
+[
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/team.toml",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "orc"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/.git",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/owned.toml": "product = \"x\"\nworktree_root = \"/home/devlop/fixture/home/devlop/team-x\"\nrepo = \"/home/devlop/fixture/home/devlop/team-x/design/repo\"\norchestrator_owns = [\"packages/widget\"]\n",
+        "/home/devlop/fixture/team.toml": "product = \"x\"\nworktree_root = \"/home/devlop/fixture/home/devlop/team-x\"\nrepo = \"/home/devlop/fixture/home/devlop/team-x/design/repo\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/Cargo.toml": "[workspace]\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/README.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/tools/stray/pyproject.toml": "[project]\nname = \"stray\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/Cargo.toml": "[package]\nname = \"widget\"\nversion = \"0.1.0\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/src/lib.rs": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/teams/x.toml": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/team/team.json": "{\"lanes\":{\"Widget\":{\"path\":\"packages/widget\"}}}\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/Cargo.toml": "[workspace]\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/README.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/tools/stray/pyproject.toml": "[project]\nname = \"stray\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/Cargo.toml": "[package]\nname = \"widget\"\nversion = \"0.1.0\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/src/lib.rs": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/home/devlop/team-x/design/repo": [
+          "Cargo.toml",
+          "README.md",
+          "docs/x.md",
+          "packages/widget/Cargo.toml",
+          "packages/widget/src/lib.rs",
+          "teams/x.toml",
+          "tools/stray/pyproject.toml"
+        ],
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget": [
+          "Cargo.toml",
+          "README.md",
+          "docs/x.md",
+          "packages/widget/Cargo.toml",
+          "packages/widget/src/lib.rs",
+          "teams/x.toml",
+          "tools/stray/pyproject.toml"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/src/lib.rs"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/src/lib.rs`: `packages/widget` is a code package folder, lane Widget's (R-41): the orc zone holds only root files, docs, manifests and scripts; send the change to lane Widget\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/owned.toml",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "orc"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/.git",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/owned.toml": "product = \"x\"\nworktree_root = \"/home/devlop/fixture/home/devlop/team-x\"\nrepo = \"/home/devlop/fixture/home/devlop/team-x/design/repo\"\norchestrator_owns = [\"packages/widget\"]\n",
+        "/home/devlop/fixture/team.toml": "product = \"x\"\nworktree_root = \"/home/devlop/fixture/home/devlop/team-x\"\nrepo = \"/home/devlop/fixture/home/devlop/team-x/design/repo\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/Cargo.toml": "[workspace]\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/README.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/tools/stray/pyproject.toml": "[project]\nname = \"stray\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/Cargo.toml": "[package]\nname = \"widget\"\nversion = \"0.1.0\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/src/lib.rs": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/teams/x.toml": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/team/team.json": "{\"lanes\":{\"Widget\":{\"path\":\"packages/widget\"}}}\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/Cargo.toml": "[workspace]\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/README.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/tools/stray/pyproject.toml": "[project]\nname = \"stray\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/Cargo.toml": "[package]\nname = \"widget\"\nversion = \"0.1.0\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/src/lib.rs": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/home/devlop/team-x/design/repo": [
+          "Cargo.toml",
+          "README.md",
+          "docs/x.md",
+          "packages/widget/Cargo.toml",
+          "packages/widget/src/lib.rs",
+          "teams/x.toml",
+          "tools/stray/pyproject.toml"
+        ],
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget": [
+          "Cargo.toml",
+          "README.md",
+          "docs/x.md",
+          "packages/widget/Cargo.toml",
+          "packages/widget/src/lib.rs",
+          "teams/x.toml",
+          "tools/stray/pyproject.toml"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/src/lib.rs"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/src/lib.rs`: `packages/widget` is a code package folder, lane Widget's (R-41): the orc zone holds only root files, docs, manifests and scripts; send the change to lane Widget\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/team.toml",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "orc"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/.git",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/owned.toml": "product = \"x\"\nworktree_root = \"/home/devlop/fixture/home/devlop/team-x\"\nrepo = \"/home/devlop/fixture/home/devlop/team-x/design/repo\"\norchestrator_owns = [\"packages/widget\"]\n",
+        "/home/devlop/fixture/team.toml": "product = \"x\"\nworktree_root = \"/home/devlop/fixture/home/devlop/team-x\"\nrepo = \"/home/devlop/fixture/home/devlop/team-x/design/repo\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/Cargo.toml": "[workspace]\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/README.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/tools/stray/pyproject.toml": "[project]\nname = \"stray\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/Cargo.toml": "[package]\nname = \"widget\"\nversion = \"0.1.0\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/src/lib.rs": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/teams/x.toml": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/team/team.json": "{\"lanes\":{\"Widget\":{\"path\":\"packages/widget\"}}}\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/Cargo.toml": "[workspace]\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/README.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/tools/stray/pyproject.toml": "[project]\nname = \"stray\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/Cargo.toml": "[package]\nname = \"widget\"\nversion = \"0.1.0\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/src/lib.rs": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/home/devlop/team-x/design/repo": [
+          "Cargo.toml",
+          "README.md",
+          "docs/x.md",
+          "packages/widget/Cargo.toml",
+          "packages/widget/src/lib.rs",
+          "teams/x.toml",
+          "tools/stray/pyproject.toml"
+        ],
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget": [
+          "Cargo.toml",
+          "README.md",
+          "docs/x.md",
+          "packages/widget/Cargo.toml",
+          "packages/widget/src/lib.rs",
+          "teams/x.toml",
+          "tools/stray/pyproject.toml"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/design/repo/README.md"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/design/repo/docs/x.md"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/design/repo/teams/x.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/design/repo/Cargo.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/design/repo/tools/stray/x.py"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/home/devlop/team-x/design/repo/tools/stray/x.py`: `tools/stray` has no lane; its code would fall to the orc zone (R-41)\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "rm -rf packages"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: rm `/home/devlop/fixture/home/devlop/team-x/design/repo/packages`: `packages/widget` is a code package folder, lane Widget's (R-41): the orc zone holds only root files, docs, manifests and scripts; send the change to lane Widget\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "cp README.md packages/widget/"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: cp into `/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget`: `packages/widget` is a code package folder, lane Widget's (R-41): the orc zone holds only root files, docs, manifests and scripts; send the change to lane Widget\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo x > docs/y.md"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git rm packages/widget/Cargo.toml"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git rm on `packages/widget/Cargo.toml`: `packages/widget` is a code package folder, lane Widget's (R-41): the orc zone holds only root files, docs, manifests and scripts; send the change to lane Widget\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git mv README.md packages/widget/R.md"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git mv on `packages/widget/R.md`: `packages/widget` is a code package folder, lane Widget's (R-41): the orc zone holds only root files, docs, manifests and scripts; send the change to lane Widget\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git checkout -- packages/widget"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git checkout on `packages/widget`: `packages/widget` is a code package folder, lane Widget's (R-41): the orc zone holds only root files, docs, manifests and scripts; send the change to lane Widget\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git stash push -- packages/widget"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: git stash on `packages/widget`: `packages/widget` is a code package folder, lane Widget's (R-41): the orc zone holds only root files, docs, manifests and scripts; send the change to lane Widget\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git restore --staged packages/widget/src/lib.rs"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git rm docs/x.md"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/widget",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/team.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "Widget"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/.git",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/owned.toml": "product = \"x\"\nworktree_root = \"/home/devlop/fixture/home/devlop/team-x\"\nrepo = \"/home/devlop/fixture/home/devlop/team-x/design/repo\"\norchestrator_owns = [\"packages/widget\"]\n",
+        "/home/devlop/fixture/team.toml": "product = \"x\"\nworktree_root = \"/home/devlop/fixture/home/devlop/team-x\"\nrepo = \"/home/devlop/fixture/home/devlop/team-x/design/repo\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/Cargo.toml": "[workspace]\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/README.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/tools/stray/pyproject.toml": "[project]\nname = \"stray\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/Cargo.toml": "[package]\nname = \"widget\"\nversion = \"0.1.0\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/src/lib.rs": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/teams/x.toml": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/team/team.json": "{\"lanes\":{\"Widget\":{\"path\":\"packages/widget\"}}}\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/Cargo.toml": "[workspace]\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/README.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/tools/stray/pyproject.toml": "[project]\nname = \"stray\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/Cargo.toml": "[package]\nname = \"widget\"\nversion = \"0.1.0\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/src/lib.rs": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/home/devlop/team-x/design/repo": [
+          "Cargo.toml",
+          "README.md",
+          "docs/x.md",
+          "packages/widget/Cargo.toml",
+          "packages/widget/src/lib.rs",
+          "teams/x.toml",
+          "tools/stray/pyproject.toml"
+        ],
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget": [
+          "Cargo.toml",
+          "README.md",
+          "docs/x.md",
+          "packages/widget/Cargo.toml",
+          "packages/widget/src/lib.rs",
+          "teams/x.toml",
+          "tools/stray/pyproject.toml"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/src/lib.rs"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/README.md"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/README.md` is outside zone `packages/widget` (Widget lane). You work for the Widget lane, in zone `packages/widget`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/team.toml",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "Kong"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/.git",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/owned.toml": "product = \"x\"\nworktree_root = \"/home/devlop/fixture/home/devlop/team-x\"\nrepo = \"/home/devlop/fixture/home/devlop/team-x/design/repo\"\norchestrator_owns = [\"packages/widget\"]\n",
+        "/home/devlop/fixture/team.toml": "product = \"x\"\nworktree_root = \"/home/devlop/fixture/home/devlop/team-x\"\nrepo = \"/home/devlop/fixture/home/devlop/team-x/design/repo\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/Cargo.toml": "[workspace]\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/README.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/tools/stray/pyproject.toml": "[project]\nname = \"stray\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/Cargo.toml": "[package]\nname = \"widget\"\nversion = \"0.1.0\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/src/lib.rs": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/design/repo/teams/x.toml": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/team/team.json": "{\"lanes\":{\"Widget\":{\"path\":\"packages/widget\"}}}\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/Cargo.toml": "[workspace]\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/README.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/tools/stray/pyproject.toml": "[project]\nname = \"stray\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/docs/x.md": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/Cargo.toml": "[package]\nname = \"widget\"\nversion = \"0.1.0\"\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/packages/widget/src/lib.rs": "x\n",
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/home/devlop/team-x/design/repo": [
+          "Cargo.toml",
+          "README.md",
+          "docs/x.md",
+          "packages/widget/Cargo.toml",
+          "packages/widget/src/lib.rs",
+          "teams/x.toml",
+          "tools/stray/pyproject.toml"
+        ],
+        "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget": [
+          "Cargo.toml",
+          "README.md",
+          "docs/x.md",
+          "packages/widget/Cargo.toml",
+          "packages/widget/src/lib.rs",
+          "teams/x.toml",
+          "tools/stray/pyproject.toml"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/home/devlop/team-x/design/repo/packages/widget/src/lib.rs"
+          },
+          "cwd": "/home/devlop/fixture/home/devlop/team-x/design/repo"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  }
+]

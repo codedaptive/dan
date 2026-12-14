@@ -3,7 +3,7 @@ from pathlib import Path
 from dan.manifest import reader
 from dan.model.team import Team
 
-from ..team.constants import TEAMS
+from dan.team.constants import TEAMS
 
 
 def peers(team):

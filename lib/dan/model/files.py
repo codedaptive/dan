@@ -1,12 +1,14 @@
 """Data crossing the file interface."""
+from __future__ import annotations
+
 import errno
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Union
 
 from dan.model.errors import FileError, TextError
 
-FilePath = str | Path
+FilePath = Union[str, Path]
 Decoding = Literal["strict", "replace", "ignore"]
 
 
@@ -18,6 +20,11 @@ class FileInfo:
     mode: int
     is_dir: bool
     is_file: bool
+    atime_ns: int | None = None
+
+    @property
+    def atime(self) -> float:
+        return self.mtime if self.atime_ns is None else self.atime_ns / 1e9
 
     @property
     def mtime(self) -> float:
@@ -27,13 +34,6 @@ class FileInfo:
 def check_range(path: FilePath, offset: int, limit: int | None) -> None:
     if not 0 <= offset < 2**63 or (limit is not None and not 0 <= limit < 2**63):
         raise FileError(errno.EINVAL, "Invalid byte range", str(path))
-
-
-def record_bytes(data: str | bytes) -> bytes:
-    try:
-        return data.encode("utf-8") if isinstance(data, str) else data
-    except UnicodeEncodeError as error:
-        raise TextError(str(error)) from error
 
 
 def record_text(data: bytes, errors: Decoding) -> str:

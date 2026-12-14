@@ -1,0 +1,14 @@
+- Main’s slot record reads and rewrites byte for byte with private permissions, lock exclusion and state checks — tests/buildq/runner/test_main_queue.py::test_main_queue
+- Submitting to an existing folder preserves its mode — tests/buildq/runner/test_main_queue.py::test_existing_queue_keeps_its_mode
+- A writer with no deadline keeps the heartbeat moving until the lock is free — tests/buildq/runner/test_main_queue.py::test_unbounded_writer_keeps_beating
+- The queue directory honors the explicit override and home expansion — tests/buildq/runner/test_slot_class.py::test_queue_dir
+- Settlement clears the environment in both the returned and published record — tests/buildq/runner/test_buildq_settled_env.py::test_queue_update_returns_and_writes_empty_settled_env
+- Process identity uses the job’s earliest applicable start time — tests/buildq/runner/test_buildq_pid_started.py::test_pid_started
+- Retirement stops at the first old label still loaded — tests/buildq/watchdog/test_retire_old_jobs.py::test_retire_old_jobs
+- Zone reports position, output and completion even after the submitter exits — tests/buildq/scenarios/test_zone_clients.py::test_wait_and_orphaned_submit
+- A cached submission prints the direct result without creating a ticket — tests/buildq/scenarios/test_zone_clients.py::test_cached_submit_matches_direct
+- Zone reads a slot exit and nested tools inherit the granted turn — tests/buildq/scenarios/test_zone_clients.py::test_slot_wait_and_inside_job
+- Both program wirings expand named accounts and preserve unknown names — tests/buildq_program/test_slot_startup.py::test_named_home_expansion
+- Both installers preserve the success and refusal streams and statuses — tests/buildq_program/test_entries.py::test_install_output_and_status
+- A promotion records package paths in the build queue restart marker — tests/integration/land-v52-restart.py::test_after_promote_buildq_requests_restart
+- A restart request lists the changed build queue package files — tests/unit/land-v52-restart.py::test_restart_lists_buildq_package_changes

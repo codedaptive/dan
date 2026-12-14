@@ -20,7 +20,7 @@ pytestmark = integration_module
     pytest.param(["core", "missing-session"], set(), "missing-session", id="unknown-atomic"),
 ])
 def test_restart_when_safe(patrol_case, monkeypatch, capsys, names, marked, unknown):
-    build, _, store, _ = patrol_case
+    build, store = patrol_case
     team = build(False)
     herdr = FakeHerdr({})
     monkeypatch.setattr(cli, "Runtime", lambda team, log: Runtime(team, log=log, herdr=herdr, store=store))

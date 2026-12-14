@@ -27,11 +27,12 @@ _SCRIPT = (
 )
 
 
-def disk_free_gib(path: str | PathLike[str]) -> float | None:
+def disk_free_gib(path: str | PathLike[str], *, proc=None) -> float | None:
     """The available capacity for important usage of the volume holding `path`, in GiB; None when osascript fails
     or prints no whole number of bytes."""
     try:
-        done = subprocess.run(["osascript", "-l", "JavaScript", "-e", _SCRIPT, str(path)], capture_output=True, text=True)
+        argv = ["osascript", "-l", "JavaScript", "-e", _SCRIPT, str(path)]
+        done = proc.run(argv) if proc else subprocess.run(argv, capture_output=True, text=True)
     # ValueError: a NUL byte in the path, or output that is not UTF-8 (UnicodeDecodeError).
     except (OSError, ValueError):
         return None

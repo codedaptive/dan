@@ -1,6 +1,6 @@
 """Tell Bob, through herdr, of the new patrol findings he must hear of himself: a dead lead, a team idle with open
 work."""
-from ..lists.lists_prefix import LISTS
+from dan.lists.lists_prefix import LISTS
 
 
 def patrol_notify(self, new: list[str]) -> None:

@@ -1,0 +1,293 @@
+[
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-manifest.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "AKit",
+        "CODETEAM_OWNS": "packages/libs/Old"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\",\"owns\":[\"packages/libs/New\"]},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Old/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Newer/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/New/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x.swift",
+          "packages/kits/BKit/x.swift",
+          "packages/libs/New/x.swift",
+          "packages/libs/Newer/x.swift",
+          "packages/libs/Old/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/New/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Old/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Old/x.swift` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `packages/libs/New`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-manifest.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "AKit",
+        "CODETEAM_OWNS": "packages/libs/Old"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\",\"owns\":[\"packages/libs/Newer\"]},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Old/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Newer/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/New/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x.swift",
+          "packages/kits/BKit/x.swift",
+          "packages/libs/New/x.swift",
+          "packages/libs/Newer/x.swift",
+          "packages/libs/Old/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Newer/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/New/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/New/x.swift` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `packages/libs/Newer`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "start",
+        "event": {},
+        "exit": 0,
+        "stdout": "## Your zone: `packages/kits/AKit` (AKit lane, team x)\n\nYou are this zone's expert: its code, its SPEC and INTERFACE, its history in the moot memory chain and its place in the product. The repo is checked out whole only so the zone can build.\n\nYou work for the AKit lane, in zone `packages/kits/AKit`, `packages/libs/Newer`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n\nNo handoff file yet.\n\nNotes: keep the moot memory chain as your role file directs: a moot memory pair for every request you close, and when codeteam prompts you at 70% of the compaction window, finish your step and end your turn: once you are idle the loop types /refocus, /prepare-for-compact, /compact and /recover-from-compact.\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-manifest.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "AKit",
+        "CODETEAM_OWNS": "packages/libs/Old"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\"},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Old/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Newer/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/New/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x.swift",
+          "packages/kits/BKit/x.swift",
+          "packages/libs/New/x.swift",
+          "packages/libs/Newer/x.swift",
+          "packages/libs/Old/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Old/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-manifest.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "AKit",
+        "CODETEAM_OWNS": "packages/libs/Old"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{not json\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Old/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Newer/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/New/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x.swift",
+          "packages/kits/BKit/x.swift",
+          "packages/libs/New/x.swift",
+          "packages/libs/Newer/x.swift",
+          "packages/libs/Old/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x.swift` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `packages/libs/Old`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/no-manifest.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_SESSION": "AKit",
+        "CODETEAM_OWNS": "packages/libs/Old"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\":{\"AKit\":{\"path\":\"packages/kits/AKit\",\"owns\":[]},\"BKit\":{\"path\":\"packages/kits/BKit\"}}}\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Old/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Newer/x.swift": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/New/x.swift": "x\n"
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit": [
+          "packages/kits/AKit/x.swift",
+          "packages/kits/BKit/x.swift",
+          "packages/libs/New/x.swift",
+          "packages/libs/Newer/x.swift",
+          "packages/libs/Old/x.swift"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Old/x.swift"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/libs/Old/x.swift` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      }
+    ]
+  }
+]

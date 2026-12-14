@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol
-from codeteam2.team import v1
+from codeteam2.program import v1
 
 
 @pytest.mark.parametrize(

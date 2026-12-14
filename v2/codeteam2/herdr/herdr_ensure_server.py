@@ -9,7 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
-# Compute the share path here: importing team executes bin/codeteam via load_v1().
+# Resolve share locally so importing herdr does not load bin/codeteam through codeteam2.program.
 if (share := str(Path(__file__).resolve().parents[3] / "share")) not in sys.path:
     sys.path.insert(0, share)
 import codeteam_launchd

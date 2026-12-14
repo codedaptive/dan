@@ -41,9 +41,9 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                                     manifest="fake.toml", team_json=lambda: {"lanes": {"alpha": {}}},
                                     held=lambda k: False)
         self.store = SimpleNamespace(pending=lambda held=True: [])
-        for target, result in (("codeteam2.team.v1.lane_work", ([], [], [], 0, [])),
-                               ("codeteam2.team.v1.lane_states", ([], [], [], 0, [], {})),
-                               ("codeteam2.team.v1.branch_leftovers", ([], [], [], 0, 0, 0)),
+        for target, result in (("codeteam2.program.v1.lane_work", ([], [], [], 0, [])),
+                               ("codeteam2.program.v1.lane_states", ([], [], [], 0, [], {})),
+                               ("codeteam2.program.v1.branch_leftovers", ([], [], [], 0, 0, 0)),
                                ("codeteam2.patrol.running_lands", set()),
                                ("codeteam2.patrol.waiting_reviews", []),
                                ("codeteam2.patrol.stalled_work_orders", []),
@@ -102,8 +102,8 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
             store = Store(root / "messages.db")
             with closing(store.db), patch("codeteam2.patrol.queue_refusals", return_value=[]), \
                     patch("codeteam2.patrol.patrol_squash_held", return_value=[]), \
-                    patch("codeteam2.team.v1.lane_work") as lane_work, \
-                    patch("codeteam2.team.v1.lane_states") as lane_states:
+                    patch("codeteam2.program.v1.lane_work") as lane_work, \
+                    patch("codeteam2.program.v1.lane_states") as lane_states:
                 lane_work.side_effect = lambda t, n, r, now, session=None: (
                     [["wo-x", "working", "-"]] if n == "epsilon" else [], [], [], 0, [])
                 lane_states.side_effect = lambda *args: (*lane_work.side_effect(*args), {})
@@ -134,7 +134,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
 def test_findings_work_lines_with_non_waking_mail(patrol_case, monkeypatch, token, mail, expected):
     from codeteam2.store import FLAG_NO_WAKE
 
-    build, _, store, _ = patrol_case
+    build, store = patrol_case
     team = build(False)
     team.t.m["land"] = {"enabled": True, "v55": False}
     lane = team.t.lane_dir("core")

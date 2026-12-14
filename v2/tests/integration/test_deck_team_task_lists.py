@@ -28,7 +28,7 @@ from deck_support import NOW, ReadOnlyHerdr, fake_task_lists, task_lists_team
 )
 def test_collect_task_lists(tmp_path, monkeypatch, switch, exceptions, summary, failure, expected):
     from codeteam2.deck.collect import collect
-    from codeteam2.team import Team
+    from dan.team.team import Team
 
     teams = task_lists_team(tmp_path, switch)
     calls = fake_task_lists(monkeypatch, exceptions, summary, failure)

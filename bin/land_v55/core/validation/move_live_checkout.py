@@ -84,7 +84,7 @@ def _move_live_checkout_error(team: Team, base: str, kept: dict[Path, str]) -> s
 def _owed_restarts(team: Team, old: str | None, tip: str) -> tuple[bool, list[str] | None, set[Path] | None]:
     """What the publish from old to tip owes, from one diff (changed_since; a rename counts where it was): whether
     the codeteam2 loops restart (the checkout holds v2/bin/codeteam2 and restart_targets' loops), the changed
-    build-queue files (in program_modules' bin/codeteam-buildq or under bin/buildq/) when the build queue's restart
+    build-queue files (buildq_restart_files) when the build queue's restart
     is owed (own_checkout and restart_targets' buildq), else None, and which landing runners are asked to restart:
     None for every one (the checkout holds bin/codeteam-land and restart_targets' runners), else the resolved paths
     of the checkout's teams/<team>.toml files the diff changed, whose runners are asked (empty when it does not hold
@@ -112,7 +112,7 @@ def _owed_restarts(team: Team, old: str | None, tip: str) -> tuple[bool, list[st
             if path.startswith("teams/") and path.count("/") == 1 and path.endswith(".toml")}
     if not own or (targets is not None and not targets["buildq"]):
         return loops, None, runners
-    return loops, [path for path in files or [] if path in runs or path.startswith("bin/buildq/")], runners
+    return loops, buildq_restart_files(files or [], runs), runners
 
 
 def _owed_wording(loops: bool, buildq: list[str] | None, runners: set[Path] | None) -> str:

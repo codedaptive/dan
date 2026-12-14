@@ -1,67 +1,8 @@
-"""Shell write checks need a real request worktree and hook processes."""
+"""Paired Bash events use a linked Git checkout, receipt store, and clock in memory."""
 import json
-import os
-from pathlib import Path
-import shlex
-import shutil
-import subprocess
-import sys
+import stat
 
 import pytest
-
-
-HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
-
-
-@pytest.fixture
-def shell_tree(tmp_path):
-    home = tmp_path / "home"
-    team = home / "devlop/team-x"
-    repo = team / "repo"
-    request = team / "wo/zone/request-one"
-    repo.mkdir(parents=True)
-    request.parent.mkdir(parents=True)
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update(HOME=str(home), CODETEAM_HOME=str(home / "devlop/codeteam"),
-               CODETEAM_SWT=str(team / "workcrews/zone/swt"), CODETEAM_SESSION="zone",
-               CODETEAM_ZONE="zone", CODETEAM_OWNS="zone", CODETEAM_MANIFEST=str(team / "team.toml"),
-               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
-               GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
-    (team / "team.toml").write_text(
-        'product = "codeteam"\n[land]\nhistory = "ccwuji"\n'
-        'root_files = ["jin.toml", "validation"]\n'
-        'generated = { "other/Generated.swift" = ["zone/*.json"] }\n'
-        '[[lanes]]\nname = "zone"\npath = "zone"\n')
-
-    def git(folder, *args):
-        return subprocess.run(["git", *args], cwd=folder, env=env, check=True,
-                              capture_output=True, text=True).stdout.strip()
-
-    git(repo, "init")
-    for name in ("zone/schema.json", "other/Generated.swift", "other/tracked.txt"):
-        path = repo / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("base\n")
-    (repo / "jin.toml").write_text(
-        '[[check]]\nid = "a-check"\nkind = "command"\nlevel = "unit"\n'
-        'covers = ["zone"]\nrun = ["bash", "-c", "test -f zone/schema.json"]\n')
-    git(repo, "add", ".")
-    git(repo, "commit", "-m", "base")
-    git(repo, "branch", "-M", "zone/zone")
-    base = git(repo, "rev-parse", "HEAD")
-    git(repo, "worktree", "add", "-b", "request/request-one", str(request), "zone/zone")
-    record = Path(git(request, "rev-parse", "--absolute-git-dir")) / "wuji-folder.json"
-    record.write_text(json.dumps({"kind": "request", "zone": "zone", "request": "request-one",
-                                  "base": base, "work_order_paths": [], "needed_paths": [],
-                                  "parent": "zone/zone"}))
-    return home, team, request, env
-
-
-def hook(mode, payload, env):
-    return subprocess.run([sys.executable, str(HOOK), mode], input=json.dumps(payload),
-                          cwd=payload["cwd"], env=env, text=True, capture_output=True, timeout=60)
 
 
 @pytest.mark.parametrize("case", [
@@ -84,52 +25,35 @@ def hook(mode, payload, env):
     pytest.param("unowned", id="unowned"),
     pytest.param("owns-inside", id="owns-inside"),
 ])
-def test_shell_writes(shell_tree, case):
-    home, team, request, env = shell_tree
-    if case in {"receipt", "receipt-removed"} and not shutil.which("ccjin"):
-        pytest.skip("ccjin is not on PATH")
+def test_shell_writes(request_tree, case):
+    tree = request_tree
+    team, request, env = tree.team, tree.root, tree.env
+    files, git = tree.files, tree.git
     if case == "unwalled":
         env.pop("CODETEAM_SWT")
     if case in {"unowned", "owns-inside"}:
         env["CODETEAM_ZONE"] = "."
-        manifest = team / "team.toml"
-        manifest.write_text(manifest.read_text().replace('path = "zone"', 'path = "."\nowns = ["zone"]'))
-        team_json = team / "team/team.json"
-        team_json.parent.mkdir()
-        team_json.write_text(json.dumps({"lanes": {"zone": {"path": ".", "owns": ["zone"]},
-                                                   "other": {"path": "other"}}}))
+        files.write(tree.manifest, files.read_text(tree.manifest).replace('path = "zone"', 'path = "."\nowns = ["zone"]'))
+        tree.put(team / "team/team.json", json.dumps({"lanes": {"zone": {"path": ".", "owns": ["zone"]},
+                                                                "other": {"path": "other"}}}))
     if case == "no-worktree":
         request = team / "plain"
-        request.mkdir()
+        files.ensure_folder(request)
     if case == "fifo":
-        os.mkfifo(request / "other/fifo")
-        (request / "other/tracked.txt").unlink()
-        os.mkfifo(request / "other/tracked.txt")
+        for name in ("other/fifo", "other/tracked.txt"):
+            files.remove(request / name, missing_ok=True)
+            files.special_modes[request / name] = stat.S_IFIFO | 0o600
+        git.working(tree.work).files.pop("other/tracked.txt")
     if case in {"receipt", "receipt-removed"}:
-        subprocess.run(["ccjin", "init", "--no-learn", "--json"], cwd=request,
-                       env=dict(env, CODETEAM_MANIFEST=""), check=True, capture_output=True)
         command = "ccjin run a-check --json"
         path = request / "validation/jin/a-check"
         if case == "receipt-removed":
-            subprocess.run(["ccjin", "run", "a-check", "--json"], cwd=request,
-                           env=env, check=True, capture_output=True)
-            path, = path.glob("*.json")
-            subprocess.run(["git", "add", "-f", "validation/jin"], cwd=request, env=env, check=True)
-            subprocess.run(["git", "commit", "-qm", "receipt base"], cwd=request, env=env, check=True)
-            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=request, env=env, check=True,
-                                  capture_output=True, text=True).stdout.strip()
-            subprocess.run(["git", "update-ref", "refs/heads/zone/zone", base], cwd=team / "repo",
-                           env=env, check=True)
-            git_dir = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=request, env=env,
-                                     check=True, capture_output=True, text=True).stdout.strip()
-            folder_record = Path(git_dir) / "wuji-folder.json"
-            folder_data = json.loads(folder_record.read_text())
-            folder_data["base"] = base
-            folder_record.write_text(json.dumps(folder_data))
-            script = home / "replace_receipt.py"
-            script.write_text(f"from pathlib import Path\nPath({str(path)!r}).unlink()\n"
-                              f"Path({str(request / 'zone/schema.json')!r}).write_text('changed\\n')\n")
-            command = f"{shlex.quote(sys.executable)} {shlex.quote(str(script))} && {command}"
+            path = tree.receipt()
+            boundary = tree.commit(tree.work, "receipt base")
+            git.update_ref(tree.repo, "refs/heads/zone/zone", boundary)
+            data = json.loads(files.read_text(tree.record))
+            files.write(tree.record, json.dumps(dict(data, base=boundary)))
+            command = f"python3 /home/replace_receipt.py && {command}"
     else:
         rel = {"tracked-outside": "other/tracked.txt", "inside-new": "zone/new.txt",
                "inside-tracked": "zone/schema.json", "generated": "other/Generated.swift",
@@ -137,20 +61,9 @@ def test_shell_writes(shell_tree, case):
                "owns-inside": "zone/new.txt", "unowned": "unowned/new.txt",
                "no-worktree": "new.txt"}.get(case, "other/new.txt")
         path = request / rel
-        if case == "unowned":
-            path.parent.mkdir()
         if case == "dirty-before":
-            path.write_text("previous work\n")
-        script = home / "write.py"
-        script.write_text("from pathlib import Path\n" +
-                          (f"Path({str(request / 'zone/schema.json')!r}).write_text('input changed\\n')\n"
-                           if case == "generated" else "") +
-                          f"Path({str(path)!r}).write_text('call changed\\n')\n")
-        if case == "committed-outside":   # inside the script, where the pretool check cannot read the git words
-            with script.open("a") as text:
-                text.write("import subprocess\nsubprocess.run(['git', 'add', 'other/new.txt'], check=True)\n"
-                           "subprocess.run(['git', 'commit', '-qm', 'call'], check=True)\n")
-        command = f"{shlex.quote(sys.executable)} {shlex.quote(str(script))}"
+            tree.change(rel, "previous work\n")
+        command = "python3 /home/write.py"
     payload = {"tool_name": "Bash", "tool_input": {"command": command},
                "cwd": str(request), "tool_use_id": "call-1"}
     if case == "subagent":
@@ -158,51 +71,62 @@ def test_shell_writes(shell_tree, case):
     record = team / "workcrews/zone/ledger/shell-writes/call-1.json"
     quarantine = record.parent / "quarantine/call-1"
     if case == "bad-record":
-        record.parent.mkdir(parents=True)
-        record.write_text("{not json")
-        result = hook("context", payload, env)
+        files.ensure_folder(record.parent)
+        files.write(record, "{not json")
+        result = tree.event("context", payload)
         assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
-        assert not record.exists()
+        assert not files.exists(record)
         return
     if case != "no-record":
-        pre = hook("pretool", payload, env)
+        pre = tree.event("pretool", payload)
         assert (pre.returncode, pre.stdout, pre.stderr) == (0, "", "")
-    recorded = record.is_file()
-    run = subprocess.run(command, cwd=request, env=env, shell=True, text=True, capture_output=True)
-    assert run.returncode == 0, run.stderr
-    if case == "receipt-removed":
-        assert not path.exists()
-        replacement, = path.parent.glob("*.json")
-        assert replacement != path
-        status = subprocess.run(["ccjin", "status", "--json"], cwd=request, env=env,
-                                check=True, capture_output=True, text=True)
-        assert next(row for row in json.loads(status.stdout)["checks"] if row["id"] == "a-check")["receipt"] == replacement.stem
+    recorded = files.exists(record) and files.info(record).is_file
+    if case in {"receipt", "receipt-removed"}:
+        if case == "receipt-removed":
+            files.remove(path)
+            del git.working(tree.work).files[str(path.relative_to(request))]
+            tree.change("zone/schema.json", "changed\n")
+        replacement = tree.receipt()
+        if case == "receipt-removed":
+            assert not files.exists(path)
+            assert files.glob("*.json", root_dir=path.parent) == [replacement.name]
+            assert replacement != path
+            status = tree.jin.status(request)
+            assert next(row for row in status["checks"] if row["id"] == "a-check")["receipt"] == replacement.stem
+    elif case == "no-worktree":
+        tree.put(path, "call changed\n")
+    else:
+        if case == "generated":
+            tree.change("zone/schema.json", "input changed\n")
+        tree.change(rel, "call changed\n")
+        if case == "committed-outside":
+            tree.commit(tree.work, "call")
     if case == "pairing":
-        other = hook("context", dict(payload, tool_use_id="call-2"), env)
+        other = tree.event("context", dict(payload, tool_use_id="call-2"))
         assert (other.returncode, other.stdout, other.stderr) == (0, "", "")
-        assert path.read_text() == "call changed\n"
-        assert record.is_file()
-    result = hook("context", payload, env)
+        assert files.read_text(path) == "call changed\n"
+        assert files.exists(record) and files.info(record).is_file
+    result = tree.event("context", payload)
     assert result.returncode == 0
     assert result.stderr == ""
     if case in {"inside-new", "inside-tracked", "generated", "receipt", "receipt-removed", "unwalled", "no-record",
                 "fifo", "no-worktree", "owns-inside"}:
         assert result.stdout == ""
         if case == "no-worktree":
-            assert not record.parent.exists()
+            assert not files.exists(record.parent)
         if case == "receipt":
-            assert list(path.glob("*.json"))
-            assert list(path.glob("tests-*.txt"))
+            assert files.glob("*.json", root_dir=path)
+            assert files.glob("tests-*.txt", root_dir=path)
         elif case == "receipt-removed":
-            assert not path.exists()
-            assert replacement.is_file()
+            assert not files.exists(path)
+            assert files.info(replacement).is_file
         else:
-            assert path.read_text() == "call changed\n"
+            assert files.read_text(path) == "call changed\n"
         if case == "generated":
-            assert (request / "zone/schema.json").read_text() == "input changed\n"
+            assert files.read_text(request / "zone/schema.json") == "input changed\n"
         if case not in {"unwalled", "no-record", "no-worktree"}:
             assert recorded
-            assert not record.exists()
+            assert not files.exists(record)
         return
     assert result.stdout
     output = json.loads(result.stdout)
@@ -214,25 +138,24 @@ def test_shell_writes(shell_tree, case):
         assert "commit" in reason.lower()
         assert "HEAD" in reason
         assert "removed" not in reason.lower()
-        committed = subprocess.run(["git", "show", "HEAD:other/new.txt"], cwd=request, env=env,
-                                   check=True, text=True, capture_output=True)
-        assert committed.stdout == "call changed\n"
+        assert git.blob(tree.work, "HEAD:other/new.txt") == b"call changed\n"
     elif case == "tracked-outside":
         assert "restored" in reason.lower()
-        assert path.read_text() == "base\n"
-        patches = [p for p in quarantine.rglob("*") if p.is_file()]
+        assert git.working(tree.work).files[rel] == b"base\n"
+        assert git.working(tree.work).index[rel] == b"base\n"
+        patches = [folder + "/" + name for folder, _, names in files.walk(quarantine) for name in names]
         assert len(patches) == 1
-        assert "-base" in patches[0].read_text()
-        assert "+call changed" in patches[0].read_text()
+        assert "-base" in files.read_text(patches[0])
+        assert "+call changed" in files.read_text(patches[0])
     elif case == "dirty-before":
         assert "left" in reason.lower()
-        assert path.read_text() == "call changed\n"
+        assert files.read_text(path) == "call changed\n"
     else:
         assert "removed" in reason.lower()
-        assert not path.exists()
-        assert (quarantine / path.relative_to(request)).read_text() == "call changed\n"
+        assert not files.exists(path)
+        assert files.read_text(quarantine / path.relative_to(request)) == "call changed\n"
     assert recorded
-    assert not record.exists()
+    assert not files.exists(record)
 
 
 @pytest.mark.parametrize("case", [
@@ -242,92 +165,105 @@ def test_shell_writes(shell_tree, case):
     pytest.param("zone-folder-moved", id="zone-folder-moved"),
     pytest.param("zone-folder-other-process", id="zone-folder-other-process"),
 ])
-def test_shell_writes_when_folder_moves(shell_tree, case):
-    home, team, request, env = shell_tree
-    repo = team / "repo"
-
-    def git(folder, *args):
-        return subprocess.run(["git", *args], cwd=folder, env=env, check=True,
-                              capture_output=True, text=True).stdout.strip()
-
-    base = git(request, "rev-parse", "HEAD")
+def test_shell_writes_when_folder_moves(request_tree, case):
+    tree = request_tree
+    git, files = tree.git, tree.files
+    repo, base = tree.repo, tree.base
     if case in {"zone-moved-soft", "reset-hard-published", "zone-folder-moved"}:
-        (repo / "other/tracked.txt").write_text("published\n")
-        git(repo, "add", "other/tracked.txt")
-        tree = git(repo, "write-tree")
-        published = git(repo, "commit-tree", tree, "-p", base, "-m", "published")
-        git(repo, "restore", "--staged", "--worktree", "other/tracked.txt")
+        git.working(repo).files["other/tracked.txt"] = b"published\n"
+        git.stage(repo)
+        published = git.commit_tree(repo, git.write_tree(repo), (base,), "published")
+        git.restore(repo, ("other/tracked.txt",))
     if case == "reset-hard-published":
-        (request / "zone/work.txt").write_text("request work\n")
-        git(request, "add", "zone/work.txt")
-        git(request, "commit", "-m", "request work")
+        tree.change("zone/work.txt", "request work\n")
+        tree.commit(tree.work, "request work")
     if case.startswith("zone-folder"):
-        folder = team / "zwt/zone"
-        folder.parent.mkdir(parents=True)
-        git(repo, "worktree", "add", "--detach", str(folder), base)
-        git_dir = Path(git(folder, "rev-parse", "--absolute-git-dir"))
-        (git_dir / "wuji-folder.json").write_text(json.dumps({"kind": "zone", "zone": "zone", "base": base}))
+        folder = tree.team / "zwt/zone"
+        git.add_worktree(repo, str(folder), base, detached=True)
+        tree.link(folder, "zone")
     else:
-        folder = request
+        folder = tree.root
     if case == "zone-folder-other-process":
-        (folder / "other/tracked.txt").write_text("other process\n")
-
-    commands = {
-        "zone-moved-soft": f"git update-ref refs/heads/zone/zone {published}\ngit reset --soft {published}\n"
-            if case == "zone-moved-soft" else "",
-        "reset-hard-published": f"git reset --hard {published}\n" if case == "reset-hard-published" else "",
-        "zone-folder-write": "printf 'call wrote\\n' > other/new.txt\n",
-        "zone-folder-moved": f"git reset --hard {published}\n" if case == "zone-folder-moved" else "",
-        "zone-folder-other-process": "printf 'call wrote\\n' > other/docs.md\n",
-    }
-    script = home / "move.sh"
-    script.write_text("set -e\n" + commands[case])
-    command = f"bash {shlex.quote(str(script))}"
-    record_dir = team / "workcrews/zone/ledger/shell-writes"
+        tree.change("other/tracked.txt", "other process\n", folder)
+    record_dir = tree.team / "workcrews/zone/ledger/shell-writes"
     for call_id in (["call-1", "call-2"] if case == "zone-folder-moved" else ["call-1"]):
-        if call_id == "call-2":
-            script.write_text(":\n")
-        payload = {"tool_name": "Bash", "tool_input": {"command": command},
+        payload = {"tool_name": "Bash", "tool_input": {"command": "bash /home/move.sh"},
                    "cwd": str(folder), "tool_use_id": call_id}
-        pre = hook("pretool", payload, env)
+        pre = tree.event("pretool", payload)
         assert (pre.returncode, pre.stdout, pre.stderr) == (0, "", "")
-        run = subprocess.run(command, cwd=folder, env=env, shell=True, text=True, capture_output=True)
-        assert run.returncode == 0, run.stderr
-        result = hook("context", payload, env)
+        if case == "zone-moved-soft":
+            git.update_ref(repo, "refs/heads/zone/zone", published)
+            git.update_ref(tree.work, "refs/heads/request/request-one", published)
+        elif case in {"reset-hard-published", "zone-folder-moved"} and call_id == "call-1":
+            git.reset(str(folder), published)
+        elif case == "zone-folder-write":
+            tree.change("other/new.txt", "call wrote\n", folder)
+        elif case == "zone-folder-other-process":
+            tree.change("other/docs.md", "call wrote\n", folder)
+        result = tree.event("context", payload)
         assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
-        assert not (record_dir / f"{call_id}.json").exists()
-        assert not (record_dir / "quarantine" / call_id).exists()
+        assert not files.exists(record_dir / f"{call_id}.json")
+        assert not files.exists(record_dir / "quarantine" / call_id)
+    working = git.working(str(folder)).files
     if case == "zone-moved-soft":
-        assert (folder / "other/tracked.txt").read_text() == "base\n"
+        assert working["other/tracked.txt"] == b"base\n"
     elif case in {"reset-hard-published", "zone-folder-moved"}:
-        assert (folder / "other/tracked.txt").read_text() == "published\n"
+        assert working["other/tracked.txt"] == b"published\n"
     elif case == "zone-folder-write":
-        assert (folder / "other/new.txt").read_text() == "call wrote\n"
+        assert working["other/new.txt"] == b"call wrote\n"
     else:
-        assert (folder / "other/tracked.txt").read_text() == "other process\n"
-        assert (folder / "other/docs.md").read_text() == "call wrote\n"
+        assert working["other/tracked.txt"] == b"other process\n"
+        assert working["other/docs.md"] == b"call wrote\n"
     if case == "zone-folder-moved":
-        assert git(folder, "status", "--porcelain") == ""
+        assert git.status(str(folder)) == {}
 
 
-def test_shell_writes_with_hotfix_notice(shell_tree):
-    home, team, request, env = shell_tree
-    notice = team / "land/wo/request-one.hotfix-notice"
-    notice.parent.mkdir(parents=True)
-    notice.write_text("Hotfix notice\nwith another line.\n")
+def test_shell_writes_with_hotfix_notice(request_tree):
+    tree = request_tree
+    request, files = tree.root, tree.files
+    tree.put(tree.team / "land/wo/request-one.hotfix-notice", "Hotfix notice\nwith another line.\n")
     path = request / "other/new.txt"
-    script = home / "write.py"
-    script.write_text(f"from pathlib import Path\nPath({str(path)!r}).write_text('new\\n')\n")
-    command = f"{shlex.quote(sys.executable)} {shlex.quote(str(script))}"
+    command = "python3 /home/write.py"
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(request),
                "tool_use_id": "notice-call", "agent_id": "lead-id", "agent_type": "request-lead"}
-    pre = hook("pretool", payload, env)
+    pre = tree.event("pretool", payload)
     assert (pre.returncode, pre.stdout, pre.stderr) == (0, "", "")
-    subprocess.run(command, cwd=request, env=env, shell=True, check=True, capture_output=True)
-    result = hook("context", payload, env)
+    tree.change("other/new.txt", "new\n")
+    result = tree.event("context", payload)
     assert (result.returncode, result.stderr) == (0, "")
     output = json.loads(result.stdout)
     assert output.get("decision") == "block"
     assert "other/new.txt" in output["reason"]
     assert output["hookSpecificOutput"]["additionalContext"] == "Hotfix notice\nwith another line.\n"
-    assert not path.exists()
+    assert not files.exists(path)
+
+
+@pytest.mark.parametrize("operation", ["resolve", "is_ancestor"])
+def test_missing_head_logs_skip(request_tree, monkeypatch, operation):
+    from dan.model.errors import GitError
+
+    tree = request_tree
+    payload = {"tool_name": "Bash", "tool_input": {"command": "python3 /home/write.py"},
+               "cwd": tree.work, "tool_use_id": "missing-head"}
+    record = tree.team / "workcrews/zone/ledger/shell-writes/missing-head.json"
+    original = getattr(tree.git, operation)
+
+    def missing(*args, **kwargs):
+        # The fake also uses resolve(repo, revision) internally to implement other git verbs.
+        if operation == "resolve" and len(args) != 1:
+            return original(*args, **kwargs)
+        raise GitError("missing commit", 128)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(tree.git, operation, missing)
+        pre = tree.event("pretool", payload)
+        assert (pre.returncode, pre.stdout, pre.stderr) == (0, "", "")
+        head = json.loads(tree.files.read_text(record))["head"]
+        assert head == (None if operation == "resolve" else tree.base)
+        tree.change("other/new.txt", "keep me")
+        post = tree.event("context", payload)
+    assert (post.returncode, post.stdout, post.stderr) == (0, "", "")
+    assert not tree.files.exists(record)
+    assert tree.files.read_text(tree.root / "other/new.txt") == "keep me"
+    assert "result=skip | HEAD or the request base moved" in tree.files.read_text(
+        tree.home / ".claude/audit/hook-events.log")

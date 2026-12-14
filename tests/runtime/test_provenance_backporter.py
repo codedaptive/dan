@@ -2,8 +2,6 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 
 import pytest
 
@@ -25,20 +23,22 @@ HOOK = Path(__file__).resolve().parents[2] / "share" / "claude-hooks" / "provena
     pytest.param("Orc-Backporter", None, "git commit -m x", "git commit --trailer 'Agent: Orc-Backporter' --trailer 'Model: unknown' --trailer 'Effort: unknown' --trailer 'Worktree: wo-branch' -m x", id="prefix"),
 ])
 def test_integration_provenance_backporter(tmp_path, session, agent, command, expected):
-    env = os.environ.copy()
-    for key in ("CODETEAM_SESSION", "CODETEAM_MODEL", "CLAUDE_PROJECT_DIR", "CODETEAM_PROVENANCE_DEBUG", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
-        env.pop(key, None)
-    env.update(HOME=str(tmp_path), GIT_CONFIG_NOSYSTEM="1")
-    if session is not None:
-        env["CODETEAM_SESSION"] = session
-    subprocess.run(["git", "init", "-b", "wo-branch", str(tmp_path)], check=True, capture_output=True, env=env)
-    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "initial"], check=True, capture_output=True, env=env)
+    from dan.hooks.session import Session
+    from dan.hooks.provenance.main import main
+    from dan.testing.hooks import hook_inputs
+
+    env = {"CODETEAM_SESSION": session} if session else {}
     payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}
     if agent is not None:
         payload["agent_type"] = agent
-    result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True, env=env)
-    assert result.returncode == 0
+    ctx = Session(**hook_inputs(env, json.dumps(payload)))
+    ctx.ports.files.ensure_folder(tmp_path / ".git")
+    git = ctx.ports.git
+    git.init(str(tmp_path))
+    git.working(str(tmp_path)).branch = "refs/heads/wo-branch"
+    git.commit(str(tmp_path), "initial", allow_empty=True)
+    assert main(ctx) == 0
     if expected is None:
-        assert result.stdout == ""
+        assert ctx.stdout.getvalue() == ""
     else:
-        assert json.loads(result.stdout)["hookSpecificOutput"]["updatedInput"]["command"] == expected
+        assert json.loads(ctx.stdout.getvalue())["hookSpecificOutput"]["updatedInput"]["command"] == expected

@@ -3,7 +3,7 @@ import os
 from dan.manifest import reader
 from pathlib import Path
 
-from ...team import CT_HOME
+from dan.team.constants import CT_HOME
 
 
 def _repo(manifest):

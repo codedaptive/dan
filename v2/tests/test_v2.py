@@ -97,7 +97,7 @@ class PatrolTests(unittest.TestCase):
         """The parked flag names the wait stage understood by patrol on both kinds of team."""
         from unittest import mock
         from codeteam2 import patrol
-        from codeteam2.team import v1
+        from codeteam2.program import v1
         with tempfile.TemporaryDirectory() as d:
             def parked(land):
                 t = SimpleNamespace(root=Path(d), m={"land": {"enabled": True, "v55": False}} if land else {})

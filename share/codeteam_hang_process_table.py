@@ -9,10 +9,17 @@ def _process_table() -> dict[int, tuple[int, float]] | None:
     try:
         listing = host.subprocess.run(["ps", "-A", "-o", "pid=,ppid=,time="],
                                       capture_output=True, text=True, check=True).stdout
+        return parse_process_table(listing)
+    except (OSError, host.subprocess.CalledProcessError):
+        return None
+
+
+def parse_process_table(listing):
+    try:
         table = {}
         for line in listing.splitlines():
             pid, ppid, cpu = line.split()
             table[int(pid)] = (int(ppid), host.parse_cputime(cpu))
         return table
-    except (OSError, host.subprocess.CalledProcessError, ValueError):
+    except ValueError:
         return None

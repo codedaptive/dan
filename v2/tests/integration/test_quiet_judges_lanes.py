@@ -6,7 +6,7 @@ import pytest
 from conftest import integration_module
 from codeteam2.lane_lines import lane_lines
 from codeteam2.open_work_order_leads import open_work_order_leads
-from codeteam2.team import v1
+from codeteam2.program import v1
 
 pytestmark = integration_module
 NOW = 1_000_000.0

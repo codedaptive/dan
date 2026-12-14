@@ -1,10 +1,19 @@
 ## clock
 
+- Recurring work starts immediately and ends before the caller leaves its context — lib/dan/contracts/clock.py::test_periodic
+- Fresh session IDs are distinct version 4 UUIDs — lib/dan/contracts/clock.py::test_session_ids
 - Wall time and integer nanoseconds share the Unix epoch — lib/dan/contracts/clock.py::test_wall_units
 - Sleeping advances monotonic elapsed time — lib/dan/contracts/clock.py::test_sleep
 
 ## files
 
+- Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/files.py::test_glob_forms
+- Build output directories can be inspected, moved whole and removed — lib/dan/contracts/files.py::test_output_tree
+- Link metadata is available without following the target and locking a link excludes writers on its target — lib/dan/contracts/files.py::test_symlink_metadata
+- Home expansion preserves shell spelling or normalizes strict paths — lib/dan/contracts/files.py::test_expanduser
+- Writing a script retains its inode and sets permissions only when requested — lib/dan/contracts/files.py::test_script_write
+- Writing a script through a symlink updates the target contents and mode without replacing the link or inode — lib/dan/contracts/files.py::test_script_through_link
+- Hook file operations preserve links, glob roots, inode identity, locked appends and borrowed lock descriptors — lib/dan/contracts/files.py::test_hook_records
 - Whole records publish by sibling replacement and preserve requested permissions — lib/dan/contracts/files.py::test_atomic_publication
 - Failed writes clean up staging files — lib/dan/contracts/files.py::test_failed_write
 - Append keeps the inode and updates byte counts — lib/dan/contracts/files.py::test_append_and_info
@@ -15,8 +24,24 @@
 - A lock granted within the bound is handed to the writer — lib/dan/contracts/files.py::test_timed_handoff
 - Private scratch copies retain mode, mtime and contents and cannot discard unrelated folders — lib/dan/contracts/files.py::test_private_copy
 
+## team
+
+- Launch flags and exports preserve manifest precedence, ordering and the v5.5 unset — lib/dan/contracts/team.py::test_launch_order
+- Seat reads follow team.json changes and retain pre-v5.5 JJ_CONFIG — lib/dan/contracts/team.py::test_pre_v55_and_live_lanes
+- A missing team.json gives the initialization diagnostic — lib/dan/contracts/team.py::test_missing_team_json
+- Model overrides select the context window and blank flags are omitted — lib/dan/contracts/team.py::test_model_override_and_empty_flags
+- The seat source supplies managed staff, launch targets, transcripts and lane paths — lib/dan/contracts/team.py::test_session_inputs
+- Team settings retain their opening limit, trust path and installer result — lib/dan/contracts/team.py::test_session_machine
+- Rendering writes the orchestrator role under the team home — lib/dan/contracts/team.py::test_session_roles
+- Each session warning is delivered once with its text intact — lib/dan/contracts/team.py::test_session_warning
+
 ## proc
 
+- Watched jobs forward stdout and stderr independently — lib/dan/contracts/proc.py::test_watch_separates_streams
+- Supervised jobs can append both streams to the job log — lib/dan/contracts/proc.py::test_supervised_log
+- Supervised children run at the requested scheduling priority where permitted — lib/dan/contracts/proc.py::test_supervised_priority
+- A descendant snapshot identifies children before their parent exits — lib/dan/contracts/proc.py::test_descendants
+- CPU samples are nonnegative when available and absent for a dead process — lib/dan/contracts/proc.py::test_signals
 - Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/proc.py::test_run[adapter]
 - A failed launch and an expired deadline raise distinguishable process errors — lib/dan/contracts/proc.py::test_failures[adapter]
 - Detached sessions return pids and append both streams to the requested log — lib/dan/contracts/proc.py::test_detached[adapter]
@@ -27,6 +52,7 @@
 
 ## git
 
+- Hook Git queries preserve configuration overrides and tracked top-level names — lib/dan/contracts/git.py::test_hook_config_and_tracked_names
 - Repository paths, object types, nested trees and raw blob bytes survive revision lookup — lib/dan/contracts/git.py::test_objects[adapter]
 - Branch checks and expected old ids protect ref creation, movement and deletion — lib/dan/contracts/git.py::test_ref_guards[adapter]
 - History preserves parent order, messages, dates, reachability, ranges and filters — lib/dan/contracts/git.py::test_history[adapter]
@@ -64,6 +90,7 @@
 
 ## panes
 
+- A notification can be sent without waiting for the terminal process — lib/dan/contracts/panes.py::test_layout
 - Live window listings preserve pipes in names and exclude dead panes — lib/dan/contracts/panes.py::test_live_tabs
 - A cold session starts once under its own launchd label — lib/dan/contracts/panes.py::test_start_server
 - A stopped session without a launcher reports server_start — lib/dan/contracts/panes.py::test_cannot_start
@@ -87,7 +114,9 @@
 
 ## launchd
 
-- A bootout that outlasts the deadline returns false while the job is still visible — lib/dan/contracts/launchd.py::test_bootout_deadline
+- Queue launch requests target the installed job in the user domain — lib/dan/contracts/launchd.py::test_queue_kickstart
+- Reinstall waits beyond 30 seconds for bootout and bootstrap — lib/dan/contracts/launchd.py::test_slow_reinstall
+- A standalone unload that outlasts an explicit deadline returns false while the job is still visible — lib/dan/contracts/launchd.py::test_bootout_deadline
 - Plists are matched by label and program in filename order — lib/dan/contracts/launchd.py::test_installed_plists
 - A loaded job can be started, restarted, reinstalled and unloaded — lib/dan/contracts/launchd.py::test_job_lifecycle
 - A reinstall retires the previous label first — lib/dan/contracts/launchd.py::test_retire_on_reinstall
@@ -426,6 +455,7 @@ W2 leaves the callers in place. Paths and line numbers refer to the workers’ W
 
 ### files
 
+- Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/files.py::test_glob_forms
 #### File choices
 
 - Publication combines the exclusive sibling creation and cleanup in `zone/zone_tool/_guards_save.py:18`, optional sync in `bin/land_v55/core/shared/save_record.py:12` and mode preservation in `v2/codeteam2/plugin/add_team.py:40`. Job writers specify 0600.

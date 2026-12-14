@@ -5,7 +5,7 @@
 # or inclined while wormhole is running). Pass-through on any
 # non-`git push` Bash command.
 #
-# Default mode: WARN. CLAUDE_HOOK_MODE=block flips to BLOCK.
+# Default mode: BLOCK. CLAUDE_HOOK_MODE=warn keeps the audit without denying.
 
 set -euo pipefail
 
@@ -35,17 +35,35 @@ case "$bash_command" in
         ;;
 esac
 
-# The repo the push targets, not the session's directory: `git -C <dir> push` and
-# `cd <dir> && ... git push` name it in the command (2026-10-21: 49 wrong blocks,
-# 39 judging the exchange worktree's untracked files, 10 finding no repo at all).
-target_dir="$(printf '%s' "$bash_command" | python3 -c '
-import re, shlex, sys, os
-c = sys.stdin.read()
-m = re.search(r"git\s+-C\s+(\"[^\"]+\"|\x27[^\x27]+\x27|\S+)[^;&|]*\bpush\b", c)
-if not m:
-    m = re.search(r"(?:^|&&|;)\s*cd\s+(\"[^\"]+\"|\x27[^\x27]+\x27|\S+)\s*(?:&&|;)[^;|]*\bgit\b[^;&|]*\bpush\b", c)
-print(os.path.expanduser(m.group(1).strip("\"\x27")) if m else ".")
-' 2>/dev/null || printf '.')"
+if decision="$(printf '%s' "$bash_command" | /opt/homebrew/bin/python3 -c '
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(sys.argv[1])), "../../lib"))
+from dan.program.hooks import session
+from dan.hooks.gate_push import gate
+gate(session(), sys.argv[2], sys.argv[3])
+' "$0" "$ts" "$MODE" 2>/dev/null)"; then
+    if [ -n "$decision" ]; then
+        printf '%s\n' "$decision"
+    fi
+    exit 0
+fi
+
+# Claude treats exit 1 as permission. If Python cannot run, judge and audit
+# here, including a quoted target directory, without another interpreter.
+target_dir=.
+dir_word="\"[^\"]+\"|'[^']+'|[^[:space:]]+"
+git_target="git[[:space:]]+-C[[:space:]]+($dir_word)[^;&|]*[[:space:]]push"
+cd_target="(^|&&|;)[[:space:]]*cd[[:space:]]+($dir_word)[[:space:]]*(&&|;)[^;|]*git[^;&|]*[[:space:]]push"
+if [[ $bash_command =~ $git_target ]]; then
+    target_dir=${BASH_REMATCH[1]}
+elif [[ $bash_command =~ $cd_target ]]; then
+    target_dir=${BASH_REMATCH[2]}
+fi
+target_dir="${target_dir#[\"\']}"
+target_dir="${target_dir%[\"\']}"
+case "$target_dir" in
+    "~"|"~/"*) target_dir="$HOME${target_dir:1}" ;;
+esac
 repo_root=""
 branch=""
 if git -C "$target_dir" rev-parse --show-toplevel >/dev/null 2>&1; then
@@ -58,23 +76,14 @@ if [ -z "$repo_root" ]; then
     exit 0
 fi
 
-# Check 1: uncommitted files in working tree (covers staged,
-# unstaged, AND untracked via porcelain)
+# Untracked scratch files never travel with a push.
 dirty=0
-if [ -n "$repo_root" ]; then
-    # Tracked changes only: a push carries commits, and untracked scratch files never travel.
-    if [ -n "$(git -C "$repo_root" status --porcelain --untracked-files=no 2>/dev/null || true)" ]; then
-        dirty=1
-    fi
+if [ -n "$(git -C "$repo_root" status --porcelain --untracked-files=no 2>/dev/null || true)" ]; then
+    dirty=1
 fi
+last_author_email="$(git -C "$repo_root" log -1 --format='%ae' 2>/dev/null || printf '')"
 
-# Check 2: last commit author signature
-last_author_email=""
-if [ -n "$repo_root" ]; then
-    last_author_email="$(git -C "$repo_root" log -1 --format='%ae' 2>/dev/null || printf '')"
-fi
-
-# Check 3: wormhole running + main branch on fulcrum/inclined
+# Wormhole running on a product repository’s main branch
 # Per Joe's tool knowledge: ps aux | grep | grep -v grep is more
 # reliable than pgrep for capital-P Python processes
 wormhole_running=0

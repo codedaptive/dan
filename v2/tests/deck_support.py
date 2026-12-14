@@ -2,7 +2,7 @@
 (jsonl, manifests, messages, queue jobs, the build queue's files), the fixture snapshots and session rows render and
 the page draw, the fake herdrs, the screen readers (rows, boxes, colours), the screen-table rows (case and its fixture
 tweaks) RenderCase checks, the collect() fixtures and the readers' base cases, the transcript records, the motion
-grid, landing collection scenarios and environment, the home-neutral team and HOME fixture, the task-lists team and its fake codeteam2.lists, and the page
+grid, landing collection scenarios and environment, the home-neutral team and HOME fixture, the task-lists team and its fake codeteam2.reports, and the page
 helpers that run web/js under node. It holds no tests.
 Kept as one file well past the 150- and 300-line limits: it is the one setup file the small-files rule gives the
 deck tests' folder (work order Step 1.5).
@@ -865,21 +865,15 @@ def task_lists_team(root, switch):
 
 
 def fake_task_lists(monkeypatch, exceptions, summary, failure):
-    """Installs a fake codeteam2.lists package (the loop's, outside the deck) whose exception_lines and
+    """Installs a fake codeteam2.reports package (the loop's, outside the deck) whose exception_lines and
     milestone_lines return `exceptions` and `summary`. `failure` names the one that raises, or "missing" to leave
     exception_lines unimportable. Returns the two mocks by name."""
-    package = ModuleType("codeteam2.lists")
-    package.__path__ = []
-    monkeypatch.setitem(sys.modules, "codeteam2.lists", package)
+    module = ModuleType("codeteam2.reports")
+    monkeypatch.setitem(sys.modules, module.__name__, None if failure == "missing" else module)
     calls = {}
     for name, result in (("exception_lines", exceptions), ("milestone_lines", summary)):
-        module = ModuleType(f"codeteam2.lists.{name}")
         calls[name] = Mock(return_value=result, side_effect=RuntimeError("unavailable") if failure == name else None)
         setattr(module, name, calls[name])
-        missing = failure == "missing" and name == "exception_lines"
-        if not missing:
-            setattr(package, name, module)
-        monkeypatch.setitem(sys.modules, module.__name__, None if missing else module)
     return calls
 
 

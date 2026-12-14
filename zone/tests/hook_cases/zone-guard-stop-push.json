@@ -1,0 +1,1282 @@
+[
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"codeteam say teams/x.toml zone codeteam NOTE zone \\\"push-up-orc-owns landed\\\"\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"bin/zone-tool ledger add push-up-x \\\"row\\\"\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"bin/zone-tool ledger stage push-up-x\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git commit -m \\\"fix push-up check\\\"\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"echo \\\"git push\\\"\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"grep -n push-up ledger/issues.md\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"cat > /tmp/x <<'EOF'\\ngit push origin main\\ncodeteam push-up m z\\nEOF\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"rg 'git push|push-up' share\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"codeteam push-up teams/codeteam.toml zone -f feat -m \\\"msg\\\"\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"/Users/bob/devlop/codeteam/bin/codeteam push-up teams/codeteam.toml zone -f feat -m msg\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"v2/bin/codeteam2 push-up teams/codeteam.toml zone -f feat -m msg\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git push origin lane/zone\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"echo $(git push)\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"echo \\\"$(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(git push)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))\\\"\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"echo `git push`\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git -C /tmp/repo push\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"bin/zone-tool ledger close feat\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"cd /tmp && git push\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"python3 bin/codeteam push-up m z -f f -m x\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"bash -c \\\"git push origin x\\\"\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git -c user.name=x push origin main\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"eval \\\"git push origin x\\\"\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"env GIT_TERMINAL_PROMPT=0 git push origin x\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"FOO=1 git push origin x\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"if true; then git push origin x; fi\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"for i in 1; do git push origin x; done\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"sudo git push origin x\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"nice git push origin x\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"sudo -u bob -- git push origin x\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"doas git push origin x\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"nice --adjustment 5 git push origin x\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"sudo -s git push origin x\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"sudo -s bash -c 'git push origin x'\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git push origin lane/zone\"}}]}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"mcp__plugin_mootx01_memory__moot_file_memory\", \"input\": {\"content\": \"note\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git push origin lane/zone\"}}]}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Write\", \"input\": {\"file_path\": \"/home/devlop/fixture/lane/ledger/memory/pending-moot.md\", \"content\": \"pair\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git push origin lane/zone\"}}]}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Edit\", \"input\": {\"file_path\": \"/home/devlop/fixture/lane/ledger/memory/pending-moot.md\", \"old_string\": \"old\", \"new_string\": \"pair\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git push origin lane/zone\"}}]}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"MultiEdit\", \"input\": {\"file_path\": \"/home/devlop/fixture/lane/ledger/memory/pending-moot.md\", \"edits\": [{\"old_string\": \"old\", \"new_string\": \"pair\"}]}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git push origin lane/zone\"}}]}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"cat >> '/home/devlop/fixture/lane/ledger/memory/pending-moot.md' <<'EOF'\\npair\\nEOF\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Write\", \"input\": {\"file_path\": \"/home/devlop/fixture/lane/ledger/memory/pending-moot.md\", \"content\": \"pair\"}}]}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git push origin lane/zone\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "HOME": "/home/devlop/fixture/home",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "CODETEAM_MANIFEST": "/home/devlop/fixture/none.toml",
+        "CODETEAM_SWT": "/home/devlop/fixture/lane/repo",
+        "CODETEAM_SESSION": "zone-test"
+      },
+      "folders": [
+        "/home/devlop/fixture/home/.claude",
+        "/home/devlop/fixture/lane/repo",
+        "/home/devlop/fixture/rows"
+      ],
+      "files": {
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"git push origin lane/zone\"}}]}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Write\", \"input\": {\"file_path\": \"/home/devlop/fixture/lane/ledger/other.md\", \"content\": \"pair\"}}]}}\n"
+      },
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "stop",
+        "event": {
+          "transcript_path": "/turn"
+        },
+        "exit": 0,
+        "stdout": "{\"decision\": \"block\", \"reason\": \"You pushed or closed a request this turn and filed no moot note after it. Do your role file's Close step now: file the moot memory pair for this work (moot_file_memory: what changed in your zone, why, and what is left), then end your turn. If moot does not answer, park the pair in `/home/devlop/fixture/lane/ledger/memory/pending-moot.md` with Write or Edit instead, to be filed when moot answers.\"}\n",
+        "stderr": ""
+      }
+    ]
+  }
+]

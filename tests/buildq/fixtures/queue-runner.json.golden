@@ -1,0 +1,1 @@
+{"pid": 4242, "beat": 1797163200.25, "budget": 8, "used": 0, "swap": 0.95, "swap_max": 0.9, "swap_hold": true, "teams": {"example": {"running": 0, "waiting": 1}}}

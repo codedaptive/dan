@@ -1,0 +1,30 @@
+[
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_SESSION": "AKit",
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_BIN": "/usr/bin/true",
+        "HOME": "/home",
+        "CODETEAM_HOME": "/home/devlop/fixture/home"
+      },
+      "folders": [
+        "/home/devlop/fixture/home",
+        "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"
+      ],
+      "files": {},
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "subagent",
+        "event": {},
+        "exit": 0,
+        "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"SubagentStart\", \"additionalContext\": \"You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\"}}\n",
+        "stderr": ""
+      }
+    ]
+  }
+]

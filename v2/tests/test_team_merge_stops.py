@@ -1,8 +1,7 @@
 """Unit tests for merging concurrent stop records."""
 import pytest
 
-from codeteam2.team.keep_disk_writes import keep_disk_writes
-from codeteam2.team.merge_stops import merge_stops
+from dan.team.merge_state import keep_disk_writes, merge_stops
 
 
 class TestMergeStops:

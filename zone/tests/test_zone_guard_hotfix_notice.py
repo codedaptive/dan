@@ -1,12 +1,11 @@
 import json
-from pathlib import Path
 import sys
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share" / "claude-hooks"))
-import zone_guard.hotfix_notice as hotfix_notice
-from zone_guard.mode_context import mode_context
+from dan.hooks.session import Session
+from dan.testing.hooks import tree_inputs
+from dan.hooks.zone_guard.mode_context import mode_context
 
 
 @pytest.mark.parametrize("case", [
@@ -23,8 +22,6 @@ from zone_guard.mode_context import mode_context
 ])
 def test_mode_context_hotfix_notice(tmp_path, capsys, monkeypatch, case):
     team = tmp_path.resolve() / "team"
-    monkeypatch.setattr(hotfix_notice, "TEAM_ROOT", None if case == "no-team-root" else team, raising=False)
-    monkeypatch.setattr(hotfix_notice, "LANE", "hooks", raising=False)
     folder = team / "wo" / "hooks" / "req"
     sub = folder / "sub"
     sub.mkdir(parents=True)
@@ -59,33 +56,39 @@ def test_mode_context_hotfix_notice(tmp_path, capsys, monkeypatch, case):
         del d["agent_id"]
         del d["agent_type"]
 
-    mode_context(d)
+    env = {"CODETEAM_SESSION": "hooks"}
+    if case != "no-team-root":
+        env["CODETEAM_SWT"] = str(team / "workcrews/hooks/repo")
+    ctx = Session(**tree_inputs(tmp_path, env))
+    ctx.stdout = sys.stdout
+    files = ctx.ports.files
+    mode_context(ctx, d)
     output = capsys.readouterr().out
     if case in {"outside", "no-notice", "not-lead", "session-call", "no-team-root"}:
         assert output == ""
         if case != "no-notice":
-            assert notice.read_text(encoding="utf-8") == text
-        assert not shown.exists()
+            assert files.read_text(notice) == text
+        assert not files.exists(shown)
         return
 
     assert output != ""
     hook = json.loads(output)["hookSpecificOutput"]
     assert hook["hookEventName"] == "PostToolUse"
     assert hook["additionalContext"] == text
-    assert not notice.exists()
-    assert shown.read_text(encoding="utf-8") == text
+    assert not files.exists(notice)
+    assert files.read_text(shown) == text
 
     if case == "shown-once":
-        mode_context(d)
+        mode_context(ctx, d)
         assert capsys.readouterr().out == ""
     elif case == "second-notice":
         new_text = "Second hotfix notice\n"
-        notice.write_text(new_text, encoding="utf-8")
-        mode_context(d)
+        files.write(notice, new_text)
+        mode_context(ctx, d)
         output = capsys.readouterr().out
         assert output != ""
         hook = json.loads(output)["hookSpecificOutput"]
         assert hook["hookEventName"] == "PostToolUse"
         assert hook["additionalContext"] == new_text
-        assert not notice.exists()
-        assert shown.read_text(encoding="utf-8") == new_text
+        assert not files.exists(notice)
+        assert files.read_text(shown) == new_text

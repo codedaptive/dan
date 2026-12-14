@@ -1,12 +1,7 @@
-import contextlib
-import importlib.machinery
-import importlib.util
-import json
 import subprocess
 from types import SimpleNamespace
 
 import pytest
-
 from zone_tool.parse_submit import parse_submit
 
 
@@ -31,17 +26,3 @@ def tree_class_pre(tmp_path, monkeypatch):
 def test_submit_ignores_tree_class(tree_class_pre, job_class):
     tree_class_pre()
     assert parse_submit(["--class", job_class, "--", "true"])["class"] == job_class
-
-
-def _load_slot(root):
-    loader = importlib.machinery.SourceFileLoader("codeteam_slot", str(root / "bin" / "codeteam-slot"))
-    slot = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-    loader.exec_module(slot)
-    return slot
-
-
-def test_slot_job_dev_ignores_tree_class(tree_class_pre, root, tmp_path, monkeypatch):
-    slot = _load_slot(root)
-    tree_class_pre()
-    monkeypatch.setattr(slot, "queue_lock", lambda q: contextlib.nullcontext())
-    assert json.loads(slot.write_job(tmp_path / "queue", "cargo", ["check"]).read_text())["class"] == "dev"

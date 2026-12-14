@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol  # noqa: E402
 from codeteam2.patrol_stalled_waits import _commit_time, _read_text, _review_rows, patrol_stalled_waits  # noqa: E402
-from codeteam2.team import v1  # noqa: E402
+from codeteam2.program import v1  # noqa: E402
 from conftest import bounced_wait_boundary  # noqa: E402
 
 

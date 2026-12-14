@@ -5,9 +5,9 @@ import sys
 from ..say_unknown import unknown_names
 from ..sender_refusal import sender_refusal
 from ..store import FLAG_NO_WAKE, RUNTIME
-from ..team import v1
-from ..team.append_channel_line import append_channel_line
-from ..team.seat_name import seat_name
+from codeteam2.program import v1
+from codeteam2.program import append_channel_line
+from dan.manifest.seats import loop_seat_name as seat_name
 from . import constants
 from .for_creator import for_creator
 from .forward import forward

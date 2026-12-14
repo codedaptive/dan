@@ -7,7 +7,7 @@ from .. import scheduler as _pkg
 from ..screen.insert_mode import insert_mode
 from ..screen.retry_line import retry_line
 from dan.model.team import Session
-from ..team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 from .identity_refused import identity_refused
 from .model_family import model_family
 from .model_turn_at import model_turn_at

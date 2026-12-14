@@ -1,0 +1,6 @@
+- Claude settings keep their script names, arguments, output and exit codes — tests/program/test_entry_points.py::test_entry_point
+- The review entry loads the checkout’s zone recorder — tests/program/test_service_entries.py::test_review_record_loads_zone_tool
+- The child holds the warm lock through make and releases it after the final log line — zone/tests/validation/test_hook_worktree.py::test_detached_warm
+- The push gate uses Homebrew Python and preserves the decision and audit on import failure — tests/program/test_hook_entries.py::test_push_entry
+- The worktree entries create and remove a clean marked checkout with /usr/bin first — tests/program/test_hook_entries.py::test_worktree_entries
+- Metrics prints the status and appends the event with /usr/bin first — tests/program/test_hook_entries.py::test_metrics_entry

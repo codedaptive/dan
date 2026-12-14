@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from dan.model.errors import HerdrError
 from dan.model.team import Session
-from ..team.seat_name import seat_name
+from dan.manifest.seats import loop_seat_name as seat_name
 
 # Identity refusals lasting 10 minutes are not a start still settling (capture_identity reads a start's process
 # within START_GRACE_S), so the process in the pane is looked at once, by its command line.

@@ -1,14 +1,8 @@
-import importlib.util
 import posixpath
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("git_folder", ROOT / "share" / "claude-hooks" / "git_folder.py")
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-git_folder = module.git_folder
+from dan.hooks.words.git_folder import git_folder
 
 
 def resolve(path, cwd):

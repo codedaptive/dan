@@ -6,7 +6,7 @@ import pytest
 from codeteam2.cli.main import main
 from codeteam2.scheduler import Runtime
 from codeteam2.store import FLAG_NO_WAKE, Store
-from codeteam2.team import Team
+from codeteam2.program import open_team as Team
 from conftest import FakeHerdr, integration_module
 
 pytestmark = integration_module

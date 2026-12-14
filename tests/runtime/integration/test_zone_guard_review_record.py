@@ -1,10 +1,6 @@
 # The single review-record table covers both reviewers' verdict and finding formats.
-import importlib.machinery
-import importlib.util
 import json
-import os
 from pathlib import Path
-import subprocess
 
 import pytest
 
@@ -15,40 +11,12 @@ ROOT = Path(__file__).resolve().parents[3]
 HOOK = ROOT / "share/claude-hooks/review-record.py"
 
 
-@pytest.fixture(scope="module")
-def review_repo(tmp_path_factory):
-    """(folder, git_dir, env): one git repo for the module, named agent-review-record because the hook derives the
-    wo from the folder name, and the hook's env with HOME in the module's tmp folder."""
-    base = tmp_path_factory.mktemp("review-record")
-    home, xdg, template = base / "home", base / "xdg", base / "template"
-    for path in (home, xdg, template):
-        path.mkdir()
-    # pinned_git's isolation, built here because pinned_git is function-scoped: no user or system git setup.
-    git_env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    git_env.update(
-        HOME=str(home), XDG_CONFIG_HOME=str(xdg), GIT_CONFIG_NOSYSTEM="1", GIT_TEMPLATE_DIR=str(template),
-        GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
-        GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid",
-    )
-    folder = base / "agent-review-record"
-    subprocess.run(["git", "init", str(folder)], cwd=base, check=True, capture_output=True, env=git_env)
-    git_dir = Path(subprocess.run(
-        ["git", "rev-parse", "--absolute-git-dir"], cwd=folder, check=True, capture_output=True,
-        env=git_env, text=True,
-    ).stdout.strip())
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
-    env.update(CODETEAM_SESSION="hooks", HOME=str(home))
-    return folder, git_dir, env
-
-
 @pytest.fixture
-def review_case(review_repo):
-    """review_repo with the guard file and its lock gone, as a case or the hook may have left them."""
-    _, git_dir, _ = review_repo
-    for name in ("codeteam-test-guards.json", "codeteam-test-guards.json.lock"):
-        (git_dir / name).unlink(missing_ok=True)
-    return review_repo
+def review_case(tmp_path):
+    folder = tmp_path / "home/agent-review-record"
+    git_dir = folder / ".git"
+    git_dir.mkdir(parents=True)
+    return folder, git_dir, {"CODETEAM_SESSION": "hooks", "HOME": str(folder.parent)}
 
 
 @pytest.mark.parametrize(
@@ -161,11 +129,6 @@ def review_case(review_repo):
 )
 def test_review_record(review_case, monkeypatch, reviewer, tool, response, damaged, verdict, expected, text_checks):
     folder, git_dir, env = review_case
-    # The in-process zone_tool below runs git in this process's environment: the outer run's CODETEAM_, CT_, GIT_ and
-    # PYTHON variables are removed from it first.
-    for key in os.environ:
-        if key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON")):
-            monkeypatch.delenv(key)
     guard = git_dir / "codeteam-test-guards.json"
     if damaged:
         guard.write_bytes(b"{not json")
@@ -178,18 +141,15 @@ def test_review_record(review_case, monkeypatch, reviewer, tool, response, damag
     }
     result = run_hook(HOOK, input=json.dumps(payload), env=env)
     if damaged:
-        assert guard.read_bytes() == b"{not json"
+        assert result.files.read_bytes(guard) == b"{not json"
         assert result.returncode == 0
         output = json.loads(result.stdout)["hookSpecificOutput"]
         assert output["hookEventName"] == "PostToolUse"
         assert "review not recorded" in output["additionalContext"]
         return
 
-    loader = importlib.machinery.SourceFileLoader("zone_tool", str(ROOT / "bin/zone-tool"))
-    spec = importlib.util.spec_from_loader("zone_tool", loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    findings = module.review_findings(folder)
+    reviews = json.loads(result.files.read_text(guard))["reviews"]
+    findings = [finding for row in reviews for finding in row["findings"]]
     assert [{key: finding[key] for key in ("where", "kind", "severity", "reason", "owner", "wo")}
             for finding in findings] == expected
     for finding, (exact, contains, excluded, excluded_lower) in zip(findings, text_checks, strict=True):
@@ -202,7 +162,6 @@ def test_review_record(review_case, monkeypatch, reviewer, tool, response, damag
             assert fragment not in text
         for fragment in excluded_lower:
             assert fragment not in text.lower()
-    reviews = json.loads(guard.read_text())["reviews"]
     assert len(reviews) == 1
     assert reviews[0]["verdict"] == verdict
     # A row is security only when it has findings and all are security findings.

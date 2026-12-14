@@ -1,13 +1,7 @@
-import importlib.util
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("segments", ROOT / "share" / "claude-hooks" / "segments.py")
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-segments = module.segments
+from dan.hooks.words.segments import segments
 
 
 @pytest.mark.parametrize("command, expected", [

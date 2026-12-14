@@ -2,10 +2,10 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
-import sys
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -76,21 +76,15 @@ def test_pretool_docs_files(tmp_path, session, tool, path, command, kind, docs, 
         manifest += '[seats]\ndocs = "Docs"\n[[assistants]]\nname = "Docs"\nrole = "docs"\nagent = "spec-guard"\n'
     (team / "team.toml").write_text(manifest)
 
-    def git(directory, *args):
-        return subprocess.run(["git", *args], cwd=directory, env=env, check=True,
-                              capture_output=True, text=True).stdout.strip()
-
-    git(repo, "init", "-q")
     for name in ("docs/reference/SPEC.md", "zone/docs/INTERFACE.md", "zone/docs/SPEC.md", "README.md", "docs/design/SPEC-x.md",
                  "SPEC.md", "zone/docs/x.py"):
-        target = repo / name
+        target = folder / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("base\n")
-    git(repo, "add", ".")
-    git(repo, "commit", "-qm", "base")
-    base = git(repo, "rev-parse", "HEAD")
-    git(repo, "worktree", "add", "--detach", str(folder), base)
-    git_dir = Path(git(folder, "rev-parse", "--absolute-git-dir"))
+    base = "a" * 40
+    git_dir = team / "request-git"
+    git_dir.mkdir()
+    (folder / ".git").write_text(f"gitdir: {git_dir}\n")
     (git_dir / "wuji-folder.json").write_text(json.dumps({"kind": kind, "zone": "Widget", "base": base}))
     target = folder / path
     if command == "git-add":
@@ -103,8 +97,7 @@ def test_pretool_docs_files(tmp_path, session, tool, path, command, kind, docs, 
     else:
         tool_input = {"file_path": str(target)}
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(folder)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, cwd=folder, check=False)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, cwd=folder)
     log = home / ".claude/audit/hook-events.log"
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected

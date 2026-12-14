@@ -1,5 +1,7 @@
 """The timestamp spellings in Dan's records, messages and filenames."""
-from datetime import UTC, datetime, tzinfo
+from __future__ import annotations
+
+from datetime import datetime, timezone, tzinfo
 from enum import Enum
 
 from dan.model.errors import ClockError
@@ -28,7 +30,7 @@ def stamp(at: float, style: Stamp = Stamp.LOCAL, *, zone: tzinfo | None = None) 
     """Format a supplied instant in UTC or the requested zone (host local by default)."""
     pattern, utc = style.value
     try:
-        moment = datetime.fromtimestamp(at, UTC)
+        moment = datetime.fromtimestamp(at, timezone.utc)
         if not utc:
             moment = moment.astimezone(zone)
         if pattern:

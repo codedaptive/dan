@@ -16,3 +16,15 @@
 - Wave notes grant no import exceptions — tests/unit/test_dan_layers.py::test_wave_notes_cannot_allow_an_import
 - Contract tests use pytest and receive implementations from the test entry point — tests/unit/test_dan_layers.py::test_contract_dependencies
 - Only the matching program module supplies a contract’s pytest fixtures — tests/unit/test_dan_layers.py::test_contract_plugin
+
+## Owed
+
+The layer check scans `lib/dan`. The following modules under `v2/codeteam2` still import
+`codeteam2.program`. Their waves must inject the remaining dependencies and retire the program's
+`team.t` binding once the last v1 caller moves.
+
+- W3b owns `patrol/findings.py`, `judged_rows.py`, `lane_lines.py`, `open_work_order_leads.py`,
+  `patrol_squash_held.py`, `patrol_stalled_waits.py`, `sender_refusal.py`, `session_agent_file.py` and `wait_rows.py`.
+- W3c owns `scheduler/clean_idle_lane.py`, `scheduler/runtime_backup.py` and `scheduler/runtime_backup_branches.py`.
+- W3d owns `deck/collect/_load_team.py`, `deck/collect/_no_git.py`, `cli/__init__.py`, `cli/cmd_await.py`,
+  `cli/cmd_halt.py`, `cli/cmd_say.py`, `plugin/cmd_questions.py` and `plugin/cmd_say.py`.

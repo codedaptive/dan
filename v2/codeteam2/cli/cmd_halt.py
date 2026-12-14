@@ -8,8 +8,8 @@ import time
 
 from ..own_work_tree import own_work_tree
 from ..scheduler.identity_refused import identity_refused
-from ..team.constants import CT_HOME
-from ..team.load_v1 import v1
+from dan.team.constants import CT_HOME
+from codeteam2.program import v1
 from .cmd_down import cmd_down
 
 

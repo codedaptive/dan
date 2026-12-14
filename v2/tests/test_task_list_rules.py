@@ -1,7 +1,7 @@
 import pytest
 
-from codeteam2.lists.exceptions import exceptions
-from codeteam2.lists.summary import summary
+from dan.lists.exceptions import exceptions
+from dan.lists.summary import summary
 
 
 # Each task row is id, subject, status, age in hours, blocked ids, description.

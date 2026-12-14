@@ -10,7 +10,8 @@ import pytest
 
 from conftest import FakeTeam
 from codeteam2.scheduler import Runtime
-from codeteam2.team import CT_HOME, v1
+from dan.team.constants import CT_HOME
+from codeteam2.program import v1
 
 PRODUCTION_MANIFEST = str(CT_HOME / "teams" / "fake.toml")
 HOUR = 3600

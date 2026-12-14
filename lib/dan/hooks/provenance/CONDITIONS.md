@@ -1,0 +1,3 @@
+- Commit detection and attribution follow the target checkout — tests/unit/test_provenance.py::test_commit_dir
+- Commit messages receive the expected provenance trailers — tests/unit/test_provenance.py::test_add_trailers
+- Backporter sessions keep plain public messages — tests/runtime/test_provenance_backporter.py::test_integration_provenance_backporter

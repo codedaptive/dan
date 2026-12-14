@@ -2,8 +2,6 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import tempfile
 
 import pytest
 
@@ -52,13 +50,29 @@ def _run_hook(case, home):
         hook = "effort-mode.py"
         data = {"hook_event_name": "SessionStart", "session_id": "test", "agent_type": "test-role"}
 
-    # Deny writes under the real home and /Users/bob, so a hook that ignores the session's HOME fails.
-    protected = {os.environ.get("HOME", ""), "/Users/bob"} - {""}
-    profile = "(version 1)(allow default)" + "".join(
-        f"(deny file-write* (subpath {json.dumps(path)}))" for path in protected)
-    interpreter = "/bin/bash" if hook.endswith(".sh") else "/opt/homebrew/bin/python3"
-    return subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, interpreter, str(HOOKS / hook), *args],
-                          input=json.dumps(data), cwd=home, env=env, text=True, capture_output=True)
+    from types import SimpleNamespace
+    from dan.hooks.session import Session
+    from dan.testing.hooks import tree_inputs
+    from dan.hooks.zone_guard.main import main as zone
+    from dan.hooks.harness_guard.main import main as harness
+    from dan.hooks.agent_effort_guard.main import main as agent
+    from dan.hooks.effort_mode.main import main as effort
+    from dan.hooks.metrics import capture
+
+    ctx = Session(**tree_inputs(home, env, json.dumps(data), cwd=str(home)))
+    try:
+        if hook == "capture-metrics.sh":
+            folder = ctx.expand(env.get("CLAUDE_METRICS_DIR", "~/devlop/ddfactory/control/gauntlet/statusline"))
+            ctx.output(capture(ctx.stdin, ctx.ports.files, ctx.ports.clock, folder, ctx.cwd))
+            code = 0
+        elif hook in ("agent-effort-guard.py", "effort-mode.py"):
+            code = (agent if hook.startswith("agent") else effort)(ctx.stdin, lambda: ctx)
+        else:
+            code = {"zone-guard.py": zone, "harness-guard.py": harness}[hook](ctx, *args)
+    except SystemExit as exc:
+        code = exc.code
+    return SimpleNamespace(returncode=code or 0, stdout=ctx.stdout.getvalue(),
+                           stderr=ctx.stderr.getvalue(), files=ctx.ports.files)
 
 
 @pytest.mark.parametrize("case", [
@@ -69,34 +83,36 @@ def _run_hook(case, home):
     pytest.param("agent-log", id="agent-log"),
     pytest.param("effort-state", id="effort-state"),
 ])
-def test_hooks_resolve_paths_under_home(case):
-    with tempfile.TemporaryDirectory(prefix="hooks-home-", dir="/private/tmp") as temp:
-        home = Path(temp).resolve()
-        result = _run_hook(case, home)
-        assert result.returncode == 0, result.stderr
-        for forbidden in {os.environ.get("HOME", ""), "/Users/bob"} - {""}:
-            assert forbidden not in result.stdout
-            assert forbidden not in result.stderr
-            for path in home.rglob("*"):
-                if path.is_file():
-                    assert forbidden not in path.read_text(errors="replace"), str(path)
-        assert not (home / "~").exists()   # an unexpanded ~ path would land in a literal ~ folder under the cwd
-        if case == "zone-context":
-            assert "/start-clean" in result.stdout
-            assert (home / "devlop/team-x/workcrews/Widget/ledger/ctx-state.json").is_file()
-        elif case == "harness-write":
-            assert '"permissionDecision": "deny"' in result.stdout
-        elif case.startswith("metrics-"):
-            directory = (home / "metrics" if case == "metrics-configured" else
-                         home / "devlop/ddfactory/control/gauntlet/statusline")
-            record = directory / "proj.jsonl"
-            assert record.is_file()
-            assert json.loads(record.read_text())["session_id"] == "test"
-        elif case == "agent-log":
-            log = home / "ct/scratchpad/usage/agent-effort-guard.log"
-            assert log.is_file()
-            assert json.loads(log.read_text())["session"] == "test"
-        elif case == "effort-state":
-            state = home / "state/test.json"
-            assert state.is_file()
-            assert json.loads(state.read_text())["level"] == "high"
+def test_hooks_resolve_paths_under_home(case, tmp_path):
+    home = tmp_path
+    result = _run_hook(case, home)
+    files = result.files
+    assert result.returncode == 0, result.stderr
+    for forbidden in {os.environ.get("HOME", ""), "/Users/bob"} - {""}:
+        assert forbidden not in result.stdout
+        assert forbidden not in result.stderr
+        for folder, _, names in files.walk("/"):
+            for name in names:
+                path = Path(folder) / name
+                assert path.is_relative_to(home)
+                assert forbidden not in files.read_text(path, errors="replace"), str(path)
+    assert not files.exists(home / "~")   # an unexpanded ~ path would land in a literal ~ folder under the cwd
+    if case == "zone-context":
+        assert "/start-clean" in result.stdout
+        assert files.info(home / "devlop/team-x/workcrews/Widget/ledger/ctx-state.json").is_file
+    elif case == "harness-write":
+        assert '"permissionDecision": "deny"' in result.stdout
+    elif case.startswith("metrics-"):
+        directory = (home / "metrics" if case == "metrics-configured" else
+                     home / "devlop/ddfactory/control/gauntlet/statusline")
+        record = directory / "proj.jsonl"
+        assert files.info(record).is_file
+        assert json.loads(files.read_text(record))["session_id"] == "test"
+    elif case == "agent-log":
+        log = home / "ct/scratchpad/usage/agent-effort-guard.log"
+        assert files.info(log).is_file
+        assert json.loads(files.read_text(log))["session"] == "test"
+    elif case == "effort-state":
+        state = home / "state/test.json"
+        assert files.info(state).is_file
+        assert json.loads(files.read_text(state))["level"] == "high"

@@ -70,28 +70,40 @@ def listing(domain):
 
 
 @pytest.fixture(params=["launchctl", "memory"])
-def stuck_job(request, tmp_path):
-    """Bootout acknowledges the request, but the job stays visible until after the deadline."""
-    clock = FakeClock()
-    label = f"{PREFIX}.slow"
-    plist = tmp_path / "slow.plist"
-    model = FakeLaunchctl(clock, timeout=1)
-    model.plists[plist] = plistlib.dumps({"Label": label, "ProgramArguments": ["/bin/sleep", "15"]})
-    assert model.install(plist).installed
-    model.unload_delay = 2
-    if request.param == "memory":
-        return model, label, clock
+def delayed_job(request, tmp_path):
+    """A real adapter over a simulated launchctl, or the in-memory service on the same timeline."""
+    def make(delay, timeout=None, *, pending=False):
+        clock = FakeClock()
+        label = f"{PREFIX}.slow"
+        plist = tmp_path / "slow.plist"
+        model = FakeLaunchctl(clock, timeout=timeout)
+        model.plists[plist] = plistlib.dumps({"Label": label, "ProgramArguments": ["/bin/sleep", "15"]})
+        assert model.install(plist).installed
+        model.unload_delay = delay
+        if pending:
+            model.refuse_unload.add(label)
+            clock.call_later(delay, lambda: model.loaded.pop(label))
+        if request.param == "memory":
+            return model, label, clock, plist
 
-    def launchctl(call):
-        _, verb, target = call.argv
-        name = target.split("/")[-1]
-        if verb == "bootout":
-            clock.call_later(model.unload_delay, lambda: model.loaded.pop(name))
-            return 0, Result(0)
-        assert verb == "print"
-        status = model.job_status(name)
-        return 0, Result(int(status is None), (status or "").encode())
+        def launchctl(call):
+            _, verb, target, *args = call.argv
+            name = target.split("/")[-1]
+            if verb == "bootstrap":
+                assert args == [str(plist)] and label not in model.loaded
+                assert model.install(plist).installed
+                return 31, Result(0)
+            if verb == "bootout":
+                if name not in model.loaded or name in model.refuse_unload:
+                    return 0, Result(113)
+                clock.call_later(delay, lambda: model.loaded.pop(name))
+                return 0, Result(0)
+            assert verb == "print"
+            status = model.job_status(name)
+            return 0, Result(int(status is None), (status or "").encode())
 
-    proc = FakeProc(clock)
-    proc.programs["launchctl"] = launchctl
-    return Launchctl(proc, FakeFiles(clock=clock), clock, timeout=1), label, clock
+        proc = FakeProc(clock)
+        proc.programs["launchctl"] = launchctl
+        return Launchctl(proc, FakeFiles(clock=clock), clock, timeout=timeout), label, clock, plist
+
+    return make

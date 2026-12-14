@@ -6,17 +6,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 from conftest import integration_module
-
-INSTALL_YES = {
-    "exists": True,
-    "harness": {"claude_code": True},
-    "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
-    "mirror_remote": "origin",
-}
-
 
 def test_plugin_herdr_bin_expands_home(tilde_home, monkeypatch):
     from codeteam2 import plugin
@@ -37,19 +28,18 @@ def test_plugin_config_path_expands_home(tilde_home, monkeypatch):
     assert plugin.config_path() == tilde_home / "cfg/teams.toml"
 
 
-@integration_module
-def test_approve_dirs_claude_json_expands_home(tilde_home, monkeypatch):
-    from codeteam2.team import Team, team_approve_dirs
-    monkeypatch.setattr(team_approve_dirs, "_install_record", lambda: INSTALL_YES)
-    monkeypatch.setenv("CODETEAM_CLAUDE_JSON", "~/c.json")
-    (tilde_home / "c.json").write_text('{"marker": "home"}')
-    Path("~").mkdir()
-    Path("~/c.json").write_text('{"marker": "wrong"}')
-    Team.approve_dirs(SimpleNamespace(t=SimpleNamespace(m={}),
-                                      sessions=lambda: [SimpleNamespace(cwd=tilde_home / "session")]))
-    config = json.loads((tilde_home / "c.json").read_text())
+def test_approve_dirs_claude_json_expands_home(tmp_path, team_inputs):
+    from dan.team.team import Team
+    team = Team(*team_inputs(tmp_path, manifest={"repo": str(tmp_path / "session")}, config="~/c.json",
+                             record={"exists": True, "harness": {"claude_code": True}}))
+    files = team.ports.files
+    files.write_text(tmp_path / "c.json", '{"marker": "home"}')
+    files.ensure_folder("~")
+    files.write_text("~/c.json", '{"marker": "wrong"}')
+    team.approve_dirs()
+    config = json.loads(files.read_text(tmp_path / "c.json"))
     assert config["marker"] == "home"
-    assert config["projects"][str(tilde_home / "session")]["hasTrustDialogAccepted"] is True
+    assert config["projects"][str(tmp_path / "session")]["hasTrustDialogAccepted"] is True
 
 
 @integration_module

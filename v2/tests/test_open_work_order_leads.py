@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.open_work_order_leads import open_work_order_leads  # noqa: E402
-from codeteam2.team import v1  # noqa: E402
+from codeteam2.program import v1  # noqa: E402
 
 NOW = 1_000_000.0
 T = object()

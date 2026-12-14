@@ -3,8 +3,8 @@ from pathlib import Path
 
 from ..own_work_tree import own_work_tree
 from dan.model.team import Session
-from ..team import CT_HOME
-from ..team.load_v1 import v1
+from dan.team.constants import CT_HOME
+from codeteam2.program import v1
 from .start_zone_clean import start_zone_clean
 
 

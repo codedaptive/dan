@@ -16,7 +16,7 @@ unset ZONE_CHECK_CMD ZONE_CHECK ZONE_WHOLE_BUDGET CODETEAM_BUILDQ_TICKET CODETEA
 import contextlib, io, json, sys, os
 from pathlib import Path
 repo = Path(sys.argv[1]).resolve().parents[1]
-sys.path[:0] = [str(repo / "share"), str(repo / "zone")]
+sys.path[:0] = [str(repo / "share"), str(repo / "zone"), str(repo / "lib")]
 from zone_tool.cmd_grant import cmd_grant
 from zone_tool.code_hash import code_hash
 from zone_tool.git_dir import git_dir

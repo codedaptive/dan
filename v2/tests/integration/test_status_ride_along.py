@@ -7,7 +7,7 @@ import pytest
 from conftest import FakeHerdr, integration_module
 from codeteam2.cli import main
 from codeteam2.store import Store
-from codeteam2.team import Team
+from codeteam2.program import open_team as Team
 
 
 pytestmark = integration_module

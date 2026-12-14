@@ -48,7 +48,7 @@ def env(load_session_module, tmp_path):
             return "2026-01-02T03:04:05+00:00"
 
     out, err = io.StringIO(), io.StringIO()
-    stdout = {"diff": "x\0", "ls-files": ""}
+    stdout = {"diff": "x\0"}
     git = Mock(side_effect=lambda tree, verb, *args, check: SimpleNamespace(returncode=0, stdout=stdout[verb], stderr=""))
     rows = Mock(return_value=[])
     existing = []
@@ -69,50 +69,36 @@ def env(load_session_module, tmp_path):
                                              m={"land": {"root_files": ["jin.toml"]}}))
 
 
-@pytest.mark.parametrize(("changed", "ccjin", "accepted", "asked", "sent", "outside"), [
-    pytest.param(["cli/x", ".jin/state"], True, set(), None,
-                 ["cli/x", ".jin/state"], [".jin/state"], id="jin-store-ccjin"),
-    pytest.param(["cli/x", ".jin/state"], False, set(), None,
-                 ["cli/x", ".jin/state"], [".jin/state"], id="jin-store-plain"),
+@pytest.mark.parametrize(("changed", "ccjin", "sent", "outside"), [
+    pytest.param(["cli/x", ".jin/state"], True, ["cli/x"], [], id="jin-store-ccjin"),
+    pytest.param(["cli/x", ".jin/state"], False, ["cli/x", ".jin/state"], [".jin/state"], id="jin-store-plain"),
     pytest.param(["cli/x", "validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"],
-                 True, {"validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"},
-                 ["validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"],
-                 ["cli/x"], [], id="accepted-receipt-and-tests"),
-    pytest.param(["cli/x"], False, set(), None, ["cli/x"], ["cli/x"], id="in-zone-sent"),
-    pytest.param(["validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"],
-                 True, {"validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"},
-                 ["validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"],
-                 None, [], id="all-accepted"),
-    pytest.param(["cli/x", "validation/jin/a/notes.txt", "validation/jin/a/0123456789abcdef.json"],
-                 True, {"validation/jin/a/0123456789abcdef.json"},
-                 ["validation/jin/a/notes.txt", "validation/jin/a/0123456789abcdef.json"],
-                 ["cli/x", "validation/jin/a/notes.txt"], ["validation/jin/a/notes.txt"], id="handwritten-note"),
-    pytest.param(["cli/x", "validation/jin/a/fedcba9876543210.json"], True, set(),
-                 ["validation/jin/a/fedcba9876543210.json"],
-                 ["cli/x", "validation/jin/a/fedcba9876543210.json"],
-                 ["validation/jin/a/fedcba9876543210.json"], id="unaccepted-receipt"),
-    pytest.param(["cli/x", "validation/jin/a/0123456789abcdef.json"], False, set(), None,
+                 True, ["cli/x"], [], id="receipt-and-tests"),
+    pytest.param(["validation/jin/a/0123456789abcdef.json", ".jin/state"], True, None, [], id="all-receipts"),
+    pytest.param(["cli/x", "validation/jin/a/notes.txt"], True, ["cli/x"], [], id="handwritten-note"),
+    pytest.param(["cli/x", "validation/jin/a/0123456789abcdef.json"], False,
                  ["cli/x", "validation/jin/a/0123456789abcdef.json"],
                  ["validation/jin/a/0123456789abcdef.json"], id="non-ccjin-receipt"),
-    pytest.param(["cli/x", "pkg/validation/jin/a/0123456789abcdef.json"], True, set(), None,
+    pytest.param(["cli/x", "pkg/validation/jin/a/0123456789abcdef.json"], True,
                  ["cli/x", "pkg/validation/jin/a/0123456789abcdef.json"],
                  ["pkg/validation/jin/a/0123456789abcdef.json"], id="nested-is-code"),
+    pytest.param(["other/a", ".jin/state", "other/b", "other/a"], True,
+                 ["other/a", "other/b"], ["other/a", "other/b"], id="order-and-deduplication"),
 ])
-def test_plan_walls(load_session_module, changed, ccjin, accepted, asked, sent, outside):
+def test_plan_walls(load_session_module, changed, ccjin, sent, outside):
     runs_ccjin = load_session_module("roles/runs_ccjin", SimpleNamespace()).runs_ccjin
+    receipt_path = load_session_module("receipt_path", SimpleNamespace()).receipt_path
     land = SimpleNamespace(Team=Mock(), g1_outside_walls=Mock(return_value=outside),
-                           jin_receipts_passing=Mock(return_value=accepted))
-    host = SimpleNamespace(runs_ccjin=runs_ccjin, land_module=Mock(return_value=land))
+                           jin_receipts_passing=Mock(return_value=set()))
+    host = SimpleNamespace(runs_ccjin=runs_ccjin, receipt_path=receipt_path, land_module=Mock(return_value=land))
     t = SimpleNamespace(manifest=Path("/team/m.toml"), m={"land": {"root_files": ["jin.toml"] if ccjin else []}})
     record = {"zone": "cli", "tree": "/tree"}
     rows = load_session_module("plan_walls", host).plan_walls(t, record, changed)
     assert [(row["kind"], row["where"]) for row in rows] == [("outside-walls", path) for path in outside]
-    if asked is None:
-        land.jin_receipts_passing.assert_not_called()
-    else:
-        land.jin_receipts_passing.assert_called_once_with(record["tree"], asked)
+    land.jin_receipts_passing.assert_not_called()
     if sent is None:
         land.g1_outside_walls.assert_not_called()
+        host.land_module.assert_not_called()
     else:
         land.Team.assert_called_once_with(t.manifest, create=False)
         land.g1_outside_walls.assert_called_once_with(land.Team.return_value, record, sent)
@@ -195,7 +181,7 @@ def test_rerun_dedupes_but_still_reports(env):
 
 def test_all_planned_reports_count_without_filing(env):
     env.files[PLAN] = '{"files": ["x", "y"]}\n'
-    env.stdout.update({"diff": "x\0y\0", "ls-files": ""})
+    env.stdout.update({"diff": "x\0y\0"})
     assert env.module.plan_check(env.t, "job") == 0
     assert all(call.args[1] == "diff" for call in env.host.git.call_args_list)
     env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree)
