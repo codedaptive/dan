@@ -9,7 +9,7 @@
 - A carried order holds its name, unlanded commits and cut time — tests/unit/test_codeteam_carried_order.py::test_a_record_gives_its_name_unlanded_commits_and_cut_time
 - The queue client reports the runner start failure — tests/buildq/runner/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
 - A stalled job write carries the affected ticket — tests/unit/test_dan_model.py::test_stalled_ticket
-- A check that could not run has its own refusal type — zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_could_not_run_values
+- A check that could not run has its own refusal type — tests/zone/unit/test_zone_tool_run_check.py::test_could_not_run_values
 - Join, squash and trial merge results are immutable and compare by value — tests/unit/test_dan_model.py::test_result_dataclasses_are_frozen_and_equal
 - Build queue settings default to six landing jobs — tests/unit/test_dan_model.py::test_queue_settings
 - A successful launch job reinstall needs no reason and the result is immutable — zone/tests/test_launchd.py::test_result_is_frozen_and_success_reason_defaults_to_none
@@ -20,7 +20,7 @@
 
 ## files
 
-- File metadata exposes byte size and nanosecond and second times — lib/dan/contracts/files.py::test_append_and_info
+- File metadata exposes byte size and nanosecond and second times — lib/dan/contracts/files.py::test_append_and_info, lib/dan/contracts/files.py::test_file_info_wall_seconds
 - Text conversion preserves binary records and distinguishes decoding policies — lib/dan/contracts/files.py::test_text_and_bytes
 - Invalid byte offsets report EINVAL — lib/dan/contracts/files.py::test_byte_window
 - Encoding a malformed record cannot replace a valid one — lib/dan/contracts/files.py::test_failed_write
@@ -61,6 +61,8 @@
 
 ## buildq
 
+- The wait notice precedes cached answers at the configured interval — tests/zone/unit/test_single_wait.py::test_wait_for_lock_repeats_at_each_interval_until_taken
+
 - Tool lookup reports a missing executable outside wrappers — tests/buildq/scenarios/test_slot_queue.py::test_no_wrapper_recursion
 
 ## net
@@ -73,3 +75,6 @@
 - Launch configuration groups flags, settings, exports and paths — lib/dan/contracts/team.py::test_session_inputs
 - Seat data separates managed staff and live launch targets — lib/dan/contracts/team.py::test_session_inputs
 - Team settings capture the opening machine values — lib/dan/contracts/team.py::test_session_machine
+- Patrol instructions and wake tokens agree on which lead findings wake the orchestrator — v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens
+- Waiting stages apply equally to landing and nonlanding teams — v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits
+- A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/patrol.py::test_lane_states_follow_transcript

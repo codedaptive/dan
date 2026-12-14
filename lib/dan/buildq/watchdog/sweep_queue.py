@@ -3,7 +3,7 @@ import signal
 from pathlib import Path
 
 from dan.buildq.pid_started import pid_started
-from dan.buildq.queue_dir import queue_dir
+from dan.paths.queue import queue_path
 from dan.buildq.watchdog.cancel_job import cancel_job
 from dan.buildq.watchdog.runs import runs
 from dan.model.errors import ProcessError
@@ -16,7 +16,7 @@ def sweep_queue(ports, q=None):
     (zone-tool job cancel); of the same build running more than once in one tree, all but the newest are stopped.
     Test jobs are left alone: an identical one is joined at submit, and its record answers the next run. Returns the
     removal lines it logged; a cancel that fails is logged by cancel_job and its job is left queued."""
-    q = Path(q) if q else queue_dir(ports)
+    q = Path(q) if q else queue_path(ports.env, ports.expand, lambda: ports.root)
     jobs = []
     for f in ports.files.glob(q, "*.json"):
         try:  # the build queue prunes finished jobs' files, so a listed file can be gone by now (D418)

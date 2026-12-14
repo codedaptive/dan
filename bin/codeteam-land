@@ -227,7 +227,7 @@ from types import SimpleNamespace
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack, contextmanager, nullcontext
-from functools import cache
+from functools import cache, partial
 from itertools import count
 
 HERE = Path(__file__).resolve().parent
@@ -235,7 +235,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "share"))
 sys.path.insert(0, str(HERE.parent / "lib"))
 from dan.manifest import reader  # Bound for land_v55. W8 retires its remaining team reads through tomllib.
-import codeteam_buildq_labels
+from dan.adapters.files import LocalFiles
+from dan.buildq.launch import buildq_labels
 import codeteam_compile_folder_zone
 import codeteam_jj
 import codeteam_launchd
@@ -245,6 +246,7 @@ import codeteam_step_timing
 import codeteam_tm
 from codeteam_host_reservation import HostReservation
 from dan.paths.owners import longest_owners, owning_zone
+from dan.paths.queue import queue_path
 from dan.paths.sparse import in_sparse
 from codeteam_codegraph_complete import codegraph_complete
 from codeteam_documents_only import documents_only
@@ -320,6 +322,8 @@ from dan.paths.patterns import path_matches
 from lane_review_features import lane_review_features
 # refresh_team_lanes (core/validation) imports this inside its body; the line here is what restart_targets reads.
 import codeteam_refresh_lanes  # noqa: F401
+
+buildq_dir = partial(queue_path, os.environ, os.path.expanduser, lambda: HERE.parent)
 
 _core_spec = importlib.util.spec_from_file_location("land_v55_core", HERE / "land_v55" / "core" / "__init__.py")
 _core = importlib.util.module_from_spec(_core_spec)

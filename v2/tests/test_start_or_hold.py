@@ -1,12 +1,9 @@
 """start_or_hold (work order start-agent-check): a planned start is made, resuming per start_resumes, unless another
 session's start holds it. Unit tests: a fake runtime records starts and logs."""
-import sys
-import pytest
-from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.start_or_hold import start_or_hold  # noqa: E402
+import pytest
+from codeteam2.start_or_hold import start_or_hold
 
 NOW = 1_000_000.0
 

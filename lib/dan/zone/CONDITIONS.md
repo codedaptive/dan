@@ -1,0 +1,213 @@
+- Make, the environment and the product Makefile can supply receipt key values — tests/zone/integration/test_ccjin_key_words_receipt.py::test_ccjin_key_words_receipt
+- A narrowed receipt cannot answer a full run — tests/zone/integration/test_ccjin_narrow_receipt.py::test_narrowed_command_receipt_does_not_answer_full_run
+- An empty narrowed folder earns no proof — tests/zone/integration/test_ccjin_narrow_receipt.py::test_narrowed_empty_folder_is_not_proven
+- A Jin run restores sparse paths without recording a permanent need — tests/zone/integration/test_ccjin_widen_ccwuji_real.py::test_ccjin_widen_call
+- The distributed zone specification includes its interface section — tests/zone/integration/test_cmd_init_docs.py::test_shipped_zone_spec
+- Copying a scratch team leaves its Git locks behind — tests/zone/integration/test_team_templates.py::test_team_copy_excludes_git_lock
+- Scratch templates disable automatic Git maintenance — tests/zone/integration/test_team_templates.py::test_team_template_disables_git_maintenance
+- Temporary sparse paths leave the request record valid after narrowing — tests/zone/integration/test_widen_record.py::test_widen_needed_after_narrow
+- A manifest checker overrides the repository check and retains its diagnostics — tests/zone/integration/test_zone_check_linter.py::test_zone_check
+- A failing linter refuses the run before queue creation — tests/zone/integration/test_zone_check_linter.py::test_zone_test_one_refuses_linter_finding
+- Concurrent review writers preserve each other's rows — tests/zone/integration/test_zone_review_findings.py::test_concurrent_review_writers
+- A missing Git executable raises an error when reading findings — tests/zone/integration/test_zone_review_findings.py::test_review_findings_missing_git
+- Missing folders and ordinary non-repositories have no findings — tests/zone/integration/test_zone_review_findings.py::test_review_findings_without_repo
+- A concurrent review survives guard updates — tests/zone/integration/test_zone_review_findings.py::test_review_recorded_during_check_survives
+- A planted temporary link cannot redirect a review — tests/zone/integration/test_zone_review_findings.py::test_review_writer_avoids_fixed_temp_symlink
+- A lock link cannot create a victim file — tests/zone/integration/test_zone_review_findings.py::test_review_writer_rejects_lock_symlink
+- Each guard publication uses a fresh temporary name — tests/zone/integration/test_zone_review_findings.py::test_review_writer_uses_unique_temps
+- A change to caller_env invalidates the matching receipt — tests/zone/integration/test_zone_tool_ccjin_caller_env.py::test_zone_test_one_ccjin_caller_env
+- A command that invokes Jin runs without another Jin wrapper — tests/zone/integration/test_zone_tool_ccjin_nested.py::test_ccjin_command_is_not_nested
+- Without an override the command finds Jin on PATH — tests/zone/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_test
+- Cross checks cache each target independently of the native check — tests/zone/integration/test_zone_tool_check_cmd.py::test_check_target_cache
+- Different Make commands have independent cached results — tests/zone/integration/test_zone_tool_fallback_cached.py::test_make_cached_records_per_command
+- A waiting fallback can use the record written by its predecessor — tests/zone/integration/test_zone_tool_fallback_cached.py::test_submit_cached_waits_then_fallback_answers_from_record
+- Killing a client group leaves the detached job running — tests/zone/integration/test_zone_tool_fallback_client_kill.py::test_integration_fallback_job_survives_client_process_group_sigterm
+- Failure tails retain the assertion and omit duration rows — tests/zone/integration/test_zone_tool_kind_legs.py::test_failure_tail_keeps_assertion_without_durations
+- Only selected test files contribute durations — tests/zone/integration/test_zone_tool_kind_legs.py::test_kind_legs_and_file_seconds
+- Make uses the integration record for a named integration file — tests/zone/integration/test_zone_tool_kind_legs.py::test_make_named_integration_file_uses_integration_record
+- The innermost named group determines collection — tests/zone/integration/test_zone_tool_kind_legs.py::test_nested_integration_overrides_unit_folder
+- Explicit pytest paths respect groups, deduplication and collection failures — tests/zone/integration/test_zone_tool_kind_legs.py::test_pytest_args_file_narrowing
+- Make's integration group reaches pytest collection — tests/zone/integration/test_zone_tool_no_tests_run.py::test_integration_group_reaches_pytest
+- Test-one cleans the temporary folder on success and failure — tests/zone/integration/test_zone_tool_own_tmpdir.py::test_each_test_one_run_uses_and_removes_its_own_tmpdir
+- Concurrent pytest runs use separate temporary roots — tests/zone/integration/test_zone_tool_own_tmpdir.py::test_parallel_wrapped_test_one_pytests_use_different_basetemp_roots
+- Warming a fresh checkout reports nothing to clone — tests/zone/integration/test_zone_tool_warm_fresh_tree.py::test_warm_fresh_tree_without_cargo_target
+- A missing Jin executable produces a broken answer — tests/zone/unit/test_ccjin_json.py::test_ccjin_json_missing_binary
+- Run logs include only counts Jin supplied — tests/zone/unit/test_ccjin_run_log.py::test_ccjin_run_log
+- A failed Jin run retains its diagnostic tail — tests/zone/unit/test_ccjin_run_log.py::test_ccjin_run_log_stderr
+- A failed or interrupted check attempts to restore the request and preserves retry state on failure — tests/zone/unit/test_ccjin_widen_call.py::test_ccjin_widen_call
+- A cover selects files at the current revision in repository order — tests/zone/unit/test_ccjin_widen_call.py::test_files
+- Narrowing restores the request through Wuji — tests/zone/unit/test_ccjin_widen_call.py::test_narrow
+- Only a worktree with a readable Wuji request record is eligible for temporary widening — tests/zone/unit/test_ccjin_widen_call.py::test_request
+- A temporary widen returns only the sparse paths the checkout gained — tests/zone/unit/test_ccjin_widen_call.py::test_widen
+- Changing the checker invalidates its cached result — tests/zone/unit/test_check_cache.py::test_check_cache
+- Checker exit five produces a distinct uncached refusal — tests/zone/unit/test_check_cache.py::test_check_exit_five_could_not_run
+- The checker display quotes paths containing spaces — tests/zone/unit/test_check_cache.py::test_check_shows_quoted_path
+- An unreadable checker has a distinct identity from a missing or readable file — tests/zone/unit/test_check_cache.py::test_checker_identity_unreadable_file
+- Only an explicitly group-blind checker shares a result across groups — tests/zone/unit/test_check_groups.py::test_check_group_blind
+- A direct check keeps its group distinct from the all-groups cache — tests/zone/unit/test_check_groups.py::test_make_check_group_scope
+- A commit query uses its lane's check selection — tests/zone/unit/test_cmd_commit_record.py::test_cmd_commit_record
+- Initializing docs fills missing files and preserves existing edits — tests/zone/unit/test_cmd_init_docs.py::test_cmd_init_docs
+- The status command reports missing executables and unnamed lanes — tests/zone/unit/test_cmd_test_status.py::test_cmd_test_status
+- A hung run on a clean tree records failure — tests/zone/unit/test_commit_record.py::test_clean_hung_commit_record_is_failure
+- Clean passing runs produce commit evidence — tests/zone/unit/test_commit_record.py::test_clean_pass_commit_record
+- Commit answers respect keys and groups — tests/zone/unit/test_commit_record.py::test_commit_record_answer
+- An unborn tree has no commit and cannot count as clean — tests/zone/unit/test_commit_record.py::test_no_head_records_no_commit_and_not_clean
+- A reusable record can answer at a later commit — tests/zone/unit/test_commit_record.py::test_record_at_a_later_commit
+- Commit evidence accounts for sparse paths and excludes test records — tests/zone/unit/test_commit_record.py::test_sparse_commit_evidence
+- An unfinished record fails status and cannot satisfy a cache lookup — tests/zone/unit/test_commit_record.py::test_unfinished_record_fails_status_and_cannot_answer_cache
+- The caller's explicit class wins over the worktree setting — tests/zone/unit/test_drop_tree_class.py::test_submit_ignores_tree_class
+- Blank duration settings use the default and fractional seconds are preserved — tests/zone/unit/test_env_seconds.py::test_env_seconds
+- A check grants only the scope it covered — tests/zone/unit/test_guard_commands.py::test_check_scopes
+- A corrected command is judged on its own result — tests/zone/unit/test_guard_commands.py::test_corrected_command
+- Group settings survive the guard command — tests/zone/unit/test_guard_commands.py::test_group_env
+- Guard records distinguish test groups — tests/zone/unit/test_guard_commands.py::test_group_records
+- Guard refusals and grants respect the landing context — tests/zone/unit/test_guard_commands.py::test_guards
+- A child producing output can run past the idle window — tests/zone/unit/test_hang.py::test_a_child_that_keeps_printing_runs_past_the_window_and_passes
+- An idle child is stopped and its hang recorded — tests/zone/unit/test_hang.py::test_a_silent_idle_child_is_hung_and_recorded
+- Test-one filters session variables and keeps home and RIT selection — tests/zone/unit/test_land_fixes_c.py::test_test_one_child_environment_is_filtered
+- Removed failures no longer block a whole run — tests/zone/unit/test_lane_failures_gone.py::test_lane_failures_gone
+- A test run receives a fresh temporary directory that is removed on exit — tests/zone/unit/test_lane_run_tmpdir.py::test_caller_parent_fresh_environment_and_normal_cleanup
+- Cleanup errors leave the original failure visible — tests/zone/unit/test_lane_run_tmpdir.py::test_cleanup_errors_do_not_mask_child_failure
+- A child exception survives temporary directory cleanup — tests/zone/unit/test_lane_run_tmpdir.py::test_exception_propagates_after_cleanup
+- A home-relative temporary folder expands under the caller's home — tests/zone/unit/test_lane_run_tmpdir.py::test_home_caller_parent_is_read_from_home
+- Invalid temporary parents fall back to the system temporary directory — tests/zone/unit/test_lane_run_tmpdir.py::test_invalid_caller_parent_uses_gettempdir
+- A matching successful retry can unlock a whole run — tests/zone/unit/test_lane_whole_unlocked.py::test_lane_whole_unlocked
+- Worktrees share ledger exclusions — tests/zone/unit/test_ledger_folder.py::test_common_excludes
+- An explicit ledger root selects the lane's own files — tests/zone/unit/test_ledger_folder.py::test_named_folder
+- A plain lane folder supports ledger ordering, stages, closure and backlog — tests/zone/unit/test_ledger_folder.py::test_plain_folder
+- An empty filtered selection reports that no test ran — tests/zone/unit/test_narrowed_no_run.py::test_narrowed_no_run
+- A narrowed Jin zone is refused before execution — tests/zone/unit/test_narrowed_no_run.py::test_narrowed_zone_refused
+- A reused result is identified in the completed job — tests/zone/unit/test_queue_commands.py::test_answered_job
+- Invalid classes and absent runners have distinct outcomes — tests/zone/unit/test_queue_commands.py::test_bad_class_and_absent_runner
+- Job submit translates a failed test to exit 1 while job wait reports completion — tests/zone/unit/test_queue_commands.py::test_completion
+- Queue creation keeps private permissions without launching tmutil — tests/zone/unit/test_queue_commands.py::test_private_queue_without_tmutil
+- Waiting respects the caller's deadline — tests/zone/unit/test_queue_commands.py::test_queue_wait
+- A single submission can be inspected through status — tests/zone/unit/test_queue_commands.py::test_single_and_status
+- Queue jobs preserve arguments, paths, owner, environment and private permissions — tests/zone/unit/test_queue_commands.py::test_ticket_fields
+- A cache hit needs no submission — tests/zone/unit/test_queue_fallback.py::test_cached_does_not_submit
+- A waiting client can consume a cached answer — tests/zone/unit/test_queue_fallback.py::test_cached_wait
+- A killed fallback child leaves its signal on the completed ticket — tests/zone/unit/test_queue_fallback.py::test_fallback_child_killed_records_signal
+- Fallback runs keep the active environment and clear it when settled — tests/zone/unit/test_queue_fallback.py::test_fallback_ownership
+- Fallback settlement distinguishes fresh records from earlier results — tests/zone/unit/test_queue_fallback.py::test_fallback_previous_mtime
+- The runner retains ownership of jobs it claimed — tests/zone/unit/test_queue_fallback.py::test_only_runner_executes
+- Failed pytest checks run their failures first and repeat the whole check on recovery — tests/zone/unit/test_receipt_team.py::test_ccjin_team_failed_pytest_first
+- Receipt teams use Jin's check outcomes for gating — tests/zone/unit/test_receipt_team.py::test_ccjin_team_gates
+- The manifest determines whether a team uses Jin — tests/zone/unit/test_receipt_team.py::test_ccjin_team_marker_is_manifest
+- Receipt queries select the owning lane's checks — tests/zone/unit/test_receipt_team.py::test_ccjin_team_owns_readings
+- Jin selects owned checks in manifest order and keeps unrelated checks out — tests/zone/unit/test_receipt_team.py::test_ccjin_team_owns_test_one
+- Whole integration runs in a request require landing context — tests/zone/unit/test_receipt_team.py::test_ccjin_team_refuses_request_whole_integration
+- A second unchanged run logs an answered receipt — tests/zone/unit/test_receipt_team.py::test_ccjin_team_run_log
+- The run group selects the appropriate team check — tests/zone/unit/test_receipt_team.py::test_ccjin_team_test
+- Test-one selects the team's checks for a named target — tests/zone/unit/test_receipt_team.py::test_ccjin_team_test_one
+- The fake team disables automatic maintenance and garbage collection — tests/zone/unit/test_receipt_team.py::test_team_template_disables_git_maintenance
+- A finished run retains the failure classification in its record — tests/zone/unit/test_record_faults.py::test_record_faults
+- Filtered Cargo output with zero tests is classified separately — tests/zone/unit/test_record_output.py::test_cargo_filtered_zero_record
+- A no-tests record does not count as a failed run — tests/zone/unit/test_record_output.py::test_no_tests_record_is_not_a_failure
+- Recorded results follow the child's exit and summary — tests/zone/unit/test_record_output.py::test_record_result
+- Swift integration summaries contribute to the recorded result — tests/zone/unit/test_record_output.py::test_swift_integration_record_result
+- A saved sparse request is clean while private edits are dirty — tests/zone/unit/test_request_commit.py::test_commit_state
+- A damaged guard file prevents any check and is preserved — tests/zone/unit/test_review_records.py::test_damaged_guard_file
+- Review findings retain their owner, work order and severity — tests/zone/unit/test_review_records.py::test_review_findings
+- Successful and failing legs both report elapsed seconds — tests/zone/unit/test_run_planned.py::test_leg_seconds_on_success_and_failure
+- A pytest output failure stops the child before returning — tests/zone/unit/test_run_planned.py::test_pytest_output_failure_kills_before_exit
+- Planned files batch by folder and preserve script order — tests/zone/unit/test_run_planned.py::test_run_planned
+- Folder checks reuse results only within their scope — tests/zone/unit/test_scoped_cache.py::test_scoped_cache
+- An immediately available lock produces no waiting message — tests/zone/unit/test_single_wait.py::test_wait_for_lock_immediate_acquisition_is_silent
+- A blocked lock reports progress at each interval — tests/zone/unit/test_single_wait.py::test_wait_for_lock_repeats_at_each_interval_until_taken
+- A test command inherits TMPDIR and its record keeps the key, salt and unexpanded command — tests/zone/unit/test_test_command_tmpdir.py::test_test_command_keeps_callers_tmpdir_and_records_key_salt_and_command
+- Job waits respect the caller's shell budget — tests/zone/unit/test_wait_defaults.py::test_job_wait
+- Automatic wait seconds reserve time for the shell — tests/zone/unit/test_wait_defaults.py::test_wait_seconds
+- Batched arguments count UTF-8 bytes and keep oversized paths intact — tests/zone/unit/test_widen_request.py::test_argv_batches
+- A successful widen saves the pre-run inputs in place — tests/zone/unit/test_widen_request.py::test_ccwuji_widen_record
+- Failed widen checks still attempt the operation — tests/zone/unit/test_widen_request.py::test_check_outcomes
+- The request check and widen use the process port — tests/zone/unit/test_widen_request.py::test_default_runner_is_proc
+- Land failures print one warning and let the check proceed — tests/zone/unit/test_widen_request.py::test_failure_prints_one_stderr_line_without_raising
+- Request inputs exclude partner history — tests/zone/unit/test_widen_request.py::test_git_request_folder_history
+- Land receives the manifest, request and tree in a copied environment — tests/zone/unit/test_widen_request.py::test_invokes_land_with_exact_arguments_and_copied_environment
+- Non-request contexts and nested jobs skip the land invocation — tests/zone/unit/test_widen_request.py::test_skipped_roots_and_environments_do_not_run
+- An unreadable manifest prevents history validation and widening — tests/zone/unit/test_widen_request.py::test_unreadable_manifest_skips_history_and_widen
+- Only changes to own files, the manifest or HEAD invalidate a widen record — tests/zone/unit/test_widen_request.py::test_widen_once
+- Saving an unchanged tree rechecks the newly clean request HEAD once — tests/zone/unit/test_zone_check_request_wo.py::test_check_after_save
+- A checker receives the request name only for nonempty request paths — tests/zone/unit/test_zone_check_request_wo.py::test_check_arguments
+- A queue launch uses the first matching installed job or an explicit override — tests/zone/unit/test_zone_tool_buildq_launch.py::test_launch_installed_job
+- Cargo summaries distinguish filtered runs from executed tests — tests/zone/unit/test_zone_tool_cargo_filtered_none.py::test_cargo_filtered_none
+- Receipt lookup uses the same integration level as execution — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_all_proven_integration_level
+- A broken Jin response identifies the refusal and reports no verdict — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_stop
+- Type checks run first and a failed check takes precedence over a missing verdict — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test
+- File checks run alone and restore the caller's group and bytecode settings — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test_existing_file
+- A lane root selects checks by id — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test_folder_lane_root
+- Folder zones exclude nested zones' checks — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test_folder_own_checks
+- Integration uses zone checks first and falls back to integration — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test_integration_level
+- Narrowing words participate in command selection — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_zone_test_command
+- A non-zone folder uses a single Jin command check — tests/zone/unit/test_zone_tool_ccjin.py::test_cmd_test_one_ccjin_folder
+- An empty unit selection cannot establish coverage — tests/zone/unit/test_zone_tool_ccjin.py::test_jin_covered_folder_without_unit_checks
+- Cargo file selection keeps the receipt result and exit code — tests/zone/unit/test_zone_tool_ccjin_cargo_file.py::test_ccjin_test_cargo_file
+- A Jin job has no traditional test record — tests/zone/unit/test_zone_tool_ccjin_job.py::test_new_job
+- An in-process fallback preserves Jin's no-verdict behavior — tests/zone/unit/test_zone_tool_ccjin_job.py::test_run_here_child_start_failure_with_zone_tool_error
+- A Jin job distinguishes failure from a broken run with no verdict — tests/zone/unit/test_zone_tool_ccjin_job.py::test_settle
+- A landing command invoking Jin cannot be narrowed again — tests/zone/unit/test_zone_tool_ccjin_landing.py::test_ccjin_zone_test_landing
+- A Make job selects named checks at the root and a single command for other folders — tests/zone/unit/test_zone_tool_ccjin_make.py::test_zone_test_one_via_jin
+- A receipt bypasses the whole-suite budget without changing it — tests/zone/unit/test_zone_tool_ccjin_receipt_answer.py::test_ccjin_job_submit_ignores_whole_budget
+- Collection honors the innermost group and the selected run — tests/zone/unit/test_zone_tool_conftest_groups.py::test_pytest_collection_modifyitems
+- Jin exceptions and usage failures yield no verdict — tests/zone/unit/test_zone_tool_exit_on_crash.py::test_exit_on_crash
+- Cached failure handling follows the rerun policy — tests/zone/unit/test_zone_tool_fail_rerun.py::test_cached_record_answers_or_runs
+- A reused result is relabelled or restamped in place — tests/zone/unit/test_zone_tool_fail_rerun.py::test_cached_record_group_is_logged_and_relabelled
+- A fallback job logs and reports its own run — tests/zone/unit/test_zone_tool_fallback_tree_busy.py::test_submit_fallback_logs_and_reports_run
+- A busy worktree blocks fallback for at most the selected budget — tests/zone/unit/test_zone_tool_fallback_tree_busy.py::test_submit_fallback_waits_for_tree
+- Per-file timings combine the relevant duration rows — tests/zone/unit/test_zone_tool_file_seconds.py::test_file_seconds
+- Grant selection resolves paths and option words — tests/zone/unit/test_zone_tool_grant_key.py::test_grant_key
+- Short keys omit the ownership list and retain the group and environment — tests/zone/unit/test_zone_tool_grant_key.py::test_key_short
+- CODETEAM_TEST_GROUP takes precedence over GROUP — tests/zone/unit/test_zone_tool_groups.py::test_group_reads_codeteam_test_group_then_group
+- Root checks expand owned paths and skip unmatched patterns — tests/zone/unit/test_zone_tool_guard_paths.py::test_check_dir
+- A checker reports its verdict and full output location — tests/zone/unit/test_zone_tool_guard_paths.py::test_check_prints_verdict_and_full_output_path
+- A submission distinguishes a checker that could not run — tests/zone/unit/test_zone_tool_guard_paths.py::test_submit_check_exit_five_could_not_run
+- A failed file blocks a whole run until cleared in the same group — tests/zone/unit/test_zone_tool_guard_paths.py::test_submit_whole_after_failure
+- A job inherits absolute paths for home-relative team settings — tests/zone/unit/test_zone_tool_home_paths.py::test_job_environment_expands_home
+- Manifest paths expand relative to home — tests/zone/unit/test_zone_tool_home_paths.py::test_manifest_from_home
+- A home-relative queue receives job files — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home
+- A moved home-relative dependency pin invalidates the run hash — tests/zone/unit/test_zone_tool_home_paths.py::test_record_hash_tracks_home_pin
+- Warm can clone a build from a home-relative exchange — tests/zone/unit/test_zone_tool_home_paths.py::test_warm_from_exchange_home
+- Job status shows the queue guarantee when present — tests/zone/unit/test_zone_tool_job_line.py::test_job_line
+- A record names the selection mode only when enabled — tests/zone/unit/test_zone_tool_kinds.py::test_cmd_test_records_only_enabled_kind
+- The selected test group and ownership determine the test plan — tests/zone/unit/test_zone_tool_kinds.py::test_plan_by_kind
+- Kind filtering selects the pytest plugin and import path together — tests/zone/unit/test_zone_tool_kinds.py::test_pytest_command_and_pythonpath_follow_switch
+- Both whole and restamped hits require a matching kind — tests/zone/unit/test_zone_tool_kinds.py::test_record_hit_requires_matching_kind_in_both_branches
+- Ownership resolves a lane's named checks — tests/zone/unit/test_zone_tool_lane_jin_checks.py::test_lane_jin_checks
+- The selected group reaches the pytest child — tests/zone/unit/test_zone_tool_no_tests_run.py::test_integration_group_reaches_pytest
+- Skipped-only, mixed and refused test runs have distinct recorded results — tests/zone/unit/test_zone_tool_no_tests_run.py::test_record_result
+- Completed jobs report their result and record — tests/zone/unit/test_zone_tool_print_done.py::test_print_done
+- Answered jobs omit queued and run times — tests/zone/unit/test_zone_tool_print_done.py::test_print_done_timings
+- Only a run with numeric build time reports build seconds — tests/zone/unit/test_zone_tool_print_done_build.py::test_print_done
+- Narrowing arguments apply to pytest legs — tests/zone/unit/test_zone_tool_pytest_args.py::test_pytest_args
+- A scan leaves the lock available and detects competing claims — tests/zone/unit/test_zone_tool_queue_scan_unlocked.py::test_queue_scan_does_not_hold_lock
+- Run records retain starting, ending and mean load — tests/zone/unit/test_zone_tool_record_load.py::test_cmd_test_record_load
+- Repository test scripts follow the selected group's execution rules — tests/zone/unit/test_zone_tool_repo_scripts.py::test_plan
+- The could-not-run sentinel remains distinct from ordinary failure — tests/zone/unit/test_zone_tool_run_check.py::test_could_not_run_values
+- A checker runs without an added timeout — tests/zone/unit/test_zone_tool_run_check.py::test_run_check_invokes_only_the_check_without_timeout
+- Checker identity distinguishes quoted text from comments — tests/zone/unit/test_zone_tool_run_check.py::test_words
+- Scope discovery excludes unused Rust ports — tests/zone/unit/test_zone_tool_scope_ports.py::test_scope_dirs_keeps_an_unused_rust_port_out
+- Cancellation clears the queued environment — tests/zone/unit/test_zone_tool_settled_env.py::test_cancel_queued_job_writes_empty_env
+- Settled jobs discard their environment — tests/zone/unit/test_zone_tool_settled_env.py::test_update_job_settled_state_writes_empty_env
+- Pending and active jobs retain their environment — tests/zone/unit/test_zone_tool_settled_env.py::test_write_unsettled_job_keeps_env
+- Runner overrides accept absolute and home-relative paths — tests/zone/unit/test_zone_tool_start_runner.py::test_start_runner_launch_path
+- An empty selection emits the skipped summary — tests/zone/unit/test_zone_tool_submit_exit.py::test_skipped_line
+- Submission maps completed verdicts to command exit codes — tests/zone/unit/test_zone_tool_submit_exit.py::test_submit_exit
+- A malformed manifest reports its error once — tests/zone/unit/test_zone_tool_team_manifest.py::test_team_manifest
+- Waiting reports a runner startup failure — tests/zone/unit/test_zone_tool_wait_dead_job.py::test_wait_reports_runner_could_not_start
+- A dead worker receives at most one verdict without rewriting its job — tests/zone/unit/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job
+- A broken job reports the collected exit — tests/zone/unit/test_zone_tool_wait_job.py::test_wait_job_broken_reports_exit
+- A request restricts whole non-unit runs outside a landing — tests/zone/unit/test_zone_tool_whole_set_refused.py::test_whole_set_refused
+- Empty folder selections and individual files cannot claim a whole receipt — tests/zone/unit/test_zone_tool_widen_request.py::test_ccjin_all_proven_empty_folder_or_file
+- A request widens before a check takes its snapshot — tests/zone/unit/test_zone_tool_widen_request.py::test_check_widens_before_snapshot_and_hash
+- A submitted request widens before consulting records — tests/zone/unit/test_zone_tool_widen_request.py::test_job_submit_widens_before_snapshot_or_record_hit
+- Nested submissions run in place without another widen — tests/zone/unit/test_zone_tool_widen_request.py::test_running_job_goes_directly_to_cmd_test_without_widening
+- A package cover can temporarily include a dependency outside the request — tests/zone/validation/test_ccjin_package_cover_real.py::test_job_submit_package_cover_unproven
+- A Vitest zone integration run produces a record and report — tests/zone/validation/test_land_v55_zit_vitest.py::test_vitest_zit_record_and_report
+- Rebases exclude newer zone files while joined and partner work keeps the recorded boundary — tests/zone/unit/test_widen_request.py::test_own_boundary
+- A real rebased folder lists just the request's edits — zone/tests/integration/test_codeteam_jj_widen_state_real.py::test_widen_state_excludes_rebased_zone_files
+- Make, rustc, cp and tmutil see expanded team paths — tests/zone/unit/test_zone_tool_home_paths.py::test_child_paths
+- Log and record lines follow universal newlines and separate pytest durations — tests/zone/unit/test_hang.py::test_record_newlines
+- Output arriving after the bounded join cannot change the log or stdout — tests/zone/unit/test_hang.py::test_output_after_join
+- A second run overwrites the existing record in place — tests/zone/unit/test_hang.py::test_run_record_in_place
+- Updating a linked ledger preserves its target and native write errors — tests/zone/unit/test_ledger_folder.py::test_linked_ledger
+- Jin widening appends paths to the same state inode and exposes a missing parent — tests/zone/unit/test_ccjin_widen_call.py::test_record_in_place

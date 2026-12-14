@@ -1,11 +1,11 @@
 """codeteam v2 unit tests of screen and patrol, which have no test file of their own."""
-import tempfile
 import unittest
-import pytest
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import SCREEN_EMPTY, SCREEN_MAIN_VIEW, SCREEN_SUBAGENT_VIEW, SCREEN_SUGGESTION, SCREEN_TYPED  # noqa: E402
+import pytest
+
+from conftest import SCREEN_EMPTY, SCREEN_MAIN_VIEW, SCREEN_SUBAGENT_VIEW, SCREEN_SUGGESTION, SCREEN_TYPED
 
 
 class ScreenTests:
@@ -86,29 +86,32 @@ class ScreenTests:
 
 class PatrolTests(unittest.TestCase):
     def test_only_new_findings(self):
-        from codeteam2 import patrol
-        with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "patrol.json"
-            self.assertEqual(patrol.record(p, ["x: DEAD LEAD on r1"], 1), ["x: DEAD LEAD on r1"])
-            self.assertEqual(patrol.record(p, ["x: DEAD LEAD on r1", "y: SERIAL"], 2), ["y: SERIAL"])
-            self.assertEqual(patrol.latest(p), (2, ["x: DEAD LEAD on r1", "y: SERIAL"]))
+        from dan.patrol.latest import latest
+        from dan.patrol.record import record
+        from dan.testing.patrol import patrol_inputs
+
+        ports = patrol_inputs("/team")
+        p = Path("/team/patrol.json")
+        self.assertEqual(record(ports.files, ports.clock, p, ["x: DEAD LEAD on r1"], 1), ["x: DEAD LEAD on r1"])
+        self.assertEqual(record(ports.files, ports.clock, p, ["x: DEAD LEAD on r1", "y: SERIAL"], 2), ["y: SERIAL"])
+        self.assertEqual(latest(ports.files, p), (2, ["x: DEAD LEAD on r1", "y: SERIAL"]))
 
     def test_a_parked_flag_names_the_same_wait_form_for_every_team(self):
         """The parked flag names the wait stage understood by patrol on both kinds of team."""
-        from unittest import mock
-        from codeteam2 import patrol
-        from codeteam2.program import v1
-        with tempfile.TemporaryDirectory() as d:
-            def parked(land):
-                t = SimpleNamespace(root=Path(d), m={"land": {"enabled": True, "v55": False}} if land else {})
-                team = SimpleNamespace(t=t, team_json=lambda: {"lanes": {"alpha": {}}}, manifest="/m.toml",
-                                       held=lambda k: False)
-                store = SimpleNamespace(pending=lambda held: [])
-                with mock.patch.object(v1, "lane_work", return_value=([["r", "x", "-"]], [], [], 2, [])), \
-                        mock.patch.object(v1, "lane_states", return_value=([["r", "x", "-"]], [], [], 2, [], {})), \
-                        mock.patch.object(v1, "branch_leftovers", return_value=([], [], [], 0, 0, 0)):
-                    return [f for f in patrol.findings(team, {}, {}, store, now=1000.0) if "past queued" in f]
-            lands, does_not = parked(True), parked(False)
+        from dan.fakes.mailstore import FakeMailStore
+        from dan.patrol.findings import findings
+        from dan.testing.patrol import patrol_inputs
+
+        def parked(land):
+            ports = patrol_inputs("/team")
+            ports.ledger.rows["alpha"] = [["r", "x", "-"], ["s", "x", "-"]]
+            t = SimpleNamespace(root=Path("/team"), m={"land": {"enabled": True, "v55": False}} if land else {})
+            team = SimpleNamespace(t=t, team_json=lambda: {"lanes": {"alpha": {}}}, manifest="/m.toml",
+                                   held=lambda k: False)
+            lines = findings(ports, team, {}, {}, FakeMailStore(ports.clock), now=1000.0)
+            return [line for line in lines if "past queued" in line]
+
+        lands, does_not = parked(True), parked(False)
         self.assertEqual((len(lands), len(does_not)), (1, 1))
         self.assertIn('stage it "waits for <what>"', lands[0])
         self.assertIn('stage it "waits for <what>"', does_not[0])

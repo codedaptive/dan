@@ -3,16 +3,15 @@ compared with its agent file's Agent(...) allow-list. A missing request-lead get
 missing agents get one. After the last, one NOTE and one notice. Unit tests: a fake runtime, and the module's file
 readers and session_agent_file patched over in-memory files and transcripts."""
 import datetime as dt
-import importlib
-import sys
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-mod = importlib.import_module("codeteam2.check_agents")
+from dan.team import check_agents as mod
+from dan.testing.patrol import patrol_inputs
+
 check_agents = mod.check_agents
 
 UTC = dt.timezone.utc
@@ -65,7 +64,7 @@ class FakeRuntime:
         self.stops.append((s.key, reason, st))
         return self.stop_result
 
-    def _waits(self):
+    def needs_observation(self):
         return self.waits
 
 
@@ -78,12 +77,8 @@ class CheckAgentsTests(unittest.TestCase):
         self.agent_files = {"a": AGENT_FILE, "b": AGENT_FILE, "orc": AGENT_FILE}
         self.reads = []
 
-        def read_text(path):
-            if str(path) not in self.files:
-                raise OSError(f"no {path}")
-            return self.files[str(path)]
-
-        def read_records(path):
+        self.io = patrol_inputs(AGENTS)
+        def read_records(files, path):
             self.reads.append(str(path))
             return self.records.get(str(path), [])
 
@@ -93,8 +88,7 @@ class CheckAgentsTests(unittest.TestCase):
                 raise found
             return found
 
-        for name, fake in (("_read_text", read_text), ("_exists", lambda path: str(path) in self.exists),
-                           ("_read_records", read_records), ("session_agent_file", agent_file)):
+        for name, fake in (("_read_records", read_records), ("session_agent_file", agent_file)):
             p = patch.object(mod, name, fake)
             p.start()
             self.addCleanup(p.stop)
@@ -108,7 +102,11 @@ class CheckAgentsTests(unittest.TestCase):
 
     def run_check(self, st, status=None, now=NOW, held=frozenset()):
         keys = list(st)
-        check_agents(self.rt, {k: session(k) for k in keys}, status or {k: "idle" for k in keys}, st, now,
+        for path, text in self.files.items():
+            self.io.files.write_text(path, text)
+        for path in self.exists:
+            self.io.files.write_text(path, "")
+        check_agents(self.io.files, Path("/turn"), self.rt, {k: session(k) for k in keys}, status or {k: "idle" for k in keys}, st, now,
                      set(held))
 
     def assertQuiet(self):
@@ -365,7 +363,3 @@ class CheckAgentsTests(unittest.TestCase):
         self.run_check(st)
         self.assertEqual([(k, r) for k, r, _ in self.rt.stops], [("b", "agents")])
         self.assertTrue(any("boom" in line for line in self.rt.logs), self.rt.logs)
-
-
-if __name__ == "__main__":
-    unittest.main()

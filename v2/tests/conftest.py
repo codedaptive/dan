@@ -7,13 +7,13 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from dan.testing.stagger import Clock as Clock
 
 # Appending preserves the existing search-path precedence used by deck tests.
 sys.path.append(str(Path(__file__).resolve().parent.parent))
@@ -68,19 +68,6 @@ def isolated_git(root: Path):
             for key, value in (("user.name", "t"), ("user.email", "t@example.invalid")):
                 subprocess.run(["git", "-C", str(root), "config", key, value], check=True, capture_output=True)
             yield root
-
-
-class Clock:
-    def __init__(self):
-        self.t = 1000.0
-        self.sleeps = []
-
-    def now(self):
-        return self.t
-
-    def sleep(self, s):
-        self.sleeps.append(s)
-        self.t += s
 
 
 @pytest.fixture
@@ -515,8 +502,8 @@ WRAPPED_PROMPT = ('<pasted_content id="189a"> [codeteam] 2 messages for you, old
 
 
 # The loop's rules (scheduler.plan) on the three sessions most plan tests use, and what its actions did.
-from codeteam2.scheduler import plan  # noqa: E402
 from codeteam2.program import open_team
+from codeteam2.scheduler import plan  # noqa: E402
 from dan.team.team import Team
 from dan.testing.team import team_inputs as make_inputs
 
@@ -646,8 +633,8 @@ def halt_teams(tmp_path, monkeypatch):
     gets a real Runtime with no session in herdr. Git runs under isolated_git for the whole test, its scratch repo
     beside the team roots. Faked: herdr (FakeHerdr, no agents) and v1._someone_inside (the process table); the store
     is real."""
-    from codeteam2.scheduler import Runtime
     from codeteam2.program import v1
+    from codeteam2.scheduler import Runtime
 
     def build(case, v55):
         roots, teams, zones = [tmp_path / "halted", tmp_path / "other"], [], []
@@ -670,6 +657,7 @@ def halt_teams(tmp_path, monkeypatch):
 class KilledStartSetup:
     def setUp(self):
         import tempfile
+
         from codeteam2 import cli
         from codeteam2.scheduler import Runtime
         from codeteam2.store import Store
@@ -703,55 +691,26 @@ def review_patrol_team(tmp_path):
     return team
 
 
-def write_review(land, wo, reviewers, requested, stage=3, state="pending"):
-    """Write land/reviews/<wo>.json, a review request record; requested is an ISO time string."""
-    row = {"wo": wo, "zone": "eventlog", "reviewers": reviewers, "requested": requested, "state": state}
-    if stage is not None:
-        row["stage"] = stage
-    (land / "reviews").mkdir(parents=True, exist_ok=True)
-    (land / "reviews" / f"{wo}.json").write_text(json.dumps(row))
+@pytest.fixture
+def bind_patrol(monkeypatch):
+    """Run the scheduler with the team's in-memory ports for both findings and persistence."""
+    from functools import partial
 
+    from codeteam2.scheduler import runtime_patrol
+    from dan.patrol.findings import findings
+    from dan.patrol.record import record
+    from dan.patrol.review_waits import review_waits
+    from dan.testing.patrol import patrol_ports
 
-def write_held_order(land, row):
-    """Write the work order record row to land/wo/<wo>.json."""
-    (land / "wo").mkdir(parents=True, exist_ok=True)
-    (land / "wo" / f"{row['wo']}.json").write_text(json.dumps(row))
+    def bind(team):
+        clock, files = team.ports.clock, team.ports.files
+        files.ensure_folder(team.dir)
+        ports = patrol_ports(files, clock)
+        monkeypatch.setattr(runtime_patrol.patrol_mod, "findings", partial(findings, ports))
+        monkeypatch.setattr(runtime_patrol.patrol_mod, "record", partial(record, files, clock))
+        monkeypatch.setattr(runtime_patrol, "review_waits", partial(review_waits, files))
 
-
-@contextlib.contextmanager
-def bounced_wait_boundary(now):
-    """Fake the filesystem, a lane ledger reading "A · waits for B · -", git log's commit time (any other
-    subprocess prints nothing) and v1._CWDS (reset to None) for stalled-wait patrol, with B's bounce an hour newer
-    than its last commit. Yields the team stand-in t."""
-    from codeteam2.program import v1
-
-    t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True, "v55": False}},
-                        lane_dir=lambda name: Path("/ledger"))
-    bounce = Path("/team/land/wo/B.bounce.txt")
-    ledger = Path("/ledger/.ledger.md")
-    old = now - 5 * 3600
-
-    def stat(path, **kwargs):
-        if path == bounce:
-            return SimpleNamespace(st_mtime=now - 4 * 3600)
-        raise FileNotFoundError(path)
-
-    def read(path, **kwargs):
-        if path == ledger:
-            return "A · waits for B · -\n"
-        raise FileNotFoundError(path)
-
-    def run(args, **kwargs):
-        return SimpleNamespace(stdout=str(int(old)) if "log" in args else "")
-
-    with patch.object(Path, "is_dir", lambda path: path in {Path("/team/land/wo"), Path("/trees/B")}), \
-            patch.object(Path, "stat", stat), \
-            patch.object(Path, "lstat", return_value=SimpleNamespace(st_mtime=old)), \
-            patch.object(Path, "glob", return_value=[]), \
-            patch.object(Path, "read_text", read), \
-            patch.object(v1, "_CWDS", None), \
-            patch("subprocess.run", side_effect=run):
-        yield t
+    return bind
 
 
 @pytest.fixture
@@ -808,115 +767,6 @@ def seat_transcripts(tmp_path):
                            outside_seat=outside_seat)
 
 
-def squash_held_test_record(records, zone, cid, stamp):
-    from urllib.parse import quote
-
-    path = records / f"codeteam-squash-{quote('zone/' + zone, safe='')}"
-    path.write_text(cid + "\n")
-    os.utime(path, (stamp, stamp))
-    return path
-
-
-def squash_held_test_land_file(land, name, content):
-    path = land / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content)
-
-
-def squash_held_test_no_send_back_line(zone, cid, stamp):
-    import datetime as dt
-
-    rendered = dt.datetime.fromtimestamp(stamp).astimezone().isoformat(timespec="seconds")
-    return (f"{zone}: SQUASH HELD {cid}, out and not approved, untouched since {rendered}: "
-            "waits on Kong's review (no approval or send-back recorded). Find out why; "
-            "codeteam does not ask again.")
-
-
-@pytest.fixture
-def quiet_judge_transcript(tmp_path):
-    folder = tmp_path / "session" / "subagents"
-    folder.mkdir(parents=True)
-
-    def write(tree, state, resumed=False):
-        stamp = "1970-01-12T11:46:40+00:00"
-        prompt = {"type": "user", "timestamp": stamp,
-                  "message": {"content": f"Work in {tmp_path / 'old' if resumed else tree}"}}
-        tail = {
-            "retry wait": {"type": "api-request", "timestamp": stamp},
-            "quiet": prompt,
-            "dead": {"type": "user", "timestamp": stamp,
-                     "message": {"content": "[Request interrupted by user]"}},
-            "blocked": {"type": "assistant", "timestamp": stamp, "message": {"content": [
-                {"type": "tool_use", "id": "tool1", "name": "Bash", "input": {"command": "build"}}]}},
-            "handed back": {"type": "assistant", "timestamp": stamp,
-                            "message": {"content": [{"type": "text", "text": "done"}]}},
-        }[state]
-        rows = [prompt]
-        if resumed:
-            rows.append({"type": "attachment", "timestamp": stamp, "attachment": {"type": "queued_command",
-                         "prompt": f'<agent-message from="sender">\nWork now in {tree}'}})
-        rows.append(tail)
-        (folder / "agent-lead42.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
-        (folder / "agent-lead42.meta.json").write_text(json.dumps({"description": "repair"}))
-        return {"transcript": str(tmp_path / "session.jsonl"), "state_since": 998200}
-
-    return write
-
-
-@pytest.fixture
-def stalled_staged_case(tmp_path, request):
-    stage, ids, tree_name = request.param
-    root = tmp_path / "team"
-    tree = root / "wo" / "alpha" / tree_name
-    tree.parent.mkdir(parents=True)
-    lane_dir = root / "workcrews" / "alpha"
-    lane_dir.mkdir(parents=True)
-    (lane_dir / ".ledger.md").write_text(f"repair · {stage} · {ids}\n")
-    land_dir = root / "land"
-    land_dir.mkdir()
-    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}},
-                           lane_dir=lambda name: root / "workcrews" / name, repo=tmp_path / "repo")
-    now = 1_800_000_000
-    date = f"@{now - 120 * 60}"
-    with isolated_git(tree):
-        env = dict(os.environ, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
-        subprocess.run(["git", "-C", str(tree), "commit", "-q", "--allow-empty", "-m", "base"],
-                       env=env, check=True)
-        base = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"],
-                              capture_output=True, text=True, check=True).stdout.strip()
-        subprocess.run(["git", "-C", str(tree), "commit", "-q", "--allow-empty", "-m", "work"],
-                       env=env, check=True)
-        yield SimpleNamespace(team=team, land_dir=land_dir, now=now,
-                              record={"tree": str(tree), "zone": "alpha", "wo": "repair", "base": base})
-
-
-@pytest.fixture
-def staged_wait_case(tmp_path, request, monkeypatch):
-    from codeteam2.program import v1
-
-    zone, wo, ledgers = request.param
-    root = tmp_path / "team"
-    tree = root / "wo" / zone / wo
-    tree.parent.mkdir(parents=True)
-    (root / "land" / "wo").mkdir(parents=True)
-    for lane, text in ledgers.items():
-        directory = root / "workcrews" / lane
-        directory.mkdir(parents=True)
-        (directory / ".ledger.md").write_text(text)
-    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}},
-                           lane_dir=lambda name: root / "workcrews" / name, repo=tmp_path / "repo")
-    now = 1_800_000_000
-    old = now - 12 * 3600
-    monkeypatch.setattr(v1, "_CWDS", None)
-    with isolated_git(tree):
-        env = dict(os.environ, GIT_AUTHOR_DATE=f"@{old}", GIT_COMMITTER_DATE=f"@{old}")
-        subprocess.run(["git", "-C", str(tree), "commit", "-q", "--allow-empty", "-m", "work"],
-                       env=env, check=True)
-        os.utime(tree / ".git", (old, old))
-        yield SimpleNamespace(team=team, lanes={lane: {} for lane in ledgers}, now=now,
-                              record={"tree": str(tree), "zone": zone, "wo": wo})
-
-
 @pytest.fixture
 def patrol_case(tmp_path, monkeypatch):
     """A demo team builder and a real message store under a temporary HOME."""
@@ -945,6 +795,7 @@ def patrol_case(tmp_path, monkeypatch):
 def lists_case(tmp_path, monkeypatch):
     """Exercise CLI parsing and output with the team's private clock, files, panes and mailbox."""
     import tomllib
+
     from codeteam2 import cli
     from dan.fakes.mailstore import FakeMailStore
     from dan.fakes.panes import FakePanes
@@ -1019,3 +870,9 @@ def tilde_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.chdir(tmp_path)
     return home
+
+
+@pytest.fixture
+def patrol_inputs():
+    from dan.testing.patrol import patrol_inputs as make_patrol
+    return make_patrol

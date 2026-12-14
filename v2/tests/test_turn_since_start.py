@@ -1,11 +1,8 @@
 """turn_since_start (work order up-stagger): a start's first turn has run once its terminal has completed more turns
 than when it was started there; a new terminal counts from 0. Unit tests on plain dicts."""
-import sys
-import pytest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.turn_since_start import turn_since_start  # noqa: E402
+import pytest
+from dan.policy.turn_since_start import turn_since_start
 
 
 @pytest.mark.parametrize("record, count, terminal, expected", [

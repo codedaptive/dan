@@ -14,7 +14,7 @@ from dan.fakes.git import FakeGit
 
 
 @pytest.fixture(params=["adapter", "fake"])
-def repository(request, tmp_path):
+def empty_repository(request, tmp_path):
     case = SimpleNamespace()
     case.repo = str(tmp_path / "repo")
     case.other = str(tmp_path / "linked checkout")
@@ -46,8 +46,30 @@ def repository(request, tmp_path):
         case.write, case.sparse = write, sparse
     case.git.set_config(case.repo, "user.name", "Dan")
     case.git.set_config(case.repo, "user.email", "dan@example.invalid")
+    return case
+
+
+@pytest.fixture
+def repository(empty_repository):
+    case = empty_repository
     case.write("dir/file", b"first\n")
     case.write("bytes", b"\x00\xff")
     case.git.stage(case.repo)
     case.base = case.git.commit(case.repo, "root")
     return case
+
+
+@pytest.fixture
+def history_calls(repository, monkeypatch):
+    """Observe the adapter's actual processes without replacing Git's answers."""
+    if isinstance(repository.git, FakeGit):
+        return None
+    calls = []
+    run = repository.git.proc.run
+
+    def record(argv, **kwargs):
+        calls.append((kwargs["cwd"], argv))
+        return run(argv, **kwargs)
+
+    monkeypatch.setattr(repository.git.proc, "run", record)
+    return calls

@@ -1,11 +1,12 @@
 """codeteam v2 tests: a start killed part way leaves records the loop recovers from."""
 import time
 import unittest
-from dan.model.scheduler import START_GRACE_S
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import KilledStartSetup, integration_only, owned  # noqa: E402
+from dan.model.scheduler import START_GRACE_S
+
+from conftest import KilledStartSetup, integration_only, owned
 
 
 # integration: setUp builds a real DiskTeam state file in a temp folder and a real SQLite Store
@@ -79,7 +80,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
 
         clock = Clock()
         self.herdr.pane_run = run
-        with mock.patch("codeteam2.scheduler.ts", clock.now), mock.patch("codeteam2.up_start.time.sleep", clock.sleep):
+        with mock.patch("codeteam2.scheduler.ts", clock.now), mock.patch("codeteam2.program.clock.sleep", clock.sleep):
             with self.assertRaises(KeyboardInterrupt):
                 self.cmd_up(self.team, self.rt, self.args)
         record = self.team.load_state().get("a", {})
@@ -88,6 +89,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
 
     def test_killed_start_with_mail_is_recovered(self):
         from unittest import mock
+
         from codeteam2 import scheduler
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
         self.herdr.pane_run = lambda *_: (_ for _ in ()).throw(KeyboardInterrupt())
@@ -193,11 +195,11 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
                                     "stop_reason": "agents", "bg_until": 1600.0}})
 
     def check_and_save(self, wake_after_load=None):
-        from codeteam2.check_agents import check_agents
+        from dan.team.check_agents import check_agents
         st = self.team.load_state()
         if wake_after_load is not None:
             self.team.update_state("a", {"wake_requested": wake_after_load})    # `codeteam2 launch` meanwhile
-        check_agents(self.rt, {"a": self.team.session("a")}, {"a": "idle"}, st, 1060.0, set())
+        check_agents(self.team.ports.files, self.team.dir / "turn", self.rt, {"a": self.team.session("a")}, {"a": "idle"}, st, 1060.0, set())
         self.team.save_state(st)
         return self.team.load_state()["a"]
 

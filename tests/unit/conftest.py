@@ -63,22 +63,6 @@ class FakeQueue:
 
 
 @pytest.fixture
-def ccwuji_request(tmp_path):
-    """Returns (root, manifest): a ccwuji request folder <tmp>/team/wo/z/request-42 whose .git file names a git dir and
-    whose land record exists but is not JSON (widen_state is not None and reads no git), and a ccwuji team manifest."""
-    root = tmp_path / "team" / "wo" / "z" / "request-42"
-    root.mkdir(parents=True)
-    (root / ".git").write_text("gitdir: ../../../../gitdirs/request-42\n")
-    land = tmp_path / "team" / "land" / "wo" / "request-42.json"
-    land.parent.mkdir(parents=True)
-    land.write_text("invalid json")
-    manifest = tmp_path / "m" / "team.toml"
-    manifest.parent.mkdir()
-    manifest.write_text('[land]\nhistory = "ccwuji"\n')
-    return root, manifest
-
-
-@pytest.fixture
 def finished():
     """Returns a function that builds a finished-process result (returncode 0, empty stdout and stderr by default)."""
     def build(returncode=0, stdout="", stderr=""):

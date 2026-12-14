@@ -1,5 +1,5 @@
 import pytest
-from dan.buildq.queue_dir import queue_dir
+from dan.paths.queue import queue_path
 from dan.buildq.slot.admission import slot_class
 
 
@@ -10,7 +10,7 @@ def test_queue_dir(ports, tmp_path, monkeypatch, value, expected):
         monkeypatch.delitem(ports.env, "CODETEAM_QUEUE_DIR", raising=False)
     else:
         monkeypatch.setitem(ports.env, "CODETEAM_QUEUE_DIR", value)
-    assert queue_dir(ports) == (tmp_path / "q" if expected == "home" else ports.root / "run" / "queue")
+    assert queue_path(ports.env, ports.expand, lambda: ports.root) == (tmp_path / "q" if expected == "home" else ports.root / "run" / "queue")
 
 
 @pytest.mark.parametrize(

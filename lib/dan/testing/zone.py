@@ -1,0 +1,163 @@
+"""Build isolated zone dependencies for one test."""
+from fnmatch import filter as matching_names
+from pathlib import Path
+from types import SimpleNamespace
+
+from dan.fakes.ccjin import FakeReceiptJin
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.fakes.git import FakeGit
+from dan.fakes.launchd import FakeLaunchctl
+from dan.fakes.proc import FakeProc
+from dan.fakes.wuji import FakeWuji
+
+
+def fake_tree(files, base, content):
+    for name, text in content.items():
+        files.ensure_folder((base / name).parent)
+        files.write_atomic(base / name, text)
+    return base
+
+
+def fake_ports(folder, env, rules, bundle, *, shared=None):
+    if shared is None:
+        clock = FakeClock(1600000000)
+        files = FakeFiles(folder, clock=clock)
+        git = FakeGit(clock, files=files)
+        proc = FakeProc(clock, cwd=str(folder), env=env)
+    else:
+        clock, files, git, proc = shared.clock, shared.files, shared.git, shared.proc
+    git.init(str(folder))
+
+    def tree_cpu(pid):
+        return {pid: 0.0} if proc.pid_alive(pid) else None
+
+    def expand(path):
+        return str(Path(ports.env["HOME"]) / path[2:]) if str(path).startswith("~/") else path
+
+    ports = bundle(
+        files, clock, proc, git, git, FakeReceiptJin(clock), FakeWuji(clock),
+        shared.launchd if shared is not None else FakeLaunchctl(clock),
+        rules(files), tree_cpu,
+        env, folder, folder, folder, 501, 42, 4, "Darwin",
+        lambda: 1, lambda: SimpleNamespace(ru_utime=0, ru_stime=0), expand,
+        lambda name: None, lambda root, pattern: matching_names(files.list_folder(root), pattern),
+        lambda size: "ab" * size, "",
+    )
+    return ports
+
+
+class Checkout:
+    """Keep the fake working directory and Git's view of a source edit together."""
+
+    def __init__(self, ports, sources):
+        self.ports = ports
+        self.root = ports.cwd
+        self.repo = str(self.root)
+        self.files = ports.files
+        self.git = ports.git
+        self.files.ensure_folder(self.root / ".git")
+        for name, text in sources.items():
+            self.write(name, text)
+        self.git.stage(self.repo)
+        self.git.commit(self.repo, "initial")
+
+    def write(self, name, text):
+        fake_tree(self.files, self.root, {name: text})
+        self.git.working(self.repo).files[name] = text.encode()
+
+    def remove(self, name):
+        self.files.remove(self.root / name)
+        del self.git.working(self.repo).files[name]
+
+    def read(self, name):
+        return self.files.read_text(self.root / name)
+
+    def run(self, command, *args, group=None):
+        from contextlib import redirect_stderr, redirect_stdout
+        from dataclasses import replace
+        from io import StringIO
+
+        out, err = StringIO(), StringIO()
+        env = dict(self.ports.env)
+        if group:
+            env["GROUP"] = group
+        with redirect_stdout(out), redirect_stderr(err):
+            code = command(list(args), ports=replace(self.ports, env=env))
+        return SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue())
+
+
+class QueueRunner:
+    """A queue consumer driven by scheduled ticks. All jobs run on the checkout's fake process table."""
+
+    def __init__(self, checkout):
+        self.repo = checkout
+        self.p = checkout.ports
+        self.queue = self.p.queue
+        self.state = self.queue.parent / "queue-runner.json"
+        self.starts = 0
+        self.p.proc.programs["kick"] = self.launch
+
+    def launch(self, call):
+        from dan.model.process import Result
+
+        assert call.argv == ("kick", "kickstart") and call.new_session
+        assert call.env["CODETEAM_QUEUE_DIR"] == str(self.queue)
+        self.starts += 1
+        self.p.files.lock(self.queue / ".runner.lock")
+        self.beat()
+        return 0, Result(0)
+
+    def beat(self, age=0):
+        import json
+
+        state = dict(used=2, budget=4, swap=1, swap_max=8, swap_hold=False)
+        if age is not None:
+            state["beat"] = self.p.clock.now() - age
+        self.p.files.write_atomic(self.state, json.dumps(state))
+
+    def jobs(self):
+        import json
+
+        if not self.p.files.exists(self.queue):
+            return {}
+        return {name[:-5]: job for name in self.p.files.list_folder(self.queue)
+                if name.endswith(".json") and "ticket" in (job := json.loads(self.p.files.read_text(self.queue / name)))}
+
+    def save(self, job, **changes):
+        import json
+
+        job.update(changes)
+        self.p.files.write_atomic(self.queue / (job["ticket"] + ".json"), json.dumps(job), mode=0o600)
+
+    def tick(self, broken=False):
+        import json
+
+        for job in self.jobs().values():
+            if job["state"] != "queued":
+                continue
+            if broken:
+                self.save(job, state="broken", reason="runner failed", exit=3)
+                continue
+            self.save(job, state="running", started=self.p.clock.now())
+            result = self.p.proc.run(job["command"], env=job["env"])
+            verdict = "FAIL" if result.returncode else "PASS"
+            self.p.files.write_atomic(job["record"], json.dumps(dict(result=verdict, exit=result.returncode)))
+            self.p.files.write_atomic(self.queue / (job["ticket"] + ".log"), result.stdout)
+            self.save(job, state="done", result=verdict, exit=result.returncode, finished=self.p.clock.now(), env={})
+
+
+def sample_checkout(zone_ports):
+    from dan.model.process import Result
+
+    zone_ports.env = {}
+
+    def shell(call):
+        echo, separator, status = call.argv[-1].rpartition("exit ")
+        if not separator:
+            echo, status = call.argv[-1], "0"
+        return 0, Result(int(status), (echo.removeprefix("echo ").rstrip("; ") + "\n").encode() if echo else b"")
+
+    zone_ports.proc.programs["sh"] = shell
+    return Checkout(zone_ports, {"pk/A/test_a.py": "test\n", "pk/A/Package.swift": "// package\n",
+                                 "pk/B/test_b.py": "test\n"})

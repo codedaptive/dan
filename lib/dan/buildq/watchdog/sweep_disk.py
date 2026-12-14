@@ -2,7 +2,7 @@ import shlex
 from pathlib import Path
 
 from dan.buildq.folders import real_folder
-from dan.buildq.queue_dir import queue_dir
+from dan.paths.queue import queue_path
 from dan.buildq.watchdog.busy_land_clones import busy_land_clones
 from dan.buildq.watchdog.constants import (
     BUILD_DIRS,
@@ -37,7 +37,7 @@ def sweep_disk(ports, teams=None, q=None, min_gb=None, idle_s=None, free=None, l
         return []
     if have >= min_gb:
         return []
-    q = Path(q) if q else queue_dir(ports)
+    q = Path(q) if q else queue_path(ports.env, ports.expand, lambda: ports.root)
     land_busy = busy_land_clones(ports, q.parent / "restart" / "stages") if have < land_min_gb else set()
     held = {(p if p == "*" else Path(p).stem, kind) for p, kind in land_busy}
     busy = queued_trees(ports, q)

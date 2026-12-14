@@ -7,3 +7,4 @@
 - Task list subjects never trigger patrol wakeups or notifications — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_exceptions
 - Patrol sends a stale task again only after it clears and recurs — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_rides_once_until_cleared
 - Designers receive milestone summaries only when they change — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_designer_summary_changes_only
+- Report readers bind the current seat snapshot to the team's task directory — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_designer_summary_changes_only

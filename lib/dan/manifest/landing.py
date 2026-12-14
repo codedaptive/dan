@@ -1,0 +1,15 @@
+"""The landing settings shared by patrol and the session library."""
+
+
+def landing(t):
+    """The team lands with codeteam-land (branch flow v5.4 or v5.5; `land_v55` tells them apart)."""
+    return bool((t.m.get("land") or {}).get("enabled"))
+
+
+def landing_branch(t) -> str:
+    return (t.m.get("land") or {}).get("landing", "landing")
+
+
+def land_v55(t) -> bool:
+    """Branch flow v5.5 is on: `[land] v55 = true`, a TOML boolean only (as codeteam-land reads it)."""
+    return (t.m.get("land") or {}).get("v55") is True

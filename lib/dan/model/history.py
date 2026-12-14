@@ -29,7 +29,7 @@ LOCK_NAME = "codeteam-folder-add.lock"
 # squash's change ID and current commit ID (the commit record).
 ZIT_LOCK_PREFIX = "codeteam-zit-"
 SQUASH_PREFIX = "codeteam-squash-"
-# Must not start with SQUASH_PREFIX: the loop's v2/codeteam2/squash_held.py reads every file with that prefix in the
+# Must not start with SQUASH_PREFIX: dan.patrol.squash_held reads every file with that prefix in the
 # state folder as a change-ID record.
 SQUASH_COMMIT_PREFIX = "codeteam-commit-"
 

@@ -9,12 +9,27 @@ from pathlib import Path
 
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
+from dan.adapters.git import GitAdapter
+from dan.adapters.patrol import SessionLedger
+from dan.adapters.proc import ProcAdapter
 from dan.adapters.team import LegacySeats
 from dan.model.team import TeamSettings
-from dan.ports.team import TeamPorts
+from dan.patrol.findings import findings as round_findings
+from dan.patrol.latest import latest as read_round
+from dan.patrol.record import record as save_round
+from dan.patrol.review_waits import review_waits as read_reviews
+from dan.ports.patrol import PatrolPorts
+from dan.ports.team import AgentCheck, TeamPorts
+from dan.team import check_agents as agents
 from dan.team.append_channel_line import append_channel_line as append_line
 from dan.team.constants import CODETEAM2, CT_HOME
+from dan.team.first_prompt import first_prompt as read_prompt
+from dan.team.helper_meta import helper_meta as read_meta
+from dan.team.helper_state import helper_state as read_helper
+from dan.team.own_work_tree import own_work_tree as is_work_tree
+from dan.team.sender_refusal import sender_refusal as refusal
 from dan.team.team import Team
+from dan.team.up_start import up_start as start_session
 
 
 def load_v1():
@@ -66,6 +81,30 @@ def open_team(manifest):
         record = error.with_traceback(None)
     config = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json")).expanduser()
     team = Team(path, TeamSettings(os.environ.get("CT_LANE_CAP", "16"), config, record), ports)
-    # W3b–d callers still pass this object to v1 patrol, scheduler and CLI operations.
+    # The session ledger, scheduler and CLI still need the session library’s team.
     team.t = legacy
     return team
+
+
+def check_agents(rt, sessions, status, st, now, held):
+    """The machine-wide turn can be redirected between ticks."""
+    override = os.environ.get("CODETEAM_RESUME_TURN")
+    turn = Path(override) if override else Path.home() / ".local/state/codeteam2/resume-turn.json"
+    actions = AgentCheck(rt.team, rt.store, rt.herdr, rt.transcript, rt.stop, rt.log, rt._waits)
+    agents.check_agents(files, turn, actions, sessions, status, st, now, held)
+
+
+proc = ProcAdapter()
+git = GitAdapter(proc, files, env=os.environ)
+session_git = GitAdapter(proc, files, env=os.environ, session=True)
+patrol_ports = PatrolPorts(files, clock, git, session_git, proc, SessionLedger(v1))
+findings = partial(round_findings, patrol_ports)
+record = partial(save_round, files, clock)
+latest = partial(read_round, files)
+review_waits = partial(read_reviews, files)
+helper_meta = partial(read_meta, files)
+helper_state = partial(read_helper, files)
+_first_prompt = partial(read_prompt, files)
+own_work_tree = partial(is_work_tree, git, files)
+sender_refusal = partial(refusal, files, lambda manifest: open_team(manifest))
+up_start = partial(start_session, clock)

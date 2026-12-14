@@ -1,5 +1,6 @@
-from ..start_or_hold import start_or_hold
 from dan.model.scheduler import START_GRACE_S
+
+from codeteam2.start_or_hold import start_or_hold
 
 
 def start(self, s, st: dict, now: float, what: str) -> str | None:

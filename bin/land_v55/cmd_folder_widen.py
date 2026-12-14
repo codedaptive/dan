@@ -10,7 +10,7 @@ def cmd_folder_widen(team, a):
     inputs give ([land] generated) (request_folder_target); a zone_folder_paths path its HEAD commit lacks is left out;
     printing the paths added, or, when it adds none, how many paths it checked.
     zone-tool runs it before each check and test submit in a request folder, except under the landing gate or inside a build
-    job (share/codeteam_jj_widen_request.py), so a request folder cut earlier gains them before
+    job (lib/dan/zone/widen_request.py), so a request folder cut earlier gains them before
     ZONE_CHECK_CMD or its tests run. That runs it for zone and other folders too, so it returns quietly for a team
     that is not v5.5 or a work order with no file; it exits 2 when the record has no request folder or --tree is not
     it. No land lock: the request folder is its lead's own, and widen_folder only adds; a busy ccwuji folders or op-log

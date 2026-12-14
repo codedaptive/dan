@@ -1,9 +1,11 @@
 import datetime as dt
 import sys
 
-from ..start_resumes import start_resumes
+from dan.policy.start_resumes import start_resumes
 from dan.team.constants import CODETEAM2
-from ..up_start import up_start
+
+from codeteam2.program import up_start
+
 from .logger import logger
 
 

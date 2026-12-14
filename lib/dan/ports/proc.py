@@ -1,6 +1,7 @@
 """Commands use literal arguments. Callers needing a shell pass /bin/sh -c explicitly."""
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Protocol
+from contextlib import AbstractContextManager
 
 from dan.model.process import Capture, Result
 
@@ -20,7 +21,8 @@ class Proc(Protocol):
     def start_job(self, argv: Sequence[str], *, cwd: str | None = None, env: dict[str, str] | None = None,
                   new_session: bool = False, stream: bool = True, log: str | None = None,
                   nice: int | None = None, watch: bool = False) -> int:
-        """Start a supervised job with inherited input. Drain merged lines before waiting, or inherit output."""
+        """Drain merged lines through EOF even after wait, inherit output, or watch separate channels.
+        A log closes input and combines streams."""
         ...
 
     def pump(self, pid: int, timeout: float) -> tuple[bool, list[tuple[int, bytes]]]:
@@ -30,7 +32,15 @@ class Proc(Protocol):
     def close_output(self, pid: int) -> None: ...
 
     def read_line(self, pid: int) -> bytes:
-        """Read one line of a streaming job, or empty bytes at EOF."""
+        """Read UTF-8 with replacement and universal newlines as bytes, or empty bytes at EOF."""
+        ...
+
+    def interrupt_on_term(self) -> AbstractContextManager[None]:
+        """Raise KeyboardInterrupt on SIGTERM in this scope, restoring the previous handler on exit."""
+        ...
+
+    def pump_lines(self, pid: int, receive: Callable[[bytes], None]) -> Callable[[float], None]:
+        """Deliver merged lines while the caller supervises the job. Return a bounded join operation."""
         ...
 
     def wait(self, pid: int, *, timeout: float | None = None) -> int | None:

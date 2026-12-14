@@ -1,5 +1,6 @@
 """In-memory process table. Install small programs, not responses keyed by argv."""
 import io
+from contextlib import contextmanager
 import signal
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -39,8 +40,11 @@ class FakeProc:
         self.clock = clock
         self.programs: dict[str, Callable[[Invocation], tuple[float, Result]]] = {}
         self.processes: dict[int, Process] = {}
-        self._jobs: dict[int, tuple[int, io.BytesIO | None]] = {}
-        self._streams = {}
+        self._jobs: dict[int, int] = {}
+        self._streams: dict[int, io.TextIOWrapper] = {}
+        self.line_interval: dict[str, float] = {}
+        self.interrupting = False
+        self._watched = {}
         self.forwarded = []
         self.denied = set()
         self.logs: dict[str, bytes] = {}
@@ -85,25 +89,60 @@ class FakeProc:
                   log=None, nice=None, watch=False):
         pid, _, result = self._start(argv, cwd, env, None, new_session, log, nice=nice)
         if watch:
-            self._streams[pid] = [(i, data) for i, data in enumerate((result.stdout, result.stderr), 1) if data]
-        output = io.BytesIO(result.stdout + result.stderr) if stream and not log and not watch else None
-        self._jobs[pid] = result.returncode, output
+            self._watched[pid] = [(i, data) for i, data in enumerate((result.stdout, result.stderr), 1) if data]
+        output = io.BytesIO(result.stdout + result.stderr) if stream and log is None and not watch else None
+        self._jobs[pid] = result.returncode
+        if output is not None:
+            self._streams[pid] = io.TextIOWrapper(output, encoding="utf-8", errors="replace")
         return pid
 
     def pump(self, pid, timeout):
-        chunks, self._streams[pid] = self._streams[pid], []
+        chunks, self._watched[pid] = self._watched[pid], []
         if not chunks and self.pid_alive(pid):
             self.clock.sleep(min(timeout, self.processes[pid].ends - self.clock.monotonic()))
         self.forwarded.extend(chunks)
         return self.pid_alive(pid), chunks
 
     def close_output(self, pid):
-        del self._streams[pid]
+        del self._watched[pid]
 
     def read_line(self, pid):
-        if pid not in self._jobs or self._jobs[pid][1] is None:
+        if pid not in self._streams:
             raise ProcessError("no streaming job")
-        return self._jobs[pid][1].readline()
+        line = self._streams[pid].readline()
+        if not line:
+            self._streams.pop(pid).close()
+        return line.encode("utf-8")
+
+    @contextmanager
+    def interrupt_on_term(self):
+        previous = self.interrupting
+        self.interrupting = True
+        try:
+            yield
+        finally:
+            self.interrupting = previous
+
+    def terminate_self(self):
+        if self.interrupting:
+            raise KeyboardInterrupt()
+        raise SystemExit(-signal.SIGTERM)
+
+    def pump_lines(self, pid, receive):
+        child = self.processes[pid]
+        interval = self.line_interval.get(child.invocation.argv[0], 0)
+        delay = 0
+        while line := self.read_line(pid):
+            if delay:
+                self.clock.call_later(delay, lambda data=line: receive(data) if child.exit_signal is None else None)
+            else:
+                receive(line)
+            delay += interval
+
+        def join(timeout):
+            self.clock.sleep(min(timeout, max(0, child.ends - self.clock.monotonic())))
+
+        return join
 
     def wait(self, pid, *, timeout=None):
         if pid not in self._jobs:
@@ -113,7 +152,7 @@ class FakeProc:
             self.clock.sleep(timeout)
             return None
         self.clock.sleep(max(0, child.ends - self.clock.monotonic()))
-        code, _ = self._jobs.pop(pid)
+        code = self._jobs.pop(pid)
         return -child.exit_signal if child.exit_signal else code
 
     def pid_alive(self, pid, *, started=None):

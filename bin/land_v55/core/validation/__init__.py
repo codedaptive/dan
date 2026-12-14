@@ -69,7 +69,6 @@ ORDER = (
     "unfixed_failures",
     "promotion_target",
     "stage_sequence",
-    "buildq_dir",
     "restart_lock",
     "stage_admit",
     "stage_alive",

@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from dan.buildq.log_answered import log_answered
 from dan.buildq.runner import runner_reconcile
 from dan.buildq.runner.runner import Runner
 from dan.model.process import Result
@@ -117,12 +118,13 @@ ANSWERED_ROWS = {
     "one-wait-line-then-answer": (WAIT + ANSWER, True),
     "six-wait-lines-then-answer": (WAIT * 6 + ANSWER, True),
     "other-output-before-answer": (WAIT + "test output\n" + ANSWER, False),
+    "crlf-wait": (WAIT.replace("\n", "\r\n") + ANSWER, True),
     "empty-log": ("", False),
 }
 
 
 @pytest.mark.parametrize("log, answered", ANSWERED_ROWS.values(), ids=ANSWERED_ROWS)
-def test_answered(ports, queue, log, answered):
-    runner, _ = queue
-    ports.files.write_atomic(runner.q / "test-ticket.log", log)
-    assert runner.answered(runner.jobs["test-ticket"]) is answered
+def test_answered(ports, log, answered):
+    path = ports.home / "test-ticket.log"
+    ports.files.write_atomic(path, log)
+    assert log_answered(ports.files, path, crlf=True) is answered

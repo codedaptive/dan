@@ -22,53 +22,37 @@ if sys.version_info < (3, 11):
                 os.execv(_exe, [_exe, __file__, *sys.argv[1:]])
     sys.exit("zone-tool needs Python 3.11+, and none was found")
 
-# Paths a team sets as `~/...` so it can move between Macs: expanded once here, before anything reads them, since the
-# share/ modules read the raw env in-process and a queued job runs with this process's env.
-for _name in ("CODETEAM_MANIFEST", "CODETEAM_QUEUE_DIR", "CODETEAM_EXCHANGE"):
-    if os.environ.get(_name):
-        os.environ[_name] = os.path.expanduser(os.environ[_name])
-
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "zone"))
-from zone_tool.cmd_backlog import cmd_backlog
-from zone_tool.cmd_changelog import cmd_changelog
-from zone_tool.cmd_check import cmd_check
-from zone_tool.cmd_comment_review_done import cmd_comment_review_done
-from zone_tool.cmd_comment_review_due import cmd_comment_review_due
-from zone_tool.cmd_commit_record import cmd_commit_record
-from zone_tool.cmd_covered import cmd_covered
-from zone_tool.cmd_grant import cmd_grant
-from zone_tool.cmd_init_docs import cmd_init_docs
-from zone_tool.cmd_jin_team import cmd_jin_team
-from zone_tool.cmd_job_cancel import cmd_job_cancel
-from zone_tool.cmd_job_status import cmd_job_status
-from zone_tool.cmd_job_submit import cmd_job_submit
-from zone_tool.cmd_job_wait import cmd_job_wait
-from zone_tool.cmd_ledger import cmd_ledger
-from zone_tool.cmd_test_one import cmd_test_one
-from zone_tool.cmd_test_run import cmd_test
-from zone_tool.cmd_test_status import cmd_test_status
-from zone_tool.cmd_warm import cmd_warm
-from zone_tool.usage_error import usage_error
-# Read from this path-loaded module, beside cmd_test above: bin/codeteam-land, zone/tests/test_hang_rule.py,
-# tests/unit/land-queued.py, tests/integration/test_hang_e2e.py, tests/integration/test_zone_tool_print_done_build.py.
-# review_findings is for land's removal hold to read, record_review for the hooks lane's review hook to call.
-from zone_tool._test_one_plan import _test_one_plan  # noqa: F401
-from zone_tool.hang_wait import hang_wait  # noqa: F401
-from zone_tool.print_done import print_done  # noqa: F401
-from zone_tool.record_review import record_review  # noqa: F401
-from zone_tool.review_findings import review_findings  # noqa: F401
-from zone_tool.scope_dirs import scope_dirs  # noqa: F401
-
-
+from functools import partial
+from dan.program.zone import zone_ports
+from dan.zone.cmd_backlog import cmd_backlog
+from dan.zone.cmd_changelog import cmd_changelog
+from dan.zone.cmd_check import cmd_check
+from dan.zone.cmd_comment_review_done import cmd_comment_review_done
+from dan.zone.cmd_comment_review_due import cmd_comment_review_due
+from dan.zone.cmd_commit_record import cmd_commit_record
+from dan.zone.cmd_covered import cmd_covered
+from dan.zone.cmd_grant import cmd_grant
+from dan.zone.cmd_init_docs import cmd_init_docs
+from dan.zone.cmd_jin_team import cmd_jin_team
+from dan.zone.cmd_job_cancel import cmd_job_cancel
+from dan.zone.cmd_job_status import cmd_job_status
+from dan.zone.cmd_job_submit import cmd_job_submit
+from dan.zone.cmd_job_wait import cmd_job_wait
+from dan.zone.cmd_ledger import cmd_ledger
+from dan.zone.cmd_test_one import cmd_test_one
+from dan.zone.cmd_test_run import cmd_test
+from dan.zone.cmd_test_status import cmd_test_status
+from dan.zone.cmd_warm import cmd_warm
+from dan.zone.usage_error import usage_error
 JOB_VERBS = {"submit": cmd_job_submit, "wait": cmd_job_wait, "status": cmd_job_status, "cancel": cmd_job_cancel}
 
 
-def cmd_job(args):
+def cmd_job(args, *, ports):
     if not args or args[0] not in JOB_VERBS:
         usage_error("usage: zone-tool job " + " | ".join(JOB_VERBS))
-    return JOB_VERBS[args[0]](args[1:])
+    return JOB_VERBS[args[0]](args[1:], ports=ports)
 
 
 COMMANDS = {
@@ -93,5 +77,7 @@ COMMANDS = {
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
         sys.exit("usage: zone-tool " + " | ".join(COMMANDS))
-    from zone_tool.exit_on_crash import exit_on_crash
-    sys.exit(exit_on_crash(COMMANDS[sys.argv[1]], sys.argv[2:], os.environ))
+    from dan.zone.exit_on_crash import exit_on_crash
+    ports = zone_ports()
+    command = partial(COMMANDS[sys.argv[1]], ports=ports)
+    sys.exit(exit_on_crash(command, sys.argv[2:], ports.env, ports=ports))

@@ -3,11 +3,11 @@ import glob
 import os
 
 import codeteam_read_tail
-from ..helpers.earlier_sids import earlier_sids
-from dan.transcripts.prompts import message_text
-from dan.transcripts.tail import decoded
 from dan.model.scheduler import START_GRACE_S
 from dan.timefmt.epoch import epoch
+from dan.transcripts.earlier_sids import earlier_sids
+from dan.transcripts.prompts import message_text
+from dan.transcripts.tail import decoded
 
 TAIL = 400_000          # the transcript tail the scheduler's own scans read
 CLEAR_SLACK_S = 2       # a /clear record stamped this much before cleared_at still counts: cleared_at is taken

@@ -1,7 +1,7 @@
 """share/codeteam_dir_paths.py alone (D526): a DIR is itself; the repo root, in any spelling, is the lane's owned
 paths from CODETEAM_OWNS, glob-expanded; the root with no owned paths is refused. cmd_test_one with it: the
-zone-tool test-one tests (zone/zone_tool/tests/unit/test_zone_tool_*.py,
-zone/zone_tool/tests/integration/test_zone_tool_kinds.py, zone/tests/zone-test-one.sh).
+zone-tool test-one tests (tests/zone/unit/test_zone_tool_*.py,
+tests/zone/integration/test_zone_cli.py).
 """
 import pytest
 

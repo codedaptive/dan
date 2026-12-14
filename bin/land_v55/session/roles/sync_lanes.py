@@ -5,7 +5,7 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def _nameless_jin_checks(t):
     """Exit naming the first manifest [[lanes]] entry that carries jin_checks without a `name`: zonetool's reader
-    (zone/zone_tool/lane_jin_checks.py) returns a lane's checks with its entry's name, and finds a lane that owns
+    (lib/dan/zone/lane_jin_checks.py) returns a lane's checks with its entry's name, and finds a lane that owns
     nothing by that name alone."""
     for spec in t.m.get("lanes") or []:
         if "jin_checks" in spec and "name" not in spec:

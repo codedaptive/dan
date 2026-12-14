@@ -2,7 +2,7 @@
 import unittest
 from datetime import datetime
 
-from codeteam2.patrol import unanswered_requests
+from dan.policy.unanswered_requests import unanswered_requests
 
 
 class UnansweredRequestsTest(unittest.TestCase):

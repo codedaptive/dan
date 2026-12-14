@@ -1,12 +1,8 @@
 """start_held (work order start-agent-check): the next start waits while another session's start has not shown its
 first turn, for at most START_STAGGER_S. Unit tests: the pure function only."""
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.start_held import START_STAGGER_S, start_held  # noqa: E402
+from dan.policy.start_held import START_STAGGER_S, start_held
 
 NOW = 1_000_000.0
 

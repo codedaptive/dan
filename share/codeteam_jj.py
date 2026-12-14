@@ -20,16 +20,13 @@ _lib = str(Path(__file__).resolve().parents[1] / "lib")
 if _lib not in sys.path:
     sys.path.insert(0, _lib)
 
+from dan.paths.argv import argv_batches as _argv_batches
 from dan.model.errors import JjError, PublishRefused
 from dan.model.history import (LOCK_NAME, SQUASH_COMMIT_PREFIX, SQUASH_PREFIX, STATE_FOLDER, ZIT_LOCK_PREFIX,
                                JoinResult, Landing, MergeCheck, Squash, ZoneMove)
+from dan.paths.wuji import GIT, ccwuji_binary
 
-# git is called for what ccwuji has no verb to read: the refs, commits, diffs, branches, worktrees, sparse list and
-# its core.sparseCheckout setting, and file lists.
-GIT = "/opt/homebrew/bin/git"
-# The installed ccwuji; its --json answers are what codeteam_ccwuji reads. With no absolute home (HOME relative, or no
-# home found for the user) the bare name is looked up on PATH: a relative path would run whatever sits under the current folder.
-CCWUJI = _ccwuji if os.path.isabs(_ccwuji := os.path.expanduser("~/.local/bin/ccwuji")) else "ccwuji"
+CCWUJI = ccwuji_binary(os.path.expanduser)
 # ccwuji 0.9.4 is the floor: after-publish leaves a zone whose replay conflicts paused in its zone folder, which squash
 # and join refuse as "zone-paused", and `ccwuji resolve --actor` runs in a zone folder, which land's paused-zone path
 # (codeteam_jj_ccwuji_squash_settled) uses to settle that pause (SPEC v5.5 §11). It has the --with verbs
@@ -71,8 +68,8 @@ for _stem, _names in (
         ("lock_holder", "codeteam_jj_lock_holder"),
         ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"),
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
-        ("argv_batches", "_argv_batches"), ("uncovered_paths", "uncovered_paths"),
-        ("widen_folder", "widen_folder"), ("widen_state", "widen_state"), ("widen_needed", "widen_needed"),
+        ("uncovered_paths", "uncovered_paths"),
+        ("widen_folder", "widen_folder"),
         ("remove_folder", "remove_folder"),
         ("zone_file", "_zone_file"),
         ("zit_lock", "zit_lock"), ("zit_try_lock", "zit_try_lock"),

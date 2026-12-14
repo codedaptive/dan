@@ -7,6 +7,7 @@
 
 ## files
 
+- Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/files.py::test_resolve_and_stream_records
 - Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/files.py::test_glob_forms
 - Build output directories can be inspected, moved whole and removed — lib/dan/contracts/files.py::test_output_tree
 - Link metadata is available without following the target and locking a link excludes writers on its target — lib/dan/contracts/files.py::test_symlink_metadata
@@ -35,6 +36,13 @@
 - Rendering writes the orchestrator role under the team home — lib/dan/contracts/team.py::test_session_roles
 - Each session warning is delivered once with its text intact — lib/dan/contracts/team.py::test_session_warning
 
+## patrol
+
+- Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/patrol.py::test_lead_tree_search_order
+- Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups — lib/dan/contracts/patrol.py::test_lane_evidence
+- A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/patrol.py::test_lane_states_follow_transcript
+- Occupancy includes descendants and refreshes at each round boundary — lib/dan/contracts/patrol.py::test_occupancy_is_sampled_once_each_round
+
 ## proc
 
 - Watched jobs forward stdout and stderr independently — lib/dan/contracts/proc.py::test_watch_separates_streams
@@ -52,6 +60,8 @@
 
 ## git
 
+- Patrol asks Git for a one-sided count and just the tip timestamp — lib/dan/contracts/git.py::test_patrol_history_reads
+- The one-sided commit count and tip timestamp agree with the full history — lib/dan/contracts/git.py::test_history
 - Hook Git queries preserve configuration overrides and tracked top-level names — lib/dan/contracts/git.py::test_hook_config_and_tracked_names
 - Repository paths, object types, nested trees and raw blob bytes survive revision lookup — lib/dan/contracts/git.py::test_objects[adapter]
 - Branch checks and expected old ids protect ref creation, movement and deletion — lib/dan/contracts/git.py::test_ref_guards[adapter]
@@ -131,9 +141,21 @@
 - Socket timeouts produce NetworkError without an HTTP status — lib/dan/contracts/net.py::test_timeout
 - Malformed and non-HTTP URLs raise NetworkError — lib/dan/contracts/net.py::test_invalid_url
 
+## Zone command dependencies
+
+- Directory links can be identified and resolved even with a missing child — lib/dan/contracts/files.py::test_directory_link
+- A prefixed temporary directory stays under the requested parent — lib/dan/contracts/files.py::test_named_temporary_folder
+- Piped output can be drained after exit — lib/dan/contracts/proc.py::test_drain_after_exit
+- A background reader delivers each line — lib/dan/contracts/proc.py::test_background_output
+- Leaving the interrupt scope restores SIGTERM behavior — lib/dan/contracts/proc.py::test_term_scope
+- A snapshot works before the first commit — lib/dan/contracts/git.py::test_unborn_snapshot
+- Receipt queries support JSON, displayed and direct commands — lib/dan/contracts/ccjin.py::test_legacy_answer
+- The launcher can kickstart a loaded queue job — lib/dan/contracts/launchd.py::test_job_lifecycle
+- Runner startup selects the GUI domain and isolates its session — lib/dan/contracts/launchd.py::test_runner_command
+
 ## Replaces
 
-W2 leaves the callers in place. Paths and line numbers refer to the workers’ W1a base 8b1f63273. Process sites include launches underneath Git and other ports. Commas separate lines in the same file.
+The remaining callers are listed below. W3b moved patrol, agent checks, helper transcripts, resume locks and launch waits to the shared ports. Paths and line numbers refer to the workers’ W1a base 8b1f63273. Process sites include launches underneath Git and other ports. Commas separate lines in the same file.
 
 ### clock
 
@@ -386,9 +408,6 @@ W2 leaves the callers in place. Paths and line numbers refer to the workers’ W
 - `v2/codeteam2/deck/server/collector.py:16`
 - `v2/codeteam2/herdr/herdr_ensure_server.py:88`
 - `v2/codeteam2/herdr/herdr_run.py:25`
-- `v2/codeteam2/lane_lines.py:104`
-- `v2/codeteam2/patrol/findings.py:33`
-- `v2/codeteam2/patrol/record.py:14`
 - `v2/codeteam2/plugin/cmd_board.py:18`
 - `v2/codeteam2/plugin/cmd_questions.py:13`
 - `v2/codeteam2/plugin/cmd_say.py:15,27`
@@ -412,14 +431,11 @@ W2 leaves the callers in place. Paths and line numbers refer to the workers’ W
 - `v2/codeteam2/scheduler/runtime_tick.py:43`
 - `v2/codeteam2/scheduler/runtime_transcript.py:14`
 - `v2/codeteam2/scheduler/ts.py:5,6`
-- `v2/codeteam2/squash_held.py:154`
 - `v2/codeteam2/store/now.py:4,5`
 - `v2/codeteam2/store/store_add.py:10,14`
 - `v2/codeteam2/store/store_mark.py:15`
 - `v2/codeteam2/store/store_settle_held.py:13`
 - `v2/codeteam2/team/append_channel_line.py:10`
-- `v2/codeteam2/team_idle.py:72`
-- `v2/codeteam2/up_start.py:27,29,32`
 - `v2/smoke/smoke_restart/run_restart_test.py:49,53`
 - `v2/smoke/smoke_restart/say.py:6`
 - `v2/smoke/smoke_restart/wait.py:9,10,12,13,14`
@@ -455,7 +471,6 @@ W2 leaves the callers in place. Paths and line numbers refer to the workers’ W
 
 ### files
 
-- Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/files.py::test_glob_forms
 #### File choices
 
 - Publication combines the exclusive sibling creation and cleanup in `zone/zone_tool/_guards_save.py:18`, optional sync in `bin/land_v55/core/shared/save_record.py:12` and mode preservation in `v2/codeteam2/plugin/add_team.py:40`. Job writers specify 0600.
@@ -590,7 +605,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/scheduler/runtime_run.py:45`
 - `v2/codeteam2/team/team_approve_dirs.py:104`
 - `v2/codeteam2/team/team_write_state.py:10`
-- `v2/codeteam2/update_resume_turn.py:33`
 - `zone/zone_tool/_guards_save.py:22`
 - `zone/zone_tool/claim_fallback.py:42`
 - `zone/zone_tool/write_job.py:14`
@@ -634,7 +648,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/scheduler/runtime_loop_alive.py:9,10`
 - `v2/codeteam2/scheduler/runtime_run.py:19`
 - `v2/codeteam2/team/team_state_lock.py:11,15`
-- `v2/codeteam2/update_resume_turn.py:22`
 - `zone/zone_tool/append_commit_record.py:21`
 - `zone/zone_tool/cmd_test_run.py:137`
 - `zone/zone_tool/guards_lock.py:15`
@@ -717,7 +730,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/store/store_add.py:13`
 - `v2/codeteam2/team/append_channel_line.py:9`
 - `v2/codeteam2/team/team_state_lock.py:10`
-- `v2/codeteam2/update_resume_turn.py:21`
 - `zone/zone_tool/append_commit_record.py:20`
 - `zone/zone_tool/ccjin_run_log.py:49`
 - `zone/zone_tool/cmd_ledger.py:42`
@@ -1007,7 +1019,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/lane_own_owns.py:22`
 - `share/lane_walls_load_walls.py:26,32,40`
 - `share/lane_whole_unlocked.py:48`
-- `v2/codeteam2/check_agents.py:35,45`
 - `v2/codeteam2/cli/cmd_status.py:14`
 - `v2/codeteam2/cli/peers.py:37`
 - `v2/codeteam2/deck/collect/_builds.py:68`
@@ -1029,37 +1040,21 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/deck/read_savings.py:31`
 - `v2/codeteam2/deck/read_task_list.py:16`
 - `v2/codeteam2/deck/server/handler.py:48,50`
-- `v2/codeteam2/helpers/_first_prompt.py:12`
-- `v2/codeteam2/helpers/_helper_end.py:21`
-- `v2/codeteam2/helpers/_helper_waits.py:18`
-- `v2/codeteam2/helpers/_prompts_name.py:19`
-- `v2/codeteam2/helpers/helper_meta.py:8`
 - `v2/codeteam2/helpers/seat_of_sid.py:25,36,58`
-- `v2/codeteam2/helpers/tail_lines.py:9`
 - `v2/codeteam2/lists/read_lists.py:20`
 - `v2/codeteam2/moot_guard/_records.py:10`
-- `v2/codeteam2/patrol/latest.py:9`
-- `v2/codeteam2/patrol/record.py:11`
-- `v2/codeteam2/patrol/review_waits.py:16`
-- `v2/codeteam2/patrol_stalled_waits.py:27,37`
 - `v2/codeteam2/plugin/add_team.py:26`
 - `v2/codeteam2/plugin/configured_teams.py:26`
 - `v2/codeteam2/plugin/manifest_info.py:6`
-- `v2/codeteam2/queue_refusals.py:38`
-- `v2/codeteam2/read_resume_turn.py:11`
 - `v2/codeteam2/scheduler/background_tasks.py:19`
 - `v2/codeteam2/scheduler/model_turn_at.py:12`
 - `v2/codeteam2/scheduler/prepare_point.py:15`
 - `v2/codeteam2/scheduler/record_model_turn.py:20`
 - `v2/codeteam2/scheduler/runtime_ingest_v1_inboxes.py:18`
-- `v2/codeteam2/squash_held.py:26,43,58,71,89,101`
-- `v2/codeteam2/staged_trees.py:31`
 - `v2/codeteam2/team/team_approve_dirs.py:87`
 - `v2/codeteam2/team/team_cap.py:15`
 - `v2/codeteam2/team/team_read_state.py:8`
 - `v2/codeteam2/team/team_render_roles.py:8`
-- `v2/codeteam2/team_idle.py:30,39`
-- `v2/codeteam2/work_order_records.py:16`
 - `v2/smoke/smoke_restart/run_restart_test.py:25,73`
 - `v2/smoke/smoke_run/run_smoke.py:60`
 - `v2/tools/agentgap.py:20`
@@ -1208,22 +1203,14 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/deck/collect/read_subagents.py:85`
 - `v2/codeteam2/deck/collect/team_manifests.py:15,18,23`
 - `v2/codeteam2/deck/read_task_list.py:43`
-- `v2/codeteam2/helpers/_helper_waits.py:16`
 - `v2/codeteam2/helpers/seat_of_sid.py:23`
-- `v2/codeteam2/lead_state.py:45`
 - `v2/codeteam2/lists/read_lists.py:18`
-- `v2/codeteam2/patrol/review_waits.py:14`
-- `v2/codeteam2/patrol_stalled_waits.py:35`
-- `v2/codeteam2/retired_work_orders.py:8`
 - `v2/codeteam2/scheduler/_dead_helpers.py:23`
 - `v2/codeteam2/scheduler/follow_clear.py:49`
 - `v2/codeteam2/scheduler/runtime_ingest_v1_inboxes.py:16`
 - `v2/codeteam2/scheduler/runtime_transcript.py:24`
 - `v2/codeteam2/scheduler/waiting_helpers.py:25`
-- `v2/codeteam2/squash_held.py:41,81`
 - `v2/codeteam2/team/team_render_roles.py:7`
-- `v2/codeteam2/team_idle.py:26,37`
-- `v2/codeteam2/work_order_records.py:12`
 - `v2/tools/agentgap.py:15`
 - `v2/tools/status_counts/team_transcripts.py:26,36,46,62`
 - `zone/zone_tool/_test_one_plan.py:107,121`
@@ -1627,7 +1614,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/lane_failures_gone.py:28`
 - `share/lane_run_tmpdir.py:27`
 - `v2/bin/codeteam2:14`
-- `v2/codeteam2/check_agents.py:39`
 - `v2/codeteam2/cli/cmd_down.py:7`
 - `v2/codeteam2/cli/cmd_ensure_loop.py:12`
 - `v2/codeteam2/cli/cmd_launch.py:15`
@@ -1653,21 +1639,11 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/deck/collect/transcript_path.py:15,18`
 - `v2/codeteam2/deck/read_task_list.py:41`
 - `v2/codeteam2/deck/server/web_files.py:11`
-- `v2/codeteam2/helpers/_helper_end.py:46`
-- `v2/codeteam2/helpers/tail_lines.py:8`
 - `v2/codeteam2/herdr/herdr_ensure_server.py:84,116`
-- `v2/codeteam2/lead_state.py:47`
 - `v2/codeteam2/lists/read_lists.py:21`
-- `v2/codeteam2/open_work_order_leads.py:23`
-- `v2/codeteam2/patrol/findings.py:49,70,87,88,122`
-- `v2/codeteam2/patrol/stalled_work_orders.py:31`
-- `v2/codeteam2/patrol_landing.py:17`
-- `v2/codeteam2/patrol_stalled_waits.py:107,128`
 - `v2/codeteam2/plugin/add_team.py:26,40,48`
 - `v2/codeteam2/plugin/cmd_questions.py:18`
 - `v2/codeteam2/plugin/configured_teams.py:19`
-- `v2/codeteam2/queue_refusals.py:36`
-- `v2/codeteam2/retired_work_orders.py:10`
 - `v2/codeteam2/scheduler/_dead_helpers.py:27`
 - `v2/codeteam2/scheduler/clean_idle_lane.py:36`
 - `v2/codeteam2/scheduler/follow_clear.py:51`
@@ -1681,14 +1657,12 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/scheduler/runtime_transcript.py:21`
 - `v2/codeteam2/scheduler/start_zone_clean.py:11`
 - `v2/codeteam2/scheduler/waiting_helpers.py:27`
-- `v2/codeteam2/squash_held.py:87,89,141,147,148`
 - `v2/codeteam2/team/team_approve_dirs.py:107`
 - `v2/codeteam2/team/team_cap.py:13`
 - `v2/codeteam2/team/team_halted.py:7`
 - `v2/codeteam2/team/team_held.py:7`
 - `v2/codeteam2/team/team_seat_env.py:29`
 - `v2/codeteam2/team/team_write_launch_script.py:26,67`
-- `v2/codeteam2/update_resume_turn.py:31`
 - `v2/smoke/smoke_restart/run_restart_test.py:73,94,102`
 - `v2/smoke/smoke_run/run_smoke.py:31,35`
 - `v2/tools/status_counts/team_counts.py:40,50`
@@ -1886,10 +1860,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/herdr/herdr_ensure_server.py:50`, `v2/codeteam2/herdr/herdr_ensure_server.py:107`, `v2/codeteam2/herdr/herdr_ensure_server.py:113`, `v2/codeteam2/herdr/herdr_ensure_server.py:125`
 - `v2/codeteam2/herdr/herdr_run.py:19`
 - `v2/codeteam2/herdr/herdr_server_running.py:8`
-- `v2/codeteam2/own_work_time.py:9`
-- `v2/codeteam2/own_work_tree.py:10`
-- `v2/codeteam2/patrol/running_lands.py:9`
-- `v2/codeteam2/patrol_stalled_waits.py:49`
 - `v2/codeteam2/plugin/cmd_open.py:14`
 - `v2/codeteam2/plugin/cmd_questions.py:22`
 - `v2/codeteam2/plugin/ct2.py:11`, `v2/codeteam2/plugin/ct2.py:12`
@@ -2092,9 +2062,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_unscoped_reach.py:32`
 - `share/codeteam_warm_itest.py:20`
 - `share/lane_branch_head.py:10`
-- `v2/codeteam2/own_work_time.py:9`
-- `v2/codeteam2/own_work_tree.py:10`
-- `v2/codeteam2/patrol_stalled_waits.py:49`
 - `v2/codeteam2/scheduler/runtime_backup.py:14`, `v2/codeteam2/scheduler/runtime_backup.py:16`, `v2/codeteam2/scheduler/runtime_backup.py:18`
 - `v2/smoke/smoke_run/run_smoke.py:40`, `v2/smoke/smoke_run/run_smoke.py:42`, `v2/smoke/smoke_run/run_smoke.py:47`, `v2/smoke/smoke_run/run_smoke.py:48`, `v2/smoke/smoke_run/run_smoke.py:49`, `v2/smoke/smoke_run/run_smoke.py:50`, `v2/smoke/smoke_run/run_smoke.py:51`, `v2/smoke/smoke_run/run_smoke.py:85`
 - `zone/zone.mk:16`
@@ -2353,8 +2320,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_merged_base.py:40`, `share/codeteam_merged_base.py:43`, `share/codeteam_merged_base.py:49`, `share/codeteam_merged_base.py:52`
 - `share/codeteam_merged_landing.py:13`
 - `share/lane_cleanup_landing.py:28`, `share/lane_cleanup_landing.py:33`
-- `v2/codeteam2/own_work_time.py:14`, `v2/codeteam2/own_work_time.py:17`
-- `v2/codeteam2/patrol/findings.py:145`
 - `v2/codeteam2/scheduler/runtime_backup.py:34`
 - `v2/codeteam2/scheduler/runtime_backup_branches.py:14`, `v2/codeteam2/scheduler/runtime_backup_branches.py:17`, `v2/codeteam2/scheduler/runtime_backup_branches.py:22`, `v2/codeteam2/scheduler/runtime_backup_branches.py:39`
 - `zone/zone_tool/cmd_commit_record.py:27`, `zone/zone_tool/cmd_commit_record.py:61`, `zone/zone_tool/cmd_commit_record.py:62`
@@ -2436,3 +2401,9 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 ### net
 
 - HTTP transport — `v2/codeteam2/moot_guard/moot_call.py:17-22`. JSON-RPC construction and structured content handling stay with the caller. `v2/codeteam2/transport/moot_push_transport.py:10` raises NotImplementedError and has no HTTP implementation to move.
+- Git reports paths touched since a request boundary, excluding partner histories — lib/dan/contracts/git.py::test_history
+- Receipt counts distinguish an executed check from a reused answer — lib/dan/contracts/ccjin.py::test_receipt_counts
+- An in-place write follows the existing file link and preserves the target inode — lib/dan/contracts/files.py::test_write_through_link
+- Foreground and background readers split CR, LF and CRLF as text-mode lines — lib/dan/contracts/proc.py::test_stream_newlines
+- A blocking Wuji retry names the holder once, while a nonblocking refusal stays quiet — lib/dan/contracts/wuji.py::test_lock_notice
+- The native process CPU reader loads under system Python — zone/tests/integration/test_codeteam_hang_py39.py::test_codeteam_hang_runs_on_python39

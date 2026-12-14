@@ -1,0 +1,161 @@
+"""findings: the patrol lines for a v2 team."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from dan.lists.reports import exception_lines
+from dan.manifest.landing import landing_branch
+from dan.model.mail import FLAG_NO_WAKE
+from dan.model.patrol import PATROL_IDLE_MIN
+from dan.patrol.patrol_landing import patrol_landing
+from dan.patrol.patrol_stalled_waits import patrol_stalled_waits
+from dan.policy.lane_session import lane_session
+from dan.policy.unanswered_requests import DAY_S, unanswered_requests
+from dan.team.entries import directory
+
+from .lane_lines import lane_lines
+from .patrol_squash_held import patrol_squash_held
+from .queue_refusals import queue_refusals
+from .retired_work_orders import retired_work_orders
+from .staged_trees import staged_trees
+from .stalled_work_orders import stalled_work_orders
+from .team_idle import team_idle
+from .waiting_reviews import waiting_reviews
+from .work_order_records import work_order_records
+
+if TYPE_CHECKING:
+    from dan.ports.mailstore import MailStore
+    from dan.ports.patrol import PatrolPorts
+
+
+def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, log=None):
+    """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session. A lane the user
+    holds (team/held/<lane>, read each round) gets no lane line, and its work orders count neither as stalled
+    nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
+    to every lane's lines, to the stalled check (with the trees the lanes' ledgers stage as waiting,
+    staged_trees) and to the stalled-wait check; a failed read gives none. The stalled-wait check also gets st, whose
+    records show each lane's leads, and log, the loop's log, for the line it writes when it fails. Who is inside each
+    worktree (one lsof listing) is read fresh each round. The orchestrator's names and rows and the last day's base
+    and landing branch commits are read once a round for every lane's NOT TAKEN UP check; a failed read gives none.
+
+    A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
+    they ride along once when first seen and never wake (patrol_wakes)."""
+    ports.ledger.begin_round()
+    now = now or ports.clock.now()
+    t, tj = team.t, team.team_json()
+    pending = {}
+    # per key, pending counts and wake_mail lists the store ts of waiting mail neither ride-along nor FLAG_NO_WAKE:
+    # queued it starts an absent session (runtime_tick, plan); held or behind a no-turn episode it does not, yet counts
+    wake_mail = {}
+    for m in store.pending(held=True):
+        if not m["ride"] and not m["flags"] & FLAG_NO_WAKE:
+            pending[m["target"]] = pending.get(m["target"], 0) + 1
+            wake_mail.setdefault(m["target"], []).append(m["ts"])
+    idle_min = PATROL_IDLE_MIN
+    held = frozenset(n for n in tj["lanes"] if team.held(n))
+    flags = []
+    records = []
+    retired = frozenset()
+    try:
+        if directory(ports.files, t.root / "land" / "wo"):
+            records = work_order_records(ports.files, t.root / "land")
+            retired = retired_work_orders(ports.files, t.root / "land")
+    except Exception:
+        pass
+    landing = patrol_landing(ports, t, team.manifest)
+    for n, r in sorted(tj["lanes"].items()):
+        if n in held:
+            continue
+        flags += lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=records,
+                                    wake_mail=wake_mail, retired=retired)
+    orc = _orchestrator(team, store)
+    commits = _commits(ports, t, now)
+    for n, r in sorted(tj["lanes"].items()):
+        if n in held:
+            continue
+        try:
+            flags += _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits)
+        except Exception:  # a patrol never fails on one check
+            pass
+    try:
+        if directory(ports.files, t.root / "land" / "wo"):
+            flags += stalled_work_orders(ports, t.root / "land", status, st, pending, now, idle_min,
+                                                 landing=landing, held=held, records=records,
+                                                 staged=staged_trees(ports, t, tj["lanes"], held))
+    except Exception:      # a patrol never fails on one check
+        pass
+    flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, landing, now, st, log=log)
+    try:
+        flags += waiting_reviews(ports.files, t.root / "land", now, team.manifest)
+    except Exception:      # a patrol never fails on one check
+        pass
+    try:
+        flags += queue_refusals(ports.files, t.root / "land", now)
+    except Exception:      # a patrol never fails on one check
+        pass
+    try:
+        # A halted or ending team is idle on purpose (team/HALTED, `codeteam2 down`).
+        if directory(ports.files, t.root / "land" / "wo") and not getattr(team, "halted", lambda: False)() \
+                and not ports.files.exists(team.dir / "down"):
+            line = team_idle(ports.files, status, st, now, t.root / "land", held=held)
+            if line:
+                flags.append(line)
+    except Exception:      # a patrol never fails on one check
+        pass
+    flags += patrol_squash_held(ports.files, t, now)
+    try:
+        flags += exception_lines(team, now)
+    except Exception:      # a patrol never fails on one check
+        pass
+    try:
+        branches = ports.ledger.branch_leftovers(t, tj)
+        names = branches.local + branches.remote + branches.unmirrored
+        if names:
+            flags.append(f"BRANCHES: {len(branches.local)} here and {len(branches.remote)} on GitHub outside the rule, "
+                         f"{len(branches.unmirrored)} not mirrored (codeteam branch-audit lists them): "
+                         + ", ".join(names[:6]))
+    except Exception as e:
+        flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
+    return flags
+
+
+def _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits) -> list[str]:
+    """Lane n's NOT TAKEN UP line. sender_refusal lets a session send as its key, display or agent name, or its
+    display name in any case; the store keeps the sender as typed, and recent(target=x) matches target exactly or
+    sender in any case, so the rows are fetched under each name the lane sends as, joined by id, and the
+    orchestrator's rows (orc: its names and rows, from _orchestrator) are joined to them by id. Work is a ledger
+    row or an open work-order record of the lane whose tree exists, queued or held included. commits: the pass's
+    base and landing branch commits, from _commits."""
+    s = team.session(n)
+    names = {n} | ({s.display, s.agent} if s else set())
+    orc_names, orc_rows = orc
+    rows = {**orc_rows, **{m["id"]: m for x in names for m in store.recent(target=x, limit=200)}}
+    has_work = ports.ledger.has_rows(team.t, n, r, now, lane_session(st, n)) \
+        or any(rec["zone"] == n and directory(ports.files, Path(rec["tree"])) for rec in records)
+    return unanswered_requests(n, names, list(rows.values()), status.get(n, "absent"),
+                                       st.get(n, {}).get("state_since"), has_work, now, idle_min,
+                                       orc_names=orc_names, commits=commits)
+
+
+def _orchestrator(team, store) -> tuple[frozenset, dict]:
+    """The names the orchestrator sends as and its recent rows by id, read once a pass; a team or store that cannot
+    answer gives none."""
+    try:
+        s = team.session("orc")
+        names = frozenset({"orc"} | ({s.display, s.agent} if s else set()))
+        return names, {m["id"]: m for x in names for m in store.recent(target=x, limit=1000)}
+    except Exception:      # a patrol never fails on one check
+        return frozenset(), {}
+
+
+def _commits(ports, t, now) -> tuple:
+    """The last day's commits on the team's base and landing branches, as (epoch seconds, full message), read once a
+    pass through the Git history port; a failed read gives none. The read touches t.repo, t.base and t.m inside the
+    try, so a team without them gives none too."""
+    try:
+        rows = ports.session_git.log(str(t.repo), (t.base, landing_branch(t)),
+                                     since=int(now - DAY_S), ignore_missing=True)
+        return tuple((row.timestamp, row.message) for row in rows)
+    except Exception:      # a patrol never fails on one check
+        return ()

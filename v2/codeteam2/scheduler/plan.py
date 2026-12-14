@@ -1,10 +1,10 @@
 """The scheduling rules as a pure function: one tick's actions from the sessions' states."""
-from ..staff_starts import staff_starts
-from ..starving_lane import starving_lane
-from .bundle import bundle
 from dan.model.scheduler import READY, START_GRACE_S
-from .constants import (COMPACT_GRACE_S, GATHER_S, READY_STABLE_S, STOP_GRACE_S,
-                        TURN_GRACE_S, WARM_S)
+from dan.policy.staff_starts import staff_starts
+from dan.policy.starving_lane import starving_lane
+
+from .bundle import bundle
+from .constants import COMPACT_GRACE_S, GATHER_S, READY_STABLE_S, STOP_GRACE_S, TURN_GRACE_S, WARM_S
 from .last_mids import last_mids
 from .real import real
 

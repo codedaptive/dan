@@ -1,21 +1,12 @@
-"""TEAM IDLE WITH WORK through patrol: Runtime.patrol wakes the orchestrator and tells Bob, and patrol.findings adds
-team_idle's line (Bob, Q-stall-alarm (a), Orc-Mortar #4448, D516). team_idle's own tests are in test_team_idle.py and
-test_team_idle_records.py.
-
-ZUTs (the unit group): PatrolUnitTest runs Runtime.patrol with patrol.findings and patrol.record faked;
-FindingsUnitTest and PatrolHeldFindingsTest run patrol.findings with its collaborators faked.
-ZITs (integration_only, the integration group; codeteam-jj Nagatha via #4510, D522): PatrolTellsBobTest joins
-Runtime.patrol with the real patrol.record, and FindingsTest joins patrol.findings with the real team_idle."""
+"""Patrol delivers idle findings once and suppresses work deliberately held or stopped."""
 import json
-import sys
-import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import patrol, scheduler  # noqa: E402
-from conftest import integration_only  # noqa: E402
+from codeteam2 import scheduler
+from dan.patrol import findings as patrol
+from dan.testing.patrol import patrol_inputs
 
 NOW = 2_000_000_000.0
 
@@ -23,10 +14,14 @@ NOW = 2_000_000_000.0
 def run_patrol(lines, fake_record):
     """Runtime.patrol over the given findings, with its store and herdr as stand-ins; fake_record: patrol.record is
     replaced by one that calls every line new. Returns (the store's (text, ride) adds, herdr's notifications)."""
+    from functools import partial
     from unittest.mock import patch
+
+    from dan.patrol.record import record
+    ports = patrol_inputs("/team")
     sent, told = [], []
     rt = object.__new__(scheduler.Runtime)
-    rt.team = SimpleNamespace(patrol_min=30, dir=Path(tempfile.mkdtemp()), product="mortar",
+    rt.team = SimpleNamespace(patrol_min=30, dir=Path("/team"), product="mortar",
                               t=SimpleNamespace(m={"seats": {"orchestrator": "Orc-Mortar"}}))
     rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
     rt.log = lambda *a: None
@@ -36,7 +31,8 @@ def run_patrol(lines, fake_record):
             with patch.object(scheduler.runtime_patrol.patrol_mod, "record", lambda path, found, now=None: list(found)):
                 rt.patrol({}, {}, NOW)
         else:
-            rt.patrol({}, {}, NOW)
+            with patch.object(scheduler.runtime_patrol.patrol_mod, "record", partial(record, ports.files, ports.clock)):
+                rt.patrol({}, {}, NOW)
     return sent, told
 
 
@@ -57,7 +53,6 @@ class PatrolUnitTest(unittest.TestCase):
         self.assertEqual(told, [("codeteam mortar: a request lead died", line)])
 
 
-@integration_only
 class PatrolTellsBobTest(unittest.TestCase):
     """ZIT: Runtime.patrol with the real patrol.record."""
 
@@ -75,23 +70,21 @@ class FindingsTeam:
     """A v5 team for patrol.findings: a land folder with one open work order, and a halted or ending marker."""
 
     def team(self, halted=False, down=False, lanes=None):
-        root = Path(tempfile.mkdtemp())
-        (root / "land" / "wo").mkdir(parents=True)
-        (root / "land" / "wo" / "rework.json").write_text(json.dumps({"wo": "rework", "zone": "eventlog"}))
+        root = Path("/team")
+        self.ports = patrol_inputs(root)
+        self.ports.files.ensure_folder((root / "land" / "wo"))
+        self.ports.files.write_text((root / "land" / "wo" / "rework.json"), json.dumps({"wo": "rework", "zone": "eventlog"}))
         tdir = root / "team-v2"
-        tdir.mkdir()
+        self.ports.files.ensure_folder(tdir)
         if down:
-            (tdir / "down").write_text("")
+            self.ports.files.write_text((tdir / "down"), "")
         v1t = SimpleNamespace(root=root, manifest="m.toml", lab=False)
-        return SimpleNamespace(t=v1t, team_json=lambda: {"lanes": lanes or {}}, dir=tdir, manifest="m.toml",
+        return SimpleNamespace(t=v1t, machine=self.ports, team_json=lambda: {"lanes": lanes or {}}, dir=tdir, manifest="m.toml",
                                halted=lambda: halted, held=lambda k: False)
 
     def findings(self, team):
         store = SimpleNamespace(pending=lambda held=True: [])
-        from unittest.mock import patch
-        with patch.object(patrol, "running_lands", lambda m: set()), \
-                patch("codeteam2.program.v1.branch_leftovers", lambda t, tj: ([], [], [])):
-            return patrol.findings(team, {"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}, store, NOW)
+        return patrol.findings(team.machine, team, {"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}, store, NOW)
 
 
 class FindingsUnitTest(FindingsTeam, unittest.TestCase):
@@ -101,7 +94,7 @@ class FindingsUnitTest(FindingsTeam, unittest.TestCase):
         from unittest.mock import patch
         asked = []
 
-        def fake(status, st, now, land, held=frozenset()):
+        def fake(files, status, st, now, land, held=frozenset()):
             asked.append((land, held))
             return "TEAM IDLE WITH WORK: fake"
         with patch.object(patrol, "team_idle", fake):
@@ -116,34 +109,18 @@ class FindingsUnitTest(FindingsTeam, unittest.TestCase):
 
 class PatrolHeldFindingsTest(unittest.TestCase):
     def setUp(self):
-        from unittest.mock import patch
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        root = Path(self.tmp.name)
-        (root / "land" / "wo").mkdir(parents=True)
+        root = Path("/team")
+        self.ports = patrol_inputs(root / "land/wo")
         self.held = {"alpha"}
         self.team = SimpleNamespace(t=SimpleNamespace(root=root, lab=False, m={}), dir=root,
                                     manifest="fake.toml", team_json=lambda: {"lanes": {"alpha": {}}},
                                     held=lambda k: k in self.held)
         self.store = SimpleNamespace(pending=lambda held=True: [])
-        self.work = ([['r', 'x', '-']], [], [], 0, ['r1'])
-        self.lane = patch("codeteam2.program.v1.lane_work", side_effect=lambda *a: self.work)
-        self.lane.start()
-        self.addCleanup(self.lane.stop)
-        states = patch("codeteam2.program.v1.lane_states", side_effect=lambda *a: (*self.work, {}))
-        states.start()
-        self.addCleanup(states.stop)
-        for target, result in (("codeteam2.program.v1.branch_leftovers", ([], [], [], 0, 0, 0)),
-                               ("codeteam2.patrol.running_lands", set()),
-                               ("codeteam2.patrol.waiting_reviews", []),
-                               ("codeteam2.patrol.stalled_work_orders", []),
-                               ("codeteam2.patrol.team_idle", None)):
-            p = patch(target, return_value=result)
-            p.start()
-            self.addCleanup(p.stop)
+        self.ports.ledger.rows["alpha"] = [["r1", "queued", "-"]]
 
     def lines(self, status):
-        return patrol.findings(self.team, status, {"alpha": {"state_since": NOW - 7200}}, self.store, NOW)
+        state = {"alpha": {"state_since": NOW - 7200, "transcript": "/team/session.jsonl"}}
+        return patrol.findings(self.ports, self.team, status, state, self.store, NOW)
 
     def test_patrolheld_awake_lane_has_no_idle_with_work(self):
         self.held.clear()
@@ -159,11 +136,12 @@ class PatrolHeldFindingsTest(unittest.TestCase):
 
     def test_patrolheld_lane_has_no_dead_lead_or_parked_rows(self):
         from unittest.mock import patch
-        self.work = ([['r', 'x', '-']], [], ['r1'], 2, [])
+        self.ports.ledger.rows["alpha"] = [["r1", "working", "agent-a1"], ["p1", "working", "-"], ["p2", "working", "-"]]
+        self.ports.ledger.helpers["/team/session.jsonl", "a1"] = ("dead", "interrupt", "2033-05-18T03:33:19Z")
         self.held.clear()
         # DEAD LEAD needs a lead whose own records show it ended (SPEC-api-retry-wait-2026-12-02 §4.6).
         dead = {"state": "dead", "id": "a1", "description": "lead", "last_at": 0.0, "last_what": "interrupt"}
-        with patch("codeteam2.lane_lines.lead_state", return_value=dead):
+        with patch("dan.patrol.lane_lines.lead_state", return_value=dead):
             lines = self.lines({"alpha": "idle"})
         self.assertTrue(any("alpha: DEAD LEAD" in line for line in lines))
         self.assertTrue(any("alpha: 2 ledger row(s) past queued" in line for line in lines))
@@ -172,7 +150,7 @@ class PatrolHeldFindingsTest(unittest.TestCase):
         self.assertFalse(any("alpha: DEAD LEAD" in line or "past queued" in line for line in lines))
 
     def test_patrolheld_lane_has_no_serial_line(self):
-        self.work = ([['r', 'x', '-']], [], [], 0, ['r1', 'r2'])
+        self.ports.ledger.rows["alpha"].append(["r2", "queued", "-"])
         self.held.clear()
         self.assertTrue(any("alpha: SERIAL" in line for line in self.lines({"alpha": "working"})))
         self.held.add("alpha")
@@ -191,13 +169,8 @@ class PatrolHeldFindingsTest(unittest.TestCase):
         self.assertEqual(idle.call_args.kwargs.get("held"), frozenset({"alpha"}))
 
 
-@integration_only
 class FindingsTest(FindingsTeam, unittest.TestCase):
     """ZIT: patrol.findings with the real team_idle adds the line for a v5 team, and never for a halted or ending one."""
 
     def test_an_idle_v5_team_gets_the_line(self):
         self.assertTrue(any(x.startswith("TEAM IDLE WITH WORK") for x in self.findings(self.team())))
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -8,6 +8,7 @@
 
 ## files
 
+- Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/files.py::test_resolve_and_stream_records
 - Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/files.py::test_glob_forms
 - Build output directories can be inspected, moved whole and removed — lib/dan/contracts/files.py::test_output_tree
 - Link metadata is available without following the target and locking a link excludes writers on its target — lib/dan/contracts/files.py::test_symlink_metadata
@@ -44,6 +45,13 @@
 - Rendering writes the orchestrator role under the team home — lib/dan/contracts/team.py::test_session_roles
 - Each session warning is delivered once with its text intact — lib/dan/contracts/team.py::test_session_warning
 
+## patrol
+
+- Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/patrol.py::test_lead_tree_search_order
+- Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups — lib/dan/contracts/patrol.py::test_lane_evidence
+- A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/patrol.py::test_lane_states_follow_transcript
+- Occupancy includes descendants and refreshes at each round boundary — lib/dan/contracts/patrol.py::test_occupancy_is_sampled_once_each_round
+
 ## proc
 
 - Watched jobs forward stdout and stderr independently — lib/dan/contracts/proc.py::test_watch_separates_streams
@@ -61,6 +69,7 @@
 
 ## git
 
+- The one-sided commit count and tip timestamp agree with the full history — lib/dan/contracts/git.py::test_history
 - Hook Git queries preserve configuration overrides and tracked top-level names — lib/dan/contracts/git.py::test_hook_config_and_tracked_names
 - Repository paths, object types, nested trees and raw blob bytes survive revision lookup — lib/dan/contracts/git.py::test_objects
 - Branch checks and expected old ids protect ref creation, movement and deletion — lib/dan/contracts/git.py::test_ref_guards
@@ -136,3 +145,28 @@
 
 - Net preserves HTTP request headers and response bytes — lib/dan/contracts/net.py::test_moot_post_and_get
 - Socket waits have a caller-supplied timeout — lib/dan/contracts/net.py::test_timeout
+
+## Zone command dependencies
+
+- Directory links can be identified and resolved even with a missing child — lib/dan/contracts/files.py::test_directory_link
+- A prefixed temporary directory stays under the requested parent — lib/dan/contracts/files.py::test_named_temporary_folder
+- Piped output can be drained after exit — lib/dan/contracts/proc.py::test_drain_after_exit
+- A background reader delivers each line — lib/dan/contracts/proc.py::test_background_output
+- Leaving the interrupt scope restores SIGTERM behavior — lib/dan/contracts/proc.py::test_term_scope
+- A snapshot works before the first commit — lib/dan/contracts/git.py::test_unborn_snapshot
+- Receipt queries support JSON, displayed and direct commands — lib/dan/contracts/ccjin.py::test_legacy_answer
+- The launcher can kickstart a loaded queue job — lib/dan/contracts/launchd.py::test_job_lifecycle
+- Git reports paths touched since a request boundary, excluding partner histories — lib/dan/contracts/git.py::test_history
+- Receipt counts distinguish an executed check from a reused answer — lib/dan/contracts/ccjin.py::test_receipt_counts
+- An in-place write follows the existing file link and preserves the target inode — lib/dan/contracts/files.py::test_write_through_link
+- Foreground and background readers split CR, LF and CRLF as text-mode lines — lib/dan/contracts/proc.py::test_stream_newlines
+
+## Zone rules
+
+- Jobs in a common package take turns on disk and in memory — lib/dan/contracts/zone.py::test_queue_packages
+- Hang decisions, build times and test counts use supplied samples and output — lib/dan/contracts/zone.py::test_watch_and_counts
+- The zone fallback recognizes exact LF wait lines before a cached answer — lib/dan/contracts/zone.py::test_fallback_answer
+
+## Guard locks
+
+- Guard locks reject both dangling and existing links while ordinary queue locks follow them — lib/dan/contracts/files.py::test_guard_lock

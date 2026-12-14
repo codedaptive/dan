@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dan.policy.ledger import lead_ids
+
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
 
@@ -12,10 +14,7 @@ def lead_states(wts: str, session) -> list[tuple[str, str, str, str]]:
     Not found (no session, or no such transcript in it): (id, "not found", "", ""); a lead not found is never dead,
     since nothing records its end."""
     states = []
-    for token in (x.strip() for x in wts.split(",")):
-        if not token.startswith("agent-") or "/" in token:
-            continue
-        agent = token.removeprefix("agent-")
+    for agent in lead_ids(wts.split(",")):
         transcript = host.Path(session).with_suffix("") / "subagents" / f"agent-{agent}.jsonl" if session else None
         if transcript is None or not transcript.is_file():
             states.append((agent, "not found", "", ""))

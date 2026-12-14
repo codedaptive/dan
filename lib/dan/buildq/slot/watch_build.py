@@ -51,7 +51,7 @@ def watch_build(ports, signals, tool: str, args: list[str]) -> int:
             signals.pass_on(t)
             if t < next_sample:
                 continue
-            watch.sample(t, ports.rules.tree_cpu(child, process_table(ports), sample=ports.proc.cpu_seconds))
+            watch.sample(t, ports.rules.tree_cpu(child, process_table(ports.proc), sample=ports.proc.cpu_seconds))
             next_sample = t + poll
             if reason := watch.hung(t):
                 return _end_hung(ports, child, args, copy, t - watch.last_output, reason)

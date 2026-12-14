@@ -1,38 +1,29 @@
-"""lane_lines: the patrol's lines for one lane (D580's extraction from patrol.findings). Unit tests fake v1's
-lane_states, awaited, landing and tree helpers as needed; live-tree cases also fake Path.is_dir and Path.resolve, with
-literal paths and no tree on disk. The lines are the contract's literal strings."""
-import os
-import sys
+"""Exact lane findings from in-memory session, worktree and ledger evidence."""
 import unittest
-
-import pytest
-
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import codeteam2.patrol as patrol  # noqa: E402
-from codeteam2.lane_lines import lane_lines  # noqa: E402
-from codeteam2.retired_work_orders import retired_work_orders
-from codeteam2.program import v1  # noqa: E402
+import pytest
+from dan.model.patrol import WAKES, LaneStates
+from dan.patrol.lane_lines import lane_lines
+from dan.patrol.retired_work_orders import retired_work_orders
+from dan.testing.patrol import patrol_inputs
 
 NOW = 1_000_000.0
-T = object()
+T = SimpleNamespace(m={}, root=Path("/"))
 ONE, TWO = Path("/wo/alpha/one"), Path("/wo/alpha/two")
-EXISTING = {"/wo/alpha/one", "/wo/alpha/two"}
 
 
 class LaneLinesTests(unittest.TestCase):
     def lines(self, work, status, pending=None, landing=False, since=NOW - 1800, wake_mail=None):
         """work: (rows, active, dead, parked, queued); idle_min is 20, the lane quiet 30 min."""
-        with patch.object(v1, "lane_states", return_value=(*work, {})) as lw, \
-                patch.object(v1, "awaited", return_value=set()), \
-                patch.object(v1, "_lead_paths", return_value=[]), \
-                patch.object(v1, "landing", return_value=landing), \
-                patch.object(v1, "PATROL_DEAD_MIN", 45):
-            out = lane_lines(T, "alpha", {"r": 1}, status, {"alpha": {"state_since": since}}, pending or {}, NOW, 20,
+        ports = patrol_inputs()
+        team = SimpleNamespace(m={"land": {"enabled": landing}}, root=T.root)
+        with patch.object(ports.ledger, "lane_states", return_value=LaneStates(*work, {})) as lw:
+            out = lane_lines(ports, team, "alpha", {"r": 1}, status, {"alpha": {"state_since": since}}, pending or {}, NOW, 20,
                              **({"wake_mail": wake_mail} if wake_mail is not None else {}))
-        lw.assert_called_once_with(T, "alpha", {"r": 1}, NOW, "")
+        lw.assert_called_once_with(team, "alpha", {"r": 1}, NOW, "")
         return out
 
     def test_absent_with_waiting_wake_mail(self):
@@ -53,7 +44,7 @@ class LaneLinesTests(unittest.TestCase):
                 lines = self.lines(work, status, pending=pending, wake_mail=wake_mail)
                 self.assertEqual(lines, expected)
                 if wakes:
-                    self.assertTrue(any(kind in lines[0] for kind in patrol.WAKES))
+                    self.assertTrue(any(kind in lines[0] for kind in WAKES))
 
     def test_no_rows_gives_no_lines(self):
         self.assertEqual(self.lines(([], [], ["d1"], 2, ["q1", "q2"]), {}), [])
@@ -107,18 +98,13 @@ class LaneLinesTests(unittest.TestCase):
 ])
 def test_lane_lines_serial_ignores_retired_work_orders(tmp_path, files, expected):
     wo = tmp_path / "wo"
-    wo.mkdir()
+    ports = patrol_inputs(wo)
     for name in files:
-        (wo / name).touch()
-    work = ([["q1", "queued", "-"]], [], [], 0, ["q1"], {})
-    with patch.object(v1, "lane_states", return_value=work), \
-            patch.object(v1, "awaited", return_value=set()), \
-            patch.object(v1, "_lead_paths", return_value=[]), \
-            patch.object(v1, "landing", return_value=False), \
-            patch.object(v1, "PATROL_DEAD_MIN", 45):
-        assert lane_lines(T, "alpha", {"r": 1}, {"alpha": "working"},
+        ports.files.write_text(wo / name, "")
+    ports.ledger.rows["alpha"] = [["q1", "queued", "-"]]
+    assert lane_lines(ports, T, "alpha", {"r": 1}, {"alpha": "working"},
                           {"alpha": {"state_since": NOW - 180}}, {}, NOW, 20,
-                          retired=retired_work_orders(tmp_path)) == expected
+                          retired=retired_work_orders(ports.files, tmp_path)) == expected
 
 
 @pytest.mark.parametrize("verdict,status,expected", [
@@ -159,15 +145,17 @@ def test_lane_lines_skips_nonlanding_waits(monkeypatch, verdict, status, expecte
               [("id", "dead", "", "")] if verdict == "dead-other" else []}
     if verdict in ("mixed", "handed-other", "active-other", "dead-other"):
         states["other"] = []
-    work = (rows, ["w"] if verdict in ("active", "active-other") else [],
-            ["w"] if verdict in ("dead", "dead-other") else [],
-            2 if verdict == "mixed" else int(verdict in ("parked", "handed-other", "active-other", "dead-other")),
-            queued, states)
-    monkeypatch.setattr(v1, "lane_states", lambda *_: work)
-    monkeypatch.setattr(v1, "awaited", lambda *_: set())
-    monkeypatch.setattr(v1, "landing", lambda *_: False)
-    monkeypatch.setattr(v1, "_lead_paths", lambda *_: [] if verdict in ("parked", "mixed") else [ONE])
-    assert lane_lines(T, "alpha", {}, {"alpha": status}, {"alpha": {"state_since": NOW - 1800}}, {}, NOW, 20) == expected
+    # Feed the historical classifications too, even though v1 now skips waiting rows.
+    work = LaneStates(
+        rows, ["w"] if verdict in ("active", "active-other") else [],
+        ["w"] if verdict in ("dead", "dead-other") else [],
+        2 if verdict == "mixed" else int(verdict in ("parked", "handed-other", "active-other", "dead-other")),
+        queued, states)
+    ports = patrol_inputs()
+    monkeypatch.setattr(ports.ledger, "lane_states", lambda *args: work)
+    if verdict not in ("parked", "mixed"):
+        ports.ledger.paths["alpha", "tree-id"] = ONE
+    assert lane_lines(ports, T, "alpha", {}, {"alpha": status}, {"alpha": {"state_since": NOW - 1800}}, {}, NOW, 20) == expected
 
 
 @pytest.mark.parametrize("st, session", [
@@ -178,44 +166,37 @@ def test_lane_lines_skips_nonlanding_waits(monkeypatch, verdict, status, expecte
     pytest.param({}, "", id="no-lane-record"),
 ])
 def test_lane_states_receives_lane_session(st, session):
-    with patch.object(v1, "lane_states", return_value=([], [], [], 0, [], {})) as lw:
-        lane_lines(T, "alpha", {"r": 1}, {"alpha": "working"}, st, {}, NOW, 20)
+    ports = patrol_inputs()
+    with patch.object(ports.ledger, "lane_states", return_value=LaneStates([], [], [], 0, [], {})) as lw:
+        lane_lines(ports, T, "alpha", {"r": 1}, {"alpha": "working"}, st, {}, NOW, 20)
     lw.assert_called_once_with(T, "alpha", {"r": 1}, NOW, session)
 
 
 # The lead states found in a transcript, with IDLE WITH WORK and SERIAL, are proven in
-# integration/test_quiet_judges_lanes.py. A session record with no transcript finds no lead.
-def test_dead_row_with_no_lead_found():
+# test_quiet_judges_lanes.py. A session record with no transcript finds no lead.
+def test_dead_row_with_no_lead_found(monkeypatch):
     rows = [["d1", "building", "tree-id"]]
-    with patch.object(v1, "lane_states", return_value=(rows, [], ["d1"], 0, [], {})), \
-            patch.object(v1, "awaited", return_value=set()), \
-            patch.object(v1, "landing", return_value=False), \
-            patch.object(v1, "_lead_paths", return_value=[ONE]):
-        actual = lane_lines(T, "alpha", {}, {"alpha": "working"}, {"alpha": {"state_since": NOW - 1800}}, {}, NOW, 20)
+    ports = patrol_inputs()
+    monkeypatch.setattr(ports.ledger, "lane_states", lambda *args: LaneStates(rows, [], ["d1"], 0, [], {}))
+    ports.ledger.paths["alpha", "tree-id"] = ONE
+    actual = lane_lines(ports, T, "alpha", {}, {"alpha": "working"}, {"alpha": {"state_since": NOW - 1800}}, {}, NOW, 20)
     assert actual == ["alpha: LEAD NOT FOUND on d1: no helper of the lane's current session is named by its agent- token or names its folder"]
 
 
 class PatrolLiveLaneLinesTests(unittest.TestCase):
-    """Pure: no tree exists on disk. Path.is_dir answers True only for the trees in EXISTING, and Path.resolve only
-    normalizes the path's spelling (os.path.normpath)."""
+    """Resolve equivalent spellings against two in-memory worktrees."""
     def patrol(self, trees, active=(), records=None, state="working", activity=NOW - 180):
         rows = [[name, "building", "tree-id,-,"] for name in active]
         rows += [[name, "queued", "-"] for name in ("q1", "q2", "q3")]
-        work = (rows, list(active), [], 0, ["q1", "q2", "q3"])
         if records is None:
             records = [{"wo": f"wo-{i}", "zone": "alpha", "tree": str(tree)}
                        for i, tree in enumerate(trees)]
-        with patch.object(Path, "is_dir", lambda self: os.path.normpath(self) in EXISTING), \
-                patch.object(Path, "resolve", lambda self: Path(os.path.normpath(self))), \
-                patch.object(v1, "lane_states", return_value=(*work, {})), \
-                patch.object(v1, "awaited", return_value=set()), \
-                patch.object(v1, "landing", return_value=False), \
-                patch.object(v1, "_lead_paths", return_value=trees[:1]), \
-                patch.object(v1, "_landing_holds", return_value=False), \
-                patch.object(v1, "_someone_inside", return_value=False), \
-                patch.object(v1, "_last_activity", return_value=activity), \
-                patch.object(v1, "PATROL_DEAD_MIN", 60):
-            return lane_lines(T, "alpha", {"r": 1}, {"alpha": state},
+        ports = patrol_inputs(ONE, TWO)
+        ports.ledger.rows["alpha"] = rows
+        ports.ledger.activity.update({tree: activity for tree in trees})
+        if trees:
+            ports.ledger.paths["alpha", "tree-id"] = trees[0]
+        return lane_lines(ports, T, "alpha", {"r": 1}, {"alpha": state},
                               {"alpha": {"state_since": NOW - 1800}}, {}, NOW, 20, records=records)
 
     def test_patrollive_two_live_leads_with_three_queued_report_serial(self):
@@ -239,7 +220,3 @@ class PatrolLiveLaneLinesTests(unittest.TestCase):
 
     def test_patrollive_idle_lane_with_open_tree_is_not_idle_with_work(self):
         self.assertEqual(self.patrol([ONE], state="idle"), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

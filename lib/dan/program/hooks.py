@@ -44,13 +44,6 @@ class LocalPorts:
         return generated_key
 
     @cached_property
-    def record_review(self):
-        from pathlib import Path
-        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "zone"))
-        from zone_tool.record_review import record_review
-        return record_review
-
-    @cached_property
     def jin(self):
         from codeteam_find_tool import find_tool
         from dan.adapters.ccjin import Ccjin

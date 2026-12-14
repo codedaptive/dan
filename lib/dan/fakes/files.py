@@ -2,7 +2,9 @@
 import errno
 import os
 import threading
+from collections.abc import Iterator
 from dataclasses import dataclass
+from io import StringIO
 from itertools import count
 from pathlib import Path
 
@@ -43,7 +45,7 @@ class FakeFiles:
         self.clock = clock
         self.home = home
         self.umask = umask
-        self.links: dict[Path, str] = {}
+        self.links: dict[Path, str | Path] = {}
         self._link_info: dict[Path, _Record] = {}
         self.homes: dict[str, str] = {}
         self.special_modes: dict[Path, int] = {}
@@ -119,7 +121,7 @@ class FakeFiles:
     def link_target(self, path):
         if _path(path) not in self.links:
             raise OSError(errno.EINVAL, "not a link")
-        return self.links[_path(path)]
+        return os.fspath(self.links[_path(path)])
 
     def link_mode(self, path):
         import stat
@@ -180,6 +182,10 @@ class FakeFiles:
     def read_text(self, path: FilePath, *, errors: Decoding = "strict") -> str:
         return record_text(self.read_bytes(path), errors)
 
+    def lines(self, path: FilePath, *, errors: Decoding = "strict") -> Iterator[str]:
+        """Iterate UTF-8 records with universal newlines, preserving each line ending."""
+        yield from StringIO(self.read_text(path, errors=errors))
+
     def read_manifest(self, path: FilePath, *, binary: bool = False) -> Team:
         return manifest_data(self.read_bytes(path), binary=binary)
 
@@ -239,8 +245,12 @@ class FakeFiles:
         if private:
             self._folders[folder].mode = 0o700
 
-    def temporary_folder(self):
-        while self.exists(folder := Path(f"/tmp/dan-{next(self._ids)}")):
+    def temporary_folder(self, *, parent=None, prefix=None):
+        base = Path("/tmp") if parent is None else _path(parent)
+        if parent is not None and base not in self._folders:
+            raise _error(errno.ENOENT, base)
+        stem = "dan-" if prefix is None else prefix
+        while self.exists(folder := base / f"{stem}{next(self._ids)}"):
             pass
         self.ensure_folder(folder, private=True)
         self._scratch.add(folder)
@@ -284,7 +294,7 @@ class FakeFiles:
         self.links[name] = os.fspath(target)
         self._touch(name.parent)
 
-    def resolve(self, path):
+    def resolve(self, path: FilePath) -> Path:
         return self._resolve(path, strict=True)
 
     def is_link(self, path):
@@ -330,10 +340,12 @@ class FakeFiles:
         self._touch(name.parent)
 
     def lock(self, path: FilePath, *, timeout: float | None = None, create: bool = True,
-             mode: int = 0o600) -> int | None:
+             mode: int = 0o600, follow: bool = True) -> int | None:
         if timeout is not None:
             timeout = duration(max(timeout, 0))
         with self._changed:
+            if not follow and self.is_link(path):
+                raise _error(errno.ELOOP, path)
             record = self._file(self.resolve(path), mode if create else None)
             if record.locked and timeout != 0:
                 self.clock.advance_until(timeout, lambda: not record.locked)

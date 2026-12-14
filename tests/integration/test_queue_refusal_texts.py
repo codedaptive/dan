@@ -3,14 +3,14 @@ import importlib.machinery
 import importlib.util
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-
+from dan.testing.patrol import patrol_inputs
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -34,7 +34,7 @@ def refusal_boundary(tmp_path, monkeypatch):
                GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                SSH_AUTH_SOCK=str(tmp_path / "ssh.sock"), CODETEAM_QUEUE_DIR=str(tmp_path / "queue"))
     monkeypatch.syspath_prepend(str(ROOT / "v2"))
-    from codeteam2.queue_refusals import queue_refusals
+    from dan.patrol.queue_refusals import queue_refusals
 
     loader = importlib.machinery.SourceFileLoader("land_refusal_texts_rit", str(ROOT / "bin/codeteam-land"))
     spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -90,6 +90,6 @@ def test_zone_refusal_texts_are_classified_by_v2_patrol(refusal_boundary, tmp_pa
     assert output.err.strip()
     refusal = output.err.strip().splitlines()[-1]
     log = team.dir / "queue-run.log"
-    log.write_text(output.err + "\n\n")
-    os.utime(log, (NOW, NOW))
-    assert queue_refusals(team.dir, NOW) == [f"LANDING REFUSED: {refusal}"]
+    ports = patrol_inputs(team.dir, now=NOW)
+    ports.files.write_text(log, output.err + "\n\n")
+    assert queue_refusals(ports.files, team.dir, NOW) == [f"LANDING REFUSED: {refusal}"]

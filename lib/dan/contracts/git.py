@@ -71,10 +71,19 @@ def test_history(repository):
     assert g.resolve(r, "HEAD~2") == repository.base
     assert g.is_ancestor(r, a, b) and not g.is_ancestor(r, b, a)
     assert g.merge_bases(r, a, b) == [a]
+    assert g.merge_bases(r, a, b, first=True) == [a]
     assert g.independent(r, (a, b, repository.base)) == [b]
     assert g.divergence(r, a, b) == (0, 1)
+    assert g.count_since(r, a) == 1
+    assert g.count_since(r, b) == 0
+    with pytest.raises(GitError):
+        g.count_since(r, "missing")
+    assert g.touched_paths(r, exclude=(repository.base,)) == ["a", "b"]
+    assert g.touched_paths(r, exclude=(repository.base, a)) == ["b"]
+    assert g.touched_paths(r, exclude=(b,)) == []
     rows = g.log(r, exclude=(repository.base,), reverse=True, merges=False)
     assert [c.oid for c in rows] == [a, b]
+    assert g.tip_time(r) == rows[-1].timestamp
     assert rows[0].message == "topic\n\nWorktree: a\n"
     assert rows[0].trailers == ("Worktree: a",) and rows[0].email == "dan@example.invalid"
     assert rows[0].parents == (repository.base,) and rows[0].author == "Dan"
@@ -323,6 +332,23 @@ def test_check_clone(repository):
     assert not g.remote_refs(r, clone, (ref,))
     with pytest.raises(GitError):
         g.fetch_branch(clone, "absent")
+
+
+def test_patrol_history_reads(repository, history_calls):
+    g, r = repository.git, repository.repo
+    assert g.count_since(r, repository.base) == 0
+    assert g.tip_time(r) > 0
+    if history_calls is not None:
+        assert history_calls == [
+            (r, ["git", "rev-list", "--count", f"{repository.base}..HEAD"]),
+            (r, ["git", "log", "-1", "--format=%ct"]),
+        ]
+
+
+def test_unborn_snapshot(empty_repository):
+    g, r = empty_repository.git, empty_repository.repo
+    empty_repository.write("untracked", b"ignore")
+    assert g.snapshot_tree(r, tracked_only=True, keep_head=(":(glob)**/Package.resolved",)) == g.write_tree(r)
 
 
 def test_hook_config_and_tracked_names(repository):

@@ -55,7 +55,8 @@ def _apply(base, current, incoming):
 
 
 class FakeGit:
-    def __init__(self, clock: FakeClock):
+    def __init__(self, clock: FakeClock, *, files=None):
+        self.filesystem = files
         self.config_files: dict[str, list[tuple[str, str]]] = {}
         self.missing_folders: set[str] = set()
         self.repositories: dict[str, Repository] = {}
@@ -179,9 +180,10 @@ class FakeGit:
     def is_ancestor(self, repo, older, newer):
         return self.resolve(repo, older) in self._ancestors(repo, newer)
 
-    def merge_bases(self, repo, left, right):
+    def merge_bases(self, repo, left, right, *, first=False):
         both = self._ancestors(repo, left) & self._ancestors(repo, right)
-        return self.independent(repo, sorted(both))
+        bases = self.independent(repo, sorted(both))
+        return bases[:1] if first else bases
 
     def independent(self, repo, revisions):
         tips = dict.fromkeys(self.resolve(repo, r) for r in revisions)
@@ -207,6 +209,21 @@ class FakeGit:
         rows.sort(key=lambda c: c.timestamp, reverse=True)
         rows = rows[:limit]
         return rows[::-1] if reverse else rows
+
+    def count_since(self, repo, base):
+        return len(self._ancestors(repo, "HEAD") - self._ancestors(repo, base))
+
+    def tip_time(self, repo):
+        return float(self._repo(repo).commits[self.resolve(repo)].timestamp)
+
+    def touched_paths(self, repo, *, exclude):
+        names = set()
+        for commit in self.log(repo, exclude=exclude, merges=False):
+            if commit.parents:
+                names.update(self.changed_paths(repo, commit.parents[0], commit.oid))
+            else:
+                names.update(self.tree(repo, commit.oid))
+        return sorted(names)
 
     def divergence(self, repo, left, right):
         a, b = self._ancestors(repo, left), self._ancestors(repo, right)
@@ -335,8 +352,12 @@ class FakeGit:
 
     def ignored(self, repo, path):
         w = self.working(repo)
-        return path not in w.index and any(selected(path, (s,)) for s in
-                                          w.files.get(".gitignore", b"").decode().splitlines() if s)
+        rules = w.files.get(".gitignore", b"").decode().splitlines()
+        exclude = self.git_path(repo, "info/exclude")
+        if self.filesystem is not None and self.filesystem.exists(exclude):
+            rules.extend(self.filesystem.read_text(exclude).splitlines())
+        return path not in w.index and any(selected(path, (s.removeprefix("/"),))
+                                           for s in rules if s and not s.startswith("#"))
 
     def attribute(self, repo, path, name):
         value = "unspecified"
@@ -446,7 +467,7 @@ class FakeGit:
         if not tracked_only:
             files.update({p: w.files[p] for p in self.files(repo, untracked=True)})
         if keep_head:
-            head = self._contents(repo, "HEAD")
+            head = self._contents(repo, "HEAD") if w.detached or w.branch in self._repo(repo).refs else {}
             for p in files.keys() | head.keys():
                 if selected(p, keep_head):
                     if p in head:

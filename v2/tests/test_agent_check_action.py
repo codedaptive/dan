@@ -1,11 +1,7 @@
 """agent_check_action: the decision for a start's missing-agent check."""
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.agent_check_action import agent_check_action  # noqa: E402
+from dan.policy.agent_check_action import agent_check_action
 
 START = 1_000_000.0
 

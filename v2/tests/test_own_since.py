@@ -1,10 +1,7 @@
 """own_since: the ref from which a work order's own commits are counted."""
-import sys
-import pytest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.own_since import own_since  # noqa: E402
+import pytest
+from dan.policy.own_since import own_since
 
 
 @pytest.mark.parametrize("record, expected", [

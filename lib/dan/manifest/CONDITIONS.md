@@ -74,6 +74,7 @@ cache lifetime, diagnostics and failure policy. The W8 entries below remain in t
 
 - Text and binary input keep their original newline behavior when calling loads — lib/dan/contracts/files.py::test_manifest
 - Model errors distinguish encoding, syntax and nesting and preserve the parser diagnostic — lib/dan/contracts/files.py::test_manifest_errors
+- Missing history defaults to ccwuji and invalid history names or tables are refused — zone/tests/test_codeteam_ccwuji.py::test_history
 
 ## Seat names
 
@@ -86,3 +87,4 @@ cache lifetime, diagnostics and failure policy. The W8 entries below remain in t
 - Launch flags, settings, variable ordering and isolation follow the manifest — lib/dan/contracts/team.py::test_launch_order
 - Pre-v5.5 launch environments preserve JJ_CONFIG — lib/dan/contracts/team.py::test_pre_v55_and_live_lanes
 - Model selection and the compaction percentage set the exported window — lib/dan/contracts/team.py::test_model_override_and_empty_flags
+- Landing selection preserves legacy enabled teams and the strict boolean v5.5 switch — v2/tests/test_patrol_ports.py::test_landing_settings

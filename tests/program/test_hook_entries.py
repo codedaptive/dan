@@ -93,7 +93,7 @@ def test_push_entry(tmp_path, checkout, broken, command, mode, outcome):
 def test_broken_zone_import_is_silent(tmp_path, checkout):
     repo, env = checkout
     (tmp_path / "sitecustomize.py").write_text(
-        "import sys\nsys.modules['zone_tool.record_review'] = None\n")
+        "import sys\nsys.modules['dan.zone.record_review'] = None\n")
     env.update(PYTHONPATH=str(tmp_path), PATH="/opt/homebrew/bin:/usr/bin:/bin")
     event = {"tool_input": {"subagent_type": "change-reviewer", "prompt": "Unit: sample"}, "tool_response": "PASS"}
     assert run_entry(HOOKS / "review-record.py", repo, env, event) == ""

@@ -1,5 +1,6 @@
 """Dan's ccwuji JSON boundary. Every child goes through the injected process port."""
 import json
+import sys
 from pathlib import Path
 
 from dan.model.errors import FileError, JjError, ProcessError, TextError, WujiRefused
@@ -25,6 +26,7 @@ class Wuji:
             argv.extend(("--actor", "codeteam-land"))
         env = self.env if wait else {**self.env, "WUJI_FOLDERS_WAIT_SECS": "0"}
         self._clear_stale_lock(cwd)
+        announced = False
         while True:
             try:
                 result = self.proc.run(argv, cwd=str(cwd), capture="both", stdin=b"", env=env)
@@ -48,6 +50,9 @@ class Wuji:
             held = next((line for line in answer.get("lines", ()) if ".lock is held by" in line), None)
             if not wait or not held:
                 raise WujiRefused(answer)
+            if not announced:
+                print(f"ccwuji {answer['verb']}: waiting for a held lock: {held}", file=sys.stderr)
+                announced = True
             self.clock.sleep(5)
 
     def _clear_stale_lock(self, cwd):
@@ -65,6 +70,7 @@ class Wuji:
                                    env=self.env, capture="both", stdin=b"")
             if result.returncode == 1 and not result.stderr and self.files.info(lock) == info:
                 self.files.remove(lock, missing_ok=True)
+                print(f"removed stale {lock}: 0 bytes and no process holds it", file=sys.stderr)
         except (FileError, TextError, ProcessError):
             # Uncertain ownership leaves the lock in place for Wuji to adjudicate.
             return

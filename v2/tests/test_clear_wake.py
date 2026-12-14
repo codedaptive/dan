@@ -1,12 +1,9 @@
 """clear_wake (work order staff-agent-resume): a cancelled resume's wake is cleared in the state file, a later wake
 is kept. Unit tests: a fake team whose state is a dict and whose lock records that it was held."""
-import sys
-import pytest
 from contextlib import contextmanager
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.clear_wake import clear_wake  # noqa: E402
+import pytest
+from dan.team.clear_wake import clear_wake
 
 
 class FakeTeam:

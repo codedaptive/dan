@@ -2,7 +2,7 @@
 (jsonl, manifests, messages, queue jobs, the build queue's files), the fixture snapshots and session rows render and
 the page draw, the fake herdrs, the screen readers (rows, boxes, colours), the screen-table rows (case and its fixture
 tweaks) RenderCase checks, the collect() fixtures and the readers' base cases, the transcript records, the motion
-grid, landing collection scenarios and environment, the home-neutral team and HOME fixture, the task-lists team and its fake codeteam2.reports, and the page
+grid, landing collection scenarios and environment, the home-neutral team and HOME fixture, the task-lists team and its fake dan.lists.reports, and the page
 helpers that run web/js under node. It holds no tests.
 Kept as one file well past the 150- and 300-line limits: it is the one setup file the small-files rule gives the
 deck tests' folder (work order Step 1.5).
@@ -25,9 +25,7 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
-
 from codeteam2.herdr import Herdr
-
 
 # 15:00 local on 2026-11-02. "Today" in the messages fixture starts at local midnight.
 NOW = dt.datetime(2026, 11, 2, 15, 0).astimezone().timestamp()
@@ -865,10 +863,10 @@ def task_lists_team(root, switch):
 
 
 def fake_task_lists(monkeypatch, exceptions, summary, failure):
-    """Installs a fake codeteam2.reports package (the loop's, outside the deck) whose exception_lines and
+    """Installs a fake dan.lists.reports package (the loop's, outside the deck) whose exception_lines and
     milestone_lines return `exceptions` and `summary`. `failure` names the one that raises, or "missing" to leave
     exception_lines unimportable. Returns the two mocks by name."""
-    module = ModuleType("codeteam2.reports")
+    module = ModuleType("dan.lists.reports")
     monkeypatch.setitem(sys.modules, module.__name__, None if failure == "missing" else module)
     calls = {}
     for name, result in (("exception_lines", exceptions), ("milestone_lines", summary)):

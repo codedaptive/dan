@@ -2,12 +2,13 @@
 import json
 from pathlib import Path
 
+from dan.buildq.launch import start_runner
 from dan.buildq.pid_started import pid_started
 from dan.buildq.queue import queue_lock, store_job
-from dan.buildq.queue_dir import queue_dir
-from dan.buildq.slot.env_seconds import env_seconds
 from dan.buildq.slot.worktree import build_worktree
-from dan.model.errors import ProcessError, QueueUnavailable
+from dan.model.errors import QueueUnavailable
+from dan.paths.queue import queue_path
+from dan.timefmt.env_seconds import env_seconds
 from dan.timefmt.stamp import Stamp, stamp
 
 
@@ -63,39 +64,6 @@ def runner_alive(ports, q):
     return False
 
 
-def start_runner(ports, q: Path, agents: "Path | None" = None) -> "str | None":
-    """Ask launchd to kickstart the installed job that serves q, outside the client's process tree, so a tree kill
-    does not take the runner and its jobs with it. The job's label comes from the plists in agents (default
-    ~/Library/LaunchAgents) that run this checkout's bin/codeteam-buildq on q (share/codeteam_buildq_labels.py).
-    CODETEAM_BUILDQ_LAUNCH, when set, is run instead of launchctl for any queue, including scratch queues.
-    Return None if the command succeeds, or the reason it failed."""
-    agents = agents or ports.home / "Library" / "LaunchAgents"
-    launch = str(ports.expand(value)) if (value := ports.env.get("CODETEAM_BUILDQ_LAUNCH")) else None
-    # .runner.lock lets at most one runner serve q, so the first label is safe; refusing would leave q with no runner.
-    label = next(iter(ports.rules.labels(ports.root, q, agents, files=ports.files, expand=ports.expand)), None)
-    if not label and not launch:
-        return (f"cannot start a runner for {q}: no installed launchd job in {agents} serves it; "
-                "set CODETEAM_BUILDQ_LAUNCH to start a runner for this queue")
-    argv = [launch or "/bin/launchctl", "kickstart"] + ([f"gui/{ports.uid}/{label}"] if label else [])
-    try:
-        env = dict(ports.env, CODETEAM_QUEUE_DIR=str(q))
-        if launch:
-            r = ports.proc.run(argv, cwd="/", new_session=True, env=env)
-        else:
-            r = ports.launchd.start_queue(label, env)
-    except (OSError, ProcessError) as e:
-        return f"cannot start the runner: {e}"
-    out = (r.error_text() or r.text() or "").strip()
-    if r.returncode == 0:
-        return None
-    if label and (r.returncode == 113 or "Could not find service" in (r.text() or "") + (r.error_text() or "")):
-        plist = agents / f"{label}.plist"
-        return (f"build-queue runner job {label} ({plist}) is not loaded in launchd "
-                f"({' '.join(argv)}: exit {r.returncode}: {out}); Bob installs it: "
-                f"launchctl bootstrap gui/{ports.uid} {plist}")
-    return f"cannot start the runner: {' '.join(argv)} exited {r.returncode}: {out}"
-
-
 def ensure_runner(ports, q):
     """Request a runner when none holds the lock, then wait for it to come alive. Returns the
     time before which an old heartbeat file means only that the runner has not written its first beat yet."""
@@ -103,7 +71,7 @@ def ensure_runner(ports, q):
         return 0.0
     if (why := start_runner(ports, q)):
         raise QueueUnavailable(why)
-    wait = env_seconds(ports.env, "CODETEAM_BUILDQ_START_WAIT", 10)
+    wait = env_seconds("CODETEAM_BUILDQ_START_WAIT", 10, env=ports.env)
     deadline = ports.clock.now() + wait
     while ports.clock.now() < deadline:
         if runner_alive(ports, q):
@@ -122,8 +90,8 @@ def heartbeat_age(ports, q):
 def wait_in_queue(ports, q, jf, quiet_until):
     """Polls the job file until the runner marks it running. The runner writes the job's place among the queued
     jobs of its class (a place of 1 is next in line and says nothing) and a hold of "warm" while the worktree's warm runs."""
-    tick = env_seconds(ports.env, "CODETEAM_BUILDQ_TICK", 1.0)
-    stale = env_seconds(ports.env, "CODETEAM_BUILDQ_STALE", 60)
+    tick = env_seconds("CODETEAM_BUILDQ_TICK", 1.0, env=ports.env)
+    stale = env_seconds("CODETEAM_BUILDQ_STALE", 60, env=ports.env)
     told, warned = None, False
     while True:
         job = json.loads(ports.files.read_text(jf))
@@ -198,7 +166,7 @@ def wait_for_same_build(ports, q, name, args):
 def wait_for_turn(ports, name, args):
     """Waits for this build's turn, or falls back to running it now. Returns the job file, or None when none could be
     written."""
-    q = queue_dir(ports)
+    q = queue_path(ports.env, ports.expand, lambda: ports.root)
     jf = None
     try:
         wait_for_same_build(ports, q, name, args)

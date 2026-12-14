@@ -1,6 +1,7 @@
 """Whole records, folders and exclusive locks. No open handles cross this boundary."""
-from typing import Protocol
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Protocol
 
 from dan.model.files import Decoding, FileInfo, FilePath
 from dan.model.team import Team
@@ -30,6 +31,10 @@ class Files(Protocol):
     def read_bytes(self, path: FilePath, *, offset: int = 0, limit: int | None = None) -> bytes: ...
     def read_text(self, path: FilePath, *, errors: Decoding = "strict") -> str: ...
 
+    def lines(self, path: FilePath, *, errors: Decoding = "strict") -> Iterator[str]:
+        """Iterate UTF-8 records with universal newlines, preserving each line ending."""
+        ...
+
     def read_manifest(self, path: FilePath, *, binary: bool = False) -> Team:
         """Parse afresh. Binary readers preserve bare CR. Syntax and nesting raise distinct model errors."""
         ...
@@ -52,7 +57,7 @@ class Files(Protocol):
         """Create missing ancestors and, when private, enforce mode 0700 on the leaf."""
         ...
 
-    def temporary_folder(self) -> str: ...
+    def temporary_folder(self, *, parent: FilePath | None = None, prefix: str | None = None) -> str: ...
     def discard_folder(self, path: FilePath) -> None:
         """Remove only a scratch folder allocated by this instance, including its contents."""
         ...
@@ -72,8 +77,9 @@ class Files(Protocol):
     def remove(self, path: FilePath, *, missing_ok: bool = False) -> None: ...
 
     def lock(self, path: FilePath, *, timeout: float | None = None, create: bool = True,
-             mode: int = 0o600) -> int | None:
-        """Follow links and lock the target inode. None waits forever, nonpositive tries once, expiry returns None."""
+             mode: int = 0o600, follow: bool = True) -> int | None:
+        """Lock the target inode, rejecting a final symlink if follow is false.
+        None waits forever, nonpositive tries once, expiry returns None."""
         ...
 
     def write_locked(self, token: int, data: str | bytes) -> None:

@@ -1,46 +1,36 @@
-"""TEAM IDLE WITH WORK: patrol's line for a whole team stopped with open work, which wakes the orchestrator and tells
-Bob once per episode (Bob, Q-stall-alarm (a), Orc-Mortar #4448, D516).
-
-ZUTs (the unit group): the module-level test function, TeamIdleTest and PatrolHeldTeamIdleTest run team_idle alone,
-over landing records in a temp folder and sessions that are plain dicts.
-ZIT (integration_only, the integration group; codeteam-jj Nagatha via #4510, D522): TeamIdleRecordTest joins
-team_idle with patrol.record's dedup.
-How patrol carries the line (Runtime.patrol, patrol.findings) is in test_team_idle_patrol.py; land records that are not
-JSON objects, in test_team_idle_records.py."""
+"""Team idle notices respect holds, thresholds and deduplication across rounds."""
 import json
-import sys
-import tempfile
 import time
 import unittest
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import patrol  # noqa: E402
-from codeteam2.team_idle import team_idle  # noqa: E402
-from conftest import integration_only  # noqa: E402
+from dan.model.patrol import WAKES
+from dan.patrol.record import record
+from dan.patrol.team_idle import team_idle
+from dan.testing.patrol import patrol_inputs
 
 NOW = 2_000_000_000.0
 HOUR_AGO = NOW - 3700
 
 
 class LandFolder:
-    """A land folder in a temp directory with work order records and queue entries, for team_idle."""
+    """An in-memory land folder with work order records and queue entries, for team_idle."""
 
     def setUp(self):
-        self.land = Path(tempfile.mkdtemp()) / "land"
-        (self.land / "wo").mkdir(parents=True)
-        (self.land / "queue").mkdir()
+        self.ports = patrol_inputs()
+        self.land = Path("/land")
+        self.ports.files.ensure_folder((self.land / "wo"))
+        self.ports.files.ensure_folder((self.land / "queue"))
 
     def wo(self, name, **rec):
-        (self.land / "wo" / f"{name}.json").write_text(json.dumps({"wo": name, "zone": "eventlog", **rec}))
+        self.ports.files.write_text((self.land / "wo" / f"{name}.json"), json.dumps({"wo": name, "zone": "eventlog", **rec}))
 
     def entry(self, name, hold):
-        (self.land / "queue" / f"{name}.json").write_text(json.dumps({"wo": name, "hold": hold}))
+        self.ports.files.write_text((self.land / "queue" / f"{name}.json"), json.dumps({"wo": name, "hold": hold}))
 
     def line(self, status, st):
-        return team_idle(status, st, NOW, self.land)
+        return team_idle(self.ports.files, status, st, NOW, self.land)
 
 
 @pytest.mark.parametrize("status, state, record", [
@@ -56,11 +46,12 @@ class LandFolder:
                  {"held": {"because": "waiting for a ruling", "at": "2026-11-15T10:00:00-06:00"}}, id="wo_held"),
 ])
 def test_team_idle_without_idle_work(tmp_path, status, state, record):
+    ports = patrol_inputs(tmp_path)
     land = tmp_path / "land"
-    (land / "wo").mkdir(parents=True)
-    (land / "queue").mkdir()
-    (land / "wo" / "rework.json").write_text(json.dumps({"wo": "rework", "zone": "eventlog", **record}))
-    assert team_idle(status, state, NOW, land) is None
+    ports.files.ensure_folder((land / "wo"))
+    ports.files.ensure_folder((land / "queue"))
+    ports.files.write_text((land / "wo" / "rework.json"), json.dumps({"wo": "rework", "zone": "eventlog", **record}))
+    assert team_idle(ports.files, status, state, NOW, land) is None
 
 
 class TeamIdleTest(LandFolder, unittest.TestCase):
@@ -71,7 +62,7 @@ class TeamIdleTest(LandFolder, unittest.TestCase):
         self.assertTrue(out.startswith("TEAM IDLE WITH WORK: no session of this team has worked since "))
         self.assertIn(time.strftime("%m-%d %H:%M", time.localtime(HOUR_AGO)), out)
         self.assertIn("while a work order is open or a queued landing is held", out)
-        self.assertTrue(any(w in out for w in patrol.WAKES))
+        self.assertTrue(any(w in out for w in WAKES))
 
     def test_worked_at_comes_before_state_since(self):
         # A session put to sleep at 10 min ago had last worked 70 min ago: the team is idle since then.
@@ -83,8 +74,8 @@ class TeamIdleTest(LandFolder, unittest.TestCase):
     def test_no_open_work_is_not_reported(self):
         self.wo("waiting", queued="2026-11-15T10:00:00-06:00")      # the runner's, not a session's
         self.wo("docs-stamp")                                       # the landing tool's own
-        (self.land / "wo" / "old.landed.json").write_text(json.dumps({"wo": "old"}))
-        (self.land / "wo" / "gone.retired.json").write_text(json.dumps({"wo": "gone"}))
+        self.ports.files.write_text((self.land / "wo" / "old.landed.json"), json.dumps({"wo": "old"}))
+        self.ports.files.write_text((self.land / "wo" / "gone.retired.json"), json.dumps({"wo": "gone"}))
         self.entry("waiting", hold=False)
         self.assertIsNone(self.line({"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}))
 
@@ -97,31 +88,30 @@ class TeamIdleTest(LandFolder, unittest.TestCase):
         self.wo("rework")
         st = {"Orc": {"state_since": HOUR_AGO}}
         first = self.line({"Orc": "idle"}, st)
-        self.assertEqual(team_idle({"Orc": "idle"}, st, NOW + 5 * 3600, self.land), first)
+        self.assertEqual(team_idle(self.ports.files, {"Orc": "idle"}, st, NOW + 5 * 3600, self.land), first)
 
 class PatrolHeldTeamIdleTest(LandFolder, unittest.TestCase):
     def test_patrolheld_only_held_order_is_not_open_work(self):
         self.wo("rework")
         status, st = {"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}}
-        self.assertIsNotNone(team_idle(status, st, NOW, self.land))
-        self.assertIsNone(team_idle(status, st, NOW, self.land, held=frozenset({"eventlog"})))
+        self.assertIsNotNone(team_idle(self.ports.files, status, st, NOW, self.land))
+        self.assertIsNone(team_idle(self.ports.files, status, st, NOW, self.land, held=frozenset({"eventlog"})))
 
     def test_patrolheld_unheld_order_remains_open_work(self):
         self.wo("one", zone="eventlog")
         self.wo("two", zone="other")
-        out = team_idle({"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}}, NOW, self.land,
+        out = team_idle(self.ports.files, {"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}}, NOW, self.land,
                         held=frozenset({"eventlog"}))
         self.assertTrue(out.startswith("TEAM IDLE WITH WORK:"))
 
     def test_patrolheld_landing_hold_remains_open_work(self):
         self.wo("squash", queued="2026-11-15T04:39:00-06:00")
         self.entry("squash", hold=True)
-        out = team_idle({"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}}, NOW, self.land,
+        out = team_idle(self.ports.files, {"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}}, NOW, self.land,
                         held=frozenset({"eventlog"}))
         self.assertTrue(out.startswith("TEAM IDLE WITH WORK:"))
 
 
-@integration_only
 class TeamIdleRecordTest(LandFolder, unittest.TestCase):
     """ZIT: team_idle's line through patrol.record, which decides what is new."""
 
@@ -132,14 +122,10 @@ class TeamIdleRecordTest(LandFolder, unittest.TestCase):
         self.wo("two")
         self.entry("squash", hold=True)
         st = {"Orc": {"state_since": HOUR_AGO}}
-        rec = Path(tempfile.mkdtemp()) / "patrol.json"
-        self.assertEqual(len(patrol.record(rec, [self.line({"Orc": "idle"}, st)], NOW)), 1)
-        (self.land / "wo" / "two.json").unlink()
+        rec = Path("/patrol.json")
+        self.assertEqual(len(record(self.ports.files, self.ports.clock, rec, [self.line({"Orc": "idle"}, st)], NOW)), 1)
+        self.ports.files.remove((self.land / "wo" / "two.json"))
         self.entry("squash", hold=False)
         self.wo("fix-recheck-1")
         self.wo("fix-recheck-2")
-        self.assertEqual(patrol.record(rec, [team_idle({"Orc": "idle"}, st, NOW + 1800, self.land)], NOW + 1800), [])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertEqual(record(self.ports.files, self.ports.clock, rec, [team_idle(self.ports.files, {"Orc": "idle"}, st, NOW + 1800, self.land)], NOW + 1800), [])

@@ -8,8 +8,8 @@ Keys whose reason is not plain from the key:
 - ProcessType Interactive: launchd's Standard class runs the job and everything it starts at a lower priority with
   coalesced timers, which slows every build the runner starts.
 - Every path is absolute, made from ports.home and the checkout: launchd does not expand a tilde.
-- No CODETEAM_QUEUE_DIR: the runner uses its default queue, <checkout>/run/queue, and share/codeteam_buildq_labels.py
-  and zone/zone_tool/start_runner.py find the job by its program path and that queue.
+- No CODETEAM_QUEUE_DIR: the runner uses its default queue, <checkout>/run/queue, and lib/dan/buildq/launch.py
+  finds the job by its program path and that queue.
 - No WorkingDirectory: launchd starts the job in /.
 """
 import plistlib

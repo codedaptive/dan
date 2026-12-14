@@ -29,7 +29,9 @@ def queue_lock(ports, q):
 
 
 def store_job(ports, q, ticket, job):
-    ports.files.write_atomic(q / f"{ticket}.json", json.dumps(job), mode=0o600)
+    saved = ports.rules.settled_env(job)
+    ports.files.write_atomic(q / f"{ticket}.json", json.dumps(saved), mode=0o600)
+    return saved
 
 
 class Queue:
@@ -70,9 +72,7 @@ class Queue:
             if job is None or (expect and job.get("state") != expect):
                 return None
             job.update(change)
-            job = self.ports.rules.settled_env(job)
-            store_job(self.ports, self.q, ticket, job)
-            return job
+            return store_job(self.ports, self.q, ticket, job)
         finally:
             self.ports.files.unlock(fd)
 

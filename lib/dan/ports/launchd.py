@@ -2,8 +2,8 @@
 from pathlib import Path
 from typing import Protocol
 
-from dan.model.process import Result
 from dan.model.queue import ReinstallResult
+from dan.model.process import Result
 
 
 class Launchd(Protocol):

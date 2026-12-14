@@ -17,7 +17,7 @@ if sys.version_info < (3, 11):
                 os.execv(_exe, [_exe, sys.argv[0], *sys.argv[1:]])
     sys.exit(f"{Path(sys.argv[0]).name} needs Python 3.11+, and none was found")
 
-import codeteam_hang
+from dan.adapters.cpu import rusage_cpu
 from codeteam_buildq_rules import queue_rules
 from buildq.slot.wiring import LocalSlot
 from dan.adapters.launchd import Launchctl
@@ -27,7 +27,7 @@ from dan.model.errors import InstallFailed
 
 
 def local_ports(root):
-    base = LocalSlot(root, cpu_reader=codeteam_hang._rusage_cpu)
+    base = LocalSlot(root, cpu_reader=rusage_cpu)
     launchd: Launchctl = base.launchd
     panes = TerminalPanes(base.proc, base.files, base.clock, "codeteam", herdr="/opt/homebrew/bin/herdr",
                           tmux="tmux", socket="codeteam", env=base.env, directory=root,

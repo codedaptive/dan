@@ -1,12 +1,13 @@
 """A killed start leaves its claim in the state file and keeps the old sid for a retry."""
 import copy
 import unittest
-from dan.model.scheduler import START_GRACE_S
 from unittest import mock
 
-from conftest import KilledStartSetup, integration_only
 from codeteam2 import scheduler
-from codeteam2.start_resumes import start_resumes
+from dan.model.scheduler import START_GRACE_S
+from dan.policy.start_resumes import start_resumes
+
+from conftest import KilledStartSetup, integration_only
 
 
 @integration_only

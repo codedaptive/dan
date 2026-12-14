@@ -1,0 +1,24 @@
+- Patrol depends on lists and team without a return edge through the loop — v2/tests/test_team_graph.py::test_team_graph
+- Cold imports leave the program and adapters unloaded — v2/tests/test_patrol_import_order.py::test_fresh_interpreter_import
+- Each round samples worktree occupancy afresh — v2/tests/test_v2_patrol_cli_fresh_leads.py::test_patrol_fresh_leads_reports_after_lead_leaves
+- A newly occupied tree clears a stalled wait — v2/tests/test_v2_patrol_cli_fresh_leads.py::test_patrol_fresh_leads_clears_after_lead_arrives
+- Missing session transcripts never trigger registry fallback — v2/tests/test_quiet_judges_lanes.py::test_no_transcript_reads_no_registry
+- The latest matching top-level prompt or explicit agent token identifies a lead — v2/tests/test_helper_state.py::test_lead_state
+- Lane findings distinguish quiet, blocked, retrying, dead and returned leads — v2/tests/test_quiet_judges_lanes.py::test_lane_lines
+- A ledger row and an open order naming the same tree count once — v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_ledger_tree_and_work_order_count_once
+- A live record overrides a retirement marker — v2/tests/test_lane_lines.py::test_lane_lines_serial_ignores_retired_work_orders
+- Held lanes contribute no stopped work — v2/tests/test_team_idle_patrol.py::PatrolHeldFindingsTest::test_patrolheld_findings_passes_held_to_stalled_check
+- Only valid open work orders are read in filename order — v2/tests/test_work_order_records.py::test_work_order_records
+- A running landing excludes every named work order — v2/tests/test_patrol_landing.py::test_existing_land_wo_returns_landing_names
+- Only commits beyond the order's base count as work — v2/tests/test_own_work_time.py::test_own_work_time
+- Waiting rows exempt their own staged trees — v2/tests/test_patrol_stalled_staged.py::test_stalled_wait_exempts_only_the_staged_tree
+- A broken stalled-wait check logs once and leaves the rest of patrol running — v2/tests/test_patrol_stalled_waits.py::test_findings_logs_stalled_wait_failure
+- Pending Stage 3 reviews group by reviewer and retain the oldest hold reason — v2/tests/test_waiting_reviews.py::test_waiting_reviews
+- Squash findings distinguish approval of the current commit from older approval — v2/tests/test_patrol_squash_held_approval.py::test_squash_held_approval
+- Only a recent refusal on the last nonblank queue log line is reported — v2/tests/test_queue_refusals.py::test_queue_refusals
+- Malformed open orders count as work and malformed queue entries do not count as holds — v2/tests/test_team_idle_records.py::test_team_idle_records
+- A continuous team idle episode is new once — v2/tests/test_team_idle.py::TeamIdleRecordTest::test_open_work_changing_within_an_episode_is_not_new
+- Broadcast and ride-along mail do not start an absent lane — v2/tests/test_patrol_queue_refusals_findings.py::PatrolCarriesRefusalTest::test_findings_ignore_ride_and_broadcast_for_absent_mail
+- Branch audit failures yield a diagnostic without ending patrol — v2/tests/test_patrol_branch_audit.py::test_findings_branch_audit
+- Saving a round returns new lines and keeps the whole snapshot — v2/tests/test_v2.py::PatrolTests::test_only_new_findings
+- Branch findings count all names and display the first six in local, remote and unmirrored order — v2/tests/test_patrol_branch_audit.py::test_branch_groups_keep_order_and_limit

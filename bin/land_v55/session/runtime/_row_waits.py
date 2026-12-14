@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dan.policy.ledger import stage_waits, tree_tokens
+
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
 
@@ -9,7 +11,5 @@ def _row_waits(t, n, row, waits) -> bool:
     WAIT_STAGE word ('waits for' among them), or whose work order the landing tool holds (_landing_holds) on one of
     its trees."""
     _, stage, wts = row
-    if stage == "queued" or waits.intersection(host.re.findall(r"[A-Za-z0-9._-]+", stage)):
-        return True
-    return bool(host.WAIT_STAGE.match(stage)) or any(
-        host._landing_holds(t, x) for x in host._lead_paths(t, n, [w for w in wts.split(",") if w and w != "-"]))
+    return stage_waits(stage, waits) or any(
+        host._landing_holds(t, x) for x in host._lead_paths(t, n, tree_tokens(wts)))

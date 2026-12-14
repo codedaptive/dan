@@ -1,7 +1,8 @@
 """waiting_helpers: a session's helper agents waiting on an old API request (SPEC-api-retry-wait §4)."""
 from pathlib import Path
 
-from ..helpers.helper_meta import helper_meta
+from codeteam2.program import helper_meta
+
 from .model_family import model_family
 from .pending_request import pending_request
 

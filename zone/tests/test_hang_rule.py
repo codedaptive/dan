@@ -1,10 +1,11 @@
 import importlib.machinery
 import importlib.util
 from pathlib import Path
-import subprocess
+from unittest.mock import Mock
 
 import pytest
-
+from dan.buildq.process_table import tree_cpu
+from dan.timefmt.cputime import parse_cputime
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -20,11 +21,6 @@ def load_file(name, path):
 @pytest.fixture
 def hang():
     return load_file("hang_rule_under_test", ROOT / "share" / "codeteam_hang.py")
-
-
-@pytest.fixture
-def zone_tool():
-    return load_file("zone_tool_hang_under_test", ROOT / "bin" / "zone-tool")
 
 
 @pytest.mark.parametrize("env, expected", [
@@ -45,15 +41,14 @@ def test_settings(hang, env, expected):
     ("1:00:00.00", 3600.0),
     ("2-01:00:00", 176400.0),
 ])
-def test_parse_cputime(hang, text, seconds):
-    assert hang.parse_cputime(text) == seconds
+def test_parse_cputime(text, seconds):
+    assert parse_cputime(text) == seconds
 
 
 @pytest.fixture
-def process_table(hang, monkeypatch):
+def process_table():
     table = {10: (1, 0.0), 11: (10, 0.0), 12: (11, 0.0),
              13: (10, 0.0), 14: (13, 0.0), 20: (1, 0.0)}
-    monkeypatch.setattr(hang, "_rusage_cpu", lambda pid: table[pid][1], raising=False)
     return table
 
 
@@ -62,8 +57,8 @@ def process_table(hang, monkeypatch):
     pytest.param(10, (11,), {10, 13, 14}, id="excluded-subtree"),
     pytest.param(99, (), None, id="missing-root"),
 ])
-def test_tree_cpu(hang, process_table, root, exclude, expected):
-    result = hang.tree_cpu(root, table=process_table, exclude=exclude)
+def test_tree_cpu(process_table, root, exclude, expected):
+    result = tree_cpu(root, process_table, exclude, sample=lambda pid: process_table[pid][1])
     assert (set(result) if result is not None else None) == expected
 
 
@@ -89,34 +84,27 @@ def test_hang_watch(hang, pct, start, watch_output, events, at, is_hung):
     assert reason.startswith("hung:") if is_hung else reason is None
 
 
-class FakeProcess:
-    def __init__(self, timeouts):
-        self.timeouts = timeouts
-        self.calls = 0
+@pytest.mark.parametrize("duration, window, expected", [(2.5, 100, 0), (21, 3, None)])
+def test_hang_wait(hang, duration, window, expected):
+    from types import SimpleNamespace
 
-    def wait(self, timeout):
-        self.calls += 1
-        if self.calls > 20:
-            raise AssertionError("hang_wait failed to stop")
-        if self.calls <= self.timeouts:
-            raise subprocess.TimeoutExpired("fake", timeout)
-        return 0
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.proc import FakeProc
+    from dan.model.process import Result
+    from dan.zone.hang_wait import hang_wait
 
-
-def test_hang_wait_returns_exit_code_after_timeouts(hang, zone_tool):
-    proc = FakeProcess(2)
-    clock = iter([1, 2])
-    result = zone_tool.hang_wait(proc, hang.HangWatch(100, 1, 0),
-                                 lambda: next(clock), lambda: {10: 0.0}, 1)
-    assert result == (0, None)
-    assert proc.calls == 3
-
-
-def test_hang_wait_stops_on_hang(hang, zone_tool):
-    proc = FakeProcess(20)
-    clock = iter([1, 2, 3, 4, 5])
-    rc, reason = zone_tool.hang_wait(proc, hang.HangWatch(3, 1, 0),
-                                     lambda: next(clock), lambda: {10: 0.0}, 1)
-    assert rc is None
-    assert isinstance(reason, str) and reason.startswith("hung:")
-    assert proc.calls == 3
+    clock = FakeClock()
+    proc = FakeProc(clock)
+    proc.programs["test"] = lambda call: (duration, Result(0))
+    pid = proc.start_job(["test"])
+    proc.wait = Mock(wraps=proc.wait)
+    rc, reason = hang_wait(pid, hang.HangWatch(window, 1, 0), clock.monotonic,
+                           lambda: {10: 0.0}, 1, ports=SimpleNamespace(proc=proc))
+    assert proc.wait.call_count == 3
+    assert rc == expected
+    if expected is None:
+        assert isinstance(reason, str) and reason.startswith("hung:")
+        assert clock.monotonic() == 3
+    else:
+        assert reason is None
+        assert clock.monotonic() == 2.5

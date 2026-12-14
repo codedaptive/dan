@@ -1,0 +1,23 @@
+"""A new queued job for a `job submit` of the worktree root with options o. Its "record" is the test record's path,
+or None on a ccjin team (jin_team), whose receipts are the record (SPEC-build-job-exit §3)."""
+from pathlib import Path
+
+from dan.zone.ports import local_time
+from dan.zone.jin_team import jin_team
+from dan.zone.record_path import record_path
+
+
+def new_job(root, o, *, ports):
+    return {
+        "ticket": f"{local_time(ports.clock).strftime('%Y%m%d-%H%M%S')}-{ports.nonce(3)}",
+        "kind": "run", "class": o["class"], "key": o["key"], "command": o["cmd"],
+        "worktree": str(root), "env": dict(ports.env),
+        "team": next((part for part in root.parts if part.startswith("team-")), None),
+        "session": ports.env.get("CODETEAM_SESSION") or None,
+        "submitted": ports.clock.now(), "started": None, "finished": None, "pid": None, "state": "queued",
+        "record": None if jin_team(ports.env, ports=ports) else str(record_path(root, o["key"])), "cost": None,
+        "estimated_start": None, "position": None,
+        "warm_lock": None if ports.env.get("CODETEAM_WARMING") else str(Path(ports.git.git_dir(str(root))) / "codeteam-warm.lock"),
+        "test_flags": o["flags"], "tool": str(ports.root / "bin" / "zone-tool"), "record_mtime": None,
+        "exit": None, "result": None, "reason": None, "fallback": False,
+    }

@@ -1,25 +1,24 @@
 """Exercise patrol delivery with in-memory task files, panes, mail and time."""
 import pytest
-
 from codeteam2.scheduler import Runtime
 from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.panes import FakePanes
 from dan.team.team import Team
 from dan.testing.team import patrol_manifest, write_tasks
+
 from conftest import integration_module
 
 pytestmark = integration_module
 
 
 @pytest.fixture
-def list_patrol(tmp_path, team_inputs):
+def list_patrol(tmp_path, team_inputs, bind_patrol):
     def build(enabled):
         team = Team(*team_inputs(tmp_path, product="demo", lanes=["core"],
                                  assistants={"Designer-Demo": {"role": "designer"}},
                                  cfg={"status_lists": enabled, "patrol_min": 30}))
         team.t = patrol_manifest(team)
-        # The scheduler still persists its own patrol.json under the temporary team directory.
-        team.dir.mkdir(parents=True)
+        bind_patrol(team)
         clock = team.ports.clock
 
         def task(name, ident, subject, status, age=0):

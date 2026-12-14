@@ -5,6 +5,7 @@
 
 ## files
 
+- Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/files.py::test_resolve_and_stream_records
 - Home expansion preserves shell spelling or normalizes strict paths — lib/dan/contracts/files.py::test_expanduser
 - Writing a script retains its inode and sets permissions only when requested — lib/dan/contracts/files.py::test_script_write
 - The link fixture creates matching relative symlinks on disk and in memory — lib/dan/contracts/files.py::test_script_through_link
@@ -21,12 +22,21 @@
 - Rendering writes the orchestrator role under the team home — lib/dan/contracts/team.py::test_session_roles
 - Each session warning is delivered once with its text intact — lib/dan/contracts/team.py::test_session_warning
 
+## patrol
+
+- Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/patrol.py::test_lead_tree_search_order
+- Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups — lib/dan/contracts/patrol.py::test_lane_evidence
+- A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/patrol.py::test_lane_states_follow_transcript
+- Occupancy includes descendants and refreshes at each round boundary — lib/dan/contracts/patrol.py::test_occupancy_is_sampled_once_each_round
+
 ## proc
 
 - Both process tables run literal argument and binary I/O examples — lib/dan/contracts/proc.py::test_run
 
 ## git
 
+- Patrol asks Git for a one-sided count and just the tip timestamp — lib/dan/contracts/git.py::test_patrol_history_reads
+- The one-sided commit count and tip timestamp agree with the full history — lib/dan/contracts/git.py::test_history
 - Both repositories isolate linked worktrees — lib/dan/contracts/git.py::test_worktrees
 
 ## wuji
@@ -59,3 +69,8 @@
 ## net
 
 - The HTTP fixture serves only loopback and skips real exchanges when listener creation is denied — lib/dan/contracts/net.py::test_moot_post_and_get
+
+## Zone rules
+
+- Jobs in a common package take turns on disk and in memory — lib/dan/contracts/zone.py::test_queue_packages
+- Hang decisions, build times and test counts use supplied samples and output — lib/dan/contracts/zone.py::test_watch_and_counts

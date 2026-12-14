@@ -12,3 +12,7 @@
 - Both installers preserve the success and refusal streams and statuses — tests/buildq_program/test_entries.py::test_install_output_and_status
 - A promotion records package paths in the build queue restart marker — tests/integration/land-v52-restart.py::test_after_promote_buildq_requests_restart
 - A restart request lists the changed build queue package files — tests/unit/land-v52-restart.py::test_restart_lists_buildq_package_changes
+- Runner labels match the checkout and expanded queue in plist order — zone/tests/test_codeteam_buildq_labels.py::test_buildq_labels
+- Job ports recheck missing and plain directories until a package appears — zone/tests/test_codeteam_job_port.py::test_job_port_after_the_folder_changes
+- CPU sampling omits excluded subtrees and treats a missing root as unknown — zone/tests/test_hang_rule.py::test_tree_cpu
+- The runner recognizes a cached answer only after leading wait lines — tests/buildq/runner/test_buildq_hang.py::test_answered

@@ -1,11 +1,9 @@
-"""ZIT (the integration group): team_idle over land records written to a real folder, among them wo and queue records
+"""team_idle over in-memory land records, among them wo and queue records
 that are not JSON objects or not decodable (a wo record counts as open work, a queue entry as no hold)."""
+from pathlib import Path
+
 import pytest
-
-from conftest import integration_module
-from codeteam2.team_idle import team_idle
-
-pytestmark = integration_module
+from dan.patrol.team_idle import team_idle
 
 
 @pytest.mark.parametrize(
@@ -38,10 +36,11 @@ pytestmark = integration_module
         ),
     ],
 )
-def test_team_idle_records(land_records, records, expected):
-    land, write_record = land_records
+def test_team_idle_records(patrol_inputs, records, expected):
+    land = Path("/land")
+    ports = patrol_inputs(land / "wo", land / "queue")
     for path, text in records:
-        write_record(path, text)
+        ports.files.write_atomic(land / path, text)
     now = 1_000_000.0
-    line = team_idle({"Orc": "idle"}, {"Orc": {"state_since": now - 3700}}, now, land)
+    line = team_idle(ports.files, {"Orc": "idle"}, {"Orc": {"state_since": now - 3700}}, now, land)
     assert line is None if expected is None else isinstance(line, str) and line.startswith(expected)

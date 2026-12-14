@@ -15,10 +15,12 @@ if TYPE_CHECKING:
     from dan.ports.proc import Proc
 
 
+LAUNCH_ENV = "CODETEAM_BUILDQ_LAUNCH"
+
+
 @dataclass
 class SlotRules:
     settled_env: Callable
-    labels: Callable
 
 
 @dataclass
@@ -35,7 +37,6 @@ class Rules(SlotRules):
     settings: Callable
     watch: Callable
     tree_cpu: Callable
-    parse_process_table: Callable
     free_gib: Callable
     runner_down_note: Callable
     order_trees: Callable

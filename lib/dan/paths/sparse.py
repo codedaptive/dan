@@ -1,5 +1,7 @@
 """Coverage of sparse request folders."""
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+
+from dan.paths.argv import argv_batches
 
 
 def in_sparse(path: str, paths: Iterable[str]) -> bool:
@@ -28,3 +30,12 @@ def uncovered_paths(paths: Iterable[str], have: set[str], recorded: set[str], ro
             continue
         missing.append(path)
     return missing
+
+
+def widen_for_run(paths: Iterable[str], *, sparse_paths: Callable[[], Iterable[str]],
+                  widen: Callable[[tuple[str, ...]], object]) -> tuple[str, ...]:
+    """Preserve sparse-list order and stop immediately on a refused batch."""
+    before = set(sparse_paths())
+    for batch in argv_batches(paths):
+        widen(tuple(batch))
+    return tuple(path for path in sparse_paths() if "." not in before and path not in before)

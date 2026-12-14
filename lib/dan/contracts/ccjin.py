@@ -130,3 +130,37 @@ def test_batches(batched):
     assert last["exit"] == 0 and not last["remaining"]
     assert first["ran"] + last["ran"] == 61
     assert len({row["result_id"] for row in jin.proven(root)["tests"]}) == 61
+
+
+@pytest.mark.parametrize("words,argv", [
+    (["status", "--level", "unit", "pkg-test"], ["status", "--level", "unit", "pkg-test", "--json"]),
+    (["run", "--", "bash", "pkg/check.sh"], ["run", "--json", "--", "bash", "pkg/check.sh"]),
+])
+def test_ccjin_json_flag_place(tmp_path, observed_jin, words, argv):
+    jin, seen = observed_jin
+    jin.answer(tmp_path, words, env={})
+    assert seen == [["ccjin", *argv]]
+
+
+def test_legacy_answer(receipts):
+    jin, root, _, _ = receipts
+    answer, output, _ = jin.answer(root, ["checks"], env=None, tail=True)
+    assert answer["checks"][0]["id"] == "example"
+    assert not output
+    assert jin.display(root, ["run", "example"], env=None) == 0
+    assert jin.execute(root, ["ccjin", "run", "example"], env=None) == 0
+
+
+def test_receipt_counts(receipts):
+    jin, root, edit, _ = receipts
+    for value, made, answered in ((True, 1, 0), (True, 0, 1), (False, 1, 0)):
+        edit(value)
+        result, _, _ = jin.answer(root, ["run", "example"], env=None)
+        check, = result["checks"]
+        assert check["answered"] is bool(answered)
+        assert (check["ran_seconds"] is not None) is bool(made)
+        assert check["verdict"] == ("proven" if value else "failed")
+        # A fully cached run can omit the savings section. Never infer a count for the ledger.
+        if made or "saved" in result:
+            assert result["saved"]["runs_made"] == made
+            assert result["saved"]["runs_answered"] == answered

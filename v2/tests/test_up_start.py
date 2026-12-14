@@ -6,9 +6,8 @@ import unittest
 from types import SimpleNamespace
 
 import pytest
-
-from codeteam2.up_start import up_start  # noqa: E402
-from conftest import Clock  # noqa: E402
+from dan.team.up_start import up_start
+from dan.testing.stagger import Clock
 
 T0 = 1000.0
 
@@ -53,7 +52,7 @@ def session(key):
 
 
 def up(rt, clock, st, keys, resume=False):
-    return [up_start(rt, "ws-1", session(k), st, resume, now=clock.now, sleep=clock.sleep) for k in keys]
+    return [up_start(clock, rt, "ws-1", session(k), st, resume) for k in keys]
 
 
 IDLE_A = {"a": ("idle", None, 1, 5, "t1")}            # a's terminal still at its start count: no turn yet
@@ -100,7 +99,7 @@ def test_up_start_halted(views, halted_before, st, sleeps, observations, log_cou
     clock = Clock()
     rt = FakeRuntime(clock, views=views)
     rt.team.halted = lambda: halted_before or clock.t > T0
-    assert not up_start(rt, "ws-1", session("b"), st, False, now=clock.now, sleep=clock.sleep)
+    assert not up_start(clock, rt, "ws-1", session("b"), st, False)
     assert rt.starts == []
     if sleeps is not None:
         assert clock.sleeps == sleeps
@@ -191,7 +190,3 @@ def test_up_start_releases_hold(view, check_sleep):
     assert rt.starts[1] == ("b", False, 1001.0, 1)
     if check_sleep:
         assert clock.sleeps == [1]
-
-
-if __name__ == "__main__":
-    unittest.main()

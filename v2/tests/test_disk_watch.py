@@ -1,16 +1,15 @@
 """The loop logs low disk space once per level, re-arms after recovery, and tells nobody."""
-import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import patrol  # noqa: E402
-from codeteam2.scheduler import Runtime  # noqa: E402
-from codeteam2.scheduler import runtime_disk_watch  # noqa: E402
+from codeteam2.scheduler import (
+    Runtime,
+    runtime_disk_watch,
+)
+from dan.policy import disk_warning as patrol
 
 
 @pytest.mark.parametrize("free, warned, options, expected, check", [
@@ -80,7 +79,3 @@ class DiskWatchTest(unittest.TestCase):
         self.assertIn("skipped", rt.log.call_args.args[0])
         self.assertNotIn("GiB", rt.log.call_args.args[0])
         self.assertNotIn("warned", st["_disk"])
-
-
-if __name__ == "__main__":
-    unittest.main()

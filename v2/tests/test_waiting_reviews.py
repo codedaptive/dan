@@ -1,12 +1,11 @@
 """Patrol summarizes waiting Stage 3 reviews by reviewer."""
 import datetime as dt
+import json
 
 import pytest
-
-from codeteam2 import patrol
-from conftest import integration_module, write_held_order, write_review
-
-pytestmark = integration_module
+from dan.model.patrol import WAKES
+from dan.patrol.waiting_reviews import waiting_reviews
+from dan.testing.patrol_records import write_review
 
 
 @pytest.mark.parametrize("reviews, held_records, expected", [
@@ -34,16 +33,18 @@ pytestmark = integration_module
         "REVIEWS WAITING: 1 for Perkins, oldest d 2 h; list: codeteam-land /m/team.toml queue --waiting-on Perkins",
     ], id="several"),
 ])
-def test_waiting_reviews(tmp_path, reviews, held_records, expected):
+def test_waiting_reviews(patrol_inputs, tmp_path, reviews, held_records, expected):
+    ports = patrol_inputs(tmp_path)
     land = tmp_path / "land"
-    (land / "reviews").mkdir(parents=True)
+    ports.files.ensure_folder(land / "reviews")
+    ports.files.ensure_folder(land / "wo")
     for row in held_records:
-        write_held_order(land, row)
+        ports.files.write_text(land / "wo" / (row["wo"] + ".json"), json.dumps(row))
     now = 2_000_000_000.0
     for wo, age, reviewers, stage, state in reviews:
-        write_review(land, wo, reviewers, dt.datetime.fromtimestamp(now - age * 3600, dt.timezone.utc).isoformat(),
-                     stage=stage, state=state)
+        requested = dt.datetime.fromtimestamp(now - age * 3600, dt.timezone.utc).isoformat()
+        write_review(ports.files, land, wo, reviewers, requested, stage, state)
 
-    lines = patrol.waiting_reviews(land, now, manifest="/m/team.toml")
-    assert all(not any(w in line for w in patrol.WAKES) for line in lines)
+    lines = waiting_reviews(ports.files, land, now, manifest="/m/team.toml")
+    assert all(not any(w in line for w in WAKES) for line in lines)
     assert lines == expected

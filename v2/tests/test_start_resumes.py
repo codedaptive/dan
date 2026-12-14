@@ -1,12 +1,8 @@
 """start_resumes (work order start-agent-check): a start resumes the recorded conversation when the team resumes, or
 when the missing-agent check asked for a resume. Unit tests: the pure function only."""
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.start_resumes import start_resumes  # noqa: E402
+from dan.policy.start_resumes import start_resumes
 
 
 @pytest.mark.parametrize("rec, cfg, want", [

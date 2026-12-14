@@ -1,114 +1,12 @@
 """cmd_up's starts (work order up-stagger): up starts its staff one at a time, each waiting for the one before to show
 its first turn or for START_STAGGER_S, and resumes per start_resumes with --resume standing in for the manifest's
 resume. Unit tests: a fake team, runtime, clock and sleep; the log goes to an in-memory sink."""
-import copy
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-
-from codeteam2 import cli  # noqa: E402
-from conftest import Clock  # noqa: E402
-
-T0 = 1000.0
-
-
-class Sink:
-    def __init__(self, lines):
-        self.lines = lines
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def write(self, text):
-        self.lines.append(text)
-
-
-class FakePath:
-    def __init__(self, sink):
-        self.sink = sink
-
-    def __truediv__(self, name):
-        return self
-
-    def exists(self):
-        return False
-
-    def write_text(self, text):
-        pass
-
-    def unlink(self, missing_ok=False):
-        pass
-
-    def open(self, mode):
-        return Sink(self.sink)
-
-
-class FakeTeam:
-    def __init__(self, keys, state):
-        self.dir = FakePath([])
-        self.product = "demo"
-        self.herdr_session = "demo"
-        self.t = SimpleNamespace(home=self.dir, manifest="demo.toml")
-        self.disk = state
-        self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="staff") for k in keys]
-
-    def render_roles(self):
-        pass
-
-    def approve_dirs(self, warn=None):
-        return 0
-
-    def halted(self):
-        return False
-
-    def held(self, key):
-        return False
-
-    def sessions(self):
-        return self._sessions
-
-    def session(self, name):
-        return next((s for s in self._sessions if s.key == name), None)
-
-    def load_state(self):
-        return copy.deepcopy(self.disk)
-
-
-class FakeRuntime:
-    """observe() returns views[i] on its i-th call (the last one repeats); cmd_up makes the first call itself."""
-
-    def __init__(self, team, clock, views):
-        self.team = team
-        self.clock = clock
-        self.views = views
-        self.observes = 0
-        self.starts = []
-        self.logs = []
-        self.log = self.logs.append
-        self.herdr = SimpleNamespace(ensure_server=lambda path: False)
-
-    def workspace(self):
-        return "ws-1"
-
-    def observe(self, ws):
-        self.observes += 1
-        return self.views[min(self.observes, len(self.views)) - 1]
-
-    def start(self, s, st, resume=False):
-        self.starts.append((s.key, resume, self.clock.t, self.observes))
-        rec = {"starting_at": self.clock.t, "first_turn_seen": False, "start_completion": 0, "start_term": "t1"}
-        st.setdefault(s.key, {}).update(rec)
-        self.team.disk.setdefault(s.key, {}).update(rec)
-        return True
-
-
-ABSENT = {"a": ("absent", None, None), "b": ("absent", None, None)}
-A_NO_TURN = {"a": ("idle", None, 1, 0, "t1"), "b": ("absent", None, None)}
-A_TURNED = {"a": ("idle", None, 2, 1, "t1"), "b": ("absent", None, None)}
+from codeteam2 import cli
+from dan.testing.stagger import A_NO_TURN, A_TURNED, ABSENT, Clock, FakeRuntime, FakeTeam
 
 
 def up(views, state=None, resume=False):
@@ -116,7 +14,7 @@ def up(views, state=None, resume=False):
     team = FakeTeam(["a", "b"], state or {})
     rt = FakeRuntime(team, clock, views)
     args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=resume, no_loop=True)
-    with mock.patch("codeteam2.scheduler.ts", clock.now), mock.patch("codeteam2.up_start.time.sleep", clock.sleep), \
+    with mock.patch("codeteam2.program.clock.now", clock.now), mock.patch("codeteam2.program.clock.sleep", clock.sleep), \
             mock.patch("builtins.print"):
         cli.cmd_up(team, rt, args)
     return rt, clock

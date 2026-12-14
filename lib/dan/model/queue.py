@@ -2,6 +2,8 @@
 from __future__ import annotations
 from dataclasses import dataclass
 
+SINGLE_WAIT = "zone-test: a run is already going in this worktree; waiting for its result"
+
 
 @dataclass
 class Config:

@@ -1,5 +1,8 @@
 - The root conftest registers dan.testing with kind testing — tests/unit/test_dan_layers.py::test_plugin_loaded
 - The plugin may use data, pure, ports, fakes and contracts, never adapters or logic — tests/unit/test_dan_layers.py::test_testing_dependencies
+- The zone checkout fixture keeps file edits and the fake Git working tree in sync — tests/zone/unit/test_commit_record.py::test_change_is_not_clean
+- Copying a receipt project excludes Git maintenance locks — tests/zone/unit/test_receipt_team.py::test_team_copy_excludes_git_lock
+- Inline, multiline and home-relative manifests select the same lane through Make and the fake checkout — tests/zone/unit/test_zone_tool_ccjin_make.py::test_zone_test_one_via_jin
 
 ## buildq
 
@@ -11,6 +14,13 @@
 - Team fixtures supply isolated session, filesystem and clock inputs — v2/tests/test_team_ports.py::test_state_lock_and_update
 - Task fixtures set ages relative to one observation time — v2/tests/test_cmd_lists.py::test_integration_lists
 - Patrol reads the same lane records and paths as the seat source — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_exceptions
+
+## patrol and launch
+
+- Independent worktree histories preserve commit times and the common observation time — v2/tests/test_own_work_time.py::test_own_work_time
+- The stagger clock records each requested delay — v2/tests/test_up_start.py::test_up_start_after_observation
+- Shared transcript records cover original and resumed helper prompts — v2/tests/test_quiet_judges_lanes.py::test_open_work_order_leads
+- Launch, up and wake share staggered observations and start timestamps — v2/tests/integration/test_wake_run_launch.py::test_wake_launch_survives_five_consecutive_held_starts
 
 ## hooks
 

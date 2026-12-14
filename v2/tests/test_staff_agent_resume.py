@@ -5,16 +5,17 @@ confirm_exit reads), as Runtime.stop and Runtime.start write them; check_agents'
 in-memory agent file and transcript (as test_check_agents does)."""
 import datetime as dt
 import importlib
-import sys
+import json
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-mod = importlib.import_module("codeteam2.check_agents")
-from codeteam2.scheduler import plan  # noqa: E402
-from codeteam2.start_or_hold import start_or_hold  # noqa: E402
+from dan.testing.patrol import patrol_inputs
+
+mod = importlib.import_module("dan.team.check_agents")
+from codeteam2.scheduler import plan
+from codeteam2.start_or_hold import start_or_hold
 
 UTC = dt.timezone.utc
 S0 = dt.datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC).timestamp()        # the designer's start
@@ -59,7 +60,7 @@ class FakeRuntime:
     def transcript(self, rec):
         return TRANSCRIPT if rec.get("sid") == "sid-designer" else None
 
-    def _waits(self):
+    def needs_observation(self):
         return False
 
     def stop(self, s, st, reason="asked"):
@@ -85,13 +86,13 @@ class StaffAgentResumeTests(unittest.TestCase):
     def setUp(self):
         self.rt = FakeRuntime()
         self.records = [listing("2026-11-20T09:00:05Z")]
-        for name, fake in (("_read_text", lambda path: AGENT_TEXT),
-                           ("_exists", lambda path: str(path) in {str(AGENTS / f"{n}.md") for n in ALLOWED}),
-                           ("_read_records", lambda path: list(self.records) if str(path) == TRANSCRIPT else []),
-                           ("session_agent_file", lambda team, s: AGENT_FILE)):
-            p = patch.object(mod, name, fake)
-            p.start()
-            self.addCleanup(p.stop)
+        self.io = patrol_inputs(AGENTS, "/t")
+        self.io.files.write_text(AGENT_FILE, AGENT_TEXT)
+        for name in ALLOWED:
+            self.io.files.write_text(AGENTS / f"{name}.md", "")
+        agent = patch.object(mod, "session_agent_file", return_value=AGENT_FILE)
+        agent.start()
+        self.addCleanup(agent.stop)
         self.st = {"designer": {"sid": "sid-designer", "starting_at": S0, "first_turn_seen": True}}
 
     def plan_at(self, now, held=frozenset()):
@@ -99,7 +100,8 @@ class StaffAgentResumeTests(unittest.TestCase):
 
     def check_at(self, now):
         self.rt.clock = now
-        mod.check_agents(self.rt, {"designer": DESIGNER}, {"designer": "idle"}, self.st, now, set())
+        self.io.files.write_text(TRANSCRIPT, "\n".join(map(json.dumps, self.records)))
+        mod.check_agents(self.io.files, Path("/turn"), self.rt, {"designer": DESIGNER}, {"designer": "idle"}, self.st, now, set())
 
     def stopped_for_agents(self):
         self.check_at(CHECKED)
@@ -130,7 +132,3 @@ class StaffAgentResumeTests(unittest.TestCase):
         self.stopped_for_agents()
         self.assertEqual(starts(self.plan_at(RESTART, held={"designer"})), [])
         self.assertEqual(starts(self.plan_at(LATER, held={"designer"})), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

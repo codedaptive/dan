@@ -48,7 +48,7 @@ def cmd_status(team, rt, a):
         waiting = len(real_mail(rt.store.pending(s.key, held=True)))
         print(f"  {s.display:22} {status:9} {dur:>6}  {waiting:>7} "
               f"{c.get('delivered', 0):>9}  {pane or '-'}{'  ' + '; '.join(notes) if notes else ''}")
-    from ..patrol import latest
+    from codeteam2.program import latest
     at, lines = latest(team.dir / "patrol.json")
     if lines:
         print(f"  patrol ({int((now - at) / 60)} min ago):")

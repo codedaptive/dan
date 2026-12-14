@@ -3,7 +3,7 @@ import tomllib
 from tomllib import TOMLDecodeError
 from typing import cast
 
-from dan.model.errors import ManifestDepthError, ManifestError, TextError
+from dan.model.errors import JjError, ManifestDepthError, ManifestError, TextError
 from dan.model.files import record_text
 from dan.model.team import Team
 
@@ -41,3 +41,14 @@ def manifest_data(source: bytes, *, binary: bool = False) -> Team:
         raise ManifestError(str(error)) from error
     except RecursionError as error:
         raise ManifestDepthError(str(error)) from error
+
+
+def team_history(team: Team, path: str) -> str:
+    """An omitted history selects Wuji. An invalid table or an unknown history is a refusal."""
+    land = team.get("land", {})
+    if not isinstance(land, dict):
+        raise JjError(f"[land] = {land!r} in {path}: codeteam needs a table")
+    value = land.get("history", "ccwuji")
+    if value != "ccwuji":
+        raise JjError(f"[land] history = {value!r} in {path}: codeteam knows only \"ccwuji\"")
+    return value

@@ -10,5 +10,10 @@
 - The module check rejects test names and pytest globs only outside test folders — tests/unit/test_dan_is_test_file.py::test_misplaced_test_modules
 - Test moves ignore test folders but keep full-path globs — tests/unit/test_dan_is_test_file.py::test_moves_ignore_folder_names
 - Interface checks keep their legacy test markers — tests/unit/test_dan_is_test_file.py::test_legacy_marks
+- Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/patrol.py::test_lead_tree_search_order
+- Path batches preserve order and count UTF-8 bytes and terminators — tests/zone/unit/test_widen_request.py::test_argv_batches
+- Temporary widening preserves batch order and reports only newly checked-out paths — zone/tests/test_codeteam_ccwuji_seams.py::test_widen_for_run
+- The installed Wuji and Homebrew Git remain selected under a system PATH — tests/zone/integration/test_widen_record.py::test_widen_needed_after_narrow
+- Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/land-v55-main.py::test_buildq_dir, tests/buildq/runner/test_slot_class.py::test_queue_dir
 - The longest matching lane area wins and ties exclude foreign edits — tests/unit/test_lane_walls_in_area.py::test_in_area
 - The current account expands against the supplied home even when the host account differs — lib/dan/contracts/files.py::test_hook_records

@@ -22,4 +22,3 @@ class HookPorts(Protocol):
     jin: ReceiptJin | None
     generated_key: Callable
     generated_crossing: Callable
-    record_review: Callable

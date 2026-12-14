@@ -13,13 +13,13 @@ from codeteam_folder_kind import folder_kind
 GROUP_EXPANSION = re.compile(r"\$\{?(?:CODETEAM_TEST_GROUP|GROUP)\b")
 
 
-def shell_test_kind(path: Path, rel: str) -> str | None:
+def shell_test_kind(path: Path, rel: str, *, files=None) -> str | None:
     """The folder kind of rel; else None when the script expands the group variable; else "unit"."""
     kind = folder_kind(rel)
     if kind:
         return kind
     try:
-        text = path.read_text(errors="replace")
+        text = path.read_text(errors="replace") if files is None else files.read_text(path, errors="replace")
     except OSError:
         return "unit"
     return None if GROUP_EXPANSION.search(text) else "unit"

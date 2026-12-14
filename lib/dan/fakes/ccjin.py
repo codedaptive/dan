@@ -3,8 +3,10 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
+from shlex import join
 
 from dan.fakes.clock import FakeClock
+from dan.jin.argv import json_words
 from dan.jin.receipts import receipt_proof, selection_required
 from dan.model.errors import JinError
 from dan.model.jin import Proof, TestResult
@@ -16,6 +18,7 @@ class Check:
     passes: Callable[[dict], bool]
     level: str = "unit"
     kind: str = "command"
+    runner: str = ""
 
     def covers_path(self, path):
         return not self.covers or any(path == c or path.startswith(c + "/") or fnmatchcase(path, c)
@@ -29,10 +32,58 @@ class FakeReceiptJin:
         self.declared = dict(checks or {})
         self.commands = dict(commands or {})
         self.release = version
+        self.calls = []
+        self.count_cached_runs = False
         self.files = {}
         self.results = {}
         self.latest = {}
         self.commits = {}
+
+    def answer(self, root, words, *, env, tail=False):
+        self.calls.append(json_words(words))
+        return self._answer(root, words, env), "", ""
+
+    def _answer(self, root, words, env):
+        verb, *args = words
+        if verb == "checks":
+            answer = self.checks(root, env=env)
+        elif verb == "proven":
+            answer = self.commit_receipts(root, *args, env=env)
+        elif verb == "show":
+            answer = self.receipt(root, *args, env=env)
+        else:
+            command = ()
+            if "--" in args:
+                i = args.index("--")
+                command, args = tuple(args[i + 1:]), args[:i]
+            level = None
+            if "--level" in args:
+                i = args.index("--level")
+                level = args.pop(i + 1)
+                args.pop(i)
+            if verb == "status":
+                answer = self.status(root, tuple(args), level=level, env=env)
+            elif verb == "run":
+                fresh, failed = "--fresh" in args, "--failed" in args
+                selectors = tuple(arg for arg in args if arg not in ("--fresh", "--failed"))
+                answer = self.run_checks(root, selectors, level=level, fresh=fresh, failed=failed,
+                                         command=command, env=env)
+            else:
+                raise JinError(f"unknown receipt verb {verb}")
+        return answer
+
+    def display(self, root, words, *, env):
+        self.calls.append(list(words))
+        answer = self._answer(root, words, env)
+        return answer["exit"]
+
+    def execute(self, root, command, *, env):
+        args = list(command)
+        if args and args[0] == "env":
+            args.pop(0)
+        while args and "=" in args[0]:
+            args.pop(0)
+        return self.display(root, args[1:], env=env)
 
     def version(self, root, *, env=None):
         return self.release
@@ -52,8 +103,9 @@ class FakeReceiptJin:
         if executed:
             verdict = "proven" if check.passes(inputs.copy()) else "failed"
             result_id = f"{len(self.results) + 1:016x}"
-            self.results[result_id] = {"receipt": result_id, "inputs": inputs, "verdict": verdict, "exit": 0, "tools": {},
-                                           "check": {"id": name, "level": check.level, "kind": check.kind}}
+            self.results[result_id] = {"receipt": result_id, "inputs": inputs, "verdict": verdict, "exit": 0,
+                                       "tools": {check.runner: {}} if check.runner else {},
+                                       "check": {"id": name, "level": check.level, "kind": check.kind}}
             self.latest[name] = result_id
         result_id = self.latest.get(name)
         verdict = self.results[result_id]["verdict"] if result_id else None
@@ -67,7 +119,7 @@ class FakeReceiptJin:
         if command:
             if tuple(command) not in self.commands:
                 raise JinError(f"unknown command check {command}")
-            checks = {repr(command): self.commands[tuple(command)]}
+            checks = {join(command): self.commands[tuple(command)]}
         rows = []
         for name, check in checks.items():
             if level and level != check.level:
@@ -88,7 +140,11 @@ class FakeReceiptJin:
                 code = 1
             elif failed or any(r["verdict"] == "unproven" for r in rows):
                 code = 6
-        return {"verb": verb, "exit": code, "checks": rows, "problems": []}
+        result = {"verb": verb, "exit": code, "checks": rows, "problems": []}
+        if verb == "run" and (self.count_cached_runs or any(r["ran_seconds"] is not None for r in rows)):
+            result["saved"] = {"runs_made": sum(r["ran_seconds"] is not None for r in rows),
+                               "runs_answered": sum(r["answered"] for r in rows)}
+        return result
 
     def checks(self, root, *, env=None):
         return self._select("checks", (), None)

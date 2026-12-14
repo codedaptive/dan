@@ -1,11 +1,8 @@
 """allowed_agents (work order start-agent-check): the names in an agent file's Agent(...) allow-list, read from the
 tools line of its front matter. Unit tests: the pure function only, over texts written here."""
-import sys
-import pytest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.allowed_agents import allowed_agents  # noqa: E402
+import pytest
+from dan.policy.allowed_agents import allowed_agents
 
 REAL_TOOLS = ("tools: Read, Glob, Grep, Bash, Write, Edit, SendMessage, Agent(request-lead, change-reviewer, "
               "spec-guard-check, root-cause-investigator, test-runner), TaskCreate, mcp__codegraph__codegraph_explore")

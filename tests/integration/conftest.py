@@ -94,39 +94,6 @@ def load_script(name, relative):
 
 
 @pytest.fixture
-def print_done():
-    return load_script("zone_tool_print_done_build", "bin/zone-tool").print_done
-
-
-@pytest.fixture
-def print_job(tmp_path):
-    def prepare(record, answered):
-        path = tmp_path / "record.json"
-        if record == "unreadable":
-            path.mkdir()
-        elif record == "invalid_json":
-            path.write_text("{")
-        elif record == "no_field":
-            path.write_text(json.dumps({"result": "PASS"}))
-        elif record == "nonnumeric":
-            path.write_text(json.dumps({"build_seconds": "12"}))
-        elif record != "missing":
-            path.write_text(json.dumps({"build_seconds": record}))
-        return {
-            "ticket": "job-1",
-            "submitted": 100.0,
-            "started": 400.4,
-            "finished": 402.0,
-            "exit": 0,
-            "result": "PASS",
-            "record": str(path),
-            "answered": answered,
-        }
-
-    return prepare
-
-
-@pytest.fixture
 def stop_hook(tmp_path):
     from dan.hooks.session import Session
     from dan.hooks.zone_guard.main import main

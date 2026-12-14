@@ -11,19 +11,19 @@ from pathlib import Path
 _SKIPPED = {"target", "node_modules"}
 
 
-def cargo_package_folders(workspace: Path) -> dict[str, str | None] | None:
+def cargo_package_folders(workspace: Path, *, walk=os.walk, is_file=Path.is_file, read=Path.read_text) -> dict[str, str | None] | None:
     """{package name: folder relative to `workspace` as posix, "." for the root} for every Cargo.toml with a
     [package] name; a name found in two folders maps to None; an unparsable Cargo.toml is skipped. None when
     `workspace` has no Cargo.toml of its own."""
-    if not (workspace / "Cargo.toml").is_file():
+    if not is_file(workspace / "Cargo.toml"):
         return None
     folders: dict[str, str | None] = {}
-    for root, dirs, files in os.walk(workspace):
+    for root, dirs, files in walk(workspace):
         dirs[:] = [d for d in dirs if d not in _SKIPPED and not d.startswith(".")]
         if "Cargo.toml" not in files:
             continue
         try:
-            name = tomllib.loads((Path(root) / "Cargo.toml").read_text()).get("package", {}).get("name")
+            name = tomllib.loads(read(Path(root) / "Cargo.toml")).get("package", {}).get("name")
         except tomllib.TOMLDecodeError:
             continue
         if name is not None:

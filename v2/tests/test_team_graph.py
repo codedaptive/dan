@@ -1,16 +1,14 @@
-"""Check the three W3a package boundaries without executing the v1 program."""
+"""Check the team, list and patrol boundaries without executing the v1 program."""
 import ast
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 import pytest
-
 from dan.layers_imports import imports
-
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGES = {"codeteam2": ROOT / "v2/codeteam2", "dan.team": ROOT / "lib/dan/team",
-            "dan.lists": ROOT / "lib/dan/lists"}
+            "dan.lists": ROOT / "lib/dan/lists", "dan.patrol": ROOT / "lib/dan/patrol"}
 
 
 def package_graph(sources):
@@ -34,9 +32,12 @@ def test_team_graph():
             module = name + "." + ".".join(path.relative_to(root).with_suffix("").parts)
             sources[module.removesuffix(".__init__")] = module.rpartition(".")[0], path.read_text()
     graph = package_graph(sources)
-    assert graph["codeteam2"] == {"dan.team", "dan.lists"}
+    assert graph["codeteam2"] == {"dan.team", "dan.lists", "dan.patrol"}
+    assert graph["dan.patrol"] == {"dan.team", "dan.lists"}
+    assert graph["dan.lists"] == {"dan.team"}
     assert not graph["dan.team"]
-    assert not any(path.exists() for path in (PACKAGES["codeteam2"] / "team", PACKAGES["codeteam2"] / "lists"))
+    for old in ("team", "lists", "patrol"):
+        assert not list((PACKAGES["codeteam2"] / old).rglob("*.py"))
     tuple(TopologicalSorter(graph).static_order())
 
 

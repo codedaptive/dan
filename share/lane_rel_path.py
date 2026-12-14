@@ -7,12 +7,12 @@ import os
 from pathlib import Path
 
 
-def lane_rel_path(path: str, root: Path) -> str:
+def lane_rel_path(path: str, root: Path, *, canonical=Path.resolve) -> str:
     """path relative to root when under root or root resolved (macOS's /var is /private/var), else normalised."""
     p = os.path.normpath(path)
     if not os.path.isabs(p):
         return p
-    for base in (os.path.normpath(str(root)), os.path.normpath(str(root.resolve()))):
+    for base in (os.path.normpath(str(root)), os.path.normpath(str(canonical(root)))):
         if p == base:
             return "."
         if p.startswith(base.rstrip("/") + "/"):

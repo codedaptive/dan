@@ -1,4 +1,4 @@
-from codeteam2.reports import exception_lines, milestone_lines
+from dan.lists.reports import exception_lines, milestone_lines
 
 
 def cmd_lists(team, rt, a):

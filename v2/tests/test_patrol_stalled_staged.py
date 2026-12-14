@@ -1,12 +1,45 @@
 """Staged trees are not reported as stalled: STALLED WORK ORDER lines and STALLED WAIT targets."""
+from types import SimpleNamespace
+
 import pytest
+from dan.patrol.patrol_stalled_waits import patrol_stalled_waits
+from dan.patrol.staged_trees import staged_trees
+from dan.patrol.stalled_work_orders import stalled_work_orders
+from dan.testing.patrol_records import work_tree
 
-from conftest import integration_module
-from codeteam2 import patrol
-from codeteam2.patrol_stalled_waits import patrol_stalled_waits
-from codeteam2.program import v1
 
-pytestmark = integration_module
+@pytest.fixture
+def staged_team(patrol_inputs, tmp_path):
+    root = tmp_path / "team"
+    ports = patrol_inputs(root / "land/wo")
+    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}})
+    def build(zone, wo, ledgers, age):
+        for lane, text in ledgers.items():
+            directory = root / "workcrews" / lane
+            ports.files.ensure_folder(directory)
+            ports.files.write_text(directory / ".ledger.md", text)
+        tree = root / "wo" / zone / wo
+        now = ports.clock.now()
+        ports.ledger.activity[tree] = now - age
+        base = work_tree(ports, tree, now - age)
+        return SimpleNamespace(team=team, ports=ports, land_dir=root / "land", now=now,
+                               lanes={k: {} for k in ledgers},
+                               record={"tree": str(tree), "zone": zone, "wo": "repair", "base": base})
+    return build
+
+
+@pytest.fixture
+def stalled_staged_case(staged_team, request):
+    stage, ids, name = request.param
+    return staged_team("alpha", name, {"alpha": f"repair · {stage} · {ids}\n"}, 7200)
+
+
+@pytest.fixture
+def staged_wait_case(staged_team, request):
+    zone, wo, ledgers = request.param
+    case = staged_team(zone, wo, ledgers, 12 * 3600)
+    case.record["wo"] = wo
+    return case
 
 
 @pytest.mark.parametrize(
@@ -21,8 +54,8 @@ pytestmark = integration_module
 )
 def test_staged_trees_are_not_reported_stalled(stalled_staged_case, expect_stalled):
     case = stalled_staged_case
-    staged = patrol.staged_trees(v1, case.team, {"alpha": {}}, frozenset())
-    lines = patrol.stalled_work_orders(case.land_dir, {"alpha": "absent"}, {}, {}, case.now,
+    staged = staged_trees(case.ports, case.team, {"alpha": {}}, frozenset())
+    lines = stalled_work_orders(case.ports, case.land_dir, {"alpha": "absent"}, {}, {}, case.now,
                                       records=[case.record], staged=staged)
     if expect_stalled:
         assert len(lines) == 1
@@ -49,7 +82,7 @@ def test_staged_trees_are_not_reported_stalled(stalled_staged_case, expect_stall
 )
 def test_stalled_wait_exempts_only_the_staged_tree(staged_wait_case, expected_prefix):
     case = staged_wait_case
-    lines = patrol_stalled_waits(case.team, case.lanes, [case.record], frozenset(), frozenset(), case.now, {})
+    lines = patrol_stalled_waits(case.ports, case.team, case.lanes, [case.record], frozenset(), frozenset(), case.now, {})
     if expected_prefix is None:
         assert lines == []
     else:

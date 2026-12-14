@@ -1,15 +1,9 @@
-"""Unit tests for how stalled-wait detection's patrol adapter (codeteam2.patrol_stalled_waits) reads lane ledgers
+"""Unit tests for how stalled-wait detection's patrol adapter (dan.patrol.patrol_stalled_waits) reads lane ledgers
 and review sets."""
 import datetime as dt
-import sys
-from pathlib import Path
-from types import SimpleNamespace
-from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.patrol_stalled_waits import _sets, patrol_stalled_waits  # noqa: E402
-from codeteam2.program import v1  # noqa: E402
-
+from dan.patrol.patrol_stalled_waits import _sets, patrol_stalled_waits
+from dan.testing.patrol import wait_evidence
 
 NOW = 1_000_000.0
 RECORDS = [
@@ -19,17 +13,8 @@ RECORDS = [
 
 
 def _evidence_glue(records, lanes, held, texts, rows=(), activity=NOW - 12 * 3600):
-    with mock.patch.object(Path, "is_dir", return_value=True), \
-            mock.patch.object(Path, "stat", side_effect=FileNotFoundError), \
-            mock.patch.object(v1, "landing", return_value=True), \
-            mock.patch.object(v1, "lane_ledger_dir", side_effect=lambda t, n, r: Path("/ledger") / n), \
-            mock.patch.object(v1, "_someone_inside", return_value=False), \
-            mock.patch.object(v1, "_last_activity", return_value=activity), \
-            mock.patch("codeteam2.patrol_stalled_waits._read_text",
-                       side_effect=lambda path: texts.get(path.parent.name, "")), \
-            mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=list(rows)), \
-            mock.patch("codeteam2.patrol_stalled_waits._commit_time", return_value=NOW - 12 * 3600):
-        return patrol_stalled_waits(SimpleNamespace(root=Path("/team")), lanes, records, held, frozenset(), NOW, {})
+    ports, team = wait_evidence(records, texts, rows, NOW, activity)
+    return patrol_stalled_waits(ports, team, lanes, records, held, frozenset(), NOW, {})
 
 
 def test_evidence_glue_ignores_held_lane_ledger():
@@ -155,8 +140,8 @@ def test_sweep_review_set_omits_closed_member():
     requested = dt.datetime.fromtimestamp(NOW - 10 * 3600, dt.timezone.utc).isoformat()
     rows = [{"wo": "B", "state": "findings", "requested": requested,
              "with": [{"wo": "A"}, {"wo": "closed"}]}]
-    with mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=rows):
-        assert _sets(Path("/team/land"), {"A", "B"}) == [(["B", "A"], NOW - 10 * 3600, {"B"})]
+    ports, team = wait_evidence([], {}, rows, NOW, 0)
+    assert _sets(ports.files, team.root / "land", {"A", "B"}) == [(["B", "A"], NOW - 10 * 3600, {"B"})]
     lines = _evidence_glue(RECORDS, {"z": {}}, frozenset(), {}, rows)
 
     assert len(lines) == 1

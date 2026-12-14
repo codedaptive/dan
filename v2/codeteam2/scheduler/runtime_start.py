@@ -1,12 +1,12 @@
 """Runtime.start: a session started in its pane, its first prompt carrying its mail."""
-# ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
-# every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
-from .. import scheduler as _pkg
-from ..helpers.earlier_sids import earlier_sids
+# Scheduler calls read scheduler.ts at call time. up_start uses the clock supplied by the program.
 from dan.model.errors import HerdrError
-from ..store import RUNTIME
-from dan.model.team import Session
 from dan.model.scheduler import START_GRACE_S
+from dan.model.team import Session
+from dan.transcripts.earlier_sids import earlier_sids
+
+from .. import scheduler as _pkg
+from ..store import RUNTIME
 from .constants import BUNDLE_MAX
 
 

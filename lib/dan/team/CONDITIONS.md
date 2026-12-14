@@ -30,3 +30,17 @@
 - Only an absent list key requests an unset — v2/tests/test_task_list_unset.py::test_task_list_unset
 - The launcher emits exactly the selected seat's task list assignment — v2/tests/test_launch_task_list.py::test_launch_script_task_list
 - Installer errors produce a single warning through the supplied log — v2/tests/test_team_ports.py::test_default_log_receives_installer_failure_once
+- Agent files use the same seat launch target and overrides as the launcher — v2/tests/test_session_agent_file.py::test_session_agent_file
+- An agent check replays delta listings across a resume — v2/tests/test_check_agents_resume.py::test_check_agents_resume
+- A missing request lead allows at most three consecutive resumes — v2/tests/test_check_agents_resume.py::test_check_agents_resume_chain
+- The agent check sends a single alert when retries end — v2/tests/test_check_agents.py::CheckAgentsTests::test_still_missing_after_the_resume_alerts_once_and_never_resumes_again
+- A resume turn holds the lock across publication and preserves the record on failure — v2/tests/test_patrol_ports.py::test_turn_is_exclusive_and_a_failed_change_preserves_the_record
+- Clearing a wake preserves a newer request — v2/tests/test_clear_wake.py::test_clear_wake
+- A halt during a stagger prevents the next start — v2/tests/test_up_start.py::test_up_start_halted
+- A detached wake allows the full launch wait and reports the output tail — v2/tests/integration/test_wake_run_launch.py::test_wake_run_launches_without_timeout_and_notifies_output
+- Cleanup accepts only the worktree root — v2/tests/test_patrol_ports.py::test_worktree_must_be_its_own_root
+- Helper state follows transcript and parent evidence — v2/tests/test_helper_state.py::test_helper_state
+- Prompt reads preserve Unicode separators within a JSON line — v2/tests/test_patrol_ports.py::test_first_prompt_reads_physical_records
+- A session may send only as its own seat — v2/tests/test_say.py::test_say_sender_is_session
+- Unknown recipient detection respects cross-team forwarding and fallback — v2/tests/test_say_unknown.py::test_unknown_names
+- Agent checks log the native error name for missing transcripts and malformed agent files — v2/tests/test_check_agents_resume.py::test_agent_check_logs_native_read_error

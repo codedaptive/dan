@@ -2,6 +2,7 @@
 import errno
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from pathlib import Path
 from threading import Event
 
 import pytest
@@ -13,6 +14,7 @@ from dan.model.errors import (
     ManifestError,
     TextError,
 )
+from dan.model.files import FileInfo
 from dan.ports.files import Files
 
 pytest_plugins = ["dan.contracts.program.files"]
@@ -79,6 +81,12 @@ def test_failed_write(files: Files, record_folder):
     assert files.list_folder(record_folder.parent) == before
     assert files.read_text(path) == "saved"
     assert files.list_folder(record_folder) == ["job"]
+
+
+def test_file_info_wall_seconds():
+    # At this timestamp a float divisor gives the preceding float, unlike stat().st_mtime.
+    info = FileInfo(6, 1797226623036424557, 1, 0o600, False, True)
+    assert info.mtime == 1797226623.0364246 == float(Decimal(info.mtime_ns).scaleb(-9))
 
 
 def test_append_and_info(files: Files, record_folder):
@@ -266,6 +274,28 @@ def test_private_copy(files, record_folder):
     assert not files.exists(folder) and files.exists(source)
 
 
+def test_directory_link(files, record_folder, folder_link):
+    assert files.info(folder_link).is_dir
+    assert files.is_link(folder_link)
+    assert files.resolve(folder_link / "missing") == record_folder / "missing"
+    assert files.resolve(folder_link / "..") == record_folder.parent
+    assert not files.is_link(record_folder)
+    assert not files.is_link(record_folder / "missing")
+
+
+def test_named_temporary_folder(files, record_folder):
+    folder = Path(files.temporary_folder(parent=record_folder, prefix="zt-"))
+    try:
+        assert folder.parent == record_folder
+        assert folder.name.startswith("zt-")
+        assert files.info(folder).mode == 0o700
+    finally:
+        files.discard_folder(folder)
+    assert not files.exists(folder)
+    with pytest.raises(FileError):
+        files.temporary_folder(parent=record_folder / "absent")
+
+
 def test_glob_forms(files: Files, record_folder):
     visible = record_folder / "visible"
     hidden = record_folder / ".hidden"
@@ -294,6 +324,24 @@ def test_output_tree(files, record_folder):
     assert files.walk_files(trash) == [trash / "debug/tool"]
     files.remove_tree(trash)
     assert not files.exists(trash)
+
+
+@pytest.mark.parametrize("exists", [False, True])
+def test_guard_lock(files, record_folder, make_link, exists):
+    path, link = record_folder / "guard", record_folder / "link"
+    if exists:
+        files.write(path, "unchanged")
+    make_link(link, path.name)
+    with pytest.raises(FileError) as error:
+        files.lock(link, follow=False)
+    assert error.value.errno == errno.ELOOP
+    assert files.exists(path) == exists
+    token = files.lock(path, follow=False)
+    try:
+        assert files.lock(link, timeout=0) is None
+        assert files.read_text(path) == ("unchanged" if exists else "")
+    finally:
+        files.unlock(token)
 
 
 def test_symlink_metadata(files, record_folder, make_link):
@@ -340,6 +388,29 @@ def test_expanduser(files, record_folder):
     assert files.expanduser("~/a//b/") == f"{record_folder}/a//b/"
     assert files.expanduser("~/a//b/", strict=True) == str(record_folder / "a/b")
     assert files.expanduser("here/~/x") == "here/~/x"
+
+
+def test_resolve_and_stream_records(files: Files, record_folder):
+    path = record_folder / "log"
+    assert files.resolve(record_folder / "other/../log") == path
+    files.write_atomic(path, b"a\rb\r\nc\xe2\x80\xa8d\n\xffend")
+    assert list(files.lines(path, errors="replace")) == ["a\n", "b\n", "c\u2028d\n", "\ufffdend"]
+    assert list(files.lines(path, errors="ignore"))[-1] == "end"
+    with pytest.raises(TextError):
+        list(files.lines(path))
+    with pytest.raises(FileError):
+        list(files.lines(record_folder / "absent"))
+
+
+def test_write_through_link(files, record_link):
+    link, target = record_link
+    inode = files.info(target).inode
+    files.write_text(link, "changed")
+    assert files.is_link(link)
+    assert files.info(target).inode == inode
+    assert files.read_text(target) == "changed"
+    assert files.exists(link) and files.info(link).inode == inode
+    assert files.read_text(link) == "changed" and files.read_bytes(link) == b"changed"
 
 
 def test_script_through_link(files: Files, record_folder, make_link):

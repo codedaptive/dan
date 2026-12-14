@@ -4,7 +4,8 @@ import os
 
 import pytest
 
-import codeteam_jj as layer
+from dan.program.zone import zone_ports
+from dan.zone.widen_request import widen_state
 
 
 pytestmark = pytest.mark.skipif(
@@ -34,4 +35,4 @@ def test_widen_state_excludes_rebased_zone_files(seam_repo, tmp_path):
     git(folder, "git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
         "rebase", "refs/heads/zone/a")
 
-    assert layer.widen_state(folder)[1]["own_files"] == ["a/own"]
+    assert widen_state(folder, ports=zone_ports())[1]["own_files"] == ["a/own"]

@@ -3,9 +3,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-
-from test_cmd_up_stagger import ABSENT, A_NO_TURN, A_TURNED, Clock, FakeRuntime, FakeTeam
 from codeteam2 import cli
+from dan.testing.stagger import A_NO_TURN, A_TURNED, ABSENT, Clock, FakeRuntime, FakeTeam
 
 
 def launch(views, state=None, resume=False):
@@ -13,7 +12,7 @@ def launch(views, state=None, resume=False):
     team = FakeTeam(["a", "b"], state or {})
     rt = FakeRuntime(team, clock, views)
     args = SimpleNamespace(targets=["a", "b"], now=False, resume=resume)
-    with mock.patch("codeteam2.scheduler.ts", clock.now), mock.patch("codeteam2.up_start.time.sleep", clock.sleep), \
+    with mock.patch("codeteam2.program.clock.now", clock.now), mock.patch("codeteam2.program.clock.sleep", clock.sleep), \
             mock.patch("builtins.print"):
         cli.cmd_launch(team, rt, args)
     return rt, clock

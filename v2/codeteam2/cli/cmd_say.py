@@ -2,19 +2,18 @@ import datetime as dt
 import os
 import sys
 
-from ..say_unknown import unknown_names
-from ..sender_refusal import sender_refusal
-from ..store import FLAG_NO_WAKE, RUNTIME
-from codeteam2.program import v1
-from codeteam2.program import append_channel_line
 from dan.manifest.seats import loop_seat_name as seat_name
+from dan.team.say_unknown import unknown_names
+
+from codeteam2.program import append_channel_line, sender_refusal, v1
+
+from ..store import FLAG_NO_WAKE, RUNTIME
 from . import constants
 from .for_creator import for_creator
 from .forward import forward
 from .link_target import link_target
 from .other_team import other_team
 from .say_hint import say_hint
-
 
 TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
 

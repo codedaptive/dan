@@ -6,7 +6,8 @@ from dan.timefmt.stamp import stamp
 
 
 class FakeMailStore:
-    def __init__(self, clock: FakeClock):
+    def __init__(self, clock: FakeClock, *, zone=None):
+        self.zone = zone
         self.clock = clock
         self.read_only = False
         self._messages = {}
@@ -21,11 +22,11 @@ class FakeMailStore:
     def add(self, channel, sender, kind, recipient, target, body, ride=False, flags=0):
         self._writable(flags)
         mid = len(self._messages) + 1
-        self._messages[mid] = {"id": mid, "ts": stamp(self.clock.now()), "channel": channel, "sender": sender, "kind": kind.upper(),
+        self._messages[mid] = {"id": mid, "ts": stamp(self.clock.now(), zone=self.zone), "channel": channel, "sender": sender, "kind": kind.upper(),
                                    "recipient": recipient, "target": target, "body": body, "ride": int(bool(ride)), "flags": flags,
                                    "state": "queued", "attempts": 0, "delivered_at": None, "note": None}
         if kind.upper() != RUNTIME:
-            self.log.append(log_line(stamp(self.clock.now()), mid, sender, kind, recipient, body))
+            self.log.append(log_line(stamp(self.clock.now(), zone=self.zone), mid, sender, kind, recipient, body))
         return mid
 
     def get(self, mid):
@@ -44,7 +45,7 @@ class FakeMailStore:
         row.update(state=state, note=note, flags=row["flags"] | flags)
         row["attempts"] += state != "queued"
         if state == "delivered":
-            row["delivered_at"] = stamp(self.clock.now())
+            row["delivered_at"] = stamp(self.clock.now(), zone=self.zone)
         return True
 
     def settle_held(self, target, mids, note):
@@ -52,7 +53,7 @@ class FakeMailStore:
         ids = [mid for mid in self._held(target) if mid in wanted]
         for mid in ids:
             self._writable()
-            self._messages[mid].update(state="delivered", delivered_at=stamp(self.clock.now()), note=note)
+            self._messages[mid].update(state="delivered", delivered_at=stamp(self.clock.now(), zone=self.zone), note=note)
         return ids
 
     def _held(self, target):

@@ -9,7 +9,7 @@ from pathlib import Path
 from codeteam_shell_kind import shell_test_kind
 
 
-def shell_skip_kind(path: Path, rel: str, group: str) -> str | None:
+def shell_skip_kind(path: Path, rel: str, group: str, *, files=None) -> str | None:
     """The kind the script at path (rel from the repo root) belongs to when it is not group; None when it runs."""
-    kind = shell_test_kind(path, rel)
+    kind = shell_test_kind(path, rel, files=files)
     return None if kind in (None, group) else kind

@@ -7,6 +7,8 @@ from typing import Protocol
 from dan.model.team import LanePaths, LaunchConfig, LaunchTarget, SeatData, TeamJson, Zone
 from dan.ports.clock import Clock
 from dan.ports.files import Files
+from dan.ports.mailstore import MailStore
+from dan.ports.panes import Panes
 
 
 class SeatSource(Protocol):
@@ -27,3 +29,15 @@ class TeamPorts:
     seats: SeatSource
     tasks: Path
     log: Callable[[str], None]
+
+
+@dataclass(frozen=True)
+class AgentCheck:
+    """Actions supplied by the scheduler for one agent check."""
+    team: object
+    store: MailStore
+    herdr: Panes
+    transcript: Callable[[dict], Path | None]
+    stop: Callable[[object, dict, str], bool]
+    log: Callable[[str], None]
+    needs_observation: Callable[[], bool]

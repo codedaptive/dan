@@ -11,6 +11,6 @@ from pathlib import Path
 from lane_rel_path import lane_rel_path
 
 
-def lane_tail_paths(lines: list[str], root: Path) -> set[str]:
+def lane_tail_paths(lines: list[str], root: Path, *, canonical=Path.resolve) -> set[str]:
     """Every word matching [\\w./-]+ in lines, through lane_rel_path."""
-    return {lane_rel_path(word, root) for line in lines for word in re.findall(r"[\w./-]+", line)}
+    return {lane_rel_path(word, root, canonical=canonical) for line in lines for word in re.findall(r"[\w./-]+", line)}

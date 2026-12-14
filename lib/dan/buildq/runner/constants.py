@@ -1,6 +1,5 @@
 """The runner's constants: classes and their shares, budget, quick lane, nice, hang kill delay, raises before a job
-settles, the answered-from-record line."""
-import re
+settles."""
 
 # "land": the landing gate's tests (codeteam-land, spec v5 §4): offered a start before every other class, with a
 # guaranteed share; leads' own runs wait behind it (Bob, 2026-11-06). Ahead of every class comes the team guarantee
@@ -24,12 +23,5 @@ KILL_AFTER = 10
 # such record or settling it raises (a slot job broken with the error). One raise can be a passing state (a file caught
 # mid-change), a run of them is the job itself.
 JOB_RAISES = 3
-# What `zone-tool test --cached/--single` prints when it answers from an existing record instead of running (an exact
-# hit, or a hit that restamped the record). It is zone-tool's first non-wait line after any leading --single wait
-# lines; the same words after any other output are the test's own (a crashed run that printed them, or a nested
-# `zone-tool job submit --cached`), and prove nothing about this job.
-ANSWERED = re.compile(r"zone-test: (PASS|FAIL|TIMEOUT) at \d\d:\d\d already recorded")
-SINGLE_WAIT = "zone-test: a run is already going in this worktree; waiting for its result"
-LINE_BYTES = 512
 
 UNITS = {"K": 1 / 1024, "M": 1, "G": 1024, "T": 1024 * 1024}

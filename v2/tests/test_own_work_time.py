@@ -1,51 +1,29 @@
 """own_work_time: when a work order's tree last moved, by its own commits (D580's extraction from
-patrol.stalled_work_orders). Unit tests: git is faked by patching subprocess.run."""
-import sys
-import unittest
+patrol.stalled_work_orders). Unit tests: observe the history reads on a fake repository."""
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, call
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.own_work_time import own_work_time  # noqa: E402
-
-
-def fake_git(count, ct="1700000000\n"):
-    calls = []
-
-    def run(args, **kwargs):
-        calls.append(args)
-        return SimpleNamespace(stdout=count if "rev-list" in args else ct)
-    return run, calls
+from dan.patrol.own_work_time import own_work_time
+from dan.testing.patrol_records import work_tree
 
 
-class OwnWorkTimeTests(unittest.TestCase):
-    def test_git_failing_is_none(self):
-        with patch("subprocess.run", side_effect=OSError("no git")):
-            self.assertIsNone(own_work_time(Path("/tree"), "abc"))
+def test_git_failing_is_none(patrol_inputs):
+    assert own_work_time(patrol_inputs().git, Path("/tree"), "abc") is None
 
 
 @pytest.mark.parametrize("base, count, expected, expected_calls", [
-    pytest.param("", "2\n", None, [], id="no-base"),
-    pytest.param("abc", "0\n", None, None, id="no-commits"),
-    pytest.param("abc", "", None, None, id="empty-count"),
-    pytest.param("abc", "2\n", 1700000000.0,
-                 [["git", "-C", "/tree", "rev-list", "--count", "abc..HEAD"],
-                  ["git", "-C", "/tree", "log", "-1", "--format=%ct"]], id="own-commits"),
+    pytest.param("", "2", None, [], id="no-base"),
+    pytest.param("abc", "0", None, [call.count_since("/tree", "abc")], id="no-commits"),
+    pytest.param("abc", "", None, [call.count_since("/tree", "abc")], id="empty-count"),
+    pytest.param("abc", "2", 1700000000.0, [call.count_since("/tree", "abc"), call.tip_time("/tree")],
+                 id="own-commits"),
 ])
-def test_own_work_time(base, count, expected, expected_calls):
-    run, calls = fake_git(count)
-    with patch("subprocess.run", side_effect=run):
-        actual = own_work_time(Path("/tree"), base)
-    if expected is None:
-        assert actual is None
-    else:
-        assert actual == expected
-    if expected_calls is not None:
-        assert calls == expected_calls
-
-
-if __name__ == "__main__":
-    unittest.main()
+def test_own_work_time(patrol_inputs, base, count, expected, expected_calls):
+    ports = patrol_inputs()
+    if count:
+        ref = work_tree(ports, Path("/tree"), 1700000000, int(count))
+        ports.git.create_branch("/tree", "abc", ref)
+    history = Mock(wraps=ports.git)
+    assert own_work_time(history, Path("/tree"), base) == expected
+    assert history.mock_calls == expected_calls

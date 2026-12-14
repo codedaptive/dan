@@ -182,7 +182,8 @@ def test_transport_error(broken_wuji, tmp_path):
 def test_stale_index(stale_request, capsys):
     w, folder, lock = stale_request
     assert w.save(folder, ("a/file",), "edited")["written"]
-    assert not lock.exists() and not capsys.readouterr().err
+    assert not lock.exists()
+    assert capsys.readouterr().err == f"removed stale {lock}: 0 bytes and no process holds it\n"
 
 
 def test_paused_zone(configured):
@@ -206,3 +207,11 @@ def test_paused_zone(configured):
     write(zone, "a/file", "resolved")
     assert w.resolve(zone, zone=True)["ok"]
     assert w.squash(repo, "b")["commit"]
+
+
+def test_lock_notice(busy_folder, capsys):
+    w, folder, holder = busy_folder
+    _refusal(Refusal.BUSY, w.widen, folder, ("docs",), wait=False)
+    assert capsys.readouterr().err == ""
+    assert w.widen(folder, ("docs",))["ok"]
+    assert capsys.readouterr().err == f"ccwuji folder widen: waiting for a held lock: {holder}\n"

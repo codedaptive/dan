@@ -1,12 +1,8 @@
 """resume_cancelled (work order start-agent-check): the missing-agent check's resume for this start was cancelled by
 confirm_exit to keep background work. Unit tests: the pure function only."""
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.resume_cancelled import resume_cancelled  # noqa: E402
+from dan.policy.resume_cancelled import resume_cancelled
 
 START = 1_000_000.0
 NOW = START + 100

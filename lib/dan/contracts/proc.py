@@ -95,6 +95,50 @@ def test_descendants(processes):
     processes.await_exit(parent)
 
 
+@pytest.mark.parametrize("logged", [True, False])
+def test_drain_after_exit(processes, logged):
+    log = processes.log if logged else None
+    pid = processes.proc.start_job([processes.echo, "line", "9"], cwd=processes.folder, env={"KEY": "x"}, log=log)
+    processes.children.append(pid)
+    assert processes.proc.wait(pid) == 9
+    output = processes.read_log() if logged else b"".join(iter(lambda: processes.proc.read_line(pid), b""))
+    assert output == (processes.folder + "\nx\nline\ndiagnostic\n").encode()
+
+
+def test_background_output(processes):
+    pid = processes.proc.start_job([processes.echo, "line", "9"], cwd=processes.folder, env={"KEY": "x"})
+    processes.children.append(pid)
+    lines = []
+    join = processes.proc.pump_lines(pid, lines.append)
+    assert processes.proc.wait(pid) == 9
+    join(5)
+    assert lines == [processes.folder.encode() + b"\n", b"x\n", b"line\n", b"diagnostic\n"]
+
+
+def test_term_scope(processes):
+    previous = processes.handler()
+    with pytest.raises(KeyboardInterrupt):
+        with processes.proc.interrupt_on_term():
+            assert processes.handler() != previous
+            processes.terminate()
+    assert processes.handler() == previous
+
+
+@pytest.mark.parametrize("background", [True, False])
+def test_stream_newlines(processes, background):
+    pid = processes.proc.start_job([processes.echo, "first\rsecond\r\nthird", "9"],
+                                   cwd=processes.folder, env={"KEY": "k"})
+    processes.children.append(pid)
+    if background:
+        lines = []
+        join = processes.proc.pump_lines(pid, lines.append)
+        join(5)
+    else:
+        lines = list(iter(lambda: processes.proc.read_line(pid), b""))
+    assert processes.proc.wait(pid) == 9
+    assert lines == [processes.folder.encode() + b"\n", b"k\n", b"first\n", b"second\n", b"third\n", b"diagnostic\n"]
+
+
 def test_watch_separates_streams(processes):
     proc = processes.proc
     pid = proc.start_job([processes.echo, "hello", "9"], cwd=processes.folder, env={"KEY": "x"}, watch=True)

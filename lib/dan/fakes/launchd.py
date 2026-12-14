@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from dan.fakes.clock import FakeClock
 from dan.model.errors import LaunchdError
 from dan.model.jobs import OLD_PREFIX, PREFIX, Job, old_label
-from dan.model.process import Result
 from dan.model.queue import ReinstallResult
+from dan.model.process import Result
 
 
 class FakeLaunchctl:

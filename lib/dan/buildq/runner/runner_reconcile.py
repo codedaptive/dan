@@ -4,15 +4,15 @@ import math
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.buildq.log_answered import log_answered
 from dan.buildq.pid_started import pid_started
 from dan.buildq.process_table import process_table
 from dan.buildq.ps_command import ps_command
 from dan.buildq.read_json import read_json
 from dan.buildq.runner.ccjin_run import ccjin_run
 from dan.buildq.runner.record_mtime import record_mtime
-from dan.buildq.runner.runner_answered import RunnerAnswered
 from dan.buildq.runner.runner_settle_over import RunnerSettleOver
-from dan.model.exit_fields import ADOPTED, CCJIN_NO_VERDICT, exit_fields
+from dan.model.exit_fields import ADOPTED, CCJIN_NO_VERDICT, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
 
 if TYPE_CHECKING:
     from dan.model.queue import Config
@@ -22,7 +22,7 @@ SLOT_GONE = ("the codeteam-slot process ended without recording the tool's exit 
              "reused)")
 
 
-class RunnerReconcile(RunnerAnswered, RunnerSettleOver):
+class RunnerReconcile(RunnerSettleOver):
     """Runner's prune and reconcile: old settled jobs go, running jobs whose process is over settle."""
 
     def prune(self, cfg: Config) -> None:
@@ -53,7 +53,7 @@ class RunnerReconcile(RunnerAnswered, RunnerSettleOver):
         table = {}
         if any(j.get("state") == "running" and j.get("kind") == "run" for j in self.jobs.values()):
             # An empty table preserves a failed listing as unknown without retrying ps for each job.
-            table = process_table(self.ports) or {}
+            table = process_table(self.ports.proc)
         for job in list(self.jobs.values()):
             self.guarded(job, lambda j: self.reconcile_job(j, table))
 
@@ -87,7 +87,7 @@ class RunnerReconcile(RunnerAnswered, RunnerSettleOver):
         with no child the runner stopped before it started the job, which settles broken. None when there is nothing
         more to reconcile."""
         if (child := self.children.get(job["ticket"])) is None:
-            self.settle(job, "broken", reason="the runner stopped before it started this job")
+            self.settle(job, "broken", reason=RUNNER_STOPPED)
             return None
         return self.write(job["ticket"], {"pid": child, "started": self.ports.clock.now()}, expect="running")
 
@@ -110,7 +110,7 @@ class RunnerReconcile(RunnerAnswered, RunnerSettleOver):
             return True, self.exits[ticket]
         return job.get("pid") is None or not self.ports.proc.pid_alive(job["pid"], started=pid_started(job)), None
 
-    def finish_run(self, job: dict, rc: int | None, gone_reason: str = "process gone without a fresh record",
+    def finish_run(self, job: dict, rc: int | None, gone_reason: str = NO_FRESH_RECORD,
                    expect: str | None = None) -> dict | None:
         """A run job's process is over (rc is its exit code when the runner started it, None when it adopted it).
         Every settle it makes passes `expect` on to settle. Done needs a record this run wrote: one newer than
@@ -136,7 +136,8 @@ class RunnerReconcile(RunnerAnswered, RunnerSettleOver):
         record = read_json(self.ports.files, Path(job["record"])) if job.get("record") else None
         recorded = isinstance(record, dict) and record.get("exit") is not None
         ended = exit_fields(record["exit"], ADOPTED) if recorded else ran
-        if isinstance(record, dict) and record.get("result") in ("PASS", "FAIL") and self.answered(job):
+        if (isinstance(record, dict) and record.get("result") in ("PASS", "FAIL")
+                and log_answered(self.ports.files, self.q / f"{job['ticket']}.log", crlf=True)):
             return self.settle(job, "done", expect, result=record["result"], answered=True, **ended)
         mtime = record_mtime(self.ports.files, job.get("record"))
         if not isinstance(record, dict) or mtime is None or mtime <= (job.get("record_mtime") or -math.inf):

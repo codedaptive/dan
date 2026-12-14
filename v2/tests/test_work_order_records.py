@@ -1,15 +1,8 @@
-"""Integration tests for the work-order record reader (D590), using files under tmp_path."""
+"""Work-order record selection and recovery from unreadable entries."""
 import json
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.work_order_records import work_order_records  # noqa: E402
-from conftest import integration_module  # noqa: E402
-
-pytestmark = integration_module
+from dan.patrol.work_order_records import work_order_records
 
 GOOD = {"tree": "/one", "zone": "alpha", "wo": "one"}
 
@@ -35,20 +28,21 @@ GOOD = {"tree": "/one", "zone": "alpha", "wo": "one"}
                                ("good.json", "json", GOOD)], [GOOD], id=f"non_string_{field}_{i}")
           for i, (field, value) in enumerate((("tree", None), ("tree", 17), ("wo", None), ("wo", 17),
                                                ("zone", None), ("zone", ["alpha"])))],
-        pytest.param("dir", [("broken.json", "symlink", "missing-target"), ("good.json", "json", GOOD)],
+        pytest.param("dir", [("broken.json", "unreadable", "missing-target"), ("good.json", "json", GOOD)],
                      [GOOD], id="unreadable"),
     ],
 )
-def test_work_order_records(tmp_path, folder_kind, files, expected):
+def test_work_order_records(patrol_inputs, tmp_path, folder_kind, files, expected):
+    ports = patrol_inputs(tmp_path)
     folder = tmp_path / "wo"
     if folder_kind == "file":
-        folder.write_text("not a directory")
+        ports.files.write_text(folder, "not a directory")
     elif folder_kind == "dir":
-        folder.mkdir()
+        ports.files.ensure_folder(folder)
         for name, kind, value in files:
             path = folder / name
-            if kind == "symlink":
-                path.symlink_to(folder / value)
+            if kind == "unreadable":
+                ports.files.ensure_folder(path)  # listed but unreadable as a record
             else:
-                path.write_text(json.dumps(value) if kind == "json" else value)
-    assert work_order_records(tmp_path) == expected
+                ports.files.write_text(path, json.dumps(value) if kind == "json" else value)
+    assert work_order_records(ports.files, tmp_path) == expected

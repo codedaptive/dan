@@ -1,8 +1,9 @@
 import sys
 import time
 
-from ..start_resumes import start_resumes
-from ..up_start import up_start
+from dan.policy.start_resumes import start_resumes
+
+from codeteam2.program import up_start
 
 
 def cmd_launch(team, rt, a):

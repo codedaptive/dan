@@ -5,28 +5,28 @@ stays whole in this file."""
 import copy
 import datetime as dt
 
-# ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
-# every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
-from .. import scheduler as _pkg
-from ..check_agents import check_agents
 from dan.model.errors import HerdrError
-from ..start_or_hold import start_or_hold
+from dan.model.scheduler import READY, START_GRACE_S
+from dan.policy.turn_since_start import TURN_STATUSES, turn_since_start
+from dan.transcripts.prompts import prompt_names
+
+from codeteam2.program import check_agents
+from codeteam2.start_or_hold import start_or_hold
+
+# Scheduler calls read scheduler.ts at call time. up_start uses the clock supplied by the program.
+from .. import scheduler as _pkg
 from ..store import FLAG_NO_WAKE, RUNTIME
-from ..turn_since_start import TURN_STATUSES, turn_since_start
 from .capture_identity import capture_identity
 from .clean_idle_lane import clean_idle_lane
-from dan.model.scheduler import READY, START_GRACE_S
 from .constants import GATHER_S, WARM_S
 from .exited_idle_lanes import exited_idle_lanes
 from .last_turn_end import last_turn_end
 from .pending_request import pending_request
 from .plan import plan
-from dan.transcripts.prompts import prompt_names
 from .recover_unknown_owner import recover_unknown_owner
 from .refresh_in_progress import refresh_in_progress
 from .restart_marked import restart_marked
 from .transcript_scan import _transcript_scan
-
 
 PANE_CLOSE_DELAY_S = 5    # after a stopped session exits, before its bare-shell pane is closed
 

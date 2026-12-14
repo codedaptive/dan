@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dan.paths.lead_trees import lead_trees
+
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
 
@@ -12,12 +14,7 @@ def _lead_paths(t, n, ids):
     out = []
     wo_root = host.Path(t.root) / "wo" / n if getattr(t, "root", None) else None
     for raw in ids:
-        i = raw if raw.startswith("agent-") or "/" in raw else f"agent-{raw}"
-        cands = [host.Path(i), t.lane_dir(n) / "requests" / i]
-        if wo_root is not None and "/" not in raw:
-            cands += [wo_root / raw, wo_root / i]
-        cands.append(host.Path(t.repo) / ".claude" / "worktrees" / i)
-        for cand in cands:
+        for cand in lead_trees(raw, t.lane_dir(n), wo_root, t.repo):
             if cand.is_dir():
                 out.append(cand); break
     return out

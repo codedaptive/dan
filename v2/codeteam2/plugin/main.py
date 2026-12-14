@@ -1,5 +1,6 @@
+from dan.team.wake_run import wake_run
+
 from .. import plugin as _pkg
-from ..wake_run import wake_run
 from .cmd_board import cmd_board
 from .cmd_open import cmd_open
 from .cmd_questions import cmd_questions
@@ -9,10 +10,9 @@ from .cmd_startup import cmd_startup
 from .cmd_tail import cmd_tail
 from .cmd_wake import cmd_wake
 
-
 COMMANDS = {"startup": cmd_startup, "open": cmd_open, "board": cmd_board, "tail": cmd_tail, "say": cmd_say,
             "questions": cmd_questions, "wake": cmd_wake, "sleep": cmd_sleep,
-            "wake-run": wake_run}
+            "wake-run": lambda a: wake_run(_pkg.ct2, _pkg.notify, a)}
 
 
 def main(argv: list[str]) -> int | None:

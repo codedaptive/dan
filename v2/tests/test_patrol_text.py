@@ -1,13 +1,9 @@
 """Patrol instructions use the same backup wording for every team."""
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import patrol, scheduler  # noqa: E402
-
+from codeteam2 import scheduler
+from dan.model.patrol import WAKES
 
 LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}]
 
@@ -25,9 +21,9 @@ LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55":
     ("BRANCHES", ("find whose they are; finished work's branches go (here and on GitHub)",)),
 ])
 def test_patrol_text_finding_routing_tokens(manifest, label, action):
-    from codeteam2.patrol_text import patrol_text
+    from dan.model.patrol import TEXT
 
-    text = patrol_text(SimpleNamespace(m=manifest))
+    text = TEXT
     assert f"{label}:" in text
     section = text.split(f"{label}:", 1)[1].split(". ", 1)[0]
     for token in action:
@@ -36,7 +32,7 @@ def test_patrol_text_finding_routing_tokens(manifest, label, action):
         assert "different files" not in section
         assert "parallel leads" not in section
     if label in ("DEAD LEAD", "BLOCKED LEAD", "LEAD IN RETRY WAIT", "QUIET LEAD", "HANDED BACK LEAD", "LEAD NOT FOUND"):
-        assert any(w in label for w in patrol.WAKES) == (label == "DEAD LEAD")
+        assert any(w in label for w in WAKES) == (label == "DEAD LEAD")
 
 
 @pytest.mark.parametrize("manifest", [{"land": {"v55": True}}, *LEGACY_MANIFESTS])

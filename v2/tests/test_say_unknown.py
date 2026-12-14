@@ -1,13 +1,9 @@
 """`unknown_names` lists the names in a `say` that would reach no one (D496). A unit test (rule 11): the team is a fake
 with the three methods it reads."""
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.say_unknown import unknown_names  # noqa: E402
+from dan.team.say_unknown import unknown_names
 
 ORC = SimpleNamespace(key="orc")
 KONG = SimpleNamespace(key="kong")

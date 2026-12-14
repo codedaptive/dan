@@ -1,0 +1,4 @@
+PASSING = ("PASS", "NO TESTS")
+REVIEW_MARK = ".comment-review"
+REFUSED = 5
+COULD_NOT_RUN = 7

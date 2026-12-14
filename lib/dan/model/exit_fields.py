@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import signal
 
+RUNNER_STOPPED = "the runner stopped before it started this job"
+NO_FRESH_RECORD = "process gone without a fresh record"
 ADOPTED = "the runner adopted the job after a restart and could not collect its exit"
 CCJIN_NO_VERDICT = ("ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among "
                     "them, a kill by signal, or a job the runner adopted after a restart)")

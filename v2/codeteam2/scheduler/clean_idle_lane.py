@@ -1,10 +1,11 @@
 """clean_idle_lane: the build output of a lane's zone folder removed after the lane was ended for idleness."""
 from pathlib import Path
 
-from ..own_work_tree import own_work_tree
 from dan.model.team import Session
 from dan.team.constants import CT_HOME
-from codeteam2.program import v1
+
+from codeteam2.program import own_work_tree, v1
+
 from .start_zone_clean import start_zone_clean
 
 

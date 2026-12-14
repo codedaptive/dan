@@ -108,6 +108,20 @@ def test_release_folder(ccwuji_case, outcome):
     assert calls == [([layer.CCWUJI, "folder", "release", str(folder), "--json", "--actor", "codeteam-land"], folder)]
 
 
+def _observe_wait(monkeypatch, outcome):
+    original = layer.codeteam_ccwuji
+    waits = []
+
+    def spy(*args, **kwargs):
+        waits.append(kwargs.get("wait"))
+        if outcome == "wait-busy":
+            assert kwargs.get("wait") is False
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(layer, "codeteam_ccwuji", spy)
+    return waits
+
+
 @pytest.mark.parametrize("outcome,sparse,after,expected", [
     pytest.param("widened", True, "a\nb\n", ("b",), id="widened"),
     pytest.param("already-widened", True, "a\n", (), id="already-widened"),
@@ -124,16 +138,7 @@ def test_widen_for_run(ccwuji_case, monkeypatch, outcome, sparse, after, expecte
     repo, calls, answers, run = ccwuji_case
     folder = repo / "request"
     folder.mkdir()
-    original = layer.codeteam_ccwuji
-    waits = []
-
-    def spy(*args, **kwargs):
-        waits.append(kwargs.get("wait"))
-        if outcome == "wait-busy":
-            assert kwargs.get("wait") is False
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(layer, "codeteam_ccwuji", spy)
+    waits = _observe_wait(monkeypatch, outcome)
     if outcome in ("large", "refuse-second", "empty", "wait-default-batched", "wait-false-batched"):
         paths = [] if outcome == "empty" else [f"p/{i:04d}-" + "é" * 30 for i in range(3000)]
         batches = []
@@ -213,16 +218,7 @@ def test_narrow_folder(ccwuji_case, monkeypatch, outcome):
     repo, calls, answers, run = ccwuji_case
     folder = repo / "request"
     folder.mkdir()
-    original = layer.codeteam_ccwuji
-    waits = []
-
-    def spy(*args, **kwargs):
-        waits.append(kwargs.get("wait"))
-        if outcome == "wait-busy":
-            assert kwargs.get("wait") is False
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(layer, "codeteam_ccwuji", spy)
+    waits = _observe_wait(monkeypatch, outcome)
     args = ("folder", "narrow", str(folder), "--json", "--actor", "codeteam-land")
     answer = ({"verb": "folder", "ok": False, "outcome": "busy",
                "lines": ["the lock /tmp/wuji/folders.lock is held by pid 1; nothing ran"]}

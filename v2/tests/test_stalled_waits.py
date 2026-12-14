@@ -1,15 +1,10 @@
-"""Unit tests for stalled-wait detection (codeteam2.stalled_waits); its patrol adapter's are in
+"""Unit tests for stalled-wait detection (dan.policy.stalled_waits); its patrol adapter's are in
 test_patrol_stalled_waits.py and test_patrol_stalled_waits_inputs.py."""
-import sys
-from pathlib import Path
 from unittest import mock
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import patrol  # noqa: E402
-from codeteam2.stalled_waits import stalled_waits  # noqa: E402
-
+from dan.model.patrol import WAKES
+from dan.policy.stalled_waits import stalled_waits
 
 NOW = 1_000_000.0
 RECORDS = [
@@ -54,7 +49,7 @@ def test_stalled_named_waits(wait, quiet, reported, waiter, complete):
         assert "A wait for it" in lines[0]
     if complete:
         assert "STALLED WAIT on A" not in lines[0]
-        assert any(w in lines[0] for w in patrol.WAKES)
+        assert any(w in lines[0] for w in WAKES)
         assert lines[0].endswith("Give it a lead, or tell the work waiting on it why it waits.")
 
 

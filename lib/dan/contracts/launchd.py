@@ -31,6 +31,7 @@ def test_job_lifecycle(installable):
     plist = publish(label, "job.plist")
     assert service.install(plist) == ReinstallResult(True)
     assert label in service.list_jobs() and service.job_status(label) is not None
+    assert service.start_queue(label, {}).returncode == 0
     service.kickstart(label)
     assert "pid =" in service.job_status(label)
     service.kickstart(label, restart=True)
@@ -100,6 +101,17 @@ def test_bootout_deadline(delayed_job):
     assert service.job_status(label) is not None
     clock.sleep(1)
     assert service.job_status(label) is None
+
+
+@pytest.mark.parametrize("label", ["com.test.a-buildq", "com.test.z"])
+def test_runner_command(runner_command, label):
+    launch, processes = runner_command
+    env = {"CODETEAM_QUEUE_DIR": "/private/queue"}
+    assert launch.start_queue(label, env).returncode == 0
+    process, = processes.values()
+    assert process.invocation.argv == ("/bin/launchctl", "kickstart", f"gui/501/{label}")
+    assert process.invocation.env == env
+    assert process.invocation.cwd == "/" and process.invocation.new_session
 
 
 def test_queue_kickstart(installable):

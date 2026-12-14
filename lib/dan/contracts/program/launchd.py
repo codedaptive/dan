@@ -107,3 +107,12 @@ def delayed_job(request, tmp_path):
         return Launchctl(proc, FakeFiles(clock=clock), clock, timeout=timeout), label, clock, plist
 
     return make
+
+
+@pytest.fixture
+def runner_command():
+    """Inspect the launchctl argv, separate from the queue's selection of a job label."""
+    clock = FakeClock()
+    proc = FakeProc(clock)
+    proc.programs["/bin/launchctl"] = lambda call: (0, Result(0))
+    return Launchctl(proc, FakeFiles(clock=clock), clock, uid=501), proc.processes

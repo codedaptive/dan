@@ -68,7 +68,7 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "roles/process_owner",
          "roles/land_cmd", "roles/docs_model", "roles/history_words", "roles/common_values",
          "roles/_constants", "roles/deciders", "roles/ready_recipients", "roles/tier_recipient",
-         "roles/base_recipients", "roles/branch_rows", "roles/landing", "roles/landing_branch",
+         "roles/base_recipients", "roles/branch_rows",
          "roles/lab_lands", "roles/land_role_values", "roles/approval_role_values", "roles/land_orc_bullets",
          "roles/landing_promotion",
          "roles/promotion_text", "roles/retire_todo_step", "roles/folders_section", "roles/sync_lanes",
@@ -117,7 +117,7 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "runtime/swap_out", "runtime/_lead_paths", "runtime/cmd_patrol", "runtime/cmd_tick",
          "api_resume/_constants", "api_resume/api_error_stall", "api_resume/resume_api_stalled",
          "api_resume/cmd_wake", "api_resume/cmd_compact_now", "api_resume/cmd_branch_audit",
-         "api_resume/kept_branches", "api_resume/land_v55", "api_resume/approval_mode", "api_resume/review_mode",
+         "api_resume/kept_branches", "api_resume/approval_mode", "api_resume/review_mode",
          "api_resume/history_problem",
          "session_path_head", "session_env", "seat_files",
          "land_template", "landing_note", "landing_promotion_v55", "designer_landing",
@@ -167,7 +167,9 @@ def bind(namespace: dict) -> dict:
     """Run each file of FILES, in order, as a fresh module whose host reads namespace, and write its names into
     namespace as it goes: a _constants file's __all__, else the one named after the file. Return {name: value}."""
     host = _Host(namespace)
-    bound = {}
+    from dan.manifest.landing import land_v55, landing, landing_branch
+    bound = dict(land_v55=land_v55, landing=landing, landing_branch=landing_branch)
+    namespace.update(bound)
     for entry in FILES:
         module = _fresh(entry)
         module.host = host

@@ -11,3 +11,5 @@
 - Explicit instants include epoch zero and retain Dan's local formats — lib/dan/tests/test_stamp.py::test_local_stamps
 - UTC stamps distinguish Z, numeric offsets and optional fractions — lib/dan/tests/test_stamp.py::test_utc_stamps
 - Unrepresentable instants raise ClockError — lib/dan/tests/test_stamp.py::test_invalid_stamp
+- CPU durations accept the day and hour fields emitted by ps — zone/tests/test_hang_rule.py::test_parse_cputime
+- Queue durations use the default for blank values and reject malformed numbers — tests/buildq/slot/test_slot_env_seconds.py::test_env_seconds

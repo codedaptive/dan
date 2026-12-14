@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-from .. import patrol as patrol_mod
+from dan.policy import disk_warning as patrol_mod
 
 if (share := str(Path(__file__).resolve().parents[3] / "share")) not in sys.path:
     sys.path.insert(0, share)

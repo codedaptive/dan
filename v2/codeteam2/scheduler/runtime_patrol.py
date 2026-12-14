@@ -1,13 +1,15 @@
 """Runtime.patrol: v1's and v5's patrol checks, their new findings sent to the orchestrator, and the milestone
 summary riding along to the designers."""
-from .. import patrol as patrol_mod
-from codeteam2.reports import milestone_lines
+from dan.lists.reports import milestone_lines
+from dan.manifest.seats import loop_seat_name as seat_name
+from dan.model.patrol import TEXT
+from dan.policy.review_requests import review_requests
 from dan.team.seat_list_ids import seat_list_ids
 from dan.team.task_list_env import milestones_list_id
-from ..patrol.review_requests import review_requests
-from ..patrol.review_waits import review_waits
-from ..patrol_text import patrol_text
-from dan.manifest.seats import loop_seat_name as seat_name
+
+from codeteam2 import program as patrol_mod
+from codeteam2.program import review_waits
+
 from .patrol_notify import patrol_notify
 from .patrol_wakes import patrol_wakes
 
@@ -90,6 +92,6 @@ def patrol(self, status, st, now):
         self.log(f"patrol: {len(wake)} finding(s) of stopped work sent to the orchestrator now")
     if rest:
         self.store.add("general", "codeteam", "REQUEST", seat_name(self.team.t.m, "orchestrator"), "orc",
-                       patrol_text(self.team.t) + " | ".join(rest), ride=True)
+                       TEXT + " | ".join(rest), ride=True)
         self.log(f"patrol: {len(rest)} new finding(s), riding along with the orchestrator's next prompt")
     patrol_notify(self, new)

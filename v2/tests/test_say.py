@@ -3,7 +3,6 @@
 so general.log showed it twice). The store, herdr and the team are fakes."""
 import importlib
 import os
-import sys
 import tempfile
 import unittest
 from contextlib import nullcontext
@@ -12,12 +11,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import cli  # noqa: E402
-from codeteam2.store import FLAG_NO_WAKE  # noqa: E402
+from codeteam2 import cli
+from codeteam2.program import v1
+from codeteam2.store import FLAG_NO_WAKE
 from dan.team.constants import CODETEAM2
-from codeteam2.program import v1  # noqa: E402
 
 peers_module = importlib.import_module("codeteam2.cli.peers")
 
@@ -233,7 +230,7 @@ def test_say_sender_is_session(monkeypatch, session, manifest, sender, to, got, 
     orc = SimpleNamespace(key="orc", display="Orc-Other")
     own, loaded = SimpleNamespace(session={"orc": orc, "Orc-Other": orc}.get), []   # loaded: manifests Team got
     with say_env(session, manifest), \
-            patch("codeteam2.sender_refusal.Team", lambda m: (loaded.append(m), own)[1]), \
+            patch("codeteam2.program.open_team", lambda m: (loaded.append(m), own)[1]), \
             (pytest.raises(SystemExit) if expect else nullcontext()) as exc:
         cli.cmd_say(team, rt, SimpleNamespace(type="NOTE", text=["hello"], channel="general", sender=sender, to=to))
     if expect:
@@ -242,7 +239,3 @@ def test_say_sender_is_session(monkeypatch, session, manifest, sender, to, got, 
     assert rt.store.rows == ([(to, got, "hello")] if got else [])
     assert team.logged == ([("NOTE", to, "hello")] if got else [])
     assert loaded == ([manifest] if manifest else [])
-
-
-if __name__ == "__main__":
-    unittest.main()

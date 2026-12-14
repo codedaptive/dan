@@ -2,7 +2,7 @@
 
 zone-tool records such a run as NO TESTS rather than PASS, except a green cargo run with 0 passed and more than 0
 filtered out: that is FAIL ("cargo ran no test: N filtered out") unless CODETEAM_RIT_SELECTOR is set
-or the run's group is not unit (zone/zone_tool/cargo_filtered_none.py). test-one's lane_leg_ran judges each pytest leg by the same rule. One run
+or the run's group is not unit (lib/dan/zone/cargo_filtered_none.py). test-one's lane_leg_ran judges each pytest leg by the same rule. One run
 holds several legs (zone.mk's ZONE_TEST runs test-one on $(ZONE), then on $(ZONE)/rust, which usually finds no
 tests), so one empty leg never outweighs another that ran. Each line is judged with its colour codes stripped
 by dan.failures.strip_colour. Vitest inserts them between summary tokens. lane_shows_ran decides whether a line

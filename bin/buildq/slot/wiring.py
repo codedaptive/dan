@@ -51,10 +51,9 @@ class LocalSlot:
 
     @cached_property
     def rules(self):
-        from codeteam_buildq_labels import buildq_labels
         from codeteam_settled_env import settled_env
         from dan.buildq.dependencies import SlotRules
-        return SlotRules(settled_env, buildq_labels)
+        return SlotRules(settled_env)
 
 
 def exit_like_tool(ports, code: int):

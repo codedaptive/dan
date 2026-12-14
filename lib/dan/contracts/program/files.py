@@ -44,3 +44,18 @@ def wait_clock(files):
 @pytest.fixture
 def make_link(files):
     return files.symlink if isinstance(files, FakeFiles) else lambda name, target: name.symlink_to(target)
+
+
+@pytest.fixture
+def folder_link(make_link, record_folder):
+    link = record_folder / "cycle"
+    make_link(link, record_folder)
+    return link
+
+
+@pytest.fixture
+def record_link(files, record_folder, make_link):
+    target, link = record_folder / "target", record_folder / "link"
+    files.write_text(target, "first")
+    make_link(link, target)
+    return link, target

@@ -13,9 +13,9 @@ from pathlib import Path
 
 def loose_owned_tests(tree: Path, owns: Iterable[str], roots: Iterable[str],
                       plan: Callable[[Path, str], list]) -> list[str]:
-    """Each owns entry glob-expanded from tree, as zone/zone_tool/cmd_test_one.py's root run expands it; of the matches,
+    """Each owns entry glob-expanded from tree, as lib/dan/zone/cmd_test_one.py's root run expands it; of the matches,
     the files under none of roots (a lane's unit or integration test roots) for which plan(path, rel) lists a run
-    (zone/zone_tool/_test_one_plan.py's answer for an owned file in that group's run), sorted and once each. Folders
+    (lib/dan/zone/plan.py's answer for an owned file in that group's run), sorted and once each. Folders
     are left to the roots."""
     inside = [r.strip("/") for r in roots if r.strip("/") not in ("", ".")]
     loose = set()

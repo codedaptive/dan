@@ -203,7 +203,8 @@ def seam_repo(ccwuji_sandbox):
     ccwuji_sandbox's command and ccwuji."""
     _, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b", "validation"), ("integration", "zone/a", "zone/b"))
-    ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
+    # This disposable repo tests folder operations. Wuji reports zero free bytes in the sandbox.
+    ccwuji(repo, "init", "--floor-bytes", "0", "--origin", "main", "--integration", "integration", "--remote", "origin",
            "--zone", "a=a", "--zone", "b=b", "--require-none", "--actor", "test")
     return repo, command, ccwuji
 

@@ -1,12 +1,8 @@
 """starving_lane (DECISIONS 550, Orc-Tessera #4616): a lane that waits long for a slot behind lanes whose /exit was
 cancelled for background work is named once per wait. Unit tests: the pure function only."""
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.starving_lane import starving_lane  # noqa: E402
+from dan.policy.starving_lane import starving_lane
 
 NOW = 1_000_000.0
 HELD = {"a": {"bg_until": NOW + 300}, "b": {"bg_until": NOW - 1}}

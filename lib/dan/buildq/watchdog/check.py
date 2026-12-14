@@ -1,6 +1,6 @@
 from functools import partial
 
-from dan.buildq.queue_dir import queue_dir
+from dan.paths.queue import queue_path
 from dan.buildq.watchdog.busy_land_clones import busy_land_clones
 from dan.buildq.watchdog.check_teams import check_teams
 from dan.buildq.watchdog.constants import DISK_IDLE_S
@@ -24,7 +24,7 @@ def check(ports):
     and the prune make no free-space judgment and run every pass; the stale sweep gets the figure, or None, for its
     log line. Each part runs even when one before it fails, and the failure is logged when the log can be written: on
     a full disk the state file cannot be written, and the floor after it must still run (Orc-Moot #4108, D403)."""
-    q = queue_dir(ports)
+    q = queue_path(ports.env, ports.expand, lambda: ports.root)
     have = _free(ports)
     floors = (("disk_emergency", lambda: disk_emergency(ports, free=lambda: have)),
               ("sweep_disk", lambda: sweep_disk(ports, free=lambda: have)))

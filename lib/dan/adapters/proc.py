@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import errno
 import functools
+import io
 import os
 import selectors
+import signal
 import struct
 import subprocess
-from contextlib import nullcontext
+import threading
+from contextlib import contextmanager, nullcontext
 
 from dan.model.errors import ProcessError
 from dan.model.process import Result
@@ -28,6 +31,7 @@ class ProcAdapter:
         self._children = {}
         self._jobs = {}
         self._streams = {}
+        self._watched = {}
 
     def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False, log=None):
         try:
@@ -77,19 +81,21 @@ class ProcAdapter:
                 os.close(write)
         self._jobs[child.pid] = child
         if watch:
-            selector = self._streams[child.pid] = selectors.DefaultSelector()
+            selector = self._watched[child.pid] = selectors.DefaultSelector()
             for target, (read, _) in enumerate(channels, 1):
                 selector.register(read, selectors.EVENT_READ, target)
+        elif child.stdout is not None:
+            self._streams[child.pid] = io.TextIOWrapper(child.stdout, encoding="utf-8", errors="replace")
         return child.pid
 
     def close_output(self, pid):
-        selector = self._streams.pop(pid)
+        selector = self._watched.pop(pid)
         for key in list(selector.get_map().values()):
             os.close(key.fd)
         selector.close()
 
     def pump(self, pid, timeout):
-        selector = self._streams[pid]
+        selector = self._watched[pid]
         chunks = []
         for key, _ in selector.select(timeout):
             try:
@@ -111,13 +117,36 @@ class ProcAdapter:
         return bool(selector.get_map()), chunks
 
     def read_line(self, pid):
-        child = self._jobs.get(pid)
-        if child is None or child.stdout is None:
+        stream = self._streams.get(pid)
+        if stream is None:
             raise ProcessError("no streaming job")
         try:
-            return child.stdout.readline()
+            line = stream.readline()
+            if not line:
+                self._streams.pop(pid).close()
+            return line.encode("utf-8")
         except OSError as e:
             raise ProcessError(str(e)) from e
+
+    @contextmanager
+    def interrupt_on_term(self):
+        def interrupt(signum, frame):
+            raise KeyboardInterrupt()
+
+        previous = signal.signal(signal.SIGTERM, interrupt)
+        try:
+            yield
+        finally:
+            signal.signal(signal.SIGTERM, previous)
+
+    def pump_lines(self, pid, receive):
+        def pump():
+            while line := self.read_line(pid):
+                receive(line)
+
+        thread = threading.Thread(target=pump, daemon=True)
+        thread.start()
+        return thread.join
 
     def wait(self, pid, *, timeout=None):
         child = self._jobs.get(pid)
@@ -130,8 +159,7 @@ class ProcAdapter:
         except OSError as e:
             raise ProcessError(str(e)) from e
         del self._jobs[pid]
-        if child.stdout is not None:
-            child.stdout.close()
+        # A reader can still be draining buffered output after the child exits.
         return code
 
     def _reap(self, pid):

@@ -11,3 +11,6 @@
 - Typed prompts exclude meta and tool-result records — tests/unit/test_dan_transcripts.py::test_typed
 - The most recent main-thread prompt starts the Stop hook's turn — tests/unit/test_dan_transcripts.py::test_turn_lines
 - The latest nonempty main-thread reply supplies the handoff text — tests/unit/test_dan_transcripts.py::test_last_reply
+- Helper scans retain tool calls, results, completion and handback evidence — v2/tests/test_helper_state.py::test_helper_state
+- Earlier session IDs are preserved across restarts — v2/tests/test_seat_sid_history.py::test_earlier_sids
+- Agent listings respect the start timestamp and replay additions and removals in order — v2/tests/test_initial_agents.py::test_initial_agents

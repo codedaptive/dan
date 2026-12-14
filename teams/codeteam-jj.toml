@@ -85,7 +85,7 @@ owns = [
         "tests/unit/land-merge-docs.py",
         "tests/unit/land-prepare.py",
         "tests/unit/land-queue-batch.py",
-        "tests/unit/land-queued.py",
+        "tests/unit/test_land_queued.py",
         "tests/unit/land-reach-base.py",
         "tests/unit/land-recheck-batch.py",
         "tests/unit/land-record-atomic.py",
@@ -252,7 +252,7 @@ owns = [
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
 jin_checks = { unit = ["tests-unit-land", "tests-unit-land-files", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "tests-runtime", "tests-runtime-tests-unit", "zone-tests"], zone = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime", "tests-runtime-tests-integration", "tests-run-sh"], integration = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime"] }
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
-# The group is CODETEAM_TEST_GROUP, else GROUP, else unit, an empty or blank value counting as unset, as zone-tool's test_group() (zone/zone_tool/run_group.py) reads it; a unit run skips tests/run.sh (slow#18).
+# The group is CODETEAM_TEST_GROUP, else GROUP, else unit, an empty or blank value counting as unset, as zone-tool's test_group() (lib/dan/zone/run_group.py) reads it; a unit run skips tests/run.sh (slow#18).
 test = 'if [ "`(printenv CODETEAM_TEST_GROUP; printenv GROUP; echo unit) | tr -d " \t" | grep -m 1 .`" = unit ]; then ccjin run tests-runtime tests-runtime-tests-unit; else ccjin run tests-runtime tests-runtime-tests-unit tests-runtime-integration-runtime-run-sh; fi'   # through ccjin only (Bob 12-11, rule 16; Orc-Dan #31571)
 job = "Runtime: bin/codeteam (launch, tiers, role rendering, push-up, sweeps) with its land_v55/session package, the role templates in roles/, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all, codeteam-check-manifests, codeteam-seed-index, codeteam-mail-forward, codeteam-stop, codeteam-move, codeteam-start), and their tests: tests/run.sh is this lane's suite (R-34)."
 
@@ -265,12 +265,9 @@ owns = [
         "bin/py-syntax-check",
         "zone/zone*",
         "zone/docs/[!b]*",
-        "zone/tests/integration/zone-*",
-        "zone/tests/wait-defaults.sh",
-        "zone/tests/zone-job-mk.sh",
-        "zone/tests/zone-job.sh",
-        "zone/tests/zone-test-*",
-        "zone/tests/zone-tool-*"
+        "lib/dan/zone",
+        "lib/dan/program/zone.py",
+        "tests/zone"
         ]
 deps = ["shared", "runtime", "buildq", "land", "hooks"]
 jin_checks = { unit = ["zone-tool-tests-unit", "zone-tests"], zone = ["zone-tool-tests-integration-ccjin", "zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration", "zone-tests-integration-zonetool"], integration = ["zone-tool-tests-integration-ccjin", "zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration"] }
@@ -312,20 +309,19 @@ owns = [
         "v2/codeteam2/[!d]*",
         "v2/tests/conftest.py",
         "v2/tests/test_launch_task_list.py",
-        "v2/tests/integration/test_helper_state.py",
-        "v2/tests/integration/test_quiet_judges_*",
+        "v2/tests/test_helper_state.py",
+        "v2/tests/test_quiet_judges_*",
         "v2/tests/integration/test_plugin*",
         "v2/tests/integration/test_cmd_say*",
         "v2/tests/integration/test_scheduler_*",
         "v2/tests/integration/test_backup_*",
         "v2/tests/integration/test_say_no_wake.py",
-        "v2/tests/integration/test_check_agents_resume.py",
+        "v2/tests/test_check_agents_resume.py",
         "v2/tests/integration/test_say_bare_name.py",
         "v2/tests/integration/test_team_*",
         "v2/tests/integration/test_team_manifest*",
         "v2/tests/test_team_manifest.py",
         "v2/tests/integration/test_loop.py",
-        "v2/tests/integration/test_patrol_queue_refusals_findings.py",
         "v2/tests/integration/test_status_*",
         "v2/tests/integration/test_statuscount.py",
         "v2/tests/test_switch_on.py",
@@ -371,6 +367,7 @@ owns = [
         "v2/tests/test_turn_since_start.py",
         "v2/tests/test_up_start.py",
         "v2/tests/test_v2.py",
+        "v2/tests/test_v2_patrol_cli_fresh_leads.py",
         "v2/tests/test_waiting_reviews.py",
         "v2/tests/test_wake_run.py",
         "v2/tests/test_work_order_records.py",
@@ -526,7 +523,6 @@ owns = [
         "tests/unit/test_codeteam_integration_send_back.py",
         "tests/unit/test_codeteam_interface_blast.py",
         "tests/unit/test_codeteam_itest_lock.py",
-        "tests/unit/test_codeteam_jj_widen_request.py",
         "tests/unit/test_codeteam_job_team.py",
         "tests/unit/test_codeteam_json_paths.py",
         "tests/unit/test_codeteam_keep_stage2_records.py",
@@ -678,7 +674,7 @@ rit_selector = "rit_"
 v55 = true
 history = "ccwuji"   # the move from jj (SPEC v5.5 §11 step 3; Bob 12-08: switch now), creator 12-08
 # The root conftest loads dan.testing even in a sparse folder built without check covers.
-root_files = ["pyproject.toml", "lib/dan", "tao.toml", "tao", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles"]   # + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08)
+root_files = ["pyproject.toml", "conftest.py", "lib", "tao.toml", "tao", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles"]   # + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08)
 
 # Branch flow v5.5 G9 on a ccjin team (SPEC-tatertot-stage5 G9; creator #23475): the validation clone runs ccjin at
 # the validation level; the landing tool adds the checks ccjin proven calls unproven or disputed, in the

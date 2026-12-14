@@ -33,7 +33,7 @@ import pytest
     ], id="newest-twenty"),
 ])
 def test_earlier_sids(rec, sid, expected):
-    from codeteam2.helpers.earlier_sids import earlier_sids
+    from dan.transcripts.earlier_sids import earlier_sids
 
     original = copy.deepcopy(rec)
     assert earlier_sids(rec, sid, 42.0) == expected

@@ -1,5 +1,7 @@
 """codeteam_jj_history: the tool that writes a team's history, which is ccwuji, for codeteam_jj.codeteam_jj_history."""
 
+from dan.manifest.reader import team_history
+
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
@@ -11,10 +13,4 @@ def codeteam_jj_history(environ) -> str:
     path = host.codeteam_manifest_path(environ)
     if not path:
         return "ccwuji"
-    land = host.codeteam_jj_manifest(path).get("land", {})
-    if not isinstance(land, dict):
-        raise host.JjError(f"[land] = {land!r} in {path}: codeteam needs a table")
-    value = land.get("history", "ccwuji")
-    if value != "ccwuji":
-        raise host.JjError(f"[land] history = {value!r} in {path}: codeteam knows only \"ccwuji\"")
-    return value
+    return team_history(host.codeteam_jj_manifest(path), path)

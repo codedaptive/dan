@@ -9,6 +9,8 @@ from dan.adapters.proc import ProcAdapter
 from dan.contracts.program.repo import commit, executable, repository
 from dan.fakes.ccjin import Check, FakeJin, FakeReceiptJin
 from dan.fakes.clock import FakeClock
+from dan.fakes.proc import FakeProc
+from dan.model.process import Result
 
 LEGACY = """[[check]]
 id = "example"
@@ -104,3 +106,16 @@ def unrecorded(request, tmp_path, monkeypatch):
 @pytest.fixture(params=["cjin", "memory"])
 def batched(request, tmp_path, monkeypatch):
     return _inventory(request.param, tmp_path, monkeypatch, 61, True)
+
+
+@pytest.fixture
+def observed_jin():
+    proc = FakeProc(FakeClock())
+    seen = []
+
+    def record(invocation):
+        seen.append(list(invocation.argv))
+        return 0, Result(0, b'{"verb": "run", "exit": 0}')
+
+    proc.programs["ccjin"] = record
+    return Ccjin(proc, "ccjin"), seen

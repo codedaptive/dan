@@ -9,9 +9,8 @@ from unittest import mock
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from codeteam2 import cli, plugin  # noqa: E402
-from test_cmd_up_stagger import Clock, FakeRuntime, FakeTeam  # noqa: E402
+from codeteam2 import cli, plugin
+from dan.testing.stagger import Clock, FakeRuntime, FakeTeam
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -54,8 +53,8 @@ def test_wake_launch_survives_five_consecutive_held_starts():
             mock.patch.object(plugin.subprocess, "Popen", side_effect=run_child), \
             mock.patch.object(plugin.subprocess, "run", side_effect=run_launch), \
             mock.patch.object(plugin, "notify", side_effect=lambda *args: notifications.append(args)), \
-            mock.patch("codeteam2.scheduler.ts", clock.now), \
-            mock.patch("codeteam2.up_start.time.sleep", clock.sleep):
+            mock.patch("codeteam2.program.clock.now", clock.now), \
+            mock.patch("codeteam2.program.clock.sleep", clock.sleep):
         plugin.cmd_wake(SimpleNamespace())
 
     assert [(key, at) for key, _, at, _ in rt.starts] == [("target", 1150.0)]

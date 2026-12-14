@@ -2,12 +2,10 @@
 A resumed session writes no first listing, only change lines (none when its list is unchanged), to the same
 transcript. Unit tests use in-memory transcript records."""
 import datetime as dt
-import sys
-import pytest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.initial_agents import initial_agents  # noqa: E402
+import pytest
+from dan.timefmt.epoch import epoch
+from dan.transcripts.initial_agents import initial_agents
 
 UTC = dt.timezone.utc
 START = dt.datetime(2026, 11, 19, 19, 42, 0, tzinfo=UTC).timestamp()
@@ -74,7 +72,8 @@ RESUMED_AT = dt.datetime(2026, 11, 19, 20, 0, 0, tzinfo=UTC).timestamp()
                   "since": RESUMED_AT, "base": {"a", "b"}}, RESUMED_AT, {"b", "c"}, id="base-delta"),
 ])
 def test_initial_agents(records, since, expected):
-    actual = initial_agents(**records) if isinstance(records, dict) else initial_agents(records, since)
+    actual = (initial_agents(**records, epoch=epoch) if isinstance(records, dict)
+              else initial_agents(records, since, epoch=epoch))
     if expected is None:
         assert actual is None
     else:

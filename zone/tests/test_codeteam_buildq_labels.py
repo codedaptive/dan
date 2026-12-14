@@ -2,7 +2,9 @@ import plistlib
 
 import pytest
 
-from codeteam_buildq_labels import buildq_labels
+from dan.buildq.launch import buildq_labels
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
 
 
 @pytest.mark.parametrize("queue,files,expected", [
@@ -21,14 +23,14 @@ from codeteam_buildq_labels import buildq_labels
         ("m", "middle", "codeteam-buildq", "queue"),
     ], ["first", "middle", "last"], id="filter-and-name-order"),
 ])
-def test_buildq_labels(tmp_path, monkeypatch, queue, files, expected):
-    monkeypatch.setenv("HOME", str(tmp_path))
+def test_buildq_labels(tmp_path, queue, files, expected):
+    store = FakeFiles(tmp_path, clock=FakeClock(), home=tmp_path)
     root, agents = tmp_path / "root", tmp_path / "agents"
-    agents.mkdir()
+    store.ensure_folder(agents)
     for name, label, program, env_queue in files:
         path = agents / f"{name}.plist"
         if program is None:
-            path.write_bytes(b"not a plist")
+            store.write(path, b"not a plist")
             continue
         plist = {"ProgramArguments": ["/usr/bin/env", str(root / "bin" / program)]}
         if label is not None:
@@ -38,5 +40,6 @@ def test_buildq_labels(tmp_path, monkeypatch, queue, files, expected):
         data = plistlib.dumps(plist)
         if label == "truncated":
             data = data[:len(data) // 2]
-        path.write_bytes(data)
-    assert buildq_labels(root, tmp_path / "q" if queue == "~/q" else root / "run" / queue, agents) == expected
+        store.write(path, data)
+    qdir = tmp_path / "q" if queue == "~/q" else root / "run" / queue
+    assert buildq_labels(root, qdir, agents, files=store, expand=store.expanduser) == expected

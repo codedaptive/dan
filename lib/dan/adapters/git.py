@@ -131,8 +131,9 @@ class GitAdapter:
     def is_ancestor(self, repo, older, newer):
         return self._run(repo, "merge-base", "--is-ancestor", older, newer, ok=(0, 1)).returncode == 0
 
-    def merge_bases(self, repo, left, right):
-        return self._run(repo, "merge-base", "--all", left, right, ok=(0, 1)).text().splitlines()
+    def merge_bases(self, repo, left, right, *, first=False):
+        options = () if first else ("--all",)
+        return self._run(repo, "merge-base", *options, left, right, ok=(0, 1)).text().splitlines()
 
     def independent(self, repo, revisions):
         return self._line(repo, "merge-base", "--independent", *revisions).splitlines()
@@ -154,6 +155,18 @@ class GitAdapter:
         fields = iter(_fields(data.stdout))
         return [Commit(oid, tree, tuple(parents.split()), int(at), author, body, email, tuple(trailers.splitlines()))
                 for oid, tree, parents, at, author, body, email, trailers in zip(*[fields] * 8, strict=True)]
+
+    def count_since(self, repo, base):
+        # Patrol polls every open tree. Do not walk both sides of a diverged history.
+        return int(self._line(repo, "rev-list", "--count", f"{base}..HEAD").strip() or 0)
+
+    def tip_time(self, repo):
+        value = self._line(repo, "log", "-1", "--format=%ct").strip()
+        return float(value) if value else None
+
+    def touched_paths(self, repo, *, exclude):
+        output = self._run(repo, "log", "-z", "--name-only", "--format=", "HEAD", "--not", *exclude, "--")
+        return sorted(set(_fields(output.stdout)) - {""})
 
     def divergence(self, repo, left, right):
         a, b = self._line(repo, "rev-list", "--left-right", "--count", f"{left}...{right}").split()
@@ -292,7 +305,9 @@ class GitAdapter:
             if self._files.exists(real):
                 # Preserve the timestamp Git uses to detect racily clean files.
                 self._files.copy_metadata_and_bytes(real, index)
-            self._run(repo, "add", "-u" if tracked_only else "-A", "--", ".", index=index)
+            # An unborn repository has no tracked path matching ".".
+            args = ("-u",) if tracked_only else ("-A", "--", ".")
+            self._run(repo, "add", *args, index=index)
             if keep_head:
                 self._run(repo, "reset", "-q", "HEAD", "--", *keep_head, index=index)
             return self._run(repo, "write-tree", index=index).text().strip()

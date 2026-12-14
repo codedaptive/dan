@@ -216,8 +216,7 @@ classify say what a push may change: it answers only who owns a path.
 
 ### share/codeteam_launchd.py: reinstalling a launchd job
 
-Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_launchd`, as zone/zone_tool/cmd_test_run.py imports
-`codeteam_hang`. Pure stdlib, Python 3.11; importing it runs no command.
+Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_launchd`. Pure stdlib, Python 3.11; importing it runs no command.
 
 - Constants: `POLL_S = 0.2`, `RETRY_S = 2.0`.
 - `wait_for_bootout(target, *, run=None, sleep=None, poll_s=POLL_S) -> bool`:
@@ -423,13 +422,15 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   `recorded` holds, or that lies under a folder `recorded` holds, is skipped too when the folder already checks it out:
   a parent folder of it is in `have`, or it has no `/` and is a file in `tree` (the cone always checks out top-level
   files). A path `recorded` lacks is still handed on, since `ccwuji need` records it on the request.
-- `widen_state(folder) -> tuple[Path, dict | None] | None` (`share/codeteam_jj_widen_state.py`): None when `folder` has no
+- `widen_state(folder, *, ports) -> tuple[Path, dict | None] | None` (`lib/dan/zone/widen_request.py`): None when `folder` has no
   `.git` file reading `gitdir: <git dir>` (a relative git dir is taken from `folder`), is too shallow to have a team root at `folder.parents[2]`, or has no land record
   `<team root>/land/wo/<name>.json`. Else the folder's widen record path, `<git dir>/codeteam-widen.json` (a Wuji request folder's record)
   (`{"own_files": [sorted paths], "manifest": <sha256 of the manifest `CODETEAM_MANIFEST` names, or None>, "commit": <`git rev-parse HEAD`>}`,
-  written by `jj_widen_request` only after a widen that exits 0), and that record as it would be now (None when the land
-  record, the own files or the commit id cannot be read; the own files come from git reads only: `git log --name-only`, `git diff --name-only HEAD` and `git ls-files --others --exclude-standard`).
-- `widen_needed(folder: Path) -> bool` (`share/codeteam_jj_widen_needed.py`; reads no environment variable itself): False when
+  written by `widen_request` only after a widen that exits 0), and that record as it would be now (None when the land
+  record, the own files or the commit id cannot be read). Own files include committed, changed and untracked paths.
+  After a rebase, history starts at the merge base of HEAD and the zone branch, excluding partner histories.
+  Joined requests, a missing merge base, a HEAD already in the zone and a partner merge keep the recorded boundary.
+- `widen_needed(state, *, ports) -> bool` (`lib/dan/zone/widen_request.py`; reads no environment variable itself): False when
   `widen_state` is None; True when the record now is None, there is no readable widen record, or the record differs
   from the record now (own files, manifest or working-copy commit); else False.
 - Seams (each defined in `share/codeteam_jj_<name>.py`, loaded by codeteam_jj like `fix_diff`; each runs one
@@ -706,7 +707,7 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   folder is kept, and the live record becomes `<wo>.retired.json` with `retired` and `retired_reason` and no
   `removed_by`. It dies, changing nothing, for a folder outside `wo/`, or when the guard
   file cannot be read.
-- Not run by `widen_request_folder` (zone-tool runs folder-widen through `jj_widen_request`, whose own rules decide) or `integration_folder`.
+- Not run by `widen_request_folder` (zone-tool runs folder-widen through `widen_request`, whose own rules decide) or `integration_folder`.
   `wo-cut`'s git path calls prepare as before.
 
 ### bin/codeteam-land folder-widen: a v5.5 request folder widened on use
@@ -934,14 +935,14 @@ These fields belong to the test record, not the queue job:
 | `group` str | `test_group()`: `CODETEAM_TEST_GROUP`, else `GROUP`, stripped; unset or empty in both means `unit` |
 | `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` or Swift Testing's `Test run with N tests`, each with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, unless it is the cargo filtered-out FAIL below, while some passed and some skipped is a run; errors are not a ran word; also, exit 0 without running the command, a run whose `--scope DIR` holds only placeholder files (`placeholder_only`, below)), `FAIL` (nonzero exit without a fault phrase (`BROKEN` below), recorded with that exit; or a nonzero run whose test-one output holds ran-no-test legs (`FAIL <files> (exit <n>, ran no test, <s> s)`) and no other failed leg, recorded with exit 1, reason `ran no test: <files>`, and `zone-test: FAIL: ran no test: <files>` printed; or a fresh exit-0 run, recorded with exit 1 and `zone-test: FAIL: <reason>` printed, of group `integration` or `validation` whose `--scope DIR`'s package has a `Package.swift` (the worktree's own `Package.swift` when DIR is at or under the root and no package lies between) declaring a `.testTarget` with `path:` under `Tests/Integration/` (`Tests/Validation/`) and whose whole log, colour codes stripped, shows no test ran by the rule of a line showing a test ran above; or a fresh exit-0 run that `group_ran_none` does not already fail, recorded with exit 1, reason `cargo ran no test: <N> filtered out` (see `reason` below) and `zone-test: FAIL: <reason>` printed, whose whole log, colour codes stripped, shows no test ran and which is, in a unit run, one whose cargo `test result:` lines that read `0 passed; 0 failed` filter out N tests in all, N of 1 or more; in an integration or validation run whose log holds a cargo `test result:` line, a FAIL whatever N when the run's folder (the `--scope DIR`'s package, else the worktree root) holds a `.rs` file that is a test file by path (`is_test_file` with the team's `[land] test_globs`) under a folder of that group; unless `CODETEAM_RIT_SELECTOR` is set to a non-blank value (a RIT step's selector filtered it on purpose: then `NO TESTS` as above)), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, a fault phrase: out of space (`no space left on device`, `database or disk is full` or `out of space`), package resolution (`could not resolve package dependencies`) or build database in use (`two concurrent builds running in the same filesystem location`), unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`, and a `FAIL` of a `one <DIR>` key answers neither a filtered run, nor a `DIR` that is not a folder, nor a whole run that the whole-run guard lets through (a FAIL whose failure lines (test-one's `FAIL`, pytest's `FAILED` and `ERROR`, read from the run's whole log and its last lines) and `failing_files` name no existing path under DIR; with no failure line, its last lines and `failing_files`; a later pass in the same groups of any filtered run of DIR (`PYTEST_ARGS=-x` among them) or of a narrower DIR the failure named, a later whole pass of a wider DIR, or every test file the failure named deleted), since that rerun must run; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
 | `failing_files` list of str | `FAIL`: each test file vitest's failure lines name anywhere in the whole log (colour codes stripped, a project label skipped), once, in order of first appearance; `[]` for every other result or a log with no such line |
-| `file_seconds` object | Each test file's seconds: repo-relative path to seconds (2 places), largest first. A pytest file's is the sum of its tests' setup, call and teardown durations across every leg of the run, read from the durations lines of the `--durations=0 --durations-min=0` every test-one pytest command carries (`DURATIONS` in `zone/zone_tool/cmd_test_one.py`; the command's layout is under zone.mk's kinds-by-name lines, below), its path resolved against the leg's rootdir (the last `--rootdir` word); a script or `.sh` leg's is the wall seconds on its `ok` or `FAIL` line; `{}` when the run printed none (a command other than test-one, say). The durations lines and pytest's `slowest durations` header go to the record's `.log` only, not to the run's printed output or the record's `tail`, so the tail keeps a failure's excerpt |
+| `file_seconds` object | Each test file's seconds: repo-relative path to seconds (2 places), largest first. A pytest file's is the sum of its tests' setup, call and teardown durations across every leg of the run, read from the durations lines of the `--durations=0 --durations-min=0` every test-one pytest command carries (`DURATIONS` in `lib/dan/zone/cmd_test_one.py`; the command's layout is under zone.mk's kinds-by-name lines, below), its path resolved against the leg's rootdir (the last `--rootdir` word); a script or `.sh` leg's is the wall seconds on its `ok` or `FAIL` line; `{}` when the run printed none (a command other than test-one, say). The durations lines and pytest's `slowest durations` header go to the record's `.log` only, not to the run's printed output or the record's `tail`, so the tail keeps a failure's excerpt |
 | `load_at_start`, `load_at_end`, `load_mean` numbers | The machine's 1-minute load average (`os.getloadavg()[0]`) at the run's start, at its end (read when the record is written), and the plain mean of the start sample, one sample at each hang-watch poll and the end sample; each to 1 place |
 | `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `<fault label>: <first matching output line>` (label `out of space`, `package resolution` or `build database in use`), stripped, cut to at most 200 characters around the matched phrase; for that FAIL, the sentence naming the `Package.swift` and the group's folder; for a ran-no-test FAIL, `ran no test: <files>` (the no-run legs' files, space-joined); for a cargo filtered-out FAIL, `cargo ran no test: <N> filtered out` (N summed over the run's zero cargo test-result lines), with `; <folder> has <group> tests (<file>)` appended in an integration or validation run (`<folder>` relative to the worktree root, `.` for it; `<file>` the first matching file in path order); null for other results. This is distinct from the queue job's `reason` |
 
 `share/codeteam_jj_seen_changes.py` `jj_seen_changes(root, sparse, untracked, git)` gives `clean`'s sparse check its paths: one `git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root)`, returning (tracked, untracked): the status paths and the non-empty given untracked paths that `jj_git_noise` does not call noise for `sparse`, each in input order. It makes that one git call and no jj call.
 
 `--scope DIR` names the folder the run tests: the record stands until something DIR's tests can touch changes. When
-`placeholder_only` (`zone/zone_tool/placeholder_only.py`) accepts DIR, the run does not start the command: it prints
+`placeholder_only` (`lib/dan/zone/placeholder_only.py`) accepts DIR, the run does not start the command: it prints
 `test-one: <DIR>: no tests` to stdout and the log, and records `NO TESTS`, exit 0, with every field a run records and
 the given command. It accepts DIR when DIR is a folder inside the worktree and not the root, no package
 (`Package.swift` or `Cargo.toml` below the root, `package_of`, or the root's own `Package.swift`, which the group gate
@@ -950,7 +951,7 @@ untracked files included) is a placeholder (`.gitkeep`, `.keep`, `.DS_Store`), a
 `Package.swift`, `pyproject.toml`, `setup.py`, `package.json`) lies at any depth; a folder with no files counts. A
 placeholder folder inside a package runs as usual, under that package's group gate.
 
-A request folder's run outside the unit group of a folder or the lane's whole set is refused before any record answers and before the command runs: REFUSED on stderr, exit 5, no lock, no record. This applies when the folder's real path holds a `wo` folder, `CODETEAM_LANDING` is not 1, the group is not unit, and the target (`--scope DIR`, else the lane's zone) names the folder's root or any existing folder, a `~` form included; a file target is allowed (`zone/zone_tool/whole_set_refused.py`).
+A request folder's run outside the unit group of a folder or the lane's whole set is refused before any record answers and before the command runs: REFUSED on stderr, exit 5, no lock, no record. This applies when the folder's real path holds a `wo` folder, `CODETEAM_LANDING` is not 1, the group is not unit, and the target (`--scope DIR`, else the lane's zone) names the folder's root or any existing folder, a `~` form included; a file target is allowed (`lib/dan/zone/whole_set_refused.py`).
 
 `--timeout N` and `--timeout=N` are accepted and ignored, with no effect since v5.2. There is no absolute runtime
 limit. The hang rule requires both no output line for at least the whole window and CPU used by the root and
@@ -1119,8 +1120,7 @@ wo = the worktree folder's name. When record_review raises, the hook tells the l
 never fails the tool call. record_review stores the unit, the review type (`review`), the verdict and the findings
 (rebuilt with `owner` and `wo`); it checks none of them.
 
-The writer is `record_review(folder, review, *, zone, wo) -> dict` (zone/zone_tool/record_review.py, re-exported by
-bin/zone-tool), for the hooks lane's review hook to call. `review` is
+The writer is `record_review(folder, review, *, zone, wo, ports) -> dict` in `dan.zone.record_review`, for the hooks lane's review hook to call. `review` is
 `{unit, review, verdict, findings}`, each finding `{where, reason, kind, text, severity}`. It collapses the unit's
 whitespace, adds `owner` = zone and `wo` = wo to each finding, sets `security` and `time`, appends the row (re-read,
 append, then atomic replace through a temp name unique to the write, all under the guard file's lock
@@ -1132,8 +1132,7 @@ queue a run refuses a damaged or unreadable guard file with REFUSED (5), naming 
 no check runs. A submit answered from a record, joined to an identical queued job, run inside a running job, or landing
 does not read the file.
 
-The read is `review_findings(folder) -> list[dict]` (zone/zone_tool/review_findings.py, re-exported by bin/zone-tool;
-load it as land does, `importlib.machinery.SourceFileLoader("zone_tool", <bin/zone-tool>)`): every finding of every
+The read is `review_findings(folder, *, ports) -> list[dict]` in `dan.zone.review_findings`. Land binds the ports in `dan.program.zone.land_zone`. The result includes every finding of every
 recorded review, in record order, each `{"where", "severity", "owner", "text", "wo", "kind", "reason"}`. A folder
 that is gone, or where git's English message says it is not a git repository (any other git failure, or a localized
 git, raises), returns `[]`, as does one with no guard file or whose guard file has no `reviews`; a row with no
@@ -1261,7 +1260,7 @@ still `queued` (`zone-tool`'s also only while no live running job it sees holds 
 the one start it can miss), and a job the runner already started is the runner's (it is never run twice).
 
 **Starting the runner.** When no runner holds the queue lock, the clients request a start. `zone-tool`
-(`zone/zone_tool/start_runner.py`) and `codeteam-slot` (its own copy of `start_runner`, same rule) each start it with `start_runner(Q)`; its optional second argument `agents` defaults to
+(`lib/dan/zone/start_runner.py`) and `codeteam-slot` (its own copy of `start_runner`, same rule) each start it with `start_runner(Q)`; its optional second argument `agents` defaults to
 `~/Library/LaunchAgents`. They run `/bin/launchctl kickstart gui/<uid>/<label>`. `<label>` is the first of
 `buildq_labels(root, Q, agents)` (`share/codeteam_buildq_labels.py`), where `root` is the client's own checkout, the one
 holding its `bin/codeteam-buildq`: the `Label` of each plist, in name order, that runs that checkout's
@@ -1318,7 +1317,7 @@ decision is seen at the next (one tick later).
   passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken, except that on a ccjin team a job settled broken with exit 8 (no check at its level) exits 8; `--wait 0` waits with no limit. On a ccjin team, when `zone-tool job submit` exits 8 (NO_CHECKS: the run selects no check at its level), it prints `zone-test: SKIPPED (no check at this level)` as its last line, on its own line. Through `make zone-test-one`, make reports Error 8 and exits 2, and this line is how a caller that sees only make's exit tells no check from a failure. No other exit prints it, and neither does an exit 8 on a team that is not ccjin. The text is a contract with land, never reworded. Land's `step_outcome` records a step whose command exits 8 as `SKIPPED` and does not read this line. A running job whose process is gone is answered as `job wait` says below (a zombie counts as gone), whatever the deadline: broken exits 3, and a fresh record makes it done, so the submit exits 0, or 1 for a FAIL record; zone-tool never writes the job file. When the runner cannot start while the job is queued, a `--wait S` wait goes on restarting it until its deadline, and `--wait 0` runs the test here (the fallback below).
   Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a zone-tool fallback run's child, which has it set to its ticket) it runs `zone-tool test` in-process, with no job file. Otherwise
-  a request folder is first widened (`widen_once`, `zone/zone_tool/widen_once.py`): it goes to `jj_widen_request` (below), whose own rules decide (no `CODETEAM_MANIFEST`, `CODETEAM_LANDING=1` and `CODETEAM_BUILDQ_TICKET` set, even empty, skip it; a Wuji request folder (one with a land record) is widened only when its widen record says it may be missing paths (its own files, the manifest's digest or its commit changed since the last widen that succeeded) and `folder-widen --check` does not say nothing is missing; any other git folder is widened on every call). When the
+  a request folder first goes to `widen_request` (below), whose own rules decide (no `CODETEAM_MANIFEST`, `CODETEAM_LANDING=1` and `CODETEAM_BUILDQ_TICKET` set, even empty, skip it; a Wuji request folder (one with a land record) is widened only when its widen record says it may be missing paths (its own files, the manifest's digest or its commit changed since the last widen that succeeded) and `folder-widen --check` does not say nothing is missing; any other git folder is widened on every call). When the
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
   the test itself (once no live running job it sees holds its worktree and port, as above), after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
@@ -1434,9 +1433,9 @@ so the pre-test check on the unchanged tree is answered from it and the command 
 `GROUP` or `CODETEAM_TEST_GROUP` in the environment doesn't change this, and with a `TARGET`, `--all-groups` changes
 nothing.
 
-**Request folder widen.** Before the check, and before `job submit` queues its test, `widen_once` hands the request folder to `jj_widen_request`, whose own rules decide:
-`share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
-name> --tree <root>` and prints its stdout as is; its stderr passes straight through as it is written. It is skipped for a root with no `.git` entry, for a Wuji request folder (one with a land record) whose widen record matches the folder as it is now (`codeteam_jj.widen_needed` is False) or whose `folder-widen --check` exits 0 (no record is written then; one is written only after a widen that exits 0), without `CODETEAM_MANIFEST`, when the manifest cannot be read,
+**Request folder widen.** Before the check, and before `job submit` queues its test, zone-tool hands the request folder to `widen_request`, whose own rules decide:
+`lib/dan/zone/widen_request.py` `widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
+name> --tree <root>` and prints its stdout as is; its stderr passes straight through as it is written. It is skipped for a root with no `.git` entry, for a Wuji request folder (one with a land record) whose widen record matches the folder as it is now (`widen_needed` is False) or whose `folder-widen --check` exits 0 (no record is written then; one is written only after a widen that exits 0), without `CODETEAM_MANIFEST`, when the manifest cannot be read,
 under `CODETEAM_LANDING=1` and inside a build-queue job (`CODETEAM_BUILDQ_TICKET` set, even empty). Best effort: a failed widen then prints one stderr line `zone-tool: request folder not widened: exit N (the widen's stderr is above)` (or the OSError text when the child cannot start), and the check or submit goes on. An unknown `[land] history` in the manifest raises
 `JjError` before the widen starts, not a stderr line.
 
@@ -1508,10 +1507,10 @@ worktree is still being warmed, and readers never take, test or release it for a
 
 `CODETEAM_EXCHANGE` is the exchange worktree `zone-tool warm` also clones from; a leading `~` is read as HOME.
 
-Tests: `zone/zone_tool/tests/integration/test_zone_tool_buildq_launch.py` (zone-tool's kickstart and its label from the installed plists, the no-job reason, override and errors), `zone/zone_tool/tests/unit/test_zone_tool_start_runner.py` (a leading `~` in the override expands to HOME), `bin/buildq/runner/tests/test_slot_start_runner.py` (the same for `codeteam-slot`), `bin/buildq/runner/tests/test_buildq_team_slot.py`
-(the team guarantee, the quick lane and the heartbeat's `teams`), `zone/zone_tool/tests/unit/test_zone_tool_job_line.py` (the status line's `guarantee`),
+Tests: `tests/zone/unit/test_zone_tool_buildq_launch.py` (zone-tool's kickstart and its label from the installed plists, the no-job reason, override and errors), `tests/zone/unit/test_zone_tool_start_runner.py` (a leading `~` in the override expands to HOME), `bin/buildq/runner/tests/test_slot_start_runner.py` (the same for `codeteam-slot`), `bin/buildq/runner/tests/test_buildq_team_slot.py`
+(the team guarantee, the quick lane and the heartbeat's `teams`), `tests/zone/unit/test_zone_tool_job_line.py` (the status line's `guarantee`),
 `tests/unit/test_codeteam_job_team.py`, `test_codeteam_team_slot.py`, `test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`, `test_codeteam_pool_admits.py` (the share modules), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `bin/buildq/runner/tests/test_buildq_install.py`, `buildq-e2e.sh` (the runner),
-`zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
+`tests/zone/unit/test_queue_commands.py`, `tests/zone/unit/test_queue_fallback.py`, `tests/zone/validation/test_make_job.py` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
 `warm-lock-record.sh` (the warm lock record).
 
 ### share/claude-hooks/agent-effort-guard.py: the bake-off exception (settled S-8, amended by R-30)

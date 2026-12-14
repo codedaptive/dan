@@ -44,9 +44,10 @@ def main(ctx):
              "findings": [finding for finding in review_findings(text, reviewer)
                           if verdict == "FAIL" or finding["kind"] == "security"]}
     # The entry silently drops a broken zone import. Only a failed write alerts the lead.
-    record_review = ctx.ports.record_review
+    from dan.zone.record_review import record_review
     try:
-        record_review(folder, entry, zone=ctx.env.get("CODETEAM_SESSION") or "?", wo=Path(top.strip()).name)
+        record_review(folder, entry, zone=ctx.env.get("CODETEAM_SESSION") or "?", wo=Path(top.strip()).name,
+                      ports=ctx.ports)
     except Exception as error:
         ctx.output(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PostToolUse", "additionalContext": f"review not recorded: {error}"}}))

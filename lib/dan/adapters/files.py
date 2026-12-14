@@ -12,10 +12,12 @@ from typing import TYPE_CHECKING
 
 from dan.model.clock import duration
 from dan.model.encoding import record_bytes
-from dan.model.errors import FileError
+from dan.model.errors import FileError, TextError
 from dan.model.files import Decoding, FileInfo, FilePath
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from dan.model.team import Team
 
 
@@ -31,8 +33,32 @@ class _file_errors:
     def __exit__(self, kind, error, traceback):
         if isinstance(error, OSError):
             raise FileError(error.errno, error.strerror, str(self.path)) from error
-        if isinstance(error, ValueError):
+        if isinstance(error, ValueError) and not isinstance(error, TextError):
             raise FileError(errno.EINVAL, str(error), str(self.path)) from error
+
+
+def _open_lock(path, create, mode, follow):
+    flags = os.O_RDWR | os.O_CREAT if create else os.O_RDONLY
+    if follow:
+        return os.open(path, flags, mode)
+    # A guard lock must never create a dangling link's target. Create exclusively,
+    # then open an existing file without O_CREAT and verify the inode before use.
+    if create:
+        try:
+            return os.open(path, flags | os.O_EXCL, mode)
+        except FileExistsError:
+            pass
+    entry = os.lstat(path)
+    if stat.S_ISLNK(entry.st_mode):
+        raise OSError(errno.ELOOP, os.strerror(errno.ELOOP))
+    fd = os.open(path, flags & ~os.O_CREAT)
+    try:
+        if not os.path.samestat(entry, os.fstat(fd)):
+            raise OSError(errno.EAGAIN, "Lock file changed while opening")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
 
 
 class LocalFiles:
@@ -90,6 +116,14 @@ class LocalFiles:
     def read_text(self, path: FilePath, *, errors: Decoding = "strict") -> str:
         from dan.model.files import record_text
         return record_text(self.read_bytes(path), errors)
+
+    def lines(self, path: FilePath, *, errors: Decoding = "strict") -> Iterator[str]:
+        """Iterate UTF-8 records with universal newlines, preserving each line ending."""
+        with _file_errors(path), open(path, encoding="utf-8", errors=errors) as stream:
+            try:
+                yield from stream
+            except UnicodeDecodeError as error:
+                raise TextError(str(error)) from error
 
     def read_manifest(self, path: FilePath, *, binary: bool = False) -> Team:
         from dan.manifest.reader import manifest_data
@@ -149,10 +183,10 @@ class LocalFiles:
             if private:
                 os.chmod(path, 0o700)
 
-    def temporary_folder(self):
+    def temporary_folder(self, *, parent=None, prefix=None):
         import tempfile
         with _file_errors("temporary folder"):
-            folder = tempfile.mkdtemp()
+            folder = tempfile.mkdtemp(dir=parent, prefix=prefix)
             self._scratch.add(Path(folder))
             return folder
 
@@ -178,7 +212,7 @@ class LocalFiles:
             return FileInfo(info.st_size, info.st_mtime_ns, info.st_ino,
                             stat.S_IMODE(info.st_mode), stat.S_ISDIR(info.st_mode), stat.S_ISREG(info.st_mode), info.st_atime_ns)
 
-    def resolve(self, path):
+    def resolve(self, path: FilePath) -> Path:
         with _file_errors(path):
             return Path(path).resolve()
 
@@ -213,12 +247,11 @@ class LocalFiles:
                     raise
 
     def lock(self, path: FilePath, *, timeout: float | None = None, create: bool = True,
-             mode: int = 0o600) -> int | None:
+             mode: int = 0o600, follow: bool = True) -> int | None:
         if timeout is not None:
             timeout = duration(max(timeout, 0))
-        flags = os.O_RDWR | os.O_CREAT if create else os.O_RDONLY
         with _file_errors(path):
-            fd = os.open(path, flags, mode)
+            fd = _open_lock(path, create, mode, follow)
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | (0 if timeout is None else fcntl.LOCK_NB))
             except BlockingIOError:

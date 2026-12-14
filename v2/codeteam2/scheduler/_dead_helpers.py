@@ -2,9 +2,8 @@
 (SPEC-api-retry-wait-2026-12-02 §4.5)."""
 from pathlib import Path
 
-from ..helpers._first_prompt import _first_prompt
-from ..helpers.helper_meta import helper_meta
-from ..helpers.helper_state import helper_state
+from codeteam2.program import _first_prompt, helper_meta, helper_state
+
 from .waiting_helpers import _top
 
 # States that stay as they are while the helper's transcript is unchanged, so a helper in one is not read again.
