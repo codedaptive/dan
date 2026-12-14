@@ -10,7 +10,7 @@ from dan.team.constants import CT_HOME
 
 from codeteam2.program import own_work_tree, v1
 
-from ..scheduler.identity_refused import identity_refused
+from dan.scheduler.identity_refused import identity_refused
 from .cmd_down import cmd_down
 
 

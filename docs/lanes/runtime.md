@@ -33,7 +33,7 @@ Under [land] v55, `branch-audit` and the patrol (`branch_leftovers`, bin/land_v5
 
 - Finished: `v55_req_finished` (the request is named in the wos of a published row of its zone, with no live record and no folder wo/<zone>/<request>).
 - First published: the earliest "time" of the rows of its zone in land/v55-published.jsonl that name the request (`published_times`).
-- The loop's hourly backup job runs `sweep-branches` after its push, and that deletes a finished request's backup from GitHub. The loop does this only for a team whose manifest is under CT_HOME/teams (v2/codeteam2/scheduler/runtime_backup.py); for a team whose manifest is elsewhere, nothing deletes the backup and it falls out of sweep due after the hour.
+- The loop's hourly backup job runs `sweep-branches` after its push, and that deletes a finished request's backup from GitHub. The loop passes the team’s manifest to the sweep even when there is nothing to push (`lib/dan/scheduler/runtime_backup.py` and `lib/dan/program/mirror.py`).
 - A sweep-due backup is not "on GitHub, not allowed": it makes no exit 1 in `branch-audit` and raises no BRANCHES patrol line. `branch-audit` prints it under "sweep due".
 - A finished request backup outside that time window, including one with a missing or invalid publish time, is not listed as a remote leftover.
 - Without v55 the list is empty.

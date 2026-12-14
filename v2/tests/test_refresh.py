@@ -1,49 +1,29 @@
 """Runtime.refresh_idle: when an idle session is refreshed, the four commands queue in order, and a missing
 command queues none and is logged once."""
-import datetime as dt
 import json
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from dan.model.mail import RUNTIME  # noqa: E402
+from dan.testing import scheduler as loop
+from dan.testing.scheduler import utc_stamp as iso
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import scheduler  # noqa: E402
-from codeteam2.store import RUNTIME  # noqa: E402
+from conftest import make_runtime
 
 NOW = 1_800_000_000.0
-
-
-def iso(t):
-    return dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat().replace("+00:00", "Z")
-
-
-class Store:
-    def __init__(self):
-        self.added, self.held = [], {}
-
-    def add(self, channel, sender, kind, recipient, target, body, ride=False):
-        self.added.append((target, kind, body))
-        return len(self.added)
-
-    def pending(self, k, held=False):
-        return self.held.get(k, [])
 
 
 class RefreshHarness:
     def __init__(self, tmp, monkeypatch):
         self.tmp = tmp
-        monkeypatch.setenv("HOME", str(tmp / "home"))
         cwd = tmp / "proj"
         for name in ("skills/refocus/SKILL.md", "commands/prepare-for-compact.md",
                      "commands/recover-from-compact.md"):
             path = cwd / ".claude" / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("")
-        self.rt = object.__new__(scheduler.Runtime)
+            loop.files.ensure_folder(path.parent)
+            loop.write(path, "")
+        self.rt = make_runtime(SimpleNamespace())
         self.rt.team = SimpleNamespace(cfg={})
-        self.rt.store = Store()
         self.logs = []
         self.rt.log = self.logs.append
         self.paths = {}
@@ -61,7 +41,7 @@ class RefreshHarness:
         recs.append({"type": "assistant", "timestamp": iso(last), "message": {"usage": {
             "input_tokens": 10, "cache_read_input_tokens": ctx - 10, "cache_creation_input_tokens": 0}}})
         recs.append({"type": "system", "subtype": "turn_duration", "timestamp": iso(last)})
-        p.write_text("".join(json.dumps(r) + "\n" for r in recs))
+        loop.write(p, "".join(json.dumps(r) + "\n" for r in recs))
         self.paths["a"] = str(p)
 
     def run(self, status="idle", pending=None, held=()):
@@ -87,13 +67,16 @@ def test_refresh_idle(tmp_path, monkeypatch, idle_min, ctx, status, pending, hel
     harness = RefreshHarness(tmp_path, monkeypatch)
     harness.transcript(idle_min, ctx)
     harness.st["Coord-A"].update(state)
-    harness.rt.store.held.update(held_mail)
+    for target, rows in held_mail.items():
+        for _ in rows:
+            mid = harness.rt.store.add("general", "Orc", "NOTE", target, target, "held")
+            harness.rt.store.mark(mid, "held")
     harness.rt.team.cfg = cfg
     assert harness.run(status=status, pending=pending, held=held) == expected
     if expected:
-        assert [b.split()[0] for _, _, b in harness.rt.store.added] == [
+        assert [row["body"].split()[0] for row in harness.rt.store.pending()] == [
             "/refocus", "/prepare-for-compact", "/compact", "/recover-from-compact"]
-        assert all(k == RUNTIME for _, k, _ in harness.rt.store.added)
+        assert all(row["kind"] == RUNTIME for row in harness.rt.store.pending())
 
 
 def test_refresh_idle_home_commands(tmp_path, monkeypatch):
@@ -101,24 +84,24 @@ def test_refresh_idle_home_commands(tmp_path, monkeypatch):
     harness.transcript(52, 300_000)
     for name in ("commands/prepare-for-compact.md", "skills/refocus/SKILL.md"):
         home = tmp_path / "home/.claude" / name
-        home.parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / "proj/.claude" / name).rename(home)
+        loop.files.ensure_folder(home.parent)
+        loop.files.move_atomic(tmp_path / "proj/.claude" / name, home)
     assert harness.run() == ["Coord-A"]
-    assert [b.split()[0] for _, _, b in harness.rt.store.added] == [
+    assert [row["body"].split()[0] for row in harness.rt.store.pending()] == [
         "/refocus", "/prepare-for-compact", "/compact", "/recover-from-compact"]
 
 
 def test_refresh_idle_missing_command(tmp_path, monkeypatch):
     harness = RefreshHarness(tmp_path, monkeypatch)
     harness.transcript(52, 300_000)
-    (tmp_path / "proj/.claude/commands/prepare-for-compact.md").unlink()
+    loop.files.remove(tmp_path / "proj/.claude/commands/prepare-for-compact.md")
     assert harness.run() == []
-    assert harness.rt.store.added == []
+    assert harness.rt.store.pending() == []
     assert "refreshed_at" not in harness.st["Coord-A"]
     assert len(harness.logs) == 1
     assert "Coord-A" in harness.logs[0] and "prepare-for-compact" in harness.logs[0]
     assert harness.run() == []
-    assert harness.rt.store.added == []
+    assert harness.rt.store.pending() == []
     assert "refreshed_at" not in harness.st["Coord-A"]
     assert len(harness.logs) == 1
 
@@ -127,10 +110,13 @@ def test_refresh_idle_once_per_stretch(tmp_path, monkeypatch):
     harness = RefreshHarness(tmp_path, monkeypatch)
     harness.transcript(52, 300_000)
     harness.run()
-    n = len(harness.rt.store.added)
+    n = len(harness.rt.store.rows)
+    assert n == 4
+    for row in harness.rt.store.pending():
+        harness.rt.store.mark(row["id"], "delivered")
     harness.transcript(52, 300_000, prompt_min=None)
     assert harness.run() == []
     harness.st["Coord-A"]["refreshed_at"] = NOW - 3 * 3600
     harness.transcript(52, 300_000, prompt_min=120)
     assert harness.run() == ["Coord-A"]
-    assert len(harness.rt.store.added) == 2 * n
+    assert len(harness.rt.store.rows) == 2 * n

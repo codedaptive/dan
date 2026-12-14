@@ -173,3 +173,10 @@ def test_supervised_priority(priority_processes):
     case.children.append(pid)
     assert case.proc.read_line(pid) == b"19\n"
     assert case.proc.wait(pid) == 0
+
+
+def test_birth_matches_libproc(mac_births):
+    proc, expected = mac_births
+    assert len(expected) == 2
+    for pid, token in expected.items():
+        assert proc.birth(pid) == token

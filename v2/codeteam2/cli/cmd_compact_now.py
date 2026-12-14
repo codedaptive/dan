@@ -1,6 +1,6 @@
 import sys
 
-from ..scheduler.refresh_in_progress import refresh_in_progress
+from dan.scheduler.refresh_in_progress import refresh_in_progress
 from ..store import RUNTIME
 
 

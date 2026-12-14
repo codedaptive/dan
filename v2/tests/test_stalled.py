@@ -6,11 +6,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from codeteam2 import scheduler
 from dan.patrol.stalled_work_orders import stalled_work_orders
 from dan.policy.landing_work_orders import landing_work_orders
+from dan.scheduler import runtime_patrol
 from dan.testing.patrol import patrol_inputs
 from dan.testing.patrol_records import work_tree
+
+from conftest import make_runtime
 
 
 class StalledTest(unittest.TestCase):
@@ -87,14 +89,14 @@ class StalledTest(unittest.TestCase):
 
     def test_stopped_work_wakes_the_orchestrator_and_the_rest_rides_along(self):
         sent = []
-        rt = object.__new__(scheduler.Runtime)
-        rt.team = SimpleNamespace(patrol_min=30, dir=self.w, product="forge", t=SimpleNamespace(m={}, orc_name=lambda: "Orc-Forge"))
+        rt = make_runtime(SimpleNamespace())
+        rt.team = SimpleNamespace(patrol_min=30, dir=self.w, product="forge", data=SimpleNamespace(manifest={}, orc_name=lambda: "Orc-Forge"))
         rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
         rt.log = lambda *a: None
         rt.herdr = SimpleNamespace(notify=lambda *a: None)
         lines = ["eventlog: STALLED WORK ORDER rework, ...", "BRANCHES: 1 here"]
-        with patch.object(scheduler.runtime_patrol.patrol_mod, "findings", return_value=lines), \
-                patch.object(scheduler.runtime_patrol.patrol_mod, "record", return_value=lines):
+        with patch.object(runtime_patrol, "findings", return_value=lines), \
+                patch.object(runtime_patrol, "record", return_value=lines):
             rt.patrol({}, {}, self.now)
         self.assertEqual(len(sent), 2)
         woke = [t for t, ride in sent if not ride]

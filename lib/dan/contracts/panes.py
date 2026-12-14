@@ -2,6 +2,7 @@
 import pytest
 
 from dan.model.errors import HerdrError, TmuxError
+from dan.model.process import Result
 from dan.ports.panes import Panes
 
 pytest_plugins = ["dan.contracts.program.panes"]
@@ -107,3 +108,35 @@ def test_start_server(cold_session):
 
 def test_live_tabs(listed_windows: Panes):
     assert listed_windows.live_tabs() == {"first": "=team:0", "second|name": "=team:1"}
+
+
+def test_herdr_environment_and_input(herdr_command):
+    panes, command, env = herdr_command
+    command.return_value = Result(0, b"first\r\nsecond\r")
+    for value in ("before", "after"):
+        env["PATH"] = value
+        assert panes.agent_read("seat") == "first\nsecond\n"
+        assert command.call_args.kwargs["stdin"] is None
+        assert command.call_args.kwargs["env"] == {"PATH": value, "HERDR_SESSION": "mine"}
+    assert env["HERDR_SESSION"] == "other" and env["HERDR_SOCKET_PATH"] == "/other/socket"
+
+
+@pytest.mark.parametrize("answer", [Result(0, b"\xff"), Result(0, b'{"agents":[]}', b"\xff")])
+def test_herdr_strict_decoding(herdr_command, answer):
+    panes, command, _ = herdr_command
+    command.return_value = answer
+    for read in (panes.agents, panes.server_running, lambda: panes.agent_read("seat")):
+        with pytest.raises(UnicodeDecodeError):
+            read()
+
+
+@pytest.mark.parametrize("key", ["pane_id", "process_info"])
+def test_malformed_identity(herdr_command, key):
+    panes, command, _ = herdr_command
+    for read in (panes.agent_identity, panes.agent_process):
+        agent = Result(0, b'{"agent":{"pane_id":"p"}}')
+        empty = Result(0, b"{}")
+        command.side_effect = [agent, empty] if key == "process_info" else [empty]
+        with pytest.raises(KeyError) as failure:
+            read("seat")
+        assert failure.value.args == (key,)

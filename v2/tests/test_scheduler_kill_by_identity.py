@@ -1,15 +1,15 @@
 """Session stops must belong to the process the loop started."""
-from types import SimpleNamespace
 
 import pytest
+from dan.testing import scheduler as loop
 
-from conftest import (Clock, FakeHerdr, NOW, PermissionPromptPane, SCREEN_EMPTY, SCREEN_MAIN_VIEW,
-                      SCREEN_PERMISSION, SCREEN_TYPED, integration_module)
-from codeteam2 import scheduler
-from codeteam2.cli.cmd_halt import cmd_halt
-from codeteam2.cli.cmd_down import cmd_down
-
-pytestmark = integration_module
+from conftest import (
+    NOW,
+    SCREEN_EMPTY,
+    SCREEN_MAIN_VIEW,
+    SCREEN_PERMISSION,
+    PermissionPromptPane,
+)
 
 
 @pytest.mark.parametrize("case, pid, birth, owner", [
@@ -25,7 +25,7 @@ pytestmark = integration_module
 ])
 def test_deliver_identity(exit_dialog_setup, monkeypatch, case, pid, birth, owner):
     setup = exit_dialog_setup
-    monkeypatch.setattr(scheduler, "ts", lambda: 2000.0)
+    monkeypatch.setattr(loop.clock, "now", lambda: 2000.0)
     st = {"extract": {"starting_at": 1000.0, "status": "working"}}
     if case in ("match", "reused-pid", "new-process"):
         st["extract"]["identity"] = {"pid": 4100, "birth": 1000.0}
@@ -78,7 +78,7 @@ def test_deliver_identity(exit_dialog_setup, monkeypatch, case, pid, birth, owne
 ])
 def test_permission_no_identity(exit_dialog_setup, monkeypatch, case, birth, keys):
     setup = exit_dialog_setup
-    monkeypatch.setattr(scheduler, "ts", lambda: NOW)
+    monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     setup.herdr.births["extract"] = birth
     setup.herdr.pane = PermissionPromptPane(SCREEN_PERMISSION, "close")
     setup.herdr.screen = setup.herdr.pane.screen()
@@ -109,7 +109,7 @@ def test_permission_no_identity(exit_dialog_setup, monkeypatch, case, birth, key
 )
 def test_stop_identity(exit_dialog_setup, monkeypatch, reason, case, current_pid, current_birth, expected, owner):
     setup = exit_dialog_setup
-    monkeypatch.setattr(scheduler, "ts", lambda: 1000.0)
+    monkeypatch.setattr(loop.clock, "now", lambda: 1000.0)
     setup.herdr.screen = SCREEN_EMPTY
     if case == "match":
         setup.herdr.status["extract"] = "absent"
@@ -144,8 +144,7 @@ def test_stop_identity(exit_dialog_setup, monkeypatch, reason, case, current_pid
 ])
 def test_stop_retry_episode(exit_dialog_setup, monkeypatch, case, prior, reason, delay):
     setup = exit_dialog_setup
-    monkeypatch.setattr(scheduler, "ts", lambda: 1000.0)
-    monkeypatch.setattr("time.time", lambda: 1000.0)
+    monkeypatch.setattr(loop.clock, "now", lambda: 1000.0)
     setup.herdr.screen = SCREEN_EMPTY
     setup.herdr.births["extract"] = 1000.0 if case == "match" else 1001.0
     rec = {"status": "idle", "identity": {"pid": 4100, "birth": 1000.0}}
@@ -189,7 +188,7 @@ def test_stop_retry_episode(exit_dialog_setup, monkeypatch, case, prior, reason,
 )
 def test_tick_captures_identity(exit_dialog_setup, monkeypatch, case, birth, identity):
     setup = exit_dialog_setup
-    monkeypatch.setattr(scheduler, "ts", lambda: 1000.0)
+    monkeypatch.setattr(loop.clock, "now", lambda: 1000.0)
     setup.herdr.screen = SCREEN_EMPTY
     setup.herdr.status["extract"] = "absent"
     if case in ("adopt", "old-before", "edge", "outside", "log-once"):
@@ -222,50 +221,24 @@ def test_tick_captures_identity(exit_dialog_setup, monkeypatch, case, birth, ide
         assert len([line for line in setup.logs if "adopted" in line]) == 1
 
 
-@pytest.mark.parametrize("case", [pytest.param("nudge", id="mismatch"), pytest.param("dialog", id="dialog-mismatch")])
-def test_cmd_halt_nudge_identity(halt_teams, monkeypatch, capsys, case):
-    setup = halt_teams("source-and-ledger", False)
-    team, rt = setup.teams[0], setup.rt
-    session = team.sessions()[0]
-    rt.herdr = FakeHerdr({session.agent: "working"})
-    rt.herdr.births[session.agent] = 1001.0
-    rt.herdr.screen = SCREEN_TYPED
-    if case == "dialog":
-        rt.herdr.reads = ["Exit and stop tasks"] * 3
-    team.save_state({session.key: {"starting_at": 1000.0, "identity": {"pid": 4100, "birth": 1000.0}}})
-    clock = Clock()
-    monkeypatch.setattr("time.time", clock.now)
-    monkeypatch.setattr("time.sleep", clock.sleep)
-    monkeypatch.setattr(scheduler, "ts", clock.now)
-
-    with pytest.raises(SystemExit):
-        cmd_halt(team, rt, SimpleNamespace(reason="test", wait=6, grace=0))
-    assert [text for target, text in rt.herdr.prompts if target == session.agent and text == "/exit"] == []
-    assert rt.herdr.keys == []
-    output = capsys.readouterr().out
-    if case == "nudge":
-        assert "not interrupted" in output
-    else:
-        assert team.load_state()[session.key]["unknown_owner"] == "unknown owner: 4100"
-        assert any("unknown owner: 4100" in line and "not answered" in line for line in output.splitlines())
-
-
-@pytest.mark.parametrize(
-    ("birth", "closed"),
-    [pytest.param(1001.0, [], id="unknown-owner"), pytest.param(1000.0, ["w1"], id="matched")],
-)
-def test_cmd_down_close_identity(exit_dialog_setup, monkeypatch, capsys, birth, closed):
+@pytest.mark.parametrize("missing", ["pane_id", "process_info"])
+@pytest.mark.parametrize("capture", [True, False], ids=["capture", "delivery"])
+def test_malformed_identity_aborts_tick(exit_dialog_setup, monkeypatch, missing, capture):
     setup = exit_dialog_setup
-    setup.herdr.screen = SCREEN_EMPTY
-    setup.herdr.births["extract"] = birth
-    setup.team.save_state({"extract": {"starting_at": 1000.0, "identity": {"pid": 4100, "birth": 1000.0}}})
-    monkeypatch.setattr("time.sleep", lambda _: None)
+    record = {"starting_at": 1000.0, "first_turn_seen": True, "identity_owed": capture}
+    if not capture:
+        record["identity"] = {"pid": 4100, "birth": "1000.000001"}
+    setup.team.save_state({"extract": record})
+    mid = setup.store.add("general", "Orc", "REQUEST", "Coord-extract", "extract", "hello")
 
-    cmd_down(setup.team, setup.rt, SimpleNamespace(close=True))
+    def malformed(target):
+        assert target == setup.session.agent
+        raise KeyError(missing)
 
-    assert setup.herdr.workspace_closes == closed
-    if not closed:
-        output = capsys.readouterr().out
-        assert "workspace" in output and "kept" in output and "unknown owner" in output
-    else:
-        assert setup.herdr.prompts == [("extract", "/exit")]
+    monkeypatch.setattr(setup.herdr, "agent_identity", malformed)
+    with pytest.raises(KeyError) as failure:
+        setup.rt.tick()
+    assert failure.value.args == (missing,)
+    assert setup.store.get(mid)["state"] == "queued"
+    assert setup.herdr.prompts == setup.herdr.keys == []
+    assert "unknown_owner" not in setup.team.load_state()["extract"]

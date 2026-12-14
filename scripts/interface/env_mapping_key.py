@@ -2,6 +2,8 @@
 import ast
 import re
 
+from interface.callee import callee
+
 # Only codeteam's own prefix: a mapping other than os.environ (a copied env dict, a config's env table) holds
 # environment variables only by convention, and cfg.get("mode") must not be listed as one.
 CODETEAM_NAME = re.compile(r"CODETEAM_[A-Z0-9_]+")
@@ -20,5 +22,8 @@ def env_mapping_key(node: ast.AST) -> str | None:
     if isinstance(node, ast.Subscript):
         return _codeteam(node.slice)
     if isinstance(node, ast.Call) and node.args:
+        # partial(helper, key, ...) binds the first argument of a later helper call.
+        if callee(node) == "partial" and len(node.args) > 1:
+            return _codeteam(node.args[1])
         return _codeteam(node.args[0])
     return None

@@ -13,3 +13,12 @@
 - The push gate uses Homebrew Python and preserves the decision and audit on import failure — tests/program/test_hook_entries.py::test_push_entry
 - The worktree entries create and remove a clean marked checkout with /usr/bin first — tests/program/test_hook_entries.py::test_worktree_entries
 - Metrics prints the status and appends the event with /usr/bin first — tests/program/test_hook_entries.py::test_metrics_entry
+
+## Scheduler
+
+- The mirror job verifies existing heads, retries failed pushes separately and runs the sweep last — v2/tests/integration/test_mirror_program.py::test_mirror_job
+- The disk probe runs on the supplied process port and a failed launch skips the sample — v2/tests/test_loop_program.py::test_disk_probe_uses_runtime_process_port
+
+## Session
+
+- The path-loaded API stall check uses the local bounded transcript reader — tests/runtime/integration/test_v55_run_sh_ct_cases.py::test_api_error_timestamp

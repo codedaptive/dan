@@ -198,3 +198,24 @@ def test_main(interface_repo, interface_api, capsys, path, old, new, status, exp
     )
     assert actual == status
     assert [line for line in capsys.readouterr().out.splitlines() if line.startswith("MISSING ")] == expected
+
+
+def test_loop_scheduler_and_program_bindings(interface_repo, interface_api):
+    repo, _, _, teams_root, launchd_dir, _, _ = interface_repo
+    sources = {
+        "lib/dan/testing/scheduler.py": 'sample = env["CODETEAM_FIXTURE"]',
+        "lib/dan/scheduler/runtime_backup.py": 'log = root / "backup.log"',
+        "lib/dan/scheduler/prepare_point.py": 'window = settings["CODETEAM_CTX_WINDOW"]',
+        "v2/codeteam2/program.py": (
+            'model = partial(machine_path, "CODETEAM_MODEL_TURNS", "model-turns.json")\n'
+            'resume = functools.partial(machine_path, "CODETEAM_RESUME_TURN", "resume-turn.json")\n'
+            'ignored = call(other, "CODETEAM_UNRELATED")'
+        ),
+    }
+    for name, source in sources.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(source)
+    manifest = {"lanes": [{"name": "loop", "owns": ["lib/dan/scheduler", "lib/dan/testing", "v2/codeteam2/[!d]*"]}]}
+    loop = interface_api.extract(repo, manifest, list(sources), teams_root, launchd_dir)["loop"]
+    assert "backup.log" in loop["Records and state files"]
+    assert loop["Environment variables"] == ["CODETEAM_CTX_WINDOW", "CODETEAM_MODEL_TURNS", "CODETEAM_RESUME_TURN"]

@@ -38,8 +38,8 @@ sys.path.insert(0, str(HOME / "lib"))
 from codeteam2 import screen as screen_mod         # noqa: E402
 from dan.model.errors import HerdrError
 from dan.model.scheduler import READY
-from codeteam2.scheduler import Runtime    # noqa: E402
-from codeteam2.scheduler.identity_refused import identity_refused  # noqa: E402
+from codeteam2.program import open_runtime as Runtime    # noqa: E402
+from dan.scheduler.identity_refused import identity_refused  # noqa: E402
 from codeteam2.program import open_team as Team  # noqa: E402
 
 # The functions other than main, one per file in land_v55/session/type_all/, bound here by
@@ -98,7 +98,7 @@ def main():
                     continue
                 if a.dry_run:
                     # A read: a quiet log, so the real run's "nothing sent" line does not print.
-                    if owner := identity_refused(SimpleNamespace(herdr=rt.herdr, log=lambda _line: None), s,
+                    if owner := identity_refused(SimpleNamespace(herdr=rt.herdr, clock=rt.clock, log=lambda _line: None), s,
                                                  dict(rec), "type-all"):
                         print(f"would not type into {t.product}/{s.display}: {owner}")
                         continue

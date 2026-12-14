@@ -136,6 +136,11 @@ class FakeGit:
         store = self._repo(repo)
         return {p: store.blobs[e.oid] for p, e in self.tree(repo, revision).items()}
 
+    def short_heads(self, repo, prefix):
+        refs = self._repo(repo).refs
+        return [name.removeprefix("refs/") if "refs/tags/" + name[11:] in refs else name[11:]
+                for name in self.refs(repo, ("refs/heads/" + prefix,))]
+
     def refs(self, repo, prefixes=(), *, merged=None):
         refs = self._repo(repo).refs
         return {ref: refs[ref] for ref in sorted(refs)
@@ -675,6 +680,9 @@ class FakeGit:
             settings.pop(key.lower(), None)
         else:
             settings[key.lower()] = value
+
+    def has_remote(self, repo, name):
+        return name in self.remotes(repo)
 
     def remotes(self, repo):
         return {key[7:-4]: url for key, url in self.settings(repo, r"^remote\..+\.url$")}

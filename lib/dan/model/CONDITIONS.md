@@ -78,3 +78,7 @@
 - Patrol instructions and wake tokens agree on which lead findings wake the orchestrator — v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens
 - Waiting stages apply equally to landing and nonlanding teams — v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/patrol.py::test_lane_states_follow_transcript
+
+## Scheduler
+
+- The mirror settings preserve the branch selection of each manifest — v2/tests/test_backup_v55.py::test_backup_v55_selection

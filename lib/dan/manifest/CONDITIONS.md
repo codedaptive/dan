@@ -80,7 +80,6 @@ cache lifetime, diagnostics and failure policy. The W8 entries below remain in t
 
 - Seat names retain defaults and coordinator suffixes — zone/tests/test_codeteam_seat_name.py::test_seat_name
 - Loop lookups treat blank names as absent — v2/tests/test_team_seat_name.py::test_seat_name
-- The docs review seat defaults to docs-review when omitted or empty — v2/tests/test_team_seat_name.py::test_docs_review_seat_name
 
 ## Launch
 

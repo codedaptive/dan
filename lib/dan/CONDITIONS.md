@@ -23,17 +23,13 @@ The layer check scans `lib/dan`. The following modules under `v2/codeteam2` stil
 `codeteam2.program`. Their waves must inject the remaining dependencies and retire the program's
 `team.t` binding once the last v1 caller moves.
 
-- W3c owns `scheduler/clean_idle_lane.py`, `scheduler/runtime_backup.py`, `scheduler/runtime_backup_branches.py`,
-  `scheduler/_dead_helpers.py`, `scheduler/waiting_helpers.py`, `scheduler/runtime_tick.py` and `scheduler/runtime_patrol.py`.
 - W3d owns `deck/collect/_load_team.py`, `deck/collect/_no_git.py`, `cli/__init__.py`, `cli/cmd_await.py`,
   `cli/cmd_halt.py`, `cli/cmd_say.py`, `cli/cmd_launch.py`, `cli/cmd_up.py`, `cli/cmd_status.py`,
   `plugin/cmd_questions.py` and `plugin/cmd_say.py`.
 
-The only flat module left for W3c is `start_or_hold.py`. Both callers are scheduler methods
-(`scheduler/start.py` and `scheduler/runtime_tick.py`). Its decisions already use `dan.policy`.
-
-W3c still reaches the v1 session library through `dan.adapters.patrol.SessionLedger` in
-`codeteam2.program`. The remaining dependencies are
+The scheduler receives the patrol ledger and seat source as ports. In the program,
+`dan.adapters.team.LegacySeats` binds the session inbox lookup. The remaining v1 dependencies
+of `dan.adapters.patrol.SessionLedger` are
 
 - `begin_round` resets v1's `_CWDS` cache. `someone_inside` and `last_activity` read `_someone_inside` and `_last_activity`.
 - `lane_states` reads v1's `lane_states`, `has_rows` reads `lane_work` and `ledger_dir` uses `lane_ledger_dir`.

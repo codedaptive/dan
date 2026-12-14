@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from codeteam_read_tail import read_tail
+from dan.program.transcripts import read_tail
 from dan.timefmt.epoch import iso_epoch
 
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs

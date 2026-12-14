@@ -27,7 +27,8 @@ def _absence(h, seat):
         if not h.server_running():
             return None
         team = SimpleNamespace(herdr=h, team=SimpleNamespace(product=seat["product"]))
-        ws = host.loop_module("scheduler.runtime_workspace").workspace(team, create=False)
+        from dan.scheduler import runtime_workspace  # moved from codeteam2.scheduler in W3c
+        ws = runtime_workspace.workspace(team, create=False)
         panes = h.panes(ws) if ws else []
         if not {pane.get("label") for pane in panes} & set(seat["others"]):
             return None

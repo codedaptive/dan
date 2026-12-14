@@ -1,11 +1,11 @@
 """The operating system's birth token for a real child process."""
-import importlib
 import os
 import re
 import subprocess
 import time
 
 import pytest
+from codeteam2.program import proc
 
 from conftest import integration_module
 
@@ -14,7 +14,7 @@ pytestmark = integration_module
 
 @pytest.mark.parametrize("state", ["running", "exited"])
 def test_process_birth(state):
-    process_birth = importlib.import_module("codeteam2.herdr.process_birth").process_birth
+    process_birth = proc.birth
     t0 = time.time()
     child = subprocess.Popen(["cat"], stdin=subprocess.PIPE)
     t1 = time.time()

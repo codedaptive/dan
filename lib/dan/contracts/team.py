@@ -18,6 +18,9 @@ def test_session_inputs(sessions, tmp_path):
     root = tmp_path / "base"
     assert seats.data.root == root and seats.data.home == root / "team"
     assert seats.data.workcrews == root / "workcrews"
+    assert seats.inbox("orc") == root / "design/Orc-Fixture/ledger/inbox"
+    assert seats.inbox("alpha") == root / "workcrews/alpha/ledger/inbox"
+    assert seats.inbox("Other") == root / "team/inboxes/Other"
     assert seats.data.staff == ("orc", "Helper")
     assert set(seats.data.assistants) == {"Helper", "Other"}
     assert team["lanes"]["alpha"]["path"] == "pkg/alpha"

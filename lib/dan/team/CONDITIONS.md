@@ -44,3 +44,10 @@
 - A session may send only as its own seat — v2/tests/test_say.py::test_say_sender_is_session
 - Unknown recipient detection respects cross-team forwarding and fallback — v2/tests/test_say_unknown.py::test_unknown_names
 - Agent checks log the native error name for missing transcripts and malformed agent files — v2/tests/test_check_agents_resume.py::test_agent_check_logs_native_read_error
+
+## Scheduler
+
+- Bounded reads provide the transcript state and the last prompt to the loop — v2/tests/test_scheduler_between_turns.py::BetweenTurnsTests::test_transcript_state
+- Transcript reads stay within the byte bound — tests/unit/test_dan_read_tail.py::test_tail_byte_bound
+- Cut and unfinished lines survive a tail read — tests/unit/test_dan_read_tail.py::test_tail_keeps_partial_edge_lines
+- An unreadable transcript returns None — tests/unit/test_dan_read_tail.py::test_tail_unreadable

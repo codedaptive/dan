@@ -3,14 +3,13 @@ import copy
 import unittest
 from unittest import mock
 
-from codeteam2 import scheduler
 from dan.model.scheduler import START_GRACE_S
 from dan.policy.start_resumes import start_resumes
+from dan.testing import scheduler as loop
 
-from conftest import KilledStartSetup, integration_only
+from conftest import KilledStartSetup
 
 
-@integration_only
 class KilledStartClaimTests(KilledStartSetup, unittest.TestCase):
     def test_killed_start_claim_survives_stale_tick_save(self):
         self.team.save_state({"a": {"sid": "sid-old", "starting_at": 1.0, "first_turn_seen": True}})
@@ -33,7 +32,7 @@ class KilledStartClaimTests(KilledStartSetup, unittest.TestCase):
                 self.rt.start(session, self.team.load_state(), resume=True)
         st2 = self.team.load_state()
         now = st2["a"]["starting_at"] + START_GRACE_S + 1
-        with mock.patch.object(scheduler, "ts", return_value=now):
+        with mock.patch.object(loop.clock, "now", return_value=now):
             with mock.patch.object(self.team, "write_launch_script", wraps=self.team.write_launch_script) as write:
                 self.assertTrue(self.rt.start(session, st2, resume=start_resumes(st2.get("a", {}), {"resume": True})))
         self.assertEqual(write.call_args.kwargs["resume_sid"], "sid-old")

@@ -8,7 +8,8 @@ from dan.layers_imports import imports
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGES = {"codeteam2": ROOT / "v2/codeteam2", "dan.team": ROOT / "lib/dan/team",
-            "dan.lists": ROOT / "lib/dan/lists", "dan.patrol": ROOT / "lib/dan/patrol"}
+            "dan.lists": ROOT / "lib/dan/lists", "dan.patrol": ROOT / "lib/dan/patrol",
+            "dan.scheduler": ROOT / "lib/dan/scheduler"}
 
 
 def package_graph(sources):
@@ -32,11 +33,12 @@ def test_team_graph():
             module = name + "." + ".".join(path.relative_to(root).with_suffix("").parts)
             sources[module.removesuffix(".__init__")] = module.rpartition(".")[0], path.read_text()
     graph = package_graph(sources)
-    assert graph["codeteam2"] == {"dan.team", "dan.lists", "dan.patrol"}
+    assert graph["codeteam2"] == {"dan.scheduler", "dan.team", "dan.lists", "dan.patrol"}
+    assert graph["dan.scheduler"] == {"dan.team", "dan.lists", "dan.patrol"}
     assert graph["dan.patrol"] == {"dan.team", "dan.lists"}
     assert graph["dan.lists"] == {"dan.team"}
     assert not graph["dan.team"]
-    for old in ("team", "lists", "patrol"):
+    for old in ("team", "lists", "patrol", "scheduler"):
         assert not list((PACKAGES["codeteam2"] / old).rglob("*.py"))
     tuple(TopologicalSorter(graph).static_order())
 

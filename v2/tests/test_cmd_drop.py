@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import FakeHerdr, FakeTeam  # noqa: E402
-from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import Store  # noqa: E402
+
+from conftest import FakeHerdr, FakeTeam, make_runtime  # noqa: E402
 
 
 class CliDropTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class CliDropTests(unittest.TestCase):
         self.team = FakeTeam(self.d.name, ["a", "b"])
         self.team._read_state = lambda: copy.deepcopy(self.team.state)   # only a write-back changes the state
         self.store = Store(Path(self.d.name) / "m.db")
-        self.rt = Runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "working"}),
+        self.rt = make_runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "working"}),
                           store=self.store)
 
     def tearDown(self):
@@ -29,6 +29,7 @@ class CliDropTests(unittest.TestCase):
     def drop(self, *ids):
         import contextlib
         import io
+
         from codeteam2.cli import cmd_drop
         out, code = io.StringIO(), None
         with contextlib.redirect_stdout(out):

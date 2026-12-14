@@ -10,22 +10,14 @@ from pathlib import Path
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
 from dan.adapters.git import GitAdapter
-from dan.adapters.patrol import SessionLedger
 from dan.adapters.proc import ProcAdapter
 from dan.adapters.team import LegacySeats
+from dan.model.scheduler import Mirror
 from dan.model.team import TeamSettings
-from dan.patrol.findings import findings as round_findings
 from dan.patrol.latest import latest as read_round
-from dan.patrol.record import record as save_round
-from dan.patrol.review_waits import review_waits as read_reviews
-from dan.ports.patrol import PatrolPorts
-from dan.ports.team import AgentCheck, TeamPorts
-from dan.team import check_agents as agents
+from dan.ports.team import TeamPorts
 from dan.team.append_channel_line import append_channel_line as append_line
 from dan.team.constants import CODETEAM2, CT_HOME
-from dan.team.first_prompt import first_prompt as read_prompt
-from dan.team.helper_meta import helper_meta as read_meta
-from dan.team.helper_state import helper_state as read_helper
 from dan.team.own_work_tree import own_work_tree as is_work_tree
 from dan.team.sender_refusal import sender_refusal as refusal
 from dan.team.team import Team
@@ -81,30 +73,67 @@ def open_team(manifest):
         record = error.with_traceback(None)
     config = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json")).expanduser()
     team = Team(path, TeamSettings(os.environ.get("CT_LANE_CAP", "16"), config, record), ports)
-    # The session ledger, scheduler and CLI still need the session library’s team.
+    # Only the legacy session ledger and CLI consume the v1 object.
     team.t = legacy
+    team.mirror = Mirror(legacy.repo, legacy.m, legacy.prefix, legacy.exchange, legacy.integration,
+                         legacy.base, legacy.lab)
     return team
 
 
-def check_agents(rt, sessions, status, st, now, held):
-    """The machine-wide turn can be redirected between ticks."""
-    override = os.environ.get("CODETEAM_RESUME_TURN")
-    turn = Path(override) if override else Path.home() / ".local/state/codeteam2/resume-turn.json"
-    actions = AgentCheck(rt.team, rt.store, rt.herdr, rt.transcript, rt.stop, rt.log, rt._waits)
-    agents.check_agents(files, turn, actions, sessions, status, st, now, held)
+def machine_path(variable, name):
+    override = os.environ.get(variable)
+    return Path(override) if override else Path.home() / ".local/state/codeteam2" / name
+
+
+model_turns_path = partial(machine_path, "CODETEAM_MODEL_TURNS", "model-turns.json")
+resume_turn_path = partial(machine_path, "CODETEAM_RESUME_TURN", "resume-turn.json")
 
 
 proc = ProcAdapter()
 git = GitAdapter(proc, files, env=os.environ)
 session_git = GitAdapter(proc, files, env=os.environ, session=True)
-patrol_ports = PatrolPorts(files, clock, git, session_git, proc, SessionLedger(v1))
-findings = partial(round_findings, patrol_ports)
-record = partial(save_round, files, clock)
 latest = partial(read_round, files)
-review_waits = partial(read_reviews, files)
-helper_meta = partial(read_meta, files)
-helper_state = partial(read_helper, files)
-_first_prompt = partial(read_prompt, files)
 own_work_tree = partial(is_work_tree, git, files)
 sender_refusal = partial(refusal, files, lambda manifest: open_team(manifest))
 up_start = partial(start_session, clock)
+
+
+def open_panes(session):
+    """Use the same foreground process reader for the loop and the continue sweep."""
+    from dan.adapters.launchd import Launchctl
+    from dan.adapters.panes import TerminalPanes
+
+    from codeteam2.herdr.constants import HERDR_BIN
+
+    return TerminalPanes(proc, files, clock, session, herdr=HERDR_BIN, tmux="tmux",
+                         socket="codeteam", env=os.environ, use_terminal=False,
+                         directory=Path.home() / ".local/state/codeteam2/launchd",
+                         launchd=Launchctl(proc, files, clock))
+
+
+def open_runtime(team, log=print, herdr=None, store=None, transport=None):
+    """Compose the loop once per team. Sample redirected turn paths and child environments at use."""
+    from codeteam_disk_free import disk_free_gib
+    from dan.adapters.mailstore import SqliteMailStore
+    from dan.adapters.net import HttpNet
+    from dan.adapters.patrol import SessionLedger
+    from dan.ports.scheduler import SchedulerPorts
+    from dan.program.mirror import PUSH_THEN_SWEEP
+    from dan.scheduler.runtime import Runtime
+
+    from codeteam2 import screen
+    from codeteam2.docs_loader import load_docs_queue
+    from codeteam2.screen.own_paste import own_paste
+    from codeteam2.screen.permission_prompt import QUESTION
+    from codeteam2.transport import PromptTransport
+
+    panes = herdr or open_panes(team.herdr_session)
+    mail = store or SqliteMailStore(team.dir / "messages.db", team.dir / "messages.log", files=files, clock=clock)
+    ports = SchedulerPorts(
+        files=files, clock=clock, git=git, session_git=session_git, proc=proc, ledger=SessionLedger(v1),
+        panes=panes, store=mail, transport=transport or PromptTransport(panes),
+        screen=screen, own_paste=own_paste, question=QUESTION, docs_queue=load_docs_queue,
+        disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
+        open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
+        context=os.getenv, child_env=os.environ.copy, mirror_script=PUSH_THEN_SWEEP)
+    return Runtime(team, ports, log)

@@ -9,6 +9,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from dan.fakes.clock import FakeClock
+
 
 @pytest.fixture
 def continue_run(tmp_path, monkeypatch):
@@ -43,7 +45,8 @@ def continue_run(tmp_path, monkeypatch):
 
     def run(record, identity, identity_error=False, has_session=True):
         session = SimpleNamespace(key="lane", display="t1-lane", agent="t1-lane") if has_session else None
-        team = SimpleNamespace(product="t1", dir=team_dir, session=lambda name: session,
+        team = SimpleNamespace(product="t1", dir=team_dir, ports=SimpleNamespace(clock=FakeClock()),
+                               session=lambda name: session,
                                load_state=lambda: {"lane": record})
         monkeypatch.setattr(module, "Team", lambda manifest: team, raising=False)
         herdr.agent_identity.return_value = identity

@@ -1,7 +1,6 @@
 from contextlib import nullcontext
 
 import pytest
-
 from dan.manifest.seats import loop_seat_name as seat_name
 
 
@@ -27,5 +26,5 @@ def test_seat_name(manifest, seat, zone, expected):
     (None, "docs-review"), ({}, "docs-review"), ({"seats": {"docs_review": ""}}, "docs-review"),
     ({"seats": {"docs_review": "Reader"}}, "Reader")])
 def test_docs_review_seat_name(manifest, expected):
-    from dan.manifest.seats import docs_review_seat_name
+    from dan.scheduler.runtime_docs_review import docs_review_seat_name
     assert docs_review_seat_name(manifest) == expected

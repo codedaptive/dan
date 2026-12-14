@@ -1,6 +1,6 @@
 import time
 
-from ..store.real_mail import real_mail
+from dan.policy.real_mail import real_mail
 
 
 def cmd_status(team, rt, a):

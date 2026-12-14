@@ -3,7 +3,7 @@ session's start holds it. Unit tests: a fake runtime records starts and logs."""
 from types import SimpleNamespace
 
 import pytest
-from codeteam2.start_or_hold import start_or_hold
+from dan.scheduler.start_or_hold import start_or_hold
 
 NOW = 1_000_000.0
 

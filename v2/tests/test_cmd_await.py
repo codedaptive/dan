@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from conftest import FakeHerdr, FakeTeam, integration_only  # noqa: E402
-from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import Store  # noqa: E402
+
+from conftest import FakeHerdr, FakeTeam, integration_only, make_runtime  # noqa: E402
 
 
 class CliAwaitTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class CliAwaitTests(unittest.TestCase):
         self.team.t.team_file = root / "team.json"
         self.team.t.ledger = lambda n: root / n / "ledger"
         self.store = Store(root / "m.db")
-        self.rt = Runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "idle"}),
+        self.rt = make_runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "idle"}),
                           store=self.store)
 
     def tearDown(self):
@@ -37,6 +37,7 @@ class CliAwaitTests(unittest.TestCase):
         import contextlib
         import io
         from unittest.mock import patch
+
         from codeteam2.cli import main
         out, err, code = io.StringIO(), io.StringIO(), None
         with patch("codeteam2.cli.Team", return_value=self.team), \

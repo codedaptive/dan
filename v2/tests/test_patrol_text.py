@@ -2,8 +2,10 @@
 from types import SimpleNamespace
 
 import pytest
-from codeteam2 import scheduler
 from dan.model.patrol import WAKES
+from dan.scheduler import runtime_patrol
+
+from conftest import make_runtime
 
 LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}]
 
@@ -38,13 +40,13 @@ def test_patrol_text_finding_routing_tokens(manifest, label, action):
 @pytest.mark.parametrize("manifest", [{"land": {"v55": True}}, *LEGACY_MANIFESTS])
 def test_patrol_text_runtime_rides_with_backup_instructions(tmp_path, monkeypatch, manifest):
     sent = []
-    rt = object.__new__(scheduler.Runtime)
+    rt = make_runtime(SimpleNamespace())
     rt.team = SimpleNamespace(patrol_min=30, dir=tmp_path, product="test",
-                              t=SimpleNamespace(m={**manifest, "seats": {"orchestrator": "Orc-Test"}}))
+                              data=SimpleNamespace(manifest={**manifest, "seats": {"orchestrator": "Orc-Test"}}))
     rt.store = SimpleNamespace(add=lambda *args, **kwargs: sent.append((args, kwargs)))
     rt.log = lambda *args: None
-    monkeypatch.setattr(scheduler.runtime_patrol.patrol_mod, "findings", lambda *args: ["BRANCHES: 1 here"])
-    monkeypatch.setattr(scheduler.runtime_patrol.patrol_mod, "record", lambda *args: ["BRANCHES: 1 here"])
+    monkeypatch.setattr(runtime_patrol, "findings", lambda *args: ["BRANCHES: 1 here"])
+    monkeypatch.setattr(runtime_patrol, "record", lambda *args: ["BRANCHES: 1 here"])
 
     rt.patrol({}, {}, 7200)
 

@@ -23,6 +23,6 @@ def owner_refused(h, product: str, name: str) -> str | None:
         if s is None:
             break
         rec = t.load_state().get(s.key, {})
-        return host.identity_refused(SimpleNamespace(herdr=h, log=host.log), s, dict(rec), "continue")
+        return host.identity_refused(SimpleNamespace(herdr=h, log=host.log, clock=t.ports.clock), s, dict(rec), "continue")
     host.log(f"continue {name}: unknown owner: ?; no team session for this agent, so nothing sent")
     return "unknown owner: ?"

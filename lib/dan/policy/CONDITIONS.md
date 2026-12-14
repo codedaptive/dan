@@ -18,3 +18,7 @@
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/patrol.py::test_lane_states_follow_transcript
 - Stage words and awaited tokens exclude waiting rows before lead lookup — tests/runtime/test_lane_row_waits.py::test_lane_states_non_landing_waits
 - The session and patrol read the same ledger rows, tree tokens and lead IDs — tests/runtime/integration/test_lane_work_helper_states.py::test_lane_work_helper_states
+
+## Scheduler
+
+- Only non-ride messages count as real mail, in input order — v2/tests/test_store_store.py::StoreTests::test_real_mail

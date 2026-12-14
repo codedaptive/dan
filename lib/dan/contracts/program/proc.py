@@ -107,3 +107,28 @@ def priority_processes(processes):
         processes.proc.programs[sys.executable] = lambda call: (0, Result(0, f"{call.nice}\n".encode()))
     processes.priority = [sys.executable, "-c", "import os; print(os.getpriority(os.PRIO_PROCESS, 0))"]
     return processes
+
+
+@pytest.fixture
+def mac_births():
+    """Compare with the PROC_PIDTBSDINFO fields used to record existing seat identities."""
+    import ctypes
+    import os
+    import struct
+    import subprocess
+    import sys
+
+    if sys.platform != "darwin":
+        pytest.skip("macOS libproc contract")
+    libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
+    expected = {}
+    with subprocess.Popen(["/bin/cat"], stdin=subprocess.PIPE) as child:
+        try:
+            for pid in (os.getpid(), child.pid):
+                record = ctypes.create_string_buffer(136)
+                assert libproc.proc_pidinfo(pid, 3, 0, record, len(record)) == len(record)
+                seconds, micros = struct.unpack_from("=QQ", record, 120)
+                expected[pid] = f"{seconds}.{micros:06d}"
+            yield ProcAdapter(), expected
+        finally:
+            child.stdin.close()

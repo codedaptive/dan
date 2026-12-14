@@ -1,7 +1,7 @@
 """codeteam v2 unit tests: the message store's pure helpers (real_mail)."""
 import unittest
 
-from codeteam2.store.real_mail import real_mail
+from dan.policy.real_mail import real_mail
 
 
 class StoreTests(unittest.TestCase):

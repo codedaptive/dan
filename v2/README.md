@@ -119,24 +119,24 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 - `../lib/dan/team/` manages sessions, launch scripts, roles and state. `codeteam2/program.py` loads v1,
   selects the codeteam2 runtime verbs and supplies the seat, file and clock ports.
 - `../lib/dan/lists/` reads task lists and builds milestone summaries and exceptions.
-- `codeteam2/scheduler/`: layout in herdr, and the loop (`plan.py` holds its rules as a pure function; Runtime's
+- `../lib/dan/scheduler/`: layout in herdr, and the loop (`plan.py` holds its rules as a pure function; Runtime's
   methods are in `runtime_<method>.py`, bound in `runtime.py`).
 - `codeteam2/screen/`: reading a session's screen: unsent text in its input box, a permission question, an API error, Claude Code's API retry line, vim's `-- INSERT --`.
-- `codeteam2/patrol/`: v1's patrol checks, run by the loop.
-- `codeteam2/stalled_waits.py`: the STALLED WAIT rule (pure); `codeteam2/patrol_stalled_waits.py` reads the team for it.
+- `../lib/dan/patrol/`: v1's patrol checks, run by the loop.
+- `../lib/dan/policy/stalled_waits.py`: the STALLED WAIT rule (pure); `../lib/dan/patrol/patrol_stalled_waits.py` reads the team for it.
 - `codeteam2/cli/`: the commands. `codeteam2/plugin/` and `plugin/`: the herdr plugin.
 - `tests/`: the unit tests, grouped by part. `test_scheduler_*.py`, `test_tick_stagger.py` and `test_up_start.py`: the
-  loop's rules and the loop against a fake herdr; `test_herdr.py`, `test_herdr_client.py`: herdr; `test_plugin_layer.py`,
+  loop’s rules. `test_loop.py` runs the loop against a fake herdr; `test_herdr.py`, `test_herdr_client.py`: herdr; `test_plugin_layer.py`,
   `test_wake_run.py`: the plugin; `test_store_store.py`: `real_mail`; `integration/test_store_sqlite.py`: the store on a real sqlite file; `test_team_launch.py`: launch parity with v1;
   `test_team_roles.py`: the role rewrites; `test_cmd_entry_point.py`: the entry point; `test_v2.py`: screen, patrol and
-  task-list focus. `tests/integration/` holds the ones that cross parts (`test_loop.py` runs the loop).
+  task-list focus. `tests/integration/` holds the ones that cross parts.
 - `teams/smoke.toml`, `smoke/claude/`: the smoke team (sandbox only).
 - `smoke/run.py` (steps in `smoke/smoke_run/`): a repeatable smoke run (fresh project and team, one task, checked end to end;
   `--herdr-session` runs it away from real teams).
 - `smoke/restart_test.py` (steps in `smoke/smoke_restart/`): typing guard, loop death, server restart and rollback on a kept smoke team.
 - `codeteam2/transport/`: how a message reaches a session (herdr prompt now; moot push planned).
-- `codeteam2/task_list_env.py`: the task list variable a session's launch script exports.
-- `codeteam2/task_list_unset.py`: the launch script line that unsets an inherited task list when the session gets none.
+- `../lib/dan/team/task_list_env.py`: the task list variable a session's launch script exports.
+- `../lib/dan/team/task_list_unset.py`: the launch script line that unsets an inherited task list when the session gets none.
 
 ## The herdr plugin (optional)
 

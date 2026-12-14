@@ -1,0 +1,36 @@
+# Scheduler
+
+- The loop imports lower logic only and has no return edge into codeteam2 — v2/tests/test_team_graph.py::test_team_graph
+- Mail waits through the gather interval, preserves ride order and prevents idle exit — v2/tests/test_scheduler_deadlines.py::test_gather_then_clear_and_idle_boundary
+- Ordinary and compact prompts receive their full 50 and 600 seconds before redelivery — v2/tests/test_scheduler_deadlines.py::test_turn_retry_boundary
+- A refused stop backs off from 30 seconds to a ten-minute cap without typing — v2/tests/test_scheduler_deadlines.py::test_stop_retry_uses_exact_doubling_deadlines
+- Clear and resume are distinct prompts and delivery stamps follow the pane action — v2/tests/test_scheduler_deadlines.py::test_clear_then_resume_stamps_follow_prompt
+- The run lock excludes other loops and only successful ticks replace the heartbeat — v2/tests/test_scheduler_deadlines.py::test_lock_excludes_second_loop_and_heartbeat_follows_tick
+- Valid legacy inbox files move to read once in filename order with broadcast flags intact — v2/tests/test_scheduler_deadlines.py::test_inbox_moves_only_valid_records_once_in_order
+- Turn records publish under a stable lock with mode 0600 — v2/tests/test_scheduler_deadlines.py::test_turn_record_lock_and_private_publication
+- A later model-family turn survives out-of-order publication — v2/tests/test_model_turns.py::test_record_model_turn
+- A deferred action shortens the next poll at most ten times consecutively — v2/tests/test_scheduler_run.py::RunPacingTests::test_run_bounds_consecutive_quick_pauses_and_resets
+- Each acting call waits for a fresh observation even if the wall clock steps backward — v2/tests/test_scheduler_observation.py::ObservationFreshnessTests::test_tick_defers_second_delivery_when_wall_clock_steps_backward
+- A burst arrives in one ordered prompt — v2/tests/test_loop.py::LoopTests::test_burst_is_one_prompt
+- Only the held messages named by a prompt that ran settle without another delivery — v2/tests/test_loop.py::LoopTests::test_prompt_that_ran_settles_its_held_mail
+- A walk back to the main pane checks each view before delivering mail — v2/tests/test_loop.py::test_mail_reaches_main_behind_an_agent_view
+- An interrupted start retains the claimed mail and prior conversation through a stale save — v2/tests/test_scheduler_killed_start_claim.py::KilledStartClaimTests::test_killed_start_claim_survives_stale_tick_save
+- Launch staggering and resume settings determine when a start can proceed — v2/tests/test_start_or_hold.py::test_start_or_hold
+- Process ownership is checked before mail or keys reach the pane — v2/tests/test_scheduler_kill_by_identity.py::test_deliver_identity
+- Unknown ownership triggers one recovery check per ten-minute episode — v2/tests/test_scheduler_unknown_owner.py::test_tick_unknown_owner
+- A safe restart waits for work, queued mail and background activity to finish — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
+- API retry interrupts wait for same-family recovery and confirmation — v2/tests/test_api_retry_wait.py::test_retry_confirmation
+- Quiet helper recovery observes the helper transcript and reports each episode once — v2/tests/test_api_retry_wait_helpers.py::test_quiet_helpers_tick
+- A refresh at the hook threshold queues all four commands before waiting mail — v2/tests/test_refresh_at_point.py::test_tick_refresh_before_mail
+- Idle clear verifies the handoff before a staff clear or lane exit — v2/tests/test_idle_mode.py::test_idle_clear
+- Only an idle lane that actually exited starts zone cleanup — v2/tests/test_idle_exit_1h.py::test_tick_cleans_only_idle_exited_lanes
+- Mirror selection includes eligible v5.5 branches and excludes unrelated refs — v2/tests/test_backup_v55.py::test_backup_v55_selection
+- The detached mirror and sweep respect their shared deadline even when pushing is disabled — v2/tests/test_backup_sweep.py::test_backup_sweep
+- Low free space is sampled once a minute and logged once per level — v2/tests/test_disk_watch.py::DiskWatchTest::test_checked_once_a_minute_and_logged_once
+- The docs seat receives one job at a time and delivery failures retain the job — v2/tests/test_scheduler_docs_dispatch.py::test_docs_dispatch
+- The docs review seat defaults to docs-review when omitted or empty — v2/tests/test_team_seat_name.py::test_docs_review_seat_name
+- Review dispatch respects the high-water mark and the configured seat — v2/tests/test_scheduler_docs_review.py::test_docs_review
+- Patrol sends review requests on their escalation schedule — v2/tests/test_patrol_review_requests.py::test_patrol_review_requests
+- Reload retains the prior team until new roles render successfully — v2/tests/test_scheduler_run.py::test_reload_publishes_only_a_rendered_team
+- A permission refusal waits 120 seconds and verifies the selected row before Enter — v2/tests/test_status_permission_prompt.py::test_tick_permission_prompt
+- Missing identity fields abort the tick without holding mail — v2/tests/test_scheduler_kill_by_identity.py::test_malformed_identity_aborts_tick

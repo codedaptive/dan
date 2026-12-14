@@ -9,11 +9,24 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
-from deck_support import (BOUNDARY, MIN, NOW, USER_TURN, CacheRefreshCase, append_text, clear_queue_env,
-                          iso, last_records, metrics_row, write_jsonl, write_subagent)
 from codeteam2.deck.collect._read_new import TAIL
 from codeteam2.deck.collect.cache import RECENT_END_S
 from codeteam2.deck.collect.recent_tools import recent_tools
+from dan.testing import scheduler as loop
+from deck_support import (
+    BOUNDARY,
+    MIN,
+    NOW,
+    USER_TURN,
+    CacheRefreshCase,
+    append_text,
+    clear_queue_env,
+    iso,
+    last_records,
+    metrics_row,
+    write_jsonl,
+    write_subagent,
+)
 
 
 class CacheRefreshTests(CacheRefreshCase):
@@ -48,7 +61,7 @@ class CacheRefreshTests(CacheRefreshCase):
         for path in (self.transcript, agent_path):
             append_text(path, json.dumps(turn) + "\n")
             self.touch(path, NOW + 1)
-        with patch("codeteam_read_tail.read_tail", side_effect=AssertionError("state reread")):
+        with patch("dan.scheduler.transcript_scan.read_tail", side_effect=AssertionError("state reread")):
             snap = self.refresh(NOW + 5)
         row = next((s for s in snap["teams"][0]["sessions"] if s["key"] == "a"), {})
         self.assertEqual(row.get("transcript_state"), "in-turn", snap["teams"][0])
@@ -56,7 +69,7 @@ class CacheRefreshTests(CacheRefreshCase):
         self.assertEqual((row["agents"][0]["last_state"], row["agents"][0]["tokens"]), ("in-turn", 10))
 
     def test_incremental_tails_match_fresh_cache_and_oracles(self):
-        from codeteam2.scheduler import transcript_state
+        from dan.scheduler.transcript_state import transcript_state
 
         agent_path = self.subs / "agent-s1.jsonl"
         tool = {"type": "assistant", "message": {"content": [
@@ -89,7 +102,9 @@ class CacheRefreshTests(CacheRefreshCase):
                           if r["type"] == "assistant" and (r.get("message") or {}).get("usage")), None)
             tokens = None if usage is None else sum(usage.get(k) or 0 for k in
                 ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
-            oracle = (transcript_state(self.transcript, tail=TAIL)[0],
+            files = loop.files
+            loop.write(self.transcript, Path(self.transcript).read_bytes())
+            oracle = (transcript_state(files, self.transcript, tail=TAIL)[0],
                       recent_tools(last_records(self.transcript)), [(state, tokens)])
             self.assertEqual(warm, oracle)
             self.assertEqual(fresh, oracle)

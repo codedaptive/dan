@@ -7,9 +7,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from dan.scheduler.runtime import Runtime
+from dan.testing import scheduler as loop
+
+from conftest import loop_screen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.scheduler import Runtime, plan  # noqa: E402
+from dan.scheduler.plan import plan  # noqa: E402
 
 NOW = 1_000_000.0
 SESSION = SimpleNamespace(key="a", agent="agent-a", display="Coord-a")
@@ -63,7 +67,10 @@ def test_start_clears_previous_stop_state(field):
         panes_by_label=lambda workspace: {"agent-a": {"pane_id": "pane"}},
         log=lambda line: None,
     )
-    with patch("codeteam2.scheduler.ts", return_value=NOW):
+    rt.clock = loop.clock
+    rt.ports = loop_screen()
+    rt.files = loop.files
+    with patch.object(loop.clock, "now", return_value=NOW):
         assert Runtime.start(rt, SESSION, st)
     assert st["a"].get(field) is None
     assert team.state["a"].get(field) is None

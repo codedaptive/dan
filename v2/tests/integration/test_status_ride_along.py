@@ -1,14 +1,14 @@
 """Ride-along mail does not make a session's CLI waiting count nonzero."""
 import json
 import time
+from functools import partial
 
 import pytest
+from codeteam2 import cli
+from codeteam2.program import open_team as Team
+from codeteam2.store import Store
 
 from conftest import FakeHerdr, integration_module
-from codeteam2.cli import main
-from codeteam2.store import Store
-from codeteam2.program import open_team as Team
-
 
 pytestmark = integration_module
 
@@ -33,12 +33,12 @@ def test_ride_along_waiting(tmp_path, monkeypatch, capsys, command, real_mail, e
     if real_mail:
         store.add("general", "Orc", "NOTE", "Coord-a", "a", "hello")
     store.db.close()
-    monkeypatch.setattr("codeteam2.scheduler.runtime_init.Herdr", lambda _: FakeHerdr({}))
+    monkeypatch.setattr(cli, "Runtime", partial(cli.Runtime, herdr=FakeHerdr({})))
 
     args = [command, str(manifest)]
     if command == "watch":
         args.extend(["a", "--now"])
-    main(args)
+    cli.main(args)
     output = capsys.readouterr().out
     if command == "watch":
         assert expected in output

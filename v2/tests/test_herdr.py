@@ -60,9 +60,9 @@ class FakeCommands:
             running = self.statuses.popleft() if self.statuses else self.running.is_set()
             return subprocess.CompletedProcess(argv, 0, "status: running" if running else "status: stopped", "")
         if argv == [herdr.HERDR_BIN, "agent", "get", "agent-one"]:
-            return subprocess.CompletedProcess(argv, 0, json.dumps({"result": {"agent": {"pane_id": "w1:p1"}}}), "")
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"result": {"agent": {"pane_id": "w1:p1"}}}).encode(), b"")
         if argv == [herdr.HERDR_BIN, "pane", "process-info", "--pane", "w1:p1"]:
-            return subprocess.CompletedProcess(argv, 0, json.dumps({"result": {"process_info": self.process_info}}), "")
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"result": {"process_info": self.process_info}}).encode(), b"")
         if argv[:2] == ["launchctl", "print"]:
             self.print_kwargs.append(kwargs)
             target = argv[2]

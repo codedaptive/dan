@@ -25,6 +25,8 @@ def test_text_and_bytes(files: Files, record_folder):
     files.write_atomic(path, "café\r\nsecond\r")
     files.append(str(path), b"\xff")
     assert files.read_bytes(path) == b"caf\xc3\xa9\r\nsecond\r\xff"
+    assert list(files.binary_lines(path)) == [b"caf\xc3\xa9\r\n", b"second\r\xff"]
+    assert files.is_dir(record_folder) and not files.is_dir(path) and not files.is_dir(record_folder / "missing")
     with pytest.raises(TextError):
         files.read_text(path)
     assert files.read_text(path, errors="replace") == "café\nsecond\n\ufffd"
@@ -140,6 +142,19 @@ def test_bad_parent(files: Files, record_folder):
     with pytest.raises(FileError) as caught:
         files.list_folder(path.parent)
     assert caught.value.errno == errno.ENOTDIR
+
+
+def test_truncating_lock(files: Files, record_folder):
+    path = record_folder / "run.lock"
+    token = files.lock(path)
+    try:
+        files.write_locked(token, b"old")
+        assert files.lock(path, truncate=True, timeout=0) is None
+        assert files.read_bytes(path) == b""
+    finally:
+        files.unlock(token)
+    with pytest.raises(ValueError):
+        files.lock(path, truncate=True, follow=False)
 
 
 def test_lock_probe(files: Files, record_folder):

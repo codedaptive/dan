@@ -6,10 +6,16 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from conftest import FakeHerdr, FakeTeam, _halt_team, integration_module, integration_only  # noqa: E402
-from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import Store  # noqa: E402
+
+from conftest import (  # noqa: E402
+    FakeHerdr,
+    FakeTeam,
+    _halt_team,
+    integration_module,
+    integration_only,
+    make_runtime,
+)
 
 
 class CliStatusTests(unittest.TestCase):
@@ -20,7 +26,7 @@ class CliStatusTests(unittest.TestCase):
         self.team = FakeTeam(self.d.name, ["a", "b"])
         self.team.halted = lambda: False
         self.store = Store(Path(self.d.name) / "m.db")
-        self.rt = Runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "absent", "b": "idle"}),
+        self.rt = make_runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "absent", "b": "idle"}),
                           store=self.store)
 
     def tearDown(self):
@@ -32,6 +38,7 @@ class CliStatusTests(unittest.TestCase):
         import contextlib
         import io
         from unittest.mock import patch
+
         from codeteam2 import cli
 
         team, _ = _halt_team(Path(self.d.name) / "team", False)
@@ -40,7 +47,7 @@ class CliStatusTests(unittest.TestCase):
         before = self.store.db.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
         herdr = FakeHerdr({})
         out = io.StringIO()
-        with patch("codeteam2.cli.Runtime", side_effect=lambda team, log: Runtime(
+        with patch("codeteam2.cli.Runtime", side_effect=lambda team, log: make_runtime(
                 team, log=log, herdr=herdr, store=self.store)), contextlib.redirect_stdout(out):
             cli.main(["status", team.manifest])
         lines = out.getvalue().splitlines()
@@ -51,6 +58,7 @@ class CliStatusTests(unittest.TestCase):
     def test_status_heartbeat_invalid_is_absent(self):
         import contextlib
         import io
+
         from codeteam2.cli import cmd_status
         heartbeat = self.team.dir / "heartbeat"
         for name, content in (("empty", ""), ("whitespace", " \t\n"),
@@ -72,6 +80,7 @@ class CliStatusTests(unittest.TestCase):
     def test_status_heartbeat_valid_is_shown(self):
         import contextlib
         import io
+
         from codeteam2.cli import cmd_status
         (self.team.dir / "heartbeat").write_text(str(int(time.time()) - 5))
         out = io.StringIO()
@@ -82,6 +91,7 @@ class CliStatusTests(unittest.TestCase):
     def test_status_shows_no_hold_for_a_session_not_running(self):
         import contextlib
         import io
+
         from codeteam2.cli import cmd_status
         t = time.time()
         rec = {"view": "request-lead", "view_since": t - 120, "draft_since": t - 120}
@@ -99,6 +109,7 @@ class CliStatusTests(unittest.TestCase):
     def test_status_shows_permission_prompt_for_a_running_session(self):
         import contextlib
         import io
+
         from codeteam2.cli import cmd_status
 
         now = time.time()
@@ -128,7 +139,7 @@ def test_cmd_status_unknown_owner(tmp_path, monkeypatch, capsys, herdr_status, o
     team.state = {"a": {"unknown_owner": owner}}
     store = Store(tmp_path / "m.db")
     try:
-        rt = Runtime(team, log=lambda *_: None, herdr=FakeHerdr({"a": herdr_status}), store=store)
+        rt = make_runtime(team, log=lambda *_: None, herdr=FakeHerdr({"a": herdr_status}), store=store)
         cmd_status(team, rt, SimpleNamespace())
         line = next(line for line in capsys.readouterr().out.splitlines() if "Coord-a " in line)
         assert line[25:34].strip() == expected_status

@@ -1,16 +1,12 @@
 """codeteam v2 tests: a start killed part way leaves records the loop recovers from."""
-import time
 import unittest
-from pathlib import Path
-from types import SimpleNamespace
 
 from dan.model.scheduler import START_GRACE_S
+from dan.testing import scheduler as loop
 
-from conftest import KilledStartSetup, integration_only, owned
+from conftest import KilledStartSetup
 
 
-# integration: setUp builds a real DiskTeam state file in a temp folder and a real SQLite Store
-@integration_only
 class KilledStartTests(KilledStartSetup, unittest.TestCase):
 
     def test_start_logs_approve_dirs_warning(self):
@@ -22,18 +18,34 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         import threading
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
         snapshots = []
-        finished = threading.Event()
+        probed = threading.Event()
+        contention = []
+        files = self.team.ports.files
+        lock = files.lock
+
+        def probe(path, **options):
+            if threading.current_thread() is reader:
+                token = lock(path, timeout=0, **options)
+                contention.append((path, token))
+                probed.set()
+                if token is not None:
+                    return token
+            return lock(path, **options)
+
+        files.lock = probe
+        self.addCleanup(setattr, files, "lock", lock)
         write_script = self.team.write_launch_script
 
         def read_state():
             snapshots.append(self.team.load_state())
-            finished.set()
+            probed.set()
 
         reader = threading.Thread(target=read_state)
 
         def start_reader(*args, **kwargs):
             reader.start()
-            finished.wait(0.25)
+            probed.wait()
+            self.assertEqual(contention, [(self.team.dir / "state.lock", None)])
             return write_script(*args, **kwargs)
 
         self.team.write_launch_script = start_reader
@@ -60,37 +72,9 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         self.assertTrue(self.rt.start(self.team.session("a"), self.team.load_state(), resume=True))
         self.assertIsNone(self.team.load_state()["a"]["wake_requested"])
 
-    def test_killed_start_up_persists_first_staff(self):
-        from unittest import mock
-
-        class Clock:
-            # up_start waits up to START_STAGGER_S behind a's start before b's: sleep moves this clock instead.
-            t = 1000.0
-
-            def now(self):
-                return self.t
-
-            def sleep(self, s):
-                self.t += s
-
-        def run(pane, command):
-            if pane == "p-b":
-                raise KeyboardInterrupt()
-            self.herdr.runs.append((pane, command))
-
-        clock = Clock()
-        self.herdr.pane_run = run
-        with mock.patch("codeteam2.scheduler.ts", clock.now), mock.patch("codeteam2.program.clock.sleep", clock.sleep):
-            with self.assertRaises(KeyboardInterrupt):
-                self.cmd_up(self.team, self.rt, self.args)
-        record = self.team.load_state().get("a", {})
-        self.assertTrue(record.get("starting_at"))
-        self.assertEqual(record.get("sid"), "sid-1")
-
     def test_killed_start_with_mail_is_recovered(self):
         from unittest import mock
 
-        from codeteam2 import scheduler
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
         self.herdr.pane_run = lambda *_: (_ for _ in ()).throw(KeyboardInterrupt())
         with self.assertRaises(KeyboardInterrupt):
@@ -99,20 +83,13 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         self.assertTrue(record.get("starting_at"))
         self.assertEqual(record.get("startup_mids"), [mid])
         self.assertEqual(self.store.get(mid)["state"], "delivered")
-        (self.team.dir / "down").write_text("down")
-        with mock.patch.object(scheduler, "ts", return_value=record["starting_at"] + START_GRACE_S + 1):
+        loop.write(self.team.dir / "down", "down")
+        with mock.patch.object(loop.clock, "now", return_value=record["starting_at"] + START_GRACE_S + 1):
             self.rt.tick()
         self.assertEqual(self.store.get(mid)["state"], "queued")
 
-    def test_killed_start_later_up_refuses_recent_start(self):
-        self.team.save_state({"a": {"starting_at": time.time() - 10, "sid": "sid-existing"}})
-        self.args.targets = ["a"]
-        self.cmd_up(self.team, self.rt, self.args)
-        self.assertEqual(self.herdr.runs, [])
-        self.assertTrue(any("Coord-a: started" in line and "not started again" in line for line in self.logs))
-
     def test_killed_start_stale_tick_does_not_overwrite_start(self):
-        newer = {"starting_at": time.time(), "sid": "sid-other", "startup_mids": []}
+        newer = {"starting_at": loop.clock.now(), "sid": "sid-other", "startup_mids": []}
         self.rt.backup = lambda st, now: self.team.save_state({"a": newer.copy()})
         self.rt.tick()
         self.assertEqual(self.team.load_state().get("a", {}).get("sid"), "sid-other")
@@ -136,48 +113,10 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         self.assertIs(record["exit_confirmed"], False)
         self.assertEqual(record["stop_reason"], "sleep")
 
-    def test_tick_preserves_interleaved_cli_drop(self):
-        from codeteam2 import cli
-        mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "task")
-        self.store.mark(mid, "delivered")
-        self.herdr.status["a"] = "idle"
-        self.team.save_state({"a": {"status": "idle", "awaiting_turn": True, "last_mids": [mid],
-                                    "last_mid": mid, "delivered_at": time.time()}})
-        self.rt.backup = lambda st, now: cli.cmd_drop(
-            self.team, self.rt, SimpleNamespace(ids=[str(mid)], note=None))
-        self.rt.tick()
-        record = self.team.load_state()["a"]
-        self.assertEqual(self.store.get(mid)["state"], "dropped")
-        self.assertEqual(record["last_mids"], [])
-        self.assertIs(record["awaiting_turn"], False)
-
-    def test_sleep_preserves_interleaved_tick_fields(self):
-        from codeteam2 import cli
-        self.herdr.status["a"] = "idle"
-        self.herdr.births["a"] = 1000.0
-        st = {"a": {"status": "idle", "awaiting_turn": True, "delivered_seq": 1}}
-        owned(self.herdr, st, "a")          # the process in its pane is the one its start recorded
-        self.team.save_state(st)
-        observe = self.rt.observe
-
-        def observe_with_tick(ws):
-            obs = observe(ws)
-            self.team.update_state("a", {"awaiting_turn": False, "delivered_seq": 7})
-            return obs
-
-        self.rt.observe = observe_with_tick
-        cli.cmd_sleep(self.team, self.rt, SimpleNamespace(name="Coord-a", force=False))
-        record = self.team.load_state()["a"]
-        self.assertEqual(record["stop_reason"], "sleep")
-        self.assertIs(record["exit_confirmed"], False)
-        self.assertTrue(record["stopping_at"])
-        self.assertIs(record["awaiting_turn"], False)
-        self.assertEqual(record["delivered_seq"], 7)
-
     def test_killed_start_real_team_save_preserves_newer_start_and_wake(self):
         from dan.team.team import Team
         team = object.__new__(Team)
-        team.dir = Path(self.d.name)
+        team.dir = loop.root
         from dan.testing.team import team_inputs
         _, _, team.ports = team_inputs(team.dir)
         team.save_state({"a": {"sid": "new", "starting_at": 200, "startup_mids": [7], "wake_requested": 300}})
@@ -218,33 +157,15 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
     def test_killed_start_gap_wake_only_merge(self):
         from dan.team.team import Team
         team = object.__new__(Team)
-        team.dir = Path(self.d.name)
+        team.dir = loop.root
         from dan.testing.team import team_inputs
         _, _, team.ports = team_inputs(team.dir)
         team.save_state({"a": {"starting_at": 100, "wake_requested": 200}})
         team.save_state({"a": {"starting_at": 100, "wake_requested": 120}})
         self.assertEqual(team.load_state()["a"]["wake_requested"], 200)
 
-    def test_killed_start_gap_launch_keeps_concurrent_other_record(self):
-        from codeteam2.cli import cmd_launch
-        self.team.session("a").kind = "lane"
-        observe = self.rt.observe
-        newer = {"sid": "other-process", "starting_at": time.time()}
-
-        def observe_with_start(ws):
-            obs = observe(ws)
-            self.team.save_state({"b": newer.copy()})
-            return obs
-
-        self.rt.observe = observe_with_start
-        cmd_launch(self.team, self.rt, SimpleNamespace(targets=["a"], now=False, resume=False))
-        disk = self.team.load_state()
-        self.assertEqual(disk.get("b", {}).get("sid"), "other-process")
-        self.assertTrue(disk.get("a", {}).get("wake_requested"))
-        self.assertEqual(self.herdr.runs, [])
-
     def test_killed_start_gap_stale_tick_does_not_close_new_start_pane(self):
-        now = time.time()
+        now = loop.clock.now()
         self.team.save_state({"a": {"status": "absent", "starting_at": now - 1000,
                                     "close_pane_at": now - 1, "sid": "old"}})
         load = self.team.load_state

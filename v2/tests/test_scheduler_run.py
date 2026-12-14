@@ -2,22 +2,23 @@
 import unittest
 from types import SimpleNamespace
 
-from conftest import FakeHerdr, FakePath, FakeStore, FakeTeam, seed_owned  # noqa: E402
-from codeteam2.scheduler import Runtime  # noqa: E402
+from dan.scheduler import runtime_tick
+from dan.testing import scheduler as loop
+
+from conftest import FakeHerdr, FakeStore, FakeTeam, make_runtime, seed_owned  # noqa: E402
 
 
 class RunPacingTests(unittest.TestCase):
     def setUp(self):
-        from unittest.mock import MagicMock
-        self.team = SimpleNamespace(dir=MagicMock(), poll_s=30.0)
+        from pathlib import Path
+        self.team = SimpleNamespace(dir=Path("/team"), poll_s=30.0)
         self.herdr = SimpleNamespace(ensure_server=lambda _: None)
         self.logs = []
-        self.rt = Runtime(self.team, log=self.logs.append, herdr=self.herdr, store=object())
+        self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=object())
         self.rt.manifest_mtime = lambda: None
 
     def run_for_sleeps(self, count):
         from unittest.mock import patch
-        from codeteam2 import scheduler
 
         class StopRun(Exception):
             pass
@@ -28,10 +29,8 @@ class RunPacingTests(unittest.TestCase):
             if len(sleeps) == count:
                 raise StopRun()
 
-        with (patch.object(scheduler.runtime_run, "open", create=True),
-              patch.object(scheduler.runtime_run.fcntl, "flock"),
-              patch.object(scheduler, "ts", return_value=1_000_000.0),
-              patch.object(scheduler.runtime_run.time, "sleep", side_effect=sleep),
+        with (patch.object(loop.clock, "now", return_value=1_000_000.0),
+              patch.object(loop.clock, "sleep", side_effect=sleep),
               self.assertRaises(StopRun)):
             self.rt.run()
         return sleeps
@@ -84,22 +83,20 @@ class RealTickRunTests(unittest.TestCase):
     def setUp(self):
         from itertools import count
         from unittest.mock import patch
-        from codeteam2 import scheduler
         self.team = FakeTeam("/fake-team", ["a", "b", "c"])
-        self.team.dir = FakePath()
         self.team.poll_s = 30.0
         self.herdr = FakeHerdr({"a": "idle", "b": "idle", "c": "idle"})
         seed_owned(self.herdr, self.team)
         self.herdr.ensure_server = lambda _log: None
         self.store = FakeStore()
         self.logs = []
-        self.rt = Runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
+        self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
         self.rt.workspace = lambda create=True: "w1"
         self.rt.manifest_mtime = lambda: None
         self.rt.transcript = lambda rec: None
         clock = count(2_000_000_000)
         self.now = lambda: float(next(clock))
-        for target, name in ((scheduler, "ts"), (scheduler.runtime_observe.time, "monotonic")):
+        for target, name in ((loop.clock, "now"), (loop.clock, "monotonic")):
             p = patch.object(target, name, self.now)
             p.start()
             self.addCleanup(p.stop)
@@ -114,7 +111,6 @@ class RealTickRunTests(unittest.TestCase):
 
     def test_run_delivers_three_due_messages_in_three_ticks_with_quick_pauses(self):
         from unittest.mock import patch
-        from codeteam2 import scheduler
         a, b, c = self.ids
 
         class StopRun(Exception):
@@ -129,10 +125,8 @@ class RealTickRunTests(unittest.TestCase):
         plans = [[("deliver", "a", (a,)), ("deliver", "b", (b,)), ("deliver", "c", (c,))],
                  [("deliver", "b", (b,)), ("deliver", "c", (c,))],
                  [("deliver", "c", (c,))]]
-        with (patch.object(scheduler.runtime_run, "open", create=True),
-              patch.object(scheduler.runtime_run.fcntl, "flock"),
-              patch.object(scheduler.runtime_tick, "plan", side_effect=plans),
-              patch.object(scheduler.runtime_run.time, "sleep", side_effect=sleep),
+        with (patch.object(runtime_tick, "plan", side_effect=plans),
+              patch.object(loop.clock, "sleep", side_effect=sleep),
               self.assertRaises(StopRun)):
             self.rt.run()
         self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b", "c"])
@@ -142,9 +136,8 @@ class RealTickRunTests(unittest.TestCase):
 
     def test_tick_records_deferred_actions_then_clears_count(self):
         from unittest.mock import patch
-        from codeteam2 import scheduler
         a, b, _ = self.ids
-        with patch.object(scheduler.runtime_tick, "plan", side_effect=[[("deliver", "a", (a,)), ("deliver", "b", (b,))],
+        with patch.object(runtime_tick, "plan", side_effect=[[("deliver", "a", (a,)), ("deliver", "b", (b,))],
                                                           [("deliver", "b", (b,))]]):
             self.rt.tick()
             self.assertEqual([p[0] for p in self.herdr.prompts], ["a"])
@@ -152,3 +145,23 @@ class RealTickRunTests(unittest.TestCase):
             self.rt.tick()
         self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
         self.assertEqual(self.rt.waited, 0)
+
+
+def test_reload_publishes_only_a_rendered_team():
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    previous = SimpleNamespace(manifest="/demo/team.toml")
+    logs = []
+    rt = make_runtime(previous, log=logs.append)
+    replacement = SimpleNamespace(render_roles=Mock(side_effect=[SystemExit(1), None]))
+    opener = Mock(return_value=replacement)
+    rt.ports = replace(rt.ports, open_team=opener)
+    rt.reload()
+    assert rt.team is previous
+    assert "SystemExit: 1" in logs[-1] and "keeping the previous one" in logs[-1]
+    rt.reload()
+    assert rt.team is replacement
+    assert replacement.render_roles.call_count == 2
+    assert [call.args for call in opener.call_args_list] == [(previous.manifest,)] * 2
+    assert "role files re-rendered" in logs[-1]

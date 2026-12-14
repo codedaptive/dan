@@ -12,4 +12,8 @@ def landing_branch(t) -> str:
 
 def land_v55(t) -> bool:
     """Branch flow v5.5 is on: `[land] v55 = true`, a TOML boolean only (as codeteam-land reads it)."""
-    return (t.m.get("land") or {}).get("v55") is True
+    return uses_v55(t.m)
+
+
+def uses_v55(manifest):
+    return (manifest.get("land") or {}).get("v55") is True

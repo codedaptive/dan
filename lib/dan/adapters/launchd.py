@@ -62,10 +62,10 @@ class Launchctl:
             self.clock.sleep(delay)
         return True
 
-    def unload(self, label):
-        if self._run("bootout", f"{self.domain}/{label}").returncode:
+    def unload(self, label, *, wait_pending=False):
+        if self._run("bootout", f"{self.domain}/{label}").returncode and not wait_pending:
             return self.job_status(label) is None
-        return self._wait(label, self.timeout)
+        return self._wait(label, None if wait_pending else self.timeout)
 
     def install(self, plist):
         for attempt in range(2):
@@ -79,8 +79,7 @@ class Launchctl:
     def reinstall(self, label, plist):
         if label.startswith(PREFIX + ".") and not self.retire_old_label(label, plist.parent):
             return ReinstallResult(False, f"{old_label(label)} is still loaded after its bootout")
-        self._run("bootout", f"{self.domain}/{label}")
-        self._wait(label)
+        self.unload(label, wait_pending=True)
         return self.install(plist)
 
     def installed_jobs(self, prefix, agents, program=None):

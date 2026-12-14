@@ -4,9 +4,11 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from codeteam2 import scheduler
 from dan.patrol import findings as patrol
+from dan.scheduler import runtime_patrol
 from dan.testing.patrol import patrol_inputs
+
+from conftest import make_runtime
 
 NOW = 2_000_000_000.0
 
@@ -14,26 +16,18 @@ NOW = 2_000_000_000.0
 def run_patrol(lines, fake_record):
     """Runtime.patrol over the given findings, with its store and herdr as stand-ins; fake_record: patrol.record is
     replaced by one that calls every line new. Returns (the store's (text, ride) adds, herdr's notifications)."""
-    from functools import partial
     from unittest.mock import patch
 
-    from dan.patrol.record import record
-    ports = patrol_inputs("/team")
-    sent, told = [], []
-    rt = object.__new__(scheduler.Runtime)
-    rt.team = SimpleNamespace(patrol_min=30, dir=Path("/team"), product="mortar",
-                              t=SimpleNamespace(m={"seats": {"orchestrator": "Orc-Mortar"}}))
-    rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
-    rt.log = lambda *a: None
-    rt.herdr = SimpleNamespace(notify=lambda *a: told.append(a))
-    with patch.object(scheduler.runtime_patrol.patrol_mod, "findings", lambda *a: lines):
+    team = SimpleNamespace(patrol_min=30, dir=Path("/team"), product="mortar", manifest="/team/m.toml",
+                           data=SimpleNamespace(root=Path("/team"), manifest={"seats": {"orchestrator": "Orc-Mortar"}}))
+    rt = make_runtime(team, log=lambda *_: None)
+    with patch.object(runtime_patrol, "findings", lambda *a: lines):
         if fake_record:
-            with patch.object(scheduler.runtime_patrol.patrol_mod, "record", lambda path, found, now=None: list(found)):
+            with patch.object(runtime_patrol, "record", lambda files, clock, path, found, now=None: list(found)):
                 rt.patrol({}, {}, NOW)
         else:
-            with patch.object(scheduler.runtime_patrol.patrol_mod, "record", partial(record, ports.files, ports.clock)):
-                rt.patrol({}, {}, NOW)
-    return sent, told
+            rt.patrol({}, {}, NOW)
+    return [(row["body"], bool(row["ride"])) for row in rt.store.pending()], rt.herdr.notifications
 
 
 LANE_LINE = "eventlog: IDLE WITH WORK, idle 40 min, 1 queued (r1)"

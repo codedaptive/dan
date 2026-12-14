@@ -12,6 +12,7 @@ class LegacySeats:
         self._team = team
         self.data = SeatData(team.m, team.root, team.home, team.lane_dir(""), tuple(team.staff()), team.assistants,
                              team.general, {key: team.assistant_channel(key) for key in team.assistants})
+        self.inbox = team.inbox
         self.team_json = partial(v1.load_team, team)
         self.render_roles = partial(v1.render_roles, team)
 

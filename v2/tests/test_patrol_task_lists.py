@@ -1,12 +1,11 @@
 """Exercise patrol delivery with in-memory task files, panes, mail and time."""
 import pytest
-from codeteam2.scheduler import Runtime
 from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.panes import FakePanes
 from dan.team.team import Team
 from dan.testing.team import patrol_manifest, write_tasks
 
-from conftest import integration_module
+from conftest import integration_module, make_runtime
 
 pytestmark = integration_module
 
@@ -40,7 +39,7 @@ def test_integration_patrol_task_list_exceptions(list_patrol, enabled, subject, 
     task("demo-core", "7", subject, "in_progress", age=5 * 3600)
     herdr = FakePanes(team.ports.clock)
     logs = []
-    rt = Runtime(team, log=logs.append, herdr=herdr, store=store)
+    rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
     rt.patrol({"core": "working"}, {}, now)
 
     assert not [line for line in logs if line.startswith("patrol skipped:")]
@@ -58,7 +57,7 @@ def test_integration_patrol_task_list_exceptions(list_patrol, enabled, subject, 
 def test_integration_patrol_task_list_rides_once_until_cleared(list_patrol):
     team, task, store, now = list_patrol(True)
     task("demo-core", "7", "[M3] work", "in_progress", age=5 * 3600)
-    rt = Runtime(team, log=lambda line: None, herdr=FakePanes(team.ports.clock), store=store)
+    rt = make_runtime(team, log=lambda line: None, herdr=FakePanes(team.ports.clock), store=store)
     state = {}
     status = {"core": "working"}
 
@@ -87,7 +86,7 @@ def test_integration_patrol_task_list_designer_summary_changes_only(list_patrol)
     task("demo-core", "2", "[M3] b", "in_progress")
     herdr = FakePanes(team.ports.clock)
     logs = []
-    rt = Runtime(team, log=logs.append, herdr=herdr, store=store)
+    rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
     state = {}
     status = {"core": "working"}
 

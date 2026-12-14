@@ -1,12 +1,9 @@
 from types import SimpleNamespace
 
 import pytest
-
-from conftest import integration_module
-from codeteam2.scheduler import Runtime
 from dan.model.team import Session
-
-pytestmark = integration_module
+from dan.scheduler.runtime import Runtime
+from dan.testing import scheduler as loop
 
 
 @pytest.mark.parametrize(
@@ -19,15 +16,15 @@ pytestmark = integration_module
 def test_ensure_lane_rendered_uses_session_cwd(tmp_path, cwd_has_claude, lane_has_claude, expected_renders):
     cwd = tmp_path / "cwd"
     lane = tmp_path / "lane"
-    cwd.mkdir()
-    lane.mkdir()
+    loop.files.ensure_folder(cwd)
+    loop.files.ensure_folder(lane)
     if cwd_has_claude:
-        (cwd / ".claude").mkdir()
+        loop.files.ensure_folder(cwd / ".claude")
     if lane_has_claude:
-        (lane / ".claude").mkdir()
+        loop.files.ensure_folder(lane / ".claude")
     renders, logs = [], []
     team = SimpleNamespace(render_roles=lambda: renders.append(1))
-    runtime = SimpleNamespace(team=team, log=logs.append)
+    runtime = SimpleNamespace(files=loop.files, team=team, log=logs.append)
     session = Session(key="a", display="Coord-a", kind="lane", agent="a", cwd=cwd)
 
     Runtime.ensure_lane_rendered(runtime, session)

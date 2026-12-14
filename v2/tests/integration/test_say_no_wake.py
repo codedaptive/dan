@@ -2,12 +2,11 @@
 import json
 
 import pytest
-
 from codeteam2.cli.main import main
-from codeteam2.scheduler import Runtime
-from codeteam2.store import FLAG_NO_WAKE, Store
 from codeteam2.program import open_team as Team
-from conftest import FakeHerdr, integration_module
+from codeteam2.store import FLAG_NO_WAKE, Store
+
+from conftest import FakeHerdr, integration_module, make_runtime
 
 pytestmark = integration_module
 
@@ -54,7 +53,7 @@ def test_say_and_tick_no_wake(tmp_path, monkeypatch, case):
     main(args)
     store = Store(team.dir / "messages.db")
     try:
-        rt = Runtime(team, log=lambda *_: None, herdr=herdr, store=store)
+        rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
         mid = store.pending(session.key)[0]["id"]
         expected = 0 if case == "plain-wakes" else FLAG_NO_WAKE
         assert store.get(mid)["flags"] & FLAG_NO_WAKE == expected

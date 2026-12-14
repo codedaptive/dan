@@ -14,6 +14,10 @@ from unittest.mock import patch
 
 import pytest
 from dan.testing.stagger import Clock as Clock
+from dan.testing import scheduler as loop
+from dan.testing.scheduler import FakeStore
+from dan.testing.scheduler_panes import FakeHerdr, owned, seed_owned as seed_owned
+from dan.testing.scheduler_team import FakeTeam
 
 # Appending preserves the existing search-path precedence used by deck tests.
 sys.path.append(str(Path(__file__).resolve().parent.parent))
@@ -26,11 +30,9 @@ def isolate_model_turns(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def fake_disk_free(monkeypatch):
-    """The loop's disk check reads free space through a real osascript spawn (share's disk_free_gib), once on the
-    first tick of every Runtime whose team keeps the default disk_check_s, as a real Team does. 100 GiB is above
-    every warning and re-arm level, so no tick logs a disk line; test_disk_watch patches its own values over this."""
-    monkeypatch.setattr("codeteam2.scheduler.runtime_disk_watch.disk_free_gib", lambda _path: 100.0)
+def loop_machine(tmp_path):
+    loop.reset(tmp_path)
+
 
 # A unit test uses for real only pure code; a case that needs anything real beyond the code under test (files,
 # processes, network, timing, herdr, the build queue) belongs in integration (D281, rule 11).
@@ -72,7 +74,6 @@ def isolated_git(root: Path):
 
 @pytest.fixture
 def docs_dispatch(tmp_path: Path):
-    from codeteam2.scheduler import Runtime
 
     def build(mode=None, *, missing_seat=False, real=False, halted=False):
         team = FakeTeam(tmp_path, [] if missing_seat else ["writer"])
@@ -85,11 +86,11 @@ def docs_dispatch(tmp_path: Path):
             herdr.births["writer"] = 1000.0
             team.state = {"writer": {"first_turn_seen": True}}
             owned(herdr, team.state, "writer")
-            rt = Runtime(team, log=logs.append, herdr=herdr, store=store)
+            rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
             return SimpleNamespace(team=team, store=store, rt=rt, logs=logs, herdr=herdr)
 
         clock, starts, deliveries = Clock(), [], []
-        rt = Runtime(team, log=logs.append, herdr=FakeHerdr({}), store=store, transport=object())
+        rt = make_runtime(team, log=logs.append, herdr=FakeHerdr({}), store=store, transport=object())
 
         def start(s, st, resume=False):
             starts.append(s.key)
@@ -121,251 +122,6 @@ def docs_dispatch(tmp_path: Path):
 
     return build
 
-
-class FakeHerdr:
-    """A herdr stand-in with one workspace, labelled agents and a readable, interactive screen."""
-
-    def __init__(self, agents):
-        self.status = dict(agents)          # agent name -> status
-        self.pids = {name: 4100 + i for i, name in enumerate(agents)}
-        self.births = {}
-        self.prompts = []                   # (agent, text)
-        self.refuse = None
-        self.runs = []                      # (pane, command) typed by pane_run
-        self.notified = []                  # (title, body) of every notify to Bob
-        self.seqs = {}                      # agent name -> its state_change_seq (default 1)
-        self.list_calls = 0
-        self.get_calls = []
-        self.pane_calls = []
-        self.workspace_closes = []
-        self.keys = []                      # (agent, key) of every agent_send_keys
-        self.pane = None                    # a pane model: keys change self.screen as it answers
-        self.reads = []                     # texts agent_read returns, one per call, before self.screen
-        self.fail_after_1 = None            # "read" or "enter": that herdr call raises once "1" was sent
-
-    def _fails(self, call):
-        if self.fail_after_1 == call and any(k == "1" for _, k in self.keys):
-            from dan.model.errors import HerdrError
-            raise HerdrError("pane gone")
-
-    def agent_send_keys(self, target, *keys):
-        for k in keys:
-            if k == "enter":
-                self._fails("enter")
-            self.keys.append((target, k))
-            if self.pane:
-                self.screen = self.pane.press(k)
-
-    def workspaces(self):
-        return [{"workspace_id": "w1", "label": "fake"}]
-
-    def workspace_close(self, ws):
-        self.workspace_closes.append(ws)
-
-    def panes(self, ws=None):
-        self.pane_calls.append(ws)
-        return [{"pane_id": f"p-{n}", "label": n, "tab_id": "t1"} for n in self.status]
-
-    completions = {}
-
-    def _agent_rows(self):
-        return [{"pane_id": f"p-{n}", "workspace_id": "w1", "name": n, "agent_status": s,
-                 "state_change_seq": self.seqs.get(n, 1),
-                 "completion_seq": self.completions.get(n), "terminal_id": f"t-{n}"}
-                for n, s in self.status.items() if s != "absent"]
-
-    def agents(self):
-        self.list_calls += 1
-        return self._agent_rows()
-
-    def agent_get(self, target):
-        from dan.model.errors import HerdrError
-        self.get_calls.append(target)
-        for row in self._agent_rows():
-            if row["pane_id"] == target:
-                return row
-        raise HerdrError("agent_not_found")
-
-    def agent_identity(self, target):
-        return {"pid": self.pids[target], "birth": self.births.get(target)}
-
-    def agent_prompt(self, target, text, **_):
-        from dan.model.errors import HerdrError
-        if self.refuse:
-            raise HerdrError(self.refuse)
-        self.prompts.append((target, text))
-
-    def pane_metadata(self, *a, **k):
-        # Every sidebar update, as (args, kwargs): tests read the tokens sent for a pane.
-        if self.metadata is None:
-            self.metadata = []
-        self.metadata.append((a, k))
-        return {}
-
-    metadata = None
-
-    def notify(self, *a, **k):
-        self.notified.append(a)
-
-    def agent_rename(self, *a):
-        return {}
-
-    screen = None                           # agent_screen returns None when nothing is readable
-
-    def agent_screen(self, target, lines=40):
-        return self.screen
-
-    def agent_read(self, target, lines=60):
-        self._fails("read")
-        return self.reads.pop(0) if self.reads else self.screen or ""
-
-    def pane_run(self, pane, command):
-        from codeteam2 import scheduler
-
-        self.runs.append((pane, command))
-        name = pane.removeprefix("p-")
-        if name in self.status:
-            self.births[name] = scheduler.ts()
-
-    def pane_rename(self, *a):
-        return {}
-
-    closed = None
-
-    def pane_close(self, pane):
-        (self.closed if self.closed is not None else setattr(self, "closed", []) or self.closed).append(pane)
-        return {}
-
-
-def owned(herdr, st, key):
-    st[key]["identity"] = herdr.agent_identity(key)
-
-
-def seed_owned(herdr, team):
-    st = team.load_state()
-    for session in team.sessions():
-        herdr.births[session.agent] = 1000.0
-        st.setdefault(session.key, {})
-        owned(herdr, st, session.key)
-    team.save_state(st)
-
-
-class FakeStore:
-    """The message store's calls that tick and deliver make, over rows in a dict (store.Store's semantics,
-    no SQLite). Rows come back as copies, as the real store's fetched rows are snapshots."""
-
-    TS = "2026-11-09T12:00:00+00:00"
-
-    def __init__(self):
-        self.rows = {}
-
-    def add(self, channel, sender, kind, recipient, target, body, ride=False):
-        mid = len(self.rows) + 1
-        self.rows[mid] = {"id": mid, "ts": self.TS, "channel": channel, "sender": sender, "kind": kind.upper(),
-                          "recipient": recipient, "target": target, "body": body, "ride": 1 if ride else 0,
-                          "state": "queued", "attempts": 0, "flags": 0, "note": None, "delivered_at": None}
-        return mid
-
-    def get(self, mid):
-        row = self.rows.get(mid)
-        return dict(row) if row else None
-
-    def pending(self, target=None, held=False):
-        states = ("queued", "held") if held else ("queued",)
-        return [dict(r) for _, r in sorted(self.rows.items())
-                if r["state"] in states and (not target or r["target"] == target)]
-
-    def mark(self, mid, state, note=None, flags=0, only_from=None):
-        row = self.rows.get(mid)
-        if row is None or (only_from is not None and row["state"] != only_from):
-            return False
-        if state != "queued":
-            row["attempts"] += 1
-        if state == "delivered":
-            row["delivered_at"] = self.TS
-        row.update(state=state, note=note, flags=row["flags"] | flags)
-        return True
-
-    def settle_held(self, target, mids, note):
-        settled = [m for m in sorted(mids) if m in self.rows
-                   and self.rows[m]["target"] == target and self.rows[m]["state"] == "held"]
-        for m in settled:
-            self.rows[m].update(state="delivered", delivered_at=self.TS, note=note)
-        return settled
-
-    def release(self, target, note):
-        back = [m for m, r in sorted(self.rows.items()) if r["target"] == target and r["state"] == "held"]
-        for m in back:
-            self.rows[m].update(state="queued", note=note)
-        return back
-
-
-class FakePath:
-    """A team directory with nothing in it: every path under it is itself, absent, and writes go nowhere."""
-
-    def __truediv__(self, _name):
-        return self
-
-    def exists(self):
-        return False
-
-    def is_dir(self):
-        return False
-
-    def write_text(self, _text):
-        return None
-
-    def replace(self, _target):
-        return None
-
-
-class FakeTeam:
-    def __init__(self, d, keys):
-        self.dir = Path(d)
-        self.product = "fake"
-        self.herdr_session = "test"
-        self.cfg = {}
-        self.cap, self.swap_idle_min, self.blocked_alert_min, self.poll_s, self.gather_s = 16, 20, 2, 2, 0
-        self.disk_check_s = 0       # 0 turns the loop's disk check off; test_disk_watch covers it
-        self.t = SimpleNamespace(manifest="/m.toml", inbox=lambda k: self.dir / "no-inbox" / k,
-                                 m={"seats": {"orchestrator": "Orc-Fake"}},
-                                 orc_name=lambda: "Orc-Fake", root=self.dir)
-        self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="lane", agent=k, cwd=self.dir)
-                          for k in keys]
-        self.state = {}
-
-    def sessions(self):
-        return self._sessions
-
-    def load_state(self):
-        return self.state
-
-    def _read_state(self):
-        return self.state
-
-    def save_state(self, st, base=None):
-        self.state = st
-
-    def state_lock(self):
-        return contextlib.nullcontext()
-
-    def _write_state(self, st):
-        self.state = st
-
-    def update_state(self, key, fields):
-        self.state.setdefault(key, {}).update(fields)
-
-    def session(self, name):
-        return next((s for s in self._sessions if name in (s.key, s.display, s.agent)), None)
-
-    def held(self, key):
-        return False
-
-    launched = None
-
-    def write_launch_script(self, s, resume_sid=None, mail=None):
-        self.launched = (s.key, mail)
-        return self.dir / "launch.sh", "sid-1"
 
 # A Claude Code screen's bottom, as herdr returns it with --format ansi (captured from the smoke team).
 SCREEN_SUGGESTION = ("\x1b[0m\x1b[38;2;136;136;136m──────────────────────────── Orc-Smoke ─\x1b[0m\n"
@@ -492,8 +248,11 @@ def _record(kind, stamp, content=None, **extra):
 
 
 def _jsonl(path, rows, mode="w"):
-    with open(path, mode) as f:
-        f.write("".join(json.dumps(r) + "\n" for r in rows))
+    data = "".join(json.dumps(r) + "\n" for r in rows)
+    if mode == "a":
+        loop.files.append(path, data)
+    else:
+        loop.write(path, data)
 
 
 # A long typed prompt as Claude Code 2.1.307 records it: wrapped in a pasted_content tag.
@@ -502,8 +261,7 @@ WRAPPED_PROMPT = ('<pasted_content id="189a"> [codeteam] 2 messages for you, old
 
 
 # The loop's rules (scheduler.plan) on the three sessions most plan tests use, and what its actions did.
-from codeteam2.program import open_team
-from codeteam2.scheduler import plan  # noqa: E402
+from dan.scheduler.plan import plan  # noqa: E402
 from dan.team.team import Team
 from dan.testing.team import team_inputs as make_inputs
 
@@ -535,6 +293,7 @@ class DiskTeam(Team, FakeTeam):
     def __init__(self, d, keys):
         FakeTeam.__init__(self, d, keys)
         _, self.settings, self.ports = make_inputs(self.dir)
+        self.ports.seats.inbox = self.t.inbox
         self.team_json = self.ports.seats.team_json
         self.home = self.dir
         self.data = self.ports.seats.data
@@ -578,18 +337,16 @@ def land_records(tmp_path):
 
 
 @pytest.fixture
-def exit_dialog_setup():
-    from codeteam2.scheduler import Runtime
-
-    with real_store() as store:
-        team = DiskTeam(store.path.parent, ["extract"])
-        team.t.home = team.dir
-        team.render_roles = lambda: None
-        herdr = FakeHerdr({"extract": "idle"})
-        logs = []
-        rt = Runtime(team, log=logs.append, herdr=herdr, store=store)
-        yield SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, logs=logs,
-                              session=team.sessions()[0])
+def exit_dialog_setup(tmp_path):
+    store = FakeStore()
+    team = DiskTeam(tmp_path, ["extract"])
+    team.t.home = team.dir
+    team.render_roles = lambda: None
+    herdr = FakeHerdr({"extract": "idle"})
+    logs = []
+    rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
+    return SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, logs=logs,
+                           session=team.sessions()[0])
 
 
 def _halt_team(root, v55):
@@ -600,6 +357,7 @@ def _halt_team(root, v55):
         f'worktree_root = {json.dumps(str(root))}\nrepo_name = "fixture"\nbase = "main"\n'
         '[[lanes]]\nname = "alpha"\npath = "."\n[[lanes]]\nname = "beta"\npath = "."\n'
         f'[land]\nv55 = {str(v55).lower()}\n')
+    from codeteam2.program import open_team
     team = open_team(root / "team.toml")
     team.poll_s = 0
     team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "."}, "beta": {"path": "."}}}))
@@ -634,7 +392,6 @@ def halt_teams(tmp_path, monkeypatch):
     beside the team roots. Faked: herdr (FakeHerdr, no agents) and v1._someone_inside (the process table); the store
     is real."""
     from codeteam2.program import v1
-    from codeteam2.scheduler import Runtime
 
     def build(case, v55):
         roots, teams, zones = [tmp_path / "halted", tmp_path / "other"], [], []
@@ -647,7 +404,7 @@ def halt_teams(tmp_path, monkeypatch):
             _halt_zone(zone, case == "not-own-work-tree" and zone == zones[0][0])
         monkeypatch.setattr(v1, "_someone_inside",
                             lambda folder: case == "someone-inside" and Path(folder) == zones[0][0])
-        rt = Runtime(teams[0], log=[].append, herdr=FakeHerdr({}), store=store)
+        rt = make_runtime(teams[0], log=[].append, herdr=FakeHerdr({}), store=store)
         return SimpleNamespace(roots=roots, teams=teams, zones=zones, rt=rt)
 
     with isolated_git(tmp_path / "scratch"), real_store() as store:
@@ -656,15 +413,7 @@ def halt_teams(tmp_path, monkeypatch):
 
 class KilledStartSetup:
     def setUp(self):
-        import tempfile
-
-        from codeteam2 import cli
-        from codeteam2.scheduler import Runtime
-        from codeteam2.store import Store
-
-        self.d = tempfile.TemporaryDirectory()
-        self.addCleanup(self.d.cleanup)
-        self.team = DiskTeam(self.d.name, ["a", "b"])
+        self.team = DiskTeam(loop.root, ["a", "b"])
         self.team.render_roles = lambda: None
         self.team.approve_dirs = lambda warn=None: 0
         self.team.halted = lambda: False
@@ -672,13 +421,10 @@ class KilledStartSetup:
             s.kind = "staff"
         self.herdr = FakeHerdr({"a": "absent", "b": "absent"})
         self.herdr.ensure_server = lambda _: False
-        self.store = Store(Path(self.d.name) / "m.db")
-        self.addCleanup(self.store.db.close)
+        self.store = FakeStore()
         self.logs = []
-        self.rt = Runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
+        self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
         self.rt.workspace = lambda create=True: "w1"
-        self.cmd_up = cli.cmd_up
-        self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)
 
 
 def review_patrol_team(tmp_path):
@@ -692,24 +438,9 @@ def review_patrol_team(tmp_path):
 
 
 @pytest.fixture
-def bind_patrol(monkeypatch):
-    """Run the scheduler with the team's in-memory ports for both findings and persistence."""
-    from functools import partial
-
-    from codeteam2.scheduler import runtime_patrol
-    from dan.patrol.findings import findings
-    from dan.patrol.record import record
-    from dan.patrol.review_waits import review_waits
-    from dan.testing.patrol import patrol_ports
-
+def bind_patrol():
     def bind(team):
-        clock, files = team.ports.clock, team.ports.files
-        files.ensure_folder(team.dir)
-        ports = patrol_ports(files, clock)
-        monkeypatch.setattr(runtime_patrol.patrol_mod, "findings", partial(findings, ports))
-        monkeypatch.setattr(runtime_patrol.patrol_mod, "record", partial(record, files, clock))
-        monkeypatch.setattr(runtime_patrol, "review_waits", partial(review_waits, files))
-
+        team.ports.files.ensure_folder(team.dir)
     return bind
 
 
@@ -783,6 +514,7 @@ def patrol_case(tmp_path, monkeypatch):
             '[[lanes]]\nname = "core"\npath = "."\n'
             f'[v2]\nstatus_lists = {str(enabled).lower()}\npatrol_min = 30\n'
         )
+        from codeteam2.program import open_team
         team = open_team(manifest)
         team.t.team_file.write_text(json.dumps({"product": "demo", "lanes": {"core": {"path": "."}}}))
         return team
@@ -876,3 +608,39 @@ def tilde_home(tmp_path, monkeypatch):
 def patrol_inputs():
     from dan.testing.patrol import patrol_inputs as make_patrol
     return make_patrol
+
+
+def loop_screen():
+    from codeteam2 import screen
+    from codeteam2.screen.own_paste import own_paste
+    from codeteam2.screen.permission_prompt import QUESTION
+
+    return SimpleNamespace(screen=screen, own_paste=own_paste, question=QUESTION)
+
+
+def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None):
+    from dataclasses import replace
+    from dan.fakes.panes import FakePanes
+    from dan.scheduler.runtime import Runtime
+    from dan.program.mirror import PUSH_THEN_SWEEP
+    from codeteam2.transport import PromptTransport
+    from dan.fakes.net import FakeNet
+
+    panes = herdr or FakePanes(clock or loop.clock)
+    ports = loop.scheduler_ports(
+        panes=panes, store=store or FakeStore(), transport=transport or PromptTransport(panes),
+        readings=loop_screen(), docs_queue=lambda: SimpleNamespace(docs_next=lambda _: None, docs_review_on=lambda _: False),
+        disk_free_gib=lambda _: 100.0, net=FakeNet(clock or loop.clock),
+        open_team=lambda _: team, model_turns=lambda: loop.model_turns,
+        resume_turn=lambda: loop.root / "resume-turn.json", context=loop.context.get, child_env=dict, mirror_script=PUSH_THEN_SWEEP)
+    if clock is not None:
+        ports = replace(ports, clock=clock)
+    if isinstance(getattr(team, "dir", None), Path):
+        ports.files.ensure_folder(team.dir)
+    return Runtime(team, ports, log)
+
+
+@pytest.fixture
+def docs_review_scenario(tmp_path, monkeypatch):
+    from dan.testing.docs_review import docs_review_scenario as scenario
+    return scenario(tmp_path, monkeypatch, make_runtime, SCREEN_EMPTY)

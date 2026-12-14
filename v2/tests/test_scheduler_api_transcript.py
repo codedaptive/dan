@@ -1,14 +1,12 @@
 import json
-import os
 
 import pytest
-
-from codeteam2.scheduler.model_family import model_family
-from codeteam2.scheduler.pending_request import pending_request
-from codeteam2.scheduler.last_request_model import last_request_model
-from codeteam2.scheduler.finished_turn import finished_turn
-from codeteam2.scheduler.waiting_helpers import waiting_helpers
-
+from dan.scheduler.finished_turn import finished_turn
+from dan.scheduler.last_request_model import last_request_model
+from dan.scheduler.model_family import model_family
+from dan.scheduler.pending_request import pending_request
+from dan.scheduler.waiting_helpers import waiting_helpers
+from dan.testing import scheduler as loop
 
 REQUEST = {"type": "api-request", "timestamp": "2026-12-02T10:00:00.000Z",
            "params": {"model": "claude-opus-5-5"}}
@@ -33,8 +31,8 @@ def test_model_family(model, expected):
 ])
 def test_pending_request(tmp_path, records, expected):
     path = tmp_path / "session.jsonl"
-    path.write_text("".join(json.dumps(record) + "\n" for record in records))
-    assert pending_request(path) == expected
+    loop.write(path, "".join(json.dumps(record) + "\n" for record in records))
+    assert pending_request(loop.files, path) == expected
 
 
 @pytest.mark.parametrize("records, expected", [
@@ -45,8 +43,8 @@ def test_pending_request(tmp_path, records, expected):
 ])
 def test_last_request_model(tmp_path, records, expected):
     path = tmp_path / "session.jsonl"
-    path.write_text("".join(json.dumps(record) + "\n" for record in records))
-    assert last_request_model(path) == expected
+    loop.write(path, "".join(json.dumps(record) + "\n" for record in records))
+    assert last_request_model(loop.files, path) == expected
 
 
 @pytest.mark.parametrize("records, expected", [
@@ -57,8 +55,8 @@ def test_last_request_model(tmp_path, records, expected):
 ])
 def test_finished_turn(tmp_path, records, expected):
     path = tmp_path / "session.jsonl"
-    path.write_text("".join(json.dumps(record) + "\n" for record in records))
-    assert finished_turn(path) == expected
+    loop.write(path, "".join(json.dumps(record) + "\n" for record in records))
+    assert finished_turn(loop.files, path) == expected
 
 
 @pytest.mark.parametrize("started_at, now, mtime, expected", [
@@ -73,13 +71,13 @@ def test_finished_turn(tmp_path, records, expected):
 ])
 def test_waiting_helpers(tmp_path, started_at, now, mtime, expected):
     transcript = tmp_path / "session.jsonl"
-    transcript.touch()
+    loop.write(transcript, "")
     subagents = tmp_path / "session" / "subagents"
-    subagents.mkdir(parents=True)
+    loop.files.ensure_folder(subagents)
     for agent, meta in [("b", {"description": "child", "parentAgentId": "a"}),
                         ("a", {"description": "parent"})]:
         path = subagents / f"agent-{agent}.jsonl"
-        path.write_text(json.dumps(REQUEST) + "\n")
-        os.utime(path, (mtime, mtime))
-        (subagents / f"agent-{agent}.meta.json").write_text(json.dumps(meta))
-    assert waiting_helpers(transcript, started_at, now) == expected
+        loop.write(path, json.dumps(REQUEST) + "\n", mtime=mtime)
+
+        loop.write((subagents / f"agent-{agent}.meta.json"), json.dumps(meta))
+    assert waiting_helpers(loop.files, transcript, started_at, now) == expected

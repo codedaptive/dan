@@ -1,11 +1,10 @@
 """Patrol sends waiting-review requests at the specified repeat ages; a reviewer with no session is not sent one."""
 import datetime as dt
 
-from codeteam2 import scheduler
 from dan.fakes.mailstore import FakeMailStore
 from dan.testing.patrol_records import write_review
 
-from conftest import integration_module, review_patrol_team
+from conftest import integration_module, make_runtime, review_patrol_team
 
 pytestmark = integration_module
 
@@ -21,8 +20,8 @@ def test_patrol_review_requests(tmp_path, bind_patrol):
         (16.5, 16), (24, None), (32.5, 32), (40, None), (64, None),
     ]
     store = FakeMailStore(team.ports.clock)
-    rt = object.__new__(scheduler.Runtime)
-    rt.team, rt.store, rt.log = team, store, lambda *args: None
+    rt = make_runtime(team, store=store, log=lambda *args: None)
+    rt.files = team.ports.files
     st, observed, previous_count = {}, [], 0
     for age, hours in cases:
         rt.patrol({}, st, requested + age * 3600)
@@ -49,9 +48,9 @@ def test_patrol_review_requests_missing_session(tmp_path, bind_patrol):
     now = dt.datetime.fromisoformat("2026-11-20T12:30:00+00:00").timestamp()
     logs = []
     store = FakeMailStore(team.ports.clock)
-    rt = object.__new__(scheduler.Runtime)
-    rt.team, rt.store, rt.log = team, store, logs.append
+    rt = make_runtime(team, store=store, log=logs.append)
     st = {}
+    rt.files = team.ports.files
     rt.patrol({}, st, now)
     assert st["_patrol"]["review_requests"] == {
         "Kong": {"wo": "rework", "requested": "2026-11-20T10:00:00+00:00", "step": 0},

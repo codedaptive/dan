@@ -1,9 +1,11 @@
 """Session-scoped herdr CLI and tmux operations. The program supplies the Launchd port."""
+import io
 import json
 import os
 import plistlib
 import re
 import shlex
+from collections.abc import Mapping
 from pathlib import Path
 
 from dan.model.errors import (
@@ -20,8 +22,14 @@ from dan.ports.launchd import Launchd
 from dan.ports.proc import Proc
 
 
-def _answer(result):
-    text = result.text().strip() or result.error_text().strip()
+def _text(data):
+    # Match subprocess text mode, including strict decoding and universal newlines.
+    with io.TextIOWrapper(io.BytesIO(data), encoding="utf-8") as stream:
+        return stream.read()
+
+
+def _answer(returncode, stdout, stderr):
+    text = stdout.strip() or stderr.strip()
     for line in reversed(text.splitlines()):
         if not line.strip().startswith("{"):
             continue
@@ -32,26 +40,32 @@ def _answer(result):
         if error := data.get("error"):
             raise HerdrError(error.get("code", "error"), error.get("message", ""))
         return data.get("result", data)
-    if result.returncode:
+    if returncode:
         raise HerdrError("exit", text[:500])
     return {}
 
 
 class TerminalPanes:
     def __init__(self, proc: Proc, files: Files, clock: Clock, session: str, *, herdr: str, tmux: str,
-                 socket: str, env: dict[str, str], directory: Path, use_terminal: bool, launchd: Launchd | None = None):
+                 socket: str, env: Mapping[str, str], directory: Path, use_terminal: bool, launchd: Launchd | None = None):
         self.proc, self.files, self.clock = proc, files, clock
         self.session, self._jobs, self._dir = session, launchd, directory
         self._herdr, self._tmux, self._socket = herdr, tmux, socket
         self._use_terminal = use_terminal
-        self._notify_env = dict(env, HERDR_SESSION=session)
-        self._env = self._notify_env.copy()
-        self._env.pop("HERDR_SOCKET_PATH", None)
+        self._environment = env
         self.last_action = 0.0
+
+    def _env(self, *, detached=False):
+        env = dict(self._environment, HERDR_SESSION=self.session)
+        if not detached:
+            env.pop("HERDR_SOCKET_PATH", None)
+        return env
 
     def _call(self, group, action, *args, raw=False, timeout=30):
         try:
-            r = self.proc.run([self._herdr, group, action, *map(str, args)], env=self._env, timeout=timeout)
+            r = self.proc.run([self._herdr, group, action, *map(str, args)], env=self._env(),
+                              stdin=None, timeout=timeout)
+            stdout, stderr = _text(r.stdout), _text(r.stderr)
         except ProcessError as exc:
             if exc.timeout is not None:
                 raise HerdrError("timeout", f"herdr {group} {action} timed out after {timeout}s") from exc
@@ -60,12 +74,12 @@ class TerminalPanes:
             if group != "status" and action not in ("list", "read", "get", "process-info", "show", "report-metadata"):
                 self.last_action = self.clock.monotonic()
         if group == "status":
-            return "status: running" in r.text()
+            return "status: running" in stdout
         if not raw:
-            return _answer(r)
+            return _answer(r.returncode, stdout, stderr)
         if r.returncode:
-            raise HerdrError("exit", (r.error_text() or r.text()).strip()[:500])
-        return r.text()
+            raise HerdrError("exit", (stderr or stdout).strip()[:500])
+        return stdout
 
     def server_running(self):
         return self._call("status", "server", timeout=15)
@@ -78,7 +92,7 @@ class TerminalPanes:
         label = herdr_label(self.session)
         try:
             self.files.ensure_folder(self._dir, private=True)
-            lock = self.files.lock(self._dir / f"{label}.lock")
+            lock = self.files.lock(self._dir / f"{label}.lock", mode=0o666)
             if lock is None:
                 raise HerdrError("server_start", "could not lock the server directory")
             try:
@@ -106,13 +120,13 @@ class TerminalPanes:
             if pid := self._pid(name):
                 raise HerdrError("server_start", f"gui/{os.getuid()}/{name} has a process, unknown owner: "
                                  f"{pid}; not booted out")
-            unloaded = self._jobs.unload(name)
+            unloaded = self._jobs.unload(name, wait_pending=name == label)
             if name != label:
                 self.files.remove(self._dir / f"{name}.plist", missing_ok=True)
             if not unloaded:
                 raise HerdrError("server_start", f"gui/{os.getuid()}/{name} is still loaded after a failed bootout; "
                                  f"{label} not installed")
-        env = self._env.copy()
+        env = self._env()
         home = env["HOME"]
         env["PATH"] = f"/opt/homebrew/bin:{home}/.local/bin:" + env.get("PATH", "/usr/bin:/bin")
         job = {"Label": label, "ProgramArguments": [self._herdr, "server", "--session", self.session],
@@ -176,22 +190,23 @@ class TerminalPanes:
     def agent_get(self, target):
         return self._call("agent", "get", target).get("agent", {})
 
-    def agent_process(self, target):
-        pane = self.agent_get(target).get("pane_id")
-        if not pane:
-            raise HerdrError("agent_not_found", target)
-        info = self._call("pane", "process-info", "--pane", pane).get("process_info")
-        if not isinstance(info, dict):
-            raise HerdrError("process_info", f"no process information for {pane}")
+    def _foreground_leader(self, target):
+        # A malformed success must abort the tick. Only a reported herdr error is a refusal.
+        pane = self.agent_get(target)["pane_id"]
+        info = self._call("pane", "process-info", "--pane", pane)["process_info"]
         pid = info.get("foreground_process_group_id")
-        if pid is None or pid == info.get("shell_pid"):
+        return (None if pid == info.get("shell_pid") else pid), info
+
+    def agent_process(self, target):
+        pid, info = self._foreground_leader(target)
+        if pid is None:
             return {"pid": None, "birth": None, "argv": []}
         argv = next((p.get("argv", []) for p in info.get("foreground_processes", []) if p.get("pid") == pid), [])
         return {"pid": pid, "birth": self.proc.birth(pid), "argv": argv}
 
     def agent_identity(self, target):
-        process = self.agent_process(target)
-        return {"pid": process["pid"], "birth": process["birth"]}
+        pid, _ = self._foreground_leader(target)
+        return {"pid": pid, "birth": self.proc.birth(pid) if pid is not None else None}
 
     def agent_rename(self, target, name):
         self._call("agent", "rename", target, name)
@@ -211,7 +226,7 @@ class TerminalPanes:
     def notify(self, title, body="", *, detached=False):
         if detached:
             self.proc.spawn_detached([self._herdr, "notification", "show", title, "--body", body,
-                                      "--sound", "request"], env=self._notify_env)
+                                      "--sound", "request"], env=self._env(detached=True))
             return
         try:
             self._call("notification", "show", title, "--body", body, "--sound", "request")
@@ -220,7 +235,7 @@ class TerminalPanes:
 
     def _window(self, *args):
         try:
-            return self.proc.run([self._tmux, "-L", self._socket, *args], env=self._env)
+            return self.proc.run([self._tmux, "-L", self._socket, *args], env=self._env())
         except ProcessError as exc:
             raise TmuxError(str(exc)) from exc
 
@@ -230,7 +245,7 @@ class TerminalPanes:
         command = shlex.join([self._tmux, "-L", self._socket, *args]).replace('\\', '\\\\').replace('"', '\\"')
         script = f'tell application "Terminal" to do script "{command}; exit"'
         try:
-            failed = self.proc.run(["osascript", "-e", script], env=self._env).returncode
+            failed = self.proc.run(["osascript", "-e", script], env=self._env()).returncode
         except ProcessError:
             failed = True
         if failed:

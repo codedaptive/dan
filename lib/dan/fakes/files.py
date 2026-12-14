@@ -182,6 +182,16 @@ class FakeFiles:
     def read_text(self, path: FilePath, *, errors: Decoding = "strict") -> str:
         return record_text(self.read_bytes(path), errors)
 
+    def binary_lines(self, path):
+        from io import BytesIO
+        yield from BytesIO(self.read_bytes(path))
+
+    def is_dir(self, path):
+        try:
+            return self.info(path).is_dir
+        except OSError:
+            return False
+
     def lines(self, path: FilePath, *, errors: Decoding = "strict") -> Iterator[str]:
         """Iterate UTF-8 records with universal newlines, preserving each line ending."""
         yield from StringIO(self.read_text(path, errors=errors))
@@ -340,13 +350,18 @@ class FakeFiles:
         self._touch(name.parent)
 
     def lock(self, path: FilePath, *, timeout: float | None = None, create: bool = True,
-             mode: int = 0o600, follow: bool = True) -> int | None:
+             mode: int = 0o600, follow: bool = True, truncate: bool = False) -> int | None:
         if timeout is not None:
             timeout = duration(max(timeout, 0))
         with self._changed:
+            if truncate and (not create or not follow):
+                raise ValueError("truncate requires a writable, following lock")
             if not follow and self.is_link(path):
                 raise _error(errno.ELOOP, path)
             record = self._file(self.resolve(path), mode if create else None)
+            if truncate:
+                record.data = b""
+                record.mtime_ns = self.clock.now_ns()
             if record.locked and timeout != 0:
                 self.clock.advance_until(timeout, lambda: not record.locked)
             if timeout is None:

@@ -2,10 +2,10 @@
 from unittest.mock import call, patch
 
 import pytest
+from codeteam2 import herdr, program
+from test_herdr import launchd_case
 
 from conftest import integration_module
-from test_herdr import launchd_case
-from codeteam2 import herdr
 
 pytestmark = integration_module
 
@@ -22,11 +22,12 @@ pytestmark = integration_module
 ])
 def test_agent_process(launchd_case, pgid, processes, expected, birth_calls):
     case = launchd_case
+    client = program.open_panes("a_b")
     case.commands.process_info = {"shell_pid": 40000, "foreground_processes": processes, "pane_id": "w1:p1"}
     if pgid is not None:
         case.commands.process_info["foreground_process_group_id"] = pgid
-    agent_process = case.client.agent_process
-    with patch("codeteam2.herdr.herdr_agent_process.process_birth", return_value="1795887656.769301") as birth:
+    agent_process = client.agent_process
+    with patch.object(program.proc, "birth", return_value="1795887656.769301") as birth:
         assert agent_process("agent-one") == expected
     assert birth.call_args_list == birth_calls
     assert case.commands.calls == [[herdr.HERDR_BIN, "agent", "get", "agent-one"],

@@ -3,11 +3,20 @@ import unittest
 from types import SimpleNamespace
 
 import pytest
+from dan.scheduler.background_tasks import _apply  # noqa: E402
+from dan.testing.scheduler import FakeStore
 
-from conftest import (BG_CALL, BG_ERROR, BG_BLOB_CALL, BG_BLOB_ERROR, BG_STARTED,
-                      NOW, P, S)  # noqa: E402
-from codeteam2.scheduler import Runtime  # noqa: E402
-from codeteam2.scheduler.background_tasks import _apply  # noqa: E402
+from conftest import (
+    BG_BLOB_CALL,
+    BG_BLOB_ERROR,
+    BG_CALL,
+    BG_ERROR,
+    BG_STARTED,
+    NOW,
+    make_runtime,
+    P,
+    S,
+)
 
 
 @pytest.mark.parametrize("lines, expected", [
@@ -59,17 +68,17 @@ class BackgroundWorkTests(unittest.TestCase):
         self.assertFalse([x for x in acts if x[0] == "starve"])
 
     def test_the_starve_note_goes_to_the_orchestrator_and_marks_the_wait(self):
-        notes, logs = [], []
+        logs = []
         names = {"a": "Coord-a", "b": "Coord-b"}
         team = SimpleNamespace(cap=4, session=lambda k: SimpleNamespace(display=names[k]),
-                               t=SimpleNamespace(m={"seats": {"orchestrator": "Orc-Test"}}))
-        rt = SimpleNamespace(team=team, log=logs.append,
-                             store=SimpleNamespace(add=lambda *a: notes.append(a)))
+                               data=SimpleNamespace(manifest={"seats": {"orchestrator": "Orc-Test"}}))
+        rt = make_runtime(team, log=logs.append, store=FakeStore())
         st = {}
-        Runtime.starve(rt, SimpleNamespace(key="c", display="Coord-c"), 61, ("a", "b"), st)
+        rt.starve(SimpleNamespace(key="c", display="Coord-c"), 61, ("a", "b"), st)
+        notes = rt.store.pending()
         self.assertTrue(st["c"]["starve_alerted"])
         self.assertEqual(len(notes), 1)
-        channel, sender, kind, to, key, text = notes[0]
+        channel, sender, kind, to, key, text = (notes[0][k] for k in ("channel", "sender", "kind", "recipient", "target", "body"))
         self.assertEqual((channel, sender, kind, to, key), ("general", "codeteam", "NOTE", "Orc-Test", "orc"))
         self.assertIn("Coord-c has waited 61 min for one of the 4 lane slots", text)
         self.assertIn("each /exit of Coord-a, Coord-b was cancelled or withheld for background work", text)

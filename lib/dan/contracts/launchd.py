@@ -93,6 +93,15 @@ def test_slow_reinstall(delayed_job, pending):
     assert service.job_status(label) is not None
 
 
+@pytest.mark.parametrize("current", [True, False], ids=["current", "retiring"])
+def test_bootout_already_pending(delayed_job, current):
+    service, label, clock, _ = delayed_job(3, pending=True)
+    start = clock.monotonic()
+    assert service.unload(label, wait_pending=current) is current
+    assert clock.monotonic() - start == pytest.approx(3 if current else 0)
+    assert (service.job_status(label) is None) is current
+
+
 def test_bootout_deadline(delayed_job):
     service, label, clock, _ = delayed_job(2, timeout=1)
     start = clock.monotonic()

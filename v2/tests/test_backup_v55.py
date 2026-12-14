@@ -1,51 +1,39 @@
 """Branch selection and push destinations for v5.5 and v5.4 backups."""
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from dan.manifest.landing import land_v55
+from dan.model.git import Worktree
+from dan.program.mirror import PUSH_THEN_SWEEP
+from dan.testing import scheduler as loop
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2 import scheduler  # noqa: E402
-from codeteam2.program import v1  # noqa: E402
-
+from conftest import make_runtime
 
 LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}]
 
 
 def backup_branches(manifest, *, prefix="lane/", lane_heads="lane/v2\nlane/cli\n",
                     zone_heads="zone/detached\nzone/v2\n", worktree_heads=("feature/wip", "zone/work")):
-    rt = object.__new__(scheduler.Runtime)
-    rt.team = SimpleNamespace(t=SimpleNamespace(
+    team = SimpleNamespace(mirror=SimpleNamespace(
         repo=Path("/repo"), prefix=prefix, exchange="exchange",
         integration="integration", base="main", m=manifest, lab=False,
     ))
-    calls = []
-
-    def fake_git(repo, *args, check):
-        calls.append(args)
-        if args == ("for-each-ref", "--format=%(refname:short)", f"refs/heads/{prefix}"):
-            return SimpleNamespace(stdout=lane_heads, returncode=0)
-        if args == ("for-each-ref", "--format=%(refname:short)", "refs/heads/zone/"):
-            return SimpleNamespace(stdout=zone_heads, returncode=0)
-        if args == ("worktree", "list", "--porcelain"):
-            return SimpleNamespace(stdout="".join(
-                f"worktree /repo/work\nbranch refs/heads/{head}\n" for head in worktree_heads
-            ), returncode=0)
-        if args[:3] == ("rev-parse", "--verify", "-q"):
-            return SimpleNamespace(stdout="", returncode=int(args[3] == "refs/heads/feature/missing"))
-        raise AssertionError(f"unexpected git arguments: {args}")
-
-    with patch.object(v1, "git", side_effect=fake_git):
-        return rt.backup_branches(), calls
+    rt = make_runtime(team)
+    heads = set(lane_heads.split() + zone_heads.split() + list(worktree_heads) + ["exchange", "integration", "landing"])
+    git = loop.repository("/repo", heads - {"main", "feature/missing"})
+    trees = [Worktree("/repo/work", "", "refs/heads/" + head) for head in worktree_heads]
+    with (patch.object(git, "short_heads", side_effect=lambda repo, key: (lane_heads if key == prefix else zone_heads).split()) as queries,
+          patch.object(git, "worktrees", return_value=trees)):
+        branches = rt.backup_branches()
+        return branches, [call.args for call in queries.call_args_list]
 
 
 @pytest.mark.parametrize("manifest,expected", [({"land": {"v55": True}}, True),
                                               *[(m, False) for m in LEGACY_MANIFESTS]])
 def test_backup_v55_manifest_boolean_predicate(manifest, expected):
-    assert v1.land_v55(SimpleNamespace(m=manifest)) is expected
+    assert land_v55(SimpleNamespace(m=manifest)) is expected
 
 
 @pytest.mark.parametrize("manifest, options, expected, calls_mode", [
@@ -66,29 +54,26 @@ def test_backup_v55_selection(manifest, options, expected, calls_mode):
     branches, calls = backup_branches(manifest, **options)
     if expected is not None:
         assert branches == expected
-    zone_query = ("for-each-ref", "--format=%(refname:short)", "refs/heads/zone/")
+    zone_query = ("/repo", "zone/")
     if calls_mode == "zone-query":
-        assert calls[:2] == [("for-each-ref", "--format=%(refname:short)", "refs/heads/lane/"), zone_query]
+        assert calls[:2] == [("/repo", "lane/"), zone_query]
     elif calls_mode == "no-zone-query":
         assert zone_query not in calls
 
 
 def push_args(tmp_path, monkeypatch, manifest):
-    rt = object.__new__(scheduler.Runtime)
-    rt.team = SimpleNamespace(mirror_min=60, dir=tmp_path, manifest=tmp_path / "teams" / "t.toml",
-                              t=SimpleNamespace(repo=Path("/repo"), m=manifest))
-    rt.log = lambda *args: None
+    team = SimpleNamespace(mirror_min=60, dir=tmp_path, manifest=tmp_path / "teams" / "t.toml",
+                           mirror=SimpleNamespace(repo=Path("/repo"), m=manifest))
+    rt = make_runtime(team, log=lambda *args: None)
     rt.backup_branches = lambda: ["lane/v2", "zone/v2", "integration", "landing"]
     calls = []
-
-    def fake_git(repo, *args, check):
-        assert (repo, args, check) == ("/repo", ("remote", "get-url", "origin"), False)
-        return SimpleNamespace(returncode=0)
-
-    monkeypatch.setattr(v1, "git", fake_git)
-    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kwargs: calls.append(argv))
-    rt.backup({}, 7200)
-    return calls
+    git = loop.repository("/repo")
+    git.set_config("/repo", "remote.origin.url", "/mirror")
+    loop.capture_job(rt.ports.proc, "/bin/sh", calls)
+    with patch.object(git, "has_remote", wraps=git.has_remote) as query:
+        rt.backup({}, 7200)
+        query.assert_called_once_with("/repo", "origin")
+    return [list(job.argv) for job in calls]
 
 
 @pytest.mark.parametrize("manifest, refs", [
@@ -103,5 +88,5 @@ def push_args(tmp_path, monkeypatch, manifest):
 ])
 def test_backup_v55_push_refs(tmp_path, monkeypatch, manifest, refs):
     assert push_args(tmp_path, monkeypatch, manifest) == [[
-        "/bin/sh", "-c", scheduler.Runtime.PUSH_THEN_SWEEP, "backup", *refs,
+        "/bin/sh", "-c", PUSH_THEN_SWEEP, "backup", *refs,
     ]]

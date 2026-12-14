@@ -14,8 +14,8 @@ from unittest.mock import patch
 from dan.testing.patrol import patrol_inputs
 
 mod = importlib.import_module("dan.team.check_agents")
-from codeteam2.scheduler import plan
-from codeteam2.start_or_hold import start_or_hold
+from dan.scheduler.plan import plan
+from dan.scheduler.start_or_hold import start_or_hold
 
 UTC = dt.timezone.utc
 S0 = dt.datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC).timestamp()        # the designer's start

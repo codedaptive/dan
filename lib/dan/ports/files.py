@@ -31,6 +31,12 @@ class Files(Protocol):
     def read_bytes(self, path: FilePath, *, offset: int = 0, limit: int | None = None) -> bytes: ...
     def read_text(self, path: FilePath, *, errors: Decoding = "strict") -> str: ...
 
+    def binary_lines(self, path: FilePath) -> Iterator[bytes]:
+        """Stream complete LF-delimited records without decoding or converting CR."""
+        ...
+
+    def is_dir(self, path: FilePath) -> bool: ...
+
     def lines(self, path: FilePath, *, errors: Decoding = "strict") -> Iterator[str]:
         """Iterate UTF-8 records with universal newlines, preserving each line ending."""
         ...
@@ -77,9 +83,10 @@ class Files(Protocol):
     def remove(self, path: FilePath, *, missing_ok: bool = False) -> None: ...
 
     def lock(self, path: FilePath, *, timeout: float | None = None, create: bool = True,
-             mode: int = 0o600, follow: bool = True) -> int | None:
+             mode: int = 0o600, follow: bool = True, truncate: bool = False) -> int | None:
         """Lock the target inode, rejecting a final symlink if follow is false.
-        None waits forever, nonpositive tries once, expiry returns None."""
+        None waits forever, nonpositive tries once, expiry returns None.
+        Truncate opens for writing like "w" before the lock attempt, even on contention."""
         ...
 
     def write_locked(self, token: int, data: str | bytes) -> None:

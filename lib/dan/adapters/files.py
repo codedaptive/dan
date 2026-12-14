@@ -117,6 +117,13 @@ class LocalFiles:
         from dan.model.files import record_text
         return record_text(self.read_bytes(path), errors)
 
+    def binary_lines(self, path):
+        with _file_errors(path), open(path, "rb") as stream:
+            yield from stream
+
+    def is_dir(self, path):
+        return Path(path).is_dir()
+
     def lines(self, path: FilePath, *, errors: Decoding = "strict") -> Iterator[str]:
         """Iterate UTF-8 records with universal newlines, preserving each line ending."""
         with _file_errors(path), open(path, encoding="utf-8", errors=errors) as stream:
@@ -247,11 +254,16 @@ class LocalFiles:
                     raise
 
     def lock(self, path: FilePath, *, timeout: float | None = None, create: bool = True,
-             mode: int = 0o600, follow: bool = True) -> int | None:
+             mode: int = 0o600, follow: bool = True, truncate: bool = False) -> int | None:
         if timeout is not None:
             timeout = duration(max(timeout, 0))
+        if truncate and (not create or not follow):
+            raise ValueError("truncate requires a writable, following lock")
         with _file_errors(path):
-            fd = _open_lock(path, create, mode, follow)
+            if truncate:
+                fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, mode)
+            else:
+                fd = _open_lock(path, create, mode, follow)
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | (0 if timeout is None else fcntl.LOCK_NB))
             except BlockingIOError:

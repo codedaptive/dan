@@ -2,16 +2,19 @@
 
 confirm_exit presses Stay and holds the exit for pending non-forced stops while background work runs. With no
 pending exit, or on a permission prompt, it presses nothing. The forced ("asked") answers and screen_hold's reads
-are proven for real in integration/test_loop.py (test_real_screen_hold_exit_dialog, test_real_confirm_exit)."""
+are proven for real in test_loop.py (test_real_screen_hold_exit_dialog, test_real_confirm_exit)."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from dan.scheduler.runtime import Runtime
+from dan.testing import scheduler as loop
+
+from conftest import loop_screen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.screen import exit_dialog  # noqa: E402
 
 NOW = 1_000_000.0
@@ -95,7 +98,10 @@ def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, ch
         rec["identity"] = {"pid": 4100, "birth": 1000.0}
     if identity == "confirmed":
         rec["stopping_at"] = NOW - 1
-    with patch("codeteam2.scheduler.ts", return_value=NOW):
+    rt.clock = loop.clock
+    rt.ports = loop_screen()
+    rt.files = loop.files
+    with patch.object(loop.clock, "now", return_value=NOW):
         Runtime.confirm_exit(rt, SESSION, {"a": rec})
     assert keys == expected_keys
     if check_hold:

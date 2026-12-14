@@ -27,3 +27,7 @@
 - Hook fixtures isolate event state and fake storage — tests/runtime/integration/test_zone_guard_hook_wiring.py::test_run_hook_matches_subprocess
 - A linked request fixture carries separate base, index, working contents and receipts — tests/runtime/integration/test_zone_guard_shell_writes.py::test_shell_writes
 - The fake and real hook replays share the same table inputs and expectations — zone/tests/validation/test_hook_decisions.py::test_hook_decision
+
+## Scheduler
+
+- Scripted pane observations and a private mailbox preserve prompt order across polls — v2/tests/test_scheduler_run.py::RealTickRunTests::test_run_delivers_three_due_messages_in_three_ticks_with_quick_pauses

@@ -9,7 +9,7 @@ from dan.team.helper_meta import helper_meta
 from dan.timefmt.epoch import epoch
 from dan.transcripts.helper_scan import scan_helper
 from dan.transcripts.record_text import blocks
-from dan.transcripts.tail import tail_lines
+from dan.team.read_tail import read_tail
 
 # A lead's transcript runs to a few MB; the tail bounds a read the loop repeats each minute while the helper lives.
 TAIL = 4_000_000
@@ -25,11 +25,7 @@ def helper_state(files, folder, agent, started_at=None, _seen=frozenset()) -> di
     does. `_seen` guards the walk into helpers of its own."""
     folder = Path(folder)
     path = folder / f"agent-{agent}.jsonl"
-    try:
-        offset = max(0, files.info(path).size - TAIL)
-        lines = tail_lines(files.read_bytes(path, offset=offset))
-    except OSError:
-        lines = []
+    lines = read_tail(files, path, TAIL) or []
     s = scan_helper(lines)
     seen = _seen | {agent}
 

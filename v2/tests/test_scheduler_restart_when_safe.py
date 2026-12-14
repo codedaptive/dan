@@ -1,15 +1,16 @@
 """Restart marks through the real team and scheduler, with herdr at its boundary."""
-import json
-
 import pytest
+from dan.team.team import Team
+from dan.testing import scheduler as loop
+from dan.testing.team import team_inputs
 
-from codeteam2 import scheduler
-from codeteam2.scheduler import Runtime
-from codeteam2.program import open_team as Team
-from conftest import (FakeHerdr, SCREEN_DRAFTED_SUBAGENT_VIEW, SCREEN_SUBAGENT_VIEW,
-                      integration_module, real_store)
+from conftest import (
+    SCREEN_DRAFTED_SUBAGENT_VIEW,
+    SCREEN_SUBAGENT_VIEW,
+    FakeHerdr,
+    make_runtime,
+)
 
-pytestmark = integration_module
 NOW = 1_800_000_000.0
 
 
@@ -34,19 +35,10 @@ NOW = 1_800_000_000.0
     ("absent-start", "orc", "absent", False),
 ])
 def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("CODETEAM_CLAUDE_JSON", str(tmp_path / "claude.json"))
-    (tmp_path / "claude.json").write_text("{}")
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(
-        f'product = "fake"\nrepo = "{tmp_path / "repo"}"\nrepo_name = "fake"\nbase = "main"\n'
-        f'worktree_root = "{tmp_path / "root"}"\n'
-        '[[lanes]]\nname = "alpha"\npath = "."\n'
-        '[v2]\nidle_exit_h = 0\npatrol_min = 0\nmirror_min = 0\ngather_s = 10000000000\nwarm_s = 0\n'
-    )
-    team = Team(manifest)
+    team = Team(*team_inputs(tmp_path, product="fake", lanes=["alpha"],
+                             cfg=dict(idle_exit_h=0, patrol_min=0, mirror_min=0, gather_s=10**10, warm_s=0)))
     team.disk_check_s = 0
-    team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "."}}}))
+    team.ports.files.write_text(team.settings.claude_json, "{}")
     rec = {"restart_pending": True, "status": status, "state_since": NOW - 120}
     if case == "leaving":
         rec["stopping_at"] = NOW - 10
@@ -64,12 +56,12 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         rec["restart_pending"] = False
     team.save_state({key: rec})
     if case == "held":
-        (team.t.home / "held").mkdir()
-        (team.t.home / "held" / "alpha").touch()
+        team.ports.files.ensure_folder(team.home / "held")
+        team.ports.files.write_text(team.home / "held/alpha", "")
     if case == "halted":
-        (team.t.home / "HALTED").touch()
+        team.ports.files.write_text(team.home / "HALTED", "")
     if case == "down":
-        (team.dir / "down").touch()
+        loop.write(team.dir / "down", "")
     herdr = FakeHerdr({"fake-orc": status if key == "orc" else "absent",
                        "fake-alpha": status if key == "alpha" else "absent"})
     # The record's start owns the process now in its pane, so a stop's identity check lets the /exit through.
@@ -79,42 +71,43 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         herdr.screen = SCREEN_SUBAGENT_VIEW
     if case == "draft":
         herdr.screen = SCREEN_DRAFTED_SUBAGENT_VIEW
-    monkeypatch.setattr(scheduler, "ts", lambda: NOW)
-    with real_store() as store:
-        lines = []
-        rt = Runtime(team, log=lines.append, herdr=herdr, store=store)
-        if case in ("no-turn-mail", "held-mail"):
-            rt.tick()  # First sighting releases held mail and ends a no-turn episode.
-            state = team.load_state()
-            state["alpha"]["restart_pending"] = True
-            if case == "no-turn-mail":
-                state["alpha"]["no_turn"] = {"seq": 1, "prompt": None, "since": NOW - 1}
-            team.save_state(state)
-        if case in ("mail", "absent-start", "no-turn-mail", "held-mail"):
-            mid = store.add("general", "sender", "REQUEST", key, key, "work")
-            if case == "held-mail":
-                store.mark(mid, "held", "agent_blocked")
-        count = len(store.recent())
-        rt.tick()
-        if case == "becomes-idle":
-            assert herdr.prompts == []
-            assert team.load_state()["alpha"].get("restart_pending")
-            herdr.status["fake-alpha"] = "idle"
-            rt.tick()
-        elif not exit_sent and case != "absent-start":
-            rt.tick()
-        assert len(store.recent()) == count
+    monkeypatch.setattr(loop.clock, "now", lambda: NOW)
+    store = loop.FakeMailStore(loop.clock)
+    lines = []
+    rt = make_runtime(team, log=lines.append, herdr=herdr, store=store)
+    loop.capture_job(rt.ports.proc, "/bin/sh", [])
+    if case in ("no-turn-mail", "held-mail"):
+        rt.tick()  # First sighting releases held mail and ends a no-turn episode.
+        state = team.load_state()
+        state["alpha"]["restart_pending"] = True
         if case == "no-turn-mail":
-            assert team.load_state()["alpha"].get("no_turn")
-            assert store.get(mid)["state"] == "queued"
+            state["alpha"]["no_turn"] = {"seq": 1, "prompt": None, "since": NOW - 1}
+        team.save_state(state)
+    if case in ("mail", "absent-start", "no-turn-mail", "held-mail"):
+        mid = store.add("general", "sender", "REQUEST", key, key, "work")
         if case == "held-mail":
-            assert store.get(mid)["state"] == "held"
-        if case == "background":
-            assert not any("skipped" in line for line in lines)
-        assert herdr.keys == []
-        assert herdr.prompts == ([("fake-orc", "/exit")] if case == "keep-awake" else
-                                 [("fake-alpha", "/exit")] if exit_sent else [])
-        if case == "absent-start":
-            assert (team.dir / "launch" / "orc.sh").is_file()
-            assert herdr.runs == [("p-fake-orc", f"bash {team.dir / 'launch' / 'orc.sh'}")]
-        assert bool(team.load_state()[key].get("restart_pending")) is not (exit_sent or case == "absent-start")
+            store.mark(mid, "held", "agent_blocked")
+    count = len(store.recent())
+    rt.tick()
+    if case == "becomes-idle":
+        assert herdr.prompts == []
+        assert team.load_state()["alpha"].get("restart_pending")
+        herdr.status["fake-alpha"] = "idle"
+        rt.tick()
+    elif not exit_sent and case != "absent-start":
+        rt.tick()
+    assert len(store.recent()) == count
+    if case == "no-turn-mail":
+        assert team.load_state()["alpha"].get("no_turn")
+        assert store.get(mid)["state"] == "queued"
+    if case == "held-mail":
+        assert store.get(mid)["state"] == "held"
+    if case == "background":
+        assert not any("skipped" in line for line in lines)
+    assert herdr.keys == []
+    assert herdr.prompts == ([("fake-orc", "/exit")] if case == "keep-awake" else
+                             [("fake-alpha", "/exit")] if exit_sent else [])
+    if case == "absent-start":
+        assert team.ports.files.info(team.dir / "launch/orc.sh").is_file
+        assert herdr.runs == [("p-fake-orc", f"bash {team.dir / 'launch' / 'orc.sh'}")]
+    assert bool(team.load_state()[key].get("restart_pending")) is not (exit_sent or case == "absent-start")

@@ -6,10 +6,10 @@ import unittest
 from unittest.mock import patch
 
 import pytest
+from dan.scheduler import runtime_tick
+from dan.testing import scheduler as loop
 
-from codeteam2 import scheduler  # noqa: E402
-from codeteam2.scheduler import Runtime  # noqa: E402
-from conftest import FakeHerdr, FakePath, FakeStore, FakeTeam  # noqa: E402
+from conftest import FakeHerdr, FakeStore, FakeTeam, make_runtime  # noqa: E402
 
 T0 = 2_000_000_000.0
 
@@ -17,7 +17,7 @@ T0 = 2_000_000_000.0
 class TickStartTests(unittest.TestCase):
     def setUp(self):
         self.clock = T0
-        for target, name in ((scheduler, "ts"), (scheduler.runtime_observe.time, "monotonic")):
+        for target, name in ((loop.clock, "now"), (loop.clock, "monotonic")):
             p = patch.object(target, name, lambda: self.clock)
             p.start()
             self.addCleanup(p.stop)
@@ -25,13 +25,12 @@ class TickStartTests(unittest.TestCase):
 
     def make(self, keys, state=None, cfg=None, mail=True):
         self.team = FakeTeam("/fake-team", keys)
-        self.team.dir = FakePath()
         self.team.state = state or {}
         self.team.cfg = cfg or {}
         self.herdr = FakeHerdr({k: "absent" for k in keys})
         self.store = FakeStore()
         self.logs = []
-        self.rt = Runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
+        self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
         self.rt.workspace = lambda create=True: "w1"
         self.rt.manifest_mtime = lambda: None
         self.rt.transcript = lambda rec: None
@@ -48,11 +47,15 @@ class TickStartTests(unittest.TestCase):
     def test_the_agent_check_runs_once_per_tick(self):
         self.make(["a", "b"], mail=False)
         self.herdr.status.update({"a": "idle", "b": "working"})
-        with patch.object(scheduler.runtime_tick, "check_agents") as check:
+        with patch.object(runtime_tick, "check_agents") as check:
             self.rt.tick()
         self.assertEqual(check.call_count, 1)
-        rt, sessions, status, st, now, held = check.call_args.args
-        self.assertIs(rt, self.rt)
+        files, turn, actions, sessions, status, st, now, held = check.call_args.args
+        self.assertIs(actions.team, self.rt.team)
+        self.assertIs(actions.store, self.rt.store)
+        self.assertIs(actions.herdr, self.rt.herdr)
+        self.assertIs(files, self.rt.files)
+        self.assertEqual(turn, self.rt.ports.resume_turn())
         self.assertEqual(sorted(sessions), ["a", "b"])
         self.assertEqual(status, {"a": "idle", "b": "working"})
         self.assertIs(st, self.team.state)
@@ -63,7 +66,7 @@ class TickStartTests(unittest.TestCase):
         self.make(["a"], mail=False)
         self.herdr.status["a"] = "idle"
         self.team.halted = lambda: True
-        with patch.object(scheduler.runtime_tick, "check_agents") as check:
+        with patch.object(runtime_tick, "check_agents") as check:
             self.rt.tick()
         self.assertEqual(check.call_count, 0)
 

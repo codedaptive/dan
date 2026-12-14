@@ -6,6 +6,8 @@
 
 ## files
 
+- Binary lines preserve CR and invalid UTF-8 and directory probes distinguish absent paths — lib/dan/contracts/files.py::test_text_and_bytes
+- A truncating run lock opens before the nonblocking probe, including under contention — lib/dan/contracts/files.py::test_truncating_lock
 - Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/files.py::test_resolve_and_stream_records
 - Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/files.py::test_glob_forms
 - Build output directories can be inspected, moved whole and removed — lib/dan/contracts/files.py::test_output_tree
@@ -24,6 +26,7 @@
 
 ## team
 
+- Managed seats use ledger inboxes and external assistants use team inboxes — lib/dan/contracts/team.py::test_session_inputs
 - Launch flags and exports preserve manifest precedence, ordering and the v5.5 unset — lib/dan/contracts/team.py::test_launch_order
 - Seat reads follow team.json changes and retain pre-v5.5 JJ_CONFIG — lib/dan/contracts/team.py::test_pre_v55_and_live_lanes
 - A missing team.json gives the initialization diagnostic — lib/dan/contracts/team.py::test_missing_team_json
@@ -57,6 +60,8 @@
 
 ## git
 
+- Short local branch names are selected by head prefix — lib/dan/contracts/git.py::test_ref_guards
+- A named mirror remote must have a configured URL — lib/dan/contracts/git.py::test_settings
 - The one-sided commit count and tip timestamp agree with the full history — lib/dan/contracts/git.py::test_history
 - Hook Git queries preserve configuration overrides and tracked top-level names — lib/dan/contracts/git.py::test_hook_config_and_tracked_names
 - Repository paths, object types, nested trees and raw blob bytes survive revision lookup — lib/dan/contracts/git.py::test_objects[fake]
@@ -142,3 +147,4 @@
 - Receipt counts distinguish an executed check from a reused answer — lib/dan/contracts/ccjin.py::test_receipt_counts
 - An in-place write follows the existing file link and preserves the target inode — lib/dan/contracts/files.py::test_write_through_link
 - Foreground and background readers split CR, LF and CRLF as text-mode lines — lib/dan/contracts/proc.py::test_stream_newlines
+- The current herdr label waits through a pending bootout while the old label checks only once — lib/dan/contracts/launchd.py::test_bootout_already_pending

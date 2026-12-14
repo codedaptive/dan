@@ -150,8 +150,9 @@ def type_all_run(type_all_module, monkeypatch, tmp_path):
         herdr.agent_identity.return_value = identity
         herdr.agent_identity.side_effect = identity_error
         status_iter, screen_iter = iter(statuses), iter(screens)
+        from dan.fakes.clock import FakeClock
         runtime = SimpleNamespace(
-            workspace=lambda create=False: True,
+            clock=FakeClock(), workspace=lambda create=False: True,
             observe=lambda ws: {session.key: (next(status_iter),)},
             between_turns=lambda *args: False,
             screen=lambda s: next(screen_iter),

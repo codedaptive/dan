@@ -1,42 +1,34 @@
-"""codeteam v2 tests: how fresh the loop's observation of herdr is, against a fake herdr and a real Store."""
-import tempfile
+"""codeteam v2 tests: how fresh the loop's observation of herdr is, against in-memory panes and mail."""
 import unittest
-from pathlib import Path
-from types import SimpleNamespace
 
-from conftest import DiskTeam, FakeHerdr, integration_only, seed_owned  # noqa: E402
-from codeteam2.scheduler import Runtime  # noqa: E402
-from codeteam2.store import Store  # noqa: E402
+from dan.scheduler import runtime_tick
+from dan.testing import scheduler as loop
+
+from conftest import DiskTeam, FakeHerdr, make_runtime, seed_owned  # noqa: E402
 
 
-# The shared setUp for ObservationFreshnessTests and ObservationFreshnessIntegrationTests; it opens a real SQLite Store, so both are integration.
 class ObservationFreshnessFixture:
     def setUp(self):
-        from unittest.mock import patch
         from itertools import count
-        from codeteam2 import scheduler
-        self.d = tempfile.TemporaryDirectory()
-        self.addCleanup(self.d.cleanup)
-        self.team = DiskTeam(self.d.name, ["a", "b"])
+        from unittest.mock import patch
+        self.team = DiskTeam(loop.root, ["a", "b"])
         self.team.halted = lambda: False
         self.team.render_roles = lambda: None
         self.herdr = FakeHerdr({"a": "idle", "b": "idle", "other-team": "working"})
         seed_owned(self.herdr, self.team)
-        self.store = Store(Path(self.d.name) / "m.db")
-        self.addCleanup(self.store.db.close)
-        self.rt = Runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
+        self.store = loop.FakeStore()
+        self.rt = make_runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
         self.rt.workspace = lambda create=True: "w1"
         clock = count(2000000000)
         self.now = lambda: float(next(clock))
-        self.clock_patch = patch.object(scheduler, "ts", self.now)
+        self.clock_patch = patch.object(loop.clock, "now", self.now)
         self.clock_patch.start()
         self.addCleanup(self.clock_patch.stop)
-        self.monotonic_patch = patch.object(scheduler.runtime_observe.time, "monotonic", self.now)
+        self.monotonic_patch = patch.object(loop.clock, "monotonic", self.now)
         self.monotonic_patch.start()
         self.addCleanup(self.monotonic_patch.stop)
 
 
-@integration_only
 class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
     def test_observe_only_gets_own_labelled_agents(self):
         panes = self.herdr.panes
@@ -138,35 +130,23 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
 
     def test_tick_defers_second_delivery_when_wall_clock_steps_backward(self):
         from unittest.mock import patch
-        import importlib
-        from codeteam2 import herdr, scheduler
-        herdr_run = importlib.import_module("codeteam2.herdr.herdr_run")
-        scheduler_ts = importlib.import_module("codeteam2.scheduler.ts")
-
         wall = [1_000_000.0]
         monotonic = [100.0]
-        client = herdr.Herdr("scratch")
-        self.herdr.last_action = client.last_action
+        self.herdr.last_action = 0.0
         prompt = self.herdr.agent_prompt
 
-        def command(argv, **kwargs):
+        def acting_prompt(target, text, **kwargs):
             wall[0] = 996_400.0
             monotonic[0] += 1.0
-            return SimpleNamespace(returncode=0, stdout='{"result": {}}', stderr="")
-
-        def acting_prompt(target, text, **kwargs):
-            client.run("agent", "prompt", target, text)
-            self.herdr.last_action = client.last_action
+            self.herdr.last_action = monotonic[0]
             prompt(target, text, **kwargs)
 
         self.herdr.agent_prompt = acting_prompt
         a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
         b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
-        with (patch.object(scheduler, "ts", lambda: wall[0]),
-              patch.object(scheduler_ts.time, "time", lambda: wall[0]),
-              patch.object(scheduler.runtime_observe.time, "monotonic", lambda: monotonic[0]),
-              patch.object(herdr_run.subprocess, "run", side_effect=command),
-              patch.object(scheduler.runtime_tick, "plan", side_effect=[
+        with (patch.object(loop.clock, "now", lambda: wall[0]),
+              patch.object(loop.clock, "monotonic", lambda: monotonic[0]),
+              patch.object(runtime_tick, "plan", side_effect=[
                   [("deliver", "a", (a,)), ("deliver", "b", (b,))],
                   [("deliver", "b", (b,))]])):
             self.rt.tick()
@@ -208,7 +188,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
             self.herdr.agent_prompt(s.agent, "message")
         self.rt.deliver = deliver
         self.rt.alert = lambda s, minutes, st: calls.append(("alert", s.key))
-        with patch("codeteam2.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (1,)), ("alert", "a", 3),
+        with patch("dan.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (1,)), ("alert", "a", 3),
                                                             ("deliver", "b", (2,))]):
             self.rt.tick()
         self.assertEqual(calls, [("deliver", "a"), ("alert", "a")])
@@ -223,7 +203,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
             self.herdr.agent_prompt(s.agent, "message")
         self.rt.deliver = deliver
         self.rt.starve = lambda s, minutes, holders, st: calls.append(("starve", s.key, minutes, holders))
-        with patch("codeteam2.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (1,)), ("starve", "b", 61, ("a",))]):
+        with patch("dan.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (1,)), ("starve", "b", 61, ("a",))]):
             self.rt.tick()
         self.assertEqual(calls, [("deliver", "a"), ("starve", "b", 61, ("a",))])
 
@@ -231,7 +211,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         from unittest.mock import patch
         a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
         b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
-        with patch("codeteam2.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (a,)), ("deliver", "b", (b,))]):
+        with patch("dan.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (a,)), ("deliver", "b", (b,))]):
             self.rt.tick()
         self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
 
@@ -244,7 +224,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
             if s.key == "b":
                 self.herdr.agent_prompt(s.agent, "message")
         self.rt.deliver = deliver
-        with patch("codeteam2.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (1,)), ("deliver", "b", (2,))]):
+        with patch("dan.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (1,)), ("deliver", "b", (2,))]):
             self.rt.tick()
         self.assertEqual(calls, ["a", "b"])
         self.assertEqual([p[0] for p in self.herdr.prompts], ["b"])
@@ -269,7 +249,6 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
 
 
 # Integration: the session cwd has no .claude, so starting first attempts to render roles.
-@integration_only
 class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest.TestCase):
     def test_start_renders_roles_first_when_the_session_cwd_has_no_claude(self):
         # codeteam-jj #3802/#3803: a folder made by the lane's first message had no .claude, so its session exited.

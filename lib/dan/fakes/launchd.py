@@ -47,9 +47,7 @@ class FakeLaunchctl:
     def reinstall(self, label, plist):
         if label.startswith(PREFIX + ".") and not self.retire_old_label(label, plist.parent):
             return ReinstallResult(False, f"{old_label(label)} is still loaded after its bootout")
-        if not self._bootout(label, None):
-            # A failed bootout of the current label still waits for any pending unload.
-            self.clock.advance_until(None, lambda: label not in self.loaded)
+        self.unload(label, wait_pending=True)
         return self.install(plist)
 
     def list_jobs(self):
@@ -81,8 +79,12 @@ class FakeLaunchctl:
             self._pid += 1
             self.running[label] = self._pid
 
-    def unload(self, label):
-        return self._bootout(label, self.timeout)
+    def unload(self, label, *, wait_pending=False):
+        if not wait_pending:
+            return self._bootout(label, self.timeout)
+        if not self._bootout(label, None):
+            self.clock.advance_until(None, lambda: label not in self.loaded)
+        return label not in self.loaded
 
     def _bootout(self, label, timeout):
         self.actions.extend([("bootout", label), ("print", label)])

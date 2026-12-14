@@ -28,6 +28,11 @@ class FakeSeats:
     def _path(self, value):
         return Path(self.files.expanduser(str(value), strict=True))
 
+    def inbox(self, key: str) -> Path:
+        if self.data.assistants.get(key, {}).get("external"):
+            return self.data.home / "inboxes" / key
+        return self.launch_target(self.team_json(), key).session_dir / "ledger/inbox"
+
     def team_json(self) -> TeamJson:
         path = self.data.home / "team.json"
         team = json.loads(self.files.read_text(path)) if self.files.exists(path) else None

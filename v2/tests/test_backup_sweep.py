@@ -3,15 +3,13 @@
 With mirror off, a missing remote or mirror_min 0 the job still starts with nothing to push.
 The job's shell script and v1's git are faked here; test_backup_branches.py runs them for real.
 """
-import subprocess
 from types import SimpleNamespace
 
 import pytest
-
-from conftest import FakeTeam
-from codeteam2.scheduler import Runtime
 from dan.team.constants import CT_HOME
-from codeteam2.program import v1
+from dan.testing import scheduler as loop
+
+from conftest import FakeTeam, make_runtime
 
 PRODUCTION_MANIFEST = str(CT_HOME / "teams" / "fake.toml")
 HOUR = 3600
@@ -19,15 +17,22 @@ HOUR = 3600
 
 def job(tmp_path, monkeypatch, *, manifest_keys, mirror_min, remote_exists):
     team = FakeTeam(tmp_path, [])
-    team.t = SimpleNamespace(repo=tmp_path, m=manifest_keys)
+    team.mirror = SimpleNamespace(repo=tmp_path, m=manifest_keys)
     team.mirror_min, team.manifest = mirror_min, PRODUCTION_MANIFEST
     logs, gits, started = [], [], []
-    rt = Runtime(team, log=logs.append, herdr=object(), store=object(), transport=object())
+    rt = make_runtime(team, log=logs.append, herdr=object(), store=object(), transport=object())
     rt.backup_branches = lambda: ["lane/a"]
-    monkeypatch.setattr(v1, "git", lambda repo, *args, check=True: gits.append((repo, args, check)) or SimpleNamespace(
-        returncode=0 if remote_exists else 2, stdout="", stderr=""))
-    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: started.append(
-        (argv[4:], kw["env"]["CT_MANIFEST"], kw["env"].get("CT_REMOTE"))))
+    git = loop.repository(tmp_path)
+    if remote_exists:
+        git.set_config(str(tmp_path), f"remote.{manifest_keys.get('mirror_remote', 'origin')}.url", "/mirror")
+    query = git.has_remote
+
+    def has_remote(repo, name):
+        gits.append((repo, name))
+        return query(repo, name)
+
+    monkeypatch.setattr(git, "has_remote", has_remote)
+    loop.capture_job(rt.ports.proc, "/bin/sh", started)
     return rt, started, gits, logs
 
 
@@ -54,6 +59,7 @@ def test_backup_sweep(tmp_path, monkeypatch, manifest_keys, mirror_min, remote_e
     st = {}
     for now in times:
         rt.backup(st, now)
+    started = [(list(job.argv[4:]), job.env["CT_MANIFEST"], job.env["CT_REMOTE"]) for job in started]
     if missing:
         assert len([line for line in logs if "missing" in line and
                     ("nothing" in line.lower() or "not pushed" in line.lower())]) == 1
@@ -61,5 +67,5 @@ def test_backup_sweep(tmp_path, monkeypatch, manifest_keys, mirror_min, remote_e
     assert [(job_refs, manifest) for job_refs, manifest, _ in started] == [(refs, PRODUCTION_MANIFEST)] * len(started)
     if remote is not None:
         assert all(job_remote == remote for _, _, job_remote in started)
-    assert gits == ([(str(tmp_path), ("remote", "get-url", git_remote), False)] * len(started)
+    assert gits == ([(str(tmp_path), git_remote)] * len(started)
                     if git_remote else [])

@@ -205,3 +205,18 @@ def listed_windows(request, tmp_path):
     proc.programs["tmux"] = tmux
     return TerminalPanes(proc, FakeFiles(clock=clock), clock, "team", directory=tmp_path, socket="private",
                          herdr="herdr", tmux="tmux", env={}, use_terminal=False)
+
+
+@pytest.fixture
+def herdr_command(tmp_path, monkeypatch):
+    """Record the process boundary before FakeProc resolves inherited stdin."""
+    from unittest.mock import Mock
+
+    clock = FakeClock()
+    env = {"HERDR_SESSION": "other", "HERDR_SOCKET_PATH": "/other/socket"}
+    proc = FakeProc(clock)
+    command = Mock(return_value=Result(0))
+    monkeypatch.setattr(proc, "run", command)
+    panes = TerminalPanes(proc, FakeFiles(clock=clock), clock, "mine", directory=tmp_path, socket="private",
+                          herdr="herdr", tmux="tmux", env=env, use_terminal=False)
+    return panes, command, env

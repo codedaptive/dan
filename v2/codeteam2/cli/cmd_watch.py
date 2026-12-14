@@ -2,7 +2,7 @@ import sys
 import time
 
 from ..store import RUNTIME
-from ..store.real_mail import real_mail
+from dan.policy.real_mail import real_mail
 
 
 def cmd_watch(team, rt, a):

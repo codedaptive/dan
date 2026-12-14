@@ -32,7 +32,3 @@ def loop_seat_name(m: Mapping, seat: str, zone: str | None = None) -> str:
     """The loop treats an empty seat name as an omitted setting."""
     seats = {key: name for key, name in m.get("seats", {}).items() if name}
     return seat_name({**m, "seats": seats}, seat, zone)
-
-
-def docs_review_seat_name(m: Mapping | None) -> str:
-    return (m or {}).get("seats", {}).get("docs_review") or "docs-review"

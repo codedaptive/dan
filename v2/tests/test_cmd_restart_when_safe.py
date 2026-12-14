@@ -2,10 +2,9 @@
 import re
 
 import pytest
-
-from conftest import FakeHerdr, integration_module
 from codeteam2 import cli
-from codeteam2.scheduler import Runtime
+
+from conftest import FakeHerdr, integration_module, make_runtime
 
 pytestmark = integration_module
 
@@ -23,7 +22,7 @@ def test_restart_when_safe(patrol_case, monkeypatch, capsys, names, marked, unkn
     build, store = patrol_case
     team = build(False)
     herdr = FakeHerdr({})
-    monkeypatch.setattr(cli, "Runtime", lambda team, log: Runtime(team, log=log, herdr=herdr, store=store))
+    monkeypatch.setattr(cli, "Runtime", lambda team, log: make_runtime(team, log=log, herdr=herdr, store=store))
     store.add("general", "Orc", "NOTE", "Coord-core", "core", "existing")
     before = store.db.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
     argv = ["restart-when-safe", team.manifest, *names]

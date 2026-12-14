@@ -1,8 +1,5 @@
-from types import SimpleNamespace
-
 import pytest
-
-from codeteam2.herdr.herdr_foreground_leader import foreground_leader
+from codeteam2.program import open_panes
 
 
 @pytest.mark.parametrize("info, expected", [
@@ -21,8 +18,10 @@ def test_foreground_leader(info, expected):
         calls.append(("run", *args))
         return {"process_info": info}
 
-    herdr = SimpleNamespace(agent_get=agent_get, run=run)
-    pid, returned_info = foreground_leader(herdr, "agent-one")
+    herdr = open_panes("private")
+    herdr.agent_get = agent_get
+    herdr._call = run
+    pid, returned_info = herdr._foreground_leader("agent-one")
 
     assert pid == expected
     assert returned_info is info

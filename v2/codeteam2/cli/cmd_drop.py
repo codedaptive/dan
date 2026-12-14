@@ -1,6 +1,6 @@
 import sys
 
-from ..scheduler import last_mids
+from dan.scheduler.last_mids import last_mids
 
 
 def cmd_drop(team, rt, a):
