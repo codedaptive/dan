@@ -6,8 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / "share"))
-from codeteam_slow_drop import drop_slow  # noqa: E402
+sys.path.insert(0, str(ROOT / "lib"))
+from dan.review.findings import drop_slow  # noqa: E402
 
 
 def entry(ident, state="open", zone="cli"):

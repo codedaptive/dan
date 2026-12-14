@@ -63,7 +63,7 @@ def test_move_zones_onto(tmp_path, monkeypatch, capsys, status, scenario):
             team.notify.assert_called_once_with("orc", "NOTE", "zone moves: refused by ccwuji: cannot read the squash (1): web")
         return
     if scenario in {"settled", "blocked"}:
-        fake.settle_receipts.assert_called_once_with(team.repo, tmp_path / "zwt/web", "3a90a7ff", run=None,
+        fake.settle_receipts.assert_called_once_with(team.repo, tmp_path / "zwt/web", "3a90a7ff",
                                                      actor="codeteam-land")
         assert fake.codeteam_ccwuji.call_count == (1 if scenario == "settled" else 3)
         requests = [c.args for c in team.notify.call_args_list if c.args[1] == "REQUEST"]

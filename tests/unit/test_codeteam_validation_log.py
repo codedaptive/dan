@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_validation_log import validation_log
+from dan.review.findings import validation_log
 
 
 @pytest.mark.parametrize("config, expected", [

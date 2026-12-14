@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from codeteam_walls_owns import walls_owns
+from dan.paths.lane import walls_owns
 
 
 @pytest.mark.parametrize("owns, manifest, expected", [

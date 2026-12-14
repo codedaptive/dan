@@ -1,4 +1,4 @@
-from codeteam_batch_row import batch_row
+from dan.review.recheck import batch_row
 
 
 def test_union_row_preserves_order_and_only_contract_fields():

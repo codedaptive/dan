@@ -7,8 +7,9 @@ import time
 
 import pytest
 
-import codeteam_pid_alive
-from codeteam_pid_alive import pid_alive
+from dan.adapters import proc
+
+pid_alive = proc.ProcAdapter().pid_alive
 
 
 @pytest.mark.parametrize("pid, error, expected", [
@@ -26,7 +27,7 @@ def test_pid_alive(monkeypatch, pid, error, expected):
             raise error
 
         monkeypatch.setattr(os, "kill", kill)
-        monkeypatch.setattr(codeteam_pid_alive, "_read_proc", lambda _pid: None)
+        monkeypatch.setattr(proc, "_read_proc", lambda _pid: None)
     assert pid_alive(pid) is expected
 
 
@@ -55,7 +56,7 @@ def test_pid_alive_child(reap, expected):
 
 
 SYSTEM_PYTHON = "/usr/bin/python3"
-SHARE = os.path.join(os.path.dirname(__file__), "..", "..", "..", "share")
+LIB = os.path.join(os.path.dirname(__file__), "..", "..", "..", "lib")
 
 
 @pytest.mark.skipif(not os.path.exists(SYSTEM_PYTHON), reason="no /usr/bin/python3")
@@ -64,6 +65,6 @@ SHARE = os.path.join(os.path.dirname(__file__), "..", "..", "..", "share")
     pytest.param("pid_alive(os.getpid(), started=time.time())", id="pid-started"),
 ])
 def test_pid_alive_system_python(call):
-    code = f"import os, sys, time; sys.path.insert(0, {SHARE!r}); from codeteam_pid_alive import pid_alive; print({call})"
+    code = f"import os, sys, time; sys.path.insert(0, {LIB!r}); from dan.adapters.proc import ProcAdapter; pid_alive = ProcAdapter().pid_alive; print({call})"
     result = subprocess.run([SYSTEM_PYTHON, "-c", code], capture_output=True, text=True)
     assert (result.returncode, result.stdout.strip()) == (0, "True"), result.stderr

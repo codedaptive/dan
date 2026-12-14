@@ -25,7 +25,7 @@ def _walls_keep(ctx, root: Path, rel: str) -> bool:
 
 def shell_writes_outside(ctx, root: Path, rels: list[str]) -> list[str]:
     """Of rels (repo-relative paths in worktree root), in order, those G1 would refuse: not kept by _walls_keep and not
-    a ccjin receipt or tests list G1's receipt rule lets cross (codeteam_jin_receipts_passing.jin_receipts_passing; a
+    a ccjin receipt or tests list G1's receipt rule lets cross (dan.jin.crossing.passing; a
     removed receipt or tests list crosses only when the commit at HEAD holds the folder's accepted receipt)."""
     outside = [rel for rel in rels if not _walls_keep(ctx, root, rel)]
 

@@ -25,7 +25,7 @@ def paused_move(team: Team, key: str, move: codeteam_jj.ZoneMove, folder: Path |
                     host.landing_hold_lock(team, zone):
                 if zone in host.held_zones(team):
                     return host.codeteam_jj.ZoneMove("later", {}, None, None, None)
-                if host.codeteam_jj.settle_receipts(team.repo, folder, paused["onto"], run=None,
+                if host.codeteam_jj.settle_receipts(team.repo, folder, paused["onto"],
                                                     actor=host.codeteam_jj.ACTOR):
                     return host.codeteam_jj.ZoneMove("settled", {}, None, None, None)
         except BlockingIOError:

@@ -1017,11 +1017,12 @@ def request_tree(hook_share):
     from dan.testing.hooks import hook_inputs
     from dan.hooks.zone_guard.main import main
     from dan.hooks.session import Session
-    from codeteam_generated_key import generated_key
-    from codeteam_generated_crossing import generated_crossing
+    from functools import partial
+    from dan.zone.workspace import generated_key
+    from dan.paths.walls import generated_crossing
 
     tree = Request()
-    tree.ports.generated_key = generated_key
+    tree.ports.generated_key = partial(generated_key, files=tree.ports.files)
     tree.ports.generated_crossing = generated_crossing
     tree.ports.jin = tree.jin
 

@@ -1,16 +1,18 @@
 """Index locks in a real ccwuji request folder's git worktree."""
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
+from shutil import which
 
 import pytest
-
-import codeteam_jj as layer
+from dan.contracts.program.wuji import installed_wuji
+from dan.model.errors import JjError
 
 
 @pytest.mark.parametrize("case", ["stale", "held", "outside-gitdir", "non-empty"])
 def test_save_paths_with_index_lock(seam_repo, capsys, case):
     repo, git, ccwuji = seam_repo
+    adapter = installed_wuji(which("ccwuji"))
     request = repo.parent / "request"
     ccwuji(repo, "folder", "request", "a", "r1", str(request), "--paths", "a", "--actor", "test")
     (request / "a/file").write_text("own work\n")
@@ -26,19 +28,19 @@ def test_save_paths_with_index_lock(seam_repo, capsys, case):
             )
             assert holder.stdout.readline().strip() == "ready"
         if case in ("held", "non-empty"):
-            with pytest.raises(layer.JjError, match="index.lock"):
-                layer.save_paths(request, ("a/file",), "own work")
+            with pytest.raises(JjError, match="index.lock"):
+                adapter.save(request, ("a/file",), "own work")
             assert lock.exists()
         elif case == "outside-gitdir":
-            layer.save_paths(request, ("a/file",), "own work")
+            adapter.save(request, ("a/file",), "own work")
             assert lock.exists()
         else:
             try:
-                saved = layer.save_paths(request, ("a/file",), "own work")
-            except layer.JjError as error:
+                saved = adapter.save(request, ("a/file",), "own work")["saved"]
+            except JjError as error:
                 pytest.fail(f"save_paths should remove the stale lock: {error}")
             assert len(saved) == 1
-            assert saved[0][0] == "a/file"
+            assert saved[0]["path"] == "a/file"
             assert not lock.exists()
             assert str(lock) in capsys.readouterr().err
     finally:

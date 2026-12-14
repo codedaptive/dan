@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from codeteam_move_doc_fix_tip import move_doc_fix_tip
+from dan.review.documents import move_doc_fix_tip
 
 
 @pytest.mark.parametrize("rec, entry, row, partners, files, expected", [

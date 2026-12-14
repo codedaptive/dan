@@ -1,5 +1,3 @@
-import importlib.machinery
-import importlib.util
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -10,24 +8,17 @@ from dan.timefmt.cputime import parse_cputime
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def load_file(name, path):
-    loader = importlib.machinery.SourceFileLoader(name, str(path))
-    spec = importlib.util.spec_from_loader(name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
-
-
 @pytest.fixture
 def hang():
-    return load_file("hang_rule_under_test", ROOT / "share" / "codeteam_hang.py")
+    from dan.timefmt import hang
+    return hang
 
 
 @pytest.mark.parametrize("env, expected", [
     pytest.param({}, (600.0, 1.0), id="defaults"),
     pytest.param({"CODETEAM_HANG_WINDOW": "25.5", "CODETEAM_HANG_CPU_PCT": "3.5"},
                  (25.5, 3.5), id="both-values"),
-    # One loop body (share/codeteam_hang_settings.py) checks both variables.
+    # One loop body (dan.timefmt.hang) checks both variables.
     *[pytest.param({"CODETEAM_HANG_WINDOW": bad, "CODETEAM_HANG_CPU_PCT": "4"},
                    (600.0, 4.0), id=f"window-{bad}")
       for bad in ("not-a-number", "nan", "inf", "0", "-2")],

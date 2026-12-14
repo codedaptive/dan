@@ -18,7 +18,7 @@ def cmd_push_up(t: Team, args):
     refused = host.walls_refusals(t.team_file, team["lanes"], args.lane, host.changed_paths(wt, tgt),
                              manifest=t.manifest)
     if refused:
-        import lane_walls
+        from dan.paths import walls as lane_walls
         orc = t.orc_name()
         lines = [f"  {p}: {f'orchestrator ({orc})' if o == lane_walls.ORCHESTRATOR else o}" for p, o in refused]
         host.sys.exit("\n".join([f"push-up refused: lane {args.lane} changes paths outside its walls (ruling R-3):", *lines,

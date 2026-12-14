@@ -9,15 +9,12 @@ import tempfile
 import time
 from pathlib import Path
 
-# Resolve share locally so importing herdr does not load bin/codeteam through codeteam2.program.
-if (share := str(Path(__file__).resolve().parents[3] / "share")) not in sys.path:
-    sys.path.insert(0, share)
-import codeteam_launchd
-from codeteam_runner_jobs import OLD_LABEL_PREFIX
+from dan.program.services import launchctl
+from dan.model.jobs import OLD_PREFIX as OLD_LABEL_PREFIX
 
 from .constants import HERDR_BIN
 from dan.model.errors import HerdrError
-from .launchd_label import launchd_label
+from dan.model.jobs import herdr_label
 
 # Outside LaunchAgents so these plists are not automatically loaded at login.
 LAUNCHD_DIR = Path.home() / ".local/state/codeteam2/launchd"
@@ -29,7 +26,7 @@ def ensure_server(self, logfile: str | None = None) -> bool:
     # Hold the directory at 0700: each plist holds the caller's environment (tokens included).
     LAUNCHD_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(LAUNCHD_DIR, 0o700)
-    label = launchd_label(self.session)
+    label = herdr_label(self.session)
     # Cron's ensure-loop and the loop must not boot out each other's starting server.
     # Keep the lock through the readiness poll; closing it releases it even on an error.
     with (LAUNCHD_DIR / f"{label}.lock").open("a") as lock:
@@ -48,7 +45,7 @@ def ensure_server(self, logfile: str | None = None) -> bool:
             # A job without a pid can remain after exit; request bootout and wait until it has unloaded before
             # bootstrap, with no cap (SPEC-time-limits §1.1, §3.2).
             subprocess.run(["launchctl", "bootout", target], capture_output=True, text=True)
-            while not codeteam_launchd.wait_for_bootout(target):
+            while not launchctl().wait_for_bootout(target):
                 pass
             _retire_old_job(self, domain)
             env = self._env()
@@ -82,7 +79,7 @@ def ensure_server(self, logfile: str | None = None) -> bool:
                 os.replace(temporary, plist)
             finally:
                 Path(temporary).unlink(missing_ok=True)
-            if (err := codeteam_launchd.bootstrap(domain, str(plist))) is not None:
+            if (err := launchctl().bootstrap(domain, str(plist))) is not None:
                 raise HerdrError("server_start", err)
         for _ in range(50):
             time.sleep(0.2)
@@ -96,7 +93,7 @@ def _retire_old_job(self, domain: str) -> None:
 
     Raises HerdrError when the old job has a process, or is still loaded after a failed bootout (§3.2).
     """
-    old_label = launchd_label(self.session, OLD_LABEL_PREFIX)
+    old_label = herdr_label(self.session, OLD_LABEL_PREFIX)
     old_target = f"{domain}/{old_label}"
     # Only a job with no process is booted out (SPEC-gortex-additions §3, herdr item 6):
     # a running one has an unknown owner.
@@ -105,7 +102,7 @@ def _retire_old_job(self, domain: str) -> None:
         raise HerdrError("server_start", f"{old_target} has a process, unknown owner: {pid}; not booted out")
     still_loaded = False
     if subprocess.run(["launchctl", "bootout", old_target], capture_output=True, text=True).returncode == 0:
-        while not codeteam_launchd.wait_for_bootout(old_target):
+        while not launchctl().wait_for_bootout(old_target):
             pass
     else:
         # A failed bootout is checked once: the job counts as not loaded only when print finds none
@@ -115,7 +112,7 @@ def _retire_old_job(self, domain: str) -> None:
     # The old .lock stays: an old-code loop may hold it until its restart, and an empty lock file is harmless.
     (LAUNCHD_DIR / f"{old_label}.plist").unlink(missing_ok=True)
     if still_loaded:
-        message = f"{old_target} is still loaded after a failed bootout; {launchd_label(self.session)} not installed"
+        message = f"{old_target} is still loaded after a failed bootout; {herdr_label(self.session)} not installed"
         self.log(f"herdr: {message}")
         raise HerdrError("server_start", message)
 

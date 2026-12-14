@@ -61,7 +61,7 @@ class RunnerStart:
         ("team"), over the budget, the ceilings and the reservation if need be. Then the quick lane (Bob 2026-11-22,
         production D618): while fewer than QUICK_MAX quick jobs run, the oldest queued job that takes seconds
         (is_quick) starts ("quick") outside the budget. Otherwise the shared pool picks among the class heads (None),
-        counting no quick job. All three obey the same holds (share/codeteam_startable.py)."""
+        counting no quick job. All three obey the same holds (dan.paths.worktree.startable)."""
         jobs = list(self.jobs.values())
         running = [j for j in jobs if j.get("state") == "running"]
         warm = partial(warm_held, self.ports.files)

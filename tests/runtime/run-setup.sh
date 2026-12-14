@@ -26,7 +26,7 @@ export GIT_CEILING_DIRECTORIES="$T"
 export CODETEAM_CLAUDE_JSON="$T/claude.json"; echo '{}' > "$CODETEAM_CLAUDE_JSON"
 # Window groups come from a test file, never from codeteam's own windows.toml.
 export CODETEAM_WINDOWS="$T/no-windows.toml"
-# Mail stays in the sandbox: share/codeteam_mail_route.py routes by team name through the real
+# Mail stays in the sandbox: dan.team.mail_route routes by team name through the real
 # ~/devlop/.codeteam-hosts.json, where a sandbox team named like a live one (moot) would be queued in the real
 # ~/devlop/.codeteam-mail-outbox for another machine. A forwarded command is always delivered where it runs.
 export CODETEAM_MAIL_FORWARDED=1

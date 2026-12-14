@@ -2251,3 +2251,12 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - Foreground and background readers split CR, LF and CRLF as text-mode lines — lib/dan/contracts/proc.py::test_stream_newlines
 - A blocking Wuji retry names the holder once, while a nonblocking refusal stays quiet — lib/dan/contracts/wuji.py::test_lock_notice
 - The native process CPU reader loads under system Python — zone/tests/integration/test_codeteam_hang_py39.py::test_codeteam_hang_runs_on_python39
+
+## Landing history
+
+- Commit verification returns an empty result for unknown revisions and noncommit objects — lib/dan/contracts/git.py::test_verified_commit
+- Git history reads preserve tree names, revision parents, squash refs, trailers and diffs — lib/dan/contracts/git.py::test_history_reads
+- A version-checked request starts at the reported zone base — lib/dan/contracts/wuji.py::test_prechecked_request
+- Omitting a later request preserves the original patch and change ID — lib/dan/contracts/wuji.py::test_squash_without
+- Initialization writes evidence rules and guard setup refuses foreign hooks — lib/dan/contracts/wuji.py::test_guard_setup
+- History reports an inconclusive holder check and keeps the request lock — zone/tests/test_codeteam_stale_index_lock.py::test_remove_stale_index_lock

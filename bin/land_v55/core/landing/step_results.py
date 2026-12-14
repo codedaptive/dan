@@ -3,7 +3,7 @@
 
 # The entry imports these too; the lines here let scripts/interface_extract.py, which reads one file at a
 # time, see the codeteam_step_timing.step_timing this file uses.
-import codeteam_step_timing
+import dan.timefmt.build_seconds as codeteam_step_timing
 
 
 def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str], *,

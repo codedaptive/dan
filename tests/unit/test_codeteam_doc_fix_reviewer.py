@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_doc_fix_reviewer import doc_fix_reviewer
+from dan.review.documents import doc_fix_reviewer
 
 
 @pytest.mark.parametrize("row,session,allowed,tokens", [

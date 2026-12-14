@@ -1,16 +1,13 @@
 import importlib
 import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 setup = importlib.import_module("land-v55-setup")
-sys.path.insert(0, str(ROOT / "share"))
 cl = setup.load_entry("cl_build_seconds")
 
-from codeteam_test_run_s import test_run_s as measure_test_run_s
+from dan.timefmt.intervals import test_run_s as measure_test_run_s
 
 
 @pytest.mark.parametrize(

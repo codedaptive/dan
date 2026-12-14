@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_documents_only import documents_only
+from dan.testsel.scope import documents_only
 
 
 def _unexpected_call(_path):

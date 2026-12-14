@@ -35,17 +35,18 @@ class LocalPorts:
 
     @cached_property
     def generated_crossing(self):
-        from codeteam_generated_crossing import generated_crossing
+        from dan.paths.walls import generated_crossing
         return generated_crossing
 
     @cached_property
     def generated_key(self):
-        from codeteam_generated_key import generated_key
-        return generated_key
+        from functools import partial
+        from dan.zone.workspace import generated_key
+        return partial(generated_key, files=self.files)
 
     @cached_property
     def jin(self):
-        from codeteam_find_tool import find_tool
+        from dan.program.tools import find_tool
         from dan.adapters.ccjin import Ccjin
         binary, _ = find_tool("ccjin")
         return Ccjin(self.proc, binary) if binary else None

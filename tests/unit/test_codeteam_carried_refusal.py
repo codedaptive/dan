@@ -3,7 +3,7 @@ open work orders' commits. Unit tests (rule 11): a pure function over names."""
 
 import pytest
 
-from codeteam_carried_refusal import carried_refusal
+from dan.review.carried import carried_refusal
 
 
 @pytest.mark.parametrize("members,carried,queued,tokens,absent", [

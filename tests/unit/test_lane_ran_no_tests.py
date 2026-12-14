@@ -2,7 +2,7 @@
 
 import pytest
 
-import lane_ran_no_tests as module
+import dan.failures.runs as module
 
 ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered out; finished in 0.00s"
 TESSERA_ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s"
@@ -68,6 +68,6 @@ def test_whole_output_no_tests(lines, expected):
     (' Test Files  1 passed (1)', False),
 ], ids=['swift-pass', 'swift-failed', 'swift-zero', 'xctest', 'vitest-files'])
 def test_lane_shows_ran(line, expected):
-    from lane_shows_ran import lane_shows_ran
+    from dan.failures.runs import lane_shows_ran
     assert lane_shows_ran(line) is expected
 

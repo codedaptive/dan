@@ -21,9 +21,8 @@ pytestmark = pytest.mark.skipif(
                  id="dash"),
     pytest.param("ytqvnllt", 1, "", "", id="change-id-shaped-unknown"),
 ])
-def test_commit_of(commit_of_case, revision, code, output, expected):
-    from codeteam_commit_of import commit_of
+def test_commit_of(commit_of_case, wire, revision, code, output, expected):
 
     root, calls, run, verify = commit_of_case(revision, code, output)
-    assert commit_of(root, revision, run=run) == expected
+    assert wire(run).commit_of(root, revision) == expected
     assert [(Path(argv[0]).name, argv[1:]) for argv in calls] == ([] if revision == "@" else [("git", verify)])

@@ -15,7 +15,7 @@ from dan.zone.wait_job import wait_job
 
 @pytest.fixture
 def client(world):
-    from codeteam_zone_rules import ZoneRules
+    from dan.program.zone_rules import ZoneRules
 
     p = fake_ports(world.ports.root, {}, ZoneRules, Ports, shared=world.ports)
     p.files.ensure_folder(p.cwd / ".git")

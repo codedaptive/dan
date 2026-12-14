@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_own_plus import own_plus
+from dan.review.changes import own_plus
 
 
 @pytest.mark.parametrize("plus, own, expected", [

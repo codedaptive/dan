@@ -9,7 +9,7 @@ def resolve_and_route_away(ports, a: Namespace, tool: Path, args: list[str]) -> 
 
     For every command, a bare team name (codegraph) with a teams/<name>.toml becomes that path in `a.manifest`. Then
     for say and nudge, a team that lives on the other machine (~/devlop/.codeteam-hosts.json) has the same command
-    queued for that machine's forwarder; see share/codeteam_mail_route.py. `tool` is the codeteam checkout main runs
+    queued for that machine's forwarder; see dan.team.mail_route. `tool` is the codeteam checkout main runs
     from, which holds teams/, share/ and v2/bin/; `args` is main's command line, handed on unchanged.
     """
     m = Path(a.manifest)

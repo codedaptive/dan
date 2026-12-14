@@ -29,7 +29,7 @@ def zone_ports():
         sys.path.append(str(ROOT / "share"))
     from dan.adapters.cpu import rusage_cpu
     from dan.buildq.process_table import process_table, tree_cpu
-    from codeteam_zone_rules import ZoneRules
+    from dan.program.zone_rules import ZoneRules
     from dan.adapters.ccjin import Ccjin
     from dan.adapters.clock import SystemClock
     from dan.adapters.files import LocalFiles

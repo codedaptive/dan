@@ -1,6 +1,5 @@
 # apply_recheck_findings: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
-# _BATCH, _batch_name and _refusal_cause are share/codeteam_batch_name.py's and share/codeteam_refusal_cause.py's,
-# imported under these names in bin/codeteam-land.
+# bin/codeteam-land imports _BATCH, _batch_name and _refusal_cause from dan.review.attribution.
 
 
 def apply_recheck_findings(team: Team, row: dict, owner: Callable[[dict], tuple[dict, dict]], tests: list[dict],

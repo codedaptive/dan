@@ -48,7 +48,7 @@ def test_zone_boundary_ccwuji(ccwuji_sandbox, tmp_path, zone_state, extra, expec
 ], ids=["no-record", "other-tree", "newest-fails", "passing", "comment-only", "comment-no-record", "security"])
 def test_cmd_join_tool_check_gate(ccwuji_sandbox, tmp_path, monkeypatch, capsys, record, expected):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app"], ["integration", "zone/app"])
     ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
            "--zone", "app=app", "--require-none", "--actor", "codeteam-land")
@@ -113,7 +113,7 @@ def test_cmd_join_tool_check_gate(ccwuji_sandbox, tmp_path, monkeypatch, capsys,
                          ids=["same-own-diff", "changed-own-diff", "changed-own-diff-outside-paths"])
 def test_cmd_join_carries_tool_check(ccwuji_sandbox, tmp_path, monkeypatch, changed_diff):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app", "shared"], ["integration", "zone/app"])
     lines = [f"line {n}\n" for n in range(30)]
     (repo / "app/file").write_text("".join(lines))
@@ -193,7 +193,7 @@ def test_cmd_join_carries_tool_check(ccwuji_sandbox, tmp_path, monkeypatch, chan
 @pytest.mark.parametrize("check_exit", [0, 1], ids=["passes", "fails"])
 def test_finish_ended_folders_tool_check(ccwuji_sandbox, tmp_path, monkeypatch, capsys, check_exit):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app"], ["integration", "zone/app"])
     ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
            "--zone", "app=app", "--require-none", "--actor", "codeteam-land")
@@ -238,7 +238,7 @@ def test_finish_ended_folders_tool_check(ccwuji_sandbox, tmp_path, monkeypatch, 
                          ids=["own-commit", "no-own-commit", "earlier-open-set"])
 def test_finish_ended_folders_ccwuji(ccwuji_sandbox, tmp_path, monkeypatch, has_own, held_set, capsys):
     _, command, _, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))  # the installed release, not the candidate
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))  # the installed release, not the candidate
     repo = make_repo("Test", ["app", "held"], ["zone/app", "zone/held"])
     tree = tmp_path / "request"
     command(repo, "git", "worktree", "add", "-b", "request", str(tree), "zone/app")

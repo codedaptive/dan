@@ -50,10 +50,10 @@ class Launchctl:
         if result.returncode:
             raise LaunchdError((result.error_text() or result.text()).strip())
 
-    def _wait(self, label, timeout=None):
+    def wait_for_bootout(self, target, timeout=None):
         # Only a standalone unload can opt into a bound. Installation waits for launchd.
         deadline = None if timeout is None else self.clock.monotonic() + timeout
-        while self.job_status(label) is not None:
+        while not self._run("print", target).returncode:
             delay = self.poll_s
             if deadline is not None:
                 delay = min(delay, deadline - self.clock.monotonic())
@@ -65,16 +65,20 @@ class Launchctl:
     def unload(self, label, *, wait_pending=False):
         if self._run("bootout", f"{self.domain}/{label}").returncode and not wait_pending:
             return self.job_status(label) is None
-        return self._wait(label, None if wait_pending else self.timeout)
+        return self.wait_for_bootout(f"{self.domain}/{label}", None if wait_pending else self.timeout)
 
-    def install(self, plist):
+    def bootstrap(self, domain, plist):
         for attempt in range(2):
             if attempt:
                 self.clock.sleep(self.retry_s)
-            result = self._run("bootstrap", self.domain, str(plist))
+            result = self._run("bootstrap", domain, str(plist))
             if not result.returncode:
-                return ReinstallResult(True)
-        return ReinstallResult(False, f"launchctl bootstrap failed: {result.error_text().strip()}")
+                return None
+        return result.error_text().strip()
+
+    def install(self, plist):
+        error = self.bootstrap(self.domain, plist)
+        return ReinstallResult(True) if error is None else ReinstallResult(False, f"launchctl bootstrap failed: {error}")
 
     def reinstall(self, label, plist):
         if label.startswith(PREFIX + ".") and not self.retire_old_label(label, plist.parent):
@@ -88,7 +92,7 @@ class Launchctl:
             names = self.files.list_folder(agents)
         except FileError:
             return jobs
-        for name in names:
+        for name in sorted(names):
             if not name.endswith(".plist"):
                 continue
             path = agents / name
@@ -119,5 +123,5 @@ class Launchctl:
         except FileError as exc:
             raise LaunchdError(str(exc)) from exc
         if booted:
-            return self._wait(old)
+            return self.wait_for_bootout(f"{self.domain}/{old}")
         return self.job_status(old) is None

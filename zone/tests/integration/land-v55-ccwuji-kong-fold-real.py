@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 ])
 def test_approve_and_keep_fold(ccwuji_sandbox, tmp_path, monkeypatch, later_save, expected_keep, cut_after_join):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app"], ["integration", "zone/app"], remote="origin.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")
@@ -93,7 +93,7 @@ def test_approve_and_keep_fold(ccwuji_sandbox, tmp_path, monkeypatch, later_save
 ])
 def test_approve_refuses_invalid_fix_request(ccwuji_sandbox, tmp_path, monkeypatch, capsys, case, error):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app"], ["integration", "zone/app"], remote="origin.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")

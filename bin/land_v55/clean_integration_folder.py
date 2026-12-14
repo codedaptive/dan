@@ -9,8 +9,8 @@ def clean_integration_folder(team: Team, folder: Path) -> None:
     lane_walls.LOCKFILES) is the output of a build run there: a tracked one goes back to the folder's HEAD, in the index
     and the work tree, and an untracked one is removed. Any other changed or untracked path is someone's work: refused,
     exit 5, naming every such path, with nothing restored, removed or moved."""
-    # share/lane_walls.py is the zone guard's one list of lockfiles; share/ is on sys.path in codeteam-land.
-    import lane_walls
+    # dan.paths.walls is the zone guard's one list of lockfiles.
+    from dan.paths import walls as lane_walls
     tracked, untracked, other = [], [], []
     for status, path in _status(folder):
         if host.Path(path).name not in lane_walls.LOCKFILES:

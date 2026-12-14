@@ -51,3 +51,6 @@
 - Transcript reads stay within the byte bound — tests/unit/test_dan_read_tail.py::test_tail_byte_bound
 - Cut and unfinished lines survive a tail read — tests/unit/test_dan_read_tail.py::test_tail_keeps_partial_edge_lines
 - An unreadable transcript returns None — tests/unit/test_dan_read_tail.py::test_tail_unreadable
+- A missing installer record supplies defaults and invalid records are refused — zone/tests/test_codeteam_install_record.py::test_install_record
+- Mail forwarding translates only the manifest argument — tests/unit/test_codeteam_mail_route.py::test_message_text_naming_a_path_is_not_rewritten
+- A scratch manifest named after a real team stays local — tests/unit/test_codeteam_mail_route.py::test_a_scratch_manifest_only_named_like_a_team_stays_here

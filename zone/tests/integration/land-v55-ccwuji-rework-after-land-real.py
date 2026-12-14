@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 
 def test_unapproved_members_reworked_after_land(ccwuji_sandbox, tmp_path, monkeypatch):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app"], ["integration", "zone/app"], remote="origin.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")

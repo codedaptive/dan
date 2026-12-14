@@ -7,7 +7,7 @@ import unittest
 spec = importlib.util.spec_from_file_location("land_check_team_tests", Path(__file__).with_name("land-check-team.py"))
 checker_tests = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checker_tests)
-from codeteam_runner_jobs import LABEL_PREFIX, OLD_LABEL_PREFIX
+from dan.model.jobs import PREFIX as LABEL_PREFIX, OLD_PREFIX as OLD_LABEL_PREFIX
 
 
 class RunnerLabelTests(unittest.TestCase):

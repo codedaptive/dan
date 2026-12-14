@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_add_recheck_commit import add_recheck_commit
+from dan.review.recheck import add_recheck_commit
 
 
 @pytest.mark.parametrize("items,finding,changed,expected", [

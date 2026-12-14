@@ -1,4 +1,4 @@
-"""_free_gb: the free space of one volume, from shared's disk_free_gib, which counts purgeable space as macOS does."""
+"""_free_gb: the free space of one volume, from the disk_free_gib port, which counts purgeable space as macOS does."""
 
 from pathlib import Path
 

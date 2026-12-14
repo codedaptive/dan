@@ -1,0 +1,55 @@
+"""Compose history ports for the landing and session entries."""
+
+import os
+import shlex
+import sys
+
+from dan.adapters.clock import SystemClock
+from dan.adapters.files import LocalFiles
+from dan.adapters.git import GitAdapter
+from dan.adapters.proc import ProcAdapter
+from dan.adapters.wuji import Wuji
+from dan.model import errors, history, wuji
+from dan.paths.wuji import GIT, ccwuji_binary
+from dan.wujiflow.api import Workflow
+
+
+class LandingHistory(Workflow):
+    """Names read by the host-bound and exec sections of land until W8."""
+
+    JjError = errors.JjError
+    PublishRefused = errors.PublishRefused
+    JoinResult = history.JoinResult
+    ZoneMove = history.ZoneMove
+    Landing = history.Landing
+    STATE_FOLDER = history.STATE_FOLDER
+    LOCK_NAME = history.LOCK_NAME
+    ZIT_LOCK_PREFIX = history.ZIT_LOCK_PREFIX
+    ACTOR = wuji.ACTOR
+    _lock_held = staticmethod(wuji.lock_held)
+    _exclusive = Workflow.exclusive
+    _try_exclusive = Workflow.try_exclusive
+
+
+def workflow(*, proc=None, files=None, clock=None, binary=None):
+    files = files or LocalFiles()
+    clock = clock or SystemClock()
+    proc = proc or ProcAdapter()
+    binary = binary or ccwuji_binary(files.expanduser)
+    git = GitAdapter(proc, files, env=os.environ, executable=GIT, history=True)
+    checkout = GitAdapter(proc, files, env=os.environ, history=True)
+    commands = Wuji(proc, files, clock, binary=binary, env=os.environ, history=True)
+    flow = LandingHistory(
+        git,
+        checkout,
+        commands,
+        files,
+        clock,
+        lambda: os.environ.get("CODETEAM_MANIFEST", ""),
+        lambda: (os.getpid(), shlex.join(sys.argv)),
+    )
+
+    flow._git = git.report
+    flow.codeteam_ccwuji = commands.command
+    flow.sparse_list = git.sparse_paths
+    return flow

@@ -104,7 +104,7 @@ def render_roles(t, team):
         if r.get("owns"):
             if str(host.TOOL_DIR / "share") not in host.sys.path:
                 host.sys.path.insert(0, str(host.TOOL_DIR / "share"))
-            from codeteam_walls_owns import walls_owns
+            from dan.paths.lane import walls_owns
             walls = ((f"Files under `{r['path']}`, and these: " if r["path"] != "." else "These paths: ")
                      + walls_owns(r["owns"], t.manifest))
         if pinned:

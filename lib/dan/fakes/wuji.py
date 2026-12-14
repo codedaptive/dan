@@ -1,7 +1,9 @@
 """An in-memory Wuji repository. Trees are immutable snapshots, folder edits are private until saved."""
+import json
 from copy import deepcopy
 from dataclasses import dataclass, field
 from hashlib import sha1
+from pathlib import Path
 
 from dan.fakes.clock import FakeClock
 from dan.model.errors import JjError, WujiRefused
@@ -51,28 +53,58 @@ _DEFAULT_VERSION = ".".join(map(str, MIN_VERSION))
 class FakeWuji:
     """One instance represents one repository, including its linked folders."""
 
-    def __init__(self, clock: FakeClock, files=None, *, version=_DEFAULT_VERSION):
+    def __init__(self, clock: FakeClock, files=None, *, version=_DEFAULT_VERSION, git=None):
         self.clock = clock
         self.version = version
         self.trees = {}
-        self.origin = self.integration = self._commit(dict(files or {}))
+        self.git = git
         self.config = None
+        self.subjects = {}
+        self.needs = []
+        self.renames = {}
+        self.origin = self.integration = self._commit(dict(files or {}))
         self.paths = {}
         self.zones = {}
         self.joined = {}
+        self.request_trees = {}
         self.bases = {}
         self.guard = None
         self.held = set()
         self.folders = {}
         self.squashes = {}
+        self.squash_bases = {}
         self.evidence = {}
         self.landing_base = None
         self.pushed = None
 
-    def _commit(self, tree):
-        oid = sha1(repr((self.clock.now_ns(), len(self.trees), sorted(tree.items()))).encode()).hexdigest()
+    def _commit(self, tree, parents=(), message="work"):
+        if self.git and self.config:
+            repo = self.config[0]
+            state = self.git.repositories[str(repo)]
+            key = state.store_tree({path: text.encode() for path, text in tree.items()})
+            oid = self.git.commit_tree(repo, key, parents, message)
+        else:
+            oid = sha1(repr((self.clock.now_ns(), len(self.trees), sorted(tree.items()))).encode()).hexdigest()
         self.trees[oid] = tree
         return oid
+
+    def _ref(self, ref, tip):
+        if self.git:
+            self.git.update_ref(self.config[0], ref, tip)
+
+    def _checkout(self, folder):
+        if not self.git:
+            return
+        f = self._folder(folder)
+        checkout = self.git.working(folder)
+        checkout.sparse = tuple(sorted(set(f.paths + f.extra)))
+        tree = self.trees[f.tip]
+        for partner in f.partners:
+            tree, _ = _merge(self.trees[self.origin], self.trees[partner["tip"]], tree)
+        paths = (*checkout.sparse, *(row["zone"] for row in f.partners))
+        checkout.files = {name: text.encode() for name, text in tree.items()
+                          if any(path == "." or name == path or name.startswith(path + "/") for path in paths)}
+        checkout.index = checkout.files.copy()
 
     def advance_origin(self):
         self.origin = self._commit(self.trees[self.origin])
@@ -85,6 +117,16 @@ class FakeWuji:
         config = (repo, base, integration, zones, remote, root_files, build_dirs)
         if self.config == config:
             return _ok("init", "already-done")
+        if self.git and not self.config:
+            tree = self.trees.pop(self.origin)
+            self.origin = self.integration = self.git.resolve(repo, base)
+            self.trees[self.origin] = tree
+        if self.git:
+            files = self.git.filesystem
+            folder = Path(repo) / ".git/wuji"
+            files.ensure_folder(folder)
+            evidence = {"land": ["approval"], "publish": ["|".join(PUBLISH_EVIDENCE)], "hotfix": ["hotfix-tested"]}
+            files.write_text(folder / "config.json", json.dumps({"evidence": evidence}))
         self.config = deepcopy(config)
         self.paths = deepcopy(zones)
         for zone in zones:
@@ -96,6 +138,17 @@ class FakeWuji:
     def install_guard(self, repo, chain=""):
         if not self.config:
             _refuse("guard", Refusal.NO_CONFIG)
+        if self.git:
+            files = self.git.filesystem
+            hooks = Path(repo) / ".git/hooks"
+            files.ensure_folder(hooks)
+            guard = "#!/bin/sh\nexec ccwuji guard \"$@\"\n"
+            targets = (hooks / "pre-push", hooks / "reference-transaction")
+            for hook in targets:
+                if files.exists(hook) and files.read_text(hook) != guard:
+                    raise WujiRefused({"verb": "guard", "outcome": "refused", "ok": False, "exit": 3, "lines": [str(hook)]})
+            for hook in targets:
+                files.write_text(hook, guard, mode=0o755)
         self.guard = chain
         return _ok("guard", "installed", chain=chain or None)
 
@@ -127,6 +180,12 @@ class FakeWuji:
         base = self.zones[zone]
         rows = self._partners(partners)
         self.folders[folder] = _Folder(zone, request, list(paths), base, base, rows)
+        if self.git:
+            self.git.add_worktree(self.config[0], str(folder), f"zone/{zone}",
+                                  branch=f"req/{zone}/{request}" if request else None)
+            self.git.filesystem.ensure_folder(folder)
+            self.git.filesystem.write_text(Path(folder) / ".git", "gitdir: " + self.git.git_dir(folder) + "\n")
+            self._checkout(folder)
         return _ok("folder", "made", path=str(folder), kind="request" if request else "zone",
                    zone=zone, request=request, base=base, paths=list(paths), partners=deepcopy(rows))
 
@@ -134,12 +193,15 @@ class FakeWuji:
         self.require_version(repo)
         return self._make(zone, folder, self.paths.get(zone, ()))
 
-    def request_folder(self, repo, zone, name, folder, paths, *, partners=(), wait=True):
-        self.require_version(repo)
+    def request_folder(self, repo, zone, name, folder, paths, *, partners=(), wait=True, version_checked=False):
+        if not version_checked:
+            self.require_version(repo)
         return self._make(zone, folder, paths, name, partners)
 
     def refresh(self, folder, partners=(), *, wait=True):
         f = self._folder(folder)
+        if f.edits:
+            raise JjError("local changes are in the way")
         rows = self._partners(partners)
         moved = f.tip != self.zones[f.zone] or rows != f.partners
         tip = self.zones[f.zone]
@@ -153,6 +215,7 @@ class FakeWuji:
             answer["merge"] = self._commit(tree)
         f.base = f.tip = tip
         f.partners = rows
+        self._checkout(folder)
         return answer
 
     def release(self, folder):
@@ -160,30 +223,38 @@ class FakeWuji:
         if not f.partners:
             return _ok("folder", "not-on-partners")
         f.partners = []
+        self._checkout(folder)
         return _ok("folder", "released", base=f.base)
 
     def remove(self, repo, folder, *, drop=False, wait=True):
         f = self._folder(folder)
         if f.edits and not drop:
             _refuse("folder")
+        if self.git:
+            self.git.remove_worktree(repo, str(folder), force=1)
+            self.git.filesystem.remove_tree(folder)
         del self.folders[folder]
         return _ok("folder", "removed", path=str(folder), zone=f.zone, request=f.request)
 
     def widen(self, folder, paths, *, wait=True):
         f = self._folder(folder)
         f.extra.extend(p for p in paths if p not in f.paths and p not in f.extra)
+        self._checkout(folder)
         return _ok("folder", "widened", paths=sorted(f.paths + f.extra))
 
     def narrow(self, folder, *, wait=True):
         f = self._folder(folder)
         f.extra.clear()
+        self._checkout(folder)
         return _ok("folder", "narrowed", paths=sorted(f.paths))
 
     def need(self, folder, path, *, wait=True):
         f = self._folder(folder)
+        self.needs.append((folder, path))
         added = path not in f.paths
         if added:
             f.paths.append(path)
+        self._checkout(folder)
         return _ok("need", "needed" if added else "already-done", paths=[{"path": path, "added": added}])
 
     def status(self, folder, *, wait=True):
@@ -204,25 +275,49 @@ class FakeWuji:
         else:
             f.edits[path] = text
 
-    def _save(self, f, paths):
+    def rename(self, folder, old, new, text):
+        """Record the rename explicitly so the fake does not have to guess Git's similarity score."""
+        f = self._folder(folder)
+        f.edits[old] = None
+        f.edits[new] = text
+        self.renames.setdefault(f.zone, {})[old] = new
+
+    def _onto_origin(self, zone, source):
+        tree, conflicts = _merge(self.trees[self.bases[zone]], self.trees[source], self.trees[self.origin])
+        for old, new in self.renames.get(zone, {}).items():
+            if old not in self.trees[self.origin] and new not in self.trees[self.origin] and new in tree:
+                conflicts.append(new)
+        return tree, conflicts
+
+    def _save(self, f, paths, message):
         tree = self.trees[f.tip].copy()
         saved = []
         for path in paths:
             if path in f.edits:
                 saved.append({"path": path, "change": "modified" if path in tree else "added"})
-                tree[path] = f.edits.pop(path)
+                value = f.edits.pop(path)
+                if value is None:
+                    tree.pop(path, None)
+                    saved[-1]["change"] = "deleted"
+                else:
+                    tree[path] = value
         if saved:
-            f.tip = self._commit(tree)
+            if f.request:
+                self.subjects[f.zone, f.request] = message.splitlines()[0]
+                message += f"\n\nWuji-Request: {f.request}"
+            f.tip = self._commit(tree, (f.tip,), message)
+            branch = f"req/{f.zone}/{f.request}" if f.request else f"zone/{f.zone}"
+            self._ref("refs/heads/" + branch, f.tip)
         return saved
 
     def save(self, folder, paths, sentence):
         f = self._folder(folder)
-        saved = self._save(f, paths or tuple(f.edits))
+        saved = self._save(f, paths or tuple(f.edits), sentence)
         return _ok("save", "saved" if saved else "unchanged", saved=saved, commit=f.tip, written=bool(saved))
 
     def commit_files(self, folder, paths, message, *, wait=True):
         f = self._folder(folder)
-        if f.request or not self._save(f, paths):
+        if f.request or not self._save(f, paths, message):
             _refuse("commit-files")
         self.zones[f.zone] = f.tip
         return _ok("commit-files", "committed", commit=f.tip, paths=list(paths))
@@ -230,36 +325,59 @@ class FakeWuji:
     def join(self, folder, partners=()):
         f = self._folder(folder)
         self._check_paused("join", f.zone)
-        self._save(f, tuple(f.edits))
+        self._save(f, tuple(f.edits), "save")
         target = self.zones[f.zone]
-        rows = self._partners(partners)
+        rows = self._partners(partners or tuple(row["zone"] for row in f.partners))
         if target != f.base or rows != f.partners:
             tree, f.conflicts = _merge(self.trees[f.base], self.trees[f.tip], self.trees[target])
+            for row in rows:
+                _, conflicts = _merge(self.trees[self.origin], tree, self.trees[row["tip"]])
+                f.conflicts.extend(conflicts)
             if f.conflicts:
                 _refuse("join", Refusal.CONFLICTED, 1, commit=f.tip, files=f.conflicts.copy())
-            f.base, f.partners, f.tip = target, rows, self._commit(tree)
+            f.base, f.partners, f.tip = target, rows, self._commit(tree, (target,), f"rebased\n\nWuji-Request: {f.request}")
             return _ok("join", "rebased", to=f.tip)
+        self.request_trees.setdefault(f.zone, []).append((f.request, self.trees[f.base], self.trees[f.tip]))
         self.zones[f.zone] = f.tip
+        self._ref(f"refs/heads/zone/{f.zone}", f.tip)
         self.joined[f.zone].append(f.request)
+        f.base = f.tip
         return _ok("join", "joined", to=f.tip, saved_commit=f.tip)
 
     def resolve(self, folder, *, zone=False):
         f = self._folder(folder)
         if not f.conflicts or zone != (f.request is None):
             _refuse("resolve")
+        if self.git:
+            files = self.git.filesystem
         if not f.marked:
             f.marked = True
             f.edits.update(dict.fromkeys(f.conflicts, "<<<<<<<"))
+            if self.git:
+                for path in f.conflicts:
+                    target = Path(folder) / path
+                    files.ensure_folder(target.parent)
+                    files.write_text(target, "<<<<<<<")
             _refuse("resolve", Refusal.FILES_WRITTEN, 1, files=f.conflicts.copy(), commit=f.tip)
-        if any("<<<<<<<" in text for text in f.edits.values()):
+        if self.git:
+            for path in f.conflicts:
+                target = Path(folder) / path
+                if f.edits.get(path) == "<<<<<<<":
+                    f.edits[path] = files.read_text(target) if files.exists(target) else None
+        if any("<<<<<<<" in (text or "") for text in f.edits.values()):
             _refuse("resolve", Refusal.STILL_MARKED, 1)
         target = self.origin if zone else self.zones[f.zone]
-        tree, _ = _merge(self.trees[f.base], self.trees[f.tip], self.trees[target])
-        f.tip = self._commit(tree | f.edits)
+        base = self.bases[f.zone] if zone else f.base
+        tree, _ = _merge(self.trees[base], self.trees[f.tip], self.trees[target])
+        resolved = {p: text for p, text in (tree | f.edits).items() if text is not None}
+        f.tip = self._commit(resolved, (target,))
+        branch = f"zone/{f.zone}" if zone else f"req/{f.zone}/{f.request}"
+        self._ref("refs/heads/" + branch, f.tip)
         f.base, f.conflicts, f.marked = target, [], False
         f.edits.clear()
         if zone:
             self.zones[f.zone], self.bases[f.zone] = f.tip, target
+            self.renames.pop(f.zone, None)
         return _ok("resolve", "moved" if zone else "rebased", to=f.tip)
 
     def _check_paused(self, verb, zone):
@@ -267,35 +385,63 @@ class FakeWuji:
             if f.zone == zone and not f.request and f.conflicts:
                 _refuse(verb, Refusal.ZONE_PAUSED, paused_folder=str(path))
 
-    def squash(self, repo, zone, message=None, *, fix=None, wait=True):
+    def _replay(self, zone, tip, without=()):
+        for name, before, after in self.request_trees.get(zone, ()):
+            if name in without:
+                continue
+            replay, conflicts = _merge(before, after, self.trees[tip])
+            if conflicts:
+                _refuse("squash", Refusal.CONFLICT, 1, files=conflicts)
+            tip = self._commit(replay, (tip,), f"{self.subjects[zone, name]}\n\nWuji-Request: {name}")
+        return tip
+
+    def squash(self, repo, zone, message=None, *, fix=None, without=(), wait=True):
         if not self.config:
             _refuse("squash", Refusal.NO_CONFIG)
         if zone not in self.zones or (fix and fix not in self.joined[zone]):
             _refuse("squash")
         self._check_paused("squash", zone)
         source = self.zones[zone]
-        tree, conflicts = _merge(self.trees[self.bases[zone]], self.trees[source], self.trees[self.origin])
+        if without:
+            if not set(without) <= set(self.joined[zone]):
+                _refuse("squash")
+            source = self._replay(zone, self.bases[zone], without)
+        tree, conflicts = self._onto_origin(zone, source)
         if conflicts:
             _refuse("squash", Refusal.CONFLICT, 1, files=conflicts)
         if tree == self.trees[self.origin]:
             return _ok("squash", Refusal.NOTHING_TO_SQUASH.value, source=source)
-        tip = self._commit(tree)
-        change = "".join(chr(ord("k") + int(d, 16)) for d in tip[:32])
+        seed = sha1(repr((source, zone)).encode()).hexdigest()
+        change = "".join(chr(ord("k") + int(d, 16)) for d in seed[:32])
         change = self.squashes.get(zone, {}).get("change_id", change)
+        requests = [r for r in self.joined[zone] if r not in without]
+        subject = message or f"{zone}: {len(requests)} requests"
+        lines = "\n".join(f"- {r}: {self.subjects[zone, r]}" for r in requests)
+        body = f"{subject}\n\n{lines}\n\nWuji-Change-Id: {change}\nWuji-Squash-Of: {source}"
+        tip = self._commit(tree, (self.origin,), body)
+        self._ref(f"refs/wuji/squash/{zone}", tip)
+        self.squash_bases[tip] = self.origin
         self.squashes[zone] = {"change_id": change, "commit": tip, "source": source}
-        return _ok("squash", "squashed", **self.squashes[zone], requests=self.joined[zone].copy())
+        return _ok("squash", "squashed", **self.squashes[zone], requests=requests)
 
     def withdraw(self, repo, zone):
         if zone not in self.squashes:
             _refuse("withdraw")
         old = self.squashes.pop(zone)
+        self._ref(f"refs/wuji/squash/{zone}", None)
         return _ok("withdraw", "withdrawn", withdrawn=old["commit"], change_id=old["change_id"])
 
     def rereview(self, repo, approved, commit, *, wait=True):
         if approved not in self.trees or commit not in self.trees:
             _refuse("rereview")
-        same = self.trees[approved] == self.trees[commit]
-        return _ok("rereview", "same-patch" if same else "changed", same_patch=same)
+        def patch(tip):
+            tree = self.trees[tip]
+            base = self.trees[self.squash_bases.get(tip, self.origin)]
+            return {p: (base.get(p), tree.get(p)) for p in base.keys() | tree.keys() if tree.get(p) != base.get(p)}
+
+        old, new = patch(approved), patch(commit)
+        changed = sorted(p for p in old.keys() | new.keys() if old.get(p) != new.get(p))
+        return _ok("rereview", "changed" if changed else "same-patch", same_patch=not changed) | {"lines": changed}
 
     def _trial(self, verb, commits):
         tree = self.trees[self.integration]
@@ -303,7 +449,8 @@ class FakeWuji:
             tip = next((s["commit"] for s in self.squashes.values() if s["change_id"] == name), name)
             if tip not in self.trees:
                 _refuse(verb)
-            tree, conflicts = _merge(self.trees[self.origin], self.trees[tip], tree)
+            base = self.squash_bases.get(tip, self.origin)
+            tree, conflicts = _merge(self.trees[base], self.trees[tip], tree)
             if conflicts:
                 _refuse(verb, Refusal.CONFLICT, 1, files=conflicts)
         return tree
@@ -328,34 +475,57 @@ class FakeWuji:
         if self.landing_base is None:
             self.landing_base = self.origin
         self.integration = commit if tree == self.trees[commit] else self._commit(tree)
+        self._ref("refs/heads/" + self.config[2], self.integration)
         return _ok("land", "landed", integration=self.integration, settled=[])
 
     def back_out(self, repo):
         self.integration, self.landing_base = self.origin, None
+        self._ref("refs/heads/" + self.config[2], self.integration)
         return _ok("back-out", "backed-out", integration=self.integration)
 
     def publish(self, repo, *, push=True):
+        if push and self.git:
+            _, base, _, _, remote, *_ = self.config
+            head = self.git.remote_refs(repo, remote).get("refs/heads/" + base)
+            if head and head != self.landing_base:
+                self.git.fetch_branch(repo, base)
+                self.origin = head
+                self._ref("refs/heads/" + base, head)
+                self.trees[head] = {p: self.git.blob(repo, f"{head}:{p}").decode()
+                                    for p in self.git.tree_names(repo, head)}
         if self.landing_base != self.origin:
             self.back_out(repo)
             _refuse("publish", Refusal.ORIGIN_MOVED, found=self.origin, integration=self.origin, pushed=False)
         self._require("publish", self.integration, PUBLISH_EVIDENCE)
         self.origin, self.landing_base = self.integration, None
+        self._ref("refs/heads/" + self.config[1], self.origin)
         if push:
+            if self.git:
+                self.git.push_ref(repo, self.config[4], "refs/heads/" + self.config[1], self.origin)
             self.pushed = self.origin
         return _ok("publish", "published", origin=self.origin, pushed=push)
 
     def after_publish(self, repo, published, movers):
         if "land" in self.held:
             _refuse("after-publish", Refusal.BUSY, 4)
+        if self.git:
+            files = self.git.filesystem
+            for path, f in self.folders.items():
+                if f.request and files.is_dir(path) and not files.exists(Path(path) / ".git"):
+                    raise WujiRefused({"verb": "after-publish", "ok": False, "exit": 5, "outcome": "failed",
+                                           "lines": [f"git could not find the git dir of {path}"]})
         moved, current, paused, conflicted, lines = [], [], [], [], []
         for zone in ([published] if published else []) + list(movers):
             if self.bases[zone] == self.origin:
                 current.append(zone)
                 continue
-            tree, conflicts = _merge(self.trees[self.bases[zone]], self.trees[self.zones[zone]], self.trees[self.origin])
+            tree, conflicts = self._onto_origin(zone, self.zones[zone])
             if zone == published:
                 self.squashes.pop(zone, None)
+                self._ref(f"refs/wuji/squash/{zone}", None)
                 self.joined[zone].clear()
+                self.request_trees.pop(zone, None)
+                self.renames.pop(zone, None)
                 tree, conflicts = self.trees[self.origin], []
             if conflicts:
                 tip = self.zones[zone]
@@ -371,7 +541,13 @@ class FakeWuji:
                     lines.append(f"zone {zone} left in place at {tip}: replaying {tip} onto origin conflicts in:")
                 lines.extend(conflicts)
                 continue
-            self.zones[zone] = self.origin if tree == self.trees[self.origin] else self._commit(tree)
+            tip = self.origin
+            if tree != self.trees[self.origin]:
+                tip = self._replay(zone, tip)
+                if self.trees[tip] != tree:
+                    tip = self._commit(tree, (tip,))
+            self.zones[zone] = tip
+            self._ref(f"refs/heads/zone/{zone}", tip)
             self.bases[zone] = self.origin
             for f in self.folders.values():
                 if f.zone == zone and not f.request and not f.partners:

@@ -3,7 +3,7 @@ holds as before."""
 
 import pytest
 
-from codeteam_finding_holds import finding_holds
+from dan.review.findings import finding_holds
 
 
 @pytest.mark.parametrize("finding,expected", [

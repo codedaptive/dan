@@ -3,8 +3,8 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_rit_command import rit_command
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
+from dan.testsel.kinds import rit_command
 
 
 def test_rit_command():

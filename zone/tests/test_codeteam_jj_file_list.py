@@ -1,22 +1,8 @@
-import subprocess
+from types import SimpleNamespace
 
 import pytest
-
 from dan.model.errors import JjError
-
-
-class FakeHost:
-    JjError = JjError
-
-    def __init__(self, output, error):
-        self.output, self.error = output, error
-        self.calls = []
-
-    def _git(self, args, repo, run=None):
-        self.calls.append((args, repo, run))
-        if self.error is not None:
-            raise self.error
-        return subprocess.CompletedProcess(args, 0, self.output, "")
+from dan.paths.wuji import GIT
 
 
 @pytest.mark.parametrize("filesets,explicit_run,output,expected,argv,error_kind", [
@@ -26,22 +12,45 @@ class FakeHost:
     pytest.param((), False, "", None, ["ls-tree", "-r", "--name-only", "-z", "rev"],
                  "process", id="ccwuji-error"),
 ])
-def test_file_list(load_share, filesets, explicit_run, output, expected, argv, error_kind):
-    error = JjError("process failed") if error_kind == "process" else None
-    host = FakeHost(output, error)
-    module = load_share("codeteam_jj_file_list.py", host=host)
-    repo, run = object(), object()
-    kwargs = {"filesets": filesets}
-    if explicit_run:
-        kwargs["run"] = run
+def test_file_list(wire, tmp_path, filesets, explicit_run, output, expected, argv, error_kind):
+    calls = []
+
+    def git(args, **kwargs):
+        calls.append((args, kwargs["cwd"]))
+        return SimpleNamespace(returncode=int(error_kind == "process"), stdout=output, stderr="process failed")
+
+    flow = wire(git)
     if error_kind:
         with pytest.raises(JjError) as caught:
-            module.file_list(repo, "rev", **kwargs)
+            flow.file_list(tmp_path, "rev", filesets=filesets)
         if error_kind == "process":
-            assert caught.value is error
+            assert "process failed" in str(caught.value)
         else:
             assert "ccwuji" in str(caught.value).lower()
             assert "fileset" in str(caught.value).lower()
     else:
-        assert module.file_list(repo, "rev", **kwargs) == expected
-    assert host.calls == ([] if argv is None else [(argv, repo, run if explicit_run else None)])
+        assert flow.file_list(tmp_path, "rev", filesets=filesets) == expected
+    assert calls == ([] if argv is None else [([GIT, *argv], str(tmp_path))])
+
+
+def test_file_list_preserves_git_error(flow, monkeypatch, tmp_path):
+    error = JjError("process failed")
+
+    def fail(*args):
+        raise error
+
+    monkeypatch.setattr(flow.git, "tree_names", fail)
+    with pytest.raises(JjError) as caught:
+        flow.file_list(tmp_path, "rev")
+    assert caught.value is error
+
+
+def test_file_list_revision(flow, tmp_path):
+    repo = str(tmp_path)
+    names = ["a b.txt", "café.txt", "z.md"]
+    flow.git.working(repo).files.update({name: b"tracked\n" for name in reversed(names)})
+    flow.git.stage(repo)
+    flow.git.commit(repo, "base")
+    assert flow.file_list(repo, "HEAD") == names
+    with pytest.raises(JjError, match="fileset"):
+        flow.file_list(repo, "HEAD", filesets=('root-glob:"*.txt"',))

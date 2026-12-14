@@ -1,5 +1,5 @@
 """Decide whether a request worktree's index lock can be removed."""
-from types import SimpleNamespace
+from dan.model.process import Result
 
 import pytest
 
@@ -13,30 +13,34 @@ import pytest
         pytest.param("refs/heads/zone/a", 1, "", False, False, False, id="other-branch"),
     ],
 )
-def test_remove_stale_index_lock(load_share, tmp_path, capsys, head, code, stderr, removed, called, reported):
-    remove = load_share("codeteam_stale_index_lock.py").remove_stale_index_lock
+def test_remove_stale_index_lock(wire, tmp_path, capsys, head, code, stderr, removed, called, reported):
     folder = tmp_path / "request"
-    folder.mkdir()
     gitdir = tmp_path / "gitdir"
-    gitdir.mkdir()
-    (folder / ".git").write_text(f"gitdir: {gitdir}\n")
-    (gitdir / "HEAD").write_text(f"ref: {head}\n")
+    files = wire.files
+    files.ensure_folder(folder)
+    files.ensure_folder(gitdir)
+    files.write_text(folder / ".git", f"gitdir: {gitdir}\n")
+    files.write_text(gitdir / "HEAD", f"ref: {head}\n")
     lock = gitdir / "index.lock"
-    lock.write_bytes(b"")
+    files.write_text(lock, "")
     calls = []
 
-    def run(argv, **kwargs):
-        calls.append((argv, kwargs))
-        return SimpleNamespace(returncode=code, stdout="", stderr=stderr)
+    def inspect(call):
+        calls.append(call.argv)
+        return 0, Result(code, b"", stderr.encode())
 
-    assert remove(folder, run) is None
-    assert lock.exists() is not removed
-    assert calls == ([(["/usr/sbin/lsof", str(lock)], {"capture_output": True, "text": True})] if called else [])
+    wire.proc.programs["/usr/sbin/lsof"] = inspect
+    wire.proc.programs[wire.binary] = lambda call: (0, Result(0, b'{"ok":true}'))
+    assert wire.flow.wuji.command(["status"], folder) == {"ok": True}
+    assert files.exists(lock) is not removed
+    assert calls == ([("/usr/sbin/lsof", str(lock))] if called else [])
     output = capsys.readouterr().err
     if reported:
         assert str(lock) in output
         assert len(output.splitlines()) == 1
         if stderr:
-            assert "could not check" in output
+            assert output == f"left {lock}: could not check whether a process holds it (lsof exited {code}: {stderr})\n"
+        else:
+            assert output == f"removed stale {lock}: 0 bytes and no process holds it\n"
     else:
         assert output == ""

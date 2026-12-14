@@ -5,8 +5,8 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_runner_down import runner_down_note  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
+from dan.buildq.settlement import runner_down_note  # noqa: E402
 
 CRASHING = """gui/501/com.bob.codeteam-land.codeteam-jj = {
 \tactive count = 0

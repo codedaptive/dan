@@ -1,4 +1,4 @@
-"""Exercise the hang watch and its loaded siblings under macOS Python 3.9."""
+"""Exercise the slot supervisor’s hang watch and CPU sampler under macOS Python 3.9."""
 
 import os
 from pathlib import Path
@@ -26,15 +26,15 @@ def test_codeteam_hang_runs_on_python39():
     script = """
 import os
 import sys
-sys.path[:0] = [sys.argv[1] + "/lib", sys.argv[1] + "/share"]
+sys.path[:0] = [sys.argv[1] + "/lib", sys.argv[1] + "/bin"]
 from dan.adapters.cpu import rusage_cpu
-from dan.adapters.proc import ProcAdapter
+from buildq.slot.wiring import LocalSlot
 from dan.buildq.process_table import process_table, tree_cpu
 from dan.timefmt.cputime import parse_cputime
-import codeteam_hang as hang
+import dan.timefmt.hang as hang
 assert parse_cputime('1:02.50') == 62.5
 assert hang.settings({'CODETEAM_HANG_WINDOW': '30', 'CODETEAM_HANG_CPU_PCT': '2'}) == (30.0, 2.0)
-proc = ProcAdapter(cpu_reader=rusage_cpu)
+proc = LocalSlot(sys.argv[1], cpu_reader=rusage_cpu).proc
 proc.cpu_seconds(os.getpid())
 tree_cpu(os.getpid(), process_table(proc), sample=proc.cpu_seconds)
 watch = hang.HangWatch(30.0, 2.0, 0.0)

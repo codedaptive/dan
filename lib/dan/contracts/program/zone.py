@@ -11,6 +11,6 @@ def rules(files, monkeypatch):
     root = Path(__file__).resolve().parents[4]
     for folder in ("bin", "share"):
         monkeypatch.syspath_prepend(str(root / folder))
-    from codeteam_zone_rules import ZoneRules
+    from dan.program.zone_rules import ZoneRules
 
     return ZoneRules(files)

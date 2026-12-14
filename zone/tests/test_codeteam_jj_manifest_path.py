@@ -1,8 +1,5 @@
-"""codeteam_jj.codeteam_manifest_path: CODETEAM_MANIFEST read with ~ expanded, through the loaded layer."""
-
+"""The workflow expands the supplied manifest path before reading it."""
 import pytest
-
-from test_codeteam_jj import load_jj
 
 
 @pytest.mark.parametrize("value,expected", [
@@ -11,7 +8,11 @@ from test_codeteam_jj import load_jj
     pytest.param("~/m/team.toml", "{home}/m/team.toml", id="tilde"),
     pytest.param("/abs/team.toml", "/abs/team.toml", id="absolute"),
 ])
-def test_codeteam_manifest_path(tmp_path, monkeypatch, value, expected):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    environ = {} if value is None else {"CODETEAM_MANIFEST": value}
-    assert load_jj("manifest_path_test").codeteam_manifest_path(environ) == expected.format(home=tmp_path)
+def test_codeteam_manifest_path(flow, tmp_path, monkeypatch, value, expected):
+    observed = []
+    def read(path):
+        observed.append(path)
+        return {}
+    monkeypatch.setattr(flow.files, "read_manifest", read)
+    assert flow.history(value or "") == "ccwuji"
+    assert observed == ([expected.format(home=tmp_path)] if expected else [])

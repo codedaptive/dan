@@ -114,7 +114,7 @@ ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile 
 # integration run; unset or unit keeps the existing key so no record is invalidated.
 # With CODETEAM_KINDS_BY_NAME=1, zone.mk's own test-one and a DIR that is an existing .py or .sh file (not a folder)
 # whose folder kind (the deepest folder of its parent named unit, integration or validation, as
-# share/codeteam_folder_kind.py reads it) is another group than the run's, the run is the one
+# dan.paths.moves reads it) is another group than the run's, the run is the one
 # `CODETEAM_TEST_GROUP=<kind> make zone-test-one DIR=<file>` makes: the job gets CODETEAM_TEST_GROUP=<kind> and the
 # key's group words are test-group=<kind> alone (none for unit; a GROUP's group= word is left out). zone-tool test-one's group then decides the rest, so the file runs as its kind
 # instead of running no tests. A script (a .sh, or a .py not named test_*.py or *_test.py) directly in a tests/<kind>

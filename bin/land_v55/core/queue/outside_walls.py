@@ -27,7 +27,7 @@ def _inside_walls(team: Team, zone: str, walls, f: str) -> bool:
     if walls.orchestrator_owned(f):
         return False
     if walls.walled():
-        import lane_walls
+        from dan.paths import walls as lane_walls
         if lane_walls.refused_by(f, walls) is not None:
             return False
     if in_zone(team, f, zone):

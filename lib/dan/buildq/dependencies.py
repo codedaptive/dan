@@ -70,3 +70,4 @@ class Ports(SlotPorts):
     panes: Panes
     cores: int
     priority: int
+    emit: Callable[[str], None]

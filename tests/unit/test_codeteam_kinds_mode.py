@@ -1,6 +1,6 @@
 import pytest
 
-import codeteam_kinds_mode as module
+import dan.testsel.kinds as module
 
 
 @pytest.mark.parametrize("environ, expected", [

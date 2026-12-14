@@ -19,7 +19,7 @@ def pytest_collection_modifyitems(items):
     """A test's kind is the deepest folder named unit, integration or validation below this folder (folder_kind):
     integration tests run only in the integration group, and validation tests only in the validation group, the
     group read by run_group.test_group(). Tests outside this folder are left alone."""
-    from codeteam_folder_kind import folder_kind
+    from dan.paths.moves import folder_kind
     from dan.zone.run_group import test_group
     group = test_group(os.environ)
     skips = {name: pytest.mark.skip(reason=f"{name} group only; run with CODETEAM_TEST_GROUP={name}")
@@ -227,7 +227,7 @@ def kinds_tree(tmp_path, zone_ports):
 
 @pytest.fixture
 def zone_ports(tmp_path):
-    from codeteam_zone_rules import ZoneRules
+    from dan.program.zone_rules import ZoneRules
     from dan.zone.ports import Ports
     return fake_ports(tmp_path, {"HOME": str(tmp_path)}, ZoneRules, Ports)
 

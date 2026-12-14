@@ -20,7 +20,7 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, mode):
     if cl.find_tool("ccjin")[0] is None:
         pytest.skip("ccjin not found")
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app"], ["integration", "zone/app"])
     monkeypatch.chdir(repo)
     (repo / "shared").mkdir()
@@ -47,7 +47,7 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, mode):
     seen = []
     log = tmp_path / "calls.jsonl"
     if mode == "no-folder-call-in-run":
-        zit_lock = cl.codeteam_jj._zone_file(repo, cl.codeteam_jj.ZIT_LOCK_PREFIX, "zone/app", ".lock")
+        zit_lock = cl.codeteam_jj.zone_file(repo, cl.codeteam_jj.ZIT_LOCK_PREFIX, "zone/app", ".lock")
         wrapper = tmp_path / "ccwuji-wrapper"
         wrapper.write_text(
             f"#!{sys.executable}\n"
@@ -64,12 +64,12 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, mode):
             f"os.execv({shutil.which('ccwuji')!r}, [{shutil.which('ccwuji')!r}, *sys.argv[1:]])\n"
         )
         wrapper.chmod(0o755)
-        monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", str(wrapper))
+        monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", str(wrapper))
 
     sleeps = []
     if mode in ("folders-busy", "oplog-busy"):
         lock_name = "folders.lock" if mode == "folders-busy" else "oplog.lock"
-        zit_lock = cl.codeteam_jj._zone_file(repo, cl.codeteam_jj.ZIT_LOCK_PREFIX, "zone/app", ".lock")
+        zit_lock = cl.codeteam_jj.zone_file(repo, cl.codeteam_jj.ZIT_LOCK_PREFIX, "zone/app", ".lock")
         wrapper = tmp_path / "ccwuji-busy"
         wrapper.write_text(
             f"#!{sys.executable}\n"
@@ -95,7 +95,7 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, mode):
             "sys.exit(result.returncode)\n"
         )
         wrapper.chmod(0o755)
-        monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", str(wrapper))
+        monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", str(wrapper))
         monkeypatch.setenv("WUJI_FOLDERS_WAIT_SECS", "0")
 
         def check_sleep(source):
@@ -109,8 +109,7 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, mode):
                     fcntl.flock(lock, fcntl.LOCK_UN)
 
         monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=lambda _: check_sleep("retry")))
-        monkeypatch.setitem(cl.codeteam_jj.codeteam_ccwuji.__globals__, "time",
-                            SimpleNamespace(sleep=lambda _: check_sleep("shared")))
+        monkeypatch.setattr(cl.codeteam_jj.clock, "sleep", lambda _: check_sleep("shared"))
 
     if mode == "covers":
         def run_checks(team, checked_folder, zone, fresh):

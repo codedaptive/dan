@@ -7,6 +7,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 sys.path.insert(0, str(ROOT / "share"))
 from codeteam_unscoped_reach import unscoped_reach  # noqa: E402
 
@@ -19,8 +20,8 @@ from codeteam_unscoped_reach import unscoped_reach  # noqa: E402
         pytest.param("Cargo.lock", None, None, id="lock-without-base"),
     ],
 )
-def test_unscoped_reach(path, base, expected):
-    assert unscoped_reach(Path("/nonexistent"), path, base, (".md",), lambda _: set()) == expected
+def test_unscoped_reach(path, base, expected, worktree_history):
+    assert unscoped_reach(Path("/nonexistent"), path, base, (".md",), lambda _: set(), ports=worktree_history) == expected
 
 
 if __name__ == "__main__":

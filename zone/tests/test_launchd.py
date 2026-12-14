@@ -1,6 +1,5 @@
 import dataclasses
-import importlib.machinery
-import importlib.util
+import importlib
 import plistlib
 from pathlib import Path
 import subprocess
@@ -12,6 +11,8 @@ import pytest
 
 from dan.fakes.launchd import LaunchctlCommands
 from dan.model.queue import ReinstallResult
+from dan.model.jobs import old_label
+from dan.program.services import launchctl
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,17 +20,6 @@ PLIST = Path("/tmp/sample.plist")
 BOOTOUT = ("run", ["launchctl", "bootout", "gui/501/sample"])
 PRINT = ("run", ["launchctl", "print", "gui/501/sample"])
 BOOTSTRAP = ("run", ["launchctl", "bootstrap", "gui/501", "/tmp/sample.plist"])
-
-
-def load_launchd(name):
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "share" / "codeteam_launchd.py"))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
-    sys.modules[name] = module
-    loader.exec_module(module)
-    return module
-
-
-launchd = load_launchd("codeteam_launchd_under_test")
 
 
 def polls(count, sleep=0.2, event=PRINT):
@@ -46,7 +36,7 @@ def polls(count, sleep=0.2, event=PRINT):
 ])
 def test_wait_for_bootout(prints, target, options, events):
     fake = LaunchctlCommands.for_polling(prints=prints)
-    assert launchd.wait_for_bootout(target, run=fake.run, sleep=fake.sleep, **options) is True
+    assert launchctl(501, run=fake.run, sleep=fake.sleep, **options).wait_for_bootout(target) is True
     assert fake.events == events
 
 
@@ -59,7 +49,7 @@ def test_wait_for_bootout(prints, target, options, events):
 ])
 def test_bootstrap(bootstraps, options, expected, events):
     fake = LaunchctlCommands.for_polling(bootstraps=bootstraps)
-    assert launchd.bootstrap("gui/501", PLIST, run=fake.run, sleep=fake.sleep, **options) == expected
+    assert launchctl(501, run=fake.run, sleep=fake.sleep, **options).bootstrap("gui/501", PLIST) == expected
     assert fake.events == events
 
 
@@ -102,7 +92,7 @@ def test_reinstall(tmp_path, label, fake, options, installed, reason, events, ol
     plist.write_text("new")
     old.write_text("old")
     fake = LaunchctlCommands.for_polling(**fake)
-    result = launchd.reinstall(label, plist, 501, run=fake.run, sleep=fake.sleep, **options)
+    result = launchctl(501, run=fake.run, sleep=fake.sleep, **options).reinstall(label, plist)
     assert result.installed is installed
     assert result.reason is None if reason is None else reason(result.reason)
     assert fake.events == [("run", ["launchctl", "bootstrap", "gui/501", str(plist)])
@@ -115,20 +105,20 @@ def test_reinstall(tmp_path, label, fake, options, installed, reason, events, ol
 def test_launchctl_kwargs_for_each_operation(operation):
     fake = LaunchctlCommands.for_polling(prints=[0, 113], bootstraps=[(5, "first"), (0, "")])
     if operation == "wait":
-        assert launchd.wait_for_bootout("gui/501/sample", run=fake.run, sleep=fake.sleep) is True
+        assert launchctl(501, run=fake.run, sleep=fake.sleep).wait_for_bootout("gui/501/sample") is True
     elif operation == "bootstrap":
-        assert launchd.bootstrap("gui/501", PLIST, run=fake.run, sleep=fake.sleep) is None
+        assert launchctl(501, run=fake.run, sleep=fake.sleep).bootstrap("gui/501", PLIST) is None
     else:
-        assert launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep).installed is True
+        assert launchctl(501, run=fake.run, sleep=fake.sleep).reinstall("sample", PLIST).installed is True
     assert [kwargs for _, kwargs in fake.calls] == [{"capture_output": True, "text": True}] * len(fake.calls)
     assert len(fake.calls) >= 2
 
 
 @pytest.mark.parametrize("call, result, events", [
-    pytest.param(lambda: launchd.wait_for_bootout("gui/501/sample"), True, polls(2), id="wait"),
-    pytest.param(lambda: launchd.bootstrap("gui/501", PLIST), None,
+    pytest.param(lambda: launchctl(501).wait_for_bootout("gui/501/sample"), True, polls(2), id="wait"),
+    pytest.param(lambda: launchctl(501).bootstrap("gui/501", PLIST), None,
                  [BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="bootstrap"),
-    pytest.param(lambda: launchd.reinstall("sample", PLIST, 501), ReinstallResult(True, None),
+    pytest.param(lambda: launchctl(501).reinstall("sample", PLIST), ReinstallResult(True, None),
                  [BOOTOUT, *polls(2), BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="reinstall"),
 ])
 def test_default_seams_are_resolved_at_call_time(monkeypatch, call, result, events):
@@ -145,11 +135,7 @@ def test_import_does_not_start_processes(monkeypatch):
 
     monkeypatch.setattr(subprocess, "run", fail)
     monkeypatch.setattr(subprocess, "Popen", fail)
-    name = "codeteam_launchd_import_test"
-    try:
-        assert callable(load_launchd(name).reinstall)
-    finally:
-        sys.modules.pop(name, None)
+    assert callable(importlib.reload(sys.modules["dan.program.services"]).launchctl)
 
 
 def test_result_is_frozen_and_success_reason_defaults_to_none():
@@ -187,7 +173,7 @@ def test_old_prefix_labels(tmp_path, files, program, expected):
                 stream.write(contents)
             else:
                 plistlib.dump(contents, stream)
-    assert launchd.old_prefix_labels("com.bob", tmp_path, program) == [
+    assert launchctl(501).installed_jobs("com.bob", tmp_path, program) == [
         (label, tmp_path / name) for label, name in expected
     ]
 
@@ -226,8 +212,7 @@ def test_retire_old_label(tmp_path, bootout, prints, old_present, expected, even
                 plistlib.dump({"Label": label}, stream)
     new.write_text("new")
     fake = LaunchctlCommands.for_polling(bootout=bootout, prints=prints)
-    assert launchd.retire_old_label("com.codeteam.codeteam-land.x", tmp_path, 501,
-                                    run=fake.run, sleep=fake.sleep) is expected
+    assert launchctl(501, run=fake.run, sleep=fake.sleep).retire_old_label("com.codeteam.codeteam-land.x", tmp_path) is expected
     assert fake.events == events
     assert not old.exists()
     assert new.read_text() == "new"
@@ -239,7 +224,7 @@ def test_retire_old_label(tmp_path, bootout, prints, old_present, expected, even
 
 def test_retire_old_label_rejects_other_prefix(tmp_path):
     with pytest.raises(ValueError):
-        launchd.retire_old_label("com.bob.codeteam-land.x", tmp_path, 501)
+        launchctl(501).retire_old_label("com.bob.codeteam-land.x", tmp_path)
 
 
 @pytest.mark.parametrize("label, expected", [
@@ -250,9 +235,9 @@ def test_retire_old_label_rejects_other_prefix(tmp_path):
 def test_old_label(label, expected):
     if expected is None:
         with pytest.raises(ValueError):
-            launchd.old_label(label)
+            old_label(label)
     else:
-        assert launchd.old_label(label) == expected
+        assert old_label(label) == expected
 
 
 @pytest.mark.parametrize("label, files, expected", [
@@ -270,9 +255,9 @@ def test_old_job_installed(tmp_path, label, files, expected):
             plistlib.dump({"Label": plist_label}, stream)
     if expected is None:
         with pytest.raises(ValueError):
-            launchd.old_job_installed(label, tmp_path)
+            launchctl(501).old_job_installed(label, tmp_path)
     else:
-        assert launchd.old_job_installed(label, tmp_path) is expected
+        assert launchctl(501).old_job_installed(label, tmp_path) is expected
 
 
 @pytest.mark.parametrize("label, files, prints, expected, events", [
@@ -293,7 +278,7 @@ def test_old_job_present(tmp_path, label, files, prints, expected, events):
     fake = LaunchctlCommands.for_polling(prints=prints)
     if expected is None:
         with pytest.raises(ValueError):
-            launchd.old_job_present(label, tmp_path, 501, run=fake.run)
+            launchctl(501, run=fake.run).old_job_present(label, tmp_path)
     else:
-        assert launchd.old_job_present(label, tmp_path, 501, run=fake.run) is expected
+        assert launchctl(501, run=fake.run).old_job_present(label, tmp_path) is expected
     assert fake.events == events

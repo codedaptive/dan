@@ -48,6 +48,7 @@
 
 ## git
 
+- Commit verification rejects missing names and noncommit objects — lib/dan/contracts/git.py::test_verified_commit
 - The one-sided commit count and tip timestamp agree with the full history — lib/dan/contracts/git.py::test_history
 - Hook Git queries preserve configuration overrides and tracked top-level names — lib/dan/contracts/git.py::test_hook_config_and_tracked_names
 - Repository paths, object types, nested trees and raw blob bytes survive revision lookup — lib/dan/contracts/git.py::test_objects

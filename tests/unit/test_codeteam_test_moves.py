@@ -1,6 +1,6 @@
 import pytest
 
-import codeteam_test_moves as tm
+import dan.paths.moves as tm
 
 SHA = "a" * 40
 OTHER_SHA = "b" * 40

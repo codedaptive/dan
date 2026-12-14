@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_step_zone import step_zone
+from dan.review.attribution import step_zone
 
 
 @pytest.mark.parametrize("name, expected", [

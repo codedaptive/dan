@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
                          ids=["g7-passed", "comments-only", "no-new-failure-at-g8"])
 def test_add_evidence_real(ccwuji_sandbox, monkeypatch, name, at_g8):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app"], ["integration"], remote="origin.git")
     cl.codeteam_jj.setup_repo(repo, base="main", integration="integration",
                               zones={"app": ["app"]}, runs_ccjin=False)

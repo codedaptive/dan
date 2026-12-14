@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_doc_fix_message import doc_fix_message
+from dan.review.documents import doc_fix_message
 
 
 def test_message_has_exact_doc_fix_trailers():

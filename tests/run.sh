@@ -342,20 +342,13 @@ git -C $PLW worktree remove -f $PLW/.claude/worktrees/agent-v5s
 git -C $PLW branch -D worktree-agent-v5s
 rm -f $R/workcrews/AKit/.ledger.md $PLW/.ledger.md $R/workcrews/AKit/.ledger-closed $PLW/.ledger-closed
 
-# --- the fake zone side. Push-ups (CTF) run a copy of bin/codeteam in $FZ, so their TOOL_DIR is $FZ: lane_walls and
-#     zone-tool there are fakes this suite writes, and these cases test cli's own code. Zone's real lane_walls and zone-tool
-#     behind push-up are covered by tests/integration/test_push_up_zone_interfaces.py. The copy carries bin/land_v55/session/
-#     (loaded at import), share/claude-hooks ($FZW: zone-guard.py and its modules, for the walls table) and every
-#     share/*.py but the real lane_walls.py and its lane_walls_*.py helpers, so each share/ module the guard imports is
-#     there. The real lane_walls is left out so that `import lane_walls` finds only the fake below, in $FZ/share ($FZS),
-#     where push-up's walls_refusals and zone-guard.py (whose zone_guard/config.py appends share/ to sys.path after
-#     the hooks folder) both find it. $FZ is set at the top.
+# The copied CLI and hook use the same table of ownership answers, in an isolated copy of lib.
 FZS=$FZ/share
 FZW=$FZS/claude-hooks
 CTF=$FZ/bin/codeteam
 rm -rf "$FZ"; mkdir -p "$FZ/bin/land_v55" "$FZW" "$FZ/tests/runtime/tests"
 cp -p "$CT" "$CTF"
-ln -s "$(dirname "$CT")/../lib" "$FZ/lib"
+cp -pR "$(dirname "$CT")/../lib" "$FZ/lib"
 cp -pR "$(dirname "$CT")/land_v55/session" "$FZ/bin/land_v55/session"
 for f in "$(dirname "$CT")/../share/claude-hooks/"*; do
   [ "${f##*/}" != lane_walls.py ] && [ "${f##*/}" != __pycache__ ] && cp -pR "$f" "$FZW/"
@@ -373,13 +366,13 @@ done
 # zone_guard/check_command.py:129-139); pretool also refuses stdin JSON nested past json's recursion limit, at the stdin
 # read (zone_guard/main.py:35-47); so the suite asserts walls-miss.log is empty. The log is found by __file__: the
 # guard's callers clear CODETEAM_*.
-cat > "$FZS/lane_walls.py" <<'EOS'
+cat > "$FZ/lib/dan/program/walls.py" <<'EOS'
 import json
 from pathlib import Path
 
 ORCHESTRATOR = "orchestrator"
 OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference", "docs/internal/reference")
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[3] / "share"
 MISS = "fake-miss"   # the owner a miss is refused by
 
 
@@ -434,6 +427,8 @@ def load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None):
     if row is None:
         _log("walls-miss.log", {"facts": facts, "query": "load_walls", "path": None})
     return Walls(facts, row)
+from dan.paths import walls as paths_walls
+paths_walls.refused_by = refused_by
 EOS
 : > "$FZS/walls-calls.log"
 # The table. Push-up's fact-sets: AKit, BKit and tooling under moot.toml, tooling under orc.toml (orchestrator_owns
@@ -870,11 +865,11 @@ fc_case() { # NAME: the copy's push-up of the lane's fc commit must refuse, move
 }
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
 FC=$T/ctcopy; rm -rf $FC; mkdir -p $FC/bin/land_v55 $FC/share; cp -p $CT $FC/bin/codeteam
-ln -s "$(dirname "$CT")/../lib" "$FC/lib"
+cp -pR "$(dirname "$CT")/../lib" "$FC/lib"
 cp -pR "$(dirname $CT)/land_v55/session" $FC/bin/land_v55/session
-fc_commit; echo 'raise RuntimeError("broken for the test")' > $FC/share/lane_walls.py
+fc_commit; echo 'raise RuntimeError("broken for the test")' > $FC/lib/dan/program/walls.py
 fc_case broken-lane_walls
-fc_commit; rm -f $FC/share/lane_walls.py
+fc_commit; rm -f $FC/lib/dan/program/walls.py
 fc_case absent-lane_walls
 rm -rf $FC
 # 9. orchestrator_owns (S-8): under orc.toml the fake lane_walls' table row names the orchestrator for teams/x.toml (the
@@ -906,7 +901,7 @@ import sys
 from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(root / "lib"), str(root / "share")]
-import lane_walls
+from dan.program import walls as lane_walls
 from dan.program.hooks import session
 from dan.hooks.zone_guard import classify
 from dan.hooks.zone_guard.main import main
@@ -989,7 +984,7 @@ import sys
 from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(root / "lib"), str(root / "share"), sys.argv[1]]
-import lane_walls
+from dan.program import walls as lane_walls
 from dan.hooks.session import Session
 from dan.hooks.zone_guard import classify
 from test_zone_guard_decisions import cases, test_zone_decision

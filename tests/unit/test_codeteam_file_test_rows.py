@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_file_test_rows import file_test_rows
+from dan.failures.vitest_failures import file_test_rows
 
 
 COLOURED = ("\x1b[41m\x1b[1m FAIL \x1b[22m\x1b[49m \x1b[30m\x1b[46m engine "

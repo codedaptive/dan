@@ -1,8 +1,8 @@
 import shlex
 from collections.abc import Callable
 
-from codeteam_find_tool import find_tool
-from codeteam_rit_command import rit_command
+from dan.program.tools import find_tool
+from dan.testsel.kinds import rit_command
 
 
 def rit_steps(team, tree, zone: str, selector: str, files: list[str], *, zone_tests: Callable, test_folders: Callable,

@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_batch_owner import batch_owner
+from dan.review.attribution import batch_owner
 
 
 ROWS = [{"wo": "one", "zones": ["A", "B"]}, {"wo": "two", "zones": ["B"]},

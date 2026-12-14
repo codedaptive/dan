@@ -211,3 +211,8 @@
 - A second run overwrites the existing record in place — tests/zone/unit/test_hang.py::test_run_record_in_place
 - Updating a linked ledger preserves its target and native write errors — tests/zone/unit/test_ledger_folder.py::test_linked_ledger
 - Jin widening appends paths to the same state inode and exposes a missing parent — tests/zone/unit/test_ccjin_widen_call.py::test_record_in_place
+- Cargo package discovery ignores build output and reports duplicate names as ambiguous — tests/integration/cargo-folders.py::test_cargo_package_folders
+- A root test run expands only the owned paths and refuses empty ownership — tests/unit/test_codeteam_dir_paths.py::test_dir_paths
+- The pytest child receives its selected group and a filtered environment — tests/unit/test_codeteam_child_command.py::test_child_command
+- An unreadable unnamed shell script defaults to the unit group — tests/unit/test_codeteam_shell_kind.py::test_unreadable_unnamed_file_defaults_to_unit
+- Generated paths can be read from a manifest mapping or a file — zone/tests/test_codeteam_generated_key.py::test_generated_key

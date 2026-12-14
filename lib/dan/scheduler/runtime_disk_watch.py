@@ -1,4 +1,4 @@
-"""Runtime.disk_watch: a low disk written to the loop's log. Free space comes from share's disk_free_gib."""
+"""Runtime.disk_watch: a low disk written to the loop's log. Free space comes from the disk_free_gib port."""
 from dan.model.errors import ProcessError
 from dan.policy import disk_warning as patrol_mod
 

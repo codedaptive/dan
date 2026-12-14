@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_batch_culprits import batch_culprits
+from dan.review.changes import batch_culprits
 
 
 @pytest.mark.parametrize("frames,changes,expected", [

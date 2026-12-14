@@ -11,3 +11,5 @@
 - Vitest counts require a complete summary line — tests/unit/test_lane_vitest_summary.py::test_vitest_summary_parses_complete_lines
 - Coloured vitest summaries retain every count — tests/unit/test_lane_vitest_summary.py::test_vitest_summary_parses_recorded_coloured_lines
 - Pytest batch labels exclude test-one summaries — tests/unit/test_codeteam_failure_frames.py::test_pytest_failure_words
+- Successful empty legs and pytest exit 5 record no run — tests/unit/test_lane_leg_ran.py::test_leg_ran
+- Failure messages carry the relevant steps and incomplete callee evidence — tests/unit/test_codeteam_integration_send_back.py::test_integration_send_back

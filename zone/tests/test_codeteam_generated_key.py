@@ -1,7 +1,7 @@
 """Tests for generated_key (the `[land] generated` table)."""
 import pytest
 
-from codeteam_generated_key import generated_key
+from dan.zone.workspace import generated_key
 
 
 KEY_ROWS = {
@@ -27,11 +27,10 @@ KEY_ROWS = {
 
 
 @pytest.mark.parametrize("manifest, expected", KEY_ROWS.values(), ids=KEY_ROWS)
-def test_generated_key(manifest, expected, tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+def test_generated_key(manifest, expected, tmp_path, shared_files):
     if manifest == ("home-file",):
-        (tmp_path / "m").mkdir()
-        (tmp_path / "m" / "team.toml").write_text('[land.generated]\n"g/*.json" = ["in/a", "in/b"]\n')
+        shared_files.ensure_folder((tmp_path / "m"))
+        shared_files.write((tmp_path / "m" / "team.toml"), '[land.generated]\n"g/*.json" = ["in/a", "in/b"]\n')
         manifest = "~/m/team.toml"
     elif manifest == ("dir",):
         manifest = tmp_path
@@ -39,5 +38,5 @@ def test_generated_key(manifest, expected, tmp_path, monkeypatch):
         content = manifest[1]
         manifest = tmp_path / "manifest.toml"
         if content is not None:
-            manifest.write_bytes(content)
-    assert generated_key(manifest) == expected
+            shared_files.write(manifest, content)
+    assert generated_key(manifest, files=shared_files) == expected

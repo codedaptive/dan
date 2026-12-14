@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_build_clock import BuildClock
+from dan.timefmt.build_seconds import BuildClock
 
 
 @pytest.mark.parametrize("lines,end,expected", [

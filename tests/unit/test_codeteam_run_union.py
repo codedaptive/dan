@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_run_union import run_union
+from dan.timefmt.intervals import run_union
 
 
 @pytest.mark.parametrize("rows, expected", [

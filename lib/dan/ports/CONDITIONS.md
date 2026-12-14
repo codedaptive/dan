@@ -188,3 +188,11 @@
 - Plugin pane queries inherit the socket and notifications omit the session sound — lib/dan/contracts/panes.py::test_plugin_inherits_socket
 - A command can replace process and repository access independently — v2/tests/test_cmd_halt.py::test_cmd_halt
 - Deck inputs can replace the mailbox independently of the clock — v2/tests/test_deck_collect_messages.py::CollectTests::test_incremental_messages_reuse_same_object_without_opening_unchanged_db
+
+## Landing history
+
+- Commit verification returns an empty result for unknown revisions and noncommit objects — lib/dan/contracts/git.py::test_verified_commit
+- Git history reads preserve tree names, revision parents, squash refs, trailers and diffs — lib/dan/contracts/git.py::test_history_reads
+- A version-checked request starts at the reported zone base — lib/dan/contracts/wuji.py::test_prechecked_request
+- Omitting a later request preserves the original patch and change ID — lib/dan/contracts/wuji.py::test_squash_without
+- Initialization writes evidence rules and guard setup refuses foreign hooks — lib/dan/contracts/wuji.py::test_guard_setup

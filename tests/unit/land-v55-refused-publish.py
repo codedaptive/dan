@@ -2,7 +2,6 @@
 import contextlib
 import importlib
 import json
-import subprocess
 import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -67,8 +66,7 @@ def world(tmp_path, monkeypatch):
                            manifest=tmp_path / "team.toml", cfg={})
     jj = FakeHistory()
     monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji")
-    monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(
-        run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
+    monkeypatch.setattr(cl.codeteam_jj.wuji.proc, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     for name in ("resolve_revision", "publish", "reset_integration", "land"):
         monkeypatch.setattr(cl.codeteam_jj, name, getattr(jj, name))
     monkeypatch.setattr(cl, "git", lambda repo, *args, **kwargs: SimpleNamespace(

@@ -10,10 +10,7 @@ def tool_version(name: str) -> str:
     dir); 'missing (not on PATH nor in <find_tool's second place>)' when neither has it (with no home known that
     place reads '~/.local/bin (not searched: no home known)'), 'unknown (<path>)' when it will not report a version.
     Never raises: push-up calls it after the branch has already moved on exchange."""
-    share = str(host.TOOL_DIR / "share")
-    if share not in sys.path:
-        sys.path.insert(0, share)
-    from codeteam_find_tool import find_tool
+    from dan.program.tools import find_tool
 
     path, places = find_tool(name)
     if path is None:

@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_team_counts import team_counts
+from dan.buildq.admission import team_counts
 
 
 @pytest.mark.parametrize("jobs, expected", [

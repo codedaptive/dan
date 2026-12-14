@@ -68,7 +68,7 @@ def test_import_time(tmp_path, caller):
         modules = {row[2].strip() for row in rows}
         if args is client:
             assert "dan.buildq.slot.client" in modules
-            assert not modules.intersection({"buildq.wiring", "dan.adapters.panes", "codeteam_hang",
+            assert not modules.intersection({"buildq.wiring", "dan.adapters.panes", "codeteam_hang", "dan.timefmt.hang",
                                              "pty", "termios", "ctypes", "tomllib", "dan.buildq.queue"})
         else:
             assert "ctypes.util" in modules

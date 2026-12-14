@@ -2,7 +2,7 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from lane_moved_tips import lane_moved_tips
+from dan.review.changes import lane_moved_tips
 
 
 def lane_entry_moved(team, members: list[tuple[str, str]],

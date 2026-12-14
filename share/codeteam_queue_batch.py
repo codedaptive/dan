@@ -16,14 +16,13 @@ import json
 from contextlib import nullcontext
 from pathlib import Path
 
-from codeteam_batch_causes import batch_causes
+from dan.review.batches import batch_causes
 from codeteam_batch_landed import batch_landed
-from codeteam_batch_slow_entry import batch_slow_entry
+from dan.review.batches import batch_slow_entry
 from codeteam_batch_verdict import batch_verdict
 from codeteam_checkout_notice import checkout_notice
-from codeteam_failing_test_callees import failing_test_callees
 from dan.failures.frames import failure_frames
-from codeteam_step_failed import step_failed
+from dan.failures.integration import step_failed
 
 CHECKOUT_MARKER = "queue-batch-checkout.json"     # an episode of failed checkouts, already told (checkout_notice)
 
@@ -50,7 +49,7 @@ def _frames(team, land, tree: Path, text: str) -> tuple[list[list], list[str]]:
     """A failing step's stack frames in the repo, then its failing tests' callees (tree's index, else the repo's),
     each once; and the failing tests whose callees answer was incomplete (_run_steps keeps them as
     "callees_incomplete")."""
-    callees, incomplete = failing_test_callees(tree, land.failing_test_names(text), repo=team.repo)
+    callees, incomplete = land.batch_callees(tree, land.failing_test_names(text), repo=team.repo)
     frames = []
     stack = [[relative, line] for raw, line in failure_frames(text)
              if (relative := _inside(tree, raw)) is not None]

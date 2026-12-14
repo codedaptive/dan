@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_team_slot import team_slot
+from dan.buildq.admission import team_slot
 
 
 CLASSES = ("land", "full", "post", "pre", "dev")

@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 from dan.fakes.launchd import LaunchctlCommands
 
 setup = importlib.import_module("land-v55-setup")
@@ -45,8 +46,8 @@ def test_service_install(tmp_path, monkeypatch, capsys, case, loaded):
         (agents / f"{new}.plist").write_bytes(b"existing plist\x00bytes")
     fake = LaunchctlCommands(loaded={old: loaded}, failed_bootouts={old} if case.startswith("refused") else ())
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setattr(cl.codeteam_launchd.subprocess, "run", fake.run)
-    monkeypatch.setattr(cl.codeteam_launchd.time, "sleep", fake.sleep)
+    monkeypatch.setattr(cl.services.subprocess, "run", fake.run)
+    monkeypatch.setattr("time.sleep", fake.sleep)
     monkeypatch.setattr(cl.os, "getuid", lambda: 501)
     exit_code = 0
     try:
@@ -118,8 +119,8 @@ def test_service_status_remove(tmp_path, monkeypatch, capsys, action, loaded, ex
         (agents / name).write_bytes(contents)
     fake = LaunchctlCommands(loaded=loaded)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setattr(cl.codeteam_launchd.subprocess, "run", fake.run)
-    monkeypatch.setattr(cl.codeteam_launchd.time, "sleep", fake.sleep)
+    monkeypatch.setattr(cl.services.subprocess, "run", fake.run)
+    monkeypatch.setattr("time.sleep", fake.sleep)
     monkeypatch.setattr(cl.os, "getuid", lambda: 501)
     cl.cmd_service(cl.Team(str(manifest)), SimpleNamespace(action=action))
     if action == "status":
@@ -135,20 +136,28 @@ def test_imports_launchd_from_own_checkout():
         share = Path(tmp) / "share"
         share.mkdir()
         (share / "codeteam_launchd.py").write_text("DECOY = True\n")
+        decoy = Path(tmp) / "lib" / "dan" / "program"
+        decoy.mkdir(parents=True)
+        (decoy.parent / "__init__.py").touch()
+        (decoy / "__init__.py").touch()
+        (decoy / "services.py").write_text("DECOY = True\n")
         cwd = os.getcwd()
         try:
             os.chdir(tmp)
             with (patch.dict(sys.modules), patch.object(sys, "path", list(sys.path)),
                   patch.object(sys, "path_importer_cache", {})):
-                sys.modules.pop("codeteam_launchd", None)
+                sys.path.insert(0, str(decoy.parents[1]))
+                for key in list(sys.modules):
+                    if key == "dan" or key.startswith("dan.") or key == "codeteam_launchd":
+                        sys.modules.pop(key)
                 loader = importlib.machinery.SourceFileLoader(
                     "cl_service_checkout_test", str(ROOT / "bin" / "codeteam-land"))
                 spec = importlib.util.spec_from_loader(loader.name, loader)
                 module = importlib.util.module_from_spec(spec)
                 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
                     loader.exec_module(module)
-                assert Path(module.codeteam_launchd.__file__).resolve() == ROOT / "share" / "codeteam_launchd.py"
-                assert not hasattr(module.codeteam_launchd, "DECOY")
+                assert Path(module.services.__file__).resolve() == ROOT / "lib/dan/program/services.py"
+                assert not hasattr(module.services, "DECOY")
         finally:
             os.chdir(cwd)
 
@@ -157,13 +166,15 @@ def test_launchd_reinstall_delegates_to_shared_module():
     fake = LaunchctlCommands()
     run, sleep = fake.run, fake.sleep
     plist = Path("/tmp/sample.plist")
-    result = cl.codeteam_launchd.ReinstallResult(False, "fake reason from shared module")
-    with patch.object(cl.codeteam_launchd, "reinstall", return_value=result) as reinstall:
-        reason = cl.launchd_reinstall("sample", plist, 501, run=run, sleep=sleep,
-                                      poll_s=0.5, retry_s=1.5)
+    from dan.model.queue import ReinstallResult
+    from dan.adapters.launchd import Launchctl
+    result = ReinstallResult(False, "fake reason from shared module")
+    with patch.object(Launchctl, "reinstall", return_value=result) as reinstall:
+        service = cl.services.launchctl(501, run=run, sleep=sleep, poll_s=0.5, retry_s=1.5)
+        reason = service.reinstall("sample", plist).reason
     assert reason == "fake reason from shared module"
-    reinstall.assert_called_once_with("sample", plist, 501, run=run, sleep=sleep,
-                                      poll_s=0.5, retry_s=1.5)
+    assert (service.domain, service.poll_s, service.retry_s) == ("gui/501", 0.5, 1.5)
+    reinstall.assert_called_once_with("sample", plist)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_batch_causes import batch_causes
+from dan.review.batches import batch_causes
 
 
 def members(entry):

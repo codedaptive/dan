@@ -1,6 +1,12 @@
 #!/opt/homebrew/bin/python3 -u
 """Cargo folder discovery through the shared package interface, with all original cases."""
+import sys
+from pathlib import Path
+
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
+from dan.zone.workspace import cargo_package_folders
 
 
 @pytest.mark.parametrize("manifests,expected", [
@@ -16,10 +22,12 @@ import pytest
     ({".": "[workspace]\n", "crates/broken": '[package\nname = "broken"\n',
       "crates/good": '[package]\nname = "good"\n'}, {"good": "crates/good"}),
 ], ids=["members-and-skipped", "duplicate-names", "root-package", "no-root", "malformed"])
-def test_cargo_package_folders(tmp_path, write_manifest, cargo_folders, manifests, expected):
+def test_cargo_package_folders(tmp_path, shared_files, manifests, expected):
     for folder, text in manifests.items():
-        write_manifest(tmp_path, folder, text)
-    assert cargo_folders(tmp_path) == expected
+        shared_files.ensure_folder(tmp_path / folder)
+        shared_files.write(tmp_path / folder / "Cargo.toml", text)
+    assert cargo_package_folders(tmp_path, walk=shared_files.walk, read=shared_files.read_text,
+                                 is_file=lambda path: shared_files.exists(path) and shared_files.info(path).is_file) == expected
 
 
 if __name__ == "__main__":

@@ -67,7 +67,7 @@ def cmd_test_one(args, *, ports):
     is a named kind other than the run's group is skipped, with or without kinds by name (plan_tests). With CODETEAM_OWNS empty or unset, the root is refused (exit 2) rather than
     passing with no tests or running the whole repo.
     With CODETEAM_KINDS_BY_NAME=1 (exactly 1 after strip; kinds_mode), the run selects its group's tests by name
-    (Bob's V55-25 item 1): pytest loads codeteam_kinds_pytest with --codeteam-kind=<group>, from codeteam's share
+    (Bob's V55-25 item 1): pytest loads dan.program.kinds with --codeteam-kind=<group>, from codeteam's lib
     folder put first on the children's PYTHONPATH, and runs only the tests under a folder named the group; a test
     under no such folder is a ZUT, run only in the unit run unless its own markers keep it out of a unit run. A .sh outside the repo test folders, found, owned or
     given as DIR, runs only when its folder names this group, or none does and it is a unit run, or it reads the
@@ -107,7 +107,7 @@ def cmd_test_one(args, *, ports):
     no test (make turns it into 2; zone-tool test records FAIL, exit 1, reason "ran no test"), else 0;
     exit 5 is the whole_set_refused refusal above.
     The paths, the children's command and environment, and
-    the run and its report are share/codeteam_dir_paths.py, codeteam_child_command.py and dan.zone.run_planned (D526).
+    the run and its report are dan.zone.selection and dan.zone.run_planned (D526).
     The children run with their own TMPDIR, a fresh folder under the caller's (the system's when the caller's names
     no existing folder), removed when the run ends, so side-by-side runs never share pytest's basetemp. Only here, not
     in `zone-tool test`, so a build run outside test-one keeps the caller's TMPDIR: SwiftPM's build-folder locks live

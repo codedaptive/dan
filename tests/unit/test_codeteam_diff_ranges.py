@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_diff_ranges import diff_ranges
+from dan.review.changes import diff_ranges
 
 
 @pytest.mark.parametrize("diff,expected", [

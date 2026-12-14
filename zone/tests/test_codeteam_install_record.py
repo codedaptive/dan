@@ -2,7 +2,7 @@
 
 import pytest
 
-from codeteam_install_record import install_record
+from dan.team.install import install_record
 
 
 @pytest.mark.parametrize("content,expected,string_path", [
@@ -48,25 +48,24 @@ from codeteam_install_record import install_record
     pytest.param('[branches]\ndevelop = 3\n', ValueError, False, id="wrong-branch-value"),
     pytest.param('[mirror]\nremote = 1\n', ValueError, False, id="wrong-remote-value"),
 ])
-def test_install_record(tmp_path, content, expected, string_path):
+def test_install_record(tmp_path, content, expected, string_path, shared_files):
     path = tmp_path / "install.toml"
     if content is not None:
-        path.write_text(content)
+        shared_files.write(path, content)
     argument = str(path) if string_path else path
     if expected is ValueError:
         with pytest.raises(ValueError) as exc:
-            install_record(argument)
+            install_record(argument, files=shared_files)
         assert str(path) in str(exc.value)
     else:
-        assert install_record(argument) == expected
+        assert install_record(argument, files=shared_files) == expected
 
 
-def test_install_record_default_path(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+def test_install_record_default_path(tmp_path, shared_files):
     path = tmp_path / ".codeteam" / "install.toml"
-    path.parent.mkdir()
-    path.write_text('[harness]\nclaude_code = true\n[mirror]\nremote = "home-remote"\n')
-    assert install_record() == {
+    shared_files.ensure_folder(path.parent)
+    shared_files.write(path, '[harness]\nclaude_code = true\n[mirror]\nremote = "home-remote"\n')
+    assert install_record(files=shared_files) == {
         "exists": True, "harness": {"claude_code": True},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
         "mirror_remote": "home-remote",

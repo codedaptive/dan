@@ -7,16 +7,17 @@ HEAD; tessera's one-line lock change otherwise ran 55 steps over 7 zones. Both s
 `git show`, since the build may touch the working copy.
 """
 import os
-import subprocess
+from functools import partial
+from dan.zone.storage import is_file
 from collections.abc import Callable
 from pathlib import Path
 
-from codeteam_cargo_folders import cargo_package_folders
-from codeteam_lock_reach import lock_changed_folders
+from dan.zone.workspace import cargo_package_folders
+from dan.testsel.cargo import lock_changed_folders
 
 
 def unscoped_reach(tree, path: str, base: str | None, docs: tuple[str, ...],
-                   owners: Callable[[str], set[str]]) -> set[str] | None:
+                   owners: Callable[[str], set[str]], *, ports) -> set[str] | None:
     """The zones `path`, a changed file in no zone's scope, reaches: set() for a document (a `docs` suffix) and for any
     other file that is not a Cargo.lock (D615, Bob 2026-11-21: an integration run tests the changed kit and the kits
     that touch it, never every kit; a root file that a kit does depend on says so in [land.contracts], which the
@@ -29,13 +30,14 @@ def unscoped_reach(tree, path: str, base: str | None, docs: tuple[str, ...],
         return set()
     if base is None:
         return None
-    sides = [subprocess.run(["git", "show", f"{rev}:{path}"], cwd=tree, capture_output=True, text=True)
+    sides = [ports.proc.run(["git", "show", f"{rev}:{path}"], cwd=str(tree), stdin=None)
              for rev in (base, "HEAD")]
     if any(side.returncode for side in sides):
         return None
     where = os.path.dirname(path)
-    folders = cargo_package_folders(Path(tree) / where)
-    changed = None if folders is None else lock_changed_folders(sides[0].stdout, sides[1].stdout, folders)
+    folders = cargo_package_folders(Path(tree) / where, walk=ports.files.walk,
+                                    is_file=partial(is_file, ports=ports), read=ports.files.read_text)
+    changed = None if folders is None else lock_changed_folders(sides[0].text(), sides[1].text(), folders)
     if changed is None:
         return None
     zones = [owners(f"{where}/{c}" if where else c) for c in changed]

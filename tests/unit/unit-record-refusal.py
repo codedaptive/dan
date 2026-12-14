@@ -4,8 +4,8 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_unit_record_refusal import unit_record_refusal
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
+from dan.testsel.records import unit_record_refusal
 
 
 class UnitRecordRefusalTests(unittest.TestCase):

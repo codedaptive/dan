@@ -1,7 +1,7 @@
 """generated_write: whether a write outside the walls is a generated file this v5.5 request may carry (SPEC v5.5 §18).
 
 A request that changes a generated file's input regenerates that file in the same request, wherever it lies, so the
-guard lets the write through. Which files cross is codeteam_generated_crossing's answer, which land's G1 is to give too;
+guard lets the write through. Which files cross is dan.paths.walls.generated_crossing's answer, which land's G1 is to give too;
 this module only gathers its inputs: the paths the request changed itself plus the path being written.
 The request folder is a Wuji request folder of this lane (wuji_request), read with git by git_changes: the request's
 changes since its merge-base with the zone branch. Wuji's join rebases the request onto the zone, so the zone's commits

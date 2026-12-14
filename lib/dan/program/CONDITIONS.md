@@ -22,3 +22,11 @@
 ## Session
 
 - The path-loaded API stall check uses the local bounded transcript reader — tests/runtime/integration/test_v55_run_sh_ct_cases.py::test_api_error_timestamp
+- The checkout plugin selects only the requested test kind — zone/tests/integration/test_codeteam_kinds_pytest.py::test_selected_kind_runs_only_its_tests
+- Push-up fails closed if the ownership reader is unavailable — tests/runtime/test_walls_refusals.py::test_missing_module_reports_only_share
+- The landing entry binds its own checkout’s launch service — tests/unit/land-v52-service.py::test_imports_launchd_from_own_checkout
+- Land binds command reads, queue lookups and the shared itest lock before executing fragments — tests/unit/land-v55-share-bindings.py::test_landing_command_bindings
+
+## Landing history
+
+- Every history attribute read by an exec section or a host-bound module resolves in a fresh land entry — tests/program/test_land_history.py::test_land_history_names

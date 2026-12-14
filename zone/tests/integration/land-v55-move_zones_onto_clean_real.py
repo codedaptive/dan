@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 @pytest.mark.parametrize("previous", ["failed: boom"], ids=["failed-move-folder-behind"])
 def test_move_zones_onto_refreshes_previously_failed_folder(ccwuji_sandbox, tmp_path, monkeypatch, previous):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ("app", "web"), ("integration", "zone/app", "zone/web"), remote="origin.git")
     command(repo, "git", "push", "origin", "integration", "zone/app", "zone/web")
     manifest = tmp_path / "team.toml"

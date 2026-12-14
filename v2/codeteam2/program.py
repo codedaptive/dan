@@ -14,6 +14,7 @@ from dan.model.team import TeamSettings
 from dan.ports.team import TeamPorts
 from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
+from dan.team.install import install_record
 
 from .machine import clock, files, open_panes, proc
 
@@ -28,15 +29,6 @@ def load_v1():
 
 
 v1 = load_v1()
-
-
-def _install_record():
-    # Read the installer once for this team.
-    spec = importlib.util.spec_from_file_location("codeteam_install_record",
-                                                  CT_HOME / "share" / "codeteam_install_record.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.install_record()
 
 
 class LoopManifest(v1.Team):
@@ -56,7 +48,7 @@ def open_team(manifest):
     legacy = LoopManifest(path)
     ports = TeamPorts(files, clock, LegacySeats(v1, legacy), Path.home() / ".claude/tasks", _warn)
     try:
-        record = _install_record()
+        record = install_record(files=files)
     except Exception as error:
         # Report a broken installer only when a session requests trust.
         record = error.with_traceback(None)
@@ -82,7 +74,7 @@ session_git = GitAdapter(proc, files, env=os.environ, session=True)
 
 def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     """Compose the loop once per team. Sample redirected turn paths and child environments at use."""
-    from codeteam_disk_free import disk_free_gib
+    from dan.buildq.capacity import disk_free_gib
     from dan.adapters.mailstore import SqliteMailStore
     from dan.adapters.net import HttpNet
     from dan.adapters.patrol import SessionLedger

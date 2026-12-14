@@ -26,7 +26,6 @@ def tool_environment(tmp_path_factory):
     source = Path(__file__).resolve().parents[4] / "bin"
     (checkout / "share").mkdir()
     (checkout / "lib").symlink_to(source.parent / "lib", target_is_directory=True)
-    shutil.copy2(source.parent / "share" / "codeteam_find_tool.py", checkout / "share")
     shutil.copy2(source / "codeteam-check-team", checkout / "bin")
     shutil.copy2(source / "land_v55" / "session" / "_tool_load.py", session)
     shutil.copytree(source / "land_v55" / "session" / "check_team", session / "check_team",

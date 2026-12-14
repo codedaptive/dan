@@ -11,6 +11,6 @@ import pytest
     pytest.param({"build_seconds": "160"}, "", id="string-value"),
 ])
 def test_build_part(record, expected):
-    from codeteam_build_part import build_part
+    from dan.timefmt.build_seconds import build_part
 
     assert build_part(record) == expected

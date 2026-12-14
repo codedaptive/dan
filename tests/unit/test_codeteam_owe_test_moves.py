@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_owe_test_moves import owe_test_moves
+from dan.paths.moves import owe_test_moves
 
 A, B, C = "tests/integration/test_a.py", "tests/integration/test_b.py", "tests/integration/test_c.py"
 M, Z = "tests/integration/test_m.py", "tests/integration/test_z.py"

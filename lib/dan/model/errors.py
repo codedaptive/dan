@@ -69,15 +69,16 @@ class Denied(Exception):
 
 class WujiRefused(JjError):
     """A parsed refusal. Extra fields such as paused_folder and refused_paths survive."""
-    def __init__(self, answer: dict):
+    def __init__(self, answer: dict, *, verb: str = ""):
         from .history import Refusal
         self.answer = answer
-        value = answer["outcome"]
+        value = answer.get("outcome")
         try:
             self.outcome = Refusal(value)
         except ValueError:
             self.outcome = value
-        super().__init__(f"ccwuji {answer['verb']} {answer['outcome']}: {'; '.join(answer.get('lines', ()))}")
+        super().__init__(f"ccwuji {answer.get('verb', verb)} {value}: {'; '.join(answer.get('lines', ()))}"
+                         + (f"; stderr: {answer['stderr']}" if verb and answer.get("stderr") else ""))
 
 
 class JinError(Exception):

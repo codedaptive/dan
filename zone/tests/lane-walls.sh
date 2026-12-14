@@ -1,5 +1,5 @@
 #!/bin/bash
-# zone/tests/lane-walls.sh: share/lane_walls.py, the ownership rule the zone guard, push-up and landing share
+# zone/tests/lane-walls.sh: dan.paths.walls, the ownership rule the zone guard, push-up and landing share
 # (R-3, S-7, S-8). Table cases in one inline python run with /opt/homebrew/bin/python3, each reported by name:
 # the constants and the frozen Walls; refused_by for zoned, walled and '.' lanes (areas, owns, case folding,
 # reference docs, lockfiles, orchestrator_owns, lane_shared); owns_doc, lockfile, orchestrator_owned, walled() and others();
@@ -19,10 +19,11 @@ import subprocess
 import sys
 
 root, tmp = sys.argv[1], pathlib.Path(sys.argv[2])
-share = os.path.join(root, "share")
-sys.path.insert(0, share)
+lib = os.path.join(root, "lib")
+sys.path.insert(0, lib)
 
-import lane_walls as lw
+from dan.paths import walls as lw
+from dan.program.walls import load_walls
 
 ORC = "orchestrator"   # the owner the contract names when no lane owns a refused path
 
@@ -36,7 +37,7 @@ def refused(rel, w):
 
 
 def load(**kw):
-    return lw.load_walls(**kw)
+    return load_walls(**kw)
 
 
 # A copy of the shape of team/team.json: cli and zone are whole-repo lanes ('.') with owns;
@@ -508,15 +509,15 @@ builtins.open = no_file
 io.open = no_file
 pathlib.Path.open = no_file
 pathlib.Path.read_text = no_file
-spec = importlib.util.spec_from_file_location("lane_walls", sys.argv[1])
-loaded = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(loaded)
+sys.path.insert(0, sys.argv[1])
+from dan.paths import walls
+from dan.program.walls import load_walls
 print("IMPORT-OK")
 '''
 
 
 def trapped():
-    r = subprocess.run([sys.executable, "-I", "-B", "-c", TRAP, os.path.join(share, "lane_walls.py")],
+    r = subprocess.run([sys.executable, "-I", "-B", "-c", TRAP, lib],
                        capture_output=True, text=True)
     if r.returncode == 0 and r.stdout.strip().endswith("IMPORT-OK"):
         return "IMPORT-OK"

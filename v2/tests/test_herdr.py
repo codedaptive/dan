@@ -213,7 +213,7 @@ class TestHerdrLaunchd(unittest.TestCase):
             self.commands.events.append(("wait_for_bootout", target))
             return True if target == self.old_target else next(results)
 
-        with patch.object(herdr_ensure_server.codeteam_launchd, "wait_for_bootout",
+        with patch.object(type(herdr_ensure_server.launchctl()), "wait_for_bootout",
                           side_effect=wait_for_bootout) as wait:
             self.assertTrue(self.client.ensure_server())
         self.assertEqual(wait.call_args_list, [call(self.target)] * 3 + [call(self.old_target)])

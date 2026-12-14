@@ -24,11 +24,12 @@ def _entry(mode, oid):
 
 
 class GitAdapter:
-    def __init__(self, proc: Proc, files: Files, *, env, executable="git", landing=False, guarded=False, session=False):
+    def __init__(self, proc: Proc, files: Files, *, env, executable="git", landing=False, guarded=False, session=False, history=False):
         self.proc = proc
         self._files = files
         self.executable = executable
-        self.env = dict(env)
+        self.history = history
+        self.env = env if history else dict(env)
         if session:
             # Keep the caller's tool order, inserting missing git-lfs search paths beside Homebrew.
             parts = self.env.get("PATH", "").split(":")
@@ -42,7 +43,7 @@ class GitAdapter:
         self.guarded = guarded
 
     def _run(self, repo, *args, ok=(0,), stdin=b"", index=None):
-        env = self.env
+        env = dict(self.env) if self.history else self.env
         if self.guarded:
             env = {k: v for k, v in env.items() if not k.startswith("GIT_")}
             env.update(GIT_CEILING_DIRECTORIES=str(Path(repo).absolute().parent), GIT_LITERAL_PATHSPECS="1")
@@ -50,11 +51,24 @@ class GitAdapter:
         if index:
             env = dict(env, GIT_INDEX_FILE=index)
         try:
-            r = self.proc.run([self.executable, *args], cwd=str(repo), env=env, stdin=stdin)
+            if self.history and self.executable == "git":
+                r = self.proc.run(["git", "-C", str(repo), *args], env=env, stdin=stdin)
+            else:
+                r = self.proc.run([self.executable, *args], cwd=str(repo), env=env, stdin=stdin)
         except ProcessError as e:
+            if self.history and isinstance(e.__cause__, FileNotFoundError):
+                if not self._files.is_dir(repo):
+                    raise GitError(f"no folder at {repo}") from e
+                raise GitError(f"{self.executable} not found") from e
             raise GitError(f"git {args[0]} in {repo}: {e}") from e
         if r.returncode not in ok:
-            raise GitError(f"git {' '.join(args[:2])} exited {r.returncode} in {repo}: "
+            location = "" if self.history else f" in {repo}"
+            label = args[:2]
+            if self.history and self.executable == "git" and args[0] == "reset":
+                label = args[:1]
+            if self.history and args == ("config", "--get", "core.sparseCheckout"):
+                label = args
+            raise GitError(f"git {' '.join(label)} exited {r.returncode}{location}: "
                            f"{r.stderr.decode(errors='replace').strip()}", r.returncode, r.stdout, r.stderr)
         return r
 
@@ -74,7 +88,7 @@ class GitAdapter:
         return self._line(repo, "rev-parse", "--path-format=absolute", "--git-common-dir" if common else "--git-dir")
 
     def git_path(self, repo, name):
-        return self._line(repo, "rev-parse", "--path-format=absolute", "--git-path", name)
+        return self._line(repo, "rev-parse", *(() if self.history else ("--path-format=absolute",)), "--git-path", name)
 
     def resolve(self, repo, revision="HEAD", *, short=None):
         mode = "--verify" if short is None else f"--short={short}" if short else "--short"
@@ -88,6 +102,8 @@ class GitAdapter:
         return self._line(repo, "cat-file", "-t", revision)
 
     def blob(self, repo, revision):
+        if self.history:
+            return self._run(repo, "show", revision).stdout
         return self._run(repo, "cat-file", "blob", revision).stdout
 
     def tree(self, repo, revision, *, recursive=True, paths=(), directories=False):
@@ -258,14 +274,18 @@ class GitAdapter:
         return _fields(self._run(repo, "check-attr", "-z", name, "--", path).stdout)[2]
 
     def sparse_paths(self, repo):
-        if self.config(repo, "core.sparseCheckout") != "true":
+        sparse = self.config(repo, "core.sparseCheckout") or ""
+        if (sparse.strip() if self.history else sparse) != "true":
             return (".",)
         listing = self._line(repo, "sparse-checkout", "list")
         return tuple(line.strip().removesuffix("/") for line in listing.splitlines() if line.strip())
 
     def worktrees(self, repo):
         from dan.model.git import Worktree
-        data = self._run(repo, "worktree", "list", "--porcelain", "-z").stdout
+        if self.history:
+            data = self._run(repo, "worktree", "list", "--porcelain").stdout.replace(b"\n", b"\0")
+        else:
+            data = self._run(repo, "worktree", "list", "--porcelain", "-z").stdout
         trees = []
         for record in data.split(b"\0\0"):
             if record:
@@ -276,7 +296,7 @@ class GitAdapter:
 
     def add_worktree(self, repo, path, start, *, branch=None, detached=False, force=False):
         flags = (["--detach"] if detached else []) + (["-f"] if force else []) + (["-b", branch] if branch else [])
-        self._run(repo, "worktree", "add", *flags, "--", path, start)
+        self._run(repo, "worktree", "add", *flags, *(() if self.history else ("--",)), path, start)
 
     def remove_worktree(self, repo, path, *, force=0):
         self._run(repo, "worktree", "remove", *(["--force"] * force), "--", path)
@@ -405,3 +425,60 @@ class GitAdapter:
 
     def clone_for_checks(self, repo, path):
         self._run(repo, "clone", "-q", "--shared", "--no-checkout", self.root(repo), path)
+
+    def verified_commit(self, repo, revision):
+        """A single commit, or the empty string for any nonzero rev-parse exit."""
+        try:
+            return self._line(repo, "rev-parse", "--verify", "-q", f"{revision}^{{commit}}").strip()
+        except GitError as error:
+            if error.code is None:
+                raise
+            return ""
+
+    def revision(self, repo, name, *, verify=False, quiet=False):
+        flags = (["--verify"] if verify else []) + (["--quiet"] if quiet else [])
+        return self._line(repo, "rev-parse", *flags, name).strip()
+
+    def current_branch(self, repo):
+        return self._line(repo, "branch", "--show-current").strip()
+
+    def tree_names(self, repo, revision, *, directories=()):
+        if directories:
+            return self._line(repo, "ls-tree", "-d", "--name-only", revision, "--", *directories).splitlines()
+        raw = self._run(repo, "ls-tree", "-r", "--name-only", "-z", revision).stdout
+        return list(filter(None, raw.decode().split("\0")))
+
+    def squash_refs(self, repo):
+        fmt = "%(refname) %(objectname) %(trailers:key=Wuji-Change-Id,valueonly,separator=)"
+        lines = self._line(repo, "for-each-ref", "--format=" + fmt, "refs/wuji/squash/", "refs/wuji/request-squash/")
+        return [tuple(line.split(" ", 2)) for line in lines.splitlines()]
+
+    def ref_message(self, repo, ref):
+        return self._run(repo, "for-each-ref", "--format=%(contents)", ref).text()
+
+    def ref_change(self, repo, ref):
+        return self._line(repo, "for-each-ref", "--format=%(trailers:key=Wuji-Change-Id,valueonly,separator=)", ref).strip()
+
+    def trailer(self, repo, revision, key):
+        separator = ",separator=" if key == "Wuji-Change-Id" else ""
+        return self._line(repo, "log", "-1", f"--format=%(trailers:key={key},valueonly{separator})", revision).strip()
+
+    def request_trailers(self, repo, revisions):
+        rows = self._line(repo, "log", "--format=%(trailers:key=Wuji-Request,valueonly)%x00", revisions)
+        return [value.strip() for value in rows.split("\0")[:-1]]
+
+    def ahead(self, repo, base, tip):
+        return bool(self._line(repo, "rev-list", "-n", "1", f"{base}..{tip}").strip())
+
+    def parent_and_base(self, repo, commit, origin):
+        parent, base = self._line(repo, "rev-parse", f"{commit}^", f"{origin}^{{commit}}").split()
+        return parent, base
+
+    def diff_text(self, repo, base, tip):
+        return self._run(repo, "diff", base, tip).text()
+
+    def report(self, args, cwd):
+        """Text reports still read by the W8 landing scripts."""
+        from types import SimpleNamespace
+        result = self._run(cwd, *args)
+        return SimpleNamespace(stdout=result.text(), stderr=result.error_text(), returncode=result.returncode)

@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_record_paths import record_paths
+from dan.testsel.records import record_paths
 
 
 @pytest.mark.parametrize("text, expected", [

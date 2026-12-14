@@ -109,7 +109,7 @@ def test_failing_step_callee_results(fixture, monkeypatch, tmp_path, incomplete)
     f.state["fail"] = "tb"
     # Only existing files inside the checkout count, once per resolved path and line.
     f.state["text"] += f"\n{f.paths[0]}:2\nmissing.py:3\n./src/b.py:7\n{tmp_path}/itest/src/b.py:5"
-    monkeypatch.setattr(codeteam_queue_batch, "failing_test_callees",
+    monkeypatch.setattr(f.land, "batch_callees",
                         Mock(return_value=[[["src/b.py", None]], incomplete]))
     verdict = Mock(return_value=True)
     monkeypatch.setattr(codeteam_queue_batch, "batch_verdict", verdict)

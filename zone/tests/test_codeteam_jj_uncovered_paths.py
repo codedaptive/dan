@@ -19,8 +19,8 @@ import pytest
     pytest.param(["  b/x.txt/ ", "c/", "b/x.txt", " c ", "a/x/"], {"a"}, [],
                  ["b/x.txt", "c", "a/x"], id="normalize-deduplicate-order"),
 ])
-def test_uncovered_paths(load_share, tmp_path, paths, have, recorded, expected):
-    (tmp_path / "Cargo.lock").write_text("lock\n")
-    (tmp_path / "directory").mkdir()
-    result = load_share("codeteam_jj_uncovered_paths.py").uncovered_paths(tmp_path, paths, have, recorded)
+def test_uncovered_paths(flow, tmp_path, paths, have, recorded, expected):
+    flow.files.write_text(tmp_path / "Cargo.lock", "lock\n")
+    flow.files.ensure_folder(tmp_path / "directory")
+    result = flow.uncovered_paths(tmp_path, paths, have, recorded)
     assert result == expected

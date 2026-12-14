@@ -1,6 +1,6 @@
 import pytest
 
-import codeteam_shell_kind as module
+import dan.zone.selection as module
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -19,23 +19,19 @@ import codeteam_shell_kind as module
     ('unset CODETEAM_TEST_GROUP\n', "unit"),
     ('echo ok\n', "unit"),
 ])
-def test_shell_variable_expansion_classifies_unnamed_file(tmp_path, text, expected):
+def test_shell_variable_expansion_classifies_unnamed_file(tmp_path, text, expected, shared_files):
     path = tmp_path / "test_case.sh"
-    path.write_text(text)
-    assert module.shell_test_kind(path, "tests/test_case.sh") == expected
+    shared_files.write(path, text)
+    assert module.shell_test_kind(path, "tests/test_case.sh", files=shared_files) == expected
 
 
-def test_folder_kind_overrides_group_read(tmp_path):
+def test_folder_kind_overrides_group_read(tmp_path, shared_files):
     path = tmp_path / "test_case.sh"
-    path.write_text('echo "$CODETEAM_TEST_GROUP"\n')
-    assert module.shell_test_kind(path, "zone/tests/integration/test_case.sh") == "integration"
+    shared_files.write(path, 'echo "$CODETEAM_TEST_GROUP"\n')
+    assert module.shell_test_kind(path, "zone/tests/integration/test_case.sh", files=shared_files) == "integration"
 
 
-def test_unreadable_unnamed_file_defaults_to_unit(tmp_path):
+def test_unreadable_unnamed_file_defaults_to_unit(tmp_path, shared_files):
     path = tmp_path / "test_case.sh"
-    path.write_text('echo "$GROUP"\n')
-    path.chmod(0)
-    try:
-        assert module.shell_test_kind(path, "tests/test_case.sh") == "unit"
-    finally:
-        path.chmod(0o600)
+    shared_files.ensure_folder(path)
+    assert module.shell_test_kind(path, "tests/test_case.sh", files=shared_files) == "unit"

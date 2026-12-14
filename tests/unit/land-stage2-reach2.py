@@ -9,6 +9,7 @@ from unittest.mock import patch
 setup = importlib.import_module("land-v55-setup")
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 sys.path.insert(0, str(ROOT / "share"))
 cl = setup.load_entry("cl_reach2")
 

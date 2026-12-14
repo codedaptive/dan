@@ -5,8 +5,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / "share"))
-from codeteam_lock_reach import lock_changed_folders  # noqa: E402
+sys.path.insert(0, str(ROOT / "lib"))
+from dan.testsel.cargo import lock_changed_folders  # noqa: E402
 
 
 def test_lock_changed_folders():

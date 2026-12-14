@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_integration_send_back import integration_send_back
+from dan.failures.integration import integration_send_back
 
 
 @pytest.mark.parametrize("wos,landing,commit,results,frames,present,absent", [

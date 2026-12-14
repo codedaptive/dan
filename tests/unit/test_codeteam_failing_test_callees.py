@@ -1,4 +1,6 @@
 import json
+from functools import partial
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -7,15 +9,17 @@ from codeteam_failing_test_callees import failing_test_callees
 
 
 @pytest.fixture
-def ccting(tmp_path, monkeypatch):
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    tool = bin_dir / "ccting"
-    tool.write_text("#!/bin/sh\nexit 0\n")
-    tool.chmod(0o755)
-    monkeypatch.setenv("PATH", str(bin_dir))
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    return tool
+def ccting(tmp_path):
+    return str(tmp_path / "bin" / "ccting")
+
+
+@pytest.fixture
+def query_callees(shared_files, ccting):
+    def find_tool(name):
+        assert name == "ccting"
+        return ccting, None
+
+    return partial(failing_test_callees, find_tool=find_tool, ports=SimpleNamespace(files=shared_files))
 
 
 def complete_answer(targets=(), callees=(), folder=None):
@@ -35,13 +39,13 @@ def complete_answer(targets=(), callees=(), folder=None):
      [["src/a.py", None], ["src/b.py", None]]),
     (["src/missing.py"], [], []),
 ], ids=["dedupe-and-filter", "missing-target"])
-def test_failing_test_callees_paths(tmp_path, ccting, finished, targets, callees, frames):
+def test_failing_test_callees_paths(tmp_path, ccting, finished, query_callees, shared_files, targets, callees, frames):
     tree = tmp_path / "tree"
-    (tree / "src").mkdir(parents=True)
-    (tree / "src/a.py").touch()
-    (tree / "src/b.py").touch()
+    shared_files.ensure_folder(tree / "src")
+    shared_files.write(tree / "src/a.py", "")
+    shared_files.write(tree / "src/b.py", "")
     run = Mock(return_value=finished(stdout=json.dumps(complete_answer(targets, callees, tree))))
-    assert failing_test_callees(tree, ["tests/test_a.py::Suite.test_one()"], run) == (frames, [])
+    assert query_callees(tree, ["tests/test_a.py::Suite.test_one()"], run) == (frames, [])
     run.assert_called_once_with([str(ccting), "callees", "test_one", "-p", str(tree), "-j", "-l", "10000"])
 
 
@@ -52,12 +56,12 @@ def test_failing_test_callees_paths(tmp_path, ccting, finished, targets, callees
     ("no-repo", ["tree"], []),
     ("ancestor", ["tree", "tree"], [["src/a.py", None]]),
 ])
-def test_failing_test_callees_index_roots(tmp_path, ccting, finished, state, roots, frames):
+def test_failing_test_callees_index_roots(tmp_path, ccting, finished, query_callees, shared_files, state, roots, frames):
     repo = tmp_path / "repo"
     tree = repo / "worktree"
-    (tree / "src").mkdir(parents=True)
-    (tree / "src/a.py").touch()
-    (repo / "repo-only.py").touch()
+    shared_files.ensure_folder(tree / "src")
+    shared_files.write(tree / "src/a.py", "")
+    shared_files.write(repo / "repo-only.py", "")
     calls = []
 
     def run(cmd):
@@ -70,7 +74,7 @@ def test_failing_test_callees_index_roots(tmp_path, ccting, finished, state, roo
         return finished(stdout=json.dumps(complete_answer([path], ["repo-only.py"], folder)))
 
     tests = ["tests/x.py::test_one", "tests/x.py::test_two"]
-    assert failing_test_callees(tree, tests, run, repo=None if state == "no-repo" else repo) == (frames, [])
+    assert query_callees(tree, tests, run, repo=None if state == "no-repo" else repo) == (frames, [])
     symbols = ["test_one"] if state == "no-repo" else (
         ["test_one", "test_one", "test_two"] if state == "repo" else
         ["test_one", "test_one"] if state == "neither" else ["test_one", "test_two"])
@@ -78,12 +82,10 @@ def test_failing_test_callees_index_roots(tmp_path, ccting, finished, state, roo
                      for symbol, root in zip(symbols, roots)]
 
 
-def test_failing_test_callees_missing_tool(tmp_path, monkeypatch):
-    (tmp_path / ".codegraph").mkdir()
-    monkeypatch.setenv("PATH", str(tmp_path / "empty-bin"))
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+def test_failing_test_callees_missing_tool(tmp_path, query_callees, shared_files):
+    shared_files.ensure_folder(tmp_path / ".codegraph")
     run = Mock(return_value=None)
-    assert failing_test_callees(tmp_path, ["test_one"], run) == ([], [])
+    assert query_callees(tmp_path, ["test_one"], run, find_tool=lambda name: (None, None)) == ([], [])
     run.assert_not_called()
 
 
@@ -98,17 +100,17 @@ def test_failing_test_callees_missing_tool(tmp_path, monkeypatch):
     pytest.param(["__tests__/a.test.ts > d > t", "a name with spaces", "tests/x.py::test_y[case]"], id="skip-with-case"),
     pytest.param(["tests/x.py::test_y[first]", "tests/x.py::test_y[second]"], id="shared-query"),
 ])
-def test_failing_test_callees_symbols(tmp_path, ccting, finished, names):
-    (tmp_path / "callee.py").touch()
+def test_failing_test_callees_symbols(tmp_path, ccting, finished, query_callees, shared_files, names):
+    shared_files.write(tmp_path / "callee.py", "")
     run = Mock(return_value=finished(stdout=json.dumps(complete_answer(callees=["callee.py"], folder=tmp_path))))
-    assert failing_test_callees(tmp_path, names, run) == ([["callee.py", None]], [])
+    assert query_callees(tmp_path, names, run) == ([["callee.py", None]], [])
     run.assert_called_once_with([str(ccting), "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
 
 
 @pytest.mark.parametrize("bad", ["truncated", "not-found", "bad-json", "none", "nonzero"])
-def test_failing_test_callees_incomplete(tmp_path, ccting, finished, bad):
-    (tmp_path / "partial.py").touch()
-    (tmp_path / "ok.py").touch()
+def test_failing_test_callees_incomplete(tmp_path, ccting, finished, query_callees, shared_files, bad):
+    shared_files.write(tmp_path / "partial.py", "")
+    shared_files.write(tmp_path / "ok.py", "")
     partial = complete_answer(["partial.py"], ["partial.py"], tmp_path)
     partial["truncated"] = True
     answers = {
@@ -121,7 +123,7 @@ def test_failing_test_callees_incomplete(tmp_path, ccting, finished, bad):
     }
     run = Mock(side_effect=[answers[bad], finished(stdout=json.dumps(complete_answer(callees=["ok.py"], folder=tmp_path)))])
     tests = ["tests/x.py::test_y[first]", "tests/x.py::test_y[second]", "tests/x.py::test_y[first]", "test_good"]
-    assert failing_test_callees(tmp_path, tests, run) == (
+    assert query_callees(tmp_path, tests, run) == (
         [["ok.py", None]], ["tests/x.py::test_y[first]", "tests/x.py::test_y[second]"])
     assert run.call_args_list == [
         (([str(ccting), "callees", symbol, "-p", str(tmp_path), "-j", "-l", "10000"],), {})

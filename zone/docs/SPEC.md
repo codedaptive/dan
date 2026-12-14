@@ -42,14 +42,16 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 
 What each call guarantees, what it refuses, and what other zones may rely on.
 
-### share/lane_walls.py: what a lane may edit
+### Lane edit rules in `dan.paths.walls`
 
 The one rule for "what may this lane edit", with one exception, SPEC v5.5 §18 item 2: a generated file the lane's v5.5
 request may carry (see the `refused_by` bullet). `share/claude-hooks/zone-guard.py` uses it for every edit by a zoned or walled
 lane (an unwalled `.` lane is checked only for orchestrator-owned paths, see the guard paragraph below).
 `codeteam push-up` uses it too (`walls_refusals` in `bin/land_v55/session/doors/walls_refusals.py`, ruling R-3), listing each refused path with its
-owner; push-up takes no generated-file exception, so it lists such a file as refused. Import it by path: put
-`<CODETEAM_HOME>/share` on `sys.path` and `import lane_walls`. Pure stdlib, Python 3.11. Importing it reads no environment and no file.
+owner; push-up takes no generated-file exception, so it lists such a file as refused.
+With `<CODETEAM_HOME>/lib` on `sys.path`, import `Walls`, `refused_by` and `generated_crossing` from
+`dan.paths.walls`. The program binding `dan.program.walls.load_walls` supplies local file readers to
+`dan.hooks.zone_guard.ownership.load_walls`. Importing the rules reads no environment or files.
 For a team whose manifest's `[land] root_files` holds `jin.toml`, the zone guard also refuses an Edit, Write, MultiEdit or NotebookEdit under `validation/jin/` (matched case-folded): only ccjin writes receipts there. A Bash run of ccjin is not refused.
 
 The zone guard adds one more exception, which push-up does not take: the team's `team/guard-allow.toml`, read anew on every call (Bob #13922).
@@ -60,7 +62,7 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
 - `Walls(lane, zone, owns, lanes, zone_docs, orchestrator_owns=())`: a frozen dataclass of one lane's facts. `lanes` is team.json's
   `"lanes"` as is (an entry may lack `owns` or `path`; one that is not a dict is skipped); `zone_docs` is
   `zone/zone-docs.json` (keys starting `_` are comments); `orchestrator_owns` (a tuple, the last field, default `()`, so an existing
-  `Walls(...)` construction keeps working) is the manifest's list of paths the orchestrator owns (settled S-8); the manifest's top-level `charter` key (read by `share/claude-hooks/zone_guard/charter.py`, not a `Walls` field) is a file path whose text `mode_start.py` shows again to the orchestrator and the designer on a compact start, and unset, empty, unreadable or missing prints nothing; the top-level key `workshop_files` (also not a `Walls` field) is read by `share/claude-hooks/zone_guard/workshop_refusal.py`: every session is refused a write to a path under one of its entries, whatever `orchestrator_owns` or `lane_shared` say, except the designer's session and its subagents (`CODETEAM_SESSION` names an `[[assistants]]` entry with role `designer` and there is no `CODETEAM_SWT`); with the key unset, nothing is refused. Methods: `others()` is `[(lane, path or glob)]` that
+  `Walls(...)` construction keeps working) is the manifest's list of paths the orchestrator owns (settled S-8); the manifest's top-level `charter` key (read by `lib/dan/hooks/zone_guard/charter.py`, not a `Walls` field) is a file path whose text `mode_start.py` shows again to the orchestrator and the designer on a compact start, and unset, empty, unreadable or missing prints nothing; the top-level key `workshop_files` (also not a `Walls` field) is read by `lib/dan/hooks/zone_guard/workshop_refusal.py`: every session is refused a write to a path under one of its entries, whatever `orchestrator_owns` or `lane_shared` say, except the designer's session and its subagents (`CODETEAM_SESSION` names an `[[assistants]]` entry with role `designer` and there is no `CODETEAM_SWT`); with the key unset, nothing is refused. Methods: `others()` is `[(lane, path or glob)]` that
   other lanes own (their zone folder, unless it is `""` or `"."`, and their `owns`); `walled()` is true for a
   whole-repo lane (zone `"."`) when `others()` is not empty; `orchestrator_owned(rel)` is true when `rel` matches an entry of
   `orchestrator_owns` the way `owns` matches (the folder and what is under it, an exact file, or a glob), or matches one with
@@ -105,12 +107,12 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   else the same match with case folded, else `ORCHESTRATOR` (no lane owns it). A walled lane is never its own
   owner. The guard needs only `None` against not `None`.
   One exception, in the guard and not in `refused_by` (SPEC v5.5 §18 item 2,
-  `share/claude-hooks/zone_guard/generated_write.py`): a write (the Write and Edit tools, or a shell write) the walls
+  `lib/dan/hooks/zone_guard/generated_write.py`): a write (the Write and Edit tools, or a shell write) the walls
   refuse still goes through when the path is in one of the lane's v5.5 request folders (`<team>/wo/<lane>/<name>`;
   a Wuji request folder of this lane (`wuji_request`,
-  `share/claude-hooks/zone_guard/wuji_request.py`; its record is `wuji-folder.json` in the worktree's git dir)), the
+  `lib/dan/hooks/zone_guard/wuji_request.py`; its record is `wuji-folder.json` in the worktree's git dir)), the
   manifest's `[land] generated` table is not
-  empty, `generated_crossing` (`share/codeteam_generated_crossing.py`) lets the path cross given the request's changed paths
+  empty, `generated_crossing` (`lib/dan/paths/walls.py`) lets the path cross given the request's changed paths
   plus the path. The changed paths: git's working tree against the
   base, the newer of the merge-base with `refs/heads/zone/<lane>` and, when the Wuji record has a `base` key, the
   merge-base with it, which must be a lowercase 40-hex commit id, else it refuses; with no `base` key, the zone merge-base
@@ -211,76 +213,54 @@ file at a worktree's top (one that matches no tracked top entry even with case i
 housekeeping, not what a push may change. `codeteam preflight-lookup`'s plan record
 `<tree>/.test-record-preflight-plan.jsonl` (one JSON line per call: time and files; the plan is the union of its
 lines) is not matched by the `.test-record-<hex>.json` rule: `.gitignore`'s `.test-record*` ignores it, but classify
-names it exactly and returns "own" (`share/claude-hooks/zone_guard/classify.py:56`), before the untracked-file-at-the-top check. Nor does
+names it exactly and returns "own" (`lib/dan/hooks/zone_guard/classify.py:56`), before the untracked-file-at-the-top check. Nor does
 classify say what a push may change: it answers only who owns a path.
 
-### share/codeteam_launchd.py: reinstalling a launchd job
+### Reinstalling a launchd job
 
-Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_launchd`. Pure stdlib, Python 3.11; importing it runs no command.
+Programs construct `dan.adapters.launchd.Launchctl` with process, files and clock ports and the user's UID.
+Land and Herdr use `dan.program.services.launchctl` to bind the text-mode command runner and inherit stdin.
+The default poll interval is 0.2 seconds and the retry delay is 2 seconds. Logic takes a `dan.ports.launchd.Launchd`.
 
-- Constants: `POLL_S = 0.2`, `RETRY_S = 2.0`.
-- `wait_for_bootout(target, *, run=None, sleep=None, poll_s=POLL_S) -> bool`:
-  runs `launchctl print` on `target` until a print returns non-zero (treated as unloaded), then returns True. It sleeps
-  `poll_s` between prints, never after the last: a non-zero first print means one print and no sleep. It has no cap on
-  the prints: a job that stays loaded keeps it waiting.
-- `bootstrap(domain, plist, *, run=None, sleep=None, retry_s=RETRY_S) -> str | None`:
-  None on success; a non-zero return code gets one retry after `retry_s`. A second failure returns that attempt's
-  stripped stderr, possibly empty: test with `is not None`.
-- `reinstall(label, plist, uid, *, run=None, sleep=None, poll_s=POLL_S, retry_s=RETRY_S) -> ReinstallResult`:
-  for a `label` under `LABEL_PREFIX`, first `retire_old_label` with the folder of `plist` as `agents`; then bootout
-  `gui/<uid>/<label>` (its result ignored), `wait_for_bootout` on it, then bootstrap `gui/<uid> <plist>`.
-  The old job still loaded after its bootout: nothing is booted out or bootstrapped, and the result is
-  `ReinstallResult(False, "<old label> is still loaded after its bootout")`. A label under any other prefix has no
-  retire step. Bootstrap failed twice: `ReinstallResult(False, "launchctl bootstrap failed: <stderr>")`.
-  Else `ReinstallResult(True)`.
-- `ReinstallResult` is a frozen dataclass `(installed: bool, reason: str | None = None)`; results returned by `reinstall` have reason None on success and a string on failure.
-- `retire_old_label(label, agents, uid, *, run=None, sleep=None) -> bool`: for a `label` under `LABEL_PREFIX`,
-  boots out `gui/<uid>/<old>`, where `<old>` is the same label under `OLD_LABEL_PREFIX`, and deletes
-  every plist in `<agents>` whose Label is `<old>`, whatever its file name, and `<agents>/<old>.plist`, whether or not the bootout worked; `label`'s own job and plist are left alone. Buildq's runner and watchdog installs (`bin/buildq/watchdog/retire_old_jobs.py`) call it for the old label of their own suffix and for every other `OLD_LABEL_PREFIX` job in `agents` whose plist runs this checkout's program (`bin/codeteam-buildq`, `bin/codeteam-watchdog`), found by `old_prefix_labels` with `program`, whatever its suffix, removing each plist found; one still loaded after its bootout refuses the install (exit 1). True when the
-  old job is no longer loaded (after a bootout that worked, through `wait_for_bootout`; after one that failed, when
-  `launchctl print` on it fails), False when launchd still has it loaded. A `label` not starting with `LABEL_PREFIX`
-  and a dot raises ValueError. The old label comes from `old_label`.
-- `old_label(label) -> str`: `label` with `LABEL_PREFIX` swapped for `OLD_LABEL_PREFIX`
-  (`com.codeteam.codeteam-land.x` -> `com.bob.codeteam-land.x`). A `label` not starting with `LABEL_PREFIX` and a
-  dot raises ValueError. `retire_old_label` and `reinstall` build the old label through it.
-- `old_job_installed(label, agents: Path) -> bool`: True when `agents` holds `<old label>.plist`, or any plist
-  whose Label is the old label of `label` (whatever its file name; found by `old_prefix_labels`). Asks launchd
-  nothing. A `label` not starting with `LABEL_PREFIX` and a dot raises ValueError.
-- `old_job_present(label, agents: Path, uid: int, *, run=None) -> bool`: True when `old_job_installed` is True or,
-  failing that, when `launchctl print gui/<uid>/<old label>` returns 0 (the old job is loaded). `launchctl` runs
-  only when no plist answers. A `label` not starting with `LABEL_PREFIX` and a dot raises ValueError before
-  anything runs.
-- `old_prefix_labels(old_prefix: str, agents: Path, program=None) -> list[tuple[str, Path]]`: the Label and path of every
-  plist in `agents`, in name order, whose Label starts with `old_prefix` and a dot and, when `program` is given, whose
-  ProgramArguments hold it; unreadable, non-dict and Label-less plists are skipped.
-- `LABEL_PREFIX` (`com.codeteam`) and `OLD_LABEL_PREFIX` (`com.bob`) are defined in `share/codeteam_runner_jobs.py`,
-  for other code to import rather than copy; its `LABELS` holds the landing, recheck and validation runner labels
-  under both prefixes, and `runner_jobs` reads jobs under both, taking the `LABEL_PREFIX` one when the same job is
-  installed under each.
+- `reinstall(label, plist)` retires the previous label for jobs under `com.codeteam.`. If the previous job
+  stays loaded, the current job is untouched and the result is
+  `ReinstallResult(False, "<old label> is still loaded after its bootout")`. Other prefixes skip retirement.
+  The installer requests bootout of the current job, waits for it to unload even if bootout fails, then
+  runs bootstrap. The frozen result has `installed=True` and `reason=None` on success.
+- The adapter's `wait_for_bootout(target)` calls `launchctl print` until the first nonzero exit, sleeping
+  only between attempts. Reinstallation has no poll limit. The adapter's `bootstrap(domain, plist)` retries
+  once after a failed command. A second failure returns the stripped stderr, including an empty string.
+  Installation reports `ReinstallResult(False, "launchctl bootstrap failed: <stderr>")`.
+- `retire_old_label(label, agents)` boots out `gui/<uid>/<old>` and removes both the file named
+  `<old>.plist` and every plist with that Label. The current job and its plist are preserved. A successful
+  bootout waits for unloading. A failed bootout checks whether launchd still has the job. Retirement
+  returns true only once the old job is gone.
+- `old_job_installed(label, agents)` checks the filename and plist labels without querying launchd.
+  `old_job_present(label, agents)` also checks the loaded job if no plist was found.
+- `installed_jobs(prefix, agents, program=None)` returns label and path pairs in filename order for labels
+  starting with the prefix and a dot. When given, the program must be in ProgramArguments. Unreadable
+  and invalid plists are skipped. The queue runner and watchdog retire each old label for this checkout’s
+  program, including suffixed jobs. A job still loaded refuses installation with exit 1.
+- `dan.model.jobs` defines `PREFIX` (`com.codeteam`), `OLD_PREFIX` (`com.bob`) and the runner `LABELS`.
+  Its `old_label(label)` maps `com.codeteam.codeteam-land.x` to `com.bob.codeteam-land.x`. A missing
+  current prefix or dot raises `InvalidLabel`, a `ValueError` and `LaunchdError`, before retirement.
+  `dan.buildq.settlement.runner_jobs(repo, agents, files=...)` reads both prefixes, preferring the current
+  copy when both name the same job.
 
-Every launchctl call passes `capture_output=True` and `text=True`, and no timeout. `run` and
-`sleep` default to `subprocess.run` and `time.sleep` looked up at call time, so a caller's test patching those modules
-reaches this module.
+### Build queue runner labels in `dan.buildq.launch`
 
-### share/codeteam_buildq_labels.py: the launchd labels of one queue's build-queue runners
-
-Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `from codeteam_buildq_labels import buildq_labels`. Pure stdlib
-(`plistlib`, `pathlib`), Python 3.11; importing it runs no command.
-
-- `buildq_labels(root, qdir, agents) -> list[str]`: the `Label` of every launchd plist in `agents`, in name order, that runs
+- `buildq_labels(root, qdir, agents, *, files, expand) -> list[str]` returns the `Label` of every launchd plist in `agents`, in name order, that runs
   `root`'s `bin/codeteam-buildq` (a `ProgramArguments` entry) on the queue `qdir`. A plist's queue is its
   `EnvironmentVariables` `CODETEAM_QUEUE_DIR`, else `run/queue` beside `bin/` under `root`; a runner of the same program on
   another queue is left out. A plist that cannot be read is skipped, a truncated XML plist included, as is one that is
   not a plist file, is not a dict, or has no `Label`.
 
-### share/codeteam_pid_alive.py: whether a process id is live
+### Process liveness through `dan.ports.proc.Proc`
 
-Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `from codeteam_pid_alive import pid_alive`
-(zone/tests/conftest.py puts `share/` on `sys.path` for the zone's tests). Pure stdlib (imports only `os`), Python 3.11.
-
-- `pid_alive(pid) -> bool`: True when `pid` is a positive int whose process exists (the `os.kill(pid, 0)` probe), also
-  when another user owns it. False for a non-int, for 0 or a negative pid (`os.kill` would probe a process group, or
-  with -1 every process the caller may signal), and for a process that does not exist.
+Programs supply `dan.adapters.proc.ProcAdapter`. Its `pid_alive(pid, *, started=None)` rejects invalid,
+nonpositive, absent and zombie process IDs. Another user's process may be alive. A known process start later
+than the job's whole start second means the PID was reused. If the kernel cannot report process state, the
+kill-zero probe supplies the answer.
 
 ### share/codeteam_source_mtimes.py: a cloned tree's unchanged files take their source's mtimes
 
@@ -308,20 +288,17 @@ Runtime code, hooks and zone tests import `seat_name` from `dan.manifest.seats`.
 - The loop uses `loop_seat_name` to treat blank names as missing. Its separate `docs_review_seat_name`
   lookup defaults to `docs-review`.
 
-### share/codeteam_jin_receipts_passing.py: which ccjin receipts a request may carry across its walls
+### Crossing receipt paths in `dan.jin.crossing`
 
-Import by path as above (`share/` on `sys.path`). Tests: `zone/tests/test_codeteam_jin_receipts_passing.py`.
+`passing(tree, files, *, status, exists, read_text, matches, head_blobs)` returns the subset of paths
+allowed through the G1 walls. The caller supplies ccjin status, file lookups and the Git tree listing.
+Only `validation/jin/<folder>/<name>` paths in a folder with one accepted receipt qualify. A receipt can
+name the current or earlier tests list. A removed 16-hex receipt or tests list also needs a receipt blob
+for that check in HEAD. See `zone/tests/test_codeteam_jin_receipts_passing.py`.
 
-- `jin_receipts_passing(tree, files) -> set[str]`: of `files`, those G1's walls let cross as ccjin receipts (SPEC v5.5 §18 step 3).
-  It considers only `validation/jin/<folder>/<name>` paths whose folder holds the accepted receipt from `ccjin status --json`.
-  A `<receipt>.json` in the tree passes. A `tests-<h>.txt` passes when that receipt names `h` as its tests list. A removed 16-hex
-  receipt or tests list passes only when HEAD holds the accepted receipt. It runs ccjin with stdin closed. `tree` may be a `str` or a `Path`.
+### Installer records in `dan.team.install`
 
-### share/codeteam_install_record.py: the record that codeteam install writes
-
-Import by path as above: `from codeteam_install_record import install_record`. Pure stdlib (`tomllib`, `pathlib`, `os`).
-
-- `install_record(path=None) -> dict`: reads the record that `codeteam install` writes (SPEC v5.5 §25). With no `path` it reads
+- `install_record(path=None, *, files) -> dict` reads the record that `codeteam install` writes (SPEC v5.5 §25). With no `path` it reads
   `DEFAULT_PATH = "~/.codeteam/install.toml"`, and `~` is expanded each time it is called; `path` may be a `str` or a `Path`.
   The file is TOML with three tables: `[harness]` holds one boolean per harness (`claude_code = true|false`), `[branches]`
   holds the strings `develop`, `candidate` and `main`, and `[mirror]` holds the string `remote`, the default mirror remote.
@@ -331,27 +308,24 @@ Import by path as above: `from codeteam_install_record import install_record`. P
   its own name; a missing or blank mirror remote reads `origin`.
 - A file that does not parse, a section that is not a table, or a value of the wrong type raises `ValueError` naming the file path.
 
-### share/codeteam_jj.py: the team's history steps, run by ccwuji: its folders, join, squash and review, land, publish and the moves after a publish
+### Team history through dan.wujiflow
 
-Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_jj`. Pure stdlib, Python 3.11;
-importing it runs no command.
+The landing entry adds the checkout’s `lib` directory to the Python path and builds the history workflow
+with `dan.program.wujiflow.workflow()`. The exec-loaded sections and host-bound readers see that object as
+`codeteam_jj`. Workflow logic takes Git, checkout Git, Wuji, file and clock ports.
 
-The functions below run through ccwuji (Wuji) and git, the one history codeteam knows. `history()` (in `share/codeteam_jj.py`)
-returns `codeteam_jj_history(os.environ)` (`share/codeteam_jj_history.py`), read on each call: `"ccwuji"` when the
-variable is unset or empty or the key is absent; a manifest that cannot be read or decoded (`JjError("cannot read the manifest
-CODETEAM_MANIFEST=<path>: <reason>")`), any other value than `"ccwuji"` (`"jj"` and `"mr"` are refused), or a `land` that
-is not a table, raises `JjError`. `codeteam_jj_history(environ)` and `codeteam_jj_manifest(path)`
-(`share/codeteam_jj_manifest.py`: reads the manifest; `JjError` naming it when it cannot be read or parsed) are loaded
-onto `codeteam_jj`. Constants for ccwuji: `CCWUJI` (`~/.local/bin/ccwuji` expanded; the bare name `ccwuji`, looked up on PATH, when HOME is not absolute or has no home), `CCWUJI_MIN_VERSION = (0, 9, 3)`,
-`ACTOR = "codeteam-land"`, `STATE_FOLDER = {"ccwuji": ".git"}`. ccwuji runs through
-`codeteam_ccwuji(args, cwd, *, actor=ACTOR, key=None, run=None, wait=True)`
-(`share/codeteam_ccwuji.py`): `CCWUJI <args> --json --actor codeteam-land` (no `--actor` when `actor` is
+`history()` reads the selected manifest on each call. An empty or unset `CODETEAM_MANIFEST` or an absent
+history key selects `"ccwuji"`. Unreadable manifests, invalid land tables and unsupported histories raise
+`JjError`. The program resolves the executable through `dan.paths.wuji.ccwuji_binary`. The actor and minimum
+version come from `dan.model.wuji`. The Wuji adapter supplies
+`codeteam_ccwuji(args, cwd, *, actor=ACTOR, key=None, wait=True)` to landing sections.
+It runs `ccwuji <args> --json --actor codeteam-land` (no `--actor` when `actor` is
 None). A ccwuji answer with `ok` false raises `JjError` (its `answer` attribute, see `JjError`); output that is not a JSON object raises `JjError("ccwuji <first argument> exited <code>: <stderr>")`; a missing ccwuji
-`JjError("ccwuji not found")`, a missing `cwd` `JjError("no folder at <cwd>")`. `ccwuji_require_version(cwd, *, run=None, wait=True)`
-runs `ccwuji --version --json` (no `--actor`) and refuses a version below `CCWUJI_MIN_VERSION`. The ZIT lock files live
+`JjError("ccwuji not found")`, a missing `cwd` `JjError("no folder at <cwd>")`. `wuji.require_version(cwd, *, wait=True)`
+runs `ccwuji --version --json` (no `--actor`) and refuses a version below `MIN_VERSION`. The ZIT lock files live
 in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a file) in the main repository's common git folder.
 
-- `add_zone_folder`: `"zone/<z>"` runs `ccwuji folder zone <z> <folder>` in `repo`, after `ccwuji_require_version`; any other
+- `add_zone_folder`: `"zone/<z>"` runs `ccwuji folder zone <z> <folder>` in `repo`, after `wuji.require_version`; any other
   single revision runs `git worktree add <folder> <revision>` in `repo`. `name`, `paths` and `lock` are not used. A list of zones raises `JjError` naming the
   function and saying "landing sets wait for Wuji G6/G7", before any process starts.
 - `widen_folder`: decided by the folder's checked-out branch (`git branch --show-current`).
@@ -359,8 +333,6 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
     tip). Returns the sparse paths gained; `paths` is not used.
   - On `req/<z>/<name>`: one `ccwuji need` per missing path.
   - Any other branch, or none: `JjError`.
-- `put_folder_on`: `ccwuji folder refresh` when `revision` is `"zone/<z>"` and the folder is on that branch; anything else
-  raises `JjError`.
 - `sparse_list`: `git sparse-checkout list`.
 - `remove_folder`: an unknown name is a no-op.
 - `resolve_revision` returns (change, commit): a Wuji change ID, or a unique prefix of one, names the squash at
@@ -903,7 +875,7 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   review by <R>`; `finding` says `<wo>: not landed work orders of feature <feature> (...)`, or `feature <feature> has no
   work orders under review (...)` when no work order of the feature is landed, under review, or a lone one the filer
   passed at its tip and that has not landed.
-- Tests: `zone/tests/integration/land-moved-tip.py`, `zone/tests/integration/test_lane_branch_head.py` and
+- Tests: `zone/tests/integration/land-moved-tip.py`, `tests/unit/test_lane_branch_head.py` and
   `zone/tests/integration/test_lane_hold_moved.py`; the other helpers named above are tested by their
   `tests/unit/test_lane_*.py` file.
 
@@ -931,7 +903,7 @@ These fields belong to the test record, not the queue job:
 | field | meaning |
 |---|---|
 | `commit` str or null | Full git HEAD commit SHA at the start of the run (the commit landing's Stage 2 reads); null when there is no HEAD |
-| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD (a tracked path whose name starts `.test-record`, at any depth, does not count), and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a sparse request folder, the check covers only the git paths its sparse paths cover, read by `jj_folder_sparse` (`share/codeteam_jj_folder_sparse.py`) with `git sparse-checkout list`: paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; when the sparse paths cannot be read (a refused `[land] history` or a git failure), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
+| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD (a tracked path whose name starts `.test-record`, at any depth, does not count), and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a sparse request folder, the check covers only the git paths its sparse paths cover, read by the Git port’s `sparse_paths` with `git sparse-checkout list`: paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; when the sparse paths cannot be read (a refused `[land] history` or a git failure), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
 | `group` str | `test_group()`: `CODETEAM_TEST_GROUP`, else `GROUP`, stripped; unset or empty in both means `unit` |
 | `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` or Swift Testing's `Test run with N tests`, each with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, unless it is the cargo filtered-out FAIL below, while some passed and some skipped is a run; errors are not a ran word; also, exit 0 without running the command, a run whose `--scope DIR` holds only placeholder files (`placeholder_only`, below)), `FAIL` (nonzero exit without a fault phrase (`BROKEN` below), recorded with that exit; or a nonzero run whose test-one output holds ran-no-test legs (`FAIL <files> (exit <n>, ran no test, <s> s)`) and no other failed leg, recorded with exit 1, reason `ran no test: <files>`, and `zone-test: FAIL: ran no test: <files>` printed; or a fresh exit-0 run, recorded with exit 1 and `zone-test: FAIL: <reason>` printed, of group `integration` or `validation` whose `--scope DIR`'s package has a `Package.swift` (the worktree's own `Package.swift` when DIR is at or under the root and no package lies between) declaring a `.testTarget` with `path:` under `Tests/Integration/` (`Tests/Validation/`) and whose whole log, colour codes stripped, shows no test ran by the rule of a line showing a test ran above; or a fresh exit-0 run that `group_ran_none` does not already fail, recorded with exit 1, reason `cargo ran no test: <N> filtered out` (see `reason` below) and `zone-test: FAIL: <reason>` printed, whose whole log, colour codes stripped, shows no test ran and which is, in a unit run, one whose cargo `test result:` lines that read `0 passed; 0 failed` filter out N tests in all, N of 1 or more; in an integration or validation run whose log holds a cargo `test result:` line, a FAIL whatever N when the run's folder (the `--scope DIR`'s package, else the worktree root) holds a `.rs` file that is a test file by path (`is_test_file` with the team's `[land] test_globs`) under a folder of that group; unless `CODETEAM_RIT_SELECTOR` is set to a non-blank value (a RIT step's selector filtered it on purpose: then `NO TESTS` as above)), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, a fault phrase: out of space (`no space left on device`, `database or disk is full` or `out of space`), package resolution (`could not resolve package dependencies`) or build database in use (`two concurrent builds running in the same filesystem location`), unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`, and a `FAIL` of a `one <DIR>` key answers neither a filtered run, nor a `DIR` that is not a folder, nor a whole run that the whole-run guard lets through (a FAIL whose failure lines (test-one's `FAIL`, pytest's `FAILED` and `ERROR`, read from the run's whole log and its last lines) and `failing_files` name no existing path under DIR; with no failure line, its last lines and `failing_files`; a later pass in the same groups of any filtered run of DIR (`PYTEST_ARGS=-x` among them) or of a narrower DIR the failure named, a later whole pass of a wider DIR, or every test file the failure named deleted), since that rerun must run; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
 | `failing_files` list of str | `FAIL`: each test file vitest's failure lines name anywhere in the whole log (colour codes stripped, a project label skipped), once, in order of first appearance; `[]` for every other result or a log with no such line |
@@ -939,7 +911,9 @@ These fields belong to the test record, not the queue job:
 | `load_at_start`, `load_at_end`, `load_mean` numbers | The machine's 1-minute load average (`os.getloadavg()[0]`) at the run's start, at its end (read when the record is written), and the plain mean of the start sample, one sample at each hang-watch poll and the end sample; each to 1 place |
 | `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `<fault label>: <first matching output line>` (label `out of space`, `package resolution` or `build database in use`), stripped, cut to at most 200 characters around the matched phrase; for that FAIL, the sentence naming the `Package.swift` and the group's folder; for a ran-no-test FAIL, `ran no test: <files>` (the no-run legs' files, space-joined); for a cargo filtered-out FAIL, `cargo ran no test: <N> filtered out` (N summed over the run's zero cargo test-result lines), with `; <folder> has <group> tests (<file>)` appended in an integration or validation run (`<folder>` relative to the worktree root, `.` for it; `<file>` the first matching file in path order); null for other results. This is distinct from the queue job's `reason` |
 
-`share/codeteam_jj_seen_changes.py` `jj_seen_changes(root, sparse, untracked, git)` gives `clean`'s sparse check its paths: one `git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root)`, returning (tracked, untracked): the status paths and the non-empty given untracked paths that `jj_git_noise` does not call noise for `sparse`, each in input order. It makes that one git call and no jj call.
+`dan.zone.commit_state` reads tracked status and untracked paths through the Git port. For a sparse checkout,
+`dan.paths.sparse.git_noise` filters each list using literal sparse entries. Only untracked files under the
+root `cargo-target/` receive the build-output exemption.
 
 `--scope DIR` names the folder the run tests: the record stands until something DIR's tests can touch changes. When
 `placeholder_only` (`lib/dan/zone/placeholder_only.py`) accepts DIR, the run does not start the command: it prints
@@ -2271,7 +2245,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     working copy is clean (`move_live_checkout`: `git checkout --detach <base>`); a dirty checkout stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file,
     smudged or holding its committed pointer, whose pointer the base keeps does not make it dirty: it moves with the
     checkout and keeps its content (`lfs_pointer_kept`). When the checkout holds `v2/bin/codeteam2`, it then restarts the codeteam2 loops running from it (`restart_repo_loops`) only if the diff
-    from the recorded base touches loop code (`restart_targets`' `loops`: `bin/codeteam`, `share/codeteam_launchd.py`, `share/codeteam_runner_jobs.py`,
+    from the recorded base touches loop code (including runtime Python files under `lib/dan/` and these current or retired paths in `restart_targets`: `bin/codeteam`, `share/codeteam_launchd.py`, `share/codeteam_runner_jobs.py`,
     `share/codeteam_detached_wo_branches.py`, or a file under `v2/codeteam2/`, `v2/bin/`, `bin/land_v55/session/` or
     `share/codeteam_launchd_`), or when there is no recorded base or the diff or a program file cannot be read. In
     codeteam's own checkout it also requests the build queue's restart (`request_buildq_restart`, with the changed

@@ -1,8 +1,6 @@
 """The sweep clears idle v5.5 zone builds without disturbing active zones."""
-import importlib
 import os
 from contextlib import ExitStack
-from pathlib import Path
 import subprocess
 import time
 
@@ -54,8 +52,8 @@ def test_sweep_zone_builds(runtime_codeteam, monkeypatch, tmp_path, zone, keep):
     ct = runtime_codeteam
     team = ct.Team(str(manifest))
     monkeypatch.setattr(ct, "_CWDS", None if zone == "running-job" else [])
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share"))
-    jj = importlib.import_module("codeteam_jj")
+    from dan.program.wujiflow import workflow
+    jj = workflow()
     with ExitStack() as stack:
         if zone == "zit-locked":
             stack.enter_context(jj.zit_lock(repo, f"zone/{zone}"))

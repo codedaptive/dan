@@ -3,8 +3,8 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_reached_zone_steps import reached_zone_steps
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
+from dan.testsel.kinds import reached_zone_steps
 
 
 def zit(zone):

@@ -51,7 +51,7 @@ class LocalSlot:
 
     @cached_property
     def rules(self):
-        from codeteam_settled_env import settled_env
+        from dan.buildq.settlement import settled_env
         from dan.buildq.dependencies import SlotRules
         return SlotRules(settled_env)
 

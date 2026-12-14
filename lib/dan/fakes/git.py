@@ -734,3 +734,49 @@ class FakeGit:
             clone.checkouts[path].branch = branch
             clone.refs[branch] = self.resolve(repo, branch)
             clone.refs["refs/remotes/origin/HEAD"] = clone.refs[branch]
+
+    def verified_commit(self, repo, revision):
+        try:
+            return self.resolve(repo, f"{revision}^{{commit}}")
+        except GitError:
+            return ""
+
+    def revision(self, repo, name, *, verify=False, quiet=False):
+        return self.resolve(repo, name)
+
+    def current_branch(self, repo):
+        return (self.symbolic_ref(repo) or "").removeprefix("refs/heads/")
+
+    def tree_names(self, repo, revision, *, directories=()):
+        if directories:
+            return [p for p in self.tree(repo, revision, directories=True) if p in directories]
+        return list(self.tree(repo, revision))
+
+    def squash_refs(self, repo):
+        return [(ref, oid, self.trailer(repo, oid, "Wuji-Change-Id"))
+                for ref, oid in self.refs(repo, ("refs/wuji/squash/", "refs/wuji/request-squash/")).items()]
+
+    def ref_message(self, repo, ref):
+        return "".join(self.log(repo, (oid,), limit=1)[0].message.rstrip("\n") + "\n\n"
+                       for oid in self.refs(repo, (ref,)).values())
+
+    def ref_change(self, repo, ref):
+        return "\n".join(self.trailer(repo, oid, "Wuji-Change-Id") for oid in self.refs(repo, (ref,)).values())
+
+    def trailer(self, repo, revision, key):
+        commit = self.log(repo, (revision,), limit=1)[0]
+        return "".join(line.partition(":")[2].strip() for line in commit.trailers
+                       if line.partition(":")[0].lower() == key.lower())
+
+    def request_trailers(self, repo, revisions):
+        base, tip = revisions.split("..", 1)
+        return [self.trailer(repo, row.oid, "Wuji-Request") for row in self.log(repo, (tip,), exclude=(base,))]
+
+    def ahead(self, repo, base, tip):
+        return not self.is_ancestor(repo, tip, base)
+
+    def parent_and_base(self, repo, commit, origin):
+        return self.resolve(repo, commit + "^"), self.resolve(repo, origin + "^{commit}")
+
+    def diff_text(self, repo, base, tip):
+        return self.patch(repo, base, tip).decode()

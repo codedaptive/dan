@@ -1,0 +1,29 @@
+- Read the selected manifest on every history lookup and reject unsupported histories — zone/tests/test_codeteam_ccwuji.py::test_history
+- The ZIT lock is shared by linked worktrees and released on exit — zone/tests/test_codeteam_jj_lock_holder.py::test_zit_lock_excludes_other_holders
+- Nonblocking acquisition leaves the current holder record intact — zone/tests/test_codeteam_jj_lock_holder.py::test_try_exclusive
+- A quoted zone key names one file in the Git common directory — zone/tests/test_codeteam_jj.py::test_zone_file_worktree_squash
+- Setup installs the guard and writes the exclude entry once — zone/tests/test_codeteam_ccwuji.py::test_setup_repo
+- Resolve unique change and commit prefixes, treating @- as HEAD — zone/tests/test_codeteam_jj_revisions.py::test_resolve_revision
+- Tree reads preserve Git ordering and reject filesets — zone/tests/test_codeteam_jj_file_list.py::test_file_list_revision
+- Refuse a bad revision or existing fix folder before creating a request — zone/tests/test_codeteam_jj_fix_folder.py::test_fix_folder_refused_before_add
+- Collapse a whole directory only when the request covers every tracked descendant — zone/tests/test_codeteam_ccwuji_folders.py::test_add_request_folder_collapse
+- A multi-batch request retries a failed Git launch and reports cleanup failures — zone/tests/test_codeteam_ccwuji_folders.py::test_add_request_folder
+- Temporary widening reports only the gained paths in sparse list order — zone/tests/test_codeteam_ccwuji_seams.py::test_widen_for_run
+- Narrowing leaves the configured paths and obeys the caller's wait flag — zone/tests/test_codeteam_ccwuji_seams.py::test_narrow_folder
+- Only selected changes are saved and a repeat save returns an empty tuple — zone/tests/test_codeteam_ccwuji_requests.py::test_save_paths
+- Join distinguishes a moved base from a conflict or a completed join — zone/tests/test_codeteam_ccwuji_requests.py::test_join
+- A completed join survives a checkout synchronization failure with a warning — zone/tests/test_codeteam_ccwuji_seams.py::test_join
+- Only top-level receipt conflicts can be resolved automatically — zone/tests/test_codeteam_ccwuji_join_receipts.py::test_join
+- A squash writes both the change and commit records — zone/tests/test_codeteam_ccwuji_commit_records.py::test_squash
+- Rework preserves the caller's paragraphs and strips generated request and trailer text — zone/tests/test_codeteam_jj_rework_caller_text.py::test_rework_caller_text
+- Withdrawal keeps the old commit before removing the zone records — zone/tests/test_codeteam_ccwuji_commit_records.py::test_withdraw
+- Trial merges return the conflict paths and leave integration alone — zone/tests/test_codeteam_ccwuji_landing.py::test_would_merge
+- A failed land reports whether integration moved — zone/tests/test_codeteam_ccwuji_landing.py::test_land
+- Back-out verifies the returned origin position — zone/tests/test_codeteam_ccwuji_landing.py::test_reset_integration
+- Publish distinguishes a moved base from a command refusal — zone/tests/test_codeteam_ccwuji_landing.py::test_publish
+- Zone moves defer busy zones without sleeping — zone/tests/test_codeteam_ccwuji_requests.py::test_move_zones_busy
+- A vanished request folder permits one immediate retry — zone/tests/test_codeteam_ccwuji_move_zones.py::test_move_zones_retry
+- A later request stays outside an already approved squash during replay — zone/tests/test_codeteam_ccwuji_replay.py::test_move_zones_carried_only
+- A moved remote resets integration and preserves the pending squash — zone/tests/test_codeteam_ccwuji_replay.py::test_publish_refuses_when_origin_moved
+- Receipt replay preserves the published receipts and refuses dirty zone folders — zone/tests/test_codeteam_ccwuji_receipts.py::test_receipt_conflicts
+- Promotion accepts only Git commits and rejects the working copy — zone/tests/test_codeteam_jj_revisions.py::test_commit_of

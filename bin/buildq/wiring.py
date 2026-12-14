@@ -1,6 +1,7 @@
 """Runner, watchdog and Xcode program wiring. Only the watch needs this in the slot client."""
 import os
 import sys
+from functools import partial
 from pathlib import Path
 
 if sys.version_info < (3, 11):
@@ -18,7 +19,7 @@ if sys.version_info < (3, 11):
     sys.exit(f"{Path(sys.argv[0]).name} needs Python 3.11+, and none was found")
 
 from dan.adapters.cpu import rusage_cpu
-from codeteam_buildq_rules import queue_rules
+from dan.buildq.rules import queue_rules
 from buildq.slot.wiring import LocalSlot
 from dan.adapters.launchd import Launchctl
 from dan.adapters.panes import TerminalPanes
@@ -36,7 +37,7 @@ def local_ports(root):
                  rules=queue_rules(), root=root, home=base.home, cwd=base.cwd, env=base.env,
                  pid=base.pid, uid=base.uid, python=base.python, ticket_suffix=base.ticket_suffix,
                  expand=base.expand, report=base.report, panes=panes, cores=os.cpu_count() or 8,
-                 priority=os.getpriority(os.PRIO_PROCESS, 0))
+                 priority=os.getpriority(os.PRIO_PROCESS, 0), emit=partial(print, flush=True))
 
 
 def install_service(install, ports):

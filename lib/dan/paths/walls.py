@@ -1,10 +1,11 @@
-"""Lane ownership, independent of the source of the facts."""
+"""Lane ownership and the generated files allowed across a boundary."""
 import os
 import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Mapping
+from dan.paths.patterns import generated_matches, lane_area as _area, path_matches as _matches
 
-from dan.paths.patterns import lane_area as _area, path_matches as _matches
+
 ORCHESTRATOR = "orchestrator"
 LOCKFILES = frozenset({"Cargo.lock", "Package.resolved"})   # change with a zone's own builds, anywhere
 # A zone's SPEC, INTERFACE and their public copies live in these folders, named for the zone.
@@ -186,3 +187,18 @@ def refused_by(rel: str, walls: Walls) -> str | None:
         if any(_matches(rel.casefold(), p.casefold()) for p in pats):
             return n
     return ORCHESTRATOR
+
+
+def generated_crossing(changed: Iterable[str], walls: Walls,
+                       generated: Mapping[str, tuple[str, ...]]) -> tuple[list[str], list[str]]:
+    """(allowed, not_allowed): the changed paths outside walls, in the order given; inside paths are in neither."""
+    paths = list(changed)
+    allowed, not_allowed = [], []
+    for path in paths:
+        if refused_by(path, walls) is None:
+            continue
+        crosses = any(generated_matches(path, gen)
+                      and any(generated_matches(o, inp) for inp in inputs for o in paths if o != path)
+                      for gen, inputs in generated.items())
+        (allowed if crosses else not_allowed).append(path)
+    return allowed, not_allowed

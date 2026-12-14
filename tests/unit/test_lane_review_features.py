@@ -2,7 +2,7 @@
 
 import pytest
 
-from lane_review_features import lane_review_features
+from dan.review.findings import lane_review_features
 
 ROWS = {
     "w1": {"feature": "G", "state": "pending"},

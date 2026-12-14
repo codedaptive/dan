@@ -1,6 +1,6 @@
 import pytest
 
-import codeteam_folder_kind as module
+import dan.paths.moves as module
 
 
 @pytest.mark.parametrize("rel, expected", [

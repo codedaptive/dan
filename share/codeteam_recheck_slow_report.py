@@ -8,7 +8,7 @@ orders changed (D548's routing). Otherwise no follow-up opens and the orchestrat
 covered work order's Stage 2 figure.
 """
 
-from codeteam_recheck_slow_source import recheck_slow_source
+from dan.review.recheck import recheck_slow_source
 
 
 def _figure(wo: str, seconds: float | None) -> str:

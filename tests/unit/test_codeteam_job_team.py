@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_job_team import job_team
+from dan.paths.worktree import job_team
 
 
 @pytest.mark.parametrize("job,expected", [

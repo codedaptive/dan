@@ -7,12 +7,8 @@ def cmd_promote(team: Team, args) -> str:
     if team.v55:
         die("promote is not used under [land] v55: the base moves at publish (G8)")
 
-    def commit(x: str) -> str:
-        from codeteam_commit_of import commit_of
-        return commit_of(team.repo, x)
-
     def requested() -> str:
-        return commit(args.hash) or die(f"{args.hash} is not a commit")
+        return codeteam_jj.commit_of(team.repo, args.hash) or die(f"{args.hash} is not a commit")
 
     try:
         pending = team.dir / "promote.json"
@@ -25,7 +21,7 @@ def cmd_promote(team: Team, args) -> str:
             return stage7(team, C)
         record = json.loads(pending.read_text())
         if args.hash is not None:
-            if requested() != commit(record["C"]):
+            if requested() != codeteam_jj.commit_of(team.repo, record["C"]):
                 raise leftover_promotion(pending, record, requested=args.hash)
         return stage7(team, record["C"])
     except PromotionRefused as ex:

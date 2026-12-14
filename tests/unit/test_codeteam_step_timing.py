@@ -12,6 +12,6 @@ SUMMARY = "zone-test: PASS (exit 0); record /tmp/r.json"
     ("all passed\n", {}),
 ])
 def test_step_timing_contains_only_observed_values(text, expected):
-    from codeteam_step_timing import step_timing
+    from dan.timefmt.build_seconds import step_timing
 
     assert step_timing(text) == expected

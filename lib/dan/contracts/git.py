@@ -370,3 +370,30 @@ def test_hook_config_and_tracked_names(repository):
     assert override.returncode == 0 and override.text() == "log\n"
     alias = g.query_config(r, ("--config-env=alias.zz=ACTION",), query, dict(env, ACTION="commit"))
     assert alias.returncode == 0 and alias.text() == "commit\n"
+
+
+def test_verified_commit(repository):
+    git, repo = repository.git, repository.repo
+    assert git.verified_commit(repo, "HEAD") == repository.base
+    assert git.verified_commit(repo, "missing-revision") == ""
+    assert git.verified_commit(repo, "HEAD^{tree}") == ""
+
+
+def test_history_reads(repository):
+    g, r, base = repository.git, repository.repo, repository.base
+    message = "work\n\nWuji-Change-Id: klmn\nWuji-Request: request"
+    tip = _change(repository, "dir/file", b"second\n", message)
+    assert g.current_branch(r) == "main"
+    assert g.revision(r, "HEAD^{commit}", verify=True, quiet=True) == tip
+    assert g.parent_and_base(r, tip, base) == (base, base)
+    assert g.ahead(r, base, tip) and not g.ahead(r, tip, base)
+    assert g.tree_names(r, tip) == ["bytes", "dir/file"]
+    assert g.tree_names(r, tip, directories=("absent", "dir")) == ["dir"]
+    assert "+second" in g.diff_text(r, base, tip)
+    assert g.request_trailers(r, f"{base}..{tip}") == ["request"]
+    ref = "refs/wuji/request-squash/a/request"
+    assert not g.squash_refs(r) and g.ref_change(r, ref) == ""
+    g.update_ref(r, ref, tip)
+    assert g.squash_refs(r) == [(ref, tip, "klmn")]
+    assert g.ref_change(r, ref) == g.trailer(r, tip, "Wuji-Change-Id") == "klmn"
+    assert g.ref_message(r, ref) == message + "\n\n"

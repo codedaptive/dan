@@ -34,7 +34,8 @@ environment = partial(setup.environment, SSH_AUTH_SOCK="/tmp/test-agent.sock")
 cl = setup.load_entry("cl_v55_landing", run=None, env=environment(Path(SEED.name) / "load-home"), clear=True, register=True)
 # g7_commands' guide line for failures naming no place, printed after every step list.
 PLACELESS = cl.g7_commands.__globals__["_PLACELESS_GUIDE"]
-import codeteam_jj as jj
+from dan.model.history import Squash
+jj = cl.codeteam_jj
 
 
 class Seam:
@@ -84,7 +85,7 @@ class Seam:
         commit = self.revisions[change][1]
         if keep:
             keep(commit)
-        return jj.Squash(change, commit, False)
+        return Squash(change, commit, False)
 
     def setup_repo(self, repo, **kwargs):
         self.calls.append(("setup_repo", str(repo)))
@@ -119,8 +120,7 @@ def landing(monkeypatch):
             commit_times = {}
             monkeypatch.setattr(jj, "history", lambda: "ccwuji")
             monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
-            monkeypatch.setattr(jj, "subprocess", SimpleNamespace(
-                run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
+            monkeypatch.setattr(jj.wuji.proc, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
             for name in Seam.FAKED:
                 monkeypatch.setattr(jj, name, getattr(seam, name))
             def git(repo, *args, **kwargs):
@@ -215,7 +215,7 @@ def test_withdraw_during_landing_removes_member_before_publish(landing, monkeypa
     approval = approve_zone(landing)
     def withdraw(*args, keep, **kwargs):
         keep("currentcommit")  # as codeteam_jj.withdraw does before any write: the withdrawal is recorded there
-        return jj.Squash("fullchange", "currentcommit", False)
+        return Squash("fullchange", "currentcommit", False)
 
     monkeypatch.setattr(jj, "withdraw", withdraw)
     monkeypatch.setattr(cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 for base-branch ancestry

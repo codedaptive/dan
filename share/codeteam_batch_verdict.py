@@ -12,12 +12,12 @@ when every such step could not run for the same cause, they become one finding f
 
 from pathlib import Path
 
-from codeteam_batch_culprits import batch_culprits
+from dan.review.changes import batch_culprits
 from codeteam_batch_fix_finding import batch_fix_finding
 from codeteam_batch_landed import batch_landed
 from codeteam_batch_send_back import batch_send_back
-from codeteam_diff_ranges import diff_ranges
-from codeteam_step_failed import step_failed
+from dan.review.changes import diff_ranges
+from dan.failures.integration import step_failed
 
 
 def _entry_changes(team, land, entry: dict, base: str) -> dict[str, list[tuple[int, int]]]:

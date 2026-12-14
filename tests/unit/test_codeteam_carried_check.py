@@ -3,11 +3,9 @@ work order's unlanded commits, unless that work order is in the set. Unit tests 
 commit lists are fakes; nothing touches a repo."""
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
-import codeteam_carried_order
 from codeteam_carried_check import carried_check
 
 COMMITS = {"/t/comment": ["c3", "c2", "c1"], "/t/host": ["c2", "c1"], "/t/other": ["c9"]}
@@ -21,9 +19,8 @@ OPEN = [(Path("host.json"), {"wo": "host", "tree": "/t/host", "cut": "2026-11-17
 def refusal(names, queued=(), commits=COMMITS, open_records=OPEN):
     """The refusal text for landing these work orders as one set, or None when the set is let through."""
     records = [rec for _, rec in open_records if rec["wo"] in names]
-    with patch.object(codeteam_carried_order, "unlanded_commits", lambda tree, landing: commits.get(tree, [])):
-        return carried_check(SimpleNamespace(landing="landing"), records, lambda team: open_records,
-                             lambda team, wo: wo in queued)
+    return carried_check(SimpleNamespace(landing="landing"), records, lambda team: open_records,
+                         lambda team, wo: wo in queued, commits=lambda tree, landing: commits.get(tree, []))
 
 
 @pytest.mark.parametrize("names, queued, commits, open_records, tokens, absent", [

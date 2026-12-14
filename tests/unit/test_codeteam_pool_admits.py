@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from codeteam_pool_admits import pool_admits
+from dan.buildq.admission import pool_admits
 
 
 SHARES = {"land": (2, 0), "full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}

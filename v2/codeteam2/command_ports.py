@@ -30,10 +30,8 @@ def _zones(team, lanes):
 
 
 def _route(tool, manifest, args):
-    route_spec = importlib.util.spec_from_file_location("codeteam_mail_route", tool / "share" / "codeteam_mail_route.py")
-    route = importlib.util.module_from_spec(route_spec)
-    route_spec.loader.exec_module(route)
-    return route.route_away(manifest, str(tool / "v2" / "bin" / "codeteam2"), args)
+    from dan.program.mail import mail_route
+    return mail_route().route_away(manifest, str(tool / "v2" / "bin" / "codeteam2"), args)
 
 
 def command_ports():

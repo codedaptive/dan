@@ -17,3 +17,8 @@
 - Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/land-v55-main.py::test_buildq_dir, tests/buildq/runner/test_slot_class.py::test_queue_dir
 - The longest matching lane area wins and ties exclude foreign edits — tests/unit/test_lane_walls_in_area.py::test_in_area
 - The current account expands against the supplied home even when the host account differs — lib/dan/contracts/files.py::test_hook_records
+- A job may name its team explicitly or by its worktree — tests/unit/test_codeteam_job_team.py::test_job_team
+- Test moves use the source and destination groups — tests/unit/test_codeteam_test_moves.py::test_test_moves
+- A changed input may carry its generated output across the walls — zone/tests/test_codeteam_generated_crossing.py::test_generated_crossing
+- An executable on PATH takes precedence over the home bin directory — zone/tests/test_codeteam_find_tool.py::test_find_tool
+- Zone status ignores paths outside literal sparse roots and untracked root cargo output — zone/tests/test_codeteam_jj_git_noise.py::test_jj_git_noise

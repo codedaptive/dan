@@ -2,7 +2,7 @@
 
 import pytest
 
-import lane_leg_ran as module
+import dan.failures.runs as module
 
 
 @pytest.mark.parametrize("rc, lines, expected", [

@@ -9,7 +9,7 @@ from dan.testing.buildq import queue_services
 @pytest.fixture
 def ports(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "share"))
-    from codeteam_buildq_rules import queue_rules
+    from dan.buildq.rules import queue_rules
 
     return Ports(**queue_services(tmp_path), rules=queue_rules(), python=sys.executable)
 

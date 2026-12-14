@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 from dan.model.errors import HerdrError
+from dan.model.jobs import herdr_label
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import herdr  # noqa: E402
@@ -94,6 +95,6 @@ class TestLaunchdLabel(unittest.TestCase):
             "AZaz09.-": "AZaz09.-",
             "é": "_c3_a9",
         }
-        labels = [herdr.launchd_label(session) for session in examples]
+        labels = [herdr_label(session) for session in examples]
         self.assertEqual(labels, [prefix + suffix for suffix in examples.values()])
         self.assertEqual(len(labels), len(set(labels)))

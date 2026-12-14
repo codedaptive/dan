@@ -1,11 +1,11 @@
+"""The actual test seed disables maintenance in both the local and bare repositories."""
 import json
 import os
 import subprocess
+from shutil import which
 
 import pytest
-
-import codeteam_jj
-
+from dan.contracts.program.wuji import installed_wuji
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -20,7 +20,8 @@ pytestmark = pytest.mark.skipif(
 def test_ccwuji_seed_config(tmp_path, ccwuji_sandbox, remote):
     *_, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a",), ("integration",), remote=remote)
-    assert codeteam_jj.setup_repo(repo, base="main", integration="integration", zones={"a": ["a"]}) is True
+    wuji = installed_wuji(which("ccwuji"))
+    assert wuji.initialize(repo, "main", "integration", {"a": ["a"]})["outcome"] == "written"
     config = json.loads((repo / ".git" / "wuji" / "config.json").read_text())
     assert config["evidence"] == {"land": ["approval"],
                                   "publish": ["ccjin-proven|g7-passed|comments-only|g7-no-new-failure"],

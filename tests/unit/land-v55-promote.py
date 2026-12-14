@@ -42,7 +42,7 @@ def test_manual_promote(landing, monkeypatch, capsys, v55, requested, full):
     landing.team.v55 = v55
     monkeypatch.setattr(cl, "v54_unmoved", lambda team: False)
     commit_of = Mock(return_value=full)
-    monkeypatch.setitem(sys.modules, "codeteam_commit_of", SimpleNamespace(commit_of=commit_of))
+    monkeypatch.setattr(cl.codeteam_jj, "commit_of", commit_of)
     stage = Mock(return_value="commit")
     monkeypatch.setattr(cl, "stage7", stage)
     if not v55 and not full:

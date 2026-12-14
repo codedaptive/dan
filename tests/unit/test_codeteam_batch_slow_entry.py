@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from codeteam_batch_slow_entry import batch_slow_entry
+from dan.review.batches import batch_slow_entry
 
 
 FLAG = {"total_s": 1200, "limit_s": 900, "steps": [

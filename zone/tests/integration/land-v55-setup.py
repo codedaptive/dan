@@ -7,7 +7,7 @@ manifest and a request cut by wo-cut; waits_for and FORTY_FINDINGS, G7 steps; g7
 stored; dependent_crates_team, a committed repo of crates base and user (user depending on base), its environment
 with a fake codegraph naming base's test, and its v55 manifest; partner_repo, a real Git landing set with partner
 merge shapes and their commit IDs; failing_zit_team, a v55 team whose ZIT passes until a fail-zit file exists;
-and disk_free_helper, a share/codeteam_disk_free.py whose disk_free_gib gives one free-space value for /clone.
+and disk_free_helper, a lib/dan/buildq/capacity.py whose disk_free_gib gives one free-space value for /clone.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
@@ -89,10 +89,10 @@ def land_module(monkeypatch, tmp_path, name):
 
 
 def disk_free_helper(root: Path, free) -> Path:
-    """root/share/codeteam_disk_free.py, whose disk_free_gib answers free for "/clone" and None for any other path."""
-    helper = root / "share" / "codeteam_disk_free.py"
-    helper.parent.mkdir(exist_ok=True)
-    helper.write_text(f"def disk_free_gib(path):\n    return {{'/clone': {free!r}}}.get(path)\n")
+    """root/lib/dan/buildq/capacity.py, whose disk_free_gib answers free for "/clone" and None for any other path."""
+    helper = root / "lib/dan/buildq/capacity.py"
+    helper.parent.mkdir(parents=True, exist_ok=True)
+    helper.write_text(f"def disk_free_gib(path, *, proc):\n    return {{'/clone': {free!r}}}.get(path)\n")
     return helper
 
 
@@ -121,7 +121,7 @@ def folderless_move(tmp_path, monkeypatch):
                       '"lines":["no squash-of"]}\'\nexit 3\n')
     ccwuji.chmod(0o755)
     cl = load_entry("cl_folderless_move", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", str(ccwuji))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", str(ccwuji))
     move = Mock(wraps=cl.codeteam_jj.move_zones)
     monkeypatch.setattr(cl.codeteam_jj, "move_zones", move)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=repo, m={}, v55=True,
@@ -159,7 +159,7 @@ def moved_deck_team(tmp_path, monkeypatch):
                       'else\n  printf \'%s\\n\' \'{"ok":true}\'\nfi\n')
     ccwuji.chmod(0o755)
     cl = load_entry("cl_moved_deck", run=None, env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", str(ccwuji))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", str(ccwuji))
     team = cl.Team(manifest)
     team.notify = Mock()
     return cl, team

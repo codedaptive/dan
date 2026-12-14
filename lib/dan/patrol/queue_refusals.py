@@ -2,7 +2,7 @@
 and the runner is still writing the log.
 
 The queue runner is a launchd job whose log is land/queue-run.log (bin/codeteam-land service_jobs;
-share/codeteam_runner_down.py LOGS). A refusal that `die`s ends the runner, and launchd restarts it into the same
+dan.buildq.settlement.LOGS). A refusal that `die`s ends the runner, and launchd restarts it into the same
 refusal, so the queue stops while the team only looks idle (team codegraph: 130 refusals in 9 h, reported only as
 TEAM IDLE; REQUEST #6432). The runner prints nothing while the queue is idle (queue_idle_poll), so once a refusal
 clears its line stays last; only a log written within fresh_min says the refusal is still happening.

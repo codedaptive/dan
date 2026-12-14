@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_recheck_batch import recheck_batch
+from dan.review.recheck import recheck_batch
 
 
 @pytest.mark.parametrize("rows, contains_pairs, expected, expected_calls", [

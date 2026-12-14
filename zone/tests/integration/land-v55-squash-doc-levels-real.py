@@ -22,7 +22,7 @@ def test_squash_carries_ccwuji_member_level(ccwuji_sandbox, tmp_path, monkeypatc
     # ccwuji_sandbox (shared's) points codeteam_jj.CCWUJI at the release candidate; this test runs the ccwuji on PATH
     # (the installed release) and sets its own team below.
     cl = setup.land_module(monkeypatch, tmp_path, "land_squash_ccwuji_real")
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
     repo = tmp_path / "repo"

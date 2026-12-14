@@ -1,9 +1,9 @@
 """Tests for generated_crossing (which paths outside the walls may cross)."""
+import tomllib
+
 import pytest
 
-from codeteam_generated_crossing import generated_crossing
-from codeteam_generated_key import generated_key
-from lane_walls import Walls
+from dan.paths.walls import Walls, generated_crossing
 
 
 MANIFEST = '''[land.generated]
@@ -54,10 +54,9 @@ CROSSING_ROWS = {
 
 
 @pytest.mark.parametrize("manifest, changed, expected", CROSSING_ROWS.values(), ids=CROSSING_ROWS)
-def test_generated_crossing(tmp_path, manifest, changed, expected):
-    path = tmp_path / "team.toml"
-    path.write_text(manifest)
+def test_generated_crossing(manifest, changed, expected):
+    generated = {name: tuple(inputs) for name, inputs in tomllib.loads(manifest)["land"]["generated"].items()}
     walls = Walls(lane="tooling", zone="tooling", owns=(),
                   lanes={"tooling": {"path": "tooling"}, "moot": {"path": "mootx01"}}, zone_docs={})
-    assert generated_crossing(changed, walls, generated_key(path)) == expected
+    assert generated_crossing(changed, walls, generated) == expected
 

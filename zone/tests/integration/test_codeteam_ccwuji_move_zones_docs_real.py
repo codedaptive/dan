@@ -1,13 +1,16 @@
-import pytest
+from shutil import which
 
-import codeteam_jj as layer
+import pytest
+from dan.program.wujiflow import workflow
+
+layer = workflow(binary=which("ccwuji"))
 
 
 @pytest.mark.parametrize("ccwuji_sandbox", [(0, 9, 5)], indirect=True, ids=["ccwuji-0.9.5"])
 def test_move_zones_docs_publish(ccwuji_sandbox):
     root, git, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b", "docs"), ("integration", "zone/a", "zone/b"), remote="remote.git")
-    ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
+    ccwuji(repo, "init", "--floor-bytes", "0", "--origin", "main", "--integration", "integration", "--remote", "origin",
            "--zone", "a=a", "--zone", "b=b", "--require-none", "--actor", "test")
     folders = {"zone/a": root / "zone-a", "zone/b": root / "zone-b"}
     for zone, folder in folders.items():

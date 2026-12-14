@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_declared_seed import declared_seed
+from dan.testsel.scope import declared_seed
 
 
 @pytest.mark.parametrize("seed,expected", [

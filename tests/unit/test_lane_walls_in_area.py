@@ -1,6 +1,6 @@
 import pytest
 
-from lane_walls import Walls
+from dan.paths.walls import Walls
 
 
 @pytest.mark.parametrize("rel,owns,expected", [

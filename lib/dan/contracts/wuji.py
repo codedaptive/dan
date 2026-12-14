@@ -215,3 +215,52 @@ def test_lock_notice(busy_folder, capsys):
     assert capsys.readouterr().err == ""
     assert w.widen(folder, ("docs",))["ok"]
     assert capsys.readouterr().err == f"ccwuji folder widen: waiting for a held lock: {holder}\n"
+
+
+def test_prechecked_request(configured):
+    w, repo, _ = configured
+    folder = repo.parent / "prechecked"
+    assert w.require_version(repo) >= MIN_VERSION
+    made = w.request_folder(repo, "a", "prechecked", folder, ("a",), version_checked=True)
+    assert made["kind"] == "request" and made["request"] == "prechecked"
+    assert w.status(folder)["base"] == made["base"]
+
+
+def test_squash_without(configured):
+    w, repo, write = configured
+    w.join(_save(configured, "first"))
+    original = w.squash(repo, "a", "original")
+    folder = repo.parent / "next"
+    w.request_folder(repo, "a", "next", folder, ("a",))
+    write(folder, "a/extra", "later")
+    w.save(folder, ("a/extra",), "later")
+    w.join(folder)
+    revised = w.squash(repo, "a", "original", without=("next",))
+    assert revised["change_id"] == original["change_id"]
+    assert w.rereview(repo, original["commit"], revised["commit"])["same_patch"]
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+def test_guard_setup(guard_repo, foreign):
+    import json
+
+    wuji, repo, files = guard_repo
+    hooks = repo / ".git/hooks"
+    files.ensure_folder(hooks)
+    before = set(files.walk_files(hooks))
+    if foreign:
+        for name in ("pre-push", "reference-transaction"):
+            files.write_text(hooks / name, "#!/bin/sh\nexit 0\n", mode=0o755)
+    assert wuji.initialize(repo, "main", "integration", {"a": ["a"]})["outcome"] == "written"
+    config = json.loads(files.read_text(repo / ".git/wuji/config.json"))
+    assert config["evidence"] == {"land": ["approval"],
+                                  "publish": ["ccjin-proven|g7-passed|comments-only|g7-no-new-failure"],
+                                  "hotfix": ["hotfix-tested"]}
+    if foreign:
+        with pytest.raises(WujiRefused) as caught:
+            wuji.install_guard(repo)
+        assert any(name in str(caught.value) for name in ("pre-push", "reference-transaction"))
+        assert caught.value.answer is not None
+    else:
+        wuji.install_guard(repo)
+        assert any(files.executable(path) for path in set(files.walk_files(hooks)) - before)

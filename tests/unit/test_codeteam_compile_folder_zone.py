@@ -2,7 +2,7 @@ from unittest.mock import Mock, call
 
 import pytest
 
-from codeteam_compile_folder_zone import compile_folder_zone
+from dan.review.attribution import compile_folder_zone
 
 
 @pytest.mark.parametrize("name, owners, expected, calls", [

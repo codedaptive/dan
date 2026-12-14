@@ -1,11 +1,8 @@
 """Receipt settlement through the history facade."""
 import json
-import subprocess
 from types import SimpleNamespace
 
 import pytest
-
-import codeteam_jj as layer
 
 
 @pytest.mark.parametrize("files,zone_files,expected,contents", [
@@ -35,13 +32,13 @@ import codeteam_jj as layer
         {"validation/jin/receipt": b"request bytes", "src/code.py": b"request bytes"}, id="mixed",
     ),
 ])
-def test_settle_receipts(ccwuji_case, monkeypatch, files, zone_files, expected, contents):
+def test_settle_receipts(wire, ccwuji_case, monkeypatch, files, zone_files, expected, contents):
     repo, calls, answers, run = ccwuji_case
     folder = repo / "request"
     for name in files:
         path = folder / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"request bytes")
+        wire.files.ensure_folder(path.parent)
+        wire.files.write(path, b"request bytes")
 
     actor = "codeteam-land" if files == ("validation/jin/actor",) else None
     args = ("resolve", "--json", *( ("--actor", actor) if actor else ()))
@@ -57,16 +54,15 @@ def test_settle_receipts(ccwuji_case, monkeypatch, files, zone_files, expected, 
         value = zone_files.get(argv[4].removeprefix("base-ref:"))
         return SimpleNamespace(returncode=0 if value is not None else 128, stdout=value or b"")
 
-    monkeypatch.setattr(layer, "subprocess", SimpleNamespace(
-        run=show, DEVNULL=subprocess.DEVNULL, PIPE=subprocess.PIPE))
+    wire.checkout = show
     result = failure = None
     try:
-        result = layer.settle_receipts(repo, folder, "base-ref", run=sequenced, **({"actor": actor} if actor else {}))
+        result = wire(sequenced).settle_receipts(repo, folder, "base-ref", **({"actor": actor} if actor else {}))
     except TypeError as caught:
         failure = caught
     assert failure is None, str(failure)
     assert result is expected
-    assert calls == [([layer.CCWUJI, *args], folder)] * (2 if expected else 1)
+    assert calls == [([wire.binary, *args], folder)] * (2 if expected else 1)
     for name, value in contents.items():
         path = folder / name
-        assert (path.read_bytes() if path.exists() else None) == value
+        assert (wire.files.read_bytes(path) if wire.files.exists(path) else None) == value

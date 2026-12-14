@@ -22,7 +22,7 @@ setup = importlib.import_module("land-v55-setup")
 
 ROOT = Path(__file__).resolve().parents[3]
 cl = setup.load_entry("cl_v55_folders")
-import codeteam_jj as jj
+jj = cl.codeteam_jj
 
 
 def git(repo, *args):
@@ -71,11 +71,11 @@ def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing
             team.notify = Mock()
             calls = []
 
-            run = subprocess.run
+            run = jj.wuji.proc.run
 
             def git_only(argv, **kwargs):
                 # file_list reads the revision's tree with git; every ccwuji folder op is faked below.
-                assert argv[0] == jj.GIT, argv
+                assert argv[0] == jj.git.executable, argv
                 return run(argv, **kwargs)
 
             def made(folder):
@@ -108,7 +108,7 @@ def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing
             seam = {"setup_repo": setup_repo, "add_zone_folder": add_zone_folder,
                     "add_request_folder": add_request_folder, "remove_folder": remove_folder}
             with patch.object(jj, "history", lambda: "ccwuji"), \
-                    patch.object(jj, "subprocess", SimpleNamespace(run=git_only, DEVNULL=subprocess.DEVNULL)), \
+                    patch.object(jj.wuji.proc, "run", git_only), \
                     patch.multiple(jj, **seam), patch.object(cl, "spawn"):
                 yield team, calls
 

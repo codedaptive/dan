@@ -13,3 +13,6 @@
 - Unrepresentable instants raise ClockError — lib/dan/tests/test_stamp.py::test_invalid_stamp
 - CPU durations accept the day and hour fields emitted by ps — zone/tests/test_hang_rule.py::test_parse_cputime
 - Queue durations use the default for blank values and reject malformed numbers — tests/buildq/slot/test_slot_env_seconds.py::test_env_seconds
+- A hang requires the configured quiet interval and low CPU use — zone/tests/test_hang_rule.py::test_hang_watch
+- Build phases contribute only their observed durations — tests/unit/test_codeteam_build_clock.py::test_seconds
+- Overlapping run intervals contribute elapsed time once — tests/unit/test_codeteam_run_union.py::test_run_union

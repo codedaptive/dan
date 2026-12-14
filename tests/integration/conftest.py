@@ -30,24 +30,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
-def cargo_folders():
-    sys.path.insert(0, str(ROOT / "share"))
-    from codeteam_cargo_folders import cargo_package_folders
-
-    return cargo_package_folders
-
-
-@pytest.fixture
-def write_manifest():
-    def write(workspace, folder, text):
-        directory = workspace / folder
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "Cargo.toml").write_text(text)
-
-    return write
-
-
-@pytest.fixture
 def harness_decide(tmp_path):
     seed = tmp_path / "seed"
     (seed / "codeteam" / "teams").mkdir(parents=True)
@@ -138,52 +120,6 @@ def stop_hook(tmp_path):
         return bool(proc.processes), json.loads(files.read_text(state_path))
 
     return run
-
-
-@pytest.fixture
-def unscoped_case(tmp_path):
-    sys.path.insert(0, str(ROOT / "share"))
-    from codeteam_unscoped_reach import unscoped_reach
-
-    def git(*args):
-        return subprocess.run(
-            ["git", "-C", str(tmp_path), *args], check=True, text=True, capture_output=True
-        ).stdout.strip()
-
-    def commit(message):
-        git("add", "-A")
-        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
-        return git("rev-parse", "HEAD")
-
-    def lock(a_deps, c_deps):
-        entry = '[[package]]\nname = "{}"\nversion = "1.0.0"\ndependencies = [{}]\n'
-        return "version = 3\n\n" + "\n".join(
-            entry.format(n, ", ".join(f'"{d}"' for d in deps))
-            for n, deps in (("a", a_deps), ("b", ["a"]), ("c", c_deps), ("d", []))
-        )
-
-    def owners(folder):
-        return {"crates/a": {"za"}, "crates/b": {"zb"}}.get(folder, set())
-
-    git("init", "-q")
-    (tmp_path / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/*"]\n')
-    for name in "abcd":
-        folder = tmp_path / "crates" / name
-        folder.mkdir(parents=True)
-        (folder / "Cargo.toml").write_text(f'[package]\nname = "{name}"\nversion = "1.0.0"\n')
-    (tmp_path / "Cargo.lock").write_text(lock([], []))
-    first = commit("workspace")
-    (tmp_path / "Cargo.lock").write_text(lock(["d"], []))
-    second = commit("a gains d")
-    (tmp_path / "Cargo.lock").write_text(lock(["d"], ["d"]))
-    tip = commit("c gains d")
-    refs = {"first": first, "second": second, "tip": tip, None: None}
-
-    def query(path, base, current):
-        git("checkout", "-q", refs[current])
-        return unscoped_reach(tmp_path, path, refs[base], (".md",), owners)
-
-    return query
 
 
 def _land_module(name, source, tmp_path, monkeypatch):
@@ -421,14 +357,6 @@ def write_files(tmp_path):
         return tmp_path
 
     return write
-
-
-@pytest.fixture
-def nested_crate():
-    sys.path.insert(0, str(ROOT / "share"))
-    from codeteam_nested_crate import nested_crate_root
-
-    return nested_crate_root
 
 
 @pytest.fixture
@@ -1544,9 +1472,8 @@ def doc_fix(tmp_path_factory, request):
 
 
 @pytest.fixture
-def pruning(tmp_path, monkeypatch):
-    monkeypatch.syspath_prepend(str(ROOT / "share"))
-    from codeteam_prune_reused import prune_reused_trees
+def pruning(tmp_path, cleanup_ports):
+    from dan.buildq.prune import prune_reused_trees
 
     class Pruning:
         NOW = 1704067200
@@ -1557,19 +1484,21 @@ def pruning(tmp_path, monkeypatch):
         B = "fedcba9876543210"
 
         def __init__(self):
+            self.ports = cleanup_ports
+            self.cleanups = self.ports.cleanups
+            self.fs = self.ports.files
             self.base = tmp_path
             self.root = self.base / "team space"
             self.tree = self.root / "land" / "itest"
-            self.tree.mkdir(parents=True)
+            self.fs.ensure_folder(self.tree)
             self.manifest = self.base / "demo.toml"
-            self.manifest.write_text(f'worktree_root = "{self.root}"\n[land]\nenabled = true\n')
+            self.fs.write(self.manifest, f'worktree_root = "{self.root}"\n[land]\nenabled = true\n')
             self.queue = self.base / "queue"
-            self.queue.mkdir()
+            self.fs.ensure_folder(self.queue)
             self.queued = Mock(return_value=set())
             self.runs = Mock(return_value=None)
             self.clones = Mock(return_value={"itest": self.tree})
             self.held = Mock(return_value=set())
-            self.popen = Mock()
 
         def prune(self, manifests=None, dry_run=False):
             with contextlib.redirect_stdout(io.StringIO()):
@@ -1582,18 +1511,18 @@ def pruning(tmp_path, monkeypatch):
                     self.held,
                     now=self.NOW,
                     dry_run=dry_run,
-                    popen=self.popen,
+                    ports=self.ports,
                 )
 
         def copies(self, output):
             deps = self.tree / output / "debug" / "deps"
-            deps.mkdir(parents=True)
+            self.fs.ensure_folder(deps)
             old = [deps / f"libfoo-{self.A}.rlib", deps / f"foo-{self.A}.d"]
             new = [deps / f"libfoo-{self.B}.rlib", deps / f"foo-{self.B}.d"]
             for paths, mtime in ((old, self.OLD), (new, self.NEWER)):
                 for path, data in zip(paths, (b"abc", b"de")):
-                    path.write_bytes(data)
-                    os.utime(path, (self.OLD, mtime))
+                    self.fs.write(path, data)
+                    self.fs.set_times(path, (self.OLD, mtime))
             return old, new
 
     return Pruning()

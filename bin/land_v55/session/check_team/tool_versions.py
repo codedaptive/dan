@@ -31,10 +31,7 @@ def _newest_tag(repo) -> tuple[tuple[int, ...], str] | None:
 
 
 def _report(cmd: str, repo) -> None:
-    share = host._SESSION.parents[2] / "share"
-    if str(share) not in host.sys.path:
-        host.sys.path.insert(0, str(share))
-    from codeteam_find_tool import find_tool
+    from dan.program.tools import find_tool
     path, places = find_tool(cmd)
     if path is None:
         return host.say(None, f"{cmd} not installed (not on {places[0]} nor in {places[1]})")

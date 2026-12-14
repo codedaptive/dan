@@ -68,11 +68,11 @@ def pytest_sessionstart(session):
 
 def run_pytest(repo, group, folder, kind):
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "share")
+    env["PYTHONPATH"] = str(ROOT / "lib")
     env["CODETEAM_TEST_GROUP"] = group
     env.pop("GROUP", None)
     env.pop("PYTEST_ADDOPTS", None)
-    args = [sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "-p", "codeteam_kinds_pytest"]
+    args = [sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "-p", "dan.program.kinds"]
     if kind:
         args.append(f"--codeteam-kind={group}")
     args.append(folder)

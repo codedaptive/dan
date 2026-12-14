@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_codegraph_complete import codegraph_complete
+from dan.testsel.graph import codegraph_complete
 
 
 def answer(key="callers"):

@@ -114,7 +114,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     monkeypatch.setattr(cl.codeteam_jj, "narrow_folder", narrow)
     monkeypatch.setattr(cl.codeteam_jj, "_git", Mock(side_effect=lambda args, *a, **kw: SimpleNamespace(
         stdout="" if args[0] == "status" else "old-tip\n")))
-    monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", put)
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "refresh", put)
 
     exit_code = None
     try:

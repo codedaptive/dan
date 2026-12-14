@@ -11,9 +11,7 @@ from dan.manifest import reader
 from pathlib import Path
 from xml.parsers.expat import ExpatError
 
-if (share := str(Path(__file__).resolve().parents[3] / "share")) not in sys.path:
-    sys.path.insert(0, share)
-from codeteam_runner_jobs import LABELS
+from dan.model.jobs import LABELS
 
 
 def _manifests(agents: Path) -> list[Path]:

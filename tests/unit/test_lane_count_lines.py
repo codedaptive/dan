@@ -20,7 +20,7 @@ import pytest
      ['  3 passed in 0.1s', 'test-one: 2 legs ok, 0 failed']),
 ], ids=['pass', 'fail', 'skipped', 'cargo-pytest', 'last-six', 'swift-moot', 'swift-zero', 'test-one-legs'])
 def test_vitest_count_lines(lines, expected):
-    from lane_count_lines import lane_count_lines
+    from dan.failures.runs import lane_count_lines
     assert lane_count_lines(lines) == expected
 
 
@@ -37,5 +37,5 @@ def test_vitest_count_lines(lines, expected):
       '      Tests  2801 passed | 3 expected fail | 371 skipped (3175)']),
 ], ids=['recorded-fail', 'recorded-pass'])
 def test_vitest_count_lines_recorded_summaries(lines, expected):
-    from lane_count_lines import lane_count_lines
+    from dan.failures.runs import lane_count_lines
     assert lane_count_lines(lines) == expected

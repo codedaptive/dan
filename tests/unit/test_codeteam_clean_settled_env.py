@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_clean_settled_env import clean_settled_env
+from dan.buildq.settlement import clean_settled_env
 
 
 @pytest.mark.parametrize("jobs, rejected, count, calls", [

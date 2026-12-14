@@ -1,7 +1,7 @@
 import pytest
 
-from codeteam_startable import startable
-from codeteam_tree_busy import tree_busy
+from dan.paths.worktree import startable
+from dan.paths.worktree import tree_busy
 
 
 @pytest.mark.parametrize("jobs, job, expected", [

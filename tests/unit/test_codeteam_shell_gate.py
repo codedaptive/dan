@@ -2,16 +2,16 @@ from pathlib import Path
 
 import pytest
 
-import codeteam_shell_gate as module
+import dan.zone.selection as module
 
 PLAIN = "#!/bin/bash\necho hello\n"
 READS_GROUP = '#!/bin/bash\n[ "${CODETEAM_TEST_GROUP:-unit}" = integration ] || exit 0\n'
 
 
-def script(tmp_path: Path, rel: str, text: str) -> Path:
+def script(shared_files, tmp_path: Path, rel: str, text: str) -> Path:
     path = tmp_path / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    shared_files.ensure_folder(path.parent)
+    shared_files.write(path, text)
     return path
 
 
@@ -24,5 +24,5 @@ def script(tmp_path: Path, rel: str, text: str) -> Path:
     ("pkg/tests/integration/t.sh", PLAIN, "unit", "integration"),
     ("pkg/tests/integration/t.sh", PLAIN, "integration", None),
 ], ids=["plain-integration", "plain-unit", "reads-unit", "reads-integration", "reads-validation", "folder-unit", "folder-integration"])
-def test_shell_skip_kind(tmp_path, rel, text, group, expected):
-    assert module.shell_skip_kind(script(tmp_path, rel, text), rel, group) == expected
+def test_shell_skip_kind(tmp_path, rel, text, group, expected, shared_files):
+    assert module.shell_skip_kind(script(shared_files, tmp_path, rel, text), rel, group, files=shared_files) == expected

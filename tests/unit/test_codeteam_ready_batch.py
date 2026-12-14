@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_ready_batch import ready_batch
+from dan.review.batches import ready_batch
 
 
 @pytest.mark.parametrize("items, expected", [

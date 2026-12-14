@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from codeteam_class_pick import class_pick
+from dan.buildq.admission import class_pick
 
 
 SHARES = {"land": (2, 0), "full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}

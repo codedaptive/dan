@@ -1,5 +1,5 @@
-import fcntl
-import subprocess
+"""The prepared mark follows a warm clone under one nonblocking lock."""
+from functools import partial
 from unittest.mock import Mock
 
 import pytest
@@ -8,72 +8,72 @@ from codeteam_warm_itest import warm_itest
 
 
 @pytest.fixture
-def repositories(tmp_path):
-    source = tmp_path / "team" / "land" / "itest"
-    dest = tmp_path / "dest"
-    for repo in (source, dest):
-        repo.mkdir(parents=True)
-        subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
-    return tmp_path / "team", source, dest
+def warm(shared_files, tmp_path, worktree_history):
+    root, dest = tmp_path / "team", tmp_path / "dest"
+    for repo in (root / "land" / "itest", dest):
+        shared_files.ensure_folder(repo / ".git")
+        worktree_history.git.init(str(repo))
+    return partial(warm_itest, root, dest, files=shared_files, git_dir=worktree_history.git.git_dir,
+                   copy=shared_files.copy_metadata_and_bytes)
 
 
-def test_free_lock_clones_source_and_is_held_during_clone(repositories):
-    root, source, dest = repositories
+def test_free_lock_clones_source_and_is_held_during_clone(warm, shared_files):
+    root, dest = warm.args
     lock_path = root / "land" / "itest.lock"
+    source = root / "land" / "itest"
 
     def clone(src, target):
         assert (src, target) == (source, dest)
-        with lock_path.open("r+") as other:
-            with pytest.raises(BlockingIOError):
-                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert shared_files.lock(lock_path, timeout=0) is None
 
     copy = Mock(side_effect=clone)
-    assert warm_itest(root, dest, copy) is True
+    assert warm(copy) is True
     copy.assert_called_once_with(source, dest)
-    assert not (dest / ".git" / "codeteam-prepared").exists()
-    with lock_path.open("r+") as other:
-        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        fcntl.flock(other, fcntl.LOCK_UN)
+    assert not shared_files.exists(dest / ".git" / "codeteam-prepared")
+    token = shared_files.lock(lock_path, timeout=0)
+    assert token is not None
+    shared_files.unlock(token)
 
 
-def test_prepared_mark_is_copied_to_destination_git_dir(repositories):
-    root, source, dest = repositories
-    (source / ".git" / "codeteam-prepared").write_text("prepared state\n")
+def test_prepared_mark_is_copied_to_destination_git_dir(warm, shared_files):
+    root, dest = warm.args
+    source = root / "land" / "itest"
+    shared_files.write(source / ".git" / "codeteam-prepared", "prepared state\n")
     clone = Mock()
-    assert warm_itest(root, dest, clone) is True
-    assert (dest / ".git" / "codeteam-prepared").read_text() == "prepared state\n"
+    assert warm(clone) is True
+    assert shared_files.read_text(dest / ".git" / "codeteam-prepared") == "prepared state\n"
     clone.assert_called_once_with(source, dest)
 
 
-def test_held_lock_skips_clone_without_blocking(repositories, monkeypatch):
-    root, source, dest = repositories
-    (source / ".git" / "codeteam-prepared").write_text("do not copy")
+def test_held_lock_skips_clone_without_blocking(warm, shared_files, monkeypatch):
+    root, dest = warm.args
+    source = root / "land" / "itest"
+    shared_files.write(source / ".git" / "codeteam-prepared", "do not copy")
     lock_path = root / "land" / "itest.lock"
     clone = Mock()
-    flock = fcntl.flock
-    with lock_path.open("a") as holder:
-        flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    lock = shared_files.lock
+    holder = lock(lock_path, timeout=0)
 
-        def nonblocking(file, operation):
-            if operation & fcntl.LOCK_EX:
-                assert operation & fcntl.LOCK_NB, "warm_itest must not wait for the itest lock"
-            return flock(file, operation)
+    def nonblocking(path, **options):
+        assert options["timeout"] == 0, "warm_itest must not wait for the itest lock"
+        return lock(path, **options)
 
-        monkeypatch.setattr(fcntl, "flock", nonblocking)
-        assert warm_itest(root, dest, clone) is False
-        clone.assert_not_called()
-        assert not (dest / ".git" / "codeteam-prepared").exists()
-        flock(holder, fcntl.LOCK_UN)
+    monkeypatch.setattr(shared_files, "lock", nonblocking)
+    assert warm(clone) is False
+    clone.assert_not_called()
+    assert not shared_files.exists(dest / ".git" / "codeteam-prepared")
+    shared_files.unlock(holder)
 
 
 @pytest.mark.parametrize("land_exists", [True, False], ids=["missing-itest", "missing-land"])
-def test_missing_source_skips_clone(tmp_path, land_exists):
+def test_missing_source_skips_clone(tmp_path, land_exists, shared_files, worktree_history):
     root = tmp_path / "team"
-    (root / "land" if land_exists else root).mkdir(parents=True)
+    shared_files.ensure_folder(root / "land" if land_exists else root)
     dest = tmp_path / "dest"
     clone = Mock()
-    assert warm_itest(root, dest, clone) is False
+    assert warm_itest(root, dest, clone, files=shared_files, git_dir=worktree_history.git.git_dir,
+                      copy=shared_files.copy_metadata_and_bytes) is False
     clone.assert_not_called()
     if not land_exists:
-        assert not (root / "land").exists()
-    assert not dest.exists()
+        assert not shared_files.exists(root / "land")
+    assert not shared_files.exists(dest)

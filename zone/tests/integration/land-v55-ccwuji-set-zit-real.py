@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 @pytest.mark.parametrize("expected_present", [pytest.param(True, id="partner-present-then-back")])
 def test_cmd_zit_set_ccwuji_real(ccwuji_sandbox, tmp_path, monkeypatch, capsys, expected_present):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app", "web"], ["integration", "zone/app", "zone/web"])
     monkeypatch.chdir(repo)
     receipts = repo / "validation/jin"
@@ -79,7 +79,7 @@ def test_cmd_zit_set_ccwuji_real(ccwuji_sandbox, tmp_path, monkeypatch, capsys, 
 @pytest.mark.parametrize("missing", [pytest.param("missing.py", id="missing-own-widen-for-run")])
 def test_zit_widen_missing_own(ccwuji_sandbox, tmp_path, monkeypatch, capsys, missing):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app"], ["integration", "zone/app"])
     (repo / "jin.toml").write_text("")
     command(repo, "git", "add", "jin.toml")

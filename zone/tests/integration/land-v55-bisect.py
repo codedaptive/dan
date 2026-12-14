@@ -3,7 +3,6 @@ import importlib
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -24,7 +23,7 @@ environment = setup.environment
 
 
 cl = setup.load_entry("cl_v55_bisect", run=None, env=environment(Path(SEED.name) / "load-home"), clear=True, register=True)
-import codeteam_jj as jj
+jj = cl.codeteam_jj
 
 P = "p" * 40
 C1 = "1" * 40
@@ -55,9 +54,7 @@ def validation(monkeypatch):
             team = cl.Team(manifest)
             team.notify = Mock()
             jj_calls = []
-            monkeypatch.setattr(jj, "subprocess", SimpleNamespace(
-                run=Mock(side_effect=lambda *args, **kwargs: jj_calls.append((args, kwargs))),
-                DEVNULL=subprocess.DEVNULL))
+            monkeypatch.setattr(jj.wuji.proc, "run", Mock(side_effect=lambda *args, **kwargs: jj_calls.append((args, kwargs))))
             git = Mock()
             monkeypatch.setattr(cl, "git", git)
             # These cases are about bisect routing: the load-failure sort's history check (changed_since, a git diff)

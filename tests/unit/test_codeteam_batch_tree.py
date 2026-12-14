@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_batch_tree import batch_tree
+from dan.review.batches import batch_tree
 
 
 @pytest.mark.parametrize("entries,conflict,expected,expected_calls", [

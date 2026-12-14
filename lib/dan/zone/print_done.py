@@ -24,7 +24,7 @@ def print_done(q, job, *, ports):
     D585); a record that is missing, unreadable or without the number leaves the line as it was. The build part sits
     inside the parentheses because JOB_RAN (dan.timefmt.ran) and QUEUED (bin/codeteam-land) read
     `[^)\\n]+` after "job ", so both still parse the line. A non-null exit_reason follows the exit code inside the
-    parentheses, `(exit -9, killed by SIGKILL)`, where the SUMMARY pattern (share/codeteam_record_paths.py) reads it.
+    parentheses, `(exit -9, killed by SIGKILL)`, where the SUMMARY pattern (dan.testsel.records) reads it.
 
     The verdict is the job's result; with none, a job whose state is "broken" (a ccjin run with no verdict, settled by
     run_here) is BROKEN, and otherwise exit 0 is PASS and any other exit FAIL (a slot job's 65 included).

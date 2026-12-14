@@ -27,7 +27,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
         "partner-moved-inside-reach", "own-zone-moved"])
 def test_cmd_join_set_member(ccwuji_sandbox, tmp_path, monkeypatch, capsys, move, expected_exit):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     past_paths = move in ("partner-outside-own-past-paths", "partner-outside-own-past-paths-unchanged")
     content = "".join(f"line {n}\n" for n in range(30)) if past_paths else None
     repo = make_repo("Test", ["app", "web", "shared"], ["integration", "zone/app", "zone/web"], content=content)

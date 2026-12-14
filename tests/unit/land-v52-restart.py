@@ -56,7 +56,7 @@ def marker(team, command, requested_ts=101):
 
 
 def jobs_of(*teams, commands=("queue-run", "recheck-run", "validate-run")):
-    """A fake codeteam_runner_jobs.runner_jobs naming these teams' runners (the module's own ZUT is
+    """A fake runner_jobs naming these teams' runners (the module's own ZUT is
     tests/unit/test_codeteam_runner_jobs.py; the real join is zone/tests/integration/test_promote_restarts.py)."""
     return Mock(return_value=[(team.manifest, command) for team in teams for command in commands])
 
@@ -78,6 +78,9 @@ def markers(team):
         ("detached_wo_branches", ["share/codeteam_detached_wo_branches.py"], {"loops": True, "runners": False, "buildq": False}),
         ("v2_tests", ["v2/tests/x.py"], {"loops": False, "runners": False, "buildq": False}),
         ("decisions", ["v2/DECISIONS.md"], {"loops": False, "runners": False, "buildq": False}),
+        ("retired_jj", ["share/codeteam_jj.py"], {"loops": False, "runners": True, "buildq": False}),
+        ("retired_commit_of", ["share/codeteam_commit_of.py"], {"loops": False, "runners": True, "buildq": False}),
+        ("retired_stale_index_lock", ["share/codeteam_stale_index_lock.py"], {"loops": False, "runners": True, "buildq": False}),
         ("landing_program", ["bin/codeteam-land"], {"loops": False, "runners": True, "buildq": False}),
         ("ran_parser", ["lib/dan/timefmt/ran.py"], {"loops": True, "runners": True, "buildq": True}),
         ("build_queue", ["bin/codeteam-buildq"], {"loops": False, "runners": False, "buildq": True}),
@@ -116,7 +119,7 @@ def test_after_promote_of_a_product_repo_does_nothing():
         root = Path(tmp)
         team = team_at(root, tools=False)
         with patch.object(cl, "HERE", root / "other" / "bin"), patch.object(cl, "out") as out, \
-                patch.object(cl.codeteam_runner_jobs, "runner_jobs", jobs_of(team)) as jobs, \
+                patch.object(cl, "runner_jobs", jobs_of(team)) as jobs, \
                 patch.object(cl.subprocess, "run") as run, patch.object(cl.os, "kill") as kill:
             cl.after_promote(team, OLD, TIP)
         assert out.call_count == jobs.call_count == run.call_count == kill.call_count == team.notify.call_count == 0
@@ -134,7 +137,7 @@ def test_after_promote_of_a_fork_restarts_its_runners_and_leaves_lanes_and_the_b
         module = SimpleNamespace(refresh_lanes=Mock(return_value=[]))
         with patch.object(cl, "HERE", root / "production" / "bin"), patch.object(Path, "home", return_value=root), \
                 patch.object(cl, "out", return_value="bin/codeteam-land\nteams/fork.toml\nbin/codeteam-buildq\n"), \
-                patch.object(cl.codeteam_runner_jobs, "runner_jobs", jobs_of(mortar)) as jobs, \
+                patch.object(cl, "runner_jobs", jobs_of(mortar)) as jobs, \
                 patch.dict(sys.modules, {"codeteam_refresh_lanes": module}), \
                 patch.object(cl, "request_buildq_restart") as buildq, \
                 patch.object(cl.subprocess, "run") as run, patch.object(cl.os, "kill") as kill:
@@ -198,7 +201,7 @@ def test_move_live_checkout_requests_runner_restarts():
                     patch.object(cl, "_move_live_checkout_error", return_value=""), \
                     patch.object(cl, "changed_since", return_value=files), \
                     patch.object(cl, "restart_repo_loops"), patch.object(cl, "request_buildq_restart"), \
-                    patch.object(cl.codeteam_runner_jobs, "runner_jobs", jobs_of(team)):
+                    patch.object(cl, "runner_jobs", jobs_of(team)):
                 cl.move_live_checkout(team, old, TIP)
             assert markers(team) == expected, label
             if expected:
@@ -210,7 +213,7 @@ def test_request_runner_restarts_marks_the_jobs_runner_jobs_names():
         root = Path(tmp)
         installed = team_at(root, "installed")
         uninstalled = team_at(root, "uninstalled")
-        with patch.object(cl.codeteam_runner_jobs, "runner_jobs", jobs_of(installed, commands=("queue-run",))):
+        with patch.object(cl, "runner_jobs", jobs_of(installed, commands=("queue-run",))):
             cl.request_runner_restarts(installed, TIP)
         request = json.loads((installed.dir / "restart" / "queue-run.json").read_text())
         assert request["tip"] == "0123456789abcdef0123"
@@ -228,7 +231,7 @@ def test_request_runner_restarts_notes_a_runner_whose_manifest_is_gone_and_marks
         team = team_at(root)
         gone = team_at(root / "gone", "gone")
         gone.manifest.unlink()
-        with patch.object(cl.codeteam_runner_jobs, "runner_jobs", jobs_of(gone, team, commands=("queue-run",))), \
+        with patch.object(cl, "runner_jobs", jobs_of(gone, team, commands=("queue-run",))), \
                 contextlib.redirect_stderr(io.StringIO()) as err:
             cl.request_runner_restarts(team, TIP)
         assert markers(team) == ["queue-run.json"]
@@ -278,7 +281,7 @@ def test_after_promote_ps_failure_notes_and_still_writes_runner_markers():
             raise subprocess.CalledProcessError(1, args)
         with patch.object(cl, "HERE", team.repo / "bin"), \
                 patch.object(cl, "out", return_value="v2/codeteam2/x.py\nbin/codeteam-land\n"), \
-                patch.object(cl.codeteam_runner_jobs, "runner_jobs", jobs_of(team)), \
+                patch.object(cl, "runner_jobs", jobs_of(team)), \
                 patch.object(cl.subprocess, "run", side_effect=run), patch.object(cl.os, "kill") as kill, \
                 contextlib.redirect_stderr(io.StringIO()) as err:
             cl.after_promote(team, OLD, TIP)
@@ -539,6 +542,8 @@ for command in ("queue-run",):
 def test_targets_every_module_the_programs_import():
     """D558: the lists follow the programs' own imports, so a module added to codeteam-land (D552's finding_holds) or
     to the build queue's runner (D555's team slot) restarts what loads it without a hand-kept name."""
+    for path in ("lib/dan/review/findings.py", "lib/dan/buildq/admission.py", "lib/dan/timefmt/hang.py"):
+        assert cl.restart_targets([path]) == {"loops": True, "runners": True, "buildq": True}
     assert cl.restart_targets(["share/codeteam_finding_holds.py"])["runners"] is True
     assert cl.restart_targets(["share/codeteam_tm.py"])["runners"] is True
     assert cl.restart_targets(["share/codeteam_team_slot.py"]) == {"loops": False, "runners": False, "buildq": True}
@@ -590,7 +595,7 @@ def test_after_promote_notes_refresh_exception_and_restarts_runners():
         with patch.dict(sys.modules, {"codeteam_refresh_lanes": module}), \
                 patch.object(cl, "HERE", team.repo / "bin"), \
                 patch.object(cl, "out", return_value="bin/codeteam-land\n"), \
-                patch.object(cl.codeteam_runner_jobs, "runner_jobs", jobs_of(team, commands=("queue-run",))), \
+                patch.object(cl, "runner_jobs", jobs_of(team, commands=("queue-run",))), \
                 contextlib.redirect_stderr(io.StringIO()) as err:
             cl.after_promote(team, OLD, TIP)
         message = f"team.json lanes not refreshed at {TIP[:10]}: RuntimeError: boom"

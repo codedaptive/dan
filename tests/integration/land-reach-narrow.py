@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 HOME = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 sys.path.insert(0, str(HOME / "share"))
 loader = importlib.machinery.SourceFileLoader("cl_narrow", str(HOME / "bin" / "codeteam-land"))
 cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))

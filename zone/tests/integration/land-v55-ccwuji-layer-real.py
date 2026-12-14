@@ -27,7 +27,7 @@ LAST_REFUSING_CCWUJI = (0, 8, 0)
 def test_ensure_ccwuji_repo_ccwuji_real(ccwuji_sandbox, tmp_path, monkeypatch, zone, ccjin, empty, expected, absent, gap):
     _, command, _, make_repo = ccwuji_sandbox
     ccwuji = shutil.which("ccwuji")
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", ccwuji)
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", ccwuji)
     version = json.loads(command(tmp_path, ccwuji, "--version", "--json"))["version"]
     if gap and tuple(map(int, version.split("-")[0].split(".")[:3])) <= LAST_REFUSING_CCWUJI:
         pytest.skip(gap)

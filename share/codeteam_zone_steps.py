@@ -10,7 +10,7 @@ as in (b). codeteam-land passes its own step builders in.
 from collections.abc import Callable, Iterable
 
 from dan.paths.owners import longest_owners
-from codeteam_reached_zone_steps import reached_zone_steps
+from dan.testsel.kinds import reached_zone_steps
 from codeteam_rit_steps import rit_steps
 
 

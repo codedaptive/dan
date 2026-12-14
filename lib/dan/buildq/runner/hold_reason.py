@@ -1,5 +1,5 @@
 """Why a queued job the start loop left waiting did not start: the first hold that applies, in the order of
-share/codeteam_startable.startable, then the shared pool's. The rules stay in share/ (tree_busy, pool_admits); this
+dan.paths.worktree.startable, then the shared pool's. This
 asks them which one held the job, with the pool counted as next_job and class_pick count it."""
 from __future__ import annotations
 

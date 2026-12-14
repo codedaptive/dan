@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_callees_incomplete_clause import callees_incomplete_clause
+from dan.failures.integration import callees_incomplete_clause
 
 
 @pytest.mark.parametrize("result", [{}, {"callees_incomplete": []}])

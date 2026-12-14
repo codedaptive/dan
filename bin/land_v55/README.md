@@ -5,7 +5,7 @@ The [land] v55 functions of bin/codeteam-land; the Host rule is in `__init__.py`
 ## Folders
 
 land runs on ccwuji only. Every command writes the team's config file first (jj_config, S-4 in team/settled.md;
-SPEC v5.5 §11) and gives its path to the calls in share/codeteam_jj.py. The tool's internal cuts (revert, docs
+SPEC v5.5 §11) and gives its path to the calls in dan.wujiflow. The tool's internal cuts (revert, docs
 stamps, migration) stay git worktrees through wo_cut_git, landed by the git landing; the seat commands below (join,
 zit, squash, squash-withdraw, show, approve, send-back, would-merge) do the request's and the zone's steps in ccwuji,
 and land-change and land-verdict land, publish and move the zones in ccwuji.

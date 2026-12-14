@@ -62,8 +62,8 @@ def test_pytest_command_and_pythonpath_follow_switch(zone_ports, kinds_tree, mon
     if switch is not None and switch.strip() == '1':
         assert cmd == ['fixed-python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                        '--durations=0', '--durations-min=0', '--rootdir=.',
-                       '-p', 'codeteam_kinds_pytest', f'--codeteam-kind={group}', 'pkg']
-        assert env['PYTHONPATH'] == str(ROOT / 'share') + (os.pathsep + inherited if inherited is not None else '')
+                       '-p', 'dan.program.kinds', f'--codeteam-kind={group}', 'pkg']
+        assert env['PYTHONPATH'] == str(ROOT / 'lib') + (os.pathsep + inherited if inherited is not None else '')
     else:
         assert cmd == ['fixed-python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                        '--durations=0', '--durations-min=0', '--rootdir=.', 'pkg']

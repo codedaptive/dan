@@ -13,10 +13,9 @@ import pytest
     ("stat", "expected"), [(5, False), (2, True)], ids=["zombie", "live"]
 )
 def test_alive_permission_denied(load_session_module, monkeypatch, stat, expected):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[4] / "share"))
-    import codeteam_pid_alive
+    from dan.adapters import proc
 
-    monkeypatch.setattr(codeteam_pid_alive, "_read_proc", lambda pid: (stat, 0))
+    monkeypatch.setattr(proc, "_read_proc", lambda pid: (stat, 0, 0))
     monkeypatch.setattr(os, "kill", Mock(side_effect=PermissionError))
     host = SimpleNamespace(
         os=os,

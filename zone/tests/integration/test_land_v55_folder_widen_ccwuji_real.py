@@ -27,7 +27,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 def test_folder_widen_skips_gone_literal(ccwuji_sandbox, tmp_path, monkeypatch, capsys, gone, existing, check,
                                          exit_want, sparse, locked):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ("app", "other"), ("integration", "zone/app"))
     ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
            "--zone", "app=app", "--require-none", "--actor", "codeteam-land")
@@ -80,7 +80,7 @@ def test_folder_widen_ccjin_covers(ccwuji_sandbox, tmp_path, monkeypatch):
     if cl.find_tool("ccjin")[0] is None:
         pytest.skip("ccjin not found")
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ("app",), ())
     for name in ("tests/unit/x.py", "scripts/interface/i.sh"):
         path = repo / name
@@ -122,7 +122,7 @@ def test_folder_widen_ccjin_covers(ccwuji_sandbox, tmp_path, monkeypatch):
 def test_folder_widen_cone_already_contains_files(ccwuji_sandbox, tmp_path, monkeypatch, capsys, cut, check,
                                                   exit_want, needed):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ("app",), ())
     (repo / "README").write_text("root file\n")
     (repo / "app/notes.md").write_text("nested file\n")

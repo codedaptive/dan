@@ -112,7 +112,7 @@ def test_main_refuses_explicit_hash_without_validation(promotion):
     p = promotion
     (p.team.dir / "green").write_text(p.C + "\n")
     with patch.object(p.cl, "Team", return_value=p.team), p.ready(None) as (git, _), \
-            patch("codeteam_commit_of.commit_of", return_value=p.C), \
+            patch.object(p.cl.codeteam_jj, "commit_of", return_value=p.C), \
             contextlib.redirect_stderr(io.StringIO()) as err:
         with pytest.raises(SystemExit) as error:
             p.cl.main([str(p.team.manifest), "promote", p.C])
@@ -148,7 +148,7 @@ def test_validate_run_logs_real_stage7_refusal_reason_once(promotion):
 def test_cmd_promote_reports_refusal_reason_once_with_exit_five(promotion):
     p = promotion
     with contextlib.redirect_stderr(io.StringIO()) as err, \
-            patch("codeteam_commit_of.commit_of", return_value=p.C), \
+            patch.object(p.cl.codeteam_jj, "commit_of", return_value=p.C), \
             patch.object(p.cl, "git", return_value=SimpleNamespace(returncode=0, stdout=p.C + "\n", stderr="")) as git:
         with pytest.raises(SystemExit) as error:
             p.cl.cmd_promote(p.team, SimpleNamespace(hash=p.C))

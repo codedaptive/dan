@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_test_run_s import test_run_s as measure
+from dan.timefmt.intervals import test_run_s as measure
 
 
 @pytest.mark.parametrize("rows, prefix, expected", [

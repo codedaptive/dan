@@ -1,5 +1,5 @@
 import json
-import subprocess
+from dan.model.errors import ProcessError
 from unittest.mock import Mock
 
 import pytest
@@ -39,7 +39,7 @@ def test_seed_zones(mode, expected):
     if mode == "short-definition":
         data["definitions"][0]["total"] = 2
     response = {"null": "null", "bad-json": "not json", "not-initialized": ""}.get(mode, json.dumps(data))
-    errors = {"timeout": subprocess.TimeoutExpired("ccting", 60),
+    errors = {"timeout": ProcessError("ccting", timeout=60),
               "missing-binary": FileNotFoundError(2, "No such file or directory", "ccting")}
     run = Mock(side_effect=errors[mode]) if mode in errors else Mock(return_value=response)
     try:

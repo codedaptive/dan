@@ -15,7 +15,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 
 def test_zit_ccwuji_receipts_real(ccwuji_sandbox, tmp_path, monkeypatch, capsys):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app"], ["integration", "zone/app"])
     monkeypatch.chdir(repo)
     receipts = repo / "validation/jin"

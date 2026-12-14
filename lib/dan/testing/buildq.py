@@ -2,6 +2,7 @@
 import json
 import sys
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 from dan.model.errors import InstallFailed
@@ -26,7 +27,7 @@ def queue_services(folder):
     jobs.files = files
     return dict(files=files, clock=clock, proc=FakeProc(clock, files=files), launchd=jobs, git=FakeGit(clock),
                 panes=FakePanes(clock), root=folder / "checkout", home=folder, cwd=folder,
-                expand=expand, report=lambda message: print(message, file=sys.stderr, flush=True),
+                expand=expand, emit=partial(print, flush=True), report=lambda message: print(message, file=sys.stderr, flush=True),
                 pid=4242, uid=1234, cores=8, priority=0, env={}, ticket_suffix=lambda: "abc123")
 
 

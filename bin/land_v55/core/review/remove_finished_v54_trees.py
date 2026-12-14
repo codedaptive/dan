@@ -1,9 +1,4 @@
 # remove_finished_v54_trees: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
-# The entry reaches codeteam_unlanded_commits only through codeteam_carried_check; this file is unlanded_commits'
-# one user in the namespace, so it imports it here.
-from codeteam_unlanded_commits import unlanded_commits
-
-
 def remove_finished_v54_trees(team: Team) -> None:
     """Remove the git worktrees of finished v5.4 work orders (records without "workspace"): the tool's own folders of
     finished work (Bob, 2026-11-23). A landed or retired order's tree under <team.root>/wo is removed with git, or

@@ -36,3 +36,11 @@
 
 - Fake command and plugin inputs share the scheduler machine — v2/tests/test_plugin_layer.py::PluginTests::test_startup_brings_back_autostart_teams_only
 - Reusable snapshots reproduce the deck's expected rows — v2/tests/test_deck_render.py::RenderTests::test_each_screen_row_shows_its_facts_and_colours
+- Queue cleanup captures detached shell arguments without executing them — tests/unit/test_codeteam_stale_targets.py::test_one_background_removal_per_root_with_quoted_trash_path
+- Command reads follow the fake checkout through merges and detached HEAD — tests/unit/test_codeteam_unlanded_commits.py::test_a_merged_branchs_commits_count_and_the_merge_does_not
+
+## Landing history
+
+- The in-memory request fixture keeps the zone tip unchanged until join succeeds — zone/tests/test_codeteam_ccwuji_requests.py::test_join
+- The command fixture observes each wait policy on the fake process port — zone/tests/test_codeteam_ccwuji_seams.py::test_narrow_folder
+- Linked history fixtures expose Wuji publication through local and remote Git refs — zone/tests/test_codeteam_ccwuji_history.py::test_publish

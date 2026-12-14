@@ -1,8 +1,8 @@
 # cmd_service: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 # The entry imports these too; the lines here let scripts/interface_extract.py, which reads one file at a
-# time, see the codeteam_runner_jobs.LABEL_PREFIX and OLD_LABEL_PREFIX and the codeteam_launchd helpers this file uses.
-import codeteam_launchd
-import codeteam_runner_jobs
+# time, see runner_labels.PREFIX, runner_labels.OLD_PREFIX and the launchctl binding this file uses.
+from dan.program import services
+from dan.model import jobs as runner_labels
 
 
 def cmd_service(team: Team, a) -> None:
@@ -45,14 +45,10 @@ def _job_current(team: Team, label: str, subcommand: str, path: Path, log: Path,
             and _launchd_print(label, uid).returncode == 0)
 
 
-def _old_label(label: str) -> str:
-    return codeteam_runner_jobs.OLD_LABEL_PREFIX + label.removeprefix(codeteam_runner_jobs.LABEL_PREFIX)
-
-
 def _install_job(team: Team, label: str, subcommand: str, path: Path, log: Path, uid: int) -> bool:
     before = path.read_bytes() if path.exists() else None
     path.write_text(service_plist(team, label, subcommand, log))
-    reason = launchd_reinstall(label, path, uid)
+    reason = services.launchctl(uid).reinstall(label, path).reason
     if reason:
         if before is None:
             path.unlink()
@@ -68,29 +64,23 @@ def _remove_job(label: str, path: Path, uid: int) -> None:
     subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
     path.unlink(missing_ok=True)
     print(f"removed {label}")
-    old = _old_label(label)
+    old = runner_labels.old_label(label)
     agents = path.parent
-    if not (_old_installed(old, agents) or _launchd_print(old, uid).returncode == 0):
+    if not services.launchctl(uid).old_job_present(label, agents):
         return
-    if codeteam_launchd.retire_old_label(label, agents, uid):
+    if services.launchctl(uid).retire_old_label(label, agents):
         print(f"removed {old}")
     else:
         print(f"{old} not removed: still loaded", file=sys.stderr)
 
 
-def _old_installed(old: str, agents: Path) -> bool:
-    """True when agents holds the old job's plist, by file name or by its Label."""
-    return (agents / f"{old}.plist").exists() or any(
-        found == old for found, _ in codeteam_launchd.old_prefix_labels(codeteam_runner_jobs.OLD_LABEL_PREFIX, agents))
-
-
 def _status_label(label: str, path: Path, uid: int) -> tuple[str, subprocess.CompletedProcess]:
     """The label status reports and its launchctl print: the installed plist's job, com.codeteam first
     (SPEC-launchd-labels 2.2); with neither installed, whichever is loaded, com.codeteam first, else com.codeteam."""
-    old = _old_label(label)
+    old = runner_labels.old_label(label)
     if path.exists():
         return label, _launchd_print(label, uid)
-    if _old_installed(old, path.parent):
+    if services.launchctl(uid).old_job_installed(label, path.parent):
         return old, _launchd_print(old, uid)
     r = _launchd_print(label, uid)
     if r.returncode == 0:

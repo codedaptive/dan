@@ -3,7 +3,6 @@ The fake history is tests/unit/land-v55-refused-publish.py's."""
 import contextlib
 import importlib
 import json
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -60,8 +59,7 @@ def world(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cl, "git", fake_git)
     monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji")
-    monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(
-        run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
+    monkeypatch.setattr(cl.codeteam_jj.wuji.proc, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     for name in SEAM:
         monkeypatch.setattr(cl.codeteam_jj, name, jj.recorded(name))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())

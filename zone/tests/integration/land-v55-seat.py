@@ -19,7 +19,7 @@ setup = importlib.import_module("land-v55-setup")
 
 ROOT = Path(__file__).resolve().parents[3]
 cl = setup.load_entry("cl_v55_seat")
-import codeteam_jj as jj
+jj = cl.codeteam_jj
 
 
 def git(repo, *args):
@@ -70,9 +70,10 @@ def seat(case_path, monkeypatch):
 
     def fake(argv, **kwargs):
         calls.append(tuple(argv))
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
+        from dan.model.process import Result
+        return Result(0)
 
-    monkeypatch.setattr(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL))
+    monkeypatch.setattr(jj.wuji.proc, "run", fake)
     return SimpleNamespace(team=team, calls=calls, manifest=manifest)
 
 

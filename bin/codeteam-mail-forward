@@ -3,7 +3,7 @@
 
 launchd com.codeteam.mail-forward runs it every 10 s on each machine, with Apple's /usr/bin/python3: macOS refuses
 the local network to a launchd job whose process is Homebrew's Python. Entries in ~/devlop/.codeteam-mail-outbox/
-(written by codeteam_mail_route.py) go oldest first. Each runs the sender's own command on the other machine over
+(written by dan.team.mail_route) go oldest first. Each runs the sender's own command on the other machine over
 ssh with CODETEAM_MAIL_FORWARDED=1, so it is delivered there. An entry is removed only after the command succeeded.
 A failure keeps it, and the later entries for that machine wait, so the order holds. The log is
 ~/.local/state/codeteam-mail-forward/forward.log.

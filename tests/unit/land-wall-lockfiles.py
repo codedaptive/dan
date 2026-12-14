@@ -1,12 +1,12 @@
 #!/opt/homebrew/bin/python3 -u
-"""G1's walls readings, with the walls a fake standing in for share/lane_walls.py. check_work_order lets a
+"""G1's walls readings, with the walls a fake standing in for dan.paths.walls. check_work_order lets a
 zone's work order carry a lock file the zone guard lets every lane edit, and still refuses one the manifest's
 orchestrator_owns names (R-3; Orc-Moot #4568, D540: a Rust work order that adds a dependency edge must commit the root
 Cargo.lock its build regenerates, D431, and landing refused it as outside the zone). It also reads the walls as the zone
 guard does (SPEC v5.5 §18 step 3, "Three readings of the walls"): orchestrator_owns first, whole-repo lanes by area,
 reference docs, and a code package folder refused to orc. g1_outside_walls lets a receipt removal cross only when the
 request's commit holds the receipt, and an accepted receipt's earlier tests list crosses. Git is never run:
-commit_holds is patched."""
+the git ls-tree response is patched."""
 import contextlib
 import importlib
 import io
@@ -145,10 +145,18 @@ def test_g1_outside_walls_receipt_removal(tmp_path, zone, zone_path, files, comm
     with patch.object(cl, "guard_walls", return_value=FakeWalls()), \
             patch.object(cl, "find_tool", return_value=("ccjin", None)), \
             patch.object(cl.subprocess, "run", return_value=status) as run, \
-            patch.object(cl, "commit_holds", side_effect=lambda tree, rel: committed and rel == receipt, create=True):
+            patch.object(cl, "git", return_value=SimpleNamespace(
+                stdout=f"100644 blob {'a' * 40}\t{receipt}\n" if committed else "")) as git:
         assert cl.g1_outside_walls(team, {"zone": zone, "tree": str(tmp_path)}, files) == expected
-        if not root_files:
+        if root_files:
+            run.assert_called_once_with(["ccjin", "status", "--json"], cwd=str(tmp_path),
+                                        capture_output=True, text=True)
+        else:
             run.assert_not_called()
+        if files == ["validation/jin/check/fedcba9876543210.json"]:
+            git.assert_called_once_with(str(tmp_path), "ls-tree", "HEAD", "validation/jin/check/", check=False)
+        else:
+            git.assert_not_called()
 
 
 if __name__ == "__main__":

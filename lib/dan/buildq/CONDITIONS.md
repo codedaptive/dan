@@ -16,3 +16,10 @@
 - Job ports recheck missing and plain directories until a package appears — zone/tests/test_codeteam_job_port.py::test_job_port_after_the_folder_changes
 - CPU sampling omits excluded subtrees and treats a missing root as unknown — zone/tests/test_hang_rule.py::test_tree_cpu
 - The runner recognizes a cached answer only after leading wait lines — tests/buildq/runner/test_buildq_hang.py::test_answered
+- Admission preserves class guarantees and the global budget — tests/unit/test_codeteam_pool_admits.py::test_pool_admits
+- The first eligible class wins the next turn — tests/unit/test_codeteam_class_pick.py::test_class_pick
+- Only a matching checkout supplies runner jobs and current labels take precedence — tests/unit/test_codeteam_runner_jobs.py::test_runner_jobs_prefix_selection
+- The disk probe passes a volume path as a literal argument — zone/tests/test_codeteam_disk_free.py::test_disk_free_gib_passes_hostile_path_as_argument
+- A read or write since the cutoff protects an old copy — tests/unit/test_codeteam_stale_copies.py::test_stale_copy_selection
+- Queued and held landing clones survive pruning — tests/integration/prune-reused.py::test_protected_clone_is_untouched
+- A stale target moves to trash without disturbing cargo-target — tests/unit/test_codeteam_stale_targets.py::test_stale_target_is_removed_despite_fresh_tree_and_cargo_output_stays

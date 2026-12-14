@@ -13,8 +13,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "share"))
-from codeteam_runner_jobs import LABEL_PREFIX, OLD_LABEL_PREFIX
+sys.path.insert(0, str(ROOT / "lib"))
+from dan.model.jobs import PREFIX as LABEL_PREFIX, OLD_PREFIX as OLD_LABEL_PREFIX
 
 def load():
     sys.dont_write_bytecode = True

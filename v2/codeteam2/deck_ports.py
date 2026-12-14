@@ -25,6 +25,6 @@ def read_mail(path):
 
 
 def deck_ports():
-    from codeteam_disk_free import disk_free_gib
+    from dan.buildq.capacity import disk_free_gib
     return DeckPorts(files, clock, proc, os.environ, Path.home(), open_panes, read_mail,
                      v1.Team, open_team, repo_names, partial(disk_free_gib, proc=proc))

@@ -5,36 +5,27 @@ one, and the Stage 5 recheck and queue-run hold the itest lock for a whole integ
 builds through the caches.
 """
 
-import fcntl
-import shutil
-import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-from codeteam_itest_lock import LOCK_FILE
+from codeteam_itest_lock import itest_lock
 
 PREPARED = "codeteam-prepared"
 
 
-def _git_dir(tree: Path) -> Path:
-    return Path(subprocess.run(["git", "-C", str(tree), "rev-parse", "--path-format=absolute", "--git-dir"],
-                               capture_output=True, text=True, check=True).stdout.strip())
-
-
-def warm_itest(team_root: str | Path, dest: str | Path, clone: Callable[[Path, Path], None]) -> bool:
+def warm_itest(team_root: str | Path, dest: str | Path, clone: Callable[[Path, Path], None], *,
+               files, git_dir, copy) -> bool:
     """clone(land/itest, dest) under the itest lock, with its prepared mark; False, copying nothing, when there is
     no land/itest or another holds the lock."""
     folder = Path(team_root) / "land"
     source = folder / "itest"
-    if not source.is_dir():
+    if not files.is_dir(source):
         return False
-    with (folder / LOCK_FILE).open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+    with itest_lock(folder, files=files, wait=False) as held:
+        if not held:
             return False
         clone(source, dest)
-        mark = _git_dir(source) / PREPARED
-        if mark.exists():           # its prepared folders came with the clone: same lockfile, same state
-            shutil.copy(mark, _git_dir(Path(dest)) / PREPARED)
+        mark = Path(git_dir(str(source))) / PREPARED
+        if files.exists(mark):
+            copy(mark, Path(git_dir(str(dest))) / PREPARED)
     return True

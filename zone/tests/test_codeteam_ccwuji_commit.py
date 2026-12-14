@@ -1,6 +1,6 @@
 import pytest
-
-import codeteam_jj as layer
+from dan.model.errors import JjError
+from dan.paths.wuji import GIT
 
 
 @pytest.mark.parametrize("refs,expected", [
@@ -12,7 +12,7 @@ import codeteam_jj as layer
     pytest.param("refs/wuji/squash/a c004 kchange-four\nrefs/wuji/squash/b c005 kchange-five\n",
                  " names 2 squashes", id="two-match"),
 ])
-def test_squash_by_change(ccwuji_case, refs, expected):
+def test_squash_by_change(wire, ccwuji_case, refs, expected):
     repo, calls, answers, run = ccwuji_case
     args = (
         "for-each-ref",
@@ -22,11 +22,11 @@ def test_squash_by_change(ccwuji_case, refs, expected):
     )
     answers[args] = (0, refs)
     try:
-        result = layer._squash_by_change(repo, "kchange", run=run)
-    except layer.JjError as error:
+        result = wire(run).squash_by_change(repo, "kchange")
+    except JjError as error:
         result = str(error)
     if isinstance(expected, str):
         assert isinstance(result, str) and expected in result
     else:
         assert result == expected
-    assert calls == [([layer.GIT, *args], repo)]
+    assert calls == [([GIT, *args], repo)]

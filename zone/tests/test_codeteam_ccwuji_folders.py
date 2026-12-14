@@ -2,17 +2,15 @@
 widen_folder adding only the paths a ccwuji folder's checkout and request record leave uncovered, and remove_folder
 refusing a name two folders share."""
 import json
-import time
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from dan.model.errors import JjError
+from dan.paths.wuji import GIT
+from dan.testing.wujiflow import observed_lock
 
-# configured_environment is autouse: importing it sets the caller's environment marker for every test here.
-from test_codeteam_jj import configured_environment, fake_lock, jj, load_jj  # noqa: F401
-
-
-GIT = "/opt/homebrew/bin/git"
 CCWUJI = str(Path.home() / ".local/bin/ccwuji")
 
 
@@ -26,18 +24,18 @@ CCWUJI = str(Path.home() / ".local/bin/ccwuji")
     pytest.param("no-wait", id="no-wait"),
     pytest.param("default-waits", id="default-waits"),
 ])
-def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
+def test_add_request_folder(wire, tmp_path, monkeypatch, scenario):
     manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    wire.files.write_text(manifest, '[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    (tmp_path / ".jj").mkdir()
+    wire.files.ensure_folder(tmp_path / ".jj")
     folder, zone_folder = tmp_path / "folder", tmp_path / "zone-folder"
     # Each long path costs 61 argv bytes; 1,074 fit in 65,536 bytes, but 1,075 do not.
     paths = (["src", "lib"] if scenario == "under-budget" else
              [f"{i:04d}-" + "x" * 55 for i in range(2000)])
     first, remaining = (paths, []) if scenario == "under-budget" else (paths[:1074], paths[1074:])
     events, sleeps = [], []
-    monkeypatch.setattr(time, "sleep", sleeps.append)
+    monkeypatch.setattr(wire.clock, "sleep", sleeps.append)
     busy = {"verb": "need", "ok": False, "outcome": "busy", "exit": 4,
             "lines": [f"the lock {tmp_path}/.git/wuji/locks/folders.lock is held by pid 123"]}
     refused = {"verb": "need", "ok": False, "outcome": "refused", "exit": 3, "lines": ["blocked"]}
@@ -74,9 +72,8 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
     options = {"wait": False} if scenario == "no-wait" else {}
     error = None
     try:
-        jj.add_request_folder(tmp_path, zone_folder, folder, "name", "zone/a", paths,
-                              run=run, lock=fake_lock([]), **options)
-    except (jj.JjError, TypeError) as caught:
+        wire(run).add_request_folder(tmp_path, zone_folder, folder, "name", "zone/a", paths, lock=partial(observed_lock, []), **options)
+    except (JjError, TypeError) as caught:
         error = caught
 
     expected = [([CCWUJI, "--version", "--json"], str(tmp_path)),
@@ -95,7 +92,7 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
     assert events == expected
     assert sleeps == ([5] if scenario == "default-waits" else [])
     if scenario in ("refused-need", "no-wait", "git-twice-removed", "git-twice-remove-fails"):
-        assert isinstance(error, jj.JjError)
+        assert isinstance(error, JjError)
         if scenario == "refused-need":
             assert remaining[1] in str(error)
             assert str(folder) in str(error)
@@ -125,9 +122,9 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
     pytest.param(["a/1", "a/2"], ["a/1", "a/2"], ["a/1", "a/2"], [], True, id="read-failed"),
     pytest.param(None, None, None, None, False, id="hooks-sized"),
 ])
-def test_add_request_folder_collapse(jj, tmp_path, monkeypatch, tree, paths, first, needed, failed):
+def test_add_request_folder_collapse(wire, tmp_path, monkeypatch, tree, paths, first, needed, failed):
     manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    wire.files.write_text(manifest, '[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     folder = tmp_path / "folder"
     if tree is None:
@@ -145,7 +142,7 @@ def test_add_request_folder_collapse(jj, tmp_path, monkeypatch, tree, paths, fir
                   {"verb": argv[1], "ok": True, "outcome": "made"})
         return SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
 
-    jj.add_request_folder(tmp_path, tmp_path / "zone", folder, "name", "zone/a", paths, run=run, lock=fake_lock([]))
+    wire(run).add_request_folder(tmp_path, tmp_path / "zone", folder, "name", "zone/a", paths, lock=partial(observed_lock, []))
     request = ([CCWUJI, "folder", "request", "a", "name", str(folder), "--paths", *first,
                 "--json", "--actor", "codeteam-land"], str(tmp_path))
     needs = [([CCWUJI, "need", path, "--json"], str(folder)) for path in needed]
@@ -160,11 +157,11 @@ def test_add_request_folder_collapse(jj, tmp_path, monkeypatch, tree, paths, fir
     pytest.param("version", False, id="no-wait-version"),
     pytest.param("folder", True, id="default-waits"),
 ])
-def test_add_zone_folder_wait(jj, tmp_path, monkeypatch, refused, waits):
+def test_add_zone_folder_wait(wire, tmp_path, monkeypatch, refused, waits):
     manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    wire.files.write_text(manifest, '[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    (tmp_path / ".jj").mkdir()
+    wire.files.ensure_folder(tmp_path / ".jj")
     folder = tmp_path / "folder"
     refusal = {
         "verb": refused, "ok": False, "outcome": "busy", "exit": 4,
@@ -175,7 +172,7 @@ def test_add_zone_folder_wait(jj, tmp_path, monkeypatch, refused, waits):
         "holder_key": "held-by-test", "since": 1796817662,
     }
     calls, sleeps = [], []
-    monkeypatch.setattr(time, "sleep", sleeps.append)
+    monkeypatch.setattr(wire.clock, "sleep", sleeps.append)
     version = [CCWUJI, "--version", "--json"]
     zone = [CCWUJI, "folder", "zone", "a", str(folder), "--json", "--actor", "codeteam-land"]
 
@@ -190,12 +187,10 @@ def test_add_zone_folder_wait(jj, tmp_path, monkeypatch, refused, waits):
 
     kwargs = {} if waits else {"wait": False}
     if waits:
-        assert jj.add_zone_folder(tmp_path, folder, "name", "zone/a", ["src"],
-                                  run=run, **kwargs) is None
+        assert wire(run).add_zone_folder(tmp_path, folder, "name", "zone/a", ["src"], **kwargs) is None
     else:
-        with pytest.raises(jj.JjError) as caught:
-            jj.add_zone_folder(tmp_path, folder, "name", "zone/a", ["src"],
-                               run=run, **kwargs)
+        with pytest.raises(JjError) as caught:
+            wire(run).add_zone_folder(tmp_path, folder, "name", "zone/a", ["src"], **kwargs)
         assert caught.value.answer == refusal
     assert calls == ([version, zone, zone] if waits else [version] if refused == "version" else [version, zone])
     assert sleeps == ([5] if waits else [])
@@ -212,18 +207,18 @@ def test_add_zone_folder_wait(jj, tmp_path, monkeypatch, refused, waits):
     pytest.param(False, True, "a\ntools\n", ["Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"],
                  ("Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"), {}, id="missing-record"),
 ])
-def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, sparse, listing, paths, added, record):
+def test_widen_folder(wire, tmp_path, monkeypatch, has_jj, sparse, listing, paths, added, record):
     manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    wire.files.write_text(manifest, '[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     if has_jj:
-        (tmp_path / ".jj").mkdir()
+        wire.files.ensure_folder(tmp_path / ".jj")
     if record is not None:
-        (tmp_path / "git-dir").mkdir()
-        (tmp_path / ".git").write_text("gitdir: git-dir\n")
-        (tmp_path / "Cargo.lock").write_text("lock\n")
+        wire.files.ensure_folder(tmp_path / "git-dir")
+        wire.files.write_text(tmp_path / ".git", "gitdir: git-dir\n")
+        wire.files.write_text(tmp_path / "Cargo.lock", "lock\n")
         if record:
-            (tmp_path / "git-dir/wuji-folder.json").write_text(json.dumps(record))
+            wire.files.write_text(tmp_path / "git-dir/wuji-folder.json", json.dumps(record))
     events = []
 
     def run(argv, **kw):
@@ -234,7 +229,7 @@ def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, sparse, listing, paths,
             json.dumps({"verb": "need", "ok": True, "outcome": "added"}) if argv[0] == CCWUJI else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
-    assert jj.widen_folder(tmp_path, paths, run=run) == added
+    assert wire(run).widen_folder(tmp_path, paths) == added
     assert events == [([GIT, "branch", "--show-current"], str(tmp_path)),
                       ([GIT, "config", "--get", "core.sparseCheckout"], str(tmp_path)),
                       *([([GIT, "sparse-checkout", "list"], str(tmp_path))] if sparse else []),
@@ -246,9 +241,9 @@ def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, sparse, listing, paths,
     pytest.param("req/a/name", False, id="no-wait-need"),
     pytest.param("req/a/name", True, id="default-waits-need"),
 ])
-def test_widen_folder_wait(jj, tmp_path, monkeypatch, branch, waits):
+def test_widen_folder_wait(wire, tmp_path, monkeypatch, branch, waits):
     manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    wire.files.write_text(manifest, '[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     verb = "folder" if branch == "zone/a" else "need"
     refusal = {
@@ -260,7 +255,7 @@ def test_widen_folder_wait(jj, tmp_path, monkeypatch, branch, waits):
         "holder_key": "held-by-test", "since": 1796817662,
     }
     calls, sleeps = [], []
-    monkeypatch.setattr(time, "sleep", sleeps.append)
+    monkeypatch.setattr(wire.clock, "sleep", sleeps.append)
     command = ([CCWUJI, "folder", "refresh", str(tmp_path), "--json", "--actor", "codeteam-land"]
                if verb == "folder" else [CCWUJI, "need", "lib", "--json"])
 
@@ -280,11 +275,10 @@ def test_widen_folder_wait(jj, tmp_path, monkeypatch, branch, waits):
 
     kwargs = {} if waits else {"wait": False}
     if waits:
-        assert jj.widen_folder(tmp_path, ["src", "lib"],
-                               run=run, **kwargs) == ("lib",)
+        assert wire(run).widen_folder(tmp_path, ["src", "lib"], **kwargs) == ("lib",)
     else:
-        with pytest.raises(jj.JjError) as caught:
-            jj.widen_folder(tmp_path, ["src", "lib"], run=run, **kwargs)
+        with pytest.raises(JjError) as caught:
+            wire(run).widen_folder(tmp_path, ["src", "lib"], **kwargs)
         assert caught.value.answer == refusal
     assert calls == ([command, command] if waits else [command])
     assert sleeps == ([5] if waits else [])
@@ -294,9 +288,9 @@ def test_widen_folder_wait(jj, tmp_path, monkeypatch, branch, waits):
     pytest.param(1, id="ccwuji-request"),
     pytest.param(2, id="ccwuji-two-zones"),
 ])
-def test_remove_folder(jj, tmp_path, monkeypatch, found):
+def test_remove_folder(wire, tmp_path, monkeypatch, found):
     manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    wire.files.write_text(manifest, '[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     folder = tmp_path / "request"
     listing = f"worktree {tmp_path}\nHEAD 123\nbranch refs/heads/main\n\n"
@@ -314,11 +308,11 @@ def test_remove_folder(jj, tmp_path, monkeypatch, found):
 
     git = [([GIT, "worktree", "list", "--porcelain"], str(tmp_path))]
     if found == 2:
-        with pytest.raises(jj.JjError) as caught:
-            jj.remove_folder(tmp_path, "name", run=run)
+        with pytest.raises(JjError) as caught:
+            wire(run).remove_folder(tmp_path, "name")
         assert str(folder) in str(caught.value) and str(tmp_path / "other") in str(caught.value)
         assert events == git
         return
-    jj.remove_folder(tmp_path, "name", run=run)
+    wire(run).remove_folder(tmp_path, "name")
     assert events == git + [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"],
                              str(tmp_path))]

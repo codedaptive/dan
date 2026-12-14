@@ -194,8 +194,14 @@ def fixture(tmp_path):
         stage_admit=lambda *args, **kwargs: contextlib.nullcontext(),
         CONFLICT=2, REFUSED=5,
         keep_stage2_records=Mock(side_effect=lambda folder, key, rows: [dict(row, kept=key) for row in rows]),
-        failing_test_names=Mock(return_value=["test_failure"]),
+        failing_test_names=Mock(return_value=["test_failure"]), batch_callees=Mock(return_value=([], [])),
         batch_tree=fake_batch_tree, integration_send_back=Mock(side_effect=send_back),
         entry_members=lambda e: [(w, t) for w, t in e["tips"]] if "tips" in e else [(e["wo"], e["tip"])])
     return SimpleNamespace(team=team, land=land, paths=paths, records=records, saves=saves,
                            landed=landed, runs=runs, state=state)
+
+
+@pytest.fixture
+def worktree_history(shared_files):
+    from dan.testing.worktrees import WorktreeHistory
+    return WorktreeHistory(shared_files)

@@ -1,5 +1,5 @@
 """watch_build: runs a gated xcodebuild as this process's child, copies its output through, and ends it when it hangs:
-no output and the tree's CPU under the share codeteam_hang sets, for the silence limit. Its caller ends the process
+no output and the tree's CPU under the threshold dan.timefmt.hang sets, for the silence limit. Its caller ends the process
 (run_tool.py, or xcodebuild_watch.py for a call that holds no slot job)."""
 import contextlib
 import signal

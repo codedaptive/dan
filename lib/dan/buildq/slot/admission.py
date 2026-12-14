@@ -1,4 +1,5 @@
 """Slot admission, waiting and fallback."""
+from dan.paths.worktree import worktree_team
 import json
 from pathlib import Path
 
@@ -44,7 +45,7 @@ def write_job(ports, q, name, args, *, format_stamp=stamp):
     ticket = format_stamp(ports.clock.now(), Stamp.TICKET) + "-" + ports.ticket_suffix()
     job = {"ticket": ticket, "kind": "slot", "class": slot_class(ports), "key": f"slot {name}", "command": [name, *args],
            "worktree": worktree, "env": {}, "session": ports.env.get("CODETEAM_SESSION") or None,
-           "team": next((p for p in Path(worktree).parts if p.startswith("team-")), None) if worktree else None,
+           "team": worktree_team(worktree),
            "submitted": ports.clock.now(), "started": None, "finished": None, "pid": ports.pid, "state": "queued",
            "record": None, "cost": None, "estimated_start": None, "warm_lock": warm_lock(ports), "test_flags": [],
            "tool": name, "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,

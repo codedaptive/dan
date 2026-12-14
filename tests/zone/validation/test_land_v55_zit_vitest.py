@@ -47,16 +47,15 @@ def test_vitest_zit_record_and_report(sandbox, output, exit_code, expected_resul
     # The sandbox reports zero free bytes. Only this disposable team's Wuji config uses a zero floor.
     from unittest.mock import patch
 
-    import codeteam_jj
-
-    run_wuji = codeteam_jj.codeteam_ccwuji
+    wuji = _fixtures["cl"].codeteam_jj.wuji
+    run_wuji = wuji.command
 
     def scratch_wuji(args, *pos, **kwargs):
         if args[0] == "init":
             args = [*args, "--floor-bytes", "0"]
         return run_wuji(args, *pos, **kwargs)
 
-    with patch.object(codeteam_jj, "codeteam_ccwuji", scratch_wuji):
+    with patch.object(wuji, "command", scratch_wuji):
         box.cut('vitest')
     result = box.land('zit', 'app', expected=expected_exit)
     records = list((box.team / 'zwt/app').glob('.test-record-*.json'))

@@ -1,21 +1,4 @@
-"""Puts the repo's share/ on sys.path once, so the pytest files here import share modules by name, and gives the
-shared lane's tests five fixtures: `ccwuji_seeds`, the session's builder of seed git repositories; `ccwuji_sandbox`, an
-isolated team under history "ccwuji" with a builder for its git repository; `ccwuji_module_sandbox`, the same team held for a
-whole module; `seam_repo`, a two-zone ccwuji repo in `ccwuji_sandbox`'s team with `ccwuji init` run; and
-`commit_of_case`, a builder for one `commit_of` case's folder and fake process runner.
-
-No fixture here is autouse and there are no hooks; the one setting that reaches other lanes' tests in this folder is
-`collect_ignore`, which names one helper file only. The hyphenated scripts here run as `python3 FILE` and set up
-their own imports; those that call pytest.main, and those jin.toml runs through pytest (they define test_ functions
-and have no `__main__` or top-level exit), load this file too.
-
-Longer than 150 lines because it is this folder's one setup file (small-files rule 4): every fixture the folder's
-pytest files share lives here, and so do their helpers `ccwuji_team`, used by `ccwuji_sandbox` and
-`ccwuji_module_sandbox`, and the seed builder `_build_seed`, used by `ccwuji_seeds`. This lane's files here are
-conftest.py and test_codeteam_*.py, so its helper test_codeteam_ccwuji_landing_wuji.py carries a test_ name pytest
-would collect as a test file: collect_ignore keeps a folder run off it, and a run that names it explicitly collects
-zero tests from it.
-"""
+"""Isolated Wuji teams, shared Git seeds, two-zone repos and commit_of cases for the shared lane."""
 import functools
 import importlib.util
 import json
@@ -29,10 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-collect_ignore = ["test_codeteam_ccwuji_landing_wuji.py"]
-
 # The installed ccwuji release, found on PATH; every ccwuji fixture skips when it is None (not installed), below
-# codeteam_jj.CCWUJI_MIN_VERSION, or its version cannot be read.
+# MIN_VERSION, or its version cannot be read.
 CCWUJI = shutil.which("ccwuji")
 
 # CCWUJI's version tuple, or a string saying what was read instead, once _ccwuji_version has run.
@@ -138,19 +119,18 @@ def _ccwuji_version(root):
 
 def ccwuji_team(root, patch, seeds, minimum=None):
     """Set up the team and skip when ccwuji is absent, unreadable, or below the requested minimum version."""
-    import codeteam_jj
+    from dan.model.wuji import MIN_VERSION
 
     if CCWUJI is None:
         pytest.skip("ccwuji is not on PATH")
     found = _ccwuji_version(root)
     floor_name = "CCWUJI_MIN_VERSION" if minimum is None else "test minimum"
-    minimum = codeteam_jj.CCWUJI_MIN_VERSION if minimum is None else minimum
+    minimum = MIN_VERSION if minimum is None else minimum
     floor = ".".join(map(str, minimum))
     if isinstance(found, str):
         pytest.skip(f"cannot read the version of ccwuji on PATH ({found}); the floor is {floor} ({floor_name})")
     if found < minimum:
         pytest.skip(f"ccwuji {'.'.join(map(str, found))} on PATH is below the floor {floor} ({floor_name})")
-    patch.setattr(codeteam_jj, "CCWUJI", CCWUJI, raising=False)
     for name in ("CONFIG", "STATE", "CACHE"):
         patch.setenv(f"XDG_{name}_HOME", str(root / name.lower()))
     patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -186,15 +166,6 @@ def ccwuji_sandbox(tmp_path, monkeypatch, ccwuji_seeds, request):
     None), pushed to a bare tmp_path/<remote> that origin's url names when remote is given, and the branches cut from
     it; it returns the repo's path."""
     return ccwuji_team(tmp_path, monkeypatch, ccwuji_seeds, minimum=getattr(request, "param", None))
-
-
-@pytest.fixture(scope="module")
-def ccwuji_module_sandbox(tmp_path_factory, ccwuji_seeds):
-    """Yield (root, patch, (root, command, ccwuji, make_repo)): ccwuji_sandbox's team under one fresh root for the whole
-    module, its env held set by patch until the module's last row ends, since codeteam_jj reads it while the rows run."""
-    with pytest.MonkeyPatch.context() as patch:
-        root = tmp_path_factory.mktemp("ccwuji-module")
-        yield root, patch, ccwuji_team(root, patch, ccwuji_seeds)
 
 
 @pytest.fixture

@@ -3,8 +3,8 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_reached_roots import doc_entries, reached_roots
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
+from dan.testsel.scope import doc_entries, reached_roots
 
 
 def test_reached_roots():

@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_doc_fix_refusal import doc_fix_refusal
+from dan.review.documents import doc_fix_refusal
 
 
 @pytest.mark.parametrize("facts,present,absent", [

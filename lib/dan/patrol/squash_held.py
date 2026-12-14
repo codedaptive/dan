@@ -68,7 +68,7 @@ def _landing(files, land_dir):
 
 
 def _commit(files, records_dir, suffix, cid):
-    # The commit ID in the sibling commit record (share/codeteam_jj_record_commit.py's "<change_id> <commit_id>" line)
+    # The commit ID in the sibling commit record (dan.wujiflow.state's "<change_id> <commit_id>" line)
     # when it is readable and names the same change ID; else None, and the squash is matched by zone only.
     try:
         words = files.read_text((records_dir / f"{SQUASH_COMMIT_PREFIX}{suffix}")).split()

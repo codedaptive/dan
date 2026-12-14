@@ -19,9 +19,6 @@ def link_sandbox(runtime_codeteam, monkeypatch, tmp_path):
     monkeypatch.setenv("CODETEAM_SESSION", "parent-session")
     tool = tmp_path / "tool"
     monkeypatch.setattr(runtime_codeteam, "TOOL_DIR", tool)
-    (tool / "share").mkdir(parents=True)
-    (tool / "share/codeteam_mail_route.py").symlink_to(
-        Path(__file__).resolve().parents[3] / "share/codeteam_mail_route.py")
     stub = tool / "v2/bin/codeteam2"
     stub.parent.mkdir(parents=True)
     record = tmp_path / "codeteam2-call"

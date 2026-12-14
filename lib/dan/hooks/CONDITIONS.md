@@ -4,3 +4,4 @@
 - The push gate checks the targeted repository, tracked changes, author and running wormhole and preserves the audit and refusal text — zone/tests/test_zone_guard_gate_push.py::test_push
 - Stop and SubagentStop start a snapshot without waiting — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_stop_ccwuji_snapshot
 - Snapshot failures log the last stderr line, the stdout fallback or the launch error — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_snapshot_child_log
+- Live ownership falls back only when the lane record cannot supply the list — tests/unit/test_lane_own_owns.py::test_lane_own_owns

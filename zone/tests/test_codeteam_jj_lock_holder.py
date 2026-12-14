@@ -1,10 +1,7 @@
-"""Holder records for the real jj file locks."""
+"""Holder records for the history locks."""
 
-from contextlib import nullcontext
 import json
-import os
-import sys
-import time
+from contextlib import nullcontext
 
 import pytest
 
@@ -14,7 +11,7 @@ def _assert_record(text, before, after):
     record, end = json.JSONDecoder().raw_decode(text)
     assert end == len(text) - 1
     assert set(record) == {"pid", "command", "since"}
-    assert record["pid"] == os.getpid()
+    assert record["pid"] == 123
     assert record["command"] == "codeteam-land join 'wo x'"
     assert type(record["since"]) is int
     assert before <= record["since"] <= after
@@ -24,17 +21,15 @@ def _assert_record(text, before, after):
     pytest.param("", id="empty"),
     pytest.param("x" * 500, id="older-longer"),
 ])
-def test_exclusive(load_share, tmp_path, monkeypatch, old_text):
-    jj = load_share("codeteam_jj.py")
-    monkeypatch.setattr(sys, "argv", ["codeteam-land", "join", "wo x"])
+def test_exclusive(flow, tmp_path, old_text):
     path = tmp_path / "lock"
-    path.write_text(old_text)
-    before = int(time.time())
-    with jj._exclusive(path):
-        text = path.read_text()
-    after = int(time.time())
-    assert path.exists()
-    assert path.read_text() == ""
+    flow.files.write_text(path, old_text)
+    before = int(flow.clock.now())
+    with flow.exclusive(path):
+        text = flow.files.read_text(path)
+    after = int(flow.clock.now())
+    assert flow.files.exists(path)
+    assert flow.files.read_text(path) == ""
     _assert_record(text, before, after)
 
 
@@ -42,26 +37,41 @@ def test_exclusive(load_share, tmp_path, monkeypatch, old_text):
     pytest.param(False, id="free"),
     pytest.param(True, id="held"),
 ])
-def test_try_exclusive(load_share, tmp_path, monkeypatch, held):
-    jj = load_share("codeteam_jj.py")
-    monkeypatch.setattr(sys, "argv", ["codeteam-land", "join", "wo x"])
+def test_try_exclusive(flow, tmp_path, held):
     path = tmp_path / "lock"
-    before = int(time.time())
-    with jj._exclusive(path) if held else nullcontext():
-        holder = path.read_bytes() if held else None
-        with jj._try_exclusive(path) as taken:
+    before = int(flow.clock.now())
+    with flow.exclusive(path) if held else nullcontext():
+        holder = flow.files.read_bytes(path) if held else None
+        with flow.try_exclusive(path) as taken:
             assert taken is (not held)
             if held:
-                assert path.read_bytes() == holder
+                assert flow.files.read_bytes(path) == holder
             else:
-                text = path.read_text()
+                text = flow.files.read_text(path)
         if held:
-            assert path.read_bytes() == holder
+            assert flow.files.read_bytes(path) == holder
             text = holder.decode()
         else:
-            assert path.exists()
-            assert path.read_text() == ""
-    after = int(time.time())
-    assert path.exists()
-    assert path.read_text() == ""
+            assert flow.files.exists(path)
+            assert flow.files.read_text(path) == ""
+    after = int(flow.clock.now())
+    assert flow.files.exists(path)
+    assert flow.files.read_text(path) == ""
     _assert_record(text, before, after)
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["main", "worktree"])
+def test_zit_lock_excludes_other_holders(flow, tmp_path, linked):
+    repo = tmp_path
+    if linked:
+        repo = tmp_path / "linked"
+        flow.git.commit(str(tmp_path), "seed", allow_empty=True)
+        flow.git.add_worktree(str(tmp_path), str(repo), "main", branch="topic")
+        flow.files.ensure_folder(repo)
+        flow.files.write_text(repo / ".git", "gitdir: elsewhere")
+    lock = tmp_path / ".git/codeteam-zit-team%2Fzone-a.lock"
+    with flow.zit_lock(repo, "team/zone-a"):
+        assert flow.files.lock(lock, timeout=0) is None
+    token = flow.files.lock(lock, timeout=0)
+    assert token is not None
+    flow.files.unlock(token)

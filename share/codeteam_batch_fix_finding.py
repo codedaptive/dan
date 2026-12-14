@@ -19,13 +19,13 @@ per step per zone, as codeteam-land's recheck counts them (apply_recheck_finding
 
 from pathlib import Path
 
-from codeteam_batch_name import batch_name
-from codeteam_callees_incomplete_clause import callees_incomplete_clause
-from codeteam_compile_folder_zone import compile_folder_zone
-from codeteam_open_test_findings import open_test_findings
-from codeteam_refusal_cause import refusal_cause
-from codeteam_step_failed import step_failed
-from codeteam_step_zone import step_zone
+from dan.review.attribution import batch_name
+from dan.failures.integration import callees_incomplete_clause
+from dan.review.attribution import compile_folder_zone
+from dan.review.findings import open_test_findings
+from dan.review.attribution import refusal_cause
+from dan.failures.integration import step_failed
+from dan.review.attribution import step_zone
 
 
 def _batch_refusals(failing: list[dict]) -> list[dict]:

@@ -6,6 +6,7 @@ lane ~/devlop/team-<x>/workcrews/<lane>/requests/<name>. Claude Code's default
 (<repo>/.claude/worktrees) put them inside the store: 88 worktrees, 118 GB on
 2026-10-21. Everything else: Claude Code's default place, <toplevel>/.claude/worktrees/<name>.
 Same branch name (worktree-<name>), from the session's HEAD. Prints only the path."""
+from dan.paths.worktree import worktree_team
 import json
 from pathlib import Path
 from dan.model.errors import GitError, ProcessError
@@ -72,7 +73,7 @@ def _warm(ctx, dest):
                                            str(dest), str(log)], pass_fds=(ctx.ports.files.lock_descriptor(token),),
                                           env=dict(ctx.env, CODETEAM_WARMING="1"))
             try:
-                rec_team = next((part for part in dest.parts if part.startswith("team-")), None)
+                rec_team = worktree_team(dest)
                 row = {"pid": pid, "team": rec_team, "session": ctx.env.get("CODETEAM_SESSION") or None,
                        "worktree": str(dest), "tool": "warm", "since": int(ctx.ports.clock.now())}
                 ctx.ports.files.write_locked(token, json.dumps(row) + "\n")

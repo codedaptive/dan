@@ -16,9 +16,9 @@ def run_elsewhere(t: Team, agents=None, teams=None) -> str | None:
     manifest = host.Path(t.manifest).resolve()
     if manifest.parent != host.Path(teams or host.TOOL_DIR / "teams").resolve():
         return None
-    if str(host.TOOL_DIR / "share") not in host.sys.path:     # once: cron calls this for every team
-        host.sys.path.insert(0, str(host.TOOL_DIR / "share"))
-    from codeteam_runner_jobs import LABEL_PREFIX, OLD_LABEL_PREFIX
+    if str(host.TOOL_DIR / "lib") not in host.sys.path:     # once: cron calls this for every team
+        host.sys.path.insert(0, str(host.TOOL_DIR / "lib"))
+    from dan.model.jobs import PREFIX as LABEL_PREFIX, OLD_PREFIX as OLD_LABEL_PREFIX
     # An unreadable new-prefix job must not hide the old-prefix one (as runner_jobs reads them).
     for prefix in (LABEL_PREFIX, OLD_LABEL_PREFIX):
         try:

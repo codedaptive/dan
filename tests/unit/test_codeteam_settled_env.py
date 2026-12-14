@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from codeteam_settled_env import settled_env
+from dan.buildq.settlement import settled_env
 
 
 @pytest.mark.parametrize("job, expected, copied", [

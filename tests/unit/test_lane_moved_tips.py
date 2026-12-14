@@ -2,7 +2,7 @@
 
 import pytest
 
-from lane_moved_tips import lane_moved_tips
+from dan.review.changes import lane_moved_tips
 
 
 @pytest.mark.parametrize("members, heads, expected", [

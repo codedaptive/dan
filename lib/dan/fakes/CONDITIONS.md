@@ -148,3 +148,11 @@
 - An in-place write follows the existing file link and preserves the target inode — lib/dan/contracts/files.py::test_write_through_link
 - Foreground and background readers split CR, LF and CRLF as text-mode lines — lib/dan/contracts/proc.py::test_stream_newlines
 - The current herdr label waits through a pending bootout while the old label checks only once — lib/dan/contracts/launchd.py::test_bootout_already_pending
+
+## Landing history
+
+- Commit verification returns an empty result for unknown revisions and noncommit objects — lib/dan/contracts/git.py::test_verified_commit
+- Git history reads preserve tree names, revision parents, squash refs, trailers and diffs — lib/dan/contracts/git.py::test_history_reads
+- A version-checked request starts at the reported zone base — lib/dan/contracts/wuji.py::test_prechecked_request
+- Omitting a later request preserves the original patch and change ID — lib/dan/contracts/wuji.py::test_squash_without
+- Initialization writes evidence rules and guard setup refuses foreign hooks — lib/dan/contracts/wuji.py::test_guard_setup

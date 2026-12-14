@@ -31,6 +31,7 @@ class _Record:
     mode: int
     data: bytes = b""
     locked: bool = False
+    atime_ns: int | None = None
 
 
 def _error(code: int, path: FilePath) -> FileError:
@@ -297,7 +298,13 @@ class FakeFiles:
             self._link_info[name] = self._new(0o777, os.fsencode(self.links[name]))
         entry = self._folders.get(name) or self._link_info.get(name) or self._file(name)
         return FileInfo(len(entry.data), entry.mtime_ns, entry.inode, entry.mode, name in self._folders, name in self._files,
-                        birth=entry.birth_ns / 1e9)
+                        atime_ns=entry.atime_ns, birth=entry.birth_ns / 1e9)
+
+    def set_times(self, path, times):
+        """Seed independent last-read and last-write times without accessing a host inode."""
+        name = self.resolve(path)
+        entry = self._folders.get(name) or self._file(name)
+        entry.atime_ns, entry.mtime_ns = (round(t * 1e9) for t in times)
 
     def symlink(self, path, target):
         name = _path(path)

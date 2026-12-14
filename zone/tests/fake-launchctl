@@ -3,7 +3,7 @@
 d=$(cd "$(dirname "$0")" && pwd)
 runner="${CODETEAM_BUILDQ:-$d/../../bin/codeteam-buildq}"
 if [ ! -x "$runner" ]; then
-  prefix=$(/opt/homebrew/bin/python3 -c 'import runpy, sys; print(runpy.run_path(sys.argv[1])["LABEL_PREFIX"])' "$d/../../share/codeteam_runner_jobs.py")
+  prefix=$(/opt/homebrew/bin/python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from dan.model.jobs import PREFIX; print(PREFIX)' "$d/../../lib")
   echo "Could not find service \"$prefix.codeteam-buildq\" in domain for user gui: $(id -u)" >&2
   exit 113
 fi

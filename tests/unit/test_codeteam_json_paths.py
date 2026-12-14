@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_json_paths import json_paths
+from dan.testsel.scope import json_paths
 
 
 @pytest.mark.parametrize("value,expected", [

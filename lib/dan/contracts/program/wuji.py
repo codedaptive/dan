@@ -13,10 +13,13 @@ from dan.adapters.proc import ProcAdapter
 from dan.adapters.wuji import Wuji
 from dan.contracts.program.repo import commit, executable, git, repository
 from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.fakes.git import FakeGit
 from dan.fakes.wuji import FakeWuji
+from dan.testing.wujiflow import history_store
 
 
-def _wuji(binary):
+def installed_wuji(binary):
     return Wuji(ProcAdapter(), LocalFiles(), SystemClock(), binary=binary, env=os.environ)
 
 
@@ -30,11 +33,30 @@ def _real(tmp_path, monkeypatch):
     commit(repo)
     for name in ("zone/a", "zone/b", "integration"):
         git(repo, "branch", name)
-    return _wuji(binary), repo, lambda folder, path, text: (folder / path).write_text(text)
+    return installed_wuji(binary), repo, lambda folder, path, text: (folder / path).write_text(text)
 
 
-@pytest.fixture(params=["ccwuji", "memory"])
+def _linked(tmp_path):
+    clock, repo = FakeClock(), tmp_path / "repo"
+    store = FakeGit(clock, files=FakeFiles(repo, clock=clock))
+    store.init(str(repo))
+    w = history_store(store, repo, {"a/file": "base", "b/file": "base"})
+    return w, repo, w.write
+
+
+@pytest.fixture(params=["ccwuji", "linked"])
+def guard_repo(request, tmp_path, monkeypatch):
+    if request.param == "linked":
+        w, repo, _ = _linked(tmp_path)
+        return w, repo, w.git.filesystem
+    w, repo, _ = _real(tmp_path, monkeypatch)
+    return w, repo, w.files
+
+
+@pytest.fixture(params=["ccwuji", "memory", "linked"])
 def history(request, tmp_path, monkeypatch):
+    if request.param == "linked":
+        return _linked(tmp_path)
     if request.param == "memory":
         w = FakeWuji(FakeClock(), {"a/file": "base", "b/file": "base"})
         return w, tmp_path / "repo", w.write
@@ -84,7 +106,7 @@ def advance_origin(history):
 
 @pytest.fixture
 def broken_wuji(tmp_path):
-    return _wuji(str(tmp_path / "absent")), _wuji(executable("echo"))
+    return installed_wuji(str(tmp_path / "absent")), installed_wuji(executable("echo"))
 
 
 @pytest.fixture

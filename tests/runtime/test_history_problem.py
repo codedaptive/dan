@@ -1,5 +1,3 @@
-import sys
-
 import pytest
 
 
@@ -20,8 +18,6 @@ def test_history_problem(runtime_codeteam, tmp_path, monkeypatch, land, expected
     manifest = tmp_path / "team.toml"
     manifest.write_text(land)
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    monkeypatch.syspath_prepend(str(runtime_codeteam.TOOL_DIR / "share"))
-    monkeypatch.delitem(sys.modules, "codeteam_jj", raising=False)
     assert runtime_codeteam.history_problem(manifest) == (
         expected.format(manifest=manifest) if expected is not None else None
     )

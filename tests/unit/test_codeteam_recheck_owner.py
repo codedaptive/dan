@@ -1,4 +1,4 @@
-from codeteam_recheck_owner import recheck_owner
+from dan.review.attribution import recheck_owner
 
 ROWS = [{"wo": "one", "M": "m1", "zones": ["A", "B"], "overlapping": []},
         {"wo": "two", "M": "m2", "zones": ["B"], "overlapping": ["p"]},

@@ -4,9 +4,21 @@ from collections.abc import Callable, Iterable
 from dan.paths.argv import argv_batches
 
 
+def _covers(path: str, root: str, *, literal: bool) -> bool:
+    folder = root if literal else root.rstrip("/")
+    return root == "." or path == root or path.startswith(folder + "/")
+
+
+def git_noise(path: str, sparse: tuple[str, ...], untracked: bool) -> bool:
+    """Zone status uses literal sparse entries and ignores only untracked root cargo output."""
+    if untracked and path.split("/", 1)[0] == "cargo-target":
+        return True
+    return not any(_covers(path, root, literal=True) for root in sparse)
+
+
 def in_sparse(path: str, paths: Iterable[str]) -> bool:
     """Whether a repo path lies inside a folder's sparse paths ("." is the whole tree)."""
-    return any(p in (".", "") or path == p or path.startswith(p.rstrip("/") + "/") for p in paths)
+    return any(p == "" or _covers(path, p, literal=False) for p in paths)
 
 
 def normalized_paths(paths: Iterable[str]) -> list[str]:

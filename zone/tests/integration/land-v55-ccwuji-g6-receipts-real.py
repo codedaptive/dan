@@ -19,7 +19,7 @@ pytestmark = [
 
 def _scene(tmp_path, monkeypatch, ccwuji_sandbox, mixed):
     _, command, ccwuji, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj.wuji, "binary", shutil.which("ccwuji"))
     repo = make_repo("Test", ["a", "b"], ["integration", "zone/a", "zone/b"], remote="origin.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")

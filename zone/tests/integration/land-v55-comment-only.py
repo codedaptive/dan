@@ -3,7 +3,6 @@ import contextlib
 import importlib
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -37,8 +36,7 @@ def world(tmp_path, monkeypatch):
     jj = existing.FakeHistory()
     jj.bookmarks = {"main": "E", "integration": "E"}
     monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji")
-    monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(
-        run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
+    monkeypatch.setattr(cl.codeteam_jj.wuji.proc, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     for name in ("resolve_revision", "publish", "reset_integration", "land"):
         monkeypatch.setattr(cl.codeteam_jj, name, getattr(jj, name))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())

@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_entry_priority import entry_priority
+from dan.review.batches import entry_priority
 
 
 @pytest.mark.parametrize("records,severities,expected", [

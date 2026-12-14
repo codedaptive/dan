@@ -28,7 +28,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "lib"), str(ROOT / "share"), str(ROOT / "bin")]
 from buildq.wiring import install_service, local_ports
-import codeteam_buildq_rules  # checkout promotion follows the entry's share imports
 from dan.buildq.runner.install import install
 from dan.buildq.runner.main import main
 

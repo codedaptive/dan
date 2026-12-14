@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_open_test_findings import open_test_findings
+from dan.review.findings import open_test_findings
 
 
 @pytest.mark.parametrize("findings, expected, use_iterator", [

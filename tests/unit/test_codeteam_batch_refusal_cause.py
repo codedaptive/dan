@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_refusal_cause import refusal_cause
+from dan.review.attribution import refusal_cause
 
 
 @pytest.mark.parametrize("step, expected", [

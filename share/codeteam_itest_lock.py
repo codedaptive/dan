@@ -5,7 +5,6 @@ Rule 13 batches integration runs into one land/itest checkout. Whoever checks th
 under its running tests.
 """
 
-import fcntl
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -14,9 +13,11 @@ LOCK_FILE = "itest.lock"        # in the team's land/ folder; wo-cut's warm_ites
 
 
 @contextmanager
-def itest_lock(folder: Path) -> Iterator[None]:
-    """Hold an exclusive flock on folder/LOCK_FILE (created when missing) for the block; closing the file at the
-    block's end releases it."""
-    with (Path(folder) / LOCK_FILE).open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
+def itest_lock(folder: Path, *, files, wait=True) -> Iterator[bool | None]:
+    """Stage 2 and 5 wait for the tree. A warm clone only tries once."""
+    token = files.lock(Path(folder) / LOCK_FILE, timeout=None if wait else 0, mode=0o666)
+    try:
+        yield None if wait else token is not None
+    finally:
+        if token is not None:
+            files.unlock(token)

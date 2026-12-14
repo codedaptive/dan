@@ -1,4 +1,4 @@
-from codeteam_recheck_slow_source import recheck_slow_source
+from dan.review.recheck import recheck_slow_source
 
 
 def test_single_row_without_a_landed_record():
