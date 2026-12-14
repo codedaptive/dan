@@ -31,6 +31,14 @@
 
 Everything else (unit, squash, push-up, integrate, promote, sweep, ...) is codeteam v1's.
 """
+# `python3 -m codeteam2.cli` loads this package before __main__ runs.
+import sys
+from pathlib import Path
+
+_lib = str(Path(__file__).resolve().parents[3] / "lib")
+if _lib not in sys.path:
+    sys.path.insert(0, _lib)
+
 from ..scheduler import Runtime  # noqa: F401
 from ..team import Team  # noqa: F401
 from .cmd_await import cmd_await  # noqa: F401

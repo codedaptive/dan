@@ -3,6 +3,9 @@ before its result came back: the deaf window. From coordag.py (spend crew, 2026-
 start time and the sessions as arguments. Main-session transcripts only (not subagents/).
 Run: python3 -I agentgap.py <team> [since-ISO-UTC] [session-substring]"""
 import glob, json, os, re, sys, datetime as D
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 team = sys.argv[1]; since = sys.argv[2] if len(sys.argv) > 2 else "2026-10-28T22:00"; only = sys.argv[3] if len(sys.argv) > 3 else ""
 P = os.path.expanduser("~/.claude/projects"); rows = []
 iso = lambda s: D.datetime.fromisoformat(s.replace("Z", "+00:00"))

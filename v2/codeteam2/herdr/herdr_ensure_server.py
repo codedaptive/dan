@@ -16,7 +16,7 @@ import codeteam_launchd
 from codeteam_runner_jobs import OLD_LABEL_PREFIX
 
 from .constants import HERDR_BIN
-from .herdr_error import HerdrError
+from dan.model.errors import HerdrError
 from .launchd_label import launchd_label
 
 # Outside LaunchAgents so these plists are not automatically loaded at login.

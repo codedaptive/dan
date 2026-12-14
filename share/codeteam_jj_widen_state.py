@@ -58,13 +58,12 @@ def _git_own_files(folder: Path, land: Path) -> list[str] | None:
         record = json.loads(land.read_text())
     except (OSError, ValueError):
         return None
-    reference = (record.get("zone_boundary") or record.get("base")) if isinstance(record, dict) else None
-    if not isinstance(reference, str):
+    boundary = (record.get("zone_boundary") or record.get("base")) if isinstance(record, dict) else None
+    if not isinstance(boundary, str):
         return None
     parents = record.get("merge_parents")
     partners = parents[1:] if isinstance(parents, list) and all(isinstance(p, str) for p in parents) else []
-    # merge_parents[1:] are partner zones, never own (SPEC v5.5 §17).
-    reads = (("log", "--name-only", "--format=", "HEAD", "--not", reference, *partners),
+    reads = (("log", "--name-only", "--format=", "HEAD", "--not", _own_base(folder, record, boundary), *partners),
              ("diff", "--name-only", "HEAD"), ("ls-files", "--others", "--exclude-standard"))
     files = set()
     for args in reads:
@@ -73,6 +72,32 @@ def _git_own_files(folder: Path, land: Path) -> list[str] | None:
             return None
         files.update(listed.splitlines())
     return sorted(files - {""})
+
+
+def _own_base(folder: Path, record: dict, boundary: str) -> str:
+    if "joined" in record:
+        return boundary
+    zone = record.get("zone")
+    if not isinstance(zone, str) or not zone:
+        zone = folder.parents[0].name
+    ref = f"refs/heads/zone/{zone}"
+    merge = (_git(folder, "merge-base", "HEAD", ref) or "").strip()
+    if not merge or merge == boundary:
+        return boundary
+    if _git_code(folder, "merge-base", "--is-ancestor", "HEAD", ref) == 0:
+        return boundary
+    if (_git_code(folder, "merge-base", "--is-ancestor", boundary, "HEAD") == 0
+            and _git_code(folder, "merge-base", "--is-ancestor", boundary, merge) == 1):
+        return boundary
+    return merge
+
+
+def _git_code(folder: Path, *args: str) -> int | None:
+    try:
+        return subprocess.run([host.GIT, "-C", str(folder), *args], capture_output=True,
+                              stdin=subprocess.DEVNULL).returncode
+    except OSError:
+        return None
 
 
 def _git(folder: Path, *args: str) -> str | None:

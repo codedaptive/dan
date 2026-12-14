@@ -4,12 +4,10 @@ from unittest.mock import Mock
 
 import pytest
 
+from dan.model.errors import JjError
+
 
 CHANGE = "ytqvnlltkqmxrxyzwyknqvltkmxryzqw"
-
-
-class JjError(Exception):
-    pass
 
 
 @pytest.fixture

@@ -1,5 +1,6 @@
 """jin_receipts_passing: G1's rule for which ccjin receipts a request may carry across its walls (SPEC v5.5 §18 step 3,
 "Check receipts")."""
+from dan.model.records import Receipt
 import glob
 import json
 import re
@@ -36,7 +37,8 @@ def _passes(tree: str | Path, folder: str, name: str, receipt: str) -> bool:
         return name.removesuffix(".json") == receipt
     if not (name.startswith("tests-") and name.endswith(".txt")):
         return False
-    tests = json.loads((path / f"{receipt}.json").read_text()).get("tests")
+    record: Receipt = json.loads((path / f"{receipt}.json").read_text())
+    tests = record.get("tests")
     return (isinstance(tests, dict)
             and name.removeprefix("tests-").removesuffix(".txt") in (tests.get("list"), tests.get("earlier_list")))
 

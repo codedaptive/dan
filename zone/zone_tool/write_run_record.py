@@ -9,7 +9,7 @@ from pathlib import Path
 from codeteam_build_clock import BuildClock
 from codeteam_kinds_mode import kinds_mode
 from lane_count_lines import lane_count_lines
-from lane_failing_files import lane_failing_files
+from dan.failures.failing_files import lane_failing_files
 
 from zone_tool._file_seconds import _file_seconds
 from zone_tool.append_commit_record import append_commit_record

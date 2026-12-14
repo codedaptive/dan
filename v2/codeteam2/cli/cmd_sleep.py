@@ -2,7 +2,7 @@ import copy
 import sys
 import time
 
-from ..scheduler import READY
+from dan.model.scheduler import READY
 
 # A fresh restart may be starting a lead; an /exit then raises Claude Code's background-work dialog.
 RESTART_GRACE_S = 300

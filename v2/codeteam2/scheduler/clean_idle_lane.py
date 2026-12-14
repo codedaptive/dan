@@ -2,7 +2,8 @@
 from pathlib import Path
 
 from ..own_work_tree import own_work_tree
-from ..team import CT_HOME, Session
+from dan.model.team import Session
+from ..team import CT_HOME
 from ..team.load_v1 import v1
 from .start_zone_clean import start_zone_clean
 

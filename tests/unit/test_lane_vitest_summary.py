@@ -16,7 +16,7 @@ import pytest
 ], ids=['multiple-counts', 'skipped-todo', 'single-count', 'start', 'duration', 'pytest',
         'no-counts', 'no-status', 'no-total', 'incomplete-item'])
 def test_vitest_summary_parses_complete_lines(line, expected):
-    from lane_vitest_summary import lane_vitest_summary
+    from dan.failures.vitest_summary import lane_vitest_summary
     assert lane_vitest_summary(line) == expected
 
 
@@ -31,5 +31,5 @@ def test_vitest_summary_parses_complete_lines(line, expected):
      ('Test Files', {'passed': 183, 'skipped': 16})),
 ], ids=['real-fail-files', 'real-fail-tests', 'real-pass-files'])
 def test_vitest_summary_parses_recorded_coloured_lines(line, expected):
-    from lane_vitest_summary import lane_vitest_summary
+    from dan.failures.vitest_summary import lane_vitest_summary
     assert lane_vitest_summary(line) == expected

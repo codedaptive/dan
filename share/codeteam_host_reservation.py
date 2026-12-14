@@ -14,6 +14,8 @@ import re
 import time
 from pathlib import Path
 
+from dan.timefmt.display import clock_text
+
 MAX_MINUTES = 90          # S-129's timed run takes about 20 minutes; this bounds how long a promotion can wait
 HOST_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
@@ -44,7 +46,8 @@ class HostReservation:
             raise ValueError(f"a reservation lasts more than 0 and at most {MAX_MINUTES} minutes, not {minutes:g}")
         live = self.held(host, now)
         if live and live.get("by") != by:
-            raise ValueError(f"{host} is reserved by {live.get('by')} until {_clock(live['until'])}: {live.get('reason')}")
+            until = clock_text(time.localtime(float(live["until"])))
+            raise ValueError(f"{host} is reserved by {live.get('by')} until {until}: {live.get('reason')}")
         row = {"host": host, "by": by, "reason": reason, "since": now, "until": now + minutes * 60}
         path = self._path(host)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,7 +63,3 @@ class HostReservation:
             return False
         self._path(host).unlink(missing_ok=True)
         return True
-
-
-def _clock(epoch: float) -> str:
-    return time.strftime("%H:%M", time.localtime(float(epoch)))

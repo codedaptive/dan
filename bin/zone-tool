@@ -29,6 +29,7 @@ for _name in ("CODETEAM_MANIFEST", "CODETEAM_QUEUE_DIR", "CODETEAM_EXCHANGE"):
         os.environ[_name] = os.path.expanduser(os.environ[_name])
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "zone"))
 from zone_tool.cmd_backlog import cmd_backlog
 from zone_tool.cmd_changelog import cmd_changelog

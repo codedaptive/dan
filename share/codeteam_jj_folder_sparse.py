@@ -3,6 +3,7 @@ puts share/ on sys.path)."""
 
 from collections.abc import Mapping
 import subprocess
+from dan.model.errors import JjError
 
 import codeteam_jj
 
@@ -18,7 +19,7 @@ def jj_folder_sparse(root, environ: Mapping[str, str], run=None) -> tuple[str, .
         codeteam_jj.codeteam_jj_history(environ)
         result = run([codeteam_jj.GIT, "sparse-checkout", "list"], cwd=str(root), capture_output=True, text=True,
                      stdin=subprocess.DEVNULL)
-    except (codeteam_jj.JjError, OSError):
+    except (JjError, OSError):
         return None
     if result.returncode:
         return None

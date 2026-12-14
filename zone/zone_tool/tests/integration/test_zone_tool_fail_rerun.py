@@ -40,6 +40,8 @@ def test_cached_record_answers_or_runs(cli_repo, key, result, has_failure, unloc
     answer = tool(*args)
     assert answer.returncode == (1 if answers and result == "FAIL" else 0), answer.stderr
     assert ("already recorded" in answer.stdout) == answers
+    if answers:
+        assert f"zone-test: {result} at 10:00 already recorded" in answer.stdout
     assert ("command-ran" in answer.stdout.splitlines()) != answers
 
 

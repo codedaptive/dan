@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dan.timefmt.epoch import iso_epoch
+
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
 # A lead state that shows the lead may still be working: the row is active, and no new lead starts in its folder.
@@ -59,8 +61,7 @@ def _judge(t, n, name, wts, leads, now):
     if "dead" in kinds:
         if tree:
             return "dead"              # its folder holds the work to resume or close
-        newest = max(host.datetime.fromisoformat(lead[3].replace("Z", "+00:00")).timestamp()
-                     for lead in leads if lead[1] == "dead")
+        newest = max(iso_epoch(lead[3], expand_z=True) for lead in leads if lead[1] == "dead")
         return "dead" if now - newest < 24 * 3600 else "parked"
     if kinds:
         return None

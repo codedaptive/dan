@@ -5,6 +5,5 @@ scoped to one herdr session (default "codeteam"), so codeteam's panes never mix 
 herdr the user runs for himself.
 """
 from .constants import HERDR_BIN  # noqa: F401
-from .herdr_error import HerdrError  # noqa: F401
 from .launchd_label import launchd_label  # noqa: F401
 from .herdr import Herdr  # noqa: F401

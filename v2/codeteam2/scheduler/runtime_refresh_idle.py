@@ -1,5 +1,5 @@
 """Runtime.refresh_idle: an idle session with a big context refreshed while its cache is warm."""
-from .constants import READY
+from dan.model.scheduler import READY
 from .queue_refresh import queue_refresh
 from .transcript_usage import transcript_usage
 

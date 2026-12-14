@@ -16,6 +16,8 @@ commit gets only `ccwuji rereview` of the approved commit against the squash."""
 import contextlib
 import re
 
+from dan.model.history import Refusal
+
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 # ccwuji's lines for a zone it left in place, paused in its zone folder at the tip or (no folder, or one not at the
@@ -111,14 +113,14 @@ def _after_publish(repo, published, movers, run):
 def _vanished(answer):
     # wuji's read of the zones failed on a request folder removed mid-walk, before anything ran: on the next call the
     # removal has usually finished, and wuji skips a worktree whose folder no longer exists.
-    return answer.get("outcome") == "failed" and any(
+    return answer.get("outcome") == Refusal.FAILED and any(
         line.startswith("git could not find the git dir of ") for line in answer.get("lines", ()))
 
 
 def _ccwuji_busy(error):
     # A busy answer (exit 4) or a held-lock refusal (_lock_held) ran nothing: nothing changed, so the next pass may try
     # again.
-    return isinstance(error.answer, dict) and (error.answer.get("outcome") == "busy"
+    return isinstance(error.answer, dict) and (error.answer.get("outcome") == Refusal.BUSY
                                                or host._lock_held(error.answer) is not None)
 
 
@@ -167,21 +169,35 @@ def _zone_move(repo, origin, key, folder, answer, error, conflicts, out, approve
 
 
 def _resquash(repo, origin, key, folder, out, approved, run):
-    # The squash out stays on the old origin; rework's ccwuji squash remakes it on the zone with the same change ID.
-    # The lock is a no-op because move_zones already holds the zone's ZIT lock and flock is not re-entrant.
+    bare = _bare(key)
     try:
-        made = host.rework(repo, folder, origin, key, run=run, lock=lambda path: contextlib.nullcontext(),
-                           wait=False)
+        message = host._git(["for-each-ref", "--format=%(contents)", f"refs/wuji/squash/{bare}"],
+                            repo, run=run).stdout
+        without = host._held_back(repo, origin, key, out, run=run, message=message)
+    except host.JjError as refusal:
+        return host.ZoneMove("moved", {}, "pending", out, str(refusal))
+    text = host._caller_text(message)
+    argv = ["squash", bare]
+    if text and not re.fullmatch(rf"{re.escape(bare)}: \d+ requests", text):
+        argv.append(f"--message={text}")
+    for request in without:
+        argv.extend(["--without", request])
+    try:
+        answer = host.codeteam_ccwuji(argv, repo, run=run, wait=False)
     except host.JjError as error:
-        if error.answer is not None and error.answer.get("outcome") == "conflict":
+        outcome = (error.answer or {}).get("outcome")
+        if outcome == Refusal.CONFLICT:
             return host.ZoneMove("moved", {out: tuple(error.answer.get("files", ()))}, "conflicted", out, None)
-        if error.answer is not None and error.answer.get("outcome") == "nothing-to-squash":
+        if outcome == Refusal.NOTHING_TO_SQUASH:
             # The moved zone holds nothing beyond origin, so there is no squash to remake.
             return host.ZoneMove("moved", {}, None, None, None)
         return host.ZoneMove("failed", {}, None, None, str(error))
+    if answer.get("outcome") == "nothing-to-squash":
+        return host.ZoneMove("moved", {}, None, None, None)
+    host._record_commit(repo, key, answer["change_id"], answer["commit"])
     if approved is None:
-        return host.ZoneMove("moved", {}, "pending", made.commit_id, None)
-    return _rereview(repo, approved, made.commit_id, run=run)
+        return host.ZoneMove("moved", {}, "pending", answer["commit"], None)
+    return _rereview(repo, approved, answer["commit"], run=run)
 
 
 def _rereview(repo, approved, commit, run):

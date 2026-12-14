@@ -8,7 +8,7 @@ from ..task_list_env import task_list_env
 from ..task_list_unset import task_list_unset
 from .constants import CODETEAM2, CT_HOME, V2_DIR
 from .load_v1 import v1
-from .session import Session
+from dan.model.team import Session
 
 # git over ssh never waits at a prompt (2026-11-04: loops and pushes hung at a passphrase).
 GIT_SSH_COMMAND = ("/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "

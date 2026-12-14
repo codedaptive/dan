@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_vitest_failures import vitest_failures
+from dan.failures.vitest_failures import vitest_failures
 
 RAW = "\x1b[41m\x1b[1m FAIL \x1b[22m\x1b[49m \x1b[30m\x1b[46m engine \x1b[49m\x1b[39m __tests__/mcp-daemon.test.ts\x1b[2m > \x1b[22mmcp daemon\x1b[2m > \x1b[22mstarts one server"
 LABELED = " FAIL   engine  __tests__/daemon-older-version.test.ts > a launcher > never stops a server from a newer install"

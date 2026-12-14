@@ -48,7 +48,8 @@ def codeteam_ccwuji(args, cwd, *, actor=host.ACTOR, key=None, run=None, wait=Tru
     if answer.get("ok") is True:
         return answer
     error = host.JjError(f"ccwuji {answer.get('verb', args[0])} {answer.get('outcome')}: "
-                         f"{'; '.join(answer.get('lines', ()))}")
+                         f"{'; '.join(answer.get('lines', ()))}"
+                         + (f"; stderr: {answer['stderr']}" if answer.get("stderr") else ""))
     error.answer = answer
     raise error
 
@@ -71,4 +72,6 @@ def _ccwuji_once(argv, args, cwd, run, wait):
         answer = None
     if not isinstance(answer, dict):
         raise host.JjError(f"ccwuji {args[0]} exited {result.returncode}: {result.stderr.strip()}")
+    if result.stderr and result.stderr.strip():
+        answer.setdefault("stderr", result.stderr.strip())
     return answer

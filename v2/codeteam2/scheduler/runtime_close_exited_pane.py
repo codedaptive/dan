@@ -1,6 +1,6 @@
 """Runtime._close_exited_pane: the bare-shell pane of a stopped session closed."""
-from ..herdr import HerdrError
-from .constants import START_GRACE_S
+from dan.model.errors import HerdrError
+from dan.model.scheduler import START_GRACE_S
 
 
 def _close_exited_pane(self, key: str, rec: dict, status: str, pane: str | None, now: float) -> None:

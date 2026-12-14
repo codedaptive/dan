@@ -951,7 +951,7 @@ def session_team(watch_transcript, monkeypatch, tmp_path):
                                 str(tmp_path / "bin" / "land_v55" / "session" / "watch_agent" / "seat_of.py"))
         else:
             monkeypatch.setenv("CODETEAM_HOME", str(tmp_path))
-        herdr_error = module.loop_module("herdr").HerdrError
+        from dan.model.errors import HerdrError as herdr_error
         view = SimpleNamespace(now=0, state="")
 
         def panes(workspace):

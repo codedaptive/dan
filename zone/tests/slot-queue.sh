@@ -53,6 +53,7 @@ printf '#!/bin/sh\necho "pid=$$"\necho "held=${CODETEAM_SLOT_HELD:-unset}"\necho
 chmod +x "$tmp/stub/cargo"
 slot="$tmp/bin/codeteam-slot"
 cp "$here/bin/codeteam-slot" "$slot"
+ln -s "$here/lib" "$tmp/lib"
 chmod +x "$slot"
 mkdir -p "$tmp/share"
 cp "$here/share/codeteam_pid_alive.py" "$here/share/codeteam_buildq_labels.py" "$tmp/share/"

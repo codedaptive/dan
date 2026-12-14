@@ -3,9 +3,9 @@
 # every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from .. import screen as screen_mod
-from ..herdr import HerdrError
+from dan.model.errors import HerdrError
 from ..store.real_mail import real_mail
-from ..team import Session
+from dan.model.team import Session
 from .own_paste_enter import own_paste_enter
 
 

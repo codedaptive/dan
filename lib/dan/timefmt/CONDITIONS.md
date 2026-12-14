@@ -1,0 +1,13 @@
+- ISO timestamps retain offsets and fractions, invalid or missing values give None — tests/unit/test_dan_timefmt.py::test_epoch
+- Session timestamps expand Z and leave invalid-date handling to the caller — tests/unit/test_dan_timefmt.py::test_session_epoch
+- Alert ages use seconds, minutes and seconds, or hours and minutes — tests/unit/test_dan_timefmt.py::test_age
+- Timers clamp negatives, switch at one hour and mark missing input — tests/unit/test_dan_timefmt.py::test_timer
+- Job run times add together, with zero for cached answers and None for absent timings — tests/unit/test_dan_ran_seconds.py::test_ran_seconds
+- Build time counts only job lines followed immediately by a summary — tests/unit/test_codeteam_build_seconds.py::test_build_seconds_sums_only_jobs_followed_by_summary
+- UTC savings timestamps require extended form, truncate fractions and accept end-of-day leap seconds — tests/unit/test_dan_timefmt.py::test_utc_epoch
+- Compact deck durations show days past 24 hours and omit seconds past a minute — tests/unit/test_dan_timefmt.py::test_duration
+- Clock readings show zero-padded hours and minutes with optional seconds — tests/unit/test_dan_timefmt.py::test_clock_text
+- The default stamp has the local offset and whole seconds — lib/dan/tests/test_stamp.py::test_default_stamp
+- Explicit instants include epoch zero and retain Dan's local formats — lib/dan/tests/test_stamp.py::test_local_stamps
+- UTC stamps distinguish Z, numeric offsets and optional fractions — lib/dan/tests/test_stamp.py::test_utc_stamps
+- Unrepresentable instants raise ClockError — lib/dan/tests/test_stamp.py::test_invalid_stamp

@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import time
 
-from buildq.runner.lock_stall import LockStall
+from dan.model.errors import LockStall
 from buildq.runner.num import num
 from buildq.runner.release_when_idle import release_when_idle
 from buildq.runner.runner import Runner

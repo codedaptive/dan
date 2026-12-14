@@ -37,7 +37,6 @@ What is checked:
 import glob
 import os
 import sys
-import tomllib
 from pathlib import Path
 
 # share/ holds lane_walls; appended so this module imports it without zone-guard.py setting the path.
@@ -137,10 +136,11 @@ def orc_package_refusal(path: str | Path, manifest: str | Path, codeteam_home: s
     or neither in nor holding a code package folder. A missing, unreadable or bad-TOML manifest gives None. A path
     with glob characters anywhere is judged by each match in sorted order, the first refusal
     returned, or as written when it matches nothing."""
+    from dan.manifest import reader
     try:
         with open(manifest, "rb") as f:
-            m = tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError):
+            m = reader.loads(f.read())
+    except (OSError, reader.TOMLDecodeError):
         return None
     paths = (sorted(glob.glob(str(path))) or [path]) if GLOB_CHARS & set(str(path)) else [path]
     return next(filter(None, (_refusal(os.path.realpath(p), m, codeteam_home) for p in paths)), None)

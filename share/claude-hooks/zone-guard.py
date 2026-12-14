@@ -179,6 +179,9 @@ to judge in the hook's time (judge_substitutions.py).
 Hooks cost no tokens; only the text they add to a context does.
 """
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
 from zone_guard.log import log
 from zone_guard.main import main

@@ -1,0 +1,7 @@
+{
+  "--help": {
+    "exit": 0,
+    "stdout": "<TIME> free space unknown; the emergency and the floor are skipped this pass\n",
+    "stderr": ""
+  }
+}

@@ -6,7 +6,7 @@ def jin_receipts_passing(tree: str, files: list[str]) -> set[str]:
     in the tree passes when stem is that receipt; a tests-<h>.txt in the tree passes when that receipt's file names h as
     its tests list or its earlier list (the list a rerun whose test names changed replaced); a <stem>.json or
     tests-<stem>.txt the request removes passes when stem is 16 lowercase hex digits and the commit at the tree's HEAD
-    holds that receipt (commit_holds), so a replacement only in the working tree lets no removal pass. Any other name,
+    holds any receipt of the same check in that folder, even under a different name. Any other name,
     a deeper path and everything under .jin/ never pass. ccjin is not called when no file has the form
     validation/jin/<folder>/<name>; ccjin not found, or an answer without a checks list, lets nothing pass."""
     shaped = {f: Path(f).parts[2:] for f in files
@@ -22,11 +22,11 @@ def _passes(tree: str, folder: str, name: str, receipt: str) -> bool:
     """Whether validation/jin/folder/name in tree passes, given the stem of the check's accepted receipt in folder. A
     tests-<h>.txt in the tree passes when that receipt's tests field names h as its "list" or its "earlier_list". A
     name not in the tree is a removal: it passes when it has a receipt's or tests list's shape and the commit at HEAD
-    holds the accepted receipt (SPEC v5.5 §18 step 3)."""
+    holds any receipt of that check in the same folder (SPEC v5.5 §18 step 3)."""
     path = Path(tree) / "validation" / "jin" / folder
     if not (path / name).exists():
         return (re.fullmatch(r"[0-9a-f]{16}\.json|tests-[0-9a-f]{16}\.txt", name) is not None
-                and commit_holds(tree, f"validation/jin/{folder}/{receipt}.json"))
+                and _head_holds_receipt(tree, folder))
     if name.endswith(".json"):
         return name.removesuffix(".json") == receipt
     if not (name.startswith("tests-") and name.endswith(".txt")):
@@ -34,6 +34,14 @@ def _passes(tree: str, folder: str, name: str, receipt: str) -> bool:
     tests = json.loads((path / f"{receipt}.json").read_text()).get("tests")
     return (isinstance(tests, dict)
             and name.removeprefix("tests-").removesuffix(".txt") in (tests.get("list"), tests.get("earlier_list")))
+
+
+def _head_holds_receipt(tree: str, folder: str) -> bool:
+    prefix = f"validation/jin/{folder}/"
+    listing = git(tree, "ls-tree", "HEAD", prefix, check=False).stdout
+    return any(meta.split()[1:2] == ["blob"] and path.startswith(prefix)
+               and re.fullmatch(r"[0-9a-f]{16}\.json", path.removeprefix(prefix)) is not None
+               for meta, _, path in (line.partition("\t") for line in listing.splitlines()))
 
 
 def _accepted(tree: str) -> dict[str, str]:

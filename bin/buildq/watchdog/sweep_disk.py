@@ -2,7 +2,7 @@ import os
 import shlex
 import subprocess
 import time
-import tomllib
+from dan.manifest import reader
 from pathlib import Path
 
 from codeteam_order_trees import order_trees
@@ -43,10 +43,10 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min
     for m in manifests(teams, devlop):
         elsewhere = runs_from(m.stem, agents)
         try:
-            cfg = tomllib.loads(m.read_text())
+            cfg = reader.loads(m.read_text())
         except (OSError, ValueError):
             continue
-        root = Path(os.path.expanduser(cfg.get("worktree_root") or f"~/devlop/team-{m.stem}"))
+        root = Path(os.path.expanduser(reader.landing_root(cfg, m.stem)))
         if elsewhere:
             busy |= queued_trees(elsewhere[0] / "run" / "queue")
         trees = set()

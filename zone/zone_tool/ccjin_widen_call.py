@@ -6,6 +6,7 @@ from pathlib import Path
 import signal
 
 import codeteam_jj
+from dan.model.errors import JjError
 from zone_tool.ccjin_cover_files import ccjin_cover_files
 from zone_tool.wuji_request_dir import wuji_request_dir
 
@@ -79,7 +80,7 @@ def _widened(state: Path, step: Callable) -> tuple[str, ...]:
     """_record(state, step()); a JjError from step becomes _NotWidened."""
     try:
         return _record(state, step())
-    except codeteam_jj.JjError as error:
+    except JjError as error:
         raise _NotWidened(error) from error
 
 

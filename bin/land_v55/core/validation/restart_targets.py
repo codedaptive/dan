@@ -12,6 +12,10 @@ def restart_targets(files: Iterable[str], root: Path = HERE.parent) -> dict[str,
     share/codeteam_launchd_* and share/codeteam_runner_jobs.py for the loops. The runners also match share/lane_* by
     prefix, since program_modules follows codeteam_* names only."""
     files = set(files)
+    # All three long-lived programs share lib/dan. program_modules follows only the old share/ names.
+    if any(path.startswith("lib/dan/") and path.endswith(".py")
+           and not path.startswith(("lib/dan/testing/", "lib/dan/layers")) for path in files):
+        return {"loops": True, "runners": True, "buildq": True}
     # bin/codeteam binds bin/land_v55/session/ at import, and the v2 loops load bin/codeteam. share/codeteam_launchd.py
     # is a facade over share/codeteam_launchd_* pieces, which the prefix matches, and it loads
     # share/codeteam_runner_jobs.py by path, so a change to either restarts the loops too. The session doors import

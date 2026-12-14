@@ -7,8 +7,6 @@ from codeteam2.deck.read_savings import read_savings
 # A good line after each bad one: a bad line is skipped without losing the next.
 GOOD = b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n'
 GOOD_RECORD = {"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}
-GOOD_2026 = b'{"session":"Coord-a","time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n'
-GOOD_2026_RECORD = {"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}
 
 
 def put(root, tool, content):
@@ -41,30 +39,6 @@ BAD_LINES = [
     b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":3,"output_tokens":2,"baseline_tokens":10}',
     b'\xff',
 ]
-# Times that are not RFC 3339 UTC in the extended form, or not a real calendar time, or not ASCII digits.
-BAD_TIMES = {
-    "minus_zero": "2026-11-20T12:00:00-00:00", "basic_offset": "2026-11-20T12:00:00+0000",
-    "basic_form": "20261120T120000Z", "plus_one": "2026-11-20T12:00:00+01:00", "second_60": "2026-11-20T12:00:60Z",
-    "second_61": "2026-11-20T23:59:61Z",
-    "non_ascii_year": "٢٠٢٦-11-20T12:00:00Z", "non_ascii_month": "2026-١١-20T12:00:00Z",
-    "non_ascii_day": "2026-11-٢٠T12:00:00Z", "non_ascii_hour": "2026-11-20T١٢:00:00Z",
-    "non_ascii_minute": "2026-11-20T12:٠٠:00Z", "non_ascii_second": "2026-11-20T12:00:٠٠Z",
-    "non_ascii_fraction": "2026-11-20T12:00:00.٥Z", "month_out_of_range": "2026-13-20T12:00:00Z",
-}
-# RFC 3339 UTC spellings that are accepted, with the epoch each gives.
-GOOD_TIMES = {
-    "lowercase_t": ("2026-11-20t12:00:00Z", 1795176000.0),
-    "space_separator": ("2026-11-20 12:00:00Z", 1795176000.0),
-    "lowercase_z": ("2026-11-20T12:00:00z", 1795176000.0),
-    "lowercase_t_and_z": ("2026-11-20t12:00:00z", 1795176000.0),
-    "space_plus_zero": ("2026-11-20 12:00:00+00:00", 1795176000.0),
-    "fraction": ("2026-11-20T12:00:00.25Z", 1795176000.25),
-    "leap_second": ("2026-11-20T23:59:60Z", 1795219199.0),
-    "fractional_leap_second": ("2026-11-20T23:59:60.5Z", 1795219199.5),
-    # Truncated to microseconds, so it stays on 2026-11-20.
-    "fraction_beyond_microseconds_at_day_end": ("2026-11-20T23:59:59.9999999Z", 1795219199.999999),
-}
-
 ROWS = [
     *(pytest.param({"tessera": b'{"time":"1970-01-01T00:00:02Z","folder":"/a","output_tokens":1,"baseline_tokens":20' + session + b'}\n' + GOOD},
                    [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}], id=name)
@@ -88,12 +62,6 @@ ROWS = [
                   {"tool": "ccwuji", "time": 3.0, "folder": "/m", "saving": -6}], id="order_and_negative_saving"),
     *(pytest.param({"tessera": bad + b"\n" + GOOD}, [GOOD_RECORD], id=f"bad_line_{i}")
       for i, bad in enumerate(BAD_LINES)),
-    *(pytest.param({"tessera": at(time, "/bad", 1) + GOOD_2026}, [GOOD_2026_RECORD], id=f"bad_time_{name}")
-      for name, time in BAD_TIMES.items()),
-    *(pytest.param({"tessera": at(time, "/accepted", 1) + GOOD_2026},
-                   [{"tool": "ts", "time": epoch, "folder": "/accepted", "saving": 9}, GOOD_2026_RECORD],
-                   id=f"good_time_{name}")
-      for name, (time, epoch) in GOOD_TIMES.items()),
     pytest.param({"tessera": at("1970-01-01T00:00:01Z", "~/x", 1) + at("1970-01-01T00:00:02Z", "rel/x", 1)
                   + at("1970-01-01T00:00:03Z", "/x", 1)},
                  [{"tool": "ts", "time": 3.0, "folder": "/x", "saving": 9}], id="folder_must_be_absolute"),

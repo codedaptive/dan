@@ -1,6 +1,6 @@
 """add_landing: each team's landing summary, read from the folder land itself keeps its records in."""
 import os
-import tomllib
+from dan.manifest import reader
 from functools import partial
 from pathlib import Path
 
@@ -13,8 +13,8 @@ def _landing(manifest, running, now):
     expanded, else ~/devlop/team-<manifest stem>, then land; None when the manifest cannot be read."""
     path = Path(manifest)
     try:
-        worktree_root = tomllib.loads(path.read_text()).get("worktree_root")
-    except (OSError, tomllib.TOMLDecodeError):
+        worktree_root = reader.loads(path.read_text()).get("worktree_root")
+    except (OSError, reader.TOMLDecodeError):
         return None
     root = Path(os.path.expanduser(worktree_root or f"~/devlop/team-{path.stem}"))
     return read_landing(root / "land", running, now)

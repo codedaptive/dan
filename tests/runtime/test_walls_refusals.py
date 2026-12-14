@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.fixture
 def codeteam(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "path", list(sys.path))
-    sys.path[:] = [p for p in sys.path if Path(p).name not in {"share", "claude-hooks"}]
     monkeypatch.delitem(sys.modules, "lane_walls", raising=False)
     monkeypatch.setenv("SSH_AUTH_SOCK", "")
     monkeypatch.setenv("PATH", "")
@@ -21,6 +20,8 @@ def codeteam(monkeypatch, tmp_path):
     loader = importlib.machinery.SourceFileLoader("codeteam_walls_test", str(ROOT / "bin" / "codeteam"))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
+    # The entry point adds its own share at startup. Only the temporary team's share may supply lane_walls.
+    sys.path[:] = [p for p in sys.path if Path(p).name not in {"share", "claude-hooks"}]
     monkeypatch.setattr(module, "TOOL_DIR", tmp_path)
     yield module
     sys.modules.pop("lane_walls", None)

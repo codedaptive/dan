@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+host: object
 
 
 def cmd_land_change(team, a):
@@ -28,10 +28,10 @@ def cmd_land_change(team, a):
     (wait_for_verdict does this last step).
 
     With no change, or --all, the batch form (SPEC v5.5 §8): every approved squash out (batch_queue) lands in approval
-    order, a landing set whole at its latest member's approval. None: one line, exit 0. One: as if it were named. Two
-    or more: land_batch lands each in turn (a conflicted or refused member does not stop the rest; a refused one, or
-    a landing set with one, waits for the next batch) and the landed ones wait for one verdict (wait_for_verdict);
-    exit 0 when any landed, else 2 when any conflicted, else 3. A change and --all together: exit 2. While a landing
+    order, a landing set whole at its latest member's approval. None: one line, exit 0. One: as if it were named, but a
+    request squash (`docs:<request>`) by its key, as one member. Two or more, or that one: land_batch lands each in
+    turn (a conflicted or refused member does not stop the rest; a refused one, or a landing set with one, waits
+    for the next batch) and the landed ones wait for one verdict (wait_for_verdict); exit 0 when any landed, else 2 when any conflicted, else 3. A change and --all together: exit 2. While a landing
     waits for its verdict, the batch form adds the squashes not in it, before its G7 has started (add_to_landed); a
     named change, an add with nothing to add, or an add once its G7 has started is refused, exit 5.
 
@@ -56,7 +56,6 @@ def cmd_land_change(team, a):
     what = "land-change" if a.change is None else f"land-change {a.change}"
     with host.moves_after_lock(team), host.Lock(team):
         host.require_seat(team, "land-change", batch=a.change is None)
-        # S-1 before any library call: a ref moved by anything else stops every landing.
         if host.positions_hold(team):
             host.die(f"{what}: the v55 guard holds landings: integration or base is off its recorded position")
         waiting = team.dir / host.LANDING_FILE
@@ -70,7 +69,7 @@ def cmd_land_change(team, a):
             if not queue:
                 print("nothing to land: no approved squash waits")
                 return
-            if len(queue) > 1:
+            if len(queue) > 1 or next(iter(queue.values())).startswith("docs:"):
                 _land_queue(team, queue)
                 return
             change = next(iter(queue))

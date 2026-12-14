@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from test_say import no_live_teams  # noqa: F401
-from codeteam2.cli.team_manifest import team_manifest
+from codeteam2.cli.peers import peer_manifest
 from conftest import integration_module
 
 pytestmark = integration_module
@@ -34,4 +34,4 @@ def test_team_manifest(tmp_path, no_live_teams, product, files, expected):
         else:
             (tmp_path / name).write_bytes(contents)
     team = SimpleNamespace(manifest=str(tmp_path / "codeteam.toml"))
-    assert team_manifest(team, product) == (tmp_path / expected if expected else None)
+    assert peer_manifest(team, product) == (tmp_path / expected if expected else None)

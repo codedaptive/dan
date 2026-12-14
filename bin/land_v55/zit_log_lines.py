@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 # Imported directly: they are not in bin/codeteam-land's namespace, and it puts share/ on sys.path before bind.
-from lane_failing_files import lane_failing_files
-from lane_strip_colour import lane_strip_colour
-from lane_vitest_summary import lane_vitest_summary
+from dan.failures.failing_files import lane_failing_files
+from dan.failures.strip_colour import lane_strip_colour
+from dan.failures.vitest_summary import lane_vitest_summary
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 

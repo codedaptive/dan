@@ -18,6 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # Prefer this checkout's shared module over one in the working directory.
 sys.path.insert(0, str(HERE.parent / "share"))
+sys.path.insert(0, str((HERE.parent / "share").resolve().parent / "lib"))
 # bin/, where the buildq package lives, ahead of any other folder named buildq.
 sys.path.insert(0, str(HERE))
 import codeteam_launchd

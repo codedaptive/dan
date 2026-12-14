@@ -1,6 +1,7 @@
 """A killed start leaves its claim in the state file and keeps the old sid for a retry."""
 import copy
 import unittest
+from dan.model.scheduler import START_GRACE_S
 from unittest import mock
 
 from conftest import KilledStartSetup, integration_only
@@ -30,7 +31,7 @@ class KilledStartClaimTests(KilledStartSetup, unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 self.rt.start(session, self.team.load_state(), resume=True)
         st2 = self.team.load_state()
-        now = st2["a"]["starting_at"] + scheduler.START_GRACE_S + 1
+        now = st2["a"]["starting_at"] + START_GRACE_S + 1
         with mock.patch.object(scheduler, "ts", return_value=now):
             with mock.patch.object(self.team, "write_launch_script", wraps=self.team.write_launch_script) as write:
                 self.assertTrue(self.rt.start(session, st2, resume=start_resumes(st2.get("a", {}), {"resume": True})))

@@ -1,0 +1,52 @@
+{
+  "--help": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "usage: zone-tool test | test-one | jin-team | job | grant | check | test-status | commit-record | covered | warm | init-docs | changelog | ledger | backlog | comment-review-due | comment-review-done\n"
+  },
+  "test-status": {
+    "exit": 2,
+    "stdout": "no record: run make zone-test or make zone-test-one\n",
+    "stderr": ""
+  },
+  "covered": {
+    "exit": 1,
+    "stdout": "not covered: no test record matches this exact code\n",
+    "stderr": ""
+  },
+  "jin-team": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": ""
+  },
+  "ledger": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "backlog": {
+    "exit": 0,
+    "stdout": "sample: idle. backlog: none\n",
+    "stderr": ""
+  },
+  "changelog": {
+    "exit": 0,
+    "stdout": "zone-tool changelog is retired: lanes write no changelog line. Kong writes the feature's entry when he clears it. Nothing written.\n",
+    "stderr": ""
+  },
+  "comment-review-due": {
+    "exit": 0,
+    "stdout": "yes\n",
+    "stderr": ""
+  },
+  "job status": {
+    "exit": 0,
+    "stdout": "runner: not running\n",
+    "stderr": ""
+  },
+  "job wait 20260101-000000-000000 --max 0": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "zone-tool: no such job 20260101-000000-000000\n"
+  }
+}

@@ -1,6 +1,6 @@
 """PromptTransport: types the message into the session's input through herdr (`agent prompt`)."""
-from ..herdr import HerdrError
-from .refused import Refused
+from dan.model.errors import HerdrError
+from dan.model.errors import Refused
 
 
 class PromptTransport:

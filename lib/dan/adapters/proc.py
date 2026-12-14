@@ -1,0 +1,194 @@
+"""Process boundary for buildq, land and sessions."""
+import ctypes
+import ctypes.util
+import functools
+import os
+import struct
+import subprocess
+from contextlib import nullcontext
+
+from dan.model.errors import ProcessError
+from dan.model.process import Result
+
+_STREAMS = {
+    "both": (subprocess.PIPE, subprocess.PIPE),
+    "merged": (subprocess.PIPE, subprocess.STDOUT),
+    "stdout": (subprocess.PIPE, None),
+    "inherit": (None, None),
+    "discard": (subprocess.DEVNULL, subprocess.DEVNULL),
+}
+
+
+class ProcAdapter:
+    def __init__(self):
+        self._children = {}
+        self._jobs = {}
+
+    def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False, log=None):
+        try:
+            with open(log, "ab") if log is not None else nullcontext() as stream:
+                out, err = (stream, subprocess.STDOUT) if stream else _STREAMS[capture]
+                r = subprocess.run(argv, check=False, cwd=cwd, env=env, timeout=timeout, input=stdin,
+                                   stdout=out, stderr=err, start_new_session=new_session)
+                return Result(r.returncode, r.stdout or b"", r.stderr or b"")
+        except subprocess.TimeoutExpired as e:
+            raise ProcessError(str(e), timeout=e.timeout, output=e.output or b"", stderr=e.stderr or b"") from e
+        except (OSError, ValueError, IndexError, KeyError) as e:
+            raise ProcessError(str(e)) from e
+
+    def spawn_detached(self, argv, *, cwd=None, env=None, log=None, pass_fds=(), nice=None):
+        for pid in list(self._children):
+            self._reap(pid)
+        try:
+            with open(log, "ab") if log is not None else nullcontext(subprocess.DEVNULL) as out:
+                child = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=True, pass_fds=pass_fds,
+                                         stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                         preexec_fn=None if nice is None else lambda: os.setpriority(os.PRIO_PROCESS, 0, nice))
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
+            raise ProcessError(str(e)) from e
+        self._children[child.pid] = child
+        return child.pid
+
+    def start_job(self, argv, *, cwd=None, env=None, new_session=False, stream=True):
+        try:
+            child = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=new_session,
+                                     stdout=subprocess.PIPE if stream else None,
+                                     stderr=subprocess.STDOUT if stream else None)
+        except (OSError, ValueError, IndexError) as e:
+            raise ProcessError(str(e)) from e
+        self._jobs[child.pid] = child
+        return child.pid
+
+    def read_line(self, pid):
+        child = self._jobs.get(pid)
+        if child is None or child.stdout is None:
+            raise ProcessError("no streaming job")
+        try:
+            return child.stdout.readline()
+        except OSError as e:
+            raise ProcessError(str(e)) from e
+
+    def wait(self, pid, *, timeout=None):
+        child = self._jobs.get(pid)
+        if child is None:
+            raise ProcessError("unknown job")
+        try:
+            code = child.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return None
+        except OSError as e:
+            raise ProcessError(str(e)) from e
+        del self._jobs[pid]
+        if child.stdout is not None:
+            child.stdout.close()
+        return code
+
+    def _reap(self, pid):
+        child = self._children.get(pid)
+        if child is not None and child.poll() is not None:
+            self._children.pop(pid, None)
+            return True
+        return False
+
+    def pid_alive(self, pid, *, started=None):
+        if type(pid) is not int or pid <= 0 or self._reap(pid):
+            return False
+        job = self._jobs.get(pid)
+        if job is not None and job.poll() is not None:
+            return False
+        try:
+            os.kill(pid, 0)
+        except (ProcessLookupError, OverflowError):
+            return False
+        except PermissionError:
+            pass
+        proc = _read_proc(pid)
+        if proc is None:
+            return True
+        state, start, _ = proc
+        return state != _SZOMB and (started is None or start <= int(started))
+
+    def signal(self, pid, sig, *, group=False):
+        _positive(pid)
+        try:
+            (os.killpg if group else os.kill)(pid, sig)
+        except (OSError, ValueError, OverflowError) as e:
+            raise ProcessError(str(e)) from e
+
+    def kill_tree(self, pid, sig):
+        _positive(pid)
+        me = os.getpid()
+        if pid == me:
+            return
+        table = self.run(["ps", "-A", "-o", "pid=,ppid="])
+        if table.returncode:
+            raise ProcessError(table.stderr.decode(errors="replace"))
+        parents = {}
+        children = {}
+        try:
+            for line in table.text().splitlines():
+                child, parent = map(int, line.split())
+                parents[child] = parent
+                children.setdefault(parent, []).append(child)
+        except ValueError as e:
+            raise ProcessError("invalid process table") from e
+        ancestors, p = set(), me
+        while parents.get(p, 0) > 0 and parents[p] not in ancestors:
+            p = parents[p]
+            ancestors.add(p)
+        below, stack, seen = [], [pid], {me, pid}
+        while stack:
+            for child in children.get(stack.pop(), ()):
+                if child not in seen:
+                    seen.add(child)
+                    stack.append(child)
+                    if child not in ancestors:
+                        below.append(child)
+        for target in [*reversed(below), pid]:
+            try:
+                os.kill(target, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+            except (ValueError, OverflowError, OSError) as e:
+                raise ProcessError(str(e)) from e
+
+    def birth(self, pid):
+        proc = _read_proc(pid) if type(pid) is int and pid > 0 else None
+        return f"{proc[1]}.{proc[2]:06d}" if proc else None
+
+
+def _positive(pid):
+    if type(pid) is not int or pid <= 0:
+        raise ProcessError("expected a positive pid")
+
+# sysctl name for one process's struct kinfo_proc: CTL_KERN, KERN_PROC, KERN_PROC_PID.
+_MIB = (1, 14, 1)
+# Layout of struct kinfo_proc on macOS arm64: its size, kp_proc.p_un.p_starttime (a timeval at offset 0, read as
+# tv_sec int64 and tv_usec int32), and kp_proc.p_stat (one byte at offset 36).
+_KINFO_PROC_SIZE = 648
+_STARTTIME = "qi"
+_P_STAT_OFFSET = 36
+_SZOMB = 5
+
+
+@functools.cache
+def _sysctl():
+    """libc's sysctl with its argument types set, loaded once (pid_alive runs every 0.1 s)."""
+    sysctl = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True).sysctl
+    sysctl.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_uint, ctypes.c_void_p,
+                       ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t]
+    return sysctl
+
+
+def _read_proc(pid: int) -> tuple[int, int, int] | None:
+    """(p_stat, start in epoch seconds, microseconds) for `pid`, or None when the read fails in any way."""
+    try:
+        mib = (ctypes.c_int * 4)(*_MIB, pid)
+        buf = ctypes.create_string_buffer(_KINFO_PROC_SIZE)
+        size = ctypes.c_size_t(_KINFO_PROC_SIZE)
+        if _sysctl()(mib, 4, buf, ctypes.byref(size), None, 0) != 0 or size.value != _KINFO_PROC_SIZE:
+            return None
+        return buf.raw[_P_STAT_OFFSET], *struct.unpack_from(_STARTTIME, buf.raw, 0)
+    # The contract's fallback covers every failure of the read: no libc, a missing symbol, a ctypes error.
+    except Exception:
+        return None

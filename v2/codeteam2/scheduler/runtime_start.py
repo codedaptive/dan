@@ -3,10 +3,11 @@
 # every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from ..helpers.earlier_sids import earlier_sids
-from ..herdr import HerdrError
+from dan.model.errors import HerdrError
 from ..store import RUNTIME
-from ..team import Session
-from .constants import BUNDLE_MAX, START_GRACE_S
+from dan.model.team import Session
+from dan.model.scheduler import START_GRACE_S
+from .constants import BUNDLE_MAX
 
 
 def start(self, s: Session, st, resume=False) -> bool:

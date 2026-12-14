@@ -29,7 +29,7 @@ from pathlib import Path
 
 from lane_leg_no_run import lane_leg_no_run
 from lane_leg_ran import lane_leg_ran
-from lane_strip_colour import lane_strip_colour
+from dan.failures.words import failure_words
 
 # run_planned's exit when no pytest leg ran a test and some ran none only because a filter deselected them all;
 # zone-tool already uses 2, 3, 4, 5 and 7 for its own outcomes.
@@ -85,10 +85,9 @@ def _label(paths: list[str], rc: int, lines: list[str]) -> str:
         return paths[0]
     named = {}
     if rc != 0:
-        for line in map(lane_strip_colour, lines):
-            words = line.split()
-            if line.startswith(("FAILED ", "ERROR ")) and len(words) > 1:
-                named[words[1].split("::")[0]] = None  # a dict keeps each path once, in first-seen order
+        for line in lines:
+            for path in failure_words(line, pytest_only=True) or []:
+                named[path] = None
     return " ".join(named) or f"{len(paths)} pytest files"
 
 

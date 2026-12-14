@@ -16,7 +16,7 @@ def keep_moved_approval(team: Team, key: str, move: codeteam_jj.ZoneMove, base: 
     except host.codeteam_jj.JjError:
         kept = None
     if kept is None:
-        host.ask_moved_review(team, key, change_id, base)
+        host.ask_moved_review(team, key, change_id, base, approved, move.squash_commit)
         return
     host.rerecord_if_approved(team, zone, approved, lambda: host.save_kept_approval(
         team, zone, change_id, move.squash_commit, kept, approved, moved=True))

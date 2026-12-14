@@ -1,0 +1,18 @@
+- Pytest finds the shared plugin in the current checkout — tests/unit/test_dan_layers.py::test_plugin_loaded
+- Sparse zone folders collect tests before check covers are added — tests/program/test_sparse_zone.py::test_sparse_zone_collects
+- Every Dan package declares its kind and obeys the layer table — tests/unit/test_dan_layers.py::test_dan_layers
+- Outside test folders, module names match neither Dan nor pytest test patterns — tests/unit/test_dan_layers.py::test_runtime_module_names
+- A package without a kind fails the check — tests/unit/test_dan_layers.py::test_missing_kind
+- Static checks accept lower imports without executing package code — tests/unit/test_dan_layers.py::test_allowed_import
+- A forbidden adapter import names its location, both kinds and the repair — tests/unit/test_dan_layers.py::test_forbidden_import
+- Dynamic Dan imports and computed loader paths require an exact exception — tests/unit/test_dan_layers.py::test_dynamic_import
+- Logic imports only lower logic in a shared chain — tests/unit/test_dan_layers.py::test_logic_order
+- Logic roots cannot import their successors or peers — tests/unit/test_dan_layers.py::test_logic_roots_are_independent
+- Logic refuses third-party dependencies — tests/unit/test_dan_layers.py::test_third_party_import
+- An adapter may use data, pure and any port, never another adapter — tests/unit/test_dan_layers.py::test_adapter_uses_ports
+- An exception covers only its specified file, line and import — tests/unit/test_dan_layers.py::test_allowlist_matches_only_the_named_edge
+- An exception must still match a violation — tests/unit/test_dan_layers.py::test_stale_allowlist
+- Only runtime Python changes under lib/dan restart loops, landing runners and buildq — tests/unit/land-v52-restart.py::test_restart_targets
+- Wave notes grant no import exceptions — tests/unit/test_dan_layers.py::test_wave_notes_cannot_allow_an_import
+- Contract tests use pytest and receive implementations from the test entry point — tests/unit/test_dan_layers.py::test_contract_dependencies
+- Only the matching program module supplies a contract’s pytest fixtures — tests/unit/test_dan_layers.py::test_contract_plugin

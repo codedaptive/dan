@@ -96,6 +96,9 @@ part's command word is, after leading shell keywords) and git_writes.py (a part'
 """
 import os
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
 sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

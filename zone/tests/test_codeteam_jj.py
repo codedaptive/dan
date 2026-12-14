@@ -1,11 +1,10 @@
 """share/codeteam_jj.py against a fake runner and a fake lock: the argv and env of its calls, the results it reads,
-and the names it keeps for callers (_run through _git, zit_lock, squash_recorded, the result dataclasses), and that
+and the names it keeps for callers (_run through _git, zit_lock, squash_recorded), and that
 loading it starts no process.
 Its helpers (load_jj, fake_lock and the fixtures configured_environment and jj) are loaded by the other codeteam_jj
 tests."""
 
 from contextlib import contextmanager
-from dataclasses import FrozenInstanceError
 import importlib.machinery
 import importlib.util
 import os
@@ -170,17 +169,6 @@ def test_zone_file_worktree_squash(jj, tmp_path, git_common, zone, filename):
     (tmp_path / ".git").write_text("gitdir: elsewhere\n")
     git_common(0)
     assert jj._zone_file(tmp_path, "codeteam-squash-", zone) == tmp_path / "common" / filename
-
-
-def test_result_dataclasses_are_frozen_and_equal(jj):
-    result = jj.JoinResult("conflicted", {"aaa111": ("a.py",)})
-    assert result == jj.JoinResult(status="conflicted", conflicts={"aaa111": ("a.py",)})
-    assert jj.Squash("change", "commit", True) == jj.Squash(change_id="change", commit_id="commit", conflicted=True)
-    assert jj.MergeCheck(False, ("a.py",)) == jj.MergeCheck(clean=False, paths=("a.py",))
-    for frozen, field, value in ((result, "status", "joined"), (jj.Squash("change", "commit", False), "conflicted", True),
-                                 (jj.MergeCheck(True, ()), "clean", False)):
-        with pytest.raises(FrozenInstanceError):
-            setattr(frozen, field, value)
 
 
 @pytest.mark.parametrize("zone,filename,record,expected", [

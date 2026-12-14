@@ -113,6 +113,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
                     host.recheck_moved_approval(team, key, base, squashes[key])
                 if move.status != "moved":
                     continue
+                host.carry_fixes(team, commits.get(key), move.squash_commit)
                 if zone in folders and (stale := host.refresh_moved_zone(team, notes, zone, folders[zone],
                                                                          previous.get(zone), mark)):
                     kept[zone] = stale
@@ -162,7 +163,9 @@ def _kept_value(team: Team, notes: dict, key: str, move: codeteam_jj.ZoneMove, b
     `report`."""
     zone = key.removeprefix("zone/")
     if move.status == "moved":
-        print(f"{key}: moved, with conflicts" if move.conflicts or move.squash == "conflicted" else f"{key}: moved")
+        print(f"{key}: moved"
+              + (", with conflicts" if move.conflicts or move.squash == "conflicted" else "")
+              + (f"; the squash is pending: {move.error}" if move.error is not None else ""))
         host.report_moved_zone(team, key, move, *report)
         return None
     if move.status == "failed":

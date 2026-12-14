@@ -1,7 +1,7 @@
 """Runtime.ensure_lane_rendered: a lane's roles rendered before its first start."""
 import os
 
-from ..team import Session
+from dan.model.team import Session
 
 
 def ensure_lane_rendered(self, s: Session) -> None:

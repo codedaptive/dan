@@ -1,0 +1,2408 @@
+## clock
+
+- Wall time and integer nanoseconds share the Unix epoch — lib/dan/contracts/clock.py::test_wall_units
+- Sleeping advances monotonic elapsed time — lib/dan/contracts/clock.py::test_sleep
+
+## files
+
+- Whole records publish by sibling replacement and preserve requested permissions — lib/dan/contracts/files.py::test_atomic_publication
+- Failed writes clean up staging files — lib/dan/contracts/files.py::test_failed_write
+- Append keeps the inode and updates byte counts — lib/dan/contracts/files.py::test_append_and_info
+- Manifest failures keep their original diagnostics — lib/dan/contracts/files.py::test_manifest_errors
+- Lock probes never truncate the record — lib/dan/contracts/files.py::test_lock_probe
+- Blocking flock waits for release — lib/dan/contracts/files.py::test_blocking_handoff
+- Bounded flock supports retries after expiry — lib/dan/contracts/files.py::test_lock_timeout
+- A lock granted within the bound is handed to the writer — lib/dan/contracts/files.py::test_timed_handoff
+- Private scratch copies retain mode, mtime and contents and cannot discard unrelated folders — lib/dan/contracts/files.py::test_private_copy
+
+## proc
+
+- Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/proc.py::test_run[adapter]
+- A failed launch and an expired deadline raise distinguishable process errors — lib/dan/contracts/proc.py::test_failures[adapter]
+- Detached sessions return pids and append both streams to the requested log — lib/dan/contracts/proc.py::test_detached[adapter]
+- A supervised job exposes lines, a non-destructive timed wait and a final signed exit code — lib/dan/contracts/proc.py::test_supervised[adapter]
+- Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/proc.py::test_signals[adapter]
+- Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/proc.py::test_descendants[adapter]
+- When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/proc.py::test_signals
+
+## git
+
+- Repository paths, object types, nested trees and raw blob bytes survive revision lookup — lib/dan/contracts/git.py::test_objects[adapter]
+- Branch checks and expected old ids protect ref creation, movement and deletion — lib/dan/contracts/git.py::test_ref_guards[adapter]
+- History preserves parent order, messages, dates, reachability, ranges and filters — lib/dan/contracts/git.py::test_history[adapter]
+- Search, raw changes and patches distinguish revisions without mutating the real index — lib/dan/contracts/git.py::test_diff[adapter]
+- Exact moves can be distinguished from separate additions and deletions — lib/dan/contracts/git.py::test_moves[adapter]
+- Private snapshots honor path exclusions without staging or moving HEAD — lib/dan/contracts/git.py::test_snapshot[adapter]
+- Unknown revisions fail without moving HEAD or registering a checkout — lib/dan/contracts/git.py::test_bad_revisions[adapter]
+- Merge previews combine independent edits to the same file — lib/dan/contracts/git.py::test_disjoint_edits[adapter]
+- The index, tracked changes, untracked names and working contents remain distinct — lib/dan/contracts/git.py::test_index[adapter]
+- Local settings, ignore rules, attributes and sparse paths follow repository state — lib/dan/contracts/git.py::test_settings[adapter]
+- Linked worktrees share refs, isolate files and protect dirty checkouts — lib/dan/contracts/git.py::test_worktrees[adapter]
+- Previewing a merge preserves HEAD and records both parents on a successful merge — lib/dan/contracts/git.py::test_merge[adapter]
+- A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/git.py::test_conflict[adapter]
+- Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/git.py::test_replay[adapter]
+- A local validation clone can fetch, drop tracking refs and receive or delete check refs — lib/dan/contracts/git.py::test_check_clone[adapter]
+
+## wuji
+
+- Wuji checks its release before setup and creation, and installs Dan's guard — lib/dan/contracts/wuji.py::test_setup
+- A missing tool or unusable JSON raises JjError without a refusal answer — lib/dan/contracts/wuji.py::test_transport_error
+- Only a zero-byte request index lock with no holder is removed before saving — lib/dan/contracts/wuji.py::test_stale_index
+- Nonblocking after-publish returns a held lock to the caller — lib/dan/contracts/wuji.py::test_busy
+- Request verbs omit the team actor and land evidence identifies codeteam-land — lib/dan/contracts/wuji.py::test_publication
+- A moved origin retains the exit, found position and integration position — lib/dan/contracts/wuji.py::test_origin_moved
+
+## ccjin
+
+- Jin 2 returns proof IDs, distinguishes new work from reuse and queries exact commits — lib/dan/contracts/ccjin.py::test_proof
+- Jin startup or malformed output raises JinError — lib/dan/contracts/ccjin.py::test_transport_error
+- Legacy discovery, selectors and receipt detail retain their native answers — lib/dan/contracts/ccjin.py::test_receipts
+- Ad hoc checks receive their own arguments after the JSON option — lib/dan/contracts/ccjin.py::test_command_check
+- Jin 2 refuses unrecorded projects without automatically recording them — lib/dan/contracts/ccjin.py::test_unrecorded
+- Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/ccjin.py::test_batches
+- Legacy prove refuses implicit selection without running checks — lib/dan/contracts/ccjin.py::test_legacy_selection_required
+
+## panes
+
+- Live window listings preserve pipes in names and exclude dead panes — lib/dan/contracts/panes.py::test_live_tabs
+- A cold session starts once under its own launchd label — lib/dan/contracts/panes.py::test_start_server
+- A stopped session without a launcher reports server_start — lib/dan/contracts/panes.py::test_cannot_start
+- A stopped herdr tolerates best-effort notifications and reports failed mutations — lib/dan/contracts/panes.py::test_offline
+- Herdr layout changes stamp last_action and display updates leave it alone — lib/dan/contracts/panes.py::test_layout
+- A missing agent raises HerdrError and cannot be prompted — lib/dan/contracts/panes.py::test_missing_agent
+- Process identity and the visible and recent reads refer to the addressed agent — lib/dan/contracts/panes.py::test_agent_input
+- A fresh tmux session and subsequent window accept literal lines and Enter — lib/dan/contracts/panes.py::test_tmux_windows
+
+## mailstore
+
+- SQLite preserves message fields and logs team mail once — lib/dan/contracts/mailstore.py::test_queue_and_log
+- Old databases gain ride and flags, with no-wake on queued broadcasts — lib/dan/contracts/mailstore.py::test_migrate_broadcast
+- A guarded update preserves attempts, timestamps and ORed flags — lib/dan/contracts/mailstore.py::test_mark_guard
+- Settling counts no new attempt and release preserves held mail for other targets — lib/dan/contracts/mailstore.py::test_hold_settle_release
+- A drop cannot overwrite a completed delivery — lib/dan/contracts/mailstore.py::test_drop
+- Recent mail folds Unicode senders and matches exact targets — lib/dan/contracts/mailstore.py::test_history
+- Invalid flag values raise MailError before insertion — lib/dan/contracts/mailstore.py::test_invalid_flags
+- Read-only inspection sees committed mail and rejects writes — lib/dan/contracts/mailstore.py::test_read_only
+- Delivery windows include older waiting rows and exclude runtime commands — lib/dan/contracts/mailstore.py::test_deck_and_status
+
+## launchd
+
+- A bootout that outlasts the deadline returns false while the job is still visible — lib/dan/contracts/launchd.py::test_bootout_deadline
+- Plists are matched by label and program in filename order — lib/dan/contracts/launchd.py::test_installed_plists
+- A loaded job can be started, restarted, reinstalled and unloaded — lib/dan/contracts/launchd.py::test_job_lifecycle
+- A reinstall retires the previous label first — lib/dan/contracts/launchd.py::test_retire_on_reinstall
+- Retirement leaves unrelated plists alone — lib/dan/contracts/launchd.py::test_retire_unloaded_copies
+- Missing jobs can be unloaded and fail to start — lib/dan/contracts/launchd.py::test_absent_job
+- Listing returns sorted labels or a LaunchdError — lib/dan/contracts/launchd.py::test_job_list
+
+## net
+
+- POST and GET preserve bytes and user-supplied headers — lib/dan/contracts/net.py::test_moot_post_and_get
+- HTTP failures retain status — lib/dan/contracts/net.py::test_http_error
+- Socket timeouts produce NetworkError without an HTTP status — lib/dan/contracts/net.py::test_timeout
+- Malformed and non-HTTP URLs raise NetworkError — lib/dan/contracts/net.py::test_invalid_url
+
+## Replaces
+
+W2 leaves the callers in place. Paths and line numbers refer to the workers’ W1a base 8b1f63273. Process sites include launches underneath Git and other ports. Commas separate lines in the same file.
+
+### clock
+
+#### Clock choices
+
+- `bin/land_v55/core/shared/now.py:4` and `v2/codeteam2/store/now.py:5` use local ISO seconds with an offset.
+- `bin/land_v55/session/rt/now.py:5` and `v2/codeteam2/scheduler/ts.py:6` use wall seconds.
+- `zone/zone_tool/now.py:6` returns an aware local datetime. Use wall seconds for arithmetic and local stamps for records.
+- `bin/land_v55/session/rt/stamp.py:5` treats zero as now. Its caller must preserve that fallback. Explicit zero in the formatter is the epoch.
+- The shared formatter now lives in lib/dan/timefmt/stamp.py.
+
+#### Time sources, stamps and direct helper uses
+
+- `bin/buildq/runner/runner_heartbeat.py:59`
+- `bin/buildq/runner/runner_hold_log.py:68,74`
+- `bin/buildq/runner/runner_reconcile.py:33,50,84,94,136`
+- `bin/buildq/runner/runner_start.py:98,119`
+- `bin/buildq/runner/serve.py:17,34,35,38,39`
+- `bin/buildq/runner/take_runner_lock.py:16,22,25`
+- `bin/buildq/slot/forward_signals.py:25`
+- `bin/buildq/slot/output_copy.py:43,60,61`
+- `bin/buildq/slot/record_exit.py:17`
+- `bin/buildq/slot/run_tool.py:31`
+- `bin/buildq/slot/watch_build.py:45,46,67,72,73`
+- `bin/buildq/watchdog/cancel_job.py:18`
+- `bin/buildq/watchdog/check.py:58`
+- `bin/buildq/watchdog/check_teams.py:23,51`
+- `bin/buildq/watchdog/disk_emergency.py:22,40,55`
+- `bin/buildq/watchdog/last_active.py:31`
+- `bin/buildq/watchdog/sweep_disk.py:34,62,69,74,79`
+- `bin/buildq/watchdog/sweep_queue.py:25,51`
+- `bin/codeteam-mail-forward:31`
+- `bin/codeteam-question:85`
+- `bin/codeteam-slot:176,180,240,241,244,250,277,279,291,322`
+- `bin/codeteam-type-all:68,85,117,122`
+- `bin/land_v55/ask_review.py:31`
+- `bin/land_v55/bisect_base.py:19`
+- `bin/land_v55/bisect_step.py:19`
+- `bin/land_v55/carry_review_fails.py:20`
+- `bin/land_v55/carry_tool_check.py:20`
+- `bin/land_v55/ccwuji_folder_retry.py:32`
+- `bin/land_v55/change_finding.py:22`
+- `bin/land_v55/change_reviewed.py:14`
+- `bin/land_v55/close_fixes.py:24,36`
+- `bin/land_v55/cmd_accept_positions.py:15`
+- `bin/land_v55/cmd_folder_remove.py:58`
+- `bin/land_v55/cmd_g7_check.py:24,31`
+- `bin/land_v55/cmd_g7_run.py:74`
+- `bin/land_v55/cmd_join.py:36`
+- `bin/land_v55/cmd_land_change.py:145`
+- `bin/land_v55/cmd_send_back.py:82`
+- `bin/land_v55/cmd_sent_back_drop.py:25`
+- `bin/land_v55/cmd_set.py:35`
+- `bin/land_v55/cmd_squash_withdraw.py:67`
+- `bin/land_v55/cmd_zit.py:205`
+- `bin/land_v55/commit_g7_receipts.py:30`
+- `bin/land_v55/core/docs_pass/docs_pass.py:46`
+- `bin/land_v55/core/docs_pass/settle_stamp.py:7`
+- `bin/land_v55/core/docs_pass/stamp_in_landing.py:39,44`
+- `bin/land_v55/core/docs_pass/tell_dependents.py:27`
+- `bin/land_v55/core/docs_pass/write_stamp_changelogs.py:4`
+- `bin/land_v55/core/docs_pass/write_stamp_documents.py:5`
+- `bin/land_v55/core/landing/step_results.py:21,28`
+- `bin/land_v55/core/queue/check_and_queue.py:13`
+- `bin/land_v55/core/queue/cmd_land_cancel.py:11`
+- `bin/land_v55/core/queue/cmd_land_hold.py:24`
+- `bin/land_v55/core/queue/cmd_land_next.py:14`
+- `bin/land_v55/core/queue/cmd_wo_retire.py:51`
+- `bin/land_v55/core/queue/entry_waits.py:46`
+- `bin/land_v55/core/queue/report_slow_tests.py:14,26`
+- `bin/land_v55/core/queue/set_aside_entry.py:16`
+- `bin/land_v55/core/recheck/advance_queue.py:39,43`
+- `bin/land_v55/core/recheck/cmd_queue_run.py:14,27`
+- `bin/land_v55/core/recheck/cmd_recheck_run.py:25`
+- `bin/land_v55/core/recheck/complete_recheck.py:12`
+- `bin/land_v55/core/recheck/queue_maintenance.py:4,5,11,12`
+- `bin/land_v55/core/recheck/recheck_one.py:22,39`
+- `bin/land_v55/core/recheck/recheck_result.py:18`
+- `bin/land_v55/core/recheck/run_recheck_tick.py:6`
+- `bin/land_v55/core/review/accept_stage3.py:8`
+- `bin/land_v55/core/review/after_landing.py:7,14`
+- `bin/land_v55/core/review/clean_idle.py:41,51,73`
+- `bin/land_v55/core/review/cmd_finding.py:40`
+- `bin/land_v55/core/review/cmd_finding_drop.py:9,16`
+- `bin/land_v55/core/review/cmd_first_time.py:23`
+- `bin/land_v55/core/review/cmd_reviewed.py:21`
+- `bin/land_v55/core/review/cmd_wo_hold.py:26`
+- `bin/land_v55/core/review/features_due.py:23,25`
+- `bin/land_v55/core/review/finish_ended_folders.py:30,112`
+- `bin/land_v55/core/review/git_last_activity.py:21`
+- `bin/land_v55/core/review/guard_reviewed.py:15`
+- `bin/land_v55/core/review/landing_bookkeeping.py:11`
+- `bin/land_v55/core/review/landing_conflict.py:26`
+- `bin/land_v55/core/review/landing_recheck.py:8`
+- `bin/land_v55/core/review/member_bookkeeping.py:9,13,15,17,19`
+- `bin/land_v55/core/review/partner_review_back.py:9`
+- `bin/land_v55/core/review/queue_stage3.py:18`
+- `bin/land_v55/core/review/record_landing_members.py:14`
+- `bin/land_v55/core/review/remove_finished_v54_trees.py:75,86`
+- `bin/land_v55/core/review/run_with_heartbeat.py:20,25`
+- `bin/land_v55/core/review/send_review_back.py:17`
+- `bin/land_v55/core/review/stage3_record.py:16`
+- `bin/land_v55/core/review/stage3_verdict.py:11`
+- `bin/land_v55/core/shared/file_held_findings.py:52`
+- `bin/land_v55/core/shared/hold_security_findings.py:19`
+- `bin/land_v55/core/shared/now.py:3,4`
+- `bin/land_v55/core/shared/runner_unmoved.py:9`
+- `bin/land_v55/core/v2_move/cmd_migrate.py:110,145`
+- `bin/land_v55/core/validation/check_at.py:14,19,34`
+- `bin/land_v55/core/validation/cmd_host_release.py:4`
+- `bin/land_v55/core/validation/cmd_host_reserve.py:6,9`
+- `bin/land_v55/core/validation/cmd_migrate_v54.py:17`
+- `bin/land_v55/core/validation/cmd_validate_run.py:30`
+- `bin/land_v55/core/validation/due_validation.py:10`
+- `bin/land_v55/core/validation/finish_promotion.py:15`
+- `bin/land_v55/core/validation/host_reserved.py:7,10`
+- `bin/land_v55/core/validation/migrate_v54_steps.py:24`
+- `bin/land_v55/core/validation/move_backlog.py:27`
+- `bin/land_v55/core/validation/remote_check.py:70,74,80`
+- `bin/land_v55/core/validation/request_buildq_restart.py:4`
+- `bin/land_v55/core/validation/request_runner_restarts.py:11`
+- `bin/land_v55/core/validation/run_validation_tick.py:10`
+- `bin/land_v55/core/validation/runner_restart.py:18`
+- `bin/land_v55/core/validation/slow_report.py:33`
+- `bin/land_v55/core/validation/stage7.py:14`
+- `bin/land_v55/core/validation/stage_admit.py:17`
+- `bin/land_v55/core/validation/wait_loop_exit.py:8,16,19`
+- `bin/land_v55/core/wo_trees/wo_cut_git.py:18`
+- `bin/land_v55/daily_fix_forward.py:14`
+- `bin/land_v55/docs_queue.py:29`
+- `bin/land_v55/ensure_ccwuji_repo.py:38`
+- `bin/land_v55/g7_fix_forward.py:34`
+- `bin/land_v55/g7_slow_tests.py:29,35`
+- `bin/land_v55/hold_stamp.py:10`
+- `bin/land_v55/land_batch.py:136`
+- `bin/land_v55/plain_zit_run.py:18`
+- `bin/land_v55/positions_hold.py:15,30`
+- `bin/land_v55/published_row.py:12`
+- `bin/land_v55/record_positions.py:24`
+- `bin/land_v55/record_tool_check.py:25`
+- `bin/land_v55/record_tool_findings.py:91`
+- `bin/land_v55/rekind_finding.py:41`
+- `bin/land_v55/retire_gone_workspace.py:56,62`
+- `bin/land_v55/retire_request.py:22`
+- `bin/land_v55/save_approval.py:18`
+- `bin/land_v55/save_hold.py:11`
+- `bin/land_v55/save_unsaved_diff.py:19`
+- `bin/land_v55/session/api_resume/api_error_stall.py:31`
+- `bin/land_v55/session/api_resume/branch_leftovers.py:93`
+- `bin/land_v55/session/api_resume/cmd_compact_now.py:22,28,29,30,36`
+- `bin/land_v55/session/api_resume/cmd_sweep.py:56`
+- `bin/land_v55/session/api_resume/cmd_wake.py:36,80`
+- `bin/land_v55/session/api_resume/resume_api_stalled.py:7,32`
+- `bin/land_v55/session/api_resume/sweep_builds_and_units.py:22,95`
+- `bin/land_v55/session/api_resume/sweep_land_tmp.py:11`
+- `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:74`
+- `bin/land_v55/session/api_resume/sweep_scratchpads.py:11`
+- `bin/land_v55/session/continue_tool/log.py:11`
+- `bin/land_v55/session/continue_tool/main.py:20`
+- `bin/land_v55/session/doors/warm_exchange.py:23`
+- `bin/land_v55/session/git/clean_git_locks.py:15`
+- `bin/land_v55/session/init/cmd_init.py:58`
+- `bin/land_v55/session/launch/cmd_launch.py:40`
+- `bin/land_v55/session/launch/reserve_terminal_launch_slot.py:16,18,19,30,32,35`
+- `bin/land_v55/session/plan_check.py:127`
+- `bin/land_v55/session/record_plan.py:16`
+- `bin/land_v55/session/rt/cmd_register.py:16`
+- `bin/land_v55/session/rt/cmd_status.py:7`
+- `bin/land_v55/session/rt/cmd_sweep.py:43`
+- `bin/land_v55/session/rt/cmd_tick.py:27,33,42,63`
+- `bin/land_v55/session/rt/cmd_watch.py:7,13,16`
+- `bin/land_v55/session/rt/log.py:5`
+- `bin/land_v55/session/rt/now.py:4,5`
+- `bin/land_v55/session/rt/precise_kill.py:18,22,28`
+- `bin/land_v55/session/rt/put_to_sleep.py:6`
+- `bin/land_v55/session/rt/stamp.py:4,5`
+- `bin/land_v55/session/rt/wait_gone.py:5,6,9`
+- `bin/land_v55/session/runtime/cmd_patrol.py:28`
+- `bin/land_v55/session/runtime/cmd_procreg.py:18,30`
+- `bin/land_v55/session/runtime/cmd_tick.py:15`
+- `bin/land_v55/session/runtime/put_to_sleep.py:11`
+- `bin/land_v55/session/runtime/settle_launching.py:28,31,32`
+- `bin/land_v55/session/runtime/type_checked.py:27,41`
+- `bin/land_v55/session/runtime/type_into.py:15`
+- `bin/land_v55/session/say/deliver.py:13`
+- `bin/land_v55/session/say/drop.py:10`
+- `bin/land_v55/session/say/forward_link.py:45`
+- `bin/land_v55/session/say/post.py:9`
+- `bin/land_v55/session/sleep/cmd_sleep.py:34`
+- `bin/land_v55/session/snapshots/cmd_snapshot.py:15`
+- `bin/land_v55/session/teardown/wait_for_exit.py:9,10,13`
+- `bin/land_v55/session/trust/trust_folders.py:35`
+- `bin/land_v55/session/watch/cmd_rotate.py:12,21`
+- `bin/land_v55/session/watch/cmd_watch.py:34,93,96`
+- `bin/land_v55/session/watch_agent/session_ended.py:69,75,93`
+- `bin/land_v55/session/worktrees/install_bundle.py:40`
+- `bin/land_v55/skip_validation.py:11`
+- `bin/land_v55/sort_failures.py:16`
+- `bin/land_v55/stamp_name.py:23`
+- `bin/land_v55/wo_cut_folder.py:36`
+- `bin/land_v55/zit_passes.py:33`
+- `bin/land_v55/zit_slow_tests.py:24,29`
+- `bin/watch-agent:89,95,109,112`
+- `share/claude-hooks/agent_effort_guard/main.py:23`
+- `share/claude-hooks/capture-metrics.sh:41`
+- `share/claude-hooks/gate-push.sh:18`
+- `share/claude-hooks/worktree-create.py:98`
+- `share/claude-hooks/zone_guard/lead_beat.py:53`
+- `share/claude-hooks/zone_guard/log.py:9`
+- `share/claude-hooks/zone_guard/mode_context.py:66,68`
+- `share/claude-hooks/zone_guard/mode_start.py:40`
+- `share/claude-hooks/zone_guard/mode_stop.py:68,69,70,73`
+- `share/codeteam_batch_fix_finding.py:93,115`
+- `share/codeteam_batch_send_back.py:30`
+- `share/codeteam_ccwuji.py:46`
+- `share/codeteam_host_reservation.py:66`
+- `share/codeteam_jj_lock_holder.py:21`
+- `share/codeteam_launchd_bootstrap.py:9`
+- `share/codeteam_launchd_reinstall.py:18`
+- `share/codeteam_launchd_wait_for_bootout.py:13`
+- `share/codeteam_mail_route.py:100,101,106`
+- `share/codeteam_prune_reused.py:83,131,146`
+- `share/codeteam_queue_batch.py:77`
+- `share/codeteam_recheck_slow_report.py:34`
+- `share/codeteam_run_planned.py:97,102`
+- `share/codeteam_stale_target.py:53,54,69,74`
+- `share/codeteam_tmux_terminal_start.py:36`
+- `share/lane_cleanup_landing.py:23,47`
+- `share/lane_hold_moved.py:29`
+- `v2/codeteam2/cli/cmd_down.py:9,10,36`
+- `v2/codeteam2/cli/cmd_ensure_loop.py:17`
+- `v2/codeteam2/cli/cmd_halt.py:36,40,49,63,67,87`
+- `v2/codeteam2/cli/cmd_launch.py:32`
+- `v2/codeteam2/cli/cmd_lists.py:10`
+- `v2/codeteam2/cli/cmd_say.py:42,59,85,101,108`
+- `v2/codeteam2/cli/cmd_sleep.py:18,46`
+- `v2/codeteam2/cli/cmd_status.py:11`
+- `v2/codeteam2/cli/cmd_tail.py:11`
+- `v2/codeteam2/cli/cmd_up.py:16`
+- `v2/codeteam2/cli/cmd_watch.py:18,22,24`
+- `v2/codeteam2/cli/for_creator.py:21`
+- `v2/codeteam2/cli/forward.py:29`
+- `v2/codeteam2/cli/logger.py:11`
+- `v2/codeteam2/deck/_live.py:82,86,87,88,95`
+- `v2/codeteam2/deck/_log.py:15`
+- `v2/codeteam2/deck/_refresh.py:13`
+- `v2/codeteam2/deck/collect/__init__.py:88,89,125`
+- `v2/codeteam2/deck/collect/_messages.py:23`
+- `v2/codeteam2/deck/render/_clock.py:13`
+- `v2/codeteam2/deck/server/collector.py:16`
+- `v2/codeteam2/herdr/herdr_ensure_server.py:88`
+- `v2/codeteam2/herdr/herdr_run.py:25`
+- `v2/codeteam2/lane_lines.py:104`
+- `v2/codeteam2/patrol/findings.py:33`
+- `v2/codeteam2/patrol/record.py:14`
+- `v2/codeteam2/plugin/cmd_board.py:18`
+- `v2/codeteam2/plugin/cmd_questions.py:13`
+- `v2/codeteam2/plugin/cmd_say.py:15,27`
+- `v2/codeteam2/plugin/cmd_startup.py:11`
+- `v2/codeteam2/plugin/cmd_tail.py:11`
+- `v2/codeteam2/scheduler/identity_refused.py:39`
+- `v2/codeteam2/scheduler/runtime_api_retry.py:23,47`
+- `v2/codeteam2/scheduler/runtime_api_stall.py:33`
+- `v2/codeteam2/scheduler/runtime_backup.py:73`
+- `v2/codeteam2/scheduler/runtime_check_api_error.py:36`
+- `v2/codeteam2/scheduler/runtime_confirm_exit.py:56,78`
+- `v2/codeteam2/scheduler/runtime_deliver.py:49`
+- `v2/codeteam2/scheduler/runtime_hung_helpers.py:31,63,82`
+- `v2/codeteam2/scheduler/runtime_observe.py:39,47`
+- `v2/codeteam2/scheduler/runtime_permission_no.py:44,47,56,63`
+- `v2/codeteam2/scheduler/runtime_redeliver.py:39`
+- `v2/codeteam2/scheduler/runtime_run.py:44,52,55`
+- `v2/codeteam2/scheduler/runtime_screen_hold.py:79,82,116,122,138,140`
+- `v2/codeteam2/scheduler/runtime_start.py:23,24,39`
+- `v2/codeteam2/scheduler/runtime_stop.py:49,53,77,96,112,118`
+- `v2/codeteam2/scheduler/runtime_tick.py:43`
+- `v2/codeteam2/scheduler/runtime_transcript.py:14`
+- `v2/codeteam2/scheduler/ts.py:5,6`
+- `v2/codeteam2/squash_held.py:154`
+- `v2/codeteam2/store/now.py:4,5`
+- `v2/codeteam2/store/store_add.py:10,14`
+- `v2/codeteam2/store/store_mark.py:15`
+- `v2/codeteam2/store/store_settle_held.py:13`
+- `v2/codeteam2/team/append_channel_line.py:10`
+- `v2/codeteam2/team_idle.py:72`
+- `v2/codeteam2/up_start.py:27,29,32`
+- `v2/smoke/smoke_restart/run_restart_test.py:49,53`
+- `v2/smoke/smoke_restart/say.py:6`
+- `v2/smoke/smoke_restart/wait.py:9,10,12,13,14`
+- `v2/smoke/smoke_run/run_smoke.py:28,33,69,70,92`
+- `v2/tools/agentgap.py:36`
+- `v2/tools/statuscount.py:36,44`
+- `zone/zone_tool/answer_from_record.py:25,26,35`
+- `zone/zone_tool/answer_gone_job.py:70`
+- `zone/zone_tool/beat_age.py:10`
+- `zone/zone_tool/ccjin_run_log.py:36`
+- `zone/zone_tool/claim_fallback.py:71`
+- `zone/zone_tool/cmd_comment_review_done.py:8`
+- `zone/zone_tool/cmd_comment_review_due.py:17`
+- `zone/zone_tool/cmd_grant.py:42`
+- `zone/zone_tool/cmd_job_cancel.py:27`
+- `zone/zone_tool/cmd_job_submit.py:89`
+- `zone/zone_tool/cmd_ledger.py:44`
+- `zone/zone_tool/cmd_test_run.py:143,150,162,167,186,206`
+- `zone/zone_tool/cmd_test_status.py:60`
+- `zone/zone_tool/ensure_runner.py:18,25`
+- `zone/zone_tool/job_detail.py:7,9`
+- `zone/zone_tool/new_job.py:15,20`
+- `zone/zone_tool/now.py:5,6`
+- `zone/zone_tool/pause_until.py:12`
+- `zone/zone_tool/print_waiting.py:11,16`
+- `zone/zone_tool/record_review.py:33`
+- `zone/zone_tool/run_check.py:88`
+- `zone/zone_tool/run_fallback.py:30`
+- `zone/zone_tool/run_here.py:138`
+- `zone/zone_tool/settle_ccjin.py:17,18`
+- `zone/zone_tool/wait_job.py:39,47,78,95`
+- `zone/zone_tool/write_run_record.py:46,47,48`
+
+### files
+
+#### File choices
+
+- Publication combines the exclusive sibling creation and cleanup in `zone/zone_tool/_guards_save.py:18`, optional sync in `bin/land_v55/core/shared/save_record.py:12` and mode preservation in `v2/codeteam2/plugin/add_team.py:40`. Job writers specify 0600.
+- Of 27 os.replace calls here, `bin/codeteam-mail-forward:87` and `share/claude-hooks/zone_guard/hotfix_notice.py:36` move an existing record. The other 25 publish new contents. Path.replace and record renames are included below.
+- The 49 flock calls include explicit unlocks. A lock token stays with the acquiring Files instance. Release it in a finally block. Existing-only probes use create=False. Immediate contention returns None, which callers can use for a refusal, a false result or a retry.
+- `bin/buildq/runner/wait_lock.py:30,81` tries once, then queues a blocking flock for a bounded wait. A subsequent wait can reclaim a timed-out helper. The queue owns its heartbeat and conversion to LockStall at `bin/buildq/runner/queue.py:47`. No callback or descriptor crosses the port.
+- `bin/buildq/runner/take_runner_lock.py:16,25` retries probes for half a second at 20 ms intervals. `bin/land_v55/core/validation/wait_loop_exit.py:8,19` bounds restart waits at 30 seconds with 100 ms polls. `zone/zone_tool/wait_for_lock.py:12` reports periodically. Their polling and reporting policies stay with the callers.
+- `share/codeteam_jj_widen_state.py:93` needs raw bytes for hashing. `bin/land_v55/manifest_at.py` reads Git output and is outside the file port.
+
+#### Manifest error policies
+
+read_manifest parses once per call. FileError, TextError, ManifestError and ManifestDepthError preserve distinct
+failures. The five wrappers choose the path and own their fallback, cache and diagnostics.
+
+| Wrapper | Behavior retained by its callers |
+| --- | --- |
+| manifest_table | Return an empty table on read, UTF-8, syntax or nesting failure. |
+| cached_manifest | Read in binary mode. Cache even an empty table for read, UTF-8 or syntax failure. Propagate excessive nesting. |
+| configured_manifest | Missing or empty configuration returns None. Expand the path and report a read, UTF-8 or syntax error once on stderr, then return None. Propagate excessive nesting. |
+| codeteam_jj_manifest | Convert read, UTF-8 or syntax errors to JjError naming CODETEAM_MANIFEST and the path. Propagate excessive nesting. |
+| peer_data | Return None for an unreadable, non-UTF-8 or malformed peer so the search continues. Propagate excessive nesting. |
+
+#### Team manifest reads
+
+- `bin/buildq/runner/ccjin_run.py:18`
+- `bin/buildq/watchdog/check_teams.py:29`
+- `bin/buildq/watchdog/clear_incremental.py:35`
+- `bin/buildq/watchdog/sccache_cap.py:17`
+- `bin/buildq/watchdog/sweep_disk.py:46`
+- `bin/codeteam-question:59`
+- `bin/land_v55/core/shared/team.py:8`
+- `bin/land_v55/session/check_manifests/main.py:10`
+- `bin/land_v55/session/check_team/check.py:19`
+- `bin/land_v55/session/check_team/tool_versions.py:60`
+- `bin/land_v55/session/continue_tool/owner_refused.py:17`
+- `bin/land_v55/session/continue_tool/teams.py:10`
+- `bin/land_v55/session/manifest/Team.py:9`
+- `bin/land_v55/session/watch_agent/seat_of.py:17`
+- `scripts/interface/cli_inputs.py:22`
+- `scripts/interface/fixed_paths.py:73`
+- `scripts/owners_check.py:26`
+- `share/claude-hooks/harness_guard/team_root.py:11`
+- `share/claude-hooks/orc_package_refusal.py:142`
+- `share/claude-hooks/restart_refuse/seat_mark.py:16`
+- `share/claude-hooks/worktree-create.py:27`
+- `share/claude-hooks/zone_guard/config.py:38`
+- `share/claude-hooks/zone_guard/jin_team.py:12`
+- `share/claude-hooks/zone_guard/manifest_table.py:19,32`
+- `share/codeteam_generated_key.py:21`
+- `share/codeteam_jj_manifest.py:12`
+- `share/codeteam_prune_reused.py:114`
+- `share/codeteam_stale_target.py:21`
+- `share/lane_walls_load_walls.py:41`
+- `v2/codeteam2/cli/peers.py:37`
+- `v2/codeteam2/deck/collect/add_landing.py:16`
+- `v2/codeteam2/deck/collect/queue_dirs.py:13`
+- `v2/codeteam2/helpers/seat_of_sid.py:36`
+- `v2/codeteam2/plugin/manifest_info.py:6`
+- `v2/smoke/smoke_restart/run_restart_test.py:25`
+- `v2/smoke/smoke_run/run_smoke.py:60`
+- `v2/tools/status_counts/team_counts.py:27`
+- `zone/zone_tool/configured_manifest.py:21`
+
+#### Manifest wrappers and direct uses
+
+- `share/claude-hooks/zone_guard/charter.py:15`
+- `share/claude-hooks/zone_guard/check_workshop_command.py:57`
+- `share/claude-hooks/zone_guard/designer_seat.py:16`
+- `share/claude-hooks/zone_guard/docs_seat.py:17`
+- `share/claude-hooks/zone_guard/generated_write.py:42`
+- `share/claude-hooks/zone_guard/idle_mode.py:14`
+- `share/claude-hooks/zone_guard/integrator_session.py:18`
+- `share/claude-hooks/zone_guard/manifest_table.py:15,26`
+- `share/claude-hooks/zone_guard/unreadable_staff_line.py:19`
+- `share/claude-hooks/zone_guard/workshop_refusal.py:29`
+- `share/claude-hooks/zone_guard/workshop_word_paths.py:48`
+- `share/codeteam_jj_history.py:14`
+- `share/codeteam_jj_manifest.py:8`
+- `share/codeteam_jj_widen_request.py:31`
+- `v2/codeteam2/cli/link_target.py:16`
+- `v2/codeteam2/cli/other_team.py:27`
+- `v2/codeteam2/cli/peers.py:28,34`
+- `v2/codeteam2/cli/say_hint.py:10`
+- `zone/zone_tool/cargo_group_tests.py:18`
+- `zone/zone_tool/ccjin_selector.py:32`
+- `zone/zone_tool/configured_manifest.py:13`
+- `zone/zone_tool/is_zone_target.py:17`
+- `zone/zone_tool/jin_team.py:15`
+- `zone/zone_tool/session_lane.py:20`
+
+#### Atomic publication and moves
+
+- `bin/buildq/runner/atomic_write.py:11`
+- `bin/buildq/runner/trim_hold_log.py:32`
+- `bin/codeteam-mail-forward:87`
+- `bin/codeteam-move:66`
+- `bin/codeteam-question:105`
+- `bin/codeteam-slot:143`
+- `bin/land_v55/cmd_backfill_wos.py:36`
+- `bin/land_v55/core/queue/cmd_land_next.py:14`
+- `bin/land_v55/core/queue/set_aside_entry.py:13`
+- `bin/land_v55/core/recheck/_mark_recheck_done_unlocked.py:10`
+- `bin/land_v55/core/recheck/recheck_checkout_notice.py:17`
+- `bin/land_v55/core/review/record_landing_members.py:24`
+- `bin/land_v55/core/review/save_findings.py:7`
+- `bin/land_v55/core/shared/save_record.py:13`
+- `bin/land_v55/core/validation/install_land_check.py:13`
+- `bin/land_v55/core/validation/request_runner_restarts.py:24`
+- `bin/land_v55/core/validation/save_buildq_restart.py:5`
+- `bin/land_v55/save_unsaved_diff.py:24`
+- `bin/land_v55/session/continue_tool/main.py:64`
+- `bin/land_v55/session/manifest/save_json.py:10`
+- `bin/land_v55/session/rt/registry.py:14`
+- `bin/land_v55/session/say/drop.py:13`
+- `bin/land_v55/session/trust/trust_folders.py:31`
+- `bin/land_v55/session/watch/cmd_watch.py:82`
+- `bin/land_v55/session/watch_agent/session_ended.py:55`
+- `bin/land_v55/session/worktrees/install_bundle.py:42`
+- `bin/land_v55/stamp_name.py:31`
+- `bin/land_v55/wo_cut_folder.py:88`
+- `share/claude-hooks/zone_guard/hotfix_notice.py:36`
+- `share/claude-hooks/zone_guard/lead_beat.py:59`
+- `share/claude-hooks/zone_guard/shell_writes_record.py:60`
+- `share/codeteam_host_reservation.py:53`
+- `share/codeteam_jj_write_record.py:13`
+- `share/codeteam_mail_route.py:105`
+- `v2/codeteam2/cli/logger.py:15`
+- `v2/codeteam2/herdr/herdr_ensure_server.py:82`
+- `v2/codeteam2/plugin/add_team.py:46`
+- `v2/codeteam2/scheduler/record_model_turn.py:30`
+- `v2/codeteam2/scheduler/runtime_ingest_v1_inboxes.py:30`
+- `v2/codeteam2/scheduler/runtime_run.py:45`
+- `v2/codeteam2/team/team_approve_dirs.py:104`
+- `v2/codeteam2/team/team_write_state.py:10`
+- `v2/codeteam2/update_resume_turn.py:33`
+- `zone/zone_tool/_guards_save.py:22`
+- `zone/zone_tool/claim_fallback.py:42`
+- `zone/zone_tool/write_job.py:14`
+
+#### Exclusive lock acquisition and release
+
+- `bin/buildq/runner/release_when_idle.py:16`
+- `bin/buildq/runner/take_runner_lock.py:19`
+- `bin/buildq/runner/wait_lock.py:30,81`
+- `bin/buildq/runner/warm_held.py:14`
+- `bin/buildq/watchdog/warm_held.py:12`
+- `bin/codeteam-mail-forward:50`
+- `bin/codeteam-question:82`
+- `bin/codeteam-slot:131,194`
+- `bin/land_v55/core/landing/lock.py:9,14`
+- `bin/land_v55/core/landing/prepare.py:17`
+- `bin/land_v55/core/recheck/cmd_recheck_run.py:7`
+- `bin/land_v55/core/review/findings_lock.py:10`
+- `bin/land_v55/core/validation/cmd_validate_run.py:10`
+- `bin/land_v55/core/validation/restart_lock.py:7`
+- `bin/land_v55/core/validation/validate_lock.py:10`
+- `bin/land_v55/core/validation/wait_loop_exit.py:12,13`
+- `bin/land_v55/file_lock.py:12`
+- `bin/land_v55/session/api_resume/cron_lock.py:12`
+- `bin/land_v55/session/doors/cmd_sweep_accepted.py:18`
+- `bin/land_v55/session/launch/reserve_terminal_launch_slot.py:24`
+- `bin/land_v55/session/manifest/load_team.py:12`
+- `bin/land_v55/session/roles/sync_lanes.py:39`
+- `bin/land_v55/session/rt/registry.py:9`
+- `bin/land_v55/session/runtime/registry_txn.py:14`
+- `bin/land_v55/session/watch_agent/session_ended.py:74`
+- `bin/land_v55/try_exclusive.py:10`
+- `share/claude-hooks/capture-metrics.sh:68`
+- `share/claude-hooks/worktree-create.py:78`
+- `share/codeteam_itest_lock.py:21`
+- `share/codeteam_jj_exclusive.py:9`
+- `share/codeteam_jj_try_exclusive.py:10`
+- `share/codeteam_warm_itest.py:33`
+- `v2/codeteam2/herdr/herdr_ensure_server.py:36`
+- `v2/codeteam2/scheduler/record_model_turn.py:18`
+- `v2/codeteam2/scheduler/runtime_loop_alive.py:9,10`
+- `v2/codeteam2/scheduler/runtime_run.py:19`
+- `v2/codeteam2/team/team_state_lock.py:11,15`
+- `v2/codeteam2/update_resume_turn.py:22`
+- `zone/zone_tool/append_commit_record.py:21`
+- `zone/zone_tool/cmd_test_run.py:137`
+- `zone/zone_tool/guards_lock.py:15`
+- `zone/zone_tool/queue_lock.py:12`
+- `zone/zone_tool/runner_held.py:13`
+
+#### In-place locked records
+
+- `bin/land_v55/session/launch/reserve_terminal_launch_slot.py:34`
+- `share/claude-hooks/worktree-create.py:99,100`
+- `share/codeteam_jj_lock_holder.py:16,23,27`
+
+#### Append or open for locking
+
+- `bin/buildq/runner/history.py:42`
+- `bin/buildq/runner/runner_hold_log.py:54`
+- `bin/buildq/runner/runner_start.py:138`
+- `bin/codeteam-mail-forward:30`
+- `bin/codeteam-question:81,100`
+- `bin/land_v55/accepted_publications.py:28`
+- `bin/land_v55/append_load_log.py:8`
+- `bin/land_v55/append_tool_check.py:12`
+- `bin/land_v55/bisect_base.py:18`
+- `bin/land_v55/bisect_step.py:18`
+- `bin/land_v55/carry_review_fails.py:23`
+- `bin/land_v55/change_reviewed.py:13`
+- `bin/land_v55/core/docs_pass/docs_pass.py:48`
+- `bin/land_v55/core/docs_pass/settle_stamp.py:5`
+- `bin/land_v55/core/docs_pass/stamp_in_landing.py:38`
+- `bin/land_v55/core/docs_pass/tell_dependents.py:25`
+- `bin/land_v55/core/landing/prepare.py:16`
+- `bin/land_v55/core/recheck/recheck_one.py:26,29`
+- `bin/land_v55/core/review/landing_recheck.py:12`
+- `bin/land_v55/core/shared/file_held_findings.py:22,65`
+- `bin/land_v55/core/shared/hold_security_findings.py:22`
+- `bin/land_v55/core/shared/team.py:73`
+- `bin/land_v55/core/v2_move/cmd_migrate.py:108`
+- `bin/land_v55/core/validation/alpha_check.py:9`
+- `bin/land_v55/core/validation/ccjin_validation_runs.py:22`
+- `bin/land_v55/core/validation/migrate_v54_steps.py:23`
+- `bin/land_v55/core/validation/restart_lock.py:6`
+- `bin/land_v55/core/validation/validate_lock.py:9`
+- `bin/land_v55/core/validation/validate_one.py:18`
+- `bin/land_v55/core/validation/wait_loop_exit.py:9`
+- `bin/land_v55/docs_queue.py:24`
+- `bin/land_v55/file_lock.py:11`
+- `bin/land_v55/publish_landing.py:98`
+- `bin/land_v55/session/api_resume/cron_lock.py:10`
+- `bin/land_v55/session/continue_tool/log.py:10`
+- `bin/land_v55/session/doors/cmd_sweep_accepted.py:16`
+- `bin/land_v55/session/doors/warm_exchange.py:22`
+- `bin/land_v55/session/init/add_docs_seat.py:19`
+- `bin/land_v55/session/launch/reserve_terminal_launch_slot.py:23`
+- `bin/land_v55/session/manifest/load_team.py:11`
+- `bin/land_v55/session/record_plan.py:15`
+- `bin/land_v55/session/roles/sync_lanes.py:37`
+- `bin/land_v55/session/runtime/registry_txn.py:12`
+- `bin/land_v55/session/say/forward_link.py:47`
+- `bin/land_v55/session/say/post.py:11`
+- `bin/land_v55/session/watch/cmd_watch.py:65`
+- `bin/land_v55/session/watch_agent/session_ended.py:73`
+- `bin/land_v55/skip_validation.py:15`
+- `bin/land_v55/try_exclusive.py:9`
+- `share/claude-hooks/agent_effort_guard/append_row.py:10`
+- `share/claude-hooks/capture-metrics.sh:66`
+- `share/claude-hooks/provenance_hook/main.py:26,37`
+- `share/claude-hooks/zone_guard/log.py:10`
+- `share/codeteam_itest_lock.py:20`
+- `share/codeteam_jj_exclusive.py:8`
+- `share/codeteam_jj_try_exclusive.py:8`
+- `share/codeteam_warm_itest.py:31`
+- `v2/codeteam2/cli/for_creator.py:20`
+- `v2/codeteam2/cli/logger.py:18`
+- `v2/codeteam2/deck/_log.py:14`
+- `v2/codeteam2/herdr/herdr_ensure_server.py:35`
+- `v2/codeteam2/plugin/cmd_startup.py:15`
+- `v2/codeteam2/scheduler/record_model_turn.py:17`
+- `v2/codeteam2/scheduler/runtime_backup.py:72`
+- `v2/codeteam2/scheduler/runtime_loop_alive.py:8`
+- `v2/codeteam2/store/store_add.py:13`
+- `v2/codeteam2/team/append_channel_line.py:9`
+- `v2/codeteam2/team/team_state_lock.py:10`
+- `v2/codeteam2/update_resume_turn.py:21`
+- `zone/zone_tool/append_commit_record.py:20`
+- `zone/zone_tool/ccjin_run_log.py:49`
+- `zone/zone_tool/cmd_ledger.py:42`
+- `zone/zone_tool/cmd_test_run.py:134`
+- `zone/zone_tool/exclude_ledger.py:32`
+- `zone/zone_tool/run_here.py:79,97`
+
+#### Text, bytes and byte windows
+
+- `bin/buildq/runner/ccjin_run.py:17`
+- `bin/buildq/runner/history.py:21`
+- `bin/buildq/runner/load_config.py:14`
+- `bin/buildq/runner/read_json.py:7`
+- `bin/buildq/runner/read_swap.py:14`
+- `bin/buildq/runner/runner_answered.py:13`
+- `bin/buildq/runner/trim_hold_log.py:25`
+- `bin/buildq/watchdog/busy_land_clones.py:18`
+- `bin/buildq/watchdog/check_teams.py:20,29`
+- `bin/buildq/watchdog/clear_incremental.py:35`
+- `bin/buildq/watchdog/queued_trees.py:11`
+- `bin/buildq/watchdog/runs_from.py:22`
+- `bin/buildq/watchdog/sccache_cap.py:17,26`
+- `bin/buildq/watchdog/sweep_disk.py:46`
+- `bin/buildq/watchdog/sweep_queue.py:27`
+- `bin/buildq/xcode/main.py:92,109`
+- `bin/buildq/xcode/moot_scheme.py:21`
+- `bin/codeteam-mail-forward:54,61`
+- `bin/codeteam-move:23,65`
+- `bin/codeteam-question:59,64,83,89`
+- `bin/codeteam-slot:63,250,262,288,304`
+- `bin/land_v55/approval_files.py:13`
+- `bin/land_v55/carry_review_fails.py:42`
+- `bin/land_v55/close_fixes.py:18,46`
+- `bin/land_v55/close_published_fixes.py:38`
+- `bin/land_v55/cmd_back_out.py:24`
+- `bin/land_v55/cmd_backfill_wos.py:43`
+- `bin/land_v55/cmd_findings_count.py:47`
+- `bin/land_v55/cmd_g7_run.py:89,101`
+- `bin/land_v55/cmd_land_change.py:64`
+- `bin/land_v55/cmd_land_verdict.py:52`
+- `bin/land_v55/cmd_set.py:20`
+- `bin/land_v55/commit_g7_receipts.py:20`
+- `bin/land_v55/core/__init__.py:47,50`
+- `bin/land_v55/core/docs_pass/align_doc_targets.py:5`
+- `bin/land_v55/core/docs_pass/collect_stamps.py:9`
+- `bin/land_v55/core/docs_pass/document_targets.py:12`
+- `bin/land_v55/core/docs_pass/landed_stamps.py:8`
+- `bin/land_v55/core/docs_pass/owed_published.py:9`
+- `bin/land_v55/core/docs_pass/stamp_docs.py:10`
+- `bin/land_v55/core/docs_pass/stamp_entry.py:5`
+- `bin/land_v55/core/docs_pass/write_stamp_changelogs.py:8`
+- `bin/land_v55/core/docs_pass/write_stamp_documents.py:7`
+- `bin/land_v55/core/hook/install_union_logs.py:13`
+- `bin/land_v55/core/interface_changes/interface_changes.py:28`
+- `bin/land_v55/core/landing/prepare.py:13,18`
+- `bin/land_v55/core/landing/records_pass.py:24`
+- `bin/land_v55/core/queue/checked_members.py:12`
+- `bin/land_v55/core/queue/cmd_land_cancel.py:9`
+- `bin/land_v55/core/queue/cmd_land_hold.py:17`
+- `bin/land_v55/core/queue/cmd_land_next.py:7`
+- `bin/land_v55/core/queue/cmd_queue.py:9`
+- `bin/land_v55/core/queue/entry_path.py:5`
+- `bin/land_v55/core/queue/entry_waits.py:36`
+- `bin/land_v55/core/queue/jin_receipts_passing.py:34`
+- `bin/land_v55/core/queue/load_slow_tests.py:6`
+- `bin/land_v55/core/queue/prune_entry.py:8`
+- `bin/land_v55/core/queue/queue_priorities.py:13`
+- `bin/land_v55/core/queue/set_aside_entry.py:7`
+- `bin/land_v55/core/recheck/advance_queue.py:32`
+- `bin/land_v55/core/recheck/cmd_revert.py:4`
+- `bin/land_v55/core/recheck/read_recheck.py:6`
+- `bin/land_v55/core/review/all_findings.py:6`
+- `bin/land_v55/core/review/clean_idle.py:30`
+- `bin/land_v55/core/review/cmd_doc_fix.py:12`
+- `bin/land_v55/core/review/cmd_finding_drop.py:30`
+- `bin/land_v55/core/review/cmd_first_time.py:6`
+- `bin/land_v55/core/review/cmd_reviewed.py:10`
+- `bin/land_v55/core/review/cmd_wo_hold.py:15,36`
+- `bin/land_v55/core/review/doc_fix_records.py:9,10`
+- `bin/land_v55/core/review/features_due.py:13`
+- `bin/land_v55/core/review/finish_ended_folders.py:48`
+- `bin/land_v55/core/review/folder_at_once.py:22`
+- `bin/land_v55/core/review/guard_reviewed.py:9`
+- `bin/land_v55/core/review/intervening_landings.py:12`
+- `bin/land_v55/core/review/land_entry.py:8`
+- `bin/land_v55/core/review/landed_rec.py:5`
+- `bin/land_v55/core/review/load_feature.py:5`
+- `bin/land_v55/core/review/load_findings.py:5`
+- `bin/land_v55/core/review/partner_review_back.py:7`
+- `bin/land_v55/core/review/read_landing_rows.py:5`
+- `bin/land_v55/core/review/release_reviewed_entry.py:7`
+- `bin/land_v55/core/review/remove_finished_v54_trees.py:40`
+- `bin/land_v55/core/review/review_records.py:5`
+- `bin/land_v55/core/review/review_refusal.py:10`
+- `bin/land_v55/core/review/send_review_back.py:5`
+- `bin/land_v55/core/review/stage3_record.py:5`
+- `bin/land_v55/core/runners/cmd_service.py:44,53`
+- `bin/land_v55/core/shared/clean_dirs.py:6`
+- `bin/land_v55/core/shared/file_held_findings.py:23,25`
+- `bin/land_v55/core/shared/hold_security_findings.py:42`
+- `bin/land_v55/core/shared/move_tip.py:8`
+- `bin/land_v55/core/shared/open_records.py:12`
+- `bin/land_v55/core/shared/runner_unmoved.py:8`
+- `bin/land_v55/core/shared/team.py:8,52`
+- `bin/land_v55/core/v2_move/cmd_migrate.py:70`
+- `bin/land_v55/core/validation/buildq_restart_step.py:16`
+- `bin/land_v55/core/validation/cmd_migrate_v54.py:10`
+- `bin/land_v55/core/validation/cmd_promote.py:26`
+- `bin/land_v55/core/validation/installed_land_check_digest.py:5`
+- `bin/land_v55/core/validation/kept_failure_lines.py:8`
+- `bin/land_v55/core/validation/landed_hashes.py:5`
+- `bin/land_v55/core/validation/landings.py:5`
+- `bin/land_v55/core/validation/lfs_pointer_kept.py:24,28`
+- `bin/land_v55/core/validation/move_backlog.py:11`
+- `bin/land_v55/core/validation/move_live_checkout.py:68`
+- `bin/land_v55/core/validation/remote_free_gib.py:11`
+- `bin/land_v55/core/validation/remove_dead_stages.py:6`
+- `bin/land_v55/core/validation/results.py:4`
+- `bin/land_v55/core/validation/runner_restart.py:15`
+- `bin/land_v55/core/validation/running_batch_wos.py:14`
+- `bin/land_v55/core/validation/slow_previous.py:8`
+- `bin/land_v55/core/validation/stage7.py:7`
+- `bin/land_v55/core/validation/stage_holders.py:8`
+- `bin/land_v55/core/validation/validation_rows.py:4`
+- `bin/land_v55/core/validation/validation_test_rows.py:8`
+- `bin/land_v55/core/wo_trees/cut_task.py:13,18`
+- `bin/land_v55/core/wo_trees/link_team_skills.py:28`
+- `bin/land_v55/docs_queue.py:18`
+- `bin/land_v55/drain_items.py:34,40`
+- `bin/land_v55/drop_fixes.py:17`
+- `bin/land_v55/end_set.py:10`
+- `bin/land_v55/fix_batch.py:18`
+- `bin/land_v55/g7_slow_tests.py:46`
+- `bin/land_v55/held_receipts.py:15`
+- `bin/land_v55/json_or_none.py:10`
+- `bin/land_v55/landing_set.py:13`
+- `bin/land_v55/load_log_rows.py:10`
+- `bin/land_v55/mapped_test_owner.py:18`
+- `bin/land_v55/moves_record.py:13`
+- `bin/land_v55/off_path_fix_forward.py:17`
+- `bin/land_v55/owe_failures.py:34`
+- `bin/land_v55/own_check_ids.py:25`
+- `bin/land_v55/publish_landing.py:133`
+- `bin/land_v55/published_rows.py:11`
+- `bin/land_v55/receipt_files.py:9`
+- `bin/land_v55/record_fixes.py:19`
+- `bin/land_v55/recorded_positions.py:9`
+- `bin/land_v55/rekind_finding.py:50`
+- `bin/land_v55/reland_name.py:12`
+- `bin/land_v55/remove_joined.py:23`
+- `bin/land_v55/request_partners.py:14`
+- `bin/land_v55/require_seat.py:21`
+- `bin/land_v55/require_tool_check.py:29`
+- `bin/land_v55/retired_folder_record.py:13`
+- `bin/land_v55/review_fails.py:23`
+- `bin/land_v55/sent_back_commit.py:9`
+- `bin/land_v55/sent_back_record.py:15`
+- `bin/land_v55/session/api_resume/_ledger_rows_for.py:14`
+- `bin/land_v55/session/api_resume/api_error_stall.py:9`
+- `bin/land_v55/session/api_resume/cmd_compact_now.py:19`
+- `bin/land_v55/session/api_resume/cmd_sweep.py:17`
+- `bin/land_v55/session/api_resume/cmd_wake.py:30`
+- `bin/land_v55/session/api_resume/run_elsewhere.py:25`
+- `bin/land_v55/session/api_resume/sweep_closed_requests.py:39`
+- `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:35`
+- `bin/land_v55/session/api_resume/sweep_orphan_worktrees.py:17`
+- `bin/land_v55/session/check_manifests/main.py:10`
+- `bin/land_v55/session/check_team/check.py:19,60,61,85,98,99,105,139`
+- `bin/land_v55/session/check_team/tool_versions.py:60`
+- `bin/land_v55/session/continue_tool/main.py:19`
+- `bin/land_v55/session/continue_tool/owner_refused.py:17`
+- `bin/land_v55/session/continue_tool/teams.py:10`
+- `bin/land_v55/session/doors/read_picks.py:10`
+- `bin/land_v55/session/doors/ready_names.py:9`
+- `bin/land_v55/session/init/claude_settings_missing.py:15`
+- `bin/land_v55/session/init/mission_missing.py:20`
+- `bin/land_v55/session/launch/window_for.py:13`
+- `bin/land_v55/session/launch/windows_mode.py:11`
+- `bin/land_v55/session/manifest/Team.py:9`
+- `bin/land_v55/session/manifest/load_json.py:7`
+- `bin/land_v55/session/plan_check.py:60,108`
+- `bin/land_v55/session/read_published_rows.py:15`
+- `bin/land_v55/session/roles/render_roles.py:58,87,112,129,135`
+- `bin/land_v55/session/rt/cmd_sweep.py:21`
+- `bin/land_v55/session/rt/cmd_tick.py:31`
+- `bin/land_v55/session/rt/compact_count.py:12`
+- `bin/land_v55/session/rt/registry.py:10`
+- `bin/land_v55/session/runtime/idle_reply.py:11`
+- `bin/land_v55/session/runtime/lane_states.py:30`
+- `bin/land_v55/session/runtime/last_activity.py:11`
+- `bin/land_v55/session/sleep/awaited.py:9`
+- `bin/land_v55/session/sleep/cmd_await.py:14`
+- `bin/land_v55/session/sleep/tell_waiting_lanes.py:11`
+- `bin/land_v55/session/sleep/waiting_files.py:11`
+- `bin/land_v55/session/sleep/waiting_for.py:11`
+- `bin/land_v55/session/status/cmd_status.py:45`
+- `bin/land_v55/session/trust/trust_folders.py:49`
+- `bin/land_v55/session/watch/cmd_rotate.py:22`
+- `bin/land_v55/session/watch/cmd_watch.py:30,33,46,54`
+- `bin/land_v55/session/watch_agent/child_state.py:8`
+- `bin/land_v55/session/watch_agent/children_of.py:10`
+- `bin/land_v55/session/watch_agent/dead_record.py:32`
+- `bin/land_v55/session/watch_agent/records_of.py:10`
+- `bin/land_v55/session/watch_agent/seat_of.py:17,45`
+- `bin/land_v55/session/watch_agent/session_ended.py:80`
+- `bin/land_v55/session/watch_agent/waits_on.py:12`
+- `bin/land_v55/session/worktrees/bundle_settings.py:10,12`
+- `bin/land_v55/session/worktrees/install_bundle.py:26,37`
+- `bin/land_v55/session/worktrees/link_team_skills.py:28`
+- `bin/land_v55/session/worktrees/ours.py:9`
+- `bin/land_v55/session/worktrees/sync_bundle_folder.py:18`
+- `bin/land_v55/set_live_records.py:19`
+- `bin/land_v55/squash_holds.py:10`
+- `bin/land_v55/stamp_name.py:14`
+- `bin/land_v55/waiting_landing.py:12`
+- `bin/land_v55/wo_cut_folder.py:43`
+- `bin/land_v55/zit_passes.py:132,143`
+- `bin/land_v55/zit_slow_tests.py:48`
+- `bin/land_v55/zone_set.py:14`
+- `bin/py-syntax-check:16`
+- `scripts/interface/cli_inputs.py:22`
+- `scripts/interface/extract.py:24`
+- `scripts/interface/fixed_paths.py:46,55,70,73`
+- `scripts/interface_check.py:31`
+- `scripts/owners_check.py:26`
+- `share/claude-hooks/effort_mode/ladders.py:7`
+- `share/claude-hooks/effort_mode/main.py:17`
+- `share/claude-hooks/effort_mode/model_from_transcript.py:6`
+- `share/claude-hooks/harness_guard/discovered_git_dir.py:35`
+- `share/claude-hooks/harness_guard/team_root.py:11`
+- `share/claude-hooks/orc_package_refusal.py:141`
+- `share/claude-hooks/provenance_hook/agent_model.py:11`
+- `share/claude-hooks/provenance_hook/load.py:9`
+- `share/claude-hooks/provenance_hook/transcript_model.py:12`
+- `share/claude-hooks/restart_refuse/seat_mark.py:14,18`
+- `share/claude-hooks/worktree-create.py:27`
+- `share/claude-hooks/worktree-remove.py:18`
+- `share/claude-hooks/zone_guard/charter.py:19`
+- `share/claude-hooks/zone_guard/check_make.py:33`
+- `share/claude-hooks/zone_guard/config.py:37`
+- `share/claude-hooks/zone_guard/git_diff_names.py:113`
+- `share/claude-hooks/zone_guard/guard_allow.py:39`
+- `share/claude-hooks/zone_guard/hotfix_notice.py:37`
+- `share/claude-hooks/zone_guard/jin_team.py:11`
+- `share/claude-hooks/zone_guard/lead_beat.py:35`
+- `share/claude-hooks/zone_guard/load_state.py:8`
+- `share/claude-hooks/zone_guard/manifest_table.py:19,31`
+- `share/claude-hooks/zone_guard/mode_start.py:28,43`
+- `share/claude-hooks/zone_guard/outside_workspace_file.py:14`
+- `share/claude-hooks/zone_guard/patch_diff_names.py:37`
+- `share/claude-hooks/zone_guard/path_stamp.py:24`
+- `share/claude-hooks/zone_guard/pipe_stdins.py:25`
+- `share/claude-hooks/zone_guard/request_base.py:28`
+- `share/claude-hooks/zone_guard/shell_writes_check.py:49`
+- `share/claude-hooks/zone_guard/tail_lines.py:3`
+- `share/claude-hooks/zone_guard/wuji_kind.py:20,23`
+- `share/codeteam_batch_landed.py:22,30`
+- `share/codeteam_buildq_labels.py:20`
+- `share/codeteam_cargo_folders.py:26`
+- `share/codeteam_detached_wo_branches.py:32`
+- `share/codeteam_generated_key.py:20`
+- `share/codeteam_host_reservation.py:35`
+- `share/codeteam_install_record.py:25`
+- `share/codeteam_jin_receipts_passing.py:40`
+- `share/codeteam_jj_manifest.py:12`
+- `share/codeteam_jj_recorded.py:8`
+- `share/codeteam_jj_settle_receipts.py:34`
+- `share/codeteam_jj_setup_repo.py:53`
+- `share/codeteam_jj_widen_folder.py:46,49`
+- `share/codeteam_jj_widen_needed.py:23`
+- `share/codeteam_jj_widen_state.py:48,58,93`
+- `share/codeteam_kinds_pytest_probe_unit_run.py:17`
+- `share/codeteam_land_one.py:47`
+- `share/codeteam_launchd_old_prefix_labels.py:16`
+- `share/codeteam_mail_route.py:67`
+- `share/codeteam_order_trees.py:21`
+- `share/codeteam_program_modules.py:23`
+- `share/codeteam_prune_reused.py:114`
+- `share/codeteam_queue_batch.py:128`
+- `share/codeteam_reaching_tests.py:86`
+- `share/codeteam_rit_roots.py:22`
+- `share/codeteam_runner_jobs.py:35`
+- `share/codeteam_shell_kind.py:22`
+- `share/codeteam_source_mtimes.py:25`
+- `share/codeteam_stale_index_lock.py:38,42`
+- `share/codeteam_stale_target.py:21`
+- `share/lane_own_owns.py:22`
+- `share/lane_walls_load_walls.py:26,32,40`
+- `share/lane_whole_unlocked.py:48`
+- `v2/codeteam2/check_agents.py:35,45`
+- `v2/codeteam2/cli/cmd_status.py:14`
+- `v2/codeteam2/cli/peers.py:37`
+- `v2/codeteam2/deck/collect/_builds.py:68`
+- `v2/codeteam2/deck/collect/_no_git.py:12,32`
+- `v2/codeteam2/deck/collect/_read_new.py:26`
+- `v2/codeteam2/deck/collect/_tail_window.py:14`
+- `v2/codeteam2/deck/collect/add_landing.py:16`
+- `v2/codeteam2/deck/collect/git_dir.py:11`
+- `v2/codeteam2/deck/collect/queue_dirs.py:13`
+- `v2/codeteam2/deck/collect/read_holder.py:11`
+- `v2/codeteam2/deck/collect/read_job.py:35`
+- `v2/codeteam2/deck/collect/read_landing.py:14`
+- `v2/codeteam2/deck/collect/read_queue_config.py:25`
+- `v2/codeteam2/deck/collect/read_runner.py:42`
+- `v2/codeteam2/deck/collect/read_running_batch.py:23`
+- `v2/codeteam2/deck/collect/read_state.py:9`
+- `v2/codeteam2/deck/collect/read_subagents.py:40`
+- `v2/codeteam2/deck/collect/team_flags.py:16`
+- `v2/codeteam2/deck/read_savings.py:31`
+- `v2/codeteam2/deck/read_task_list.py:16`
+- `v2/codeteam2/deck/server/handler.py:48,50`
+- `v2/codeteam2/helpers/_first_prompt.py:12`
+- `v2/codeteam2/helpers/_helper_end.py:21`
+- `v2/codeteam2/helpers/_helper_waits.py:18`
+- `v2/codeteam2/helpers/_prompts_name.py:19`
+- `v2/codeteam2/helpers/helper_meta.py:8`
+- `v2/codeteam2/helpers/seat_of_sid.py:25,36,58`
+- `v2/codeteam2/helpers/tail_lines.py:9`
+- `v2/codeteam2/lists/read_lists.py:20`
+- `v2/codeteam2/moot_guard/_records.py:10`
+- `v2/codeteam2/patrol/latest.py:9`
+- `v2/codeteam2/patrol/record.py:11`
+- `v2/codeteam2/patrol/review_waits.py:16`
+- `v2/codeteam2/patrol_stalled_waits.py:27,37`
+- `v2/codeteam2/plugin/add_team.py:26`
+- `v2/codeteam2/plugin/configured_teams.py:26`
+- `v2/codeteam2/plugin/manifest_info.py:6`
+- `v2/codeteam2/queue_refusals.py:38`
+- `v2/codeteam2/read_resume_turn.py:11`
+- `v2/codeteam2/scheduler/background_tasks.py:19`
+- `v2/codeteam2/scheduler/model_turn_at.py:12`
+- `v2/codeteam2/scheduler/prepare_point.py:15`
+- `v2/codeteam2/scheduler/record_model_turn.py:20`
+- `v2/codeteam2/scheduler/runtime_ingest_v1_inboxes.py:18`
+- `v2/codeteam2/squash_held.py:26,43,58,71,89,101`
+- `v2/codeteam2/staged_trees.py:31`
+- `v2/codeteam2/team/team_approve_dirs.py:87`
+- `v2/codeteam2/team/team_cap.py:15`
+- `v2/codeteam2/team/team_read_state.py:8`
+- `v2/codeteam2/team/team_render_roles.py:8`
+- `v2/codeteam2/team_idle.py:30,39`
+- `v2/codeteam2/work_order_records.py:16`
+- `v2/smoke/smoke_restart/run_restart_test.py:25,73`
+- `v2/smoke/smoke_run/run_smoke.py:60`
+- `v2/tools/agentgap.py:20`
+- `v2/tools/status_counts/read_records.py:8`
+- `v2/tools/status_counts/team_counts.py:27,65`
+- `v2/tools/status_counts/team_transcripts.py:71`
+- `zone/zone_tool/_failed_test_files.py:28`
+- `zone/zone_tool/_guards_load_strict.py:17`
+- `zone/zone_tool/_runs_under_pytest.py:16`
+- `zone/zone_tool/answer_gone_job.py:33`
+- `zone/zone_tool/ccjin_widen_call.py:97,106`
+- `zone/zone_tool/checker_identity.py:115`
+- `zone/zone_tool/claim_fallback.py:34`
+- `zone/zone_tool/cmd_comment_review_due.py:16`
+- `zone/zone_tool/cmd_covered.py:29`
+- `zone/zone_tool/cmd_test_run.py:228`
+- `zone/zone_tool/cmd_test_status.py:58`
+- `zone/zone_tool/code_hash.py:49`
+- `zone/zone_tool/configured_manifest.py:21`
+- `zone/zone_tool/exclude_ledger.py:26`
+- `zone/zone_tool/folder_zone_checks.py:27`
+- `zone/zone_tool/group_ran_none.py:62`
+- `zone/zone_tool/latest_commit_records.py:11`
+- `zone/zone_tool/log_answered.py:17`
+- `zone/zone_tool/print_done.py:16,37`
+- `zone/zone_tool/read_job.py:11`
+- `zone/zone_tool/read_ledger.py:10`
+- `zone/zone_tool/read_record.py:9`
+- `zone/zone_tool/read_runner_state.py:7`
+- `zone/zone_tool/run_here.py:129`
+- `zone/zone_tool/rust_reads.py:27`
+- `zone/zone_tool/scope_dirs.py:14,41`
+- `zone/zone_tool/write_run_record.py:31`
+- `zone/zone_tool/wuji_request_dir.py:11,16`
+
+#### Folder entries (selection stays with callers)
+
+- `bin/buildq/runner/queue.py:31`
+- `bin/buildq/watchdog/busy_land_clones.py:16`
+- `bin/buildq/watchdog/clear_incremental.py:29`
+- `bin/buildq/watchdog/last_active.py:33`
+- `bin/buildq/watchdog/manifests.py:14,19`
+- `bin/buildq/watchdog/old_generations.py:11`
+- `bin/buildq/watchdog/queued_trees.py:9`
+- `bin/buildq/watchdog/sweep_queue.py:23`
+- `bin/codeteam-check-team:37`
+- `bin/codeteam-mail-forward:58`
+- `bin/codeteam-slot:302`
+- `bin/land_v55/approval_files.py:11`
+- `bin/land_v55/cmd_findings_count.py:46`
+- `bin/land_v55/core/comment_only/reach.py:36`
+- `bin/land_v55/core/docs_pass/landed_stamps.py:6`
+- `bin/land_v55/core/docs_pass/unpromoted_stamp.py:12`
+- `bin/land_v55/core/landing/def_test_folders.py:38`
+- `bin/land_v55/core/landing/default_check.py:13`
+- `bin/land_v55/core/queue/cmd_wo_retire.py:12`
+- `bin/land_v55/core/queue/entries.py:4`
+- `bin/land_v55/core/queue/jin_receipts_passing.py:64`
+- `bin/land_v55/core/queue/repo_test_steps.py:12`
+- `bin/land_v55/core/recheck/keep_recheck_logs.py:25`
+- `bin/land_v55/core/recheck/sweep_cache_shells.py:12,15,25`
+- `bin/land_v55/core/review/all_findings.py:4`
+- `bin/land_v55/core/review/clean_idle.py:12,60`
+- `bin/land_v55/core/review/cmd_wo_hold.py:11`
+- `bin/land_v55/core/review/features_due.py:11`
+- `bin/land_v55/core/review/finish_ended_folders.py:22`
+- `bin/land_v55/core/review/folder_at_once.py:36`
+- `bin/land_v55/core/review/remove_finished_v54_trees.py:19`
+- `bin/land_v55/core/review/review_records.py:4`
+- `bin/land_v55/core/shared/cache_shell.py:8`
+- `bin/land_v55/core/shared/open_records.py:8`
+- `bin/land_v55/core/shared/team.py:33`
+- `bin/land_v55/core/validation/refresh_team_lanes.py:7`
+- `bin/land_v55/core/validation/remove_dead_stages.py:4`
+- `bin/land_v55/core/validation/running_batch_wos.py:12`
+- `bin/land_v55/core/validation/stage_holders.py:6`
+- `bin/land_v55/core/wo_trees/link_team_skills.py:18`
+- `bin/land_v55/g7_slow_tests.py:45`
+- `bin/land_v55/nested_zone_folders.py:13`
+- `bin/land_v55/rekind_finding.py:49`
+- `bin/land_v55/reland_name.py:13`
+- `bin/land_v55/remove_joined.py:17`
+- `bin/land_v55/remove_request_tree.py:32`
+- `bin/land_v55/retire_gone_workspace.py:33`
+- `bin/land_v55/root_file_paths.py:12`
+- `bin/land_v55/sent_back_records.py:14`
+- `bin/land_v55/session/api_resume/_build_dirs.py:8`
+- `bin/land_v55/session/api_resume/_last_activity.py:28,32`
+- `bin/land_v55/session/api_resume/sweep_land_tmp.py:13`
+- `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:33`
+- `bin/land_v55/session/api_resume/sweep_orphan_worktrees.py:13`
+- `bin/land_v55/session/api_resume/sweep_scratchpads.py:24`
+- `bin/land_v55/session/check_manifests/main.py:8,24`
+- `bin/land_v55/session/check_team/check.py:89`
+- `bin/land_v55/session/check_team/tool_versions.py:57`
+- `bin/land_v55/session/continue_tool/owner_refused.py:15`
+- `bin/land_v55/session/continue_tool/teams.py:8`
+- `bin/land_v55/session/launch/transcript_exists.py:7`
+- `bin/land_v55/session/roles/process_owner.py:17`
+- `bin/land_v55/session/roles/render_roles.py:134`
+- `bin/land_v55/session/rt/last_activity.py:8`
+- `bin/land_v55/session/rt/unanswered.py:8`
+- `bin/land_v55/session/runtime/last_activity.py:9`
+- `bin/land_v55/session/say/forward_link.py:8`
+- `bin/land_v55/session/say/peer_inbox.py:9`
+- `bin/land_v55/session/sleep/waiting_files.py:9`
+- `bin/land_v55/session/sleep/waiting_for.py:9`
+- `bin/land_v55/session/teardown/cmd_teardown.py:60`
+- `bin/land_v55/session/type_all/team_list.py:6`
+- `bin/land_v55/session/watch/cmd_rotate.py:16`
+- `bin/land_v55/session/watch/cmd_watch.py:44`
+- `bin/land_v55/session/watch_agent/children_of.py:9`
+- `bin/land_v55/session/watch_agent/find_transcript.py:10,13`
+- `bin/land_v55/session/watch_agent/seat_of.py:15`
+- `bin/land_v55/session/worktrees/install_bundle.py:11,13,16,17,18`
+- `bin/land_v55/session/worktrees/link_team_skills.py:18`
+- `bin/land_v55/set_live_records.py:10`
+- `bin/land_v55/tool_check_base.py:20`
+- `bin/land_v55/tool_check_key.py:16`
+- `bin/land_v55/zit_passes.py:63,64,90,125`
+- `bin/land_v55/zone_folders.py:16`
+- `scripts/interface/fixed_paths.py:40,65`
+- `share/claude-hooks/glob_matches.py:42,101,112`
+- `share/claude-hooks/orc_package_refusal.py:145`
+- `share/claude-hooks/zone_guard/mode_start.py:35`
+- `share/codeteam_buildq_labels.py:18`
+- `share/codeteam_detached_wo_branches.py:27`
+- `share/codeteam_dir_paths.py:23`
+- `share/codeteam_jin_receipts_passing.py:80`
+- `share/codeteam_keep_stage2_records.py:50`
+- `share/codeteam_launchd_old_prefix_labels.py:14`
+- `share/codeteam_loose_owned_tests.py:23`
+- `share/codeteam_newest_write.py:16`
+- `share/codeteam_order_trees.py:17,26`
+- `share/codeteam_program_modules.py:27`
+- `share/codeteam_prune_reused.py:28`
+- `share/codeteam_reaching_tests.py:57`
+- `share/codeteam_runner_jobs.py:33`
+- `share/codeteam_stale_copies.py:22`
+- `share/lane_whole_unlocked.py:46`
+- `v2/codeteam2/cli/peers.py:15`
+- `v2/codeteam2/deck/collect/project_dirs.py:8`
+- `v2/codeteam2/deck/collect/read_landing.py:34`
+- `v2/codeteam2/deck/collect/read_queue.py:22`
+- `v2/codeteam2/deck/collect/read_running_batch.py:21`
+- `v2/codeteam2/deck/collect/read_subagents.py:85`
+- `v2/codeteam2/deck/collect/team_manifests.py:15,18,23`
+- `v2/codeteam2/deck/read_task_list.py:43`
+- `v2/codeteam2/helpers/_helper_waits.py:16`
+- `v2/codeteam2/helpers/seat_of_sid.py:23`
+- `v2/codeteam2/lead_state.py:45`
+- `v2/codeteam2/lists/read_lists.py:18`
+- `v2/codeteam2/patrol/review_waits.py:14`
+- `v2/codeteam2/patrol_stalled_waits.py:35`
+- `v2/codeteam2/retired_work_orders.py:8`
+- `v2/codeteam2/scheduler/_dead_helpers.py:23`
+- `v2/codeteam2/scheduler/follow_clear.py:49`
+- `v2/codeteam2/scheduler/runtime_ingest_v1_inboxes.py:16`
+- `v2/codeteam2/scheduler/runtime_transcript.py:24`
+- `v2/codeteam2/scheduler/waiting_helpers.py:25`
+- `v2/codeteam2/squash_held.py:41,81`
+- `v2/codeteam2/team/team_render_roles.py:7`
+- `v2/codeteam2/team_idle.py:26,37`
+- `v2/codeteam2/work_order_records.py:12`
+- `v2/tools/agentgap.py:15`
+- `v2/tools/status_counts/team_transcripts.py:26,36,46,62`
+- `zone/zone_tool/_test_one_plan.py:107,121`
+- `zone/zone_tool/check_command.py:22`
+- `zone/zone_tool/cmd_covered.py:27`
+- `zone/zone_tool/cmd_test_status.py:52`
+- `zone/zone_tool/cmd_warm.py:32`
+- `zone/zone_tool/read_jobs.py:7`
+- `zone/zone_tool/scope_dirs.py:13,27,35,36`
+
+#### Metadata, presence and removal
+
+- `bin/buildq/runner/install.py:61`
+- `bin/buildq/runner/record_mtime.py:8`
+- `bin/buildq/runner/runner_hang.py:28`
+- `bin/buildq/runner/runner_reconcile.py:40`
+- `bin/buildq/watchdog/check_teams.py:34,38`
+- `bin/buildq/watchdog/clear_incremental.py:27,29,46,56,61,76`
+- `bin/buildq/watchdog/install.py:43`
+- `bin/buildq/watchdog/last_active.py:17,27,35`
+- `bin/buildq/watchdog/manifests.py:20`
+- `bin/buildq/watchdog/old_generations.py:11,13`
+- `bin/buildq/watchdog/sweep_disk.py:58,76`
+- `bin/buildq/watchdog/sweep_queue.py:25`
+- `bin/buildq/watchdog/trim_sccache.py:17,18,24`
+- `bin/buildq/xcode/moot_scheme.py:19,26`
+- `bin/codeteam:129,162`
+- `bin/codeteam-buildq:35`
+- `bin/codeteam-mail-forward:45,80`
+- `bin/codeteam-question:57,64,83,89`
+- `bin/codeteam-slot:47,156`
+- `bin/land_v55/ccjin_g7_steps.py:49,52`
+- `bin/land_v55/ccjin_zit.py:79`
+- `bin/land_v55/clean_integration_folder.py:28`
+- `bin/land_v55/clone_build_output.py:26`
+- `bin/land_v55/close_fixes.py:15`
+- `bin/land_v55/close_published_fixes.py:34`
+- `bin/land_v55/cmd_accept_positions.py:16`
+- `bin/land_v55/cmd_back_out.py:22`
+- `bin/land_v55/cmd_backfill_wos.py:30,43`
+- `bin/land_v55/cmd_folder_remove.py:37`
+- `bin/land_v55/cmd_folder_widen.py:22`
+- `bin/land_v55/cmd_g7_run.py:87,99`
+- `bin/land_v55/cmd_join.py:100`
+- `bin/land_v55/cmd_land_change.py:63`
+- `bin/land_v55/cmd_land_verdict.py:50`
+- `bin/land_v55/cmd_send_back.py:21`
+- `bin/land_v55/cmd_sent_back_drop.py:19`
+- `bin/land_v55/cmd_set.py:20`
+- `bin/land_v55/cmd_squash_withdraw.py:124`
+- `bin/land_v55/commit_g7_receipts.py:20`
+- `bin/land_v55/core/comment_only/reach.py:31,36,37,38`
+- `bin/land_v55/core/docs_pass/align_doc_targets.py:5`
+- `bin/land_v55/core/docs_pass/collect_stamps.py:8`
+- `bin/land_v55/core/docs_pass/document_targets.py:12`
+- `bin/land_v55/core/docs_pass/owed_published.py:9`
+- `bin/land_v55/core/docs_pass/resume_stamp.py:4,6`
+- `bin/land_v55/core/docs_pass/stamp_docs.py:10,14`
+- `bin/land_v55/core/docs_pass/stamp_entry.py:5`
+- `bin/land_v55/core/docs_pass/stamp_in_landing.py:105`
+- `bin/land_v55/core/docs_pass/stamp_sources.py:14`
+- `bin/land_v55/core/docs_pass/tell_dependents.py:18,21`
+- `bin/land_v55/core/docs_pass/unpromoted_stamp.py:14,15`
+- `bin/land_v55/core/docs_pass/write_stamp_changelogs.py:8`
+- `bin/land_v55/core/hook/install_union_logs.py:13`
+- `bin/land_v55/core/interface_changes/interface_changes.py:10`
+- `bin/land_v55/core/landing/changed_roots.py:19`
+- `bin/land_v55/core/landing/def_test_folder.py:9,11`
+- `bin/land_v55/core/landing/def_test_folders.py:36,39,64`
+- `bin/land_v55/core/landing/default_check.py:9,11`
+- `bin/land_v55/core/landing/prepare.py:13,18`
+- `bin/land_v55/core/landing/team_env.py:34`
+- `bin/land_v55/core/queue/changed_tracked.py:5`
+- `bin/land_v55/core/queue/cmd_land_cancel.py:10`
+- `bin/land_v55/core/queue/cmd_land_next.py:4`
+- `bin/land_v55/core/queue/cmd_wo_retire.py:10,12,23,26,30,36,43,55`
+- `bin/land_v55/core/queue/jin_receipts_passing.py:27,65`
+- `bin/land_v55/core/queue/prune_entry.py:10,16,17`
+- `bin/land_v55/core/queue/put_back_set_merge.py:12`
+- `bin/land_v55/core/queue/repo_test_steps.py:10,13`
+- `bin/land_v55/core/queue/unit_step_keys.py:18`
+- `bin/land_v55/core/recheck/advance_queue.py:28`
+- `bin/land_v55/core/recheck/cmd_land_one.py:6`
+- `bin/land_v55/core/recheck/itest_checkout.py:5`
+- `bin/land_v55/core/recheck/keep_recheck_logs.py:25,27`
+- `bin/land_v55/core/recheck/read_recheck.py:6`
+- `bin/land_v55/core/recheck/sweep_cache_shells.py:10,13,16`
+- `bin/land_v55/core/review/backlog_finding.py:8`
+- `bin/land_v55/core/review/clean_idle.py:33,58,60,73`
+- `bin/land_v55/core/review/cmd_doc_fix.py:12`
+- `bin/land_v55/core/review/cmd_reviewed.py:10`
+- `bin/land_v55/core/review/doc_fix_commit.py:14`
+- `bin/land_v55/core/review/doc_fix_records.py:10`
+- `bin/land_v55/core/review/finish_ended_folders.py:53`
+- `bin/land_v55/core/review/folder_at_once.py:34,37`
+- `bin/land_v55/core/review/git_last_activity.py:19`
+- `bin/land_v55/core/review/guard_ledger.py:6`
+- `bin/land_v55/core/review/guard_reviewed.py:9`
+- `bin/land_v55/core/review/halted.py:4`
+- `bin/land_v55/core/review/intervening_landings.py:12`
+- `bin/land_v55/core/review/land_entry.py:38`
+- `bin/land_v55/core/review/landed_rec.py:5`
+- `bin/land_v55/core/review/landing_conflict.py:13`
+- `bin/land_v55/core/review/read_landing_rows.py:5`
+- `bin/land_v55/core/review/remove_finished_v54_trees.py:43,72`
+- `bin/land_v55/core/review/review_entry_notice.py:9`
+- `bin/land_v55/core/review/review_refusal.py:10,13`
+- `bin/land_v55/core/review/send_review_back.py:7`
+- `bin/land_v55/core/review/stage3_record.py:5`
+- `bin/land_v55/core/runners/cmd_service.py:44,53,58,69,83,91`
+- `bin/land_v55/core/shared/cache_shell.py:6`
+- `bin/land_v55/core/shared/file_held_findings.py:17,21,24,25,70`
+- `bin/land_v55/core/shared/generated_cache.py:14,15`
+- `bin/land_v55/core/shared/move_tip.py:7`
+- `bin/land_v55/core/shared/runner_unmoved.py:8`
+- `bin/land_v55/core/shared/save_record.py:15`
+- `bin/land_v55/core/shared/team.py:34`
+- `bin/land_v55/core/v2_move/cmd_migrate.py:69,102,122,139,187`
+- `bin/land_v55/core/validation/after_promote.py:7`
+- `bin/land_v55/core/validation/buildq_restart_step.py:10,14,20`
+- `bin/land_v55/core/validation/check_at.py:13`
+- `bin/land_v55/core/validation/cmd_migrate_v54.py:9,12`
+- `bin/land_v55/core/validation/cmd_promote.py:19`
+- `bin/land_v55/core/validation/install_land_check.py:5`
+- `bin/land_v55/core/validation/kept_failure_lines.py:8`
+- `bin/land_v55/core/validation/landed_hashes.py:5`
+- `bin/land_v55/core/validation/landings.py:5`
+- `bin/land_v55/core/validation/lfs_pointer_kept.py:23`
+- `bin/land_v55/core/validation/migrate_v54_steps.py:19`
+- `bin/land_v55/core/validation/move_backlog.py:9`
+- `bin/land_v55/core/validation/move_live_checkout.py:88,89`
+- `bin/land_v55/core/validation/remote_check.py:71,81`
+- `bin/land_v55/core/validation/remove_dead_stages.py:10`
+- `bin/land_v55/core/validation/results.py:4`
+- `bin/land_v55/core/validation/runner_restart.py:13,20`
+- `bin/land_v55/core/validation/slow_previous.py:8`
+- `bin/land_v55/core/validation/stage7.py:6,20`
+- `bin/land_v55/core/validation/stage_admit.py:33`
+- `bin/land_v55/core/validation/validation_rows.py:4`
+- `bin/land_v55/core/validation/validation_test_rows.py:8`
+- `bin/land_v55/core/validation/wait_loop_exit.py:5`
+- `bin/land_v55/core/wo_trees/clear_stale_branch.py:11,12`
+- `bin/land_v55/core/wo_trees/cut_task.py:13,16,18`
+- `bin/land_v55/core/wo_trees/cut_zone.py:12,13`
+- `bin/land_v55/core/wo_trees/link_team_skills.py:16,18,19,28,40`
+- `bin/land_v55/core/wo_trees/warm_clone.py:9`
+- `bin/land_v55/core/wo_trees/wo_cut_git.py:21`
+- `bin/land_v55/cover_members.py:36`
+- `bin/land_v55/crosses_zones.py:13`
+- `bin/land_v55/docs_queue.py:16`
+- `bin/land_v55/drain_items.py:31,40`
+- `bin/land_v55/drop_approval.py:12`
+- `bin/land_v55/drop_fixes.py:14`
+- `bin/land_v55/drop_squash_review.py:13`
+- `bin/land_v55/drop_taken_receipts.py:13`
+- `bin/land_v55/ensure_ccwuji_repo.py:21`
+- `bin/land_v55/ensure_zone_folder.py:40`
+- `bin/land_v55/existing_zone_folder.py:15`
+- `bin/land_v55/fix_batch.py:18`
+- `bin/land_v55/folder_lock_path.py:11`
+- `bin/land_v55/function_ranges.py:17`
+- `bin/land_v55/g7_owner_zones.py:60,66`
+- `bin/land_v55/gone_workspace.py:9`
+- `bin/land_v55/held_receipts.py:12`
+- `bin/land_v55/held_squash_rows.py:19`
+- `bin/land_v55/integration_folder.py:12`
+- `bin/land_v55/land_batch.py:128`
+- `bin/land_v55/land_under_zit_lock.py:124`
+- `bin/land_v55/landing_blast.py:39,42`
+- `bin/land_v55/landing_set.py:11`
+- `bin/land_v55/load_log_rows.py:10`
+- `bin/land_v55/mark_published_moves.py:14`
+- `bin/land_v55/missing_root_files.py:13`
+- `bin/land_v55/move_published_zones.py:29`
+- `bin/land_v55/move_zones_onto.py:57`
+- `bin/land_v55/moves_record.py:10`
+- `bin/land_v55/nested_zone_folders.py:13`
+- `bin/land_v55/off_path_fix_forward.py:17,31`
+- `bin/land_v55/owe_failures.py:34`
+- `bin/land_v55/positions_hold.py:14,20,22`
+- `bin/land_v55/publish_landing.py:102,133`
+- `bin/land_v55/published_rows.py:11`
+- `bin/land_v55/receipt_files.py:10`
+- `bin/land_v55/record_fixes.py:16,19`
+- `bin/land_v55/record_positions.py:19`
+- `bin/land_v55/reland_name.py:16`
+- `bin/land_v55/release_set_folders.py:19`
+- `bin/land_v55/remove_joined.py:29`
+- `bin/land_v55/remove_request_tree.py:30,33,34`
+- `bin/land_v55/replay_receipts.py:11`
+- `bin/land_v55/report_moved_zone.py:60`
+- `bin/land_v55/request_partners.py:12,19`
+- `bin/land_v55/require_seat.py:21`
+- `bin/land_v55/reset_landing.py:16`
+- `bin/land_v55/retire_gone_workspace.py:59`
+- `bin/land_v55/retire_request.py:19,25`
+- `bin/land_v55/retired_folder_record.py:12`
+- `bin/land_v55/retry_gates_open.py:12,15`
+- `bin/land_v55/retry_zone_moves.py:23`
+- `bin/land_v55/review_fails.py:14,18`
+- `bin/land_v55/save_approval.py:36`
+- `bin/land_v55/save_moves_record.py:32`
+- `bin/land_v55/seed_folder.py:30,32`
+- `bin/land_v55/sent_back_commit.py:9`
+- `bin/land_v55/session/api_resume/_build_dirs.py:9`
+- `bin/land_v55/session/api_resume/_last_activity.py:13,24,30,31,32`
+- `bin/land_v55/session/api_resume/_ledger_rows_for.py:12`
+- `bin/land_v55/session/api_resume/_merged_idle_unit.py:29`
+- `bin/land_v55/session/api_resume/branches_swept_by_loop.py:11`
+- `bin/land_v55/session/api_resume/cmd_sweep.py:17`
+- `bin/land_v55/session/api_resume/cmd_wake.py:11,28,50`
+- `bin/land_v55/session/api_resume/newest_mtime.py:8,9,13`
+- `bin/land_v55/session/api_resume/remove_inside.py:14,17`
+- `bin/land_v55/session/api_resume/retire_approved.py:22,24,28`
+- `bin/land_v55/session/api_resume/sweep_builds_and_units.py:45`
+- `bin/land_v55/session/api_resume/sweep_closed_requests.py:36`
+- `bin/land_v55/session/api_resume/sweep_land_tmp.py:9`
+- `bin/land_v55/session/api_resume/sweep_landed_branches.py:113`
+- `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:39`
+- `bin/land_v55/session/api_resume/sweep_orphan_worktrees.py:11,15,20`
+- `bin/land_v55/session/api_resume/sweep_scratchpads.py:14`
+- `bin/land_v55/session/check_team/check.py:16,60,61,83,85,89,94,95,96,97,104,139,140`
+- `bin/land_v55/session/continue_tool/main.py:19`
+- `bin/land_v55/session/continue_tool/stopped.py:5`
+- `bin/land_v55/session/doors/cmd_accept.py:37`
+- `bin/land_v55/session/doors/cmd_remove_worktree.py:25`
+- `bin/land_v55/session/doors/cmd_retire.py:13`
+- `bin/land_v55/session/doors/cmd_sweep_accepted.py:23,25`
+- `bin/land_v55/session/doors/ready_names.py:9`
+- `bin/land_v55/session/doors/unit_worktree.py:9`
+- `bin/land_v55/session/doors/warm_exchange.py:18`
+- `bin/land_v55/session/git/_git_env.py:25`
+- `bin/land_v55/session/git/clean_git_locks.py:15,16`
+- `bin/land_v55/session/guides/cmd_link_guides.py:17,20`
+- `bin/land_v55/session/init/cmd_init.py:37,81,93`
+- `bin/land_v55/session/init/halt_new_team.py:11,14`
+- `bin/land_v55/session/init/init_plan.py:16,18`
+- `bin/land_v55/session/init/install_catalog.py:13,19`
+- `bin/land_v55/session/init/make_designer_home.py:14`
+- `bin/land_v55/session/init/mission_missing.py:20`
+- `bin/land_v55/session/init_worktrees.py:40`
+- `bin/land_v55/session/land_template.py:19`
+- `bin/land_v55/session/launch/cmd_launch.py:40`
+- `bin/land_v55/session/launch/transcript_here.py:9`
+- `bin/land_v55/session/launch/window_for.py:8`
+- `bin/land_v55/session/launch/windows_mode.py:9`
+- `bin/land_v55/session/launch/write_launch_script.py:9`
+- `bin/land_v55/session/main/main.py:160,169`
+- `bin/land_v55/session/manifest/load_json.py:7`
+- `bin/land_v55/session/manifest/load_team.py:9`
+- `bin/land_v55/session/manifest/zone_fallback.py:15`
+- `bin/land_v55/session/pins/cmd_repin.py:22,24,28`
+- `bin/land_v55/session/preflight_lookup_cli.py:15`
+- `bin/land_v55/session/roles/render_roles.py:38,83`
+- `bin/land_v55/session/roles/retire_todo_step.py:13`
+- `bin/land_v55/session/rt/cmd_sweep.py:21`
+- `bin/land_v55/session/rt/cmd_tick.py:31`
+- `bin/land_v55/session/rt/compact_count.py:10`
+- `bin/land_v55/session/rt/last_activity.py:7,8`
+- `bin/land_v55/session/rt/make_target.py:5`
+- `bin/land_v55/session/rt/registry.py:10`
+- `bin/land_v55/session/rt/unanswered.py:6,8`
+- `bin/land_v55/session/runtime/_landing_holds.py:16,24`
+- `bin/land_v55/session/runtime/_lead_paths.py:21`
+- `bin/land_v55/session/runtime/_order_age_min.py:9`
+- `bin/land_v55/session/runtime/idle_reply.py:9`
+- `bin/land_v55/session/runtime/lane_states.py:29`
+- `bin/land_v55/session/runtime/last_activity.py:9,12`
+- `bin/land_v55/session/runtime/lead_states.py:20`
+- `bin/land_v55/session/runtime/oldest_waiting.py:11`
+- `bin/land_v55/session/runtime/transcript_quiet_min.py:8`
+- `bin/land_v55/session/say/forward_link.py:18`
+- `bin/land_v55/session/seat_files.py:30,35,39,40,62`
+- `bin/land_v55/session/sleep/cmd_await.py:14`
+- `bin/land_v55/session/sleep/tell_waiting_lanes.py:9`
+- `bin/land_v55/session/sleep/waiting_files.py:9`
+- `bin/land_v55/session/sleep/waiting_for.py:9`
+- `bin/land_v55/session/status/cmd_status.py:20,31,45`
+- `bin/land_v55/session/status/detached_worktrees.py:10`
+- `bin/land_v55/session/teardown/cmd_teardown.py:35,47,55,56,57,60`
+- `bin/land_v55/session/trust/trust_folders.py:16,46`
+- `bin/land_v55/session/type_all/team_list.py:13`
+- `bin/land_v55/session/v55_req_finished.py:23`
+- `bin/land_v55/session/v55_wo_finished.py:43,45`
+- `bin/land_v55/session/watch/cmd_rotate.py:16,26`
+- `bin/land_v55/session/watch/cmd_watch.py:33,44,53`
+- `bin/land_v55/session/watch/watch_channels.py:15`
+- `bin/land_v55/session/watch_agent/dead_record.py:32`
+- `bin/land_v55/session/watch_agent/find_transcript.py:11,14`
+- `bin/land_v55/session/watch_agent/records_of.py:7`
+- `bin/land_v55/session/watch_agent/waits_on.py:12`
+- `bin/land_v55/session/worktrees/bundle_settings.py:12`
+- `bin/land_v55/session/worktrees/ensure_worktree.py:18`
+- `bin/land_v55/session/worktrees/foreign_claude.py:11,13`
+- `bin/land_v55/session/worktrees/install_bundle.py:16,18,26,37`
+- `bin/land_v55/session/worktrees/link.py:12,13`
+- `bin/land_v55/session/worktrees/link_team_skills.py:16,18,19,28,40`
+- `bin/land_v55/session/worktrees/make_session_folders.py:12,17`
+- `bin/land_v55/session/worktrees/ours.py:9`
+- `bin/land_v55/session/worktrees/provision_claude.py:24,36,42,47,53,55`
+- `bin/land_v55/session/worktrees/provision_refusal.py:9`
+- `bin/land_v55/session/worktrees/relink_claude.py:25,32,56`
+- `bin/land_v55/session/worktrees/seed_claude_home.py:11,12,18,22,27,29`
+- `bin/land_v55/session/worktrees/sync_bundle_folder.py:7,9,10,14,34`
+- `bin/land_v55/squash_holds.py:10`
+- `bin/land_v55/stamp_name.py:14,19,26`
+- `bin/land_v55/tool_check.py:77`
+- `bin/land_v55/unapproved_members.py:15`
+- `bin/land_v55/uncommitted.py:16`
+- `bin/land_v55/uncovered_paths.py:21`
+- `bin/land_v55/v54_orc_refusal.py:13`
+- `bin/land_v55/waiting_landing.py:10`
+- `bin/land_v55/wo_cut_folder.py:43,50,59,80,90`
+- `bin/land_v55/zit_passes.py:90,129`
+- `bin/land_v55/zone_folders.py:15,16`
+- `bin/land_v55/zone_set.py:12`
+- `bin/py-syntax-check:14`
+- `bin/zone-tool:18`
+- `scripts/interface/extract.py:22`
+- `scripts/interface/fixed_paths.py:45,69,72`
+- `scripts/interface_check.py:27`
+- `share/claude-hooks/code_package_folder.py:30`
+- `share/claude-hooks/effort_mode/ladders.py:6`
+- `share/claude-hooks/effort_mode/main.py:17`
+- `share/claude-hooks/git_top.py:10`
+- `share/claude-hooks/glob_matches.py:66,83,103`
+- `share/claude-hooks/harness_guard/discovered_git_dir.py:14,26,27,28`
+- `share/claude-hooks/make_dir_refusal.py:32,41`
+- `share/claude-hooks/orc_package_refusal.py:67,83,116`
+- `share/claude-hooks/provenance_hook/agent_model.py:10`
+- `share/claude-hooks/provenance_hook/gitdir_of.py:7,8`
+- `share/claude-hooks/provenance_hook/load.py:8`
+- `share/claude-hooks/worktree-create.py:23`
+- `share/claude-hooks/worktree-remove.py:11,18,25`
+- `share/claude-hooks/zone_guard/ccwuji_snapshot.py:24`
+- `share/claude-hooks/zone_guard/cd_folder.py:28`
+- `share/claude-hooks/zone_guard/check_copy.py:49`
+- `share/claude-hooks/zone_guard/check_git.py:77`
+- `share/claude-hooks/zone_guard/check_make.py:75,100`
+- `share/claude-hooks/zone_guard/check_package_manager.py:103`
+- `share/claude-hooks/zone_guard/check_workshop_command.py:41`
+- `share/claude-hooks/zone_guard/classify.py:21`
+- `share/claude-hooks/zone_guard/docs_files_refusal.py:20,28`
+- `share/claude-hooks/zone_guard/git_diff_names.py:110`
+- `share/claude-hooks/zone_guard/hotfix_notice.py:30`
+- `share/claude-hooks/zone_guard/is_allow_file.py:14`
+- `share/claude-hooks/zone_guard/lead_beat.py:51,61,62`
+- `share/claude-hooks/zone_guard/mode_start.py:27,34,40,41,43`
+- `share/claude-hooks/zone_guard/outside_workspace_file.py:26`
+- `share/claude-hooks/zone_guard/patch_diff_names.py:34`
+- `share/claude-hooks/zone_guard/pipe_stdins.py:22`
+- `share/claude-hooks/zone_guard/shell_write_undo.py:16`
+- `share/claude-hooks/zone_guard/shell_writes_check.py:50`
+- `share/claude-hooks/zone_guard/shell_writes_record.py:33,63`
+- `share/claude-hooks/zone_guard/workshop_refusal.py:31`
+- `share/claude-hooks/zone_guard/worktree_root.py:19`
+- `share/codeteam_batch_landed.py:20,30`
+- `share/codeteam_batch_send_back.py:21`
+- `share/codeteam_cargo_folders.py:18`
+- `share/codeteam_ccwuji.py:65`
+- `share/codeteam_checkout_notice.py:16`
+- `share/codeteam_detached_wo_branches.py:29`
+- `share/codeteam_failing_test_callees.py:69`
+- `share/codeteam_failure_frames.py:23`
+- `share/codeteam_host_reservation.py:61`
+- `share/codeteam_install_record.py:22`
+- `share/codeteam_jin_receipts_passing.py:33,80`
+- `share/codeteam_jj_fix_folder.py:17`
+- `share/codeteam_jj_recorded.py:8`
+- `share/codeteam_jj_run.py:14`
+- `share/codeteam_jj_settle_receipts.py:56,57`
+- `share/codeteam_jj_setup_repo.py:53`
+- `share/codeteam_jj_sparse_list.py:25`
+- `share/codeteam_jj_uncovered_paths.py:20`
+- `share/codeteam_jj_widen_request.py:37`
+- `share/codeteam_jj_widen_state.py:37`
+- `share/codeteam_jj_withdraw.py:28`
+- `share/codeteam_jj_zit_lock.py:15`
+- `share/codeteam_jj_zone_file.py:15`
+- `share/codeteam_job_port.py:55,59`
+- `share/codeteam_keep_stage2_records.py:32,50,51,52`
+- `share/codeteam_kinds_pytest_probe_unit_run.py:13`
+- `share/codeteam_land_one.py:32,34`
+- `share/codeteam_launchd_old_job_installed.py:15`
+- `share/codeteam_launchd_retire_old_label.py:21,24`
+- `share/codeteam_loose_owned_tests.py:24`
+- `share/codeteam_nested_crate.py:16`
+- `share/codeteam_newest_write.py:13,29`
+- `share/codeteam_order_trees.py:26`
+- `share/codeteam_program_modules.py:19,25`
+- `share/codeteam_prune_reused.py:25,28,39,58,59,60,67,74,107,144`
+- `share/codeteam_queue_batch.py:56`
+- `share/codeteam_reaching_tests.py:58`
+- `share/codeteam_source_mtimes.py:39,41,43,49`
+- `share/codeteam_stale_copies.py:50,56`
+- `share/codeteam_stale_index_lock.py:27,45`
+- `share/codeteam_stale_target.py:34,51`
+- `share/codeteam_tm_build_dirs.py:22`
+- `share/codeteam_tm_team_paths.py:12,27`
+- `share/codeteam_warm_itest.py:29,38`
+- `share/lane_failures_gone.py:28`
+- `share/lane_run_tmpdir.py:27`
+- `v2/bin/codeteam2:14`
+- `v2/codeteam2/check_agents.py:39`
+- `v2/codeteam2/cli/cmd_down.py:7`
+- `v2/codeteam2/cli/cmd_ensure_loop.py:12`
+- `v2/codeteam2/cli/cmd_launch.py:15`
+- `v2/codeteam2/cli/cmd_unhalt.py:8`
+- `v2/codeteam2/cli/cmd_up.py:13,17`
+- `v2/codeteam2/cli/logger.py:14`
+- `v2/codeteam2/cli/resolve_and_route_away.py:17,19`
+- `v2/codeteam2/deck/collect/_load_team.py:8,12`
+- `v2/codeteam2/deck/collect/_messages.py:14,16,20`
+- `v2/codeteam2/deck/collect/_no_git.py:31`
+- `v2/codeteam2/deck/collect/_read_new.py:16`
+- `v2/codeteam2/deck/collect/_session_sources.py:24`
+- `v2/codeteam2/deck/collect/_sig.py:8,11`
+- `v2/codeteam2/deck/collect/_tail_window.py:25,26,35,36,37,92,94,95,100`
+- `v2/codeteam2/deck/collect/_transcript_info.py:14,17,22`
+- `v2/codeteam2/deck/collect/_worktree_root.py:9`
+- `v2/codeteam2/deck/collect/git_dir.py:8`
+- `v2/codeteam2/deck/collect/read_landing.py:30`
+- `v2/codeteam2/deck/collect/read_subagents.py:13,36,37,51,53,65,82`
+- `v2/codeteam2/deck/collect/read_warm.py:16`
+- `v2/codeteam2/deck/collect/team_flags.py:9,11,14`
+- `v2/codeteam2/deck/collect/team_manifests.py:24`
+- `v2/codeteam2/deck/collect/transcript_path.py:15,18`
+- `v2/codeteam2/deck/read_task_list.py:41`
+- `v2/codeteam2/deck/server/web_files.py:11`
+- `v2/codeteam2/helpers/_helper_end.py:46`
+- `v2/codeteam2/helpers/tail_lines.py:8`
+- `v2/codeteam2/herdr/herdr_ensure_server.py:84,116`
+- `v2/codeteam2/lead_state.py:47`
+- `v2/codeteam2/lists/read_lists.py:21`
+- `v2/codeteam2/open_work_order_leads.py:23`
+- `v2/codeteam2/patrol/findings.py:49,70,87,88,122`
+- `v2/codeteam2/patrol/stalled_work_orders.py:31`
+- `v2/codeteam2/patrol_landing.py:17`
+- `v2/codeteam2/patrol_stalled_waits.py:107,128`
+- `v2/codeteam2/plugin/add_team.py:26,40,48`
+- `v2/codeteam2/plugin/cmd_questions.py:18`
+- `v2/codeteam2/plugin/configured_teams.py:19`
+- `v2/codeteam2/queue_refusals.py:36`
+- `v2/codeteam2/retired_work_orders.py:10`
+- `v2/codeteam2/scheduler/_dead_helpers.py:27`
+- `v2/codeteam2/scheduler/clean_idle_lane.py:36`
+- `v2/codeteam2/scheduler/follow_clear.py:51`
+- `v2/codeteam2/scheduler/missing_commands.py:14`
+- `v2/codeteam2/scheduler/runtime_docs.py:47`
+- `v2/codeteam2/scheduler/runtime_docs_review.py:61`
+- `v2/codeteam2/scheduler/runtime_ensure_lane_rendered.py:16`
+- `v2/codeteam2/scheduler/runtime_ingest_v1_inboxes.py:14`
+- `v2/codeteam2/scheduler/runtime_manifest_mtime.py:7`
+- `v2/codeteam2/scheduler/runtime_tick.py:214,261,298`
+- `v2/codeteam2/scheduler/runtime_transcript.py:21`
+- `v2/codeteam2/scheduler/start_zone_clean.py:11`
+- `v2/codeteam2/scheduler/waiting_helpers.py:27`
+- `v2/codeteam2/squash_held.py:87,89,141,147,148`
+- `v2/codeteam2/team/team_approve_dirs.py:107`
+- `v2/codeteam2/team/team_cap.py:13`
+- `v2/codeteam2/team/team_halted.py:7`
+- `v2/codeteam2/team/team_held.py:7`
+- `v2/codeteam2/team/team_seat_env.py:29`
+- `v2/codeteam2/team/team_write_launch_script.py:26,67`
+- `v2/codeteam2/update_resume_turn.py:31`
+- `v2/smoke/smoke_restart/run_restart_test.py:73,94,102`
+- `v2/smoke/smoke_run/run_smoke.py:31,35`
+- `v2/tools/status_counts/team_counts.py:40,50`
+- `v2/tools/status_counts/team_transcripts.py:26,28,46,56,68`
+- `zone/zone_tool/_failed_test_files.py:28,35`
+- `zone/zone_tool/_guards_save.py:24`
+- `zone/zone_tool/_kind_runs.py:67,73`
+- `zone/zone_tool/_pytest_files.py:14`
+- `zone/zone_tool/_test_one_plan.py:70,102,106,108,119,122,125,136`
+- `zone/zone_tool/answer_gone_job.py:32`
+- `zone/zone_tool/ccjin_all_proven.py:21,22`
+- `zone/zone_tool/ccjin_checks.py:44`
+- `zone/zone_tool/ccjin_widen_call.py:97,103,110`
+- `zone/zone_tool/ccjin_zone_run.py:32`
+- `zone/zone_tool/checker_identity.py:99`
+- `zone/zone_tool/claim_fallback.py:71`
+- `zone/zone_tool/cmd_comment_review_due.py:13`
+- `zone/zone_tool/cmd_init_docs.py:21`
+- `zone/zone_tool/cmd_job_submit.py:113`
+- `zone/zone_tool/cmd_test_one.py:145`
+- `zone/zone_tool/cmd_test_status.py:52`
+- `zone/zone_tool/cmd_warm.py:25,28,32,35,39`
+- `zone/zone_tool/code_hash.py:47`
+- `zone/zone_tool/comma_dir_refused.py:10`
+- `zone/zone_tool/exclude_ledger.py:26`
+- `zone/zone_tool/folder_zone_checks.py:26`
+- `zone/zone_tool/group_ran_none.py:59`
+- `zone/zone_tool/guard_run.py:33`
+- `zone/zone_tool/narrowed_zone_refused.py:11`
+- `zone/zone_tool/package_of.py:10`
+- `zone/zone_tool/placeholder_only.py:22,25`
+- `zone/zone_tool/read_ledger.py:9`
+- `zone/zone_tool/read_record.py:9`
+- `zone/zone_tool/record_hit.py:54`
+- `zone/zone_tool/review_findings.py:38`
+- `zone/zone_tool/run_here.py:130`
+- `zone/zone_tool/rust_reads.py:30`
+- `zone/zone_tool/scope_dirs.py:25,27,28,39,43,70,90`
+- `zone/zone_tool/snapshot.py:28`
+- `zone/zone_tool/whole_rerun_clears.py:37,61,64`
+- `zone/zone_tool/whole_set_refused.py:19`
+
+### proc
+
+#### Run to completion
+
+- `bin/buildq/runner/output.py:5`
+- `bin/buildq/watchdog/cancel_job.py:14`
+- `bin/buildq/watchdog/check_teams.py:41`
+- `bin/buildq/watchdog/command_of.py:5`
+- `bin/buildq/watchdog/last_active.py:13`, `bin/buildq/watchdog/last_active.py:20`, `bin/buildq/watchdog/last_active.py:23`
+- `bin/buildq/watchdog/runs.py:14`
+- `bin/buildq/xcode/main.py:23`, `bin/buildq/xcode/main.py:83`, `bin/buildq/xcode/main.py:89`, `bin/buildq/xcode/main.py:97`, `bin/buildq/xcode/main.py:100`, `bin/buildq/xcode/main.py:105`, `bin/buildq/xcode/main.py:128`
+- `bin/buildq/xcode/moot_scheme.py:32`
+- `bin/buildq/xcode/trait_defines.py:16`
+- `bin/codeteam:116`, `bin/codeteam:131`
+- `bin/codeteam-buildq:37`
+- `bin/codeteam-mail-forward:74`, `bin/codeteam-mail-forward:92`
+- `bin/codeteam-slot:101`, `bin/codeteam-slot:110`, `bin/codeteam-slot:153`, `bin/codeteam-slot:217`
+- `bin/land_v55/ccjin_answer.py:10`
+- `bin/land_v55/ccjin_g7_steps.py:40`, `bin/land_v55/ccjin_g7_steps.py:58`
+- `bin/land_v55/ccjin_has_checks.py:18`
+- `bin/land_v55/ccjin_proven.py:15`
+- `bin/land_v55/ccjin_unit_status.py:14`
+- `bin/land_v55/ccjin_zit.py:44`
+- `bin/land_v55/cctao_check_run.py:24`
+- `bin/land_v55/check_command_run.py:17`
+- `bin/land_v55/cmd_g7_check.py:29`
+- `bin/land_v55/cmd_tool_check.py:15`
+- `bin/land_v55/core/api_delta/api_delta.py:32`
+- `bin/land_v55/core/comment_only/diff_code_files.py:4`
+- `bin/land_v55/core/docs_pass/write_publish_stamp.py:18`
+- `bin/land_v55/core/docs_pass/write_stamp_commit.py:20`
+- `bin/land_v55/core/landing/prepare.py:20`
+- `bin/land_v55/core/queue/commit_record.py:5`
+- `bin/land_v55/core/queue/jin_receipts_passing.py:54`
+- `bin/land_v55/core/queue/unit_step_keys.py:16`
+- `bin/land_v55/core/review/clean_idle.py:76`
+- `bin/land_v55/core/runners/cmd_service.py:68`, `bin/land_v55/core/runners/cmd_service.py:109`
+- `bin/land_v55/core/shared/own_ssh.py:14`
+- `bin/land_v55/core/shared/run.py:4`
+- `bin/land_v55/core/validation/buildq_restart_step.py:33`
+- `bin/land_v55/core/validation/ccjin_validate.py:69`
+- `bin/land_v55/core/validation/ccjin_validation_runs.py:23`
+- `bin/land_v55/core/validation/check_at.py:51`
+- `bin/land_v55/core/validation/loop_processes.py:9`
+- `bin/land_v55/core/validation/restart_loops.py:19`
+- `bin/land_v55/core/validation/run_land_check.py:23`
+- `bin/land_v55/core/validation/ssh.py:13`
+- `bin/land_v55/core/validation/toolchain_fp.py:11`
+- `bin/land_v55/core/validation/tree_receipts.py:7`
+- `bin/land_v55/core/wo_trees/link_team_skills.py:22`, `bin/land_v55/core/wo_trees/link_team_skills.py:36`
+- `bin/land_v55/core/wo_trees/warm_clone.py:10`
+- `bin/land_v55/failing_test_callees.py:22`
+- `bin/land_v55/fresh_failed_receipts.py:37`, `bin/land_v55/fresh_failed_receipts.py:55`, `bin/land_v55/fresh_failed_receipts.py:63`
+- `bin/land_v55/g7_owner_zones.py:69`
+- `bin/land_v55/g7_test_failures.py:20`
+- `bin/land_v55/landing_blast.py:20`
+- `bin/land_v55/live_cwd_pid.py:13`
+- `bin/land_v55/recommit_g7_receipts.py:12`
+- `bin/land_v55/save_unsaved_diff.py:30`
+- `bin/land_v55/session/api_resume/_has_own_change.py:9`
+- `bin/land_v55/session/api_resume/_landed.py:10`, `bin/land_v55/session/api_resume/_landed.py:20`, `bin/land_v55/session/api_resume/_landed.py:22`
+- `bin/land_v55/session/api_resume/_lane_process.py:13`
+- `bin/land_v55/session/api_resume/_last_activity.py:16`, `bin/land_v55/session/api_resume/_last_activity.py:19`
+- `bin/land_v55/session/api_resume/_merged_idle_unit.py:15`, `bin/land_v55/session/api_resume/_merged_idle_unit.py:21`
+- `bin/land_v55/session/api_resume/_remove_merged_unit.py:20`, `bin/land_v55/session/api_resume/_remove_merged_unit.py:23`
+- `bin/land_v55/session/api_resume/_remove_wt.py:17`, `bin/land_v55/session/api_resume/_remove_wt.py:20`
+- `bin/land_v55/session/api_resume/_someone_inside.py:9`
+- `bin/land_v55/session/api_resume/_worktrees.py:8`
+- `bin/land_v55/session/api_resume/branch_leftovers.py:21`
+- `bin/land_v55/session/api_resume/cmd_sweep.py:12`
+- `bin/land_v55/session/api_resume/cmd_wake.py:75`, `bin/land_v55/session/api_resume/cmd_wake.py:81`
+- `bin/land_v55/session/api_resume/retire_approved.py:20`, `bin/land_v55/session/api_resume/retire_approved.py:29`, `bin/land_v55/session/api_resume/retire_approved.py:32`, `bin/land_v55/session/api_resume/retire_approved.py:34`
+- `bin/land_v55/session/api_resume/sweep_closed_requests.py:23`
+- `bin/land_v55/session/api_resume/sweep_landed_branches.py:28`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:37`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:41`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:62`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:65`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:74`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:83`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:111`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:130`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:132`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:179`
+- `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:18`, `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:24`, `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:29`, `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:49`, `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:72`
+- `bin/land_v55/session/check_team/check.py:69`, `bin/land_v55/session/check_team/check.py:75`, `bin/land_v55/session/check_team/check.py:77`, `bin/land_v55/session/check_team/check.py:122`
+- `bin/land_v55/session/check_team/git.py:5`
+- `bin/land_v55/session/check_team/tool_versions.py:20`
+- `bin/land_v55/session/codegraph_run.py:15`
+- `bin/land_v55/session/delete_github_copies.py:12`, `bin/land_v55/session/delete_github_copies.py:18`
+- `bin/land_v55/session/doors/require_record.py:12`
+- `bin/land_v55/session/doors/squash_onto.py:20`
+- `bin/land_v55/session/git/git.py:7`
+- `bin/land_v55/session/guides/cmd_link_guides.py:29`, `bin/land_v55/session/guides/cmd_link_guides.py:30`
+- `bin/land_v55/session/init/install_catalog.py:21`
+- `bin/land_v55/session/init/repo_access_missing.py:14`, `bin/land_v55/session/init/repo_access_missing.py:28`
+- `bin/land_v55/session/init/run_check_team.py:9`
+- `bin/land_v55/session/init/run_land_entries.py:17`
+- `bin/land_v55/session/launch/osa.py:7`
+- `bin/land_v55/session/launch/session_live.py:7`
+- `bin/land_v55/session/launch/tmux.py:7`
+- `bin/land_v55/session/main/main.py:175`
+- `bin/land_v55/session/manifest/tool_version.py:22`
+- `bin/land_v55/session/rt/git.py:5`
+- `bin/land_v55/session/rt/make_target.py:6`
+- `bin/land_v55/session/rt/proc_command.py:5`
+- `bin/land_v55/session/rt/proc_cwd.py:10`
+- `bin/land_v55/session/rt/proc_start.py:11`
+- `bin/land_v55/session/runtime/cmd_procreg.py:12`
+- `bin/land_v55/session/runtime/launched_claude.py:10`, `bin/land_v55/session/runtime/launched_claude.py:11`
+- `bin/land_v55/session/runtime/owned_pane.py:36`
+- `bin/land_v55/session/runtime/put_to_sleep.py:8`
+- `bin/land_v55/session/say/forward_link.py:27`
+- `bin/land_v55/session/sleep/cmd_sleep.py:25`
+- `bin/land_v55/session/sweep_backups.py:13`
+- `bin/land_v55/session/teardown/cmd_teardown.py:31`
+- `bin/land_v55/session/unowned_packages.py:31`
+- `bin/land_v55/session/watch/_owning_session.py:10`
+- `bin/land_v55/session/worktrees/link_team_skills.py:22`, `bin/land_v55/session/worktrees/link_team_skills.py:36`
+- `bin/land_v55/session/worktrees/unregister_codegraph.py:23`
+- `bin/land_v55/tool_check_base.py:31`
+- `bin/py-syntax-check:11`
+- `bin/zone-tool:20`
+- `scripts/interface/cli_inputs.py:24`
+- `scripts/owners_check.py:28`
+- `share/claude-hooks/ccwuji-snapshot-run.py:24`
+- `share/claude-hooks/provenance_hook/git.py:5`
+- `share/claude-hooks/review-record.py:59`
+- `share/claude-hooks/worktree-create.py:32`, `share/claude-hooks/worktree-create.py:39`, `share/claude-hooks/worktree-create.py:53`, `share/claude-hooks/worktree-create.py:74`
+- `share/claude-hooks/worktree-remove.py:13`, `share/claude-hooks/worktree-remove.py:22`, `share/claude-hooks/worktree-remove.py:24`
+- `share/claude-hooks/zone_guard/classify.py:29`
+- `share/claude-hooks/zone_guard/guard_git.py:15`
+- `share/claude-hooks/zone_guard/in_repository.py:15`
+- `share/claude-hooks/zone_guard/read_config.py:14`
+- `share/codeteam_ccwuji.py:61`
+- `share/codeteam_commit_of.py:14`
+- `share/codeteam_disk_free.py:34`
+- `share/codeteam_failing_test_callees.py:33`
+- `share/codeteam_hang_process_table.py:10`
+- `share/codeteam_interface_blast.py:12`
+- `share/codeteam_jin_receipts_passing.py:48`, `share/codeteam_jin_receipts_passing.py:69`
+- `share/codeteam_jj_join.py:62`, `share/codeteam_jj_join.py:73`
+- `share/codeteam_jj_run.py:10`
+- `share/codeteam_jj_settle_receipts.py:52`
+- `share/codeteam_jj_sparse_list.py:21`
+- `share/codeteam_jj_widen_request.py:77`, `share/codeteam_jj_widen_request.py:99`
+- `share/codeteam_jj_widen_state.py:81`
+- `share/codeteam_jj_zone_file.py:19`
+- `share/codeteam_kinds_pytest_probe_unit_run.py:12`
+- `share/codeteam_reaching_tests.py:63`
+- `share/codeteam_run_planned.py:101`
+- `share/codeteam_seed_zones.py:15`
+- `share/codeteam_tm_build_dirs.py:13`
+- `share/codeteam_tm_team_paths.py:14`
+- `share/codeteam_unlanded_commits.py:10`
+- `share/codeteam_unscoped_reach.py:32`
+- `share/codeteam_warm_itest.py:20`
+- `share/lane_branch_head.py:10`
+- `v2/bin/codeteam2:17`
+- `v2/codeteam2/cli/cmd_halt.py:109`
+- `v2/codeteam2/cli/forward.py:19`
+- `v2/codeteam2/deck/collect/__init__.py:51`, `v2/codeteam2/deck/collect/__init__.py:60`
+- `v2/codeteam2/herdr/herdr_ensure_server.py:50`, `v2/codeteam2/herdr/herdr_ensure_server.py:107`, `v2/codeteam2/herdr/herdr_ensure_server.py:113`, `v2/codeteam2/herdr/herdr_ensure_server.py:125`
+- `v2/codeteam2/herdr/herdr_run.py:19`
+- `v2/codeteam2/herdr/herdr_server_running.py:8`
+- `v2/codeteam2/own_work_time.py:9`
+- `v2/codeteam2/own_work_tree.py:10`
+- `v2/codeteam2/patrol/running_lands.py:9`
+- `v2/codeteam2/patrol_stalled_waits.py:49`
+- `v2/codeteam2/plugin/cmd_open.py:14`
+- `v2/codeteam2/plugin/cmd_questions.py:22`
+- `v2/codeteam2/plugin/ct2.py:11`, `v2/codeteam2/plugin/ct2.py:12`
+- `v2/codeteam2/plugin/herdr_json.py:8`
+- `v2/codeteam2/plugin/notify.py:7`
+- `v2/smoke/smoke_restart/run.py:7`
+- `v2/smoke/smoke_run/run_smoke.py:32`, `v2/smoke/smoke_run/run_smoke.py:82`, `v2/smoke/smoke_run/run_smoke.py:97`
+- `v2/smoke/smoke_run/sh.py:8`
+- `zone/zone_tool/ccjin_command_run.py:26`
+- `zone/zone_tool/ccjin_json.py:33`, `zone/zone_tool/ccjin_json.py:53`
+- `zone/zone_tool/ccjin_zone_run.py:27`
+- `zone/zone_tool/check_command.py:42`, `zone/zone_tool/check_command.py:64`
+- `zone/zone_tool/checker_identity.py:105`
+- `zone/zone_tool/cmd_test_status.py:47`
+- `zone/zone_tool/cmd_warm.py:43`
+- `zone/zone_tool/code_hash.py:24`, `zone/zone_tool/code_hash.py:31`, `zone/zone_tool/code_hash.py:55`
+- `zone/zone_tool/git.py:6`
+- `zone/zone_tool/job_process_gone.py:17`
+- `zone/zone_tool/run_check.py:49`
+- `zone/zone_tool/snapshot.py:31`
+- `zone/zone_tool/start_runner.py:28`
+
+#### Detached jobs
+
+- `bin/buildq/runner/runner_start.py:140`
+- `bin/buildq/watchdog/notify.py:7`
+- `bin/buildq/watchdog/sweep_disk.py:77`
+- `bin/land_v55/core/shared/spawn.py:7`
+- `bin/land_v55/core/wo_trees/wo_cut_git.py:24`
+- `bin/land_v55/seed_folder.py:9`
+- `bin/land_v55/session/doors/cmd_approve.py:18`
+- `bin/land_v55/session/doors/cmd_push_up.py:64`
+- `bin/land_v55/session/doors/warm_exchange.py:24`
+- `bin/land_v55/session/launch/open_terminal.py:22`
+- `share/claude-hooks/worktree-create.py:88`
+- `share/claude-hooks/zone_guard/ccwuji_snapshot.py:27`
+- `share/claude-hooks/zone_guard/mode_stop.py:76`
+- `v2/codeteam2/plugin/cmd_wake.py:20`
+- `v2/codeteam2/scheduler/runtime_backup.py:78`
+- `v2/codeteam2/scheduler/start_zone_clean.py:13`
+- `zone/zone_tool/run_here.py:80`
+
+#### Supervised jobs
+
+- `bin/buildq/runner/runner_reconcile.py:101`
+- `bin/buildq/slot/run_tool.py:28`
+- `bin/buildq/slot/watch_build.py:48`, `bin/buildq/slot/watch_build.py:62`, `bin/buildq/slot/watch_build.py:71`
+- `bin/land_v55/core/landing/step_results.py:21`, `bin/land_v55/core/landing/step_results.py:27`
+- `bin/land_v55/core/landing/stop_steps.py:8`
+- `bin/land_v55/seed_folder.py:36`
+- `share/codeteam_run_planned.py:42`, `share/codeteam_run_planned.py:51`
+- `zone/zone_tool/cmd_test_run.py:177`, `zone/zone_tool/cmd_test_run.py:210`, `zone/zone_tool/cmd_test_run.py:213`
+- `zone/zone_tool/hang_wait.py:13`
+- `zone/zone_tool/run_here.py:61`
+
+#### Liveness, signals and process trees
+
+- `bin/buildq/kill_tree.py:6`, `bin/buildq/kill_tree.py:15`, `bin/buildq/kill_tree.py:34`
+- `bin/buildq/runner/runner_hang.py:19`, `bin/buildq/runner/runner_hang.py:36`
+- `bin/buildq/runner/runner_reconcile.py:66`, `bin/buildq/runner/runner_reconcile.py:102`, `bin/buildq/runner/runner_reconcile.py:145`
+- `bin/buildq/slot/descendants.py:8`
+- `bin/buildq/slot/exit_like_tool.py:17`
+- `bin/buildq/slot/forward_signals.py:29`, `bin/buildq/slot/forward_signals.py:37`, `bin/buildq/slot/forward_signals.py:48`
+- `bin/buildq/slot/run_tool.py:34`
+- `bin/buildq/slot/watch_build.py:44`, `bin/buildq/slot/watch_build.py:46`, `bin/buildq/slot/watch_build.py:49`, `bin/buildq/slot/watch_build.py:52`
+- `bin/buildq/watchdog/busy_land_clones.py:22`
+- `bin/buildq/watchdog/runs.py:12`
+- `bin/buildq/watchdog/sweep_queue.py:34`, `bin/buildq/watchdog/sweep_queue.py:46`
+- `bin/codeteam-slot:309`
+- `bin/land_v55/core/landing/stop_steps.py:10`
+- `bin/land_v55/core/validation/remote_check.py:95`
+- `bin/land_v55/core/validation/restart_loops.py:10`
+- `bin/land_v55/session/own/main.py:32`
+- `bin/land_v55/session/rt/alive.py:11`
+- `bin/land_v55/session/rt/precise_kill.py:32`, `bin/land_v55/session/rt/precise_kill.py:36`
+- `bin/land_v55/session/rt/proc_start.py:26`
+- `bin/land_v55/session/watch/cmd_watch.py:40`
+- `share/codeteam_pid_alive.py:25`, `share/codeteam_pid_alive.py:37`
+- `share/codeteam_run_planned.py:49`
+- `zone/zone_tool/claim_fallback.py:47`
+- `zone/zone_tool/cmd_test_run.py:208`, `zone/zone_tool/cmd_test_run.py:212`, `zone/zone_tool/cmd_test_run.py:218`
+- `zone/zone_tool/job_process_gone.py:15`
+- `zone/zone_tool/kill_tree.py:6`, `zone/zone_tool/kill_tree.py:8`, `zone/zone_tool/kill_tree.py:10`, `zone/zone_tool/kill_tree.py:12`
+
+#### Time Machine
+
+`exclude_from_backup`, `snapshot_dates` and `delete_snapshot` belong to caller logic over `proc.run`. Move exclusions with zone in W4a, share in W6, session in W7 and landing in W8. Move the snapshot operations and their state tests with buildq in W4b.
+
+- `bin/buildq/watchdog/disk_emergency.py:28`
+- `bin/buildq/watchdog/snapshot_dates.py:8`
+- `bin/land_v55/core/landing/team_env.py:36`
+- `bin/land_v55/session/worktrees/make_session_folders.py:19`
+- `share/codeteam_tm_exclude.py:16`
+- `zone/zone_tool/cmd_warm.py:46`
+
+#### Injected runners and embedded programs
+
+- `bin/buildq/runner/ps_command.py:5`
+- `bin/buildq/runner/swap_fraction.py:10`
+- `bin/buildq/watchdog/disk_emergency.py:14`, `bin/buildq/watchdog/disk_emergency.py:15`, `bin/buildq/watchdog/disk_emergency.py:46`
+- `bin/buildq/watchdog/runner_problems.py:7`, `bin/buildq/watchdog/runner_problems.py:26`
+- `bin/buildq/watchdog/snapshot_dates.py:6`
+- `bin/buildq/watchdog/tell_orchestrator.py:15`, `bin/buildq/watchdog/tell_orchestrator.py:22`, `bin/buildq/watchdog/tell_orchestrator.py:30`
+- `bin/land_v55/core/validation/remote_check.py:54`
+- `share/claude-hooks/worktree-create.py:83`
+- `share/codeteam_ccwuji.py:41`
+- `share/codeteam_jj_folder_sparse.py:16`, `share/codeteam_jj_folder_sparse.py:20`
+- `share/codeteam_launchd_bootstrap.py:8`
+- `share/codeteam_launchd_launchctl.py:7`
+- `share/codeteam_launchd_old_job_present.py:16`
+- `share/codeteam_launchd_reinstall.py:17`
+- `share/codeteam_launchd_retire_old_label.py:18`
+- `share/codeteam_launchd_wait_for_bootout.py:12`
+- `share/codeteam_prune_reused.py:137`, `share/codeteam_prune_reused.py:149`
+- `share/codeteam_refresh_lanes.py:18`, `share/codeteam_refresh_lanes.py:27`
+- `share/codeteam_stale_index_lock.py:20`
+- `share/codeteam_stale_target.py:42`, `share/codeteam_stale_target.py:77`
+
+### git
+
+#### Git wrappers
+
+- `bin/land_v55/core/shared/git.py:3`
+- `bin/land_v55/git_stdout.py:7`
+- `bin/land_v55/session/check_team/git.py:4`
+- `bin/land_v55/session/git/git.py:6`
+- `bin/land_v55/session/rt/git.py:4`
+- `share/claude-hooks/provenance_hook/git.py:4`
+- `share/codeteam_jj_git.py:6`
+- `zone/zone_tool/git.py:5`
+
+#### Direct Git commands and local command builders
+
+- `bin/buildq/watchdog/last_active.py:13`, `bin/buildq/watchdog/last_active.py:20`, `bin/buildq/watchdog/last_active.py:23`
+- `bin/buildq/xcode/main.py:23`
+- `bin/codeteam-slot:101`, `bin/codeteam-slot:110`, `bin/codeteam-slot:153`
+- `bin/land_v55/cmd_tool_check.py:15`
+- `bin/land_v55/core/comment_only/diff_code_files.py:4`
+- `bin/land_v55/core/shared/git.py:5`
+- `bin/land_v55/core/shared/out.py:3`
+- `bin/land_v55/core/validation/check_at.py:51`
+- `bin/land_v55/core/validation/remote_check.py:29`, `bin/land_v55/core/validation/remote_check.py:30`
+- `bin/land_v55/core/validation/tree_receipts.py:7`
+- `bin/land_v55/core/wo_trees/link_team_skills.py:22`, `bin/land_v55/core/wo_trees/link_team_skills.py:36`
+- `bin/land_v55/recommit_g7_receipts.py:12`
+- `bin/land_v55/review_fails.py:16`
+- `bin/land_v55/save_unsaved_diff.py:30`
+- `bin/land_v55/session/api_resume/_has_own_change.py:9`
+- `bin/land_v55/session/api_resume/_landed.py:10`, `bin/land_v55/session/api_resume/_landed.py:20`, `bin/land_v55/session/api_resume/_landed.py:22`
+- `bin/land_v55/session/api_resume/_last_activity.py:16`, `bin/land_v55/session/api_resume/_last_activity.py:19`
+- `bin/land_v55/session/api_resume/_merged_idle_unit.py:15`, `bin/land_v55/session/api_resume/_merged_idle_unit.py:21`
+- `bin/land_v55/session/api_resume/_remove_merged_unit.py:20`, `bin/land_v55/session/api_resume/_remove_merged_unit.py:23`
+- `bin/land_v55/session/api_resume/_remove_wt.py:16`, `bin/land_v55/session/api_resume/_remove_wt.py:17`, `bin/land_v55/session/api_resume/_remove_wt.py:20`
+- `bin/land_v55/session/api_resume/_worktrees.py:8`
+- `bin/land_v55/session/api_resume/branch_leftovers.py:21`
+- `bin/land_v55/session/api_resume/cmd_sweep.py:12`
+- `bin/land_v55/session/api_resume/retire_approved.py:20`, `bin/land_v55/session/api_resume/retire_approved.py:29`, `bin/land_v55/session/api_resume/retire_approved.py:32`, `bin/land_v55/session/api_resume/retire_approved.py:34`
+- `bin/land_v55/session/api_resume/sweep_closed_requests.py:23`
+- `bin/land_v55/session/api_resume/sweep_landed_branches.py:28`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:37`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:41`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:62`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:65`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:74`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:83`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:111`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:130`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:132`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:179`
+- `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:18`, `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:24`, `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:29`, `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:49`, `bin/land_v55/session/api_resume/sweep_landed_worktrees.py:72`
+- `bin/land_v55/session/check_team/check.py:69`
+- `bin/land_v55/session/check_team/git.py:5`
+- `bin/land_v55/session/delete_github_copies.py:12`, `bin/land_v55/session/delete_github_copies.py:18`
+- `bin/land_v55/session/git/_git_env.py:6`
+- `bin/land_v55/session/git/git.py:7`
+- `bin/land_v55/session/git/out.py:6`
+- `bin/land_v55/session/guides/cmd_link_guides.py:29`, `bin/land_v55/session/guides/cmd_link_guides.py:30`
+- `bin/land_v55/session/init/repo_access_missing.py:14`
+- `bin/land_v55/session/preflight_lookup/_check_git.py:12`
+- `bin/land_v55/session/rt/git.py:5`
+- `bin/land_v55/session/sweep_backups.py:13`
+- `bin/land_v55/session/unowned_packages.py:31`
+- `bin/land_v55/session/worktrees/link_team_skills.py:22`, `bin/land_v55/session/worktrees/link_team_skills.py:36`
+- `bin/land_v55/tool_check_base.py:31`
+- `bin/py-syntax-check:11`
+- `scripts/interface/cli_inputs.py:24`
+- `scripts/owners_check.py:28`
+- `share/claude-hooks/gate-push.sh:51`, `share/claude-hooks/gate-push.sh:52`, `share/claude-hooks/gate-push.sh:53`, `share/claude-hooks/gate-push.sh:66`, `share/claude-hooks/gate-push.sh:74`
+- `share/claude-hooks/provenance_hook/git.py:5`
+- `share/claude-hooks/review-record.py:59`
+- `share/claude-hooks/worktree-create.py:39`, `share/claude-hooks/worktree-create.py:53`, `share/claude-hooks/worktree-create.py:74`
+- `share/claude-hooks/worktree-remove.py:13`, `share/claude-hooks/worktree-remove.py:22`, `share/claude-hooks/worktree-remove.py:24`
+- `share/claude-hooks/zone_guard/classify.py:29`
+- `share/claude-hooks/zone_guard/guard_git.py:15`
+- `share/claude-hooks/zone_guard/in_repository.py:15`
+- `share/claude-hooks/zone_guard/read_config.py:14`
+- `share/codeteam_commit_of.py:14`
+- `share/codeteam_jin_receipts_passing.py:48`
+- `share/codeteam_jj_folder_sparse.py:20`
+- `share/codeteam_jj_git.py:8`
+- `share/codeteam_jj_join.py:62`, `share/codeteam_jj_join.py:73`
+- `share/codeteam_jj_settle_receipts.py:52`
+- `share/codeteam_jj_sparse_list.py:21`
+- `share/codeteam_jj_widen_state.py:81`
+- `share/codeteam_jj_zone_file.py:19`
+- `share/codeteam_reaching_tests.py:63`
+- `share/codeteam_tm_build_dirs.py:13`
+- `share/codeteam_tm_team_paths.py:14`
+- `share/codeteam_unlanded_commits.py:10`
+- `share/codeteam_unscoped_reach.py:32`
+- `share/codeteam_warm_itest.py:20`
+- `share/lane_branch_head.py:10`
+- `v2/codeteam2/own_work_time.py:9`
+- `v2/codeteam2/own_work_tree.py:10`
+- `v2/codeteam2/patrol_stalled_waits.py:49`
+- `v2/codeteam2/scheduler/runtime_backup.py:14`, `v2/codeteam2/scheduler/runtime_backup.py:16`, `v2/codeteam2/scheduler/runtime_backup.py:18`
+- `v2/smoke/smoke_run/run_smoke.py:40`, `v2/smoke/smoke_run/run_smoke.py:42`, `v2/smoke/smoke_run/run_smoke.py:47`, `v2/smoke/smoke_run/run_smoke.py:48`, `v2/smoke/smoke_run/run_smoke.py:49`, `v2/smoke/smoke_run/run_smoke.py:50`, `v2/smoke/smoke_run/run_smoke.py:51`, `v2/smoke/smoke_run/run_smoke.py:85`
+- `zone/zone.mk:16`
+- `zone/zone_tool/checker_identity.py:105`
+- `zone/zone_tool/code_hash.py:24`, `zone/zone_tool/code_hash.py:31`, `zone/zone_tool/code_hash.py:55`
+- `zone/zone_tool/git.py:6`
+- `zone/zone_tool/snapshot.py:31`, `zone/zone_tool/snapshot.py:32`, `zone/zone_tool/snapshot.py:33`, `zone/zone_tool/snapshot.py:34`
+
+#### Git reads and writes through wrappers
+
+- `bin/land_v55/accepted_publications.py:37`, `bin/land_v55/accepted_publications.py:38`
+- `bin/land_v55/carry_receipts.py:18`
+- `bin/land_v55/carry_tool_check.py:19`, `bin/land_v55/carry_tool_check.py:20`
+- `bin/land_v55/changed_since.py:10`
+- `bin/land_v55/clean_integration_folder.py:26`, `bin/land_v55/clean_integration_folder.py:34`
+- `bin/land_v55/cmd_approve.py:49`, `bin/land_v55/cmd_approve.py:52`, `bin/land_v55/cmd_approve.py:56`, `bin/land_v55/cmd_approve.py:73`
+- `bin/land_v55/cmd_fold.py:79`, `bin/land_v55/cmd_fold.py:114`
+- `bin/land_v55/cmd_folder_remove.py:84`, `bin/land_v55/cmd_folder_remove.py:89`, `bin/land_v55/cmd_folder_remove.py:90`
+- `bin/land_v55/cmd_join.py:69`
+- `bin/land_v55/cmd_keep_sync.py:20`, `bin/land_v55/cmd_keep_sync.py:33`, `bin/land_v55/cmd_keep_sync.py:38`, `bin/land_v55/cmd_keep_sync.py:39`, `bin/land_v55/cmd_keep_sync.py:40`, `bin/land_v55/cmd_keep_sync.py:47`, `bin/land_v55/cmd_keep_sync.py:50`, `bin/land_v55/cmd_keep_sync.py:57`
+- `bin/land_v55/cmd_squash_withdraw.py:72`
+- `bin/land_v55/cmd_zit.py:177`, `bin/land_v55/cmd_zit.py:187`, `bin/land_v55/cmd_zit.py:188`, `bin/land_v55/cmd_zit.py:190`
+- `bin/land_v55/commit_g7_receipts.py:37`
+- `bin/land_v55/commit_header.py:9`
+- `bin/land_v55/commit_on_base.py:13`
+- `bin/land_v55/core/api_delta/api_delta.py:39`, `bin/land_v55/core/api_delta/api_delta.py:42`, `bin/land_v55/core/api_delta/api_delta.py:43`
+- `bin/land_v55/core/api_delta/api_range_delta.py:10`, `bin/land_v55/core/api_delta/api_range_delta.py:12`
+- `bin/land_v55/core/comment_only/diff_code_files.py:30`
+- `bin/land_v55/core/comment_only/diff_test_moves.py:15`, `bin/land_v55/core/comment_only/diff_test_moves.py:19`
+- `bin/land_v55/core/docs_pass/docs_pass.py:13`, `bin/land_v55/core/docs_pass/docs_pass.py:23`, `bin/land_v55/core/docs_pass/docs_pass.py:27`, `bin/land_v55/core/docs_pass/docs_pass.py:42`
+- `bin/land_v55/core/docs_pass/document_targets.py:15`
+- `bin/land_v55/core/docs_pass/judged_docs.py:14`
+- `bin/land_v55/core/docs_pass/owed_published.py:12`
+- `bin/land_v55/core/docs_pass/published_doc_rows.py:22`, `bin/land_v55/core/docs_pass/published_doc_rows.py:23`, `bin/land_v55/core/docs_pass/published_doc_rows.py:34`, `bin/land_v55/core/docs_pass/published_doc_rows.py:41`
+- `bin/land_v55/core/docs_pass/resume_stamp.py:11`
+- `bin/land_v55/core/docs_pass/stamp_docs.py:15`, `bin/land_v55/core/docs_pass/stamp_docs.py:22`
+- `bin/land_v55/core/docs_pass/stamp_in_landing.py:52`, `bin/land_v55/core/docs_pass/stamp_in_landing.py:67`, `bin/land_v55/core/docs_pass/stamp_in_landing.py:76`, `bin/land_v55/core/docs_pass/stamp_in_landing.py:81`, `bin/land_v55/core/docs_pass/stamp_in_landing.py:97`, `bin/land_v55/core/docs_pass/stamp_in_landing.py:100`, `bin/land_v55/core/docs_pass/stamp_in_landing.py:103`
+- `bin/land_v55/core/docs_pass/stated_levels.py:8`
+- `bin/land_v55/core/docs_pass/stated_stamp.py:8`
+- `bin/land_v55/core/docs_pass/stated_stamp_docs.py:9`, `bin/land_v55/core/docs_pass/stated_stamp_docs.py:11`
+- `bin/land_v55/core/docs_pass/tell_dependents.py:15`
+- `bin/land_v55/core/docs_pass/write_stamp_commit.py:19`, `bin/land_v55/core/docs_pass/write_stamp_commit.py:25`, `bin/land_v55/core/docs_pass/write_stamp_commit.py:26`, `bin/land_v55/core/docs_pass/write_stamp_commit.py:31`, `bin/land_v55/core/docs_pass/write_stamp_commit.py:36`
+- `bin/land_v55/core/docs_pass/zone_docs.py:10`
+- `bin/land_v55/core/hook/cmd_install_hook.py:4`, `bin/land_v55/core/hook/cmd_install_hook.py:10`, `bin/land_v55/core/hook/cmd_install_hook.py:12`, `bin/land_v55/core/hook/cmd_install_hook.py:13`
+- `bin/land_v55/core/hook/product_union_families.py:9`
+- `bin/land_v55/core/interface_changes/interface_changes.py:22`
+- `bin/land_v55/core/landing/integration_holders.py:7`
+- `bin/land_v55/core/landing/move_landing.py:8`, `bin/land_v55/core/landing/move_landing.py:10`
+- `bin/land_v55/core/landing/prepare.py:14`
+- `bin/land_v55/core/queue/changed_tracked.py:8`
+- `bin/land_v55/core/queue/check_and_queue.py:6`, `bin/land_v55/core/queue/check_and_queue.py:9`
+- `bin/land_v55/core/queue/check_combined_members.py:18`
+- `bin/land_v55/core/queue/check_work_order.py:18`
+- `bin/land_v55/core/queue/checked_members.py:38`
+- `bin/land_v55/core/queue/cmd_wo_retire.py:31`, `bin/land_v55/core/queue/cmd_wo_retire.py:34`, `bin/land_v55/core/queue/cmd_wo_retire.py:37`, `bin/land_v55/core/queue/cmd_wo_retire.py:40`, `bin/land_v55/core/queue/cmd_wo_retire.py:42`, `bin/land_v55/core/queue/cmd_wo_retire.py:45`, `bin/land_v55/core/queue/cmd_wo_retire.py:48`, `bin/land_v55/core/queue/cmd_wo_retire.py:50`
+- `bin/land_v55/core/queue/commit_holds.py:6`
+- `bin/land_v55/core/queue/current_units.py:9`
+- `bin/land_v55/core/queue/declares_doc_level.py:7`, `bin/land_v55/core/queue/declares_doc_level.py:10`
+- `bin/land_v55/core/queue/made_stale.py:22`
+- `bin/land_v55/core/queue/merge_checked_base.py:4`, `bin/land_v55/core/queue/merge_checked_base.py:5`, `bin/land_v55/core/queue/merge_checked_base.py:15`
+- `bin/land_v55/core/queue/merge_failure.py:6`
+- `bin/land_v55/core/queue/merge_set_tips.py:4`, `bin/land_v55/core/queue/merge_set_tips.py:6`, `bin/land_v55/core/queue/merge_set_tips.py:9`
+- `bin/land_v55/core/queue/put_back_set_merge.py:14`, `bin/land_v55/core/queue/put_back_set_merge.py:16`, `bin/land_v55/core/queue/put_back_set_merge.py:17`, `bin/land_v55/core/queue/put_back_set_merge.py:22`, `bin/land_v55/core/queue/put_back_set_merge.py:25`, `bin/land_v55/core/queue/put_back_set_merge.py:26`, `bin/land_v55/core/queue/put_back_set_merge.py:28`
+- `bin/land_v55/core/queue/restore_build_changes.py:10`, `bin/land_v55/core/queue/restore_build_changes.py:13`
+- `bin/land_v55/core/queue/stamp_cut_paths.py:9`, `bin/land_v55/core/queue/stamp_cut_paths.py:10`
+- `bin/land_v55/core/queue/work_order_files.py:11`, `bin/land_v55/core/queue/work_order_files.py:12`
+- `bin/land_v55/core/reach/changed_files.py:12`
+- `bin/land_v55/core/recheck/cmd_revert.py:7`, `bin/land_v55/core/recheck/cmd_revert.py:10`, `bin/land_v55/core/recheck/cmd_revert.py:16`, `bin/land_v55/core/recheck/cmd_revert.py:18`, `bin/land_v55/core/recheck/cmd_revert.py:19`
+- `bin/land_v55/core/recheck/itest_checkout.py:6`, `bin/land_v55/core/recheck/itest_checkout.py:9`, `bin/land_v55/core/recheck/itest_checkout.py:11`, `bin/land_v55/core/recheck/itest_checkout.py:14`
+- `bin/land_v55/core/recheck/recheck_ready.py:11`
+- `bin/land_v55/core/recheck/recheck_result.py:15`
+- `bin/land_v55/core/review/cmd_doc_fix.py:33`, `bin/land_v55/core/review/cmd_doc_fix.py:34`
+- `bin/land_v55/core/review/cmd_layers.py:27`
+- `bin/land_v55/core/review/commit_times.py:7`
+- `bin/land_v55/core/review/doc_fix_commit.py:13`, `bin/land_v55/core/review/doc_fix_commit.py:23`, `bin/land_v55/core/review/doc_fix_commit.py:24`
+- `bin/land_v55/core/review/doc_fix_facts.py:11`, `bin/land_v55/core/review/doc_fix_facts.py:12`, `bin/land_v55/core/review/doc_fix_facts.py:17`, `bin/land_v55/core/review/doc_fix_facts.py:18`, `bin/land_v55/core/review/doc_fix_facts.py:20`
+- `bin/land_v55/core/review/feature_layer_changes.py:9`
+- `bin/land_v55/core/review/finish_ended_folders.py:88`
+- `bin/land_v55/core/review/git_last_activity.py:7`, `bin/land_v55/core/review/git_last_activity.py:14`
+- `bin/land_v55/core/review/intervening_landings.py:17`, `bin/land_v55/core/review/intervening_landings.py:19`, `bin/land_v55/core/review/intervening_landings.py:22`
+- `bin/land_v55/core/review/land_entry.py:25`
+- `bin/land_v55/core/review/landed_refs.py:12`
+- `bin/land_v55/core/review/landing_recheck.py:9`
+- `bin/land_v55/core/review/layer_violations.py:12`, `bin/land_v55/core/review/layer_violations.py:28`
+- `bin/land_v55/core/review/merge_landing_member.py:4`, `bin/land_v55/core/review/merge_landing_member.py:12`, `bin/land_v55/core/review/merge_landing_member.py:13`
+- `bin/land_v55/core/review/own_base.py:15`, `bin/land_v55/core/review/own_base.py:19`, `bin/land_v55/core/review/own_base.py:21`
+- `bin/land_v55/core/review/own_commits.py:5`, `bin/land_v55/core/review/own_commits.py:10`, `bin/land_v55/core/review/own_commits.py:13`, `bin/land_v55/core/review/own_commits.py:15`, `bin/land_v55/core/review/own_commits.py:32`, `bin/land_v55/core/review/own_commits.py:35`
+- `bin/land_v55/core/review/record_landing_members.py:10`
+- `bin/land_v55/core/review/remove_finished_v54_trees.py:71`, `bin/land_v55/core/review/remove_finished_v54_trees.py:74`, `bin/land_v55/core/review/remove_finished_v54_trees.py:88`
+- `bin/land_v55/core/review/review_files.py:7`
+- `bin/land_v55/core/review/review_range.py:4`
+- `bin/land_v55/core/review/stage3_record.py:8`
+- `bin/land_v55/core/shared/out.py:3`, `bin/land_v55/core/shared/out.py:4`
+- `bin/land_v55/core/shared/v54_unmoved.py:4`
+- `bin/land_v55/core/v2_move/archive_stashes.py:7`, `bin/land_v55/core/v2_move/archive_stashes.py:8`
+- `bin/land_v55/core/v2_move/cmd_migrate.py:6`, `bin/land_v55/core/v2_move/cmd_migrate.py:7`, `bin/land_v55/core/v2_move/cmd_migrate.py:9`, `bin/land_v55/core/v2_move/cmd_migrate.py:12`, `bin/land_v55/core/v2_move/cmd_migrate.py:13`, `bin/land_v55/core/v2_move/cmd_migrate.py:15`, `bin/land_v55/core/v2_move/cmd_migrate.py:16`, `bin/land_v55/core/v2_move/cmd_migrate.py:18`, `bin/land_v55/core/v2_move/cmd_migrate.py:28`, `bin/land_v55/core/v2_move/cmd_migrate.py:33`, `bin/land_v55/core/v2_move/cmd_migrate.py:40`, `bin/land_v55/core/v2_move/cmd_migrate.py:58`, `bin/land_v55/core/v2_move/cmd_migrate.py:59`, `bin/land_v55/core/v2_move/cmd_migrate.py:82`, `bin/land_v55/core/v2_move/cmd_migrate.py:83`, `bin/land_v55/core/v2_move/cmd_migrate.py:84`, `bin/land_v55/core/v2_move/cmd_migrate.py:85`, `bin/land_v55/core/v2_move/cmd_migrate.py:88`, `bin/land_v55/core/v2_move/cmd_migrate.py:93`, `bin/land_v55/core/v2_move/cmd_migrate.py:100`, `bin/land_v55/core/v2_move/cmd_migrate.py:129`, `bin/land_v55/core/v2_move/cmd_migrate.py:131`, `bin/land_v55/core/v2_move/cmd_migrate.py:142`, `bin/land_v55/core/v2_move/cmd_migrate.py:146`, `bin/land_v55/core/v2_move/cmd_migrate.py:164`, `bin/land_v55/core/v2_move/cmd_migrate.py:170`, `bin/land_v55/core/v2_move/cmd_migrate.py:171`, `bin/land_v55/core/v2_move/cmd_migrate.py:194`, `bin/land_v55/core/v2_move/cmd_migrate.py:197`, `bin/land_v55/core/v2_move/cmd_migrate.py:199`
+- `bin/land_v55/core/v2_move/exchange_reverts.py:12`
+- `bin/land_v55/core/v2_move/unpushed.py:6`, `bin/land_v55/core/v2_move/unpushed.py:7`
+- `bin/land_v55/core/v2_move/v2_layout.py:10`, `bin/land_v55/core/v2_move/v2_layout.py:40`
+- `bin/land_v55/core/validation/after_promote.py:9`
+- `bin/land_v55/core/validation/ancestry.py:6`
+- `bin/land_v55/core/validation/check_at.py:23`, `bin/land_v55/core/validation/check_at.py:49`
+- `bin/land_v55/core/validation/check_promotion.py:16`
+- `bin/land_v55/core/validation/cmd_alpha_bisect.py:16`, `bin/land_v55/core/validation/cmd_alpha_bisect.py:18`
+- `bin/land_v55/core/validation/cmd_migrate_v54.py:14`, `bin/land_v55/core/validation/cmd_migrate_v54.py:16`, `bin/land_v55/core/validation/cmd_migrate_v54.py:17`
+- `bin/land_v55/core/validation/finish_promotion.py:5`, `bin/land_v55/core/validation/finish_promotion.py:8`
+- `bin/land_v55/core/validation/install_land_check.py:6`
+- `bin/land_v55/core/validation/lfs_pointer_kept.py:13`, `bin/land_v55/core/validation/lfs_pointer_kept.py:15`, `bin/land_v55/core/validation/lfs_pointer_kept.py:16`, `bin/land_v55/core/validation/lfs_pointer_kept.py:18`
+- `bin/land_v55/core/validation/migrate_v54_steps.py:5`, `bin/land_v55/core/validation/migrate_v54_steps.py:7`, `bin/land_v55/core/validation/migrate_v54_steps.py:13`, `bin/land_v55/core/validation/migrate_v54_steps.py:14`, `bin/land_v55/core/validation/migrate_v54_steps.py:17`
+- `bin/land_v55/core/validation/move_backlog.py:3`
+- `bin/land_v55/core/validation/move_live_checkout.py:70`
+- `bin/land_v55/core/validation/promoted_notices.py:3`
+- `bin/land_v55/core/validation/slow_changed.py:5`
+- `bin/land_v55/core/validation/stage6_target.py:6`, `bin/land_v55/core/validation/stage6_target.py:11`
+- `bin/land_v55/core/validation/stage7.py:10`, `bin/land_v55/core/validation/stage7.py:11`
+- `bin/land_v55/core/validation/sync_integration.py:3`, `bin/land_v55/core/validation/sync_integration.py:4`, `bin/land_v55/core/validation/sync_integration.py:11`
+- `bin/land_v55/core/validation/tree_receipts.py:6`
+- `bin/land_v55/core/wo_trees/clear_stale_branch.py:7`, `bin/land_v55/core/wo_trees/clear_stale_branch.py:10`, `bin/land_v55/core/wo_trees/clear_stale_branch.py:14`, `bin/land_v55/core/wo_trees/clear_stale_branch.py:15`, `bin/land_v55/core/wo_trees/clear_stale_branch.py:16`
+- `bin/land_v55/core/wo_trees/wo_cut_git.py:10`, `bin/land_v55/core/wo_trees/wo_cut_git.py:19`
+- `bin/land_v55/core/wo_trees/wo_pull.py:6`, `bin/land_v55/core/wo_trees/wo_pull.py:10`
+- `bin/land_v55/cover_members.py:49`
+- `bin/land_v55/current_positions.py:8`
+- `bin/land_v55/docs_hold.py:19`
+- `bin/land_v55/docs_seat_commit.py:13`
+- `bin/land_v55/drain_items.py:45`, `bin/land_v55/drain_items.py:53`, `bin/land_v55/drain_items.py:56`
+- `bin/land_v55/ensure_ccwuji_repo.py:36`
+- `bin/land_v55/ensure_zone_folder.py:86`
+- `bin/land_v55/folder_lock_path.py:13`
+- `bin/land_v55/generated_targets.py:34`
+- `bin/land_v55/git_stdout.py:11`
+- `bin/land_v55/integration_onto_base.py:18`
+- `bin/land_v55/integration_proven.py:13`
+- `bin/land_v55/land_batch.py:100`
+- `bin/land_v55/land_under_zit_lock.py:79`
+- `bin/land_v55/landing_list.py:14`
+- `bin/land_v55/manifest_at.py:16`
+- `bin/land_v55/member_descriptions.py:10`
+- `bin/land_v55/off_path_no_new_failure.py:44`
+- `bin/land_v55/own_diff_hash.py:19`, `bin/land_v55/own_diff_hash.py:22`, `bin/land_v55/own_diff_hash.py:27`
+- `bin/land_v55/own_work_tree.py:9`
+- `bin/land_v55/pass_stands.py:23`
+- `bin/land_v55/plain_zit_run.py:12`
+- `bin/land_v55/recommit_g7_receipts.py:11`
+- `bin/land_v55/record_publish_evidence.py:22`
+- `bin/land_v55/record_tool_check.py:22`, `bin/land_v55/record_tool_check.py:25`
+- `bin/land_v55/removed_name_members.py:20`
+- `bin/land_v55/request_folder_target.py:21`
+- `bin/land_v55/require_tool_check.py:15`, `bin/land_v55/require_tool_check.py:45`
+- `bin/land_v55/save_unsaved_diff.py:14`, `bin/land_v55/save_unsaved_diff.py:15`, `bin/land_v55/save_unsaved_diff.py:18`
+- `bin/land_v55/session/api_resume/_landed.py:12`, `bin/land_v55/session/api_resume/_landed.py:15`
+- `bin/land_v55/session/api_resume/_remote_heads.py:11`, `bin/land_v55/session/api_resume/_remote_heads.py:12`
+- `bin/land_v55/session/api_resume/branch_leftovers.py:35`
+- `bin/land_v55/session/api_resume/cmd_sweep.py:19`, `bin/land_v55/session/api_resume/cmd_sweep.py:30`, `bin/land_v55/session/api_resume/cmd_sweep.py:37`, `bin/land_v55/session/api_resume/cmd_sweep.py:58`, `bin/land_v55/session/api_resume/cmd_sweep.py:62`, `bin/land_v55/session/api_resume/cmd_sweep.py:64`
+- `bin/land_v55/session/api_resume/drop_request_branches.py:16`, `bin/land_v55/session/api_resume/drop_request_branches.py:38`, `bin/land_v55/session/api_resume/drop_request_branches.py:39`, `bin/land_v55/session/api_resume/drop_request_branches.py:46`, `bin/land_v55/session/api_resume/drop_request_branches.py:48`
+- `bin/land_v55/session/api_resume/sweep_landed_branches.py:27`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:30`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:34`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:35`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:52`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:56`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:80`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:85`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:98`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:102`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:107`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:115`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:149`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:150`, `bin/land_v55/session/api_resume/sweep_landed_branches.py:169`
+- `bin/land_v55/session/branch_refs.py:9`, `bin/land_v55/session/branch_refs.py:11`, `bin/land_v55/session/branch_refs.py:13`
+- `bin/land_v55/session/check_team/check.py:36`, `bin/land_v55/session/check_team/check.py:59`, `bin/land_v55/session/check_team/check.py:117`, `bin/land_v55/session/check_team/check.py:129`, `bin/land_v55/session/check_team/check.py:131`
+- `bin/land_v55/session/check_team/has_file.py:5`
+- `bin/land_v55/session/check_team/tool_versions.py:28`
+- `bin/land_v55/session/cut_base.py:15`, `bin/land_v55/session/cut_base.py:18`, `bin/land_v55/session/cut_base.py:22`
+- `bin/land_v55/session/detached_on_base.py:30`, `bin/land_v55/session/detached_on_base.py:35`
+- `bin/land_v55/session/doors/_in_lane.py:9`, `bin/land_v55/session/doors/_in_lane.py:10`, `bin/land_v55/session/doors/_in_lane.py:12`, `bin/land_v55/session/doors/_in_lane.py:15`, `bin/land_v55/session/doors/_in_lane.py:18`
+- `bin/land_v55/session/doors/_worktree_of.py:9`
+- `bin/land_v55/session/doors/carried_trailers.py:11`
+- `bin/land_v55/session/doors/changed_paths.py:11`, `bin/land_v55/session/doors/changed_paths.py:15`
+- `bin/land_v55/session/doors/cmd_accept.py:15`, `bin/land_v55/session/doors/cmd_accept.py:18`, `bin/land_v55/session/doors/cmd_accept.py:22`, `bin/land_v55/session/doors/cmd_accept.py:24`, `bin/land_v55/session/doors/cmd_accept.py:28`, `bin/land_v55/session/doors/cmd_accept.py:35`, `bin/land_v55/session/doors/cmd_accept.py:40`, `bin/land_v55/session/doors/cmd_accept.py:42`, `bin/land_v55/session/doors/cmd_accept.py:43`, `bin/land_v55/session/doors/cmd_accept.py:47`
+- `bin/land_v55/session/doors/cmd_discard.py:13`, `bin/land_v55/session/doors/cmd_discard.py:16`
+- `bin/land_v55/session/doors/cmd_integrate.py:19`, `bin/land_v55/session/doors/cmd_integrate.py:20`, `bin/land_v55/session/doors/cmd_integrate.py:41`, `bin/land_v55/session/doors/cmd_integrate.py:43`, `bin/land_v55/session/doors/cmd_integrate.py:45`, `bin/land_v55/session/doors/cmd_integrate.py:46`, `bin/land_v55/session/doors/cmd_integrate.py:47`, `bin/land_v55/session/doors/cmd_integrate.py:50`, `bin/land_v55/session/doors/cmd_integrate.py:53`, `bin/land_v55/session/doors/cmd_integrate.py:55`, `bin/land_v55/session/doors/cmd_integrate.py:57`, `bin/land_v55/session/doors/cmd_integrate.py:59`
+- `bin/land_v55/session/doors/cmd_promote.py:18`, `bin/land_v55/session/doors/cmd_promote.py:21`
+- `bin/land_v55/session/doors/cmd_pull_down.py:17`, `bin/land_v55/session/doors/cmd_pull_down.py:19`
+- `bin/land_v55/session/doors/cmd_push_up.py:16`, `bin/land_v55/session/doors/cmd_push_up.py:41`
+- `bin/land_v55/session/doors/cmd_ready.py:17`
+- `bin/land_v55/session/doors/cmd_register.py:13`, `bin/land_v55/session/doors/cmd_register.py:19`, `bin/land_v55/session/doors/cmd_register.py:26`, `bin/land_v55/session/doors/cmd_register.py:37`, `bin/land_v55/session/doors/cmd_register.py:39`
+- `bin/land_v55/session/doors/cmd_remove_worktree.py:14`, `bin/land_v55/session/doors/cmd_remove_worktree.py:18`, `bin/land_v55/session/doors/cmd_remove_worktree.py:28`, `bin/land_v55/session/doors/cmd_remove_worktree.py:30`, `bin/land_v55/session/doors/cmd_remove_worktree.py:33`, `bin/land_v55/session/doors/cmd_remove_worktree.py:34`, `bin/land_v55/session/doors/cmd_remove_worktree.py:35`, `bin/land_v55/session/doors/cmd_remove_worktree.py:36`
+- `bin/land_v55/session/doors/cmd_retire.py:14`, `bin/land_v55/session/doors/cmd_retire.py:17`, `bin/land_v55/session/doors/cmd_retire.py:18`, `bin/land_v55/session/doors/cmd_retire.py:19`
+- `bin/land_v55/session/doors/cmd_squash.py:20`
+- `bin/land_v55/session/doors/merge_into.py:9`, `bin/land_v55/session/doors/merge_into.py:11`, `bin/land_v55/session/doors/merge_into.py:12`
+- `bin/land_v55/session/doors/originals.py:8`
+- `bin/land_v55/session/doors/push_range.py:13`, `bin/land_v55/session/doors/push_range.py:19`
+- `bin/land_v55/session/doors/read_picks.py:17`
+- `bin/land_v55/session/doors/squash_onto.py:10`, `bin/land_v55/session/doors/squash_onto.py:12`, `bin/land_v55/session/doors/squash_onto.py:13`, `bin/land_v55/session/doors/squash_onto.py:14`
+- `bin/land_v55/session/doors/unit_provenance.py:9`
+- `bin/land_v55/session/git/branch_exists.py:7`
+- `bin/land_v55/session/git/checkout_of.py:14`
+- `bin/land_v55/session/git/clean_git_locks.py:12`
+- `bin/land_v55/session/git/commit_tree.py:11`
+- `bin/land_v55/session/git/common_dir.py:7`
+- `bin/land_v55/session/git/head_branch.py:8`
+- `bin/land_v55/session/git/is_dirty.py:7`
+- `bin/land_v55/session/git/move_branch.py:10`, `bin/land_v55/session/git/move_branch.py:15`
+- `bin/land_v55/session/git/out.py:6`, `bin/land_v55/session/git/out.py:7`
+- `bin/land_v55/session/git/ref_exists.py:7`
+- `bin/land_v55/session/git/repo_name_of.py:11`
+- `bin/land_v55/session/init/cmd_init.py:7`
+- `bin/land_v55/session/init/repo_access_missing.py:16`, `bin/land_v55/session/init/repo_access_missing.py:20`
+- `bin/land_v55/session/manifest/discover_lanes.py:49`, `bin/land_v55/session/manifest/discover_lanes.py:59`, `bin/land_v55/session/manifest/discover_lanes.py:63`
+- `bin/land_v55/session/pins/cmd_repin.py:25`, `bin/land_v55/session/pins/cmd_repin.py:32`, `bin/land_v55/session/pins/cmd_repin.py:36`
+- `bin/land_v55/session/plan_check.py:83`, `bin/land_v55/session/plan_check.py:93`
+- `bin/land_v55/session/remote_backup_warning.py:10`, `bin/land_v55/session/remote_backup_warning.py:14`
+- `bin/land_v55/session/rt/cmd_sweep.py:7`, `bin/land_v55/session/rt/cmd_sweep.py:17`, `bin/land_v55/session/rt/cmd_sweep.py:29`, `bin/land_v55/session/rt/cmd_sweep.py:30`, `bin/land_v55/session/rt/cmd_sweep.py:31`, `bin/land_v55/session/rt/cmd_sweep.py:33`, `bin/land_v55/session/rt/cmd_sweep.py:35`
+- `bin/land_v55/session/snapshots/cmd_drop.py:11`, `bin/land_v55/session/snapshots/cmd_drop.py:12`
+- `bin/land_v55/session/status/cmd_status.py:13`, `bin/land_v55/session/status/cmd_status.py:20`, `bin/land_v55/session/status/cmd_status.py:35`, `bin/land_v55/session/status/cmd_status.py:36`, `bin/land_v55/session/status/cmd_status.py:39`
+- `bin/land_v55/session/teardown/cmd_teardown.py:36`, `bin/land_v55/session/teardown/cmd_teardown.py:41`, `bin/land_v55/session/teardown/cmd_teardown.py:42`
+- `bin/land_v55/session/v55_mirror.py:13`, `bin/land_v55/session/v55_mirror.py:28`
+- `bin/land_v55/session/worktrees/backup.py:14`, `bin/land_v55/session/worktrees/backup.py:20`
+- `bin/land_v55/session/worktrees/ensure_branch.py:8`, `bin/land_v55/session/worktrees/ensure_branch.py:12`
+- `bin/land_v55/session/worktrees/ensure_worktree.py:33`, `bin/land_v55/session/worktrees/ensure_worktree.py:35`, `bin/land_v55/session/worktrees/ensure_worktree.py:36`
+- `bin/land_v55/session/worktrees/guard_push.py:10`
+- `bin/land_v55/squash_hunks.py:13`
+- `bin/land_v55/squash_member_subjects.py:8`
+- `bin/land_v55/squash_paths.py:15`
+- `bin/land_v55/squash_wos.py:29`
+- `bin/land_v55/uncommitted.py:31`
+- `bin/land_v55/wait_for_verdict.py:49`
+- `bin/land_v55/wo_cut_folder.py:32`
+- `bin/land_v55/wuji_published.py:16`, `bin/land_v55/wuji_published.py:17`, `bin/land_v55/wuji_published.py:25`
+- `bin/land_v55/zone_at_base.py:16`
+- `bin/land_v55/zone_boundary.py:23`
+- `bin/land_v55/zone_branch_exists.py:11`
+- `bin/land_v55/zone_folder_paths.py:82`
+- `bin/land_v55/zone_holds_published.py:17`
+- `share/claude-hooks/provenance_hook/gitdir_of.py:10`
+- `share/claude-hooks/provenance_hook/main.py:57`, `share/claude-hooks/provenance_hook/main.py:64`
+- `share/claude-hooks/worktree-create.py:40`, `share/claude-hooks/worktree-create.py:43`, `share/claude-hooks/worktree-create.py:52`
+- `share/claude-hooks/worktree-remove.py:14`, `share/claude-hooks/worktree-remove.py:16`, `share/claude-hooks/worktree-remove.py:19`, `share/claude-hooks/worktree-remove.py:21`
+- `share/claude-hooks/zone_guard/git_changes.py:22`, `share/claude-hooks/zone_guard/git_changes.py:26`, `share/claude-hooks/zone_guard/git_changes.py:27`
+- `share/claude-hooks/zone_guard/guard_git.py:7`
+- `share/claude-hooks/zone_guard/request_base.py:42`, `share/claude-hooks/zone_guard/request_base.py:43`, `share/claude-hooks/zone_guard/request_base.py:51`, `share/claude-hooks/zone_guard/request_base.py:56`
+- `share/claude-hooks/zone_guard/shell_write_undo.py:23`, `share/claude-hooks/zone_guard/shell_write_undo.py:30`, `share/claude-hooks/zone_guard/shell_write_undo.py:31`, `share/claude-hooks/zone_guard/shell_write_undo.py:33`, `share/claude-hooks/zone_guard/shell_write_undo.py:42`, `share/claude-hooks/zone_guard/shell_write_undo.py:43`, `share/claude-hooks/zone_guard/shell_write_undo.py:50`
+- `share/claude-hooks/zone_guard/shell_writes_check.py:62`
+- `share/claude-hooks/zone_guard/shell_writes_record.py:41`
+- `share/codeteam_diff_plus_lines.py:16`
+- `share/codeteam_jj_add_zone_folder.py:20`
+- `share/codeteam_jj_ccwuji_commit.py:11`, `share/codeteam_jj_ccwuji_commit.py:39`, `share/codeteam_jj_ccwuji_commit.py:40`
+- `share/codeteam_jj_ccwuji_move_zones.py:78`, `share/codeteam_jj_ccwuji_move_zones.py:83`, `share/codeteam_jj_ccwuji_move_zones.py:91`
+- `share/codeteam_jj_ccwuji_squash_settled.py:95`
+- `share/codeteam_jj_description.py:9`
+- `share/codeteam_jj_file_list.py:12`
+- `share/codeteam_jj_fix_diff.py:10`
+- `share/codeteam_jj_fix_folder.py:21`
+- `share/codeteam_jj_land.py:28`, `share/codeteam_jj_land.py:44`
+- `share/codeteam_jj_messages.py:9`
+- `share/codeteam_jj_publish.py:35`, `share/codeteam_jj_publish.py:41`
+- `share/codeteam_jj_put_folder_on.py:13`
+- `share/codeteam_jj_remove_folder.py:23`
+- `share/codeteam_jj_reset_integration.py:20`, `share/codeteam_jj_reset_integration.py:27`
+- `share/codeteam_jj_rework.py:40`
+- `share/codeteam_jj_seen_changes.py:12`
+- `share/codeteam_jj_setup_repo.py:41`, `share/codeteam_jj_setup_repo.py:52`
+- `share/codeteam_jj_show.py:15`
+- `share/codeteam_jj_sparse_list.py:14`
+- `share/codeteam_jj_squash_out.py:19`
+- `share/codeteam_jj_widen_folder.py:24`
+- `share/codeteam_jj_widen_state.py:40`, `share/codeteam_jj_widen_state.py:71`
+- `share/codeteam_jj_withdraw.py:21`
+- `share/codeteam_merged_base.py:40`, `share/codeteam_merged_base.py:43`, `share/codeteam_merged_base.py:49`, `share/codeteam_merged_base.py:52`
+- `share/codeteam_merged_landing.py:13`
+- `share/lane_cleanup_landing.py:28`, `share/lane_cleanup_landing.py:33`
+- `v2/codeteam2/own_work_time.py:14`, `v2/codeteam2/own_work_time.py:17`
+- `v2/codeteam2/patrol/findings.py:145`
+- `v2/codeteam2/scheduler/runtime_backup.py:34`
+- `v2/codeteam2/scheduler/runtime_backup_branches.py:14`, `v2/codeteam2/scheduler/runtime_backup_branches.py:17`, `v2/codeteam2/scheduler/runtime_backup_branches.py:22`, `v2/codeteam2/scheduler/runtime_backup_branches.py:39`
+- `zone/zone_tool/cmd_commit_record.py:27`, `zone/zone_tool/cmd_commit_record.py:61`, `zone/zone_tool/cmd_commit_record.py:62`
+- `zone/zone_tool/code_hash.py:34`
+- `zone/zone_tool/commit_state.py:26`, `zone/zone_tool/commit_state.py:30`, `zone/zone_tool/commit_state.py:32`
+- `zone/zone_tool/exclude_ledger.py:19`, `zone/zone_tool/exclude_ledger.py:23`
+- `zone/zone_tool/git_dir.py:8`
+- `zone/zone_tool/snapshot.py:23`, `zone/zone_tool/snapshot.py:37`
+- `zone/zone_tool/top.py:8`
+
+### wuji
+
+- Executable, floor and actor — share/codeteam_jj.py:32,40,42
+- JSON call, held-lock wait and process errors — share/codeteam_ccwuji.py:22,56 and share/codeteam_ccwuji_lock_held.py:4
+- Version — share/codeteam_ccwuji_require_version.py:11,14
+- Stale request index — share/codeteam_stale_index_lock.py:10,34
+- Initialization and guard — share/codeteam_jj_setup_repo.py:24,26,33
+- Zone and request creation — share/codeteam_jj_add_zone_folder.py:22,24 and share/codeteam_jj_add_request_folder.py:31,42
+- Need — share/codeteam_jj_add_request_folder.py:86 and share/codeteam_jj_widen_folder.py:37
+- Refresh — share/codeteam_jj_refresh_with.py:15, share/codeteam_jj_put_folder_on.py:16 and share/codeteam_jj_widen_folder.py:27
+- Release — share/codeteam_jj_release_folder.py:11
+- Remove — share/codeteam_jj_remove_folder.py:16, share/codeteam_jj_add_request_folder.py:109 and bin/land_v55/remove_request_tree.py:36
+- Temporary widening — share/codeteam_jj_widen_for_run.py:17 and share/codeteam_jj_ccwuji_squash_settled.py:101
+- Narrowing — share/codeteam_jj_narrow_folder.py:14 and share/codeteam_jj_ccwuji_squash_settled.py:112
+- Status — share/codeteam_jj_ccwuji_squash_settled.py:55, bin/land_v55/cmd_join.py:103, bin/land_v55/request_partners.py:22, bin/land_v55/paused_replay.py:14, bin/land_v55/pass_stands.py:16 and bin/land_v55/report_moved_zone.py:63
+- Save and commit-files — share/codeteam_jj_save_paths.py:12 and share/codeteam_jj_commit_files.py:12
+- Join and resolve — share/codeteam_jj_join.py:32 and share/codeteam_jj_settle_receipts.py:27
+- Squash, rework and fold — share/codeteam_jj_squash.py:27, share/codeteam_jj_rework.py:45, share/codeteam_jj_fold_fix.py:24 and share/codeteam_jj_ccwuji_squash_settled.py:25,30,46
+- Withdraw — share/codeteam_jj_withdraw.py:26
+- Rereview — share/codeteam_jj_unchanged_since.py:16, share/codeteam_jj_show.py:16 and share/codeteam_jj_ccwuji_move_zones.py:193
+- Trial merge and evidence — share/codeteam_jj_would_merge.py:24 and bin/land_v55/add_evidence.py:19
+- Land and back-out — share/codeteam_jj_land.py:32 and share/codeteam_jj_reset_integration.py:24
+- Publish and after-publish — share/codeteam_jj_publish.py:25 and share/codeteam_jj_ccwuji_move_zones.py:98,105
+
+### ccjin
+
+- JSON execution and parsing — zone/zone_tool/ccjin_json.py:13,33,49,53 and bin/land_v55/ccjin_answer.py:10
+- Version and inventory — bin/land_v55/ccjin_g7_steps.py:40,58, bin/land_v55/cover_members.py:25, bin/land_v55/cover_paths.py:15 and zone/zone_tool/ccjin_widen_call.py:53
+- Zone selections and status — zone/zone_tool/ccjin_level.py:35,37, zone/zone_tool/ccjin_checks.py:90, zone/zone_tool/cmd_commit_record.py:68, zone/zone_tool/cmd_covered.py:67 and zone/zone_tool/cmd_test_status.py:47
+- Selected checks and receipt inspection — zone/zone_tool/ccjin_run_printed.py:12 and zone/zone_tool/ccjin_checks.py:59,69,74,100
+- Commands and single files — zone/zone_tool/ccjin_command_run.py:26,29, zone/zone_tool/ccjin_file_run.py:43 and zone/zone_tool/ccjin_zone_run.py:27
+- Commit receipts — zone/zone_tool/cmd_commit_record.py:72 and bin/land_v55/ccjin_proven.py:15
+- Working-tree receipt lookup — share/codeteam_jin_receipts_passing.py:69 and bin/land_v55/core/queue/jin_receipts_passing.py:54
+- Unit and level status — bin/land_v55/ccjin_unit_status.py:14, bin/land_v55/ccjin_units_proven.py:20, bin/land_v55/ccjin_has_checks.py:18 and bin/land_v55/cover_members.py:42
+- Runs by level or ID — share/codeteam_rit_steps.py:14, bin/land_v55/core/landing/zone_tests.py:19, bin/land_v55/ccjin_run_args.py:14, bin/land_v55/ccjin_zit.py:44, bin/land_v55/ccjin_g7_steps.py:27 and bin/land_v55/rerun_g7_steps.py:35
+- Fresh runs and failed check lookup — bin/land_v55/fresh_failed_receipts.py:37,55,63,85 and bin/land_v55/g7_test_failures.py:20,46
+- Validation runs and outstanding proofs — bin/land_v55/core/validation/ccjin_validation_runs.py:23 and bin/land_v55/core/validation/ccjin_validate.py:69
+
+### panes
+
+- Session environment, executable and command decoding — `v2/codeteam2/herdr/constants.py:5`, `v2/codeteam2/herdr/herdr.py:13`, `v2/codeteam2/herdr/herdr_run.py:16`, `v2/codeteam2/plugin/herdr_bin.py:4`, `v2/codeteam2/plugin/herdr_json.py:7`.
+- Server checks, label and launch — `v2/codeteam2/herdr/herdr_server_running.py:7`, `v2/codeteam2/herdr/launchd_label.py:11`, `v2/codeteam2/herdr/herdr_ensure_server.py:26`, `v2/codeteam2/herdr/herdr_ensure_server.py:94`, `v2/codeteam2/herdr/herdr_ensure_server.py:123`.
+- Workspace, tab and pane commands — `v2/codeteam2/herdr/herdr.py:31-75`, `v2/codeteam2/deck/app.py:64`, `v2/codeteam2/deck/app.py:70`, `v2/codeteam2/deck/collect/_start_herdr.py:12-13`, `v2/codeteam2/plugin/focused_agent.py:15`, `v2/codeteam2/plugin/focused_workspace_label.py:15`.
+- Agent operations and foreground ownership — `v2/codeteam2/herdr/herdr.py:78-105`, `v2/codeteam2/herdr/herdr_agent_identity.py:6`, `v2/codeteam2/herdr/herdr_agent_process.py:6`, `v2/codeteam2/herdr/herdr_foreground_leader.py:5`, `v2/codeteam2/herdr/process_birth.py:14`.
+- Notifications — `v2/codeteam2/herdr/herdr.py:107`, `v2/codeteam2/plugin/notify.py:7`, `bin/buildq/watchdog/notify.py:7`, `bin/land_v55/core/review/tell_bob.py:10`.
+- Window creation and configuration — `share/codeteam_tmux_terminal_start.py:18`, `bin/land_v55/session/launch/tmux.py:6`, `bin/land_v55/session/launch/tmux_add.py:6`, `bin/land_v55/session/launch/tmux_setup.py:6`, `bin/land_v55/session/launch/tmux_attached.py:6`.
+- Window discovery, ownership and typing — `bin/land_v55/session/sleep/live_tabs.py:6`, `bin/land_v55/session/runtime/owned_pane.py:19`, `bin/land_v55/session/runtime/type_into.py:14-16`, `bin/land_v55/session/runtime/type_checked.py:26-28`.
+- In-memory client — `v2/tests/conftest.py:138`.
+
+- W7 owes `bin/land_v55/session/sleep/live_tabs.py:12` the same pipe-delimited format and bounded split. Tmux 3.6 rewrites literal tabs as underscores.
+
+### mailstore
+
+- Opening, migrations, flags and timestamps — `v2/codeteam2/store/store.py:4`, `v2/codeteam2/store/store_init.py:26`, `v2/codeteam2/store/constants.py:7`, `v2/codeteam2/store/now.py:4`.
+- Message creation, log and retrieval — `v2/codeteam2/store/store_add.py:6`, `v2/codeteam2/store/store_get.py:4`, `v2/codeteam2/store/store_pending.py:4`.
+- Delivery and drop updates — `v2/codeteam2/store/store_mark.py:5`, `v2/codeteam2/store/store_settle_held.py:7`, `v2/codeteam2/store/store_release.py:4`, `v2/codeteam2/store/store_drop.py:4`.
+- History and counts — `v2/codeteam2/store/store_recent.py:5`, `v2/codeteam2/store/store_after.py:5`, `v2/codeteam2/store/store_counts.py:4`.
+- Read-only connections and queries — `v2/codeteam2/deck/collect/_messages.py:18`, `v2/codeteam2/deck/collect/_mail_summary.py:105`, `v2/codeteam2/deck/collect/_mail_summary.py:135`, `v2/codeteam2/deck/collect/_summarise_messages.py:14`, `v2/codeteam2/deck/collect/_summarise_messages.py:22`, `v2/tools/status_counts/team_counts.py:53-57`.
+- In-memory stores — `v2/tests/conftest.py:266`, `v2/tests/test_say.py:37`.
+
+### launchd
+
+- Launch and retry — `share/codeteam_launchd.py:12`, `share/codeteam_launchd_launchctl.py:6`, `share/codeteam_launchd_bootstrap.py:6`, `share/codeteam_launchd_wait_for_bootout.py:6`, `share/codeteam_launchd_reinstall.py:8`, `bin/buildq/watchdog/launchd_reinstall.py:6`, `bin/land_v55/core/runners/launchd_reinstall.py:3`.
+- Label discovery and retirement — `share/codeteam_runner_jobs.py:18-19`, `share/codeteam_launchd_old_label.py:6`, `share/codeteam_launchd_old_prefix_labels.py:8`, `share/codeteam_launchd_old_job_installed.py:8`, `share/codeteam_launchd_old_job_present.py:8`, `share/codeteam_launchd_retire_old_label.py:8`, `bin/buildq/watchdog/launchd_old_prefix_labels.py:7`, `bin/buildq/watchdog/launchd_retire_old_label.py:6`, `bin/land_v55/core/runners/cmd_service.py:48`, `bin/land_v55/core/runners/cmd_service.py:81`.
+- Service listing, status and unload — `bin/codeteam-stop:12-13`, `bin/land_v55/core/runners/cmd_service.py:68`, `bin/land_v55/core/runners/cmd_service.py:109`, `bin/land_v55/session/check_team/check.py:123`, `bin/buildq/watchdog/runner_problems.py:26`, `bin/buildq/watchdog/tell_orchestrator.py:30`, `v2/codeteam2/herdr/herdr_ensure_server.py:50`, `v2/codeteam2/herdr/herdr_ensure_server.py:107-113`, `v2/codeteam2/herdr/herdr_ensure_server.py:125`.
+- Kickstart — `bin/codeteam-slot:215`, `zone/zone_tool/start_runner.py:26`, `bin/land_v55/core/validation/buildq_restart_step.py:33`.
+- Four FakeLaunchctl definitions — `zone/tests/test_launchd.py:34`, `bin/buildq/watchdog/tests/conftest.py:79`, `tests/integration/conftest.py:926`, `tests/unit/land-v52-service.py:26`.
+
+### net
+
+- HTTP transport — `v2/codeteam2/moot_guard/moot_call.py:17-22`. JSON-RPC construction and structured content handling stay with the caller. `v2/codeteam2/transport/moot_push_transport.py:10` raises NotImplementedError and has no HTTP implementation to move.

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from lane_ran_no_tests import lane_ran_no_tests
 from lane_shows_ran import lane_shows_ran
-from lane_strip_colour import lane_strip_colour
+from dan.failures.strip_colour import lane_strip_colour
 
 from zone_tool.cargo_group_tests import cargo_group_tests
 from zone_tool.package_of import package_of

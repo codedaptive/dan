@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from buildq.exit_fields import exit_fields
-from buildq.runner.lock_stall import LockStall
+from dan.model.errors import LockStall
 
 
 class RunnerSettleOver:

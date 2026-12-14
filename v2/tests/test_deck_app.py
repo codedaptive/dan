@@ -10,7 +10,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from codeteam2.herdr import HerdrError
+from dan.model.errors import HerdrError
 from deck_support import NOW, FakeDeckHerdr
 
 

@@ -6,10 +6,11 @@ normal. The fix is a fix-forward order in the owning zone." So at Stage 3 a secu
 back, never refuses its next land, and is not closed by the work order landing; it stays open until its fix-forward
 lands with --fixes. Every other kind holds as before.
 """
+from dan.model.records import Finding
 
 SECURITY = "security"
 
 
-def finding_holds(finding: dict) -> bool:
+def finding_holds(finding: Finding) -> bool:
     """False for a security finding (finding["kind"] == "security"), True for any other kind."""
     return finding.get("kind") != SECURITY

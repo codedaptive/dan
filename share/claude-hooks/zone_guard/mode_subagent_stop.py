@@ -7,7 +7,7 @@ Stdlib only.
 import json
 
 from zone_guard.ccwuji_snapshot import ccwuji_snapshot
-from zone_guard.tail_lines import tail_lines
+from codeteam_read_tail import read_tail
 
 # Claude Code writes the cwd on each user and assistant record, so the last few hundred KB normally hold one; the read
 # stays cheap however long the subagent ran. When the last record is longer than this window, the tail holds no whole
@@ -22,7 +22,7 @@ def mode_subagent_stop(d):
         path = d.get("agent_transcript_path")
         if not path:
             return
-        for line in reversed(tail_lines(path, _TAIL_BYTES)):
+        for line in reversed(read_tail(path, _TAIL_BYTES) or []):
             try:
                 cwd = json.loads(line).get("cwd")
             except (ValueError, AttributeError):

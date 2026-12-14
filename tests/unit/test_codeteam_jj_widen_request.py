@@ -9,6 +9,7 @@ import pytest
 
 import codeteam_jj
 import codeteam_jj_widen_request as widen
+from dan.model.errors import JjError
 
 FOLDER = Path("/virtual/request-42")
 MANIFEST = "/virtual/team.toml"
@@ -195,6 +196,8 @@ def test_ccwuji_widen_record(initial, boundary, check_exit, merge_parents, expec
         if "rev-parse" in argv:
             return finished(stdout=("3333333333333333333333333333333333333333\n" if state["after_widen"]
                                     else "1111111111111111111111111111111111111111\n"))
+        if argv[3:5] == ["merge-base", "HEAD"] and argv[5:] == ["refs/heads/zone/zone"]:
+            return finished(stdout=("boundary-id" if boundary else "base-id") + "\n")
         if "log" in argv:
             revision = "boundary-id" if boundary else "base-id"
             excluded = argv[argv.index("--not") + 1:] if "--not" in argv else []
@@ -261,3 +264,11 @@ def test_failure_prints_one_stderr_line_without_raising(capsys, finished, ccwuji
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == f"zone-tool: request folder not widened: {tail}\n"
+
+
+def test_unreadable_manifest_skips_history_and_widen(monkeypatch):
+    read = Mock(side_effect=JjError("unreadable manifest"))
+    monkeypatch.setattr(codeteam_jj, "codeteam_jj_manifest", read)
+    monkeypatch.setattr(codeteam_jj, "codeteam_jj_history", Mock(side_effect=AssertionError))
+    widen.jj_widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}, run=pytest.fail)
+    read.assert_called_once_with(MANIFEST)

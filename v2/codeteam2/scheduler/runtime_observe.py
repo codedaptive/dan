@@ -1,7 +1,7 @@
 """Runtime.observe: one read of the team's agents in herdr."""
 import time
 
-from ..herdr import HerdrError
+from dan.model.errors import HerdrError
 
 
 def _read_observation(self, ws):

@@ -1,14 +1,13 @@
-import tomllib
 from pathlib import Path
 
 from ..team.seat_name import seat_name
+from .peers import peer_data
 
 
 def say_hint(target: tuple[Path, str] | None, sender: str, kind: str, text: str) -> str:
     recipient = "<its orchestrator>"
     if target and target[1] == "orc":
-        try:
-            recipient = seat_name(tomllib.loads(target[0].read_text()), "orchestrator")
-        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
-            pass
+        data = peer_data(target[0])
+        if data is not None:
+            recipient = seat_name(data, "orchestrator")
     return f'codeteam2 say <its manifest> general {sender} {kind} {recipient} "{text}"'

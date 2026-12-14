@@ -11,6 +11,7 @@ import time
 
 BIN = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BIN.parent / "share"))
+sys.path.insert(0, str(BIN.parent / "lib"))
 sys.path.insert(0, str(BIN))
 
 from buildq.slot.exit_like_tool import exit_like_tool  # noqa: E402

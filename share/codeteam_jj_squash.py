@@ -1,5 +1,7 @@
 """squash: squash a zone's changes since its origin into one new commit with ccwuji, for codeteam_jj.squash."""
 
+from dan.model.history import Refusal
+
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
@@ -23,7 +25,7 @@ def squash(repo, zone_folder, origin, zone, message, *, run=None, lock=None) -> 
         # with "-" is never read as a flag.
         answer = host._ccwuji_squash_settled(repo, zone_folder, origin,
                                              ["squash", zone.removeprefix("zone/"), f"--message={message}"], run=run)
-        if answer["outcome"] == "nothing-to-squash":
+        if answer["outcome"] == Refusal.NOTHING_TO_SQUASH:
             # ccwuji squashes from the zone's configured origin, so the origin argument is not named here.
             raise host.JjError(f"zone {zone} has nothing to squash since its origin")
         host._zone_file(repo, host.SQUASH_PREFIX, zone).write_text(answer["change_id"] + "\n")

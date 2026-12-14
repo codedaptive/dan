@@ -1,0 +1,2 @@
+- Legacy nonzero exits never become success or a request for another batch — lib/dan/tests/test_jin.py::test_legacy_exits
+- A pending prove batch retains findings and feedback and cannot pass as a completed proof — lib/dan/tests/test_jin.py::test_batch

@@ -1,5 +1,5 @@
 """Runtime.alert: Bob told of an agent blocked in its pane; the orchestrator too unless it is the blocked session."""
-from ..team import Session
+from dan.model.team import Session
 from ..team.seat_name import seat_name
 
 

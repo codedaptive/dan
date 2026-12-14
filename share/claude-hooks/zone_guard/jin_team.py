@@ -1,4 +1,4 @@
-import tomllib
+from dan.manifest import reader
 
 from zone_guard.manifest import manifest
 
@@ -9,7 +9,7 @@ def jin_team() -> bool:
     be opened, decoded or parsed gives False, and the team's writes are judged as for any other team."""
     try:
         with open(manifest(), "rb") as f:
-            data = tomllib.load(f)
+            data = reader.loads(f.read())
     except (OSError, ValueError):   # TOMLDecodeError and a non-UTF-8 file's UnicodeDecodeError are both ValueError
         return False
-    return "jin.toml" in ((data.get("land") or {}).get("root_files") or [])
+    return reader.uses_jin(data, strict=True)

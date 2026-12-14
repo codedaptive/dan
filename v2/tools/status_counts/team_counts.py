@@ -4,7 +4,8 @@ from datetime import datetime, timezone, tzinfo
 import os
 from pathlib import Path
 import sqlite3
-import tomllib
+
+from dan.manifest import reader
 
 from status_counts.lead_traffic import lead_traffic
 from status_counts.log_messages import log_messages
@@ -23,7 +24,7 @@ _TOKEN_KEYS = ("input", "output", "cache_read", "cache_write", "calls")
 
 def team_counts(team: str, team_root: Path, manifest: Path, projects_root: Path,
                 start: datetime, end: datetime, local_tz: tzinfo, home: Path) -> dict:
-    config = tomllib.loads(manifest.read_text())
+    config = reader.loads(manifest.read_text())
     orc, designer, log_paths = manifest_roles(config, team_root)
     sources = [str(manifest)]
     transcripts = team_transcripts(projects_root, team, os.path.expanduser(config["repo"]), start.timestamp(), home=home,

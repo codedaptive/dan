@@ -1,7 +1,7 @@
 """Runtime.redeliver: a prompt that started no turn, put back or held."""
 from .. import scheduler as _pkg
 from ..store import FLAG_NO_TURN_NOTED
-from ..team import Session
+from dan.model.team import Session
 from ..team.seat_name import seat_name
 from .transcript_state import transcript_state
 

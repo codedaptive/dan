@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from codeteam_ran import JOB_RAN
+from dan.timefmt.ran import JOB_RAN
 
 
 @pytest.mark.parametrize("fresh,pid,ends,wait,exit_code,nested,fake_clock,beat_at,start_wait,tick,joined", [

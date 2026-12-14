@@ -9,18 +9,19 @@ import datetime as dt
 # every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from ..check_agents import check_agents
-from ..herdr import HerdrError
+from dan.model.errors import HerdrError
 from ..start_or_hold import start_or_hold
 from ..store import FLAG_NO_WAKE, RUNTIME
 from ..turn_since_start import TURN_STATUSES, turn_since_start
 from .capture_identity import capture_identity
 from .clean_idle_lane import clean_idle_lane
-from .constants import GATHER_S, READY, START_GRACE_S, WARM_S
+from dan.model.scheduler import READY, START_GRACE_S
+from .constants import GATHER_S, WARM_S
 from .exited_idle_lanes import exited_idle_lanes
 from .last_turn_end import last_turn_end
 from .pending_request import pending_request
 from .plan import plan
-from .prompt_names import prompt_names
+from dan.transcripts.prompts import prompt_names
 from .recover_unknown_owner import recover_unknown_owner
 from .refresh_in_progress import refresh_in_progress
 from .restart_marked import restart_marked

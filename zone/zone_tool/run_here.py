@@ -25,10 +25,10 @@ sys.path.append(str(_ZONE.parent / "bin"))
 from buildq.exit_fields import exit_fields  # noqa: E402
 
 _NO_EXIT = "no exit code was collected"
-# The child's first lines: the zone and share folders go on sys.path (argv 1 and 2) as bin/zone-tool puts them, not
+# The child's first lines: zone, lib and share go on sys.path (argv 1 to 3) as bin/zone-tool puts them, not
 # on PYTHONPATH, which cmd_test's own child would inherit and so see an environment a runner's run does not; this
 # module then adds bin itself.
-_BOOT = ("import runpy, sys; sys.path[0:0] = sys.argv[1:3]; sys.argv = ['zone_tool.run_here', *sys.argv[3:]]; "
+_BOOT = ("import runpy, sys; sys.path[0:0] = sys.argv[1:4]; sys.argv = ['zone_tool.run_here', *sys.argv[4:]]; "
          "runpy.run_module('zone_tool.run_here', run_name='__main__')")
 
 
@@ -74,7 +74,8 @@ def _spawn(q, ticket, test_args):
     folder cannot shadow zone_tool. The job's pid becomes the child's at once, only while the job is
     still running, so the runner sees a live pid for as long as the run lasts; a pid write that fails leaves the
     client's pid and is not a failed start, so the test never runs twice."""
-    argv = [sys.executable, "-P", "-c", _BOOT, str(_ZONE), str(_ZONE.parent / "share"), str(q), ticket, *test_args]
+    argv = [sys.executable, "-P", "-c", _BOOT, str(_ZONE), str(_ZONE.parent / "lib"),
+            str(_ZONE.parent / "share"), str(q), ticket, *test_args]
     with open(q / f"{ticket}.log", "a") as log:
         child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                  env={**os.environ, TICKET: ticket}, start_new_session=True)

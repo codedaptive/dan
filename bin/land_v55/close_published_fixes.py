@@ -3,20 +3,20 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def close_published_fixes(team: Team, change_id: str) -> None:
+def close_published_fixes(team: Team, change_id: str, target: str) -> None:
     """Close the findings and slow-tests follow-ups change_id fixes, then retry each leftover: every other entry in
     FIXES_FILE whose change is published, in the file's order. Each ID closed is printed; a close that fails is one
     stderr line, whatever the exception, and the next goes on, so the publish, which has happened, never stops here.
     Entries of unpublished changes are left."""
-    _close_one(team, change_id)
+    _close_one(team, change_id, target)
     for leftover in _leftovers(team, change_id):
-        _close_one(team, leftover)
+        _close_one(team, leftover, target)
 
 
-def _close_one(team: Team, change_id: str) -> None:
+def _close_one(team: Team, change_id: str, target: str) -> None:
     """close_fixes for change_id, printing each ID closed; any exception is one stderr line."""
     try:
-        closed = host.close_fixes(team, change_id)
+        closed = host.close_fixes(team, change_id, target)
     except Exception as e:
         print(f"findings fixed by {change_id} not closed: {e}", file=host.sys.stderr)
         return

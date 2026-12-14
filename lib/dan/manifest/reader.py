@@ -1,0 +1,43 @@
+"""Read supplied TOML. The caller owns file access, path expansion, caching and error policy."""
+import tomllib
+from tomllib import TOMLDecodeError
+from typing import cast
+
+from dan.model.errors import ManifestDepthError, ManifestError, TextError
+from dan.model.files import record_text
+from dan.model.team import Team
+
+
+def loads(source: str | bytes) -> Team:
+    """Decode binary input as UTF-8. Preserve unknown keys and propagate decoding and syntax errors."""
+    text = source.decode("utf-8") if isinstance(source, bytes) else source
+    return cast(Team, tomllib.loads(text))
+
+
+def uses_jin(team: Team, *, strict: bool = False) -> bool:
+    """A team opts in by listing jin.toml in its landing root files."""
+    # The guard propagates a malformed non-empty table. The queue and zone tool treat it as absent.
+    land = team.get("land") or {}
+    return (strict or isinstance(land, dict)) and "jin.toml" in (land.get("root_files") or [])
+
+
+def landing_root(team: Team, stem: str) -> str:
+    """Landing and the watchdog fall back to the manifest filename, including for an empty root."""
+    return team.get("worktree_root") or f"~/devlop/team-{stem}"
+
+
+def session_root(team: Team) -> str:
+    """A session uses the product when the key is absent. An explicit empty root is significant."""
+    return team["worktree_root"] if "worktree_root" in team else f"~/devlop/{team['product']}-team"
+
+
+def manifest_data(source: bytes, *, binary: bool = False) -> Team:
+    """Give file readers distinct model errors without deciding which failures a caller tolerates."""
+    try:
+        return loads(source if binary else record_text(source, "strict"))
+    except UnicodeDecodeError as error:
+        raise TextError(str(error)) from error
+    except TOMLDecodeError as error:
+        raise ManifestError(str(error)) from error
+    except RecursionError as error:
+        raise ManifestDepthError(str(error)) from error

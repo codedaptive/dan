@@ -1,13 +1,7 @@
 """The agent list a session has, replayed from its transcript's agent listings."""
 from collections.abc import Iterable, Mapping
-import datetime as dt
 
-
-def _epoch(stamp: object) -> float | None:
-    try:
-        return dt.datetime.fromisoformat(stamp).timestamp()
-    except (TypeError, ValueError):
-        return None
+from dan.timefmt.epoch import epoch
 
 
 def initial_agents(records: Iterable[Mapping], since: float, base: Iterable[str] | None = None) -> set[str] | None:
@@ -19,7 +13,7 @@ def initial_agents(records: Iterable[Mapping], since: float, base: Iterable[str]
     listed = None if base is None else set(base)
     seen = False
     for r in records:
-        at = _epoch(r.get("timestamp"))
+        at = epoch(r.get("timestamp"))
         att = r.get("attachment")
         if at is None or not isinstance(att, Mapping) or att.get("type") != "agent_listing_delta":
             continue

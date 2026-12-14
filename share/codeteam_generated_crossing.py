@@ -9,21 +9,15 @@ lane's Walls with lane_walls.load_walls.
 Generated and input globs match alike. A glob with no "/" is compared with the path's file name only, so it matches
 that file name in any folder. Unlike gitignore, a bare name is not a folder name: a bare `hooks` does not cover
 `tooling/hooks/a.sh`, so a folder input needs a "/" (as `distribution/hooks` would). A glob with "/"
-matches the full repo-relative path as the walls do (lane_path_matches.path_matches), so one rule decides both: the
+matches the full repo-relative path as the walls do (dan.paths.patterns.path_matches), so one rule decides both: the
 exact path, a folder name covering everything under it, else fnmatchcase, case-sensitive, with `*` crossing "/" so
 `*/Name.swift` reaches any depth.
 Needs share on sys.path. Stdlib only.
 """
 from collections.abc import Iterable, Mapping
-from posixpath import basename
 
-from lane_path_matches import path_matches
+from dan.paths.patterns import generated_matches
 from lane_walls import Walls, refused_by
-
-
-def _glob_matches(path: str, glob: str) -> bool:
-    """path_matches on the full path for a glob with "/", else on the path's file name only."""
-    return path_matches(path if "/" in glob else basename(path), glob)
 
 
 def generated_crossing(changed: Iterable[str], walls: Walls,
@@ -34,8 +28,8 @@ def generated_crossing(changed: Iterable[str], walls: Walls,
     for path in paths:
         if refused_by(path, walls) is None:
             continue
-        crosses = any(_glob_matches(path, gen)
-                      and any(_glob_matches(o, inp) for inp in inputs for o in paths if o != path)
+        crosses = any(generated_matches(path, gen)
+                      and any(generated_matches(o, inp) for inp in inputs for o in paths if o != path)
                       for gen, inputs in generated.items())
         (allowed if crosses else not_allowed).append(path)
     return allowed, not_allowed

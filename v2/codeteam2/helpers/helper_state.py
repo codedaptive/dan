@@ -3,12 +3,13 @@
 from pathlib import Path
 
 from ._helper_end import _before, _interrupted, _stopped, _what
-from ._helper_scan import Scan, _scan
+from dan.model.records import Scan
+from ._helper_scan import _scan
 from ._helper_waits import _running, _waits_on
 from ._record_text import _blocks
 from .helper_meta import helper_meta
-from .record_epoch import _epoch
-from .tail_lines import _tail_lines
+from dan.timefmt.epoch import epoch
+import codeteam_read_tail
 
 # A lead's transcript runs to a few MB; the tail bounds a read the loop repeats each minute while the helper lives.
 TAIL = 4_000_000
@@ -24,13 +25,13 @@ def helper_state(folder, agent, started_at=None, _seen=frozenset()) -> dict:
     does. `_seen` guards the walk into helpers of its own."""
     folder = Path(folder)
     path = folder / f"agent-{agent}.jsonl"
-    s = _scan(_tail_lines(path, TAIL) or [])
+    s = _scan(codeteam_read_tail.read_tail(path, TAIL) or [])
     seen = _seen | {agent}
 
     def state_of(child):
         return "quiet" if child in seen else helper_state(folder, child, started_at, seen)["state"]
 
-    last_at = _epoch(s.last) if s.last else None
+    last_at = epoch(s.last.get("timestamp")) if s.last else None
     out = {"state": "quiet", "since": None, "waits_on": None, "last_at": last_at, "last_what": _what(s.last),
            "stopped": False}
     meta = helper_meta(folder, agent)
@@ -47,7 +48,7 @@ def helper_state(folder, agent, started_at=None, _seen=frozenset()) -> dict:
     tool, child = _open_call(s) or (running[0] if running else (None, None))
     if tool is None:
         return {**out, "since": last_at}
-    return {**out, "state": "blocked", "since": _epoch(s.calls[tool][0]) if tool in s.calls else None,
+    return {**out, "state": "blocked", "since": epoch(s.calls[tool][0].get("timestamp")) if tool in s.calls else None,
             "waits_on": _waits_on(folder, s, tool, child, state_of)}
 
 

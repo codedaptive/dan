@@ -2,9 +2,9 @@
 # ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
 # every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
-from ..herdr import HerdrError
+from dan.model.errors import HerdrError
 from ..screen import exit_dialog
-from ..team import Session
+from dan.model.team import Session
 from .constants import STOP_GRACE_S
 
 

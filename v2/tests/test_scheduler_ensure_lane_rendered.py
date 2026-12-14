@@ -4,7 +4,7 @@ import pytest
 
 from conftest import integration_module
 from codeteam2.scheduler import Runtime
-from codeteam2.team import Session
+from dan.model.team import Session
 
 pytestmark = integration_module
 

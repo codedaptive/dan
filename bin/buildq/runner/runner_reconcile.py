@@ -11,7 +11,7 @@ from codeteam_pid_alive import pid_alive
 from buildq.exit_fields import exit_fields
 from buildq.pid_started import pid_started
 from buildq.runner.ccjin_run import ccjin_run
-from buildq.runner.config import Config
+from dan.model.queue import Config
 from buildq.runner.ps_command import ps_command
 from buildq.runner.read_json import read_json
 from buildq.runner.record_mtime import record_mtime

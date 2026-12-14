@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str = "land-verdict",
                     recheck: bool = True, g7_passed: bool = False, comments_only: bool = False,
-                    no_new_failure: bool = False, published: str | None = None) -> None:
+                    no_new_failure: bool = False, published: str | None = None, moves: bool = True) -> None:
     """G8 (callers hold the landing lock): on a ccjin team rec first gets "g8" (integration_proven), outside the
     approvals lock; integration's tip then gets its evidence (record_publish_evidence: refused, exit 3, base unmoved).
     Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after base has
@@ -15,20 +15,21 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
     integration goes back to the recorded base (reset_landing), the zone's coordinator is told it lands again once Kong
     approves it again (sent back), is retired (withdrawn: its next squash is a new change) or lands at its new commit
     in the next batch (reworked), and the publish refuses (exit 3) with base unmoved. publish_batch
-    passes recheck=False for its members, as it has moved base and checked them already; the move still runs under the
-    lock. A refused move (base moved): once the lock is released integration goes back to the base where it is now and
+    passes recheck=False and published=target for each member, so it neither takes the approvals lock nor moves base
+    again. A refused move (base moved): once the lock is released integration goes back to the base where it is now and
     the change lands again from G6 after accept-positions (exit 3): base is not recorded, so the next land-change stops
     at the §14.1 guard (exit 5) until the orchestrator accepts the moved base. A publish
     that fails any other way (a JjError or ValueError, exit 1 through jj_failures) leaves the landing waiting in
     LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the read-back
-    after the move failed: `land-verdict <change> pass` retries the publish (when base had moved, it takes the refused
-    path above) and `land-verdict <change> fail` puts integration back on the record's base. Published, the held G9 set
+    after the move failed. The tested tip is saved before base moves. `land-verdict <change> pass` retries the publish
+    or finishes a matching move without duplicating the change's row at that commit. Published, the held G9 set
     goes if G7's commit took it (drop_taken_receipts), and when this publish moved base from its recorded position (a
     batch member's does not) the live checkout moves onto base and, once it has moved, its loops restart, its landing
     runners are asked to restart and, in codeteam's own checkout, the build queue's restart is requested
     (move_live_checkout) if the diff from the recorded
-    base touches their code (or there is no recorded base, or the diff or a program file cannot be read); then this
-    squash's approval is marked published (mark_approval_published), so the next squash needs its own, and the change's
+    base touches their code (or there is no recorded base, or the diff or a program file cannot be read).
+    After move_live_checkout, pack_refs runs `git pack-refs --all`; a failure prints one stderr line.
+    Then this squash's approval is marked published (mark_approval_published), so the next squash needs its own, and the change's
     PUBLISHED_FILE row (published_row) names the commit base moved to and the integration commit its own land made
     (`landed`, the record's position): a batch's members share the commit and keep their own lands, which bisect_blame
     searches. Once `published <id>` is printed, when that row leaves every member of a landing set holding rec's zone
@@ -43,15 +44,15 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
     owe_only, before LANDING_FILE was removed, so a raise after the removal leaves them owed; a failed filing is one
     stderr line, and it and the rest stay in OWED_FILE for the next filing; refused as sent back, withdrawn or
     reworked, or as base moved, they are filed before the exit, a failed filing again one stderr line before the
-    refusal, and on any other refusal or failure none is); then
-    the zones move, naming rec's zone as the published one, and each other zone the moves record marks published (a
+    refusal, and on any other refusal or failure none is). With moves=False, publish_batch handles the moves
+    once after all member rows. Otherwise the zones move, naming rec's zone as the published one, and each other zone the moves record marks published (a
     batch's member zones) moving alone as published (move_published_zones: the publish stands when they fail: exit 1
     for a JjError, value or OS error, else the error is raised; no zone folder is cleaned,
     SPEC-build-output-clean §2). Under moves_after_lock (the team carries zone_moves_after_lock) the moves are queued
     there instead and run once the landing lock is released. `step`
     (land-change or land-verdict) names the move-failure message and is the `by` the reset records.
-    `published`, the commit Wuji already moved base to (wuji_published), finishes a publish whose bookkeeping never
-    ran: no evidence is recorded, nothing runs under approvals_lock and nothing is published again; base is taken as
+    `published`, the commit Wuji already moved base to (wuji_published), resumes unfinished bookkeeping:
+    no evidence is recorded, nothing runs under approvals_lock and nothing is published again; base is taken as
     moved to it, from the record's base with recheck (accept-positions may already have recorded it), else from the
     recorded position, and everything after the move runs as above."""
     base = team.m.get("base", "main")
@@ -61,6 +62,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
     left, refused, target = [], None, published
     if published is None:
         host.record_publish_evidence(team, rec, g7_passed, comments_only, no_new_failure)
+        host.record_g7_tested(team, rec)
         with host.approvals_lock(team):
             if recheck:
                 left = host.unapproved_members(team, rec)
@@ -93,16 +95,16 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
     host.drop_taken_receipts(team, rec)
     if target != expected:
         host.move_live_checkout(team, expected, target)
+        host.pack_refs(team)
     host.mark_approval_published(team, rec["zone"], rec["commit"])
     row = host.published_row(rec, target, folder)
-    with (team.dir / host.PUBLISHED_FILE).open("a") as log:
-        log.write(host.json.dumps(row) + "\n")
+    host.append_published_row(team, row)
     host.queue_docs_job(team, rec, target, row, folder)
     host.off_path_fix_forward(team, rec, [], owe_only=True)
     (team.dir / host.LANDING_FILE).unlink()
     print(f"published {rec['change_id']} to {base} at {target}")
     _end_published_set(team, rec["zone"])
-    host.close_published_fixes(team, rec["change_id"])
+    host.close_published_fixes(team, rec["change_id"], target)
     host.file_held_findings(team, rec["zone"], row)
     try:
         zones = host.reach(team, folder, rec["changed"], base=rec["base"])
@@ -116,11 +118,8 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
                         f"code you call: {', '.join(rec['changed'])}")
     host.ask_review(team, rec, base, target)
     host.file_placeless(team, rec)
-    queued = getattr(team, "zone_moves_after_lock", None)
-    if queued is None:
-        host.move_published_zones(team, rec["zone"], change, step)
-    else:
-        queued.append((rec["zone"], change, step))
+    if moves:
+        host.queue_zone_moves(team, rec["zone"], change, step)
 
 
 def _end_published_set(team: Team, zone: str) -> None:

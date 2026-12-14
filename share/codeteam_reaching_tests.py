@@ -5,14 +5,14 @@ script reaches what it names, and what those name in turn: a tracked file is nam
 text, by its base name as a whole token, or, for a Python module, by `import <stem>` or `from <stem> import`. Every
 doubt runs more: a changed non-test file nothing names (a manifest, a data file read through a computed path) or a
 changed helper beside the scripts runs the whole folder, and a script that names nothing tracked always runs. A changed
-test file nothing names (codeteam_test_file.is_test_file) reaches no script (D562): it runs with its own zone's tests.
+test file nothing names (dan.paths.testfile_rules.is_test_file) reaches no script (D562): it runs with its own zone's tests.
 """
 import re
 import subprocess
 from collections import defaultdict
 from pathlib import Path
 
-from codeteam_test_file import is_test_file
+from dan.paths.testfile_rules import is_test_file
 
 TOKEN = re.compile(r"[\w.-]+")
 PATHLIKE = re.compile(r"[\w./-]+")

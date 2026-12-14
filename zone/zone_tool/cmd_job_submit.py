@@ -7,7 +7,7 @@ from zone_tool.answer_from_record import answer_from_record
 from zone_tool.ccjin_all_proven import ccjin_all_proven
 from zone_tool.cmd_test_run import COULD_NOT_RUN, REFUSED, cmd_test
 from zone_tool.code_hash import code_hash
-from zone_tool.could_not_run_refusal import CouldNotRunRefusal
+from dan.model.errors import CouldNotRunRefusal
 from zone_tool.enqueue import enqueue
 from zone_tool.ensure_runner import ensure_runner
 from zone_tool.git_dir import git_dir

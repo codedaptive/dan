@@ -8,7 +8,7 @@ import os
 import shlex
 import subprocess
 import time
-import tomllib
+from dan.manifest import reader
 from pathlib import Path
 
 from codeteam_newest_write import newest_write
@@ -18,12 +18,12 @@ def _opted_in_root(m):
     """The worktree root of the team whose manifest is m when its [env] sets CODETEAM_CARGO_TARGET to 1, else None
     (also when the manifest cannot be read)."""
     try:
-        cfg = tomllib.loads(m.read_text())
+        cfg = reader.loads(m.read_text())
     except (OSError, ValueError):
         return None
     if str((cfg.get("env") or {}).get("CODETEAM_CARGO_TARGET")) != "1":
         return None
-    return Path(os.path.expanduser(cfg.get("worktree_root") or f"~/devlop/team-{m.stem}"))
+    return Path(os.path.expanduser(reader.landing_root(cfg, m.stem)))
 
 
 def _stale(tree, busy, since):

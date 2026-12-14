@@ -1,6 +1,8 @@
 """land: land a squash on integration with ccwuji, moving integration only if the merge is clean, for
 codeteam_jj.land."""
 
+from dan.model.history import Refusal
+
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
@@ -29,7 +31,7 @@ def land(repo, cwd, integration, squash, message, *, run=None) -> host.Landing:
     try:
         answer = host.codeteam_ccwuji(["land", commit], cwd, run=run)
     except host.JjError as error:
-        if error.answer is not None and error.answer.get("outcome") == "conflict":
+        if error.answer is not None and error.answer.get("outcome") == Refusal.CONFLICT:
             return host.Landing(False, None, tuple(error.answer["files"]), ())
         raise _refusal(error, ref, before, cwd, run) from error
     # ccwuji names no paths a union step resolved, so resolved stays (); 0.9.1's answer has no `settled`.

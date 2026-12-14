@@ -18,6 +18,8 @@ import signal
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+
 
 # Pin the program so the responsibility bypass cannot reach another file named ssh or a PATH entry. Read by refused
 # and command through host, so a rebinding of this global reaches them.

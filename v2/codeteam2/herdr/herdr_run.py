@@ -4,7 +4,7 @@ import subprocess
 import time
 
 from .constants import HERDR_BIN, HERDR_RUN_TIMEOUT_S
-from .herdr_error import HerdrError
+from dan.model.errors import HerdrError
 
 _NON_ACTIONS = frozenset({
     ("pane", "list"), ("agent", "list"), ("workspace", "list"), ("tab", "list"),

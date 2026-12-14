@@ -101,8 +101,22 @@ watcher=$!
 wait "$pid"; rc=$?
 kill "$watcher" 2>/dev/null
 wait "$watcher" 2>/dev/null
-tail_=$(tail -60 "$log" | tr '\n"\\' '|_/' | tr -d '\000-\037' | cut -c1-6000)
-if [ -s "$hung" ]; then r=hung; elif [ $rc -eq 0 ]; then r=pass; else r=fail; fi
-printf '{"hash":"%s","result":"%s","seconds":%s,"tail":"%s"}\n' "$h" "$r" "$(( $(date +%s) - t0 ))" "$tail_"
+sanitize() {
+  tr '\n"\\' '|_/' | tr -d '\000-\037' | cut -c1-6000
+}
+tail_=$(tail -n 60 "$log" | sanitize)
+extra=''
+if [ -s "$hung" ]; then
+  r=hung
+elif [ "$rc" -eq 0 ]; then
+  r=pass
+elif [ "$rc" -eq 8 ]; then
+  r=error
+  detail=$(tail -n 1 "$log" | tr -d '\n' | sanitize)
+  extra=$(printf ',"detail":"%s"' "$detail")
+else
+  r=fail
+fi
+printf '{"hash":"%s","result":"%s","seconds":%s,"tail":"%s"%s}\n' "$h" "$r" "$(( $(date +%s) - t0 ))" "$tail_" "$extra"
 rm -f "$hung"
 """

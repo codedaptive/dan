@@ -4,7 +4,7 @@ from zone_guard import state
 from zone_guard.ccwuji_verb import ccwuji_verb
 from zone_guard.ccwuji_verbs import HELP_FLAGS, LANDING_VERBS
 from zone_guard.config import CCWUJI_ROUTE
-from zone_guard.denied import Denied
+from dan.model.errors import Denied
 from zone_guard.integrator_session import integrator_session
 
 

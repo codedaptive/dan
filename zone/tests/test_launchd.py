@@ -10,6 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.model.queue import ReinstallResult
+
 
 ROOT = Path(__file__).resolve().parents[2]
 PLIST = Path("/tmp/sample.plist")
@@ -153,7 +155,7 @@ def test_launchctl_kwargs_for_each_operation(operation):
     pytest.param(lambda: launchd.wait_for_bootout("gui/501/sample"), True, polls(2), id="wait"),
     pytest.param(lambda: launchd.bootstrap("gui/501", PLIST), None,
                  [BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="bootstrap"),
-    pytest.param(lambda: launchd.reinstall("sample", PLIST, 501), launchd.ReinstallResult(True, None),
+    pytest.param(lambda: launchd.reinstall("sample", PLIST, 501), ReinstallResult(True, None),
                  [BOOTOUT, *polls(2), BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="reinstall"),
 ])
 def test_default_seams_are_resolved_at_call_time(monkeypatch, call, result, events):
@@ -178,7 +180,7 @@ def test_import_does_not_start_processes(monkeypatch):
 
 
 def test_result_is_frozen_and_success_reason_defaults_to_none():
-    result = launchd.ReinstallResult(True)
+    result = ReinstallResult(True)
     assert (result.installed, result.reason) == (True, None)
     with pytest.raises(dataclasses.FrozenInstanceError):
         result.installed = False

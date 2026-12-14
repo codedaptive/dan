@@ -16,10 +16,8 @@ cl = setup.load_entry("cl_squash_fixes")
 
 @pytest.fixture
 def unit(tmp_path, monkeypatch):
-    class JjError(Exception):
-        pass
     made = SimpleNamespace(change_id="fullchange", commit_id="commit", conflicted=False)
-    jj = SimpleNamespace(JjError=JjError, zit_lock=Mock(return_value=contextlib.nullcontext()), squash_out=Mock(return_value=None), squash=Mock(return_value=made), rework=Mock(return_value=made),
+    jj = SimpleNamespace(JjError=cl.codeteam_jj.JjError, zit_lock=Mock(return_value=contextlib.nullcontext()), squash_out=Mock(return_value=None), squash=Mock(return_value=made), rework=Mock(return_value=made),
                          _git=Mock(return_value=SimpleNamespace(stdout="")),
                          codeteam_ccwuji=Mock(return_value={"outcome": "paused", "paused": {"commit": "e95b43d1", "onto": "3a90a7ff", "files": ["shared.txt"]}}))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
@@ -61,7 +59,7 @@ def test_open_fixes_recorded_for_squash_and_rework(unit, rework):
     cl.widen_zone_folder.side_effect = lambda *args, **kwargs: held_at_widen.append(lock_state["held"])
     unit.jj.squash_out.return_value = "old" if rework else None
     cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=["f#1", "g#2"]))
-    cl.record_fixes.assert_called_once_with(unit.team, "fullchange", ["f#1", "g#2"], "app")
+    cl.record_fixes.assert_called_once_with(unit.team, "fullchange", ["f#1", "g#2"], "app", "commit")
     assert (cl.widen_zone_folder.call_args_list, held_at_widen) == (
         [call(unit.team, "app", unit.folder, wait=True)], [False])
 

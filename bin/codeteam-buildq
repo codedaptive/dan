@@ -40,6 +40,7 @@ if sys.version_info < (3, 11):
     sys.exit("codeteam-buildq needs Python 3.11+, and none was found")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The runner's code imports these share/ modules itself; they stay named here because
 # share/codeteam_program_modules.py reads this file's import lines to know which share/ modules a promote must restart
@@ -57,7 +58,7 @@ import codeteam_team_slot
 # Every name the runner's callers read from this file when they load it as a module.
 from buildq.kill_tree import kill_tree
 from buildq.runner.atomic_write import atomic_write
-from buildq.runner.config import Config
+from dan.model.queue import Config
 from buildq.runner.constants import (
     ANSWERED, CLASS_NICE, CLASSES, DEFAULT_BUDGET, KILL_AFTER, LINE_BYTES, REQUIRED, SHARES, SINGLE_WAIT, UNITS)
 from buildq.runner.guard import Guard

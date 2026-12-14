@@ -1,6 +1,8 @@
 """_ccwuji_squash_settled: run a `ccwuji squash` and settle a conflict only on receipt files, for codeteam_jj's
 squash, rework and fold_fix."""
 
+from dan.model.history import Refusal
+
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
@@ -23,11 +25,11 @@ def _ccwuji_squash_settled(repo, zone_folder, origin, args, run, *, wait=True) -
         return host.codeteam_ccwuji(args, repo, run=run, wait=wait)
     except host.JjError as error:
         answer = error.answer or {}
-        if answer.get("outcome") == "zone-paused" and answer.get("paused_folder"):
+        if answer.get("outcome") == Refusal.ZONE_PAUSED and answer.get("paused_folder"):
             _settle_paused(repo, error, answer["paused_folder"], run=run, wait=wait)
             return host.codeteam_ccwuji(args, repo, run=run, wait=wait)
         files = list(answer.get("files") or [])
-        if answer.get("outcome") != "conflict" or not files:
+        if answer.get("outcome") != Refusal.CONFLICT or not files:
             raise
         _raise_unless_receipts(error, files)
         if not zone_folder:

@@ -11,9 +11,10 @@ import json
 import os
 import plistlib
 import re
-import tomllib
 from pathlib import Path, PurePosixPath
 from xml.parsers.expat import ExpatError
+
+from dan.manifest import reader
 
 DEPTH = 4
 MENTION = re.compile(r"(?<![\w.-])(?:bin|share|v2|zone)/[\w.+/-]+")
@@ -69,6 +70,6 @@ def fixed_paths(repo: Path, tracked: set[str], teams_root: Path, launchd_dir: Pa
         texts.append((repo / "zone" / "zone.mk").read_text())
     for rel in TEAM_FILES:
         if (repo / rel).is_file():
-            texts += _strings(tomllib.loads((repo / rel).read_text()))
+            texts += _strings(reader.loads((repo / rel).read_text()))
     known = tracked | {parent.as_posix() for rel in tracked for parent in PurePosixPath(rel).parents}
     return {path for text in texts for path in (m.rstrip("./") for m in MENTION.findall(text)) if path in known}

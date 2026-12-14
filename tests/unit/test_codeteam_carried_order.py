@@ -4,17 +4,18 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 import codeteam_carried_order
-from codeteam_carried_order import Order
+from dan.model.records import Order
+from codeteam_carried_order import carried_order
 
 
 def order_of(rec):
-    """Order.of over a fake commit list, with the (tree, landing) pairs it asked for."""
+    """carried_order over a fake commit list, with the (tree, landing) pairs it asked for."""
     asked = []
     def fake(tree, landing):
         asked.append((tree, landing))
         return ["c2", "c1"]
     with patch.object(codeteam_carried_order, "unlanded_commits", fake):
-        return Order.of(rec, "landing"), asked
+        return carried_order(rec, "landing"), asked
 
 
 def test_a_record_gives_its_name_unlanded_commits_and_cut_time():

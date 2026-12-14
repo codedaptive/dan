@@ -2,7 +2,7 @@ import os
 
 from zone_guard import state
 from zone_guard.config import TEST_ROUTE
-from zone_guard.denied import Denied
+from dan.model.errors import Denied
 from zone_guard.jin_team import jin_team
 
 _TEST_HELPERS = ("moot-test-xcode.py", "swift-test-xcode", "moot-test")

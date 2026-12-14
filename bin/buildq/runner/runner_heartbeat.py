@@ -6,7 +6,7 @@ import time
 import codeteam_team_counts
 
 from buildq.runner.atomic_write import atomic_write
-from buildq.runner.config import Config
+from dan.model.queue import Config
 from buildq.runner.constants import CLASSES
 from buildq.runner.guard import Guard
 from buildq.runner.hkey import hkey

@@ -5,8 +5,9 @@ import os
 import sqlite3
 import sys
 import time
-import tomllib
 from pathlib import Path
+
+from dan.manifest import reader
 
 from .run import run
 from .say import say
@@ -21,7 +22,7 @@ PLUGIN_CFG = Path.home() / ".config" / "herdr" / "plugins" / "config" / "codetea
 
 def run_restart_test(a):
     mpath = V2 / "teams" / f"{a.name}.toml"
-    m = tomllib.loads(mpath.read_text())
+    m = reader.loads(mpath.read_text())
     session = m.get("v2", {}).get("herdr_session", "codeteam")
     if session == "codeteam":
         raise SystemExit("run this on a smoke team in its own herdr session (run.py --herdr-session ...)")

@@ -53,8 +53,10 @@ def test_withdrawn_fixes_close_on_next_squash_publish(unit, monkeypatch):
     unit.find.return_value = {"state": "open"}
     monkeypatch.setattr(cl, "now", Mock(return_value="TIME"))
     cl.drop_fixes(unit.team, "A", "app")
-    cl.record_fixes(unit.team, "B", [], "app")
-    assert cl.close_fixes(unit.team, "B") == ["f#1"]
+    unit.team.repo = unit.team.dir
+    monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0)))
+    cl.record_fixes(unit.team, "B", [], "app", "squash")
+    assert cl.close_fixes(unit.team, "B", "target") == ["f#1"]
     unit.find.assert_called_once_with(unit.team, "f#1")
     unit.update.assert_called_once_with(unit.team, "f#1", state="closed", fixed_by="B", closed="TIME")
     assert json.loads(unit.path.read_text()) == {}

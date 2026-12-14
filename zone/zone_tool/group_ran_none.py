@@ -4,7 +4,7 @@ from pathlib import Path
 
 # The shared rule for a line that shows a test ran.
 from lane_shows_ran import lane_shows_ran
-from lane_strip_colour import lane_strip_colour
+from dan.failures.strip_colour import lane_strip_colour
 
 from zone_tool.package_of import package_of
 

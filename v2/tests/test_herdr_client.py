@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from dan.model.errors import HerdrError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import herdr  # noqa: E402
@@ -67,7 +68,7 @@ class TestHerdrActionTracking(unittest.TestCase):
             return subprocess.CompletedProcess(argv, 1, '{"error": {"code": "failed"}}', "")
         with patch.object(herdr_run.subprocess, "run", side_effect=command), patch.object(herdr_run.time, "monotonic", lambda: clock[0]):
             client = herdr.Herdr("scratch")
-            with self.assertRaises(herdr.HerdrError):
+            with self.assertRaises(HerdrError):
                 client.run("pane", "close", "p")
             self.assertEqual(client.last_action, 8.0)
         def timeout(argv, **kwargs):
@@ -77,7 +78,7 @@ class TestHerdrActionTracking(unittest.TestCase):
             with self.assertRaises(Exception) as raised:
                 client.run("pane", "close", "p")
             self.assertEqual(client.last_action, 12.0)
-            self.assertIsInstance(raised.exception, herdr.HerdrError)
+            self.assertIsInstance(raised.exception, HerdrError)
             self.assertEqual(raised.exception.code, "timeout")
 
 

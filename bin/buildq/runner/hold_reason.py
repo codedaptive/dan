@@ -10,7 +10,7 @@ from dataclasses import replace
 from codeteam_pool_admits import pool_admits
 from codeteam_tree_busy import tree_busy
 
-from buildq.runner.config import Config
+from dan.model.queue import Config
 from buildq.runner.guard import Guard
 from buildq.runner.pool_jobs import pool_jobs
 

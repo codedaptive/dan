@@ -8,7 +8,7 @@ from zone_tool.lane_jin_checks import lane_jin_checks
 from zone_tool.nameless_lane import nameless_lane
 from zone_tool.no_checks_line import no_checks_line
 from zone_tool.names_lane_path import names_lane_path
-from zone_tool.team_manifest import team_manifest
+from zone_tool.configured_manifest import configured_manifest
 
 
 def _is_zone(root: Path, target: str, path: str) -> bool:
@@ -29,7 +29,7 @@ def ccjin_selector(environ: Mapping[str, str], root: Path, target: str, level: s
     cover, which takes in other zones' checks; [] when it declares none at level. Anything else (a folder that is no
     zone, or a file, or on an owns lane a target other than its zone) is [target], so ccjin selects by path."""
     found = lane_jin_checks(environ)
-    lanes = (team_manifest(environ) or {}).get("lanes") or []
+    lanes = (configured_manifest(environ) or {}).get("lanes") or []
     if found is None:
         nameless = nameless_lane(environ)
         if nameless and _is_zone(root, target, nameless.get("path", ".")):

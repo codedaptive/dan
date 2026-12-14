@@ -7,13 +7,14 @@ checkout's bin/). It is not part of the watchdog's pass. A tree with a build que
 import os
 import shutil
 import sys
-import tomllib
 from pathlib import Path
 
 from buildq.repo_root import ROOT
 
 # Run with -m from bin/, share/ is not on the path; prefer this checkout's share over one in the working directory.
 sys.path.insert(0, str(ROOT / "share"))
+sys.path.insert(0, str(ROOT / "lib"))
+from dan.manifest import reader
 from buildq.watchdog.queued_trees import queued_trees
 from buildq.watchdog.runs_from import runs_from
 
@@ -31,12 +32,12 @@ def _real_dirs(folder):
 def _rust_root(m):
     """The worktree root of m's team when m reads as a Rust team's manifest, else None."""
     try:
-        cfg = tomllib.loads(m.read_text())
+        cfg = reader.loads(m.read_text())
     except (OSError, ValueError):
         return None
     if cfg.get("env", {}).get(RUST_ENV) != "1":
         return None
-    return Path(os.path.expanduser(cfg.get("worktree_root") or f"~/devlop/team-{m.stem}"))
+    return Path(os.path.expanduser(reader.landing_root(cfg, m.stem)))
 
 
 def _trees(root):

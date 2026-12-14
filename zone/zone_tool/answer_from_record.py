@@ -2,6 +2,7 @@
 import datetime as dt
 import json
 
+from dan.timefmt.display import clock_text
 from zone_tool.append_commit_record import append_commit_record
 from zone_tool.commit_state import commit_state
 from zone_tool.now import now
@@ -23,7 +24,7 @@ def answer_from_record(root, key, rec, before):
     if logged:
         append_commit_record(root, key, rec | {"commit": commit, "clean": clean, "group": group,
                                              "time": now().isoformat(timespec="seconds")}, answered=True)
-    when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
+    when = clock_text(dt.datetime.fromisoformat(rec["time"]).timetuple())
     if rec.get("hash") == before:
         if relabel:
             record_path(root, key).write_text(json.dumps(rec, indent=1) + "\n")

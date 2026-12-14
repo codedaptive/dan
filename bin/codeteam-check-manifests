@@ -14,6 +14,8 @@ import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "lib"))
+from dan.manifest import reader  # Bound for land_v55. W8 retires its remaining team reads through tomllib.
 
 
 # The functions, one per file in land_v55/session/check_manifests/, bound here by land_v55/session/_tool_load.py;

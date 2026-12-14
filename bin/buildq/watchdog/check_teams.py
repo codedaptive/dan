@@ -2,7 +2,7 @@ import json
 import os
 import subprocess
 import time
-import tomllib
+from dan.manifest import reader
 from pathlib import Path
 
 from buildq.repo_root import ROOT
@@ -26,10 +26,10 @@ def check_teams():
     for m in manifests():
         checkout, manifest = runs_from(m.stem) or (ROOT, m)
         try:
-            cfg = tomllib.loads(manifest.read_text())
+            cfg = reader.loads(manifest.read_text())
         except (OSError, ValueError):
             continue
-        root = Path(os.path.expanduser(cfg.get("worktree_root") or f"~/devlop/team-{m.stem}"))
+        root = Path(os.path.expanduser(reader.landing_root(cfg, m.stem)))
         v2 = root / "team" / "v2"
         if not (v2 / "up").exists() or (v2 / "down").exists() or (root / "team" / "HALTED").exists():
             continue

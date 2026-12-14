@@ -2,10 +2,11 @@
 answers again (SPEC-api-retry-wait-2026-12-02 §1-§2)."""
 import time
 
+from dan.timefmt.display import clock_text
 from .. import scheduler as _pkg
 from ..screen.insert_mode import insert_mode
 from ..screen.retry_line import retry_line
-from ..team import Session
+from dan.model.team import Session
 from ..team.seat_name import seat_name
 from .identity_refused import identity_refused
 from .model_family import model_family
@@ -17,10 +18,6 @@ from .pending_request import pending_request
 API_RETRY_S = 300
 RESUME = ("codeteam: Claude Code was waiting out an API retry since {since} ({line}); the API answers again, so "
           "codeteam interrupted the wait. Continue the work in progress where it stopped.")
-
-
-def _hhmm(t: float) -> str:
-    return time.strftime("%H:%M", time.localtime(t))
 
 
 def api_retry(self, s: Session, st: dict, status: str) -> None:
@@ -50,7 +47,7 @@ def api_retry(self, s: Session, st: dict, status: str) -> None:
             if status == "working":
                 return          # the interrupt is not confirmed yet: the episode stays open, nothing is typed
             self.store.add("general", "codeteam", "NOTE", s.display, s.key,
-                           RESUME.format(since=_hhmm(ep["since"]), line=ep["line"]))
+                           RESUME.format(since=clock_text(time.localtime(ep["since"])), line=ep["line"]))
             self.log(f"{s.display}: API retry wait interrupted; resume line typed")
         _end(self, s, rec, ep, "the retry line is gone")
         return
@@ -77,7 +74,7 @@ def _note(self, s: Session, ep: dict, done: str | None) -> None:
     what = {"esc": "codeteam interrupted the wait",
             "refused": "the identity check refused codeteam's Esc, so it stays in the wait"}.get(
         done, f"codeteam waits for a seat of the {ep['family']} family to finish a turn before it interrupts the wait")
-    msg = f"{s.display} has been in Claude Code's API retry wait since {_hhmm(ep['since'])} ({ep['line']}); {what}."
+    msg = f"{s.display} has been in Claude Code's API retry wait since {clock_text(time.localtime(ep['since']))} ({ep['line']}); {what}."
     self.store.add("general", "codeteam", "NOTE", seat_name(self.team.t.m, "orchestrator"), "orc", msg, ride=True)
     self.log(f"{s.display}: API retry: NOTE to the orchestrator: {msg}")
 

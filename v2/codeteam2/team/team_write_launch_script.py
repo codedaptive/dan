@@ -4,7 +4,7 @@ import shlex
 import uuid
 
 from .load_v1 import v1
-from .session import Session
+from dan.model.team import Session
 
 
 def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prompt=None):

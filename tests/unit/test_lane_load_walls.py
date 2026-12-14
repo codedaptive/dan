@@ -5,6 +5,12 @@ import pytest
 from lane_walls import load_walls
 
 
+def test_loader_names_are_private():
+    import lane_walls
+
+    assert {"sys", "importlib", "_here", "_lib", "_spec", "_loader"}.isdisjoint(vars(lane_walls))
+
+
 @pytest.mark.parametrize("home_arg,field,expected", [
     ("team_json", "lanes", {"other": {"path": "other-zone"}}),
     ("codeteam_home", "zone_docs", {"GUIDE": "other-zone"}),

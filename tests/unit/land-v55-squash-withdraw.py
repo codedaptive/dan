@@ -15,9 +15,6 @@ cl = setup.load_entry("cl_v55_squash_withdraw")
 
 @pytest.fixture
 def unit(monkeypatch, tmp_path):
-    class JjError(Exception):
-        pass
-
     events = []
 
     @contextmanager
@@ -36,7 +33,7 @@ def unit(monkeypatch, tmp_path):
         finally:
             events.append("zit exit")
 
-    fake = SimpleNamespace(JjError=JjError, zit_lock=Mock(side_effect=zit_lock),
+    fake = SimpleNamespace(JjError=cl.codeteam_jj.JjError, zit_lock=Mock(side_effect=zit_lock),
                            squash_out=Mock(return_value="ID"),
                            withdraw=Mock(return_value=SimpleNamespace(change_id="ID", commit_id="COMMIT", conflicted=False)))
     team = SimpleNamespace(repo=Path("/repo"), dir=tmp_path, m={"base": "main"},

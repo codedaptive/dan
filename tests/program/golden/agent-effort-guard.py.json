@@ -1,0 +1,12 @@
+{
+  "--help": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "": {
+    "exit": 0,
+    "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"reader started with its own agent file's model and effort; the effort given was dropped\", \"updatedInput\": {\"subagent_type\": \"reader\"}}}\n",
+    "stderr": ""
+  }
+}

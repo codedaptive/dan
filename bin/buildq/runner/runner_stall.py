@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 
-from buildq.runner.lock_stall import LockStall
+from dan.model.errors import LockStall
 
 
 class RunnerStall:

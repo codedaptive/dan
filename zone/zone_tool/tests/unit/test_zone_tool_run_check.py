@@ -6,7 +6,7 @@ import pytest
 
 from zone_tool.check_could_not_run import CHECK_COULD_NOT_RUN
 from zone_tool.checker_identity import _words
-from zone_tool.could_not_run_refusal import CouldNotRunRefusal
+from dan.model.errors import CouldNotRunRefusal
 from zone_tool.run_check import run_check
 
 

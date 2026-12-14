@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from buildq.runner.lock_stall import LockStall
+from dan.model.errors import LockStall
 
 
 def wait_for(cond, thread, message):

@@ -2,12 +2,11 @@
 from ._c import _c
 from ._cut import _cut
 from ._dicts import _dicts
-from ._dur import _dur
+from dan.timefmt.duration import duration, timer
 from ._len import _len
 from ._num import _num
 from ._pad import _pad
 from ._tag import _tag
-from ._timer import _timer
 
 
 def _count(x):
@@ -31,7 +30,7 @@ def _agent_badges(a, now):
         row += _c(f" abandoned, superseded by {successor} ", "dim")
     if flags.get("stalled"):
         last = _num(a.get("last_write"))
-        row += _c(f" stalled {_dur(now - last) if last is not None else '?'} ", "salmon")
+        row += _c(f" stalled {duration(now - last) if last is not None else '?'} ", "salmon")
     if flags.get("waiting_on_finished_child"):
         row += _c(" waits on finished child ", "salmon")
     if flags.get("orphan"):
@@ -44,7 +43,7 @@ def _agent_badges(a, now):
 def _agent_tail(s, a, now, all_agents):
     start, last = _num(a.get("started")), _num(a.get("last_write"))
     end = last if a.get("finished") else now
-    elapsed = _timer(end - start) if end is not None and start is not None else "?"
+    elapsed = timer(end - start) if end is not None and start is not None else "?"
     tail = _c(f" {elapsed:>5}", "dim") + _agent_badges(a, now)
     return tail + (_c(f" {s.get('name') or '?'}", "dim") if all_agents else [])
 
@@ -63,7 +62,7 @@ def _agent_row(a, i, t0, now, label_width, lane_width, tail, motion):
 def _agent_detail(a, now, width):
     last = _num(a.get("last_write"))
     detail = _c(f"  {a.get('type') or '?'} · {_count(a.get('tokens'))} tokens · last write "
-                f"{_dur(now - last) if last is not None else '?'} ago", "dim")
+                f"{duration(now - last) if last is not None else '?'} ago", "dim")
     if holder := (a.get("flags") or {}).get("lock_holder"):
         held = _c(f" · held by {holder['pid']}", "dim")
         detail = _cut(detail, width - _len(held) - 1) + held + _c(f" {holder['command']}", "dim")

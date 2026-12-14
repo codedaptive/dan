@@ -1,4 +1,5 @@
 import tomllib
+from dan.manifest import reader
 from pathlib import Path
 
 from buildq.watchdog.constants import SCCACHE_CONFIG
@@ -13,7 +14,7 @@ def sccache_cap(teams=None, devlop=None, config=None):
     sizes = []
     for m in manifests(teams, devlop):
         try:
-            env = tomllib.loads(m.read_text()).get("env") or {}
+            env = reader.loads(m.read_text()).get("env") or {}
         except (OSError, ValueError):
             continue
         n = size_bytes(env.get("SCCACHE_CACHE_SIZE"))

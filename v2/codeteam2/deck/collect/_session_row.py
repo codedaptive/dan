@@ -1,5 +1,5 @@
 """_session_row: one session's row: herdr status, transcript state, metrics, mail, turns and agents."""
-from ._epoch import _epoch
+from dan.timefmt.epoch import epoch as _epoch
 from ._session_sources import _session_sources
 from ._worktree_root import _worktree_root
 from .turns_left import turns_left

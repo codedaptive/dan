@@ -1,7 +1,7 @@
 """Runtime.leave_view: one key of the walk from a subagent's view back to the session's main conversation."""
 from .. import screen as screen_mod
-from ..herdr import HerdrError
-from ..team import Session
+from dan.model.errors import HerdrError
+from dan.model.team import Session
 from ..team.seat_name import seat_name
 from .constants import WALK_KEY_CAP
 

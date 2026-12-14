@@ -1,0 +1,12 @@
+{
+  "--help": {
+    "exit": 0,
+    "stdout": "usage: watch-agent [-h] [--max MAX] [--interval INTERVAL] agent_id\n\npositional arguments:\n  agent_id\n\noptions:\n  -h, --help           show this help message and exit\n  --max MAX            seconds to block before returning TIMEOUT (default: the\n                       Bash limit less a minute, else 540)\n  --interval INTERVAL\n",
+    "stderr": ""
+  },
+  "absent --max 0": {
+    "exit": 4,
+    "stdout": "UNKNOWN: no transcript for absent. It may not have started yet — do not treat this as dead.\n",
+    "stderr": ""
+  }
+}

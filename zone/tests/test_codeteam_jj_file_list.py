@@ -2,9 +2,7 @@ import subprocess
 
 import pytest
 
-
-class JjError(Exception):
-    pass
+from dan.model.errors import JjError
 
 
 class FakeHost:

@@ -6,7 +6,7 @@ it reads lane_walls' Walls through host, never by import.
 import json
 import os
 from pathlib import Path
-import tomllib
+from dan.manifest import reader
 
 
 def load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None) -> host.Walls:
@@ -38,7 +38,7 @@ def load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None) -> 
     if manifest is not None:
         try:
             with open(os.path.expanduser(manifest), "rb") as f:
-                top = tomllib.load(f)
+                top = reader.loads(f.read())
         except (OSError, ValueError):
             top = {}
     orch, shared = (tuple(x for x in (str(o).strip().strip("/") for o in raw) if x) if isinstance(raw, list) else ()

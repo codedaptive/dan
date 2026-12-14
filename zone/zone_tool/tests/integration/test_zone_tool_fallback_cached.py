@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from codeteam_ran import JOB_RAN
+from dan.timefmt.ran import JOB_RAN
 
 
 def test_submit_cached_waits_then_fallback_answers_from_record(unresponsive_runner, held_same_tree_job):

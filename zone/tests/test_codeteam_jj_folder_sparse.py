@@ -1,7 +1,11 @@
 import subprocess
+from unittest.mock import Mock
 
-from codeteam_jj_folder_sparse import jj_folder_sparse
 import pytest
+
+import codeteam_jj
+from codeteam_jj_folder_sparse import jj_folder_sparse
+from dan.model.errors import JjError
 
 
 @pytest.mark.parametrize("code,expected", [
@@ -24,3 +28,9 @@ def test_jj_folder_sparse(tmp_path, monkeypatch, code, expected):
     assert calls[0][0].split("/")[-1] == "git"
     assert calls[0][1:] == ["sparse-checkout", "list"]
 
+
+def test_refused_history_skips_sparse_list(monkeypatch):
+    history = Mock(side_effect=JjError("history refused"))
+    monkeypatch.setattr(codeteam_jj, "codeteam_jj_history", history)
+    assert jj_folder_sparse("/virtual", {}, run=pytest.fail) is None
+    history.assert_called_once_with({})

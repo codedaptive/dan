@@ -1,0 +1,82 @@
+"""Run the same process examples on tiny local executables and their in-memory equivalents."""
+import signal
+from pathlib import Path
+
+import pytest
+
+from dan.adapters.clock import SystemClock
+from dan.adapters.proc import ProcAdapter
+from dan.fakes.clock import FakeClock
+from dan.fakes.proc import FakeProc
+from dan.model.errors import ProcessError
+from dan.model.process import Result
+
+
+def echo(call):
+    content = (call.cwd + "\n" + call.env["KEY"] + "\n" + call.argv[1] + "\n").encode()
+    return 0, Result(int(call.argv[2]), content + call.stdin, b"diagnostic\n")
+
+
+def nap(call):
+    return float(call.argv[1]), Result(0)
+
+
+@pytest.fixture(params=["adapter", "fake"])
+def processes(request, tmp_path):
+    case = Processes()
+    case.clock = SystemClock() if request.param == "adapter" else FakeClock(1.125)
+    case.folder = str(tmp_path)
+    case.log = str(tmp_path / "job.log")
+    case.echo = str(tmp_path / "echo args")
+    case.sleep = "/bin/sleep"
+    case.real = request.param == "adapter"
+    if case.real:
+        case.proc = ProcAdapter()
+        path = Path(case.echo)
+        path.write_text('#!/bin/sh\nprintf "%s\\n" "$PWD" "$KEY" "$1"\nif [ "$2" != 9 ]; then /bin/cat; fi\n'
+                        'echo diagnostic >&2\nexit "$2"\n')
+        path.chmod(0o700)
+        case.read_log = lambda: Path(case.log).read_bytes()
+    else:
+        case.proc = FakeProc(case.clock, cwd=case.folder)
+        case.proc.programs.update({case.echo: echo, case.sleep: nap})
+        case.read_log = lambda: case.proc.logs[case.log]
+    case.children = []
+    yield case
+    for pid in case.children:
+        if case.proc.pid_alive(pid):
+            case.proc.signal(pid, signal.SIGKILL)
+        case.await_exit(pid)
+
+
+class Processes:
+    def await_exit(self, pid):
+        for _ in range(200):
+            if not self.proc.pid_alive(pid):
+                return
+            self.clock.sleep(.01)
+        pytest.fail(f"child {pid} still alive")
+
+    def family(self):
+        if not self.real:
+            parent, child = [self.proc.spawn_detached([self.sleep, "60"]) for _ in range(2)]
+            self.proc.processes[child].parent = parent
+        else:
+            try:
+                table = self.proc.run(["ps", "-A", "-o", "pid=,ppid="])
+            except ProcessError as e:
+                pytest.skip(f"ps unavailable: {e}")
+            if table.returncode:
+                pytest.skip(f"ps unavailable: {table.stderr}")
+            parent = self.proc.spawn_detached(["/bin/sh", "-c", "sleep 60 & echo $! > child; wait"], cwd=self.folder)
+            self.children.append(parent)
+            for _ in range(200):
+                path = Path(self.folder, "child")
+                if path.exists() and path.read_text().strip():
+                    break
+                self.clock.sleep(.01)
+            child = int(path.read_text())
+        self.children.append(child)
+        if not self.real:
+            self.children.append(parent)
+        return parent, child

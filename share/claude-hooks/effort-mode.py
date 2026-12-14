@@ -11,6 +11,9 @@ Only roles and model families that have a ladder are touched; for anything else 
 Usage (settings.json): effort-mode.py   (reads the hook event from stdin)
 The code is in the effort_mode package beside this file, one public symbol per file, private helpers beside it; each setting sits in config.py or beside the code that reads it."""
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
 from effort_mode.main import main
 

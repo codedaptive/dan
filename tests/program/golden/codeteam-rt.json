@@ -1,0 +1,22 @@
+{
+  "--help": {
+    "exit": 0,
+    "stdout": "usage: codeteam-rt [-h] [--registry REGISTRY]\n                   {watch,send,register,tick,status,sweep} ...\n\npositional arguments:\n  {watch,send,register,tick,status,sweep}\n\noptions:\n  -h, --help            show this help message and exit\n  --registry REGISTRY\n",
+    "stderr": ""
+  },
+  "status": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "set --registry or CODETEAM_REGISTRY\n"
+  },
+  "--registry sessions.json status": {
+    "exit": 0,
+    "stdout": "sample                   idle    pid=123 idle=0.0h compact_fail=0\n",
+    "stderr": ""
+  },
+  "watch mail/inbox --timeout 0": {
+    "exit": 0,
+    "stdout": "timeout: no messages\n",
+    "stderr": ""
+  }
+}

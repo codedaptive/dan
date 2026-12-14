@@ -7,7 +7,5 @@ work): each message becomes a QueueKit item in the team's estate, and moot pushe
 session it is addressed to. The loop's rules (deliver only when ready, one per turn, put back a
 prompt that started no turn) stay as they are; only `deliver` changes.
 """
-from ..herdr import HerdrError  # noqa: F401
 from .moot_push_transport import MootPushTransport  # noqa: F401
 from .prompt_transport import PromptTransport  # noqa: F401
-from .refused import Refused  # noqa: F401

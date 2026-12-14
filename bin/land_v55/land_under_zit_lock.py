@@ -18,8 +18,9 @@ def land_under_zit_lock(team: Team, change: str, change_id: str,
     after the record's members as a batch record keeping every record-level field of it, split_landed), its commit is
     read again (moved since: the member leaves the record and is refused, exit 5), and that commit lands in the
     integration folder. Both refusals for a
-    moved commit name the change ID, the approved commit and the current one. A merge that conflicts takes the member
-    back out of the record too; a landed one stays until its caller saves the full record. A merge that raises is
+    moved commit name the change ID, the approved commit and the current one. A Cargo.lock-only conflict first tries
+    regeneration on the merged manifests (SPEC v5.5 §20 step 3). An unresolved conflict takes the member back out
+    of the record; a landed one stays until its caller saves the full record. A merge that raises is
     re-raised after integration's ref, read before and after it, is checked (_failed): unmoved, the member leaves the
     record; moved with no earlier member of this landing on integration, integration is backed out onto where it was,
     its position recorded and the member taken out; otherwise, or when the back-out fails, integration's position
@@ -28,16 +29,9 @@ def land_under_zit_lock(team: Team, change: str, change_id: str,
     change_id name the squash in the messages and the merge's description. Returns the folder, that commit ID and the
     library's Landing."""
     key = f"zone/{zone}"
-    # Read when G6 takes the squash, not taken from the revision given: a commit given would still name the commit a
-    # rework replaced. zone_squash_commit reads the squash's change ID and resolves it to its commit; zone_squash then
-    # reads the change ID again. A match means the commit is change_id's: a withdrawn change ID is retired and never
-    # returns (SPEC v5.5 §7 step 6). A rework beside this makes a new commit, which needs its own approval:
-    # the re-reads below refuse it; a send-back or withdraw after these reads is G8's second read's.
     current = host.zone_squash_commit(team, zone)
     if current is None or host.zone_squash(team, zone) != change_id:
         host.die(f"land-change {change}: no zone's squash record holds {change_id}")
-    # The approval check takes the approvals lock only to re-read and re-record a kept approval; it runs before the
-    # hold because the landing-hold lock is always the last lock taken (§9).
     host.check_landing_approval(team, change, change_id, zone, current)
     host.add_evidence(team, "approval", current)
     now = host.zone_squash_commit(team, zone)
@@ -48,8 +42,6 @@ def land_under_zit_lock(team: Team, change: str, change_id: str,
     host.integration_onto_base(team, folder)
     path = team.dir / host.LANDING_FILE
     with host.landing_hold_lock(team, zone):
-        # The member is in the record before the commit is read again, so a zone's move, which re-reads the record
-        # under this lock, never rebases a squash G6 has taken; a move that rewrote it first is caught by the read.
         previous = host.json_or_none(path)
         previous = previous if isinstance(previous, dict) else None
         member = {"change_id": change_id, "commit": current, "zone": zone}
@@ -66,6 +58,8 @@ def land_under_zit_lock(team: Team, change: str, change_id: str,
         try:
             landing = host.codeteam_jj.land(team.repo, folder, team.integration, current,
                                             f"land {change_id} ({key})")
+            if not landing.landed:
+                landing = host.land_on_lock_regen(team, folder, before, current, landing)
         except BaseException as error:
             _failed(team, change, folder, path, previous, before, error)
             raise

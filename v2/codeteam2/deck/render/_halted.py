@@ -2,7 +2,7 @@
 from ._box import _box
 from ._c import _c
 from ._column import _column
-from ._dur import _dur
+from dan.timefmt.duration import duration
 from ._fit import _fit
 from ._g import _g
 from ._mail_counts import _mail_counts
@@ -21,7 +21,7 @@ def _halted(teams, width):
         beat = _num(t.get("heartbeat_age_s"))
         mail, broadcasts = _mail_counts(t, "mail_waiting", "broadcasts_waiting")
         row = (_c("■ ", "salmon") + _column(_c(t.get("name") or "?", "dim"), NAME_CAP + 1) + _c(_team_state(t), "salmon")
-               + _c(f" · loop off {_dur(beat) if beat is not None else 'never started'}", "faint"))
+               + _c(f" · loop off {duration(beat) if beat is not None else 'never started'}", "faint"))
         rows.append(_fit([(row, 0), (_c(f" · ✉ {_g(mail)} waiting", "amber") if mail and mail > 0 else [], 0),
                           (_c(f" · ◎ {_g(broadcasts)}", "dim") if broadcasts and broadcasts > 0 else [], 0)], width - 4))
     return _box(_c("halted", "dim bold"), rows, width) if rows else []

@@ -4,10 +4,10 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from codeteam_folder_kind import folder_kind
-from codeteam_test_file import is_test_file
+from dan.paths.testfile_rules import is_test_file
 
 from zone_tool._test_one_plan import TEST_ONE_SKIP_DIRS
-from zone_tool.team_manifest import team_manifest
+from zone_tool.configured_manifest import configured_manifest
 
 
 def cargo_group_tests(folder: Path, group: str, root: Path, environ: Mapping[str, str]) -> str | None:
@@ -15,7 +15,7 @@ def cargo_group_tests(folder: Path, group: str, root: Path, environ: Mapping[str
     by path (is_test_file on its path relative to root, with the team manifest's `[land] test_globs`) and whose
     folder kind (folder_kind of the path relative to folder: the deepest folder named unit, integration or
     validation) is group; None when there is none. The file's content is never read."""
-    globs = (team_manifest(environ) or {}).get("land", {}).get("test_globs", [])
+    globs = (configured_manifest(environ) or {}).get("land", {}).get("test_globs", [])
     found = []
     for dirpath, dirnames, filenames in os.walk(folder):
         # Dot folders, the folders test-one skips and cargo's default build folder hold no test of the folder's own.

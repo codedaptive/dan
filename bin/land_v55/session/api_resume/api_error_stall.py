@@ -1,19 +1,14 @@
 from __future__ import annotations
 
+from codeteam_read_tail import read_tail
+from dan.timefmt.epoch import iso_epoch
+
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
 
 def api_error_stall(transcript, tail_bytes=262144):
     """(error, epoch) when the transcript's last user/assistant entry is an API error, else None."""
-    try:
-        with open(transcript, "rb") as f:
-            f.seek(0, 2)
-            size = f.tell()
-            f.seek(max(0, size - tail_bytes))
-            lines = f.read().decode("utf-8", "ignore").splitlines()
-    except OSError:
-        return None
-    for line in reversed(lines):
+    for line in reversed(read_tail(transcript, tail_bytes) or []):
         if '"type":"user"' not in line and '"type":"assistant"' not in line \
                 and '"type": "user"' not in line and '"type": "assistant"' not in line:
             continue
@@ -26,7 +21,7 @@ def api_error_stall(transcript, tail_bytes=262144):
         if d.get("type") == "assistant" and d.get("isApiErrorMessage"):
             ts = d.get("timestamp", "")
             try:
-                when = host.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+                when = iso_epoch(ts, expand_z=True)
             except ValueError:
                 when = host.time.time()
             return (d.get("error") or "api error", when)

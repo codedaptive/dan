@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from codeteam_failure_lines import FAILURE_LINES, failure_lines
+from dan.failures.failure_lines import FAILURE_LINES, failure_lines
 
 
 @pytest.mark.parametrize("line,matched", [

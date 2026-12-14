@@ -25,7 +25,7 @@ def print_done(q, job):
 
     A job that ran and whose record holds a numeric build_seconds gets `, build B s` inside the parentheses (R-26,
     D585); a record that is missing, unreadable or without the number leaves the line as it was. The build part sits
-    inside the parentheses because JOB_RAN (share/codeteam_ran.py) and QUEUED (bin/codeteam-land) read
+    inside the parentheses because JOB_RAN (dan.timefmt.ran) and QUEUED (bin/codeteam-land) read
     `[^)\\n]+` after "job ", so both still parse the line. A non-null exit_reason follows the exit code inside the
     parentheses, `(exit -9, killed by SIGKILL)`, where the SUMMARY pattern (share/codeteam_record_paths.py) reads it.
 

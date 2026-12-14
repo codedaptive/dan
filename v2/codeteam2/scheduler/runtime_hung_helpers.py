@@ -4,8 +4,9 @@ import time
 
 # ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
 # every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
+from dan.timefmt.display import clock_text
 from .. import scheduler as _pkg
-from ..team import Session
+from dan.model.team import Session
 from ._dead_helpers import _dead_helpers
 from .model_turn_at import model_turn_at
 from .waiting_helpers import waiting_helpers
@@ -60,7 +61,7 @@ def hung_helpers(self, s: Session, st: dict, status: str) -> None:
 def _named(h: dict) -> str:
     """One helper in the NOTE: its id, description and since when, and for a nested one the session's own helper it
     runs under (§4.3)."""
-    text = f"{h['id']} ({h['description']}), waiting since {time.strftime('%H:%M', time.localtime(h['since']))}"
+    text = f"{h['id']} ({h['description']}), waiting since {clock_text(time.localtime(h['since']))}"
     return text if h["top"] == h["id"] else f"{text}, under your helper {h['top']} ({h['top_description']})"
 
 
@@ -79,6 +80,6 @@ def _note_dead(self, s: Session, dead: list[dict]) -> None:
 def _named_dead(h: dict) -> str:
     """One dead helper in the NOTE: id, description, folder, its last entry's time and what it was, and for a nested
     one the session's own helper it runs under."""
-    at = "?" if h["last_at"] is None else time.strftime("%H:%M", time.localtime(h["last_at"]))
+    at = "?" if h["last_at"] is None else clock_text(time.localtime(h["last_at"]))
     text = f"{h['id']} ({h['description']}), records in {h['folder']}, last entry at {at} ({h['last_what']})"
     return text if h["top"] == h["id"] else f"{text}, under your helper {h['top']} ({h['top_description']})"

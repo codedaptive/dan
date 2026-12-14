@@ -25,38 +25,30 @@ def cmd_fold(team, a):
     zone stays paused (exit_on_paused; fold_fix settles a receipt-only pause, the join none), naming its folder (and
     files, as status reads them). When the join stands but its zone folder sync failed, the fold still folds, removes
     the folder and re-records, then prints the sync error on one stderr line and exits 4. A library refusal exits 1
-    (jj_failures)."""
+    (jj_failures), as does a not-joined fix, whose folder is kept without folding."""
     host.require_v55("fold", team)
     zone, fix = a.zone, a.fix
     what = f"fold {zone} --fix {fix}"
     if zone not in host.v55_zones(team):
         host.die(f"fold {zone}: not a zone of this team")
     key = f"zone/{zone}"
-    # The ZIT lock is held here and is not re-entrant, so the seams are told not to take it again.
     held = {"lock": lambda _path: host.nullcontext()}
-    # The re-record runs outside the landing hold: approvals_lock is never taken inside it.
     with host.codeteam_jj.zit_lock(team.repo, key):
         with host.landing_hold_lock(team, zone), host.jj_failures(what):
             if zone in host.held_zones(team):
                 host.die(f"{what}: a running landing holds the zone's squash; fold once the landing ends", host.GATE)
             before = host.zone_squash_commit(team, zone)
             approved = (host.standing_approval(team, zone, before) or {}).get("commit_id")
-            # A record that does not stand at the squash's commit is void, not absent: Kong is told after the fold.
             void = None if approved else (host.approval_record(team, zone, before) or {}).get("commit_id")
             folder = _fix_folder(team, zone, fix, what)
-            fails = host.review_fails(host.Path(folder))   # read before the join, so a bad guard file keeps it
+            fails = host.review_fails(host.Path(folder))
             try:
-                result = host.codeteam_jj.join(team.repo, folder, fix, key, **held)
-                if result.status == "moved" and not result.conflicts:
-                    result = host.codeteam_jj.join(team.repo, folder, fix, key, **held)
-                if result.status != "joined":
-                    _not_joined(what, key, result)
-                # The zone's move (fold_fix's second value) is not used: the squash's change ID and commit are the
-                # answer.
+                result = _join_fix(team, folder, fix, key, held, what)
                 squash, _zone_move = host.codeteam_jj.fold_fix(team.repo, key, fix, **held)
             except host.codeteam_jj.JjError as e:
                 host.exit_on_paused(what, e)
                 raise
+            host.carry_fixes(team, before, squash.commit_id)
             with host.carry_review_fails(team, {"zone": zone, "wo": fix}, fails):
                 host.codeteam_jj.remove_folder(team.repo, fix)
         if void:
@@ -68,6 +60,24 @@ def cmd_fold(team, a):
         detail = "; ".join(line.strip() for line in warning.splitlines() if line.strip())
         print(f"{what}: zone folder sync failed: {detail}", file=host.sys.stderr)
         host.sys.exit(SYNC_FAILED)
+
+
+def _join_fix(team: Team, folder: str, fix: str, key: str, held: dict, what: str):
+    """Retry a clean move once and require the zone to take the fix before folding."""
+    zone_before = host.git(folder, "rev-parse", key).stdout.strip()
+    record = team.wo_file(fix)
+    base = host.json.loads(record.read_text()).get("base") if record.exists() else None
+    for _ in range(2):
+        tip = host.git(folder, "rev-parse", "HEAD").stdout.strip()
+        result = host.codeteam_jj.join(team.repo, folder, fix, key, **held, **host.join_base(base))
+        if result.status != "moved" or result.conflicts:
+            break
+    if host.not_joined(result, folder, key, zone_before, tip):
+        print(f"{what}: not-joined {key} stayed at {zone_before}; tip {tip}; kept folder {folder}")
+        host.sys.exit(1)
+    if result.status != "joined":
+        _not_joined(what, key, result)
+    return result
 
 
 def _fix_folder(team: Team, zone: str, fix: str, what: str) -> str:

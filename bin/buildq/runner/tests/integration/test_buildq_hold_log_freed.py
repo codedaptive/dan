@@ -1,10 +1,12 @@
 import fcntl
 import json
 
+from dan.model.queue import Config
+
 
 def test_buildq_hold_log_freed(buildq, scratch_queue, tmp_path, capsys, monkeypatch):
     runner = buildq.Runner(scratch_queue, tmp_path / "queue.toml")
-    cfg = buildq.Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
+    cfg = Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
     lock = tmp_path / "warm.lock"
     job = {"ticket": "a", "team": "team-moot", "state": "queued", "kind": "run", "class": "dev",
            "key": "k-a", "command": [], "submitted": 1, "cost": 1, "tool": str(tmp_path / "unused"),

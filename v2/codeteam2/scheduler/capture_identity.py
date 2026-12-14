@@ -1,8 +1,8 @@
 """capture_identity: the tick records the process a start put in its pane (SPEC-gortex-additions-2026-11-28,
 section 3), so a later stop or mail delivery can check it is still that process (identity_refused)."""
-from ..herdr import HerdrError
-from ..team import Session
-from .constants import START_GRACE_S
+from dan.model.errors import HerdrError
+from dan.model.team import Session
+from dan.model.scheduler import START_GRACE_S
 
 
 def capture_identity(rt, sessions: dict[str, Session], status: dict, st: dict, now: float) -> None:

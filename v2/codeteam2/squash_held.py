@@ -14,9 +14,9 @@ import os
 from pathlib import Path
 from urllib.parse import unquote
 
+from dan.model.history import SQUASH_COMMIT_PREFIX, SQUASH_PREFIX
+
 _HELD_H = 2             # as long as patrol.review_waits.REVIEW_WAIT_H: a review unanswered this long is worth asking about
-_PREFIX = "codeteam-squash-"
-_COMMIT_PREFIX = "codeteam-commit-"  # share/codeteam_jj.py's SQUASH_COMMIT_PREFIX
 
 
 def _published(land_dir):
@@ -68,7 +68,7 @@ def _commit(records_dir, suffix, cid):
     # The commit ID in the sibling commit record (share/codeteam_jj_record_commit.py's "<change_id> <commit_id>" line)
     # when it is readable and names the same change ID; else None, and the squash is matched by zone only.
     try:
-        words = (records_dir / f"{_COMMIT_PREFIX}{suffix}").read_text().split()
+        words = (records_dir / f"{SQUASH_COMMIT_PREFIX}{suffix}").read_text().split()
     except (OSError, UnicodeDecodeError):
         return None
     return words[1] if len(words) == 2 and words[0] == cid else None
@@ -78,7 +78,7 @@ def _records(records_dir):
     # (zone, change ID, mtime, commit ID or None) per S-2 record file, by file name; blank or unreadable records are
     # skipped. The commit record shares the S-2 record's raw file-name suffix (the quoted "zone/<zone>").
     try:
-        files = sorted(p for p in records_dir.iterdir() if p.name.startswith(_PREFIX))
+        files = sorted(p for p in records_dir.iterdir() if p.name.startswith(SQUASH_PREFIX))
     except OSError:
         return []
     out = []
@@ -90,7 +90,7 @@ def _records(records_dir):
         except (OSError, UnicodeDecodeError):
             continue
         if cid:
-            suffix = p.name[len(_PREFIX):]
+            suffix = p.name[len(SQUASH_PREFIX):]
             out.append((unquote(suffix).removeprefix("zone/"), cid, mtime, _commit(records_dir, suffix, cid)))
     return out
 

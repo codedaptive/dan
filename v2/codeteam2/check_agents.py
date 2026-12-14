@@ -14,6 +14,9 @@ missing agents), and Bob one notice, and the session is left as it is."""
 import json
 from pathlib import Path
 
+from dan.model.records import TranscriptRecord
+from dan.model.scheduler import READY, START_GRACE_S
+
 from .agent_check_action import agent_check_action
 from .agent_check_alert import agent_check_alert
 from .agent_check_resume import agent_check_resume
@@ -36,7 +39,7 @@ def _exists(path: Path) -> bool:
     return Path(path).exists()
 
 
-def _read_records(path) -> list[dict]:
+def _read_records(path) -> list[TranscriptRecord]:
     """The transcript's JSON lines; a line that is not a JSON object is skipped."""
     records = []
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -124,8 +127,6 @@ def _due(rec: dict, status: str | None, ready: tuple, held: bool, now: float) ->
 def check_agents(rt, sessions: dict, status: dict, st: dict, now: float, held: set) -> None:
     """Report each running session whose resume confirm_exit cancelled, and check each session that is due. An
     error in one session is logged and the next is checked."""
-    # Read at call time: scheduler imports this module, so a module-level import would be circular.
-    from .scheduler import READY, START_GRACE_S
     for k, s in sessions.items():
         rec = st.get(k) or {}
         try:

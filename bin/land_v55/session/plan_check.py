@@ -19,8 +19,8 @@ def plan_check(t: Team, wo: str) -> int:
     base, by git) with preflight-lookup's plan for it and with the zone's walls (plan_walls), print one line per
     finding and file each new one in land/findings/<wo>.json as refused. A changed file the plan does not name is a finding, except a path
     under validation/jin/ or .jin/ at the repository top (receipt_path); a changed file land's G1 walls verdict
-    refuses as outside the zone's walls is a finding too, judged on the changed files less the ccjin receipts land
-    accepts (plan_walls).
+    refuses as outside the zone's walls is a finding too. On ccjin teams only, plan_walls excludes every path
+    under validation/jin/ or .jin/ at the repository top from the walls check.
     Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when shared's reader refuses [land]
     history or the manifest names jj there, without a good request record (one with a str tree, a str zone and a
     40-hex base), when the two merge-bases are not in line, or when git fails or cannot start."""

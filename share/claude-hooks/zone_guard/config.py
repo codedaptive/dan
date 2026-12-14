@@ -4,15 +4,18 @@ The folder and file paths read from the environment (CODETEAM_SWT, CODETEAM_HOME
 expanduser, so a `~/...` value resolves under the session's HOME."""
 import os
 import sys
-import tomllib
 from pathlib import Path
 
 from zone_guard.manifest_route import manifest_route
 
+_LIB = str(Path(__file__).resolve().parents[3] / "lib")
+if _LIB not in sys.path:
+    sys.path.insert(0, _LIB)
 _SHARE = str(Path(__file__).resolve().parent.parent.parent)
 if _SHARE not in sys.path:
     sys.path.append(_SHARE)
 
+from dan.manifest import reader
 from codeteam_seat_name import seat_name
 
 HOME = Path.home()
@@ -35,7 +38,7 @@ PREPARE_AT = float(os.environ.get("CT_CTX_PREPARE", "0.70"))
 ENV_OWNS = os.environ.get("CODETEAM_OWNS", "").split(":")
 try:
     with open(manifest_route(CT_HOME, TEAM_ROOT), "rb") as _manifest:
-        ORC = seat_name(tomllib.load(_manifest), "orchestrator")
+        ORC = seat_name(reader.loads(_manifest.read()), "orchestrator")
 except (OSError, ValueError, RuntimeError):
     ORC = seat_name({}, "orchestrator")
 MOOT = TEAM_ROOT is None or TEAM_ROOT.name.removeprefix("team-") == "moot"

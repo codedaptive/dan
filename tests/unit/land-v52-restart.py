@@ -66,6 +66,12 @@ def markers(team):
 
 
 @pytest.mark.parametrize("row_id,paths,expected", [
+        ("dan", ["lib/dan/model/state.py"], {"loops": True, "runners": True, "buildq": True}),
+        ("dan_conditions", ["lib/dan/model/CONDITIONS.md"], {"loops": False, "runners": False, "buildq": False}),
+        ("dan_testing", ["lib/dan/testing/__init__.py"], {"loops": False, "runners": False, "buildq": False}),
+        ("dan_layers", ["lib/dan/layers.py"], {"loops": False, "runners": False, "buildq": False}),
+        ("dan_layers_helper", ["lib/dan/layers_imports.py"], {"loops": False, "runners": False, "buildq": False}),
+        ("dan_neighbor", ["lib/danger/other.py"], {"loops": False, "runners": False, "buildq": False}),
         ("codeteam2", ["v2/codeteam2/x.py"], {"loops": True, "runners": False, "buildq": False}),
         ("v2_bin", ["v2/bin/codeteam2"], {"loops": True, "runners": False, "buildq": False}),
         ("v1_cli", ["bin/codeteam"], {"loops": True, "runners": False, "buildq": False}),
@@ -73,7 +79,7 @@ def markers(team):
         ("v2_tests", ["v2/tests/x.py"], {"loops": False, "runners": False, "buildq": False}),
         ("decisions", ["v2/DECISIONS.md"], {"loops": False, "runners": False, "buildq": False}),
         ("landing_program", ["bin/codeteam-land"], {"loops": False, "runners": True, "buildq": False}),
-        ("ran_parser", ["share/codeteam_ran.py"], {"loops": False, "runners": True, "buildq": False}),
+        ("ran_parser", ["lib/dan/timefmt/ran.py"], {"loops": True, "runners": True, "buildq": True}),
         ("build_queue", ["bin/codeteam-buildq"], {"loops": False, "runners": False, "buildq": True}),
         ("hang_helper", ["share/codeteam_hang.py"], {"loops": False, "runners": False, "buildq": True}),
         ("buildq_share_module", ["share/codeteam_job_port.py"], {"loops": False, "runners": False, "buildq": True}),

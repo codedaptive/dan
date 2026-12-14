@@ -1,18 +1,12 @@
 """The epoch of the last transcript record a test matches."""
-# _tail_lines is read on the package at call time: test_deck_cache.py's patch of
-# codeteam2.scheduler._tail_lines must catch any reread.
-from .. import scheduler as _pkg
-from ..helpers.record_epoch import _epoch
+import codeteam_read_tail
+from dan.transcripts.tail import decoded
+from dan.timefmt.epoch import epoch
 
 
 def _last_epoch(path, match, tail=400_000):
     """The epoch of the last record in the transcript tail for which match(record) is true, or None."""
-    import json
-    for line in reversed(_pkg._tail_lines(path, tail) or []):
-        try:
-            r = json.loads(line)
-        except ValueError:
-            continue
+    for r in decoded(reversed(codeteam_read_tail.read_tail(path, tail) or [])):
         if match(r):
-            return _epoch(r)
+            return epoch(r.get("timestamp"))
     return None

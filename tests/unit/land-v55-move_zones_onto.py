@@ -90,6 +90,22 @@ def test_move_zones_onto(tmp_path, monkeypatch, capsys, status, scenario):
     assert team.notify.call_args.args == ("orc", "NOTE", "zone moves: failed: cannot read the squash (1): web")
 
 
+def test_move_zones_onto_pending_squash_error(tmp_path, monkeypatch, capsys):
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={},
+                           c=lambda key, default: default, notify=Mock())
+    monkeypatch.setattr(cl.subprocess, "run", lambda args, **kwargs: SimpleNamespace(
+        returncode=0 if "rev-parse" in args else 1, stdout="abc\n", stderr=""))
+    moved = cl.codeteam_jj.ZoneMove("moved", {}, "pending", None, "resquash refused: carried-only")
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
+        JjError=cl.codeteam_jj.JjError, squash_out=Mock(return_value=None),
+        move_zones=Mock(return_value={"zone/web": moved}),
+        zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=Mock()))
+
+    cl.move_zones_onto(team, "main", ["web"])
+
+    assert "zone/web: moved; the squash is pending: resquash refused: carried-only" in capsys.readouterr().out.splitlines()
+
+
 @pytest.mark.parametrize("record_commit, made_after, resolves, expected", [
     pytest.param("aaa", False, True, {"zone/web": "aaa"}, id="same-commit"),
     pytest.param("bbb", False, True, {}, id="older-than-approval"),
@@ -129,7 +145,7 @@ def test_move_zones_onto_unrecorded_approval(tmp_path, monkeypatch, capsys, reco
                            c=lambda key, default: default, notify=Mock())
     resolve = (Mock(return_value=("change", "aaa")) if resolves
                else Mock(side_effect=cl.codeteam_jj.JjError("change names 2 squashes")))
-    moved = SimpleNamespace(status="moved", conflicts={}, squash=squash, squash_commit="new")
+    moved = SimpleNamespace(status="moved", conflicts={}, squash=squash, squash_commit="new", error=None)
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
         JjError=cl.codeteam_jj.JjError, resolve_revision=resolve, squash_out=Mock(return_value="change"),
         move_zones=Mock(return_value={"zone/orc": moved}), zit_lock=lambda *args, **kwargs: nullcontext(),
@@ -159,7 +175,7 @@ def test_move_zones_onto_approval_survives_move(tmp_path, monkeypatch, capsys, s
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={},
                            c=lambda key, default: default, notify=Mock())
     moved = SimpleNamespace(status="moved", conflicts={}, squash=squash,
-                            squash_commit="aaa" if squash else None)
+                            squash_commit="aaa" if squash else None, error=None)
     move = Mock(return_value={"zone/orc": moved})
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
         JjError=cl.codeteam_jj.JjError,
@@ -190,7 +206,7 @@ def test_move_zones_onto_waits_to_widen(tmp_path, monkeypatch, capsys):
     error.answer = {"outcome": "busy", "exit": 4,
                     "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
     widen = Mock(side_effect=[error, None])
-    moved = SimpleNamespace(status="moved", conflicts={}, squash=None, squash_commit=None)
+    moved = SimpleNamespace(status="moved", conflicts={}, squash=None, squash_commit=None, error=None)
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
         JjError=type(error), squash_out=Mock(return_value=None),
         move_zones=Mock(return_value={"zone/orc": moved}),

@@ -7,20 +7,23 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def record_tool_check(team: Team, top: Path, wo: str | None, paths: list[str], code: int) -> None:
     """Append {"tree": top's HEAD^{tree}, "own_diff": own_diff_hash against tool_check_base, given the record's paths,
     "exit": code, "commit": HEAD, "time": now()} to the work order's tool-check record (append_tool_check) under
-    tool_check_key(team, top, wo). Nothing is recorded when paths were given (the check saw only those), when the
-    key names no work order record (team.wo_file; a zone folder or the integration folder), or when the folder holds
-    an uncommitted change inside the record's paths (uncommitted, the zone tool's root test records aside; on a team
-    that runs ccjin, a change under validation/jin/ aside too, since ccjin writes receipts there after the check). A
-    row that cannot be written prints one stderr line; the check's exit stands either way."""
-    if paths:
-        return
+    tool_check_key(team, top, wo). A path-limited check counts only if its paths cover every non-deleted file in
+    the request's own diff. Nothing is recorded when the key names no work order record (team.wo_file; a zone folder
+    or the integration folder), or when the folder holds an uncommitted change inside the record's paths (uncommitted,
+    the zone tool's root test records aside; on a team that runs ccjin, a change under validation/jin/ aside too,
+    since ccjin writes receipts there after the check). A row that cannot be written prints one stderr line; the
+    check's exit stands either way."""
     try:
         key = host.tool_check_key(team, top, wo)
         rec = host.json_or_none(team.wo_file(key))
         if not isinstance(rec, dict) or _dirty(team, top, rec):
             return
+        base = host.tool_check_base(team, top)
+        rec_paths = rec.get("paths")
+        if paths and not host.paths_cover_own_diff(team, top, base, paths, rec_paths):
+            return
         row = {"tree": host.git_stdout(top, "rev-parse", "HEAD^{tree}"),
-               "own_diff": host.own_diff_hash(team, top, host.tool_check_base(team, top), rec.get("paths")),
+               "own_diff": host.own_diff_hash(team, top, base, rec_paths),
                "exit": code,
                "commit": host.git_stdout(top, "rev-parse", "HEAD"), "time": host.now()}
         host.append_tool_check(team, key, row)

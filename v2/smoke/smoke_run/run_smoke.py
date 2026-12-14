@@ -4,7 +4,8 @@ import sqlite3
 import subprocess
 import sys
 import time
-import tomllib
+
+from dan.manifest import reader
 
 from .constants import CT, ENV, SANDBOX, V2
 from .files import FILES
@@ -56,7 +57,7 @@ def run_smoke(a):
 
     sys.path.insert(0, str(V2))
     from codeteam2.team.seat_name import seat_name
-    team = tomllib.loads(mpath.read_text())
+    team = reader.loads(mpath.read_text())
     orc = seat_name(team, "orchestrator")
     task = TASK + (" This team runs the full flow: lanes push up to exchange, "
                    f"{seat_name(team, 'reviewer')} reviews each feature, you integrate exchange with READY from every "

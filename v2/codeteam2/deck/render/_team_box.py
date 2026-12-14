@@ -6,7 +6,7 @@ from ._c import _c
 from ._column import _column
 from ._ctx_colour import _ctx_colour
 from ._dicts import _dicts
-from ._dur import _dur
+from dan.timefmt.duration import duration
 from ._ease import _ease
 from ._fit import _fit
 from ._fleet import HEARTBEAT_RED_S
@@ -39,7 +39,7 @@ NAME_COLUMN, NAME_FLOOR = 21, 12
 def _waiting_badge(mail):
     waiting, broadcasts = _mail_counts(mail)
     if waiting and waiting > 0:
-        return _c(f" ✉{_g(waiting)} {_dur(_mail_age(mail))}", "amber")
+        return _c(f" ✉{_g(waiting)} {duration(_num(_mail_age(mail)))}", "amber")
     if broadcasts and broadcasts > 0:
         return _c(f" ◎{_g(broadcasts)}", "dim")
     return []
@@ -67,7 +67,7 @@ def _badge(s, now):
     if badge:
         return badge
     if _num(s.get("idle_exit_in_s")) is not None:
-        return _c(f" exit {_dur(s.get('idle_exit_in_s'))}", "faint")
+        return _c(f" exit {duration(_num(s.get('idle_exit_in_s')))}", "faint")
     return []
 
 
@@ -128,6 +128,6 @@ def _team_box(t, now, current, width, motion, flash):
         rows.append(_tag(_pad(row, width - 4), f"~flash:{name}:{max(ids)}" if ids else None))
     beat = _num(t.get("heartbeat_age_s"))
     right = (_c("● up", "green") + _c(" · loop ", "dim")
-             + _c(_dur(beat), "amber" if beat is None else "salmon" if beat > HEARTBEAT_RED_S else "dim")) if t.get("state") == "up" else _c(_team_state(t), "salmon")
+             + _c(duration(beat), "amber" if beat is None else "salmon" if beat > HEARTBEAT_RED_S else "dim")) if t.get("state") == "up" else _c(_team_state(t), "salmon")
     title = _c(name, "bold") + _c(f" · {len(ss)} session{'s' if len(ss) != 1 else ''}", "dim")
     return _box(title, rows, width, "blue" if any(s is current for s in ss) else "edge", right)

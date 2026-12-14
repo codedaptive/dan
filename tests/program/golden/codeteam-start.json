@@ -1,0 +1,12 @@
+{
+  "--help": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "codeteam-start: no manifest <TEAM>/devlop/team---help/team/manifest/--help.toml\n"
+  },
+  "sample": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "codeteam-start: no manifest <TEAM>/devlop/team-sample/team/manifest/sample.toml\n"
+  }
+}

@@ -1,4 +1,5 @@
-from .constants import READY, READY_STABLE_S, START_GRACE_S
+from dan.model.scheduler import READY, START_GRACE_S
+from .constants import READY_STABLE_S
 
 
 def ready(status: dict, st: dict, key: str, now: float) -> bool:

@@ -355,6 +355,7 @@ FZW=$FZS/claude-hooks
 CTF=$FZ/bin/codeteam
 rm -rf "$FZ"; mkdir -p "$FZ/bin/land_v55" "$FZW" "$FZ/tests/runtime/tests"
 cp -p "$CT" "$CTF"
+ln -s "$(dirname "$CT")/../lib" "$FZ/lib"
 cp -pR "$(dirname "$CT")/land_v55/session" "$FZ/bin/land_v55/session"
 for f in "$(dirname "$CT")/../share/claude-hooks/"*; do
   [ "${f##*/}" != lane_walls.py ] && [ "${f##*/}" != __pycache__ ] && cp -pR "$f" "$FZW/"
@@ -869,6 +870,7 @@ fc_case() { # NAME: the copy's push-up of the lane's fc commit must refuse, move
 }
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
 FC=$T/ctcopy; rm -rf $FC; mkdir -p $FC/bin/land_v55 $FC/share; cp -p $CT $FC/bin/codeteam
+ln -s "$(dirname "$CT")/../lib" "$FC/lib"
 cp -pR "$(dirname $CT)/land_v55/session" $FC/bin/land_v55/session
 fc_commit; echo 'raise RuntimeError("broken for the test")' > $FC/share/lane_walls.py
 fc_case broken-lane_walls

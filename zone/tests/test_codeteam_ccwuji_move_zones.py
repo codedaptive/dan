@@ -84,7 +84,10 @@ def test_move_zones(ccwuji_case, scenario):
     answers[args] = (exit_code, json.dumps(answer))
     squash = ("squash", "b", "--message=review b", "--json", "--actor", "codeteam-land")
     if resquashed or scenario in ("conflict-paused", "already-paused"):
-        # b has a squash out: its ref's commit is not in main.
+        answers[("log", "-1", "--format=%(trailers:key=Wuji-Squash-Of,valueonly)", "c0ffee")] = (0, "source\n")
+        counts = "--format=%(trailers:key=Wuji-Request,valueonly)%x00"
+        answers[("log", counts, "c0ffee^1..source")] = (0, "r2\n\0\n")
+        answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r2\n\0\n")
         answers[("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}")] = (0, "c0ffee\n")
         answers[("rev-list", "-n", "1", "main..c0ffee")] = (0, "c0ffee\n")
         answers[("rev-parse", "c0ffee^", "main^{commit}")] = (0, "oldbase\nnewbase\n")
@@ -157,6 +160,9 @@ def test_move_zones(ccwuji_case, scenario):
     ("squash-oplog", ["moved", "failed"], 1, 1, 0),
     ("rereview-busy", ["moved", "later"], 1, 1, 1),
     ("rereview-next-pass", ["moved", "moved"], 1, 0, 1),
+    ("held-back", ["moved", "moved"], 1, 1, 1),
+    ("receipt-carried", ["moved", "moved"], 1, 1, 1),
+    ("receipt-after", ["moved", "moved"], 1, 0, 0),
 ])
 def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_count, squash_count, rereview_count):
     repo, calls, answers, run = ccwuji_case
@@ -186,7 +192,19 @@ def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_co
                       "after-oplog": [oplog("after-publish")],
                       "vanished-once": [failed, moved], "vanished-twice": [failed, failed],
                       "rereview-next-pass": [current]}.get(scenario, [moved])}
-    if scenario in ("squash-busy", "squash-oplog", "rereview-busy", "rereview-oplog", "rereview-next-pass"):
+    if squash_count or rereview_count or scenario == "receipt-after":
+        counts = "--format=%(trailers:key=Wuji-Request,valueonly)%x00"
+        answers[("log", "-1", "--format=%(trailers:key=Wuji-Squash-Of,valueonly)", "c0ffee")] = (0, "source\n")
+        answers[("log", counts, "c0ffee^1..source")] = (0, "r2\n\0\n")
+        answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r2\n\0\n")
+        if scenario == "held-back":
+            answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r3\n\0\nr2\n\0\n")
+            squash = ("squash", "b", "--message=review b", "--without", "r3", "--json", "--actor", "codeteam-land")
+        if scenario == "receipt-carried":
+            answers[("log", counts, "c0ffee^1..source")] = (0, "\n\0\nr2\n\0\n")
+            answers[("log", counts, "main..refs/heads/zone/b")] = (0, "\n\0\nr2\n\0\n")
+        if scenario == "receipt-after":
+            answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r2\n\0\n\n\0\n")
         commit = "newc0ffee" if scenario == "rereview-next-pass" else "c0ffee"
         answers.update({("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}"): (0, f"{commit}\n"),
                         ("rev-list", "-n", "1", f"main..{commit}"): (0, f"{commit}\n"),
@@ -229,3 +247,6 @@ def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_co
         assert "oplog.lock" in result["zone/b"].error
     if scenario == "rereview-next-pass":
         assert (result["zone/b"].squash, result["zone/b"].squash_commit) == ("unchanged", "newc0ffee")
+    if scenario == "receipt-after":
+        assert (result["zone/b"].squash, result["zone/b"].squash_commit) == ("pending", "c0ffee")
+        assert "no Wuji-Request" in result["zone/b"].error

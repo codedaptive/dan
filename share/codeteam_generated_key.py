@@ -8,7 +8,7 @@ A caller that already holds the parsed manifest passes the mapping, so the file 
 Stdlib only.
 """
 import os
-import tomllib
+from dan.manifest import reader
 from collections.abc import Mapping
 
 
@@ -18,7 +18,7 @@ def generated_key(manifest: str | os.PathLike | Mapping | None) -> dict[str, tup
     if not isinstance(manifest, Mapping):
         try:
             with open(os.path.expanduser(manifest), "rb") as f:
-                manifest = tomllib.load(f)
+                manifest = reader.loads(f.read())
         except (TypeError, OSError, ValueError):   # ValueError: bad TOML, or bytes that are not UTF-8
             return {}
     land = manifest.get("land")

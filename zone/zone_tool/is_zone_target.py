@@ -5,7 +5,7 @@ from pathlib import Path
 from zone_tool.is_repo_root import is_repo_root
 from zone_tool.names_lane_path import names_lane_path
 from zone_tool.session_lane import session_lane
-from zone_tool.team_manifest import team_manifest
+from zone_tool.configured_manifest import configured_manifest
 
 
 def is_zone_target(environ: Mapping[str, str], root: Path, target: str) -> bool:
@@ -14,5 +14,5 @@ def is_zone_target(environ: Mapping[str, str], root: Path, target: str) -> bool:
     manifest lane's `path`. Read without lane_jin_checks, whose stderr line for a nameless lane ccjin_test prints."""
     lane = session_lane(environ)
     owns = lane is not None and isinstance(lane.get("jin_checks"), dict) and "name" in lane
-    lanes = [lane] if owns else (team_manifest(environ) or {}).get("lanes") or []
+    lanes = [lane] if owns else (configured_manifest(environ) or {}).get("lanes") or []
     return is_repo_root(root, target) or any(names_lane_path(entry.get("path", "."), target) for entry in lanes)

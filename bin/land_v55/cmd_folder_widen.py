@@ -47,7 +47,7 @@ def _check(team, rec, wo):
         have = set(host.codeteam_jj.sparse_list(rec["tree"]))
         # The paths widen_request_folder would hand widen_folder; no version gate and no `ccwuji folder refresh`,
         # which widen_folder may run first.
-        missing = host.uncovered_paths(rec["tree"], target, have, rec["paths"])
+        missing = host.codeteam_jj.uncovered_paths(rec["tree"], target, have, rec["paths"], recorded_folders=False)
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:
         host.die(f"folder-widen {wo}: {e}", 3)
     if missing:

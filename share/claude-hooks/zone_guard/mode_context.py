@@ -9,7 +9,8 @@ from zone_guard.load_state import load_state
 from zone_guard.log import log
 from zone_guard.save_state import save_state
 from zone_guard.shell_writes_check import shell_writes_check
-from zone_guard.tail_lines import tail_lines
+from codeteam_read_tail import read_tail
+from dan.timefmt.display import clock_text
 
 _COMPACT_STEPS = ("Then end your turn. Once you are idle with nothing running, the loop types, one per turn, "
                   "/refocus (read and follow .claude/skills/refocus/SKILL.md: the four-part report as your whole "
@@ -26,7 +27,7 @@ _CLEAR_STEPS = ("Once you are idle with nothing running, the loop types /refocus
 
 
 def _context_tokens(transcript):
-    for line in reversed(tail_lines(transcript)):
+    for line in reversed(read_tail(transcript, 600_000) or []):
         if '"usage"' not in line:
             continue
         try:
@@ -65,7 +66,7 @@ def _compact_text(d):
     pct = round(100 * used / window)
     s.update(prompted=time.time(), at=used)
     save_state(s)
-    hhmm = time.strftime("%H:%M")
+    hhmm = clock_text(time.localtime())
     # Not posted as an inbox message (2026-10-23): unread mail makes codeteam's wake relaunch a
     # sleeping lane, which is how team-aimodel's lanes came back after Bob had stopped them.
     log("prepare", f"{pct}% of {window}")

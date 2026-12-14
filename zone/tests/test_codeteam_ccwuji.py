@@ -13,21 +13,30 @@ import pytest
 from test_codeteam_jj import configured_environment, fake_lock, jj, load_jj  # noqa: F401
 
 
-@pytest.mark.parametrize("actor,key,output,code,expected,error,wait", [
-    pytest.param("default", None, '{"ok":true,"verb":"status","outcome":"ready"}', 0,
+REFUSAL = '{"ok":false,"verb":"status","outcome":"refused","lines":["blocked"],"exit":3}'
+
+
+@pytest.mark.parametrize("actor,key,output,code,stderr,expected,error,wait", [
+    pytest.param("default", None, '{"ok":true,"verb":"status","outcome":"ready"}', 0, "",
                  {"ok": True, "verb": "status", "outcome": "ready"}, None, None, id="default-actor"),
-    pytest.param(None, "replay-1", '{"ok":true,"verb":"status","outcome":"ready"}', 0,
+    pytest.param(None, "replay-1", '{"ok":true,"verb":"status","outcome":"ready"}', 0, "",
                  {"ok": True, "verb": "status", "outcome": "ready"}, None, None, id="key-no-actor"),
-    pytest.param("builder", "replay-1", '{"ok":false,"verb":"status","outcome":"refused","lines":["blocked"],"exit":3}', 3,
-                 None, "ccwuji status refused: blocked", None, id="refusal"),
-    pytest.param(None, None, 'not json', 2, None, "ccwuji status exited 2: bad output", None, id="non-json"),
-    pytest.param(None, None, FileNotFoundError, None, None, "ccwuji not found", None, id="no-ccwuji"),
-    pytest.param("default", None, '{"ok":true,"verb":"status","outcome":"ready"}', 0,
+    pytest.param("builder", "replay-1", REFUSAL, 3, "  \n",
+                 {"ok": False, "verb": "status", "outcome": "refused", "lines": ["blocked"], "exit": 3},
+                 "ccwuji status refused: blocked", None, id="refusal-blank-stderr"),
+    pytest.param("builder", "replay-1", REFUSAL, 3, " zone moved \n",
+                 {"ok": False, "verb": "status", "outcome": "refused", "lines": ["blocked"], "exit": 3,
+                  "stderr": "zone moved"},
+                 "ccwuji status refused: blocked; stderr: zone moved", None, id="refusal-stderr"),
+    pytest.param(None, None, 'not json', 2, "bad output", None, "ccwuji status exited 2: bad output", None,
+                 id="non-json"),
+    pytest.param(None, None, FileNotFoundError, None, "", None, "ccwuji not found", None, id="no-ccwuji"),
+    pytest.param("default", None, '{"ok":true,"verb":"status","outcome":"ready"}', 0, "",
                  {"ok": True, "verb": "status", "outcome": "ready"}, None, False, id="environment-no-wait"),
-    pytest.param("default", None, '{"ok":true,"verb":"status","outcome":"ready"}', 0,
+    pytest.param("default", None, '{"ok":true,"verb":"status","outcome":"ready"}', 0, "",
                  {"ok": True, "verb": "status", "outcome": "ready"}, None, True, id="environment-wait"),
 ])
-def test_codeteam_ccwuji(tmp_path, monkeypatch, actor, key, output, code, expected, error, wait):
+def test_codeteam_ccwuji(tmp_path, monkeypatch, actor, key, output, code, stderr, expected, error, wait):
     if wait is not None:
         monkeypatch.setenv("WUJI_FOLDERS_WAIT_SECS", "17")
     jj = load_jj("ccwuji_runner_test")
@@ -37,7 +46,7 @@ def test_codeteam_ccwuji(tmp_path, monkeypatch, actor, key, output, code, expect
         calls.append((argv, kwargs))
         if output is FileNotFoundError:
             raise FileNotFoundError(argv[0])
-        return SimpleNamespace(returncode=code, stdout=output, stderr="bad output")
+        return SimpleNamespace(returncode=code, stdout=output, stderr=stderr)
 
     options = {"key": key, "run": run}
     if wait is not None:
@@ -48,8 +57,7 @@ def test_codeteam_ccwuji(tmp_path, monkeypatch, actor, key, output, code, expect
         with pytest.raises(jj.JjError) as caught:
             jj.codeteam_ccwuji(["status"], tmp_path, **options)
         assert str(caught.value) == error
-        # A refusal keeps ccwuji's whole answer, its "exit" field included (land reads answer["exit"]); else None.
-        assert caught.value.answer == (json.loads(output) if code == 3 else None)
+        assert caught.value.answer == expected
     else:
         assert jj.codeteam_ccwuji(["status"], tmp_path, **options) == expected
     expected_argv = [jj.CCWUJI, "status", "--json"]

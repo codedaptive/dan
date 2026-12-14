@@ -12,7 +12,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from deck_support import HOUR, MIN, NOW, CollectReaderCase, fresh_messages, iso
-from codeteam2.deck.collect._epoch import _epoch
+from dan.timefmt.epoch import epoch as _epoch
 from codeteam2.deck.collect._messages import _messages
 from codeteam2.store import RUNTIME
 

@@ -65,8 +65,7 @@ owns = [
         "bin/land_v55/s[!e]*",
         "bin/land_v55/se[!s]*",
         "zone/tests/integration/land-check-sigint.py",
-        "zone/tests/integration/test_land_v55_g4_ccjin.py",
-        "zone/tests/integration/test_land_v55_g9_ccjin.py",
+        "zone/tests/integration/test_land_v55_*",   # Bob 12-13 (Orc-Dan #34080): every land v55 test, one pattern
         "tests/unit/land-build-restore.py",
         "tests/unit/land-carried-orders.py",
         "tests/unit/land-changelog-mover.py",
@@ -139,29 +138,11 @@ owns = [
         "zone/tests/integration/test_land_guard_walls.py",
         "zone/tests/integration/test_land_local_check_no_machine_lock.py",
         "zone/tests/integration/test_land_stage3_security_fix_forward.py",
-        "zone/tests/integration/test_land_v55_advance_queue_retry_gates.py",
-        "zone/tests/integration/test_land_v55_change_layer_changes.py",
-        "zone/tests/integration/test_land_v55_cmd_findings_count.py",
-        "zone/tests/integration/test_land_v55_findings_*",
-        "zone/tests/integration/test_land_v55_folder_*",
-        "zone/tests/integration/test_land_v55_function_ranges_index.py",
-        "zone/tests/integration/test_land_v55_g7_*",
-        "zone/tests/integration/test_land_v55_index_root_fs.py",
-        "zone/tests/integration/test_land_v55_move_zones_onto_record.py",
-        "zone/tests/integration/test_land_v55_publish_*",
-        "zone/tests/integration/test_land_v55_retry_zone_moves_record.py",
-        "zone/tests/integration/test_land_v55_runner_stdout_live.py",
-        "zone/tests/integration/test_land_v55_send_back_history.py",
-        "zone/tests/integration/test_land_v55_sent_*",
-        "zone/tests/integration/test_land_v55_slow_*",
-        "zone/tests/integration/test_land_v55_tool_*",
-        "zone/tests/integration/test_land_v55_unowned_failure_callees.py",
-        "zone/tests/integration/test_land_v55_zit_passes_vitest.py",
         "zone/tests/integration/test_lane_cleanup_landing_real.py",
         "zone/tests/integration/test_promote_restarts.py"
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
-jin_checks = { unit = ["tests-unit"], zone = ["zone-tool-check-land", "zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land-old", "zone-tests-integration-land"] }
+jin_checks = { unit = ["tests-unit-land", "tests-unit-land-files", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest"], zone = ["zone-tool-check-land", "zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land-old", "zone-tests-integration-land"], integration = ["zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land-old", "zone-tests-integration-land", "zone-tests-integration-land-slow"] }
 job = "Landing: bin/codeteam-land and bin/land_v55 (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
 
 # bin/land_v55/session is bin/codeteam's (since 11-11, 7 of its 9 commits came with bin/codeteam; the other two,
@@ -174,6 +155,7 @@ name = "runtime"
 path = "."
 role = "zone"
 owns = [
+        "tests/runtime/integration/test_seat_files.py",
         "bin/codeteam",
         "bin/land_v55/session",
         "bin/codeteam-type-all",
@@ -268,7 +250,7 @@ owns = [
         "tests/run.sh"
         ]
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
-jin_checks = { unit = ["tests-unit", "tests-runtime", "tests-runtime-tests-unit", "zone-tests"], zone = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime", "tests-runtime-tests-integration", "tests-run-sh"] }
+jin_checks = { unit = ["tests-unit-land", "tests-unit-land-files", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "tests-runtime", "tests-runtime-tests-unit", "zone-tests"], zone = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime", "tests-runtime-tests-integration", "tests-run-sh"], integration = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime"] }
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
 # The group is CODETEAM_TEST_GROUP, else GROUP, else unit, an empty or blank value counting as unset, as zone-tool's test_group() (zone/zone_tool/run_group.py) reads it; a unit run skips tests/run.sh (slow#18).
 test = 'if [ "`(printenv CODETEAM_TEST_GROUP; printenv GROUP; echo unit) | tr -d " \t" | grep -m 1 .`" = unit ]; then ccjin run tests-runtime tests-runtime-tests-unit; else ccjin run tests-runtime tests-runtime-tests-unit tests-runtime-integration-runtime-run-sh; fi'   # through ccjin only (Bob 12-11, rule 16; Orc-Dan #31571)
@@ -291,7 +273,7 @@ owns = [
         "zone/tests/zone-tool-*"
         ]
 deps = ["shared", "runtime", "buildq", "land", "hooks"]
-jin_checks = { unit = ["zone-tool-tests-unit", "zone-tests"], zone = ["zone-tool-tests-integration-ccjin", "zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration", "zone-tests-integration-zonetool"] }
+jin_checks = { unit = ["zone-tool-tests-unit", "zone-tests"], zone = ["zone-tool-tests-integration-ccjin", "zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration", "zone-tests-integration-zonetool"], integration = ["zone-tool-tests-integration-ccjin", "zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration"] }
 job = "Zone tool: bin/zone-tool (test runs and their records), zone/zone.mk and its targets, the type-check bin/py-syntax-check, the zone docs, and their tests."
 
 [[lanes]]
@@ -318,7 +300,7 @@ owns = [
         "zone/tests/slot-*"
         ]
 deps = ["shared", "runtime", "land", "zonetool"]
-jin_checks = { unit = ["buildq-runner-tests", "buildq-slot-tests", "buildq-xcode-tests", "buildq-watchdog-tests", "zone-tests"], zone = ["buildq-runner-tests-integration", "buildq-slot-tests-integration", "buildq-watchdog-tests-integration", "zone-tests-integration-buildq"] }
+jin_checks = { unit = ["buildq-runner-tests", "buildq-slot-tests", "buildq-xcode-tests", "buildq-watchdog-tests", "zone-tests"], zone = ["buildq-runner-tests-integration", "buildq-slot-tests-integration", "buildq-watchdog-tests-integration", "zone-tests-integration-buildq"], integration = ["buildq-runner-tests-integration", "buildq-slot-tests-integration", "buildq-watchdog-tests-integration"] }
 job = "Build queue: codeteam-buildq and codeteam-slot, the throttle, the swift, cargo and xcodebuild wrappers, swift-test-xcode, sccache-wt, codeteam-watchdog and the queue's launchd job, and their tests."
 
 [[lanes]]
@@ -337,6 +319,12 @@ owns = [
         "v2/tests/integration/test_seat_env_*",
         "v2/tests/integration/test_plugin*",
         "v2/tests/integration/test_cmd_say*",
+        "v2/tests/integration/test_scheduler_*",
+        "v2/tests/integration/test_backup_*",
+        "v2/tests/integration/test_say_no_wake.py",
+        "v2/tests/integration/test_check_agents_resume.py",
+        "v2/tests/integration/test_say_bare_name.py",
+        "v2/tests/integration/test_team_*",
         "v2/tests/integration/test_team_manifest*",
         "v2/tests/test_team_manifest.py",
         "v2/tests/integration/test_loop.py",
@@ -396,8 +384,8 @@ owns = [
         "v2/tests/test_team_merge_*"
         ]
 deps = ["deck", "runtime", "land", "buildq", "zonetool", "hooks", "shared"]
-jin_checks = { unit = ["v2-tests"], zone = ["v2-tests-zone", "v2-tests-integration"] }
-job = "Loop: codeteam2, the herdr loop (scheduler, store, delivery, patrol, backup) except its deck, its plugin, smoke runs, tools and team files, and their tests; v2/DECISIONS.md and v2/RESULTS.md."
+jin_checks = { unit = ["v2-tests"], zone = ["v2-tests-zone", "v2-tests-integration"], integration = ["v2-tests-integration"] }
+job = "Loop: codeteam2, the herdr loop (scheduler, store, delivery, patrol, backup) except its deck, its plugin, tools and team files, and their tests; v2/DECISIONS.md and v2/RESULTS.md."
 
 [[lanes]]
 name = "deck"
@@ -454,7 +442,7 @@ owns = [
         "zone/tests/zone-guard-*"
         ]
 deps = ["shared", "buildq", "runtime", "land", "zonetool", "loop"]
-jin_checks = { unit = ["tests-unit", "tests-runtime", "tests-runtime-tests", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration-hooks", "zone-tests-zone", "zone-tests-integration-hooks"], integration = ["tests-integration"] }
+jin_checks = { unit = ["tests-unit-land", "tests-unit-land-files", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "tests-runtime", "tests-runtime-tests", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration-hooks", "zone-tests-zone", "zone-tests-integration-hooks"], integration = ["tests-runtime-integration-hooks", "zone-tests-integration-hooks"] }
 job = "Hooks: share/claude-hooks, the session hooks (zone-guard, harness-guard, agent-effort and the rest), and their tests."
 
 [[lanes]]
@@ -462,6 +450,7 @@ name = "shared"
 path = "."
 role = "zone"
 owns = [
+        "lib/dan/**",
         "share/codeteam_*.py",
         "share/lane_*.py",
         "share/jj_*.py",
@@ -546,6 +535,7 @@ owns = [
         "tests/unit/test_codeteam_walls_owns.py",
         "tests/unit/test_codeteam_warm_itest.py",
         "tests/unit/test_codeteam_zone_steps.py",
+        "tests/unit/test_dan_*.py",
         "tests/unit/test_lane_*",
         "tests/unit/test_loose_owned_tests.py",
         "tests/unit/unit-record-refusal.py",
@@ -563,17 +553,25 @@ owns = [
         "zone/tests/integration/conftest.py"
         ]
 deps = ["land", "buildq", "zonetool", "runtime"]
-jin_checks = { unit = ["tests-unit", "zone-tests"], zone = ["zone-tests-integration-shared-jj", "zone-tests-integration-shared"] }
+jin_checks = { unit = ["tests-unit-land", "tests-unit-land-files", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "zone-tests"], zone = ["zone-tests-integration-shared-jj", "zone-tests-integration-shared"], integration = ["zone-tests-integration-shared-jj", "zone-tests-integration-shared"] }
 job = "Shared: the share/ modules outside the hooks (the walls rule lane_walls, the jj library and wrapper, and the codeteam_* and lane_* helpers the landing tool, zone-tool and the build queue import), and their tests."
 
 # Assistants.
 [[assistants]]
 name = "docs"
 agent = "docs"
-model = "claude-haiku-5-5"   # the docs seat (SPEC v5.5 §26; Bob 12-11: cheap model, docs chase reality)
-effort = "low"
+model = "gpt-6.1-terra"   # the docs seat (SPEC v5.5 §26; Bob 12-11: Terra writes, Sol 6.1 reviews until Terra is proven)
+effort = "medium"
 job = "Docs seat: after each landed squash, brings SPEC, INTERFACE, README and examples in line with what landed; first come first served; never blocks a release"
 tier = "integration"   # works on landed code
+
+[[assistants]]
+name = "docs-review"
+agent = "docs-review"
+model = "gpt-6.1-sol"   # Bob 12-11: Sol 6.1 reviews Terra's docs until Terra is proven
+effort = "medium"
+job = "Docs review seat: reads each landed docs commit against the squashes and code it follows; writes land/docs-review/<commit>.md ending GOOD or FIX; never blocks"
+tier = "integration"
 
 [[assistants]]
 name = "Nagatha"
@@ -632,7 +630,7 @@ CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 take
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`. Stage 6 validation runs in a clone on
 # this Mac (`validate-run`), [land.validate] below (spec v5.2).
 [land]
-docs_model = "claude-haiku-5-5"   # SPEC v5.5 §26 (Bob 12-11)
+docs_model = "gpt-6.1-terra"   # Bob 12-11: Terra writes the docs, Sol 6.1 reviews until Terra is proven
 enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = "/Users/bob/devlop/team-dan/design/dan/bin/codeteam-land /Users/bob/devlop/team-dan/design/dan/teams/codeteam-jj.toml tool-check"   # Python syntax is a Tao rule now (orc cbf7717f); was bin/py-syntax-check
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
@@ -652,7 +650,8 @@ rit_selector = "rit_"
 # of diffs), as the other ccjin teams list them (creator #23475).
 v55 = true
 history = "ccwuji"   # the move from jj (SPEC v5.5 §11 step 3; Bob 12-08: switch now), creator 12-08
-root_files = ["tao.toml", "tao", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles"]   # + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08)
+# The root conftest loads dan.testing even in a sparse folder built without check covers.
+root_files = ["pyproject.toml", "lib/dan", "tao.toml", "tao", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles"]   # + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08)
 
 # Branch flow v5.5 G9 on a ccjin team (SPEC-tatertot-stage5 G9; creator #23475): the validation clone runs ccjin at
 # the validation level; the landing tool adds the checks ccjin proven calls unproven or disputed, in the
@@ -668,4 +667,10 @@ toolchain = ["python3 --version", "ccjin --version"]
 "bin/codeteam" = ["land", "loop", "deck"]
 
 [seats]
+designer = "Designer-Dan"
+reviewer = "Kong"
+lander = "Nagatha"
+coordinator = "Coord"
+docs_review = "docs-review"   # creator 12-12, Coord-loop #32538
+orchestrator = "Orc-Dan"   # Orc-Dan #32185
 docs = "docs"   # Orc-Dan #31675

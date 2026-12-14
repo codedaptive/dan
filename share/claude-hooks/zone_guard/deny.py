@@ -1,4 +1,4 @@
-from zone_guard.denied import Denied
+from dan.model.errors import Denied
 
 
 def deny(what, ask=None):

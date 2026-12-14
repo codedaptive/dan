@@ -1,5 +1,5 @@
 """landing_summary: a team's landing queue, its review waits and holds, and its last promote, from land's records."""
-from ._epoch import _epoch
+from dan.timefmt.epoch import epoch as _epoch
 from .entry_wos import entry_wos
 
 

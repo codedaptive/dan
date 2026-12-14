@@ -11,18 +11,18 @@ import pytest
     pytest.param("good.toml", 'name = "team"', {"name": "team"}, None, id="good"),
 ])
 def test_team_manifest(tmp_path, capsys, filename, contents, expected, error):
-    module = importlib.reload(importlib.import_module("zone_tool.team_manifest"))
+    module = importlib.reload(importlib.import_module("zone_tool.configured_manifest"))
     path = tmp_path / filename if filename else None
     if contents is not None:
         path.write_text(contents)
     environ = {} if filename is None else {"CODETEAM_MANIFEST": str(path) if path else ""}
 
-    assert module.team_manifest(environ) == expected
+    assert module.configured_manifest(environ) == expected
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == (1 if error else 0)
     if error:
         assert str(path) in lines[0]
         assert error in lines[0]
         environ = {"CODETEAM_MANIFEST": str(tmp_path / "other-missing.toml")}
-    assert module.team_manifest(environ) == expected
+    assert module.configured_manifest(environ) == expected
     assert capsys.readouterr().err == ""

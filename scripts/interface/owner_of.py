@@ -1,5 +1,5 @@
 """Which manifest lane owns a repo path."""
-from lane_path_matches import path_matches
+from dan.paths.patterns import path_matches
 
 
 def owner_of(rel: str, lanes: list[dict]) -> str | None:

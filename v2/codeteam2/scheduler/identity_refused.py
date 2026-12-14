@@ -6,8 +6,8 @@ another process. So the pid and the birth token herdr reports now must both equa
 for this start."""
 # ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock here too.
 from .. import scheduler as _pkg
-from ..herdr import HerdrError
-from ..team import Session
+from dan.model.errors import HerdrError
+from dan.model.team import Session
 
 
 def identity_refused(rt, s: Session, rec: dict, what: str = "stop") -> str | None:

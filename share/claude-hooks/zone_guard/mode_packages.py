@@ -4,7 +4,7 @@ import sys
 from zone_guard import state
 from zone_guard.check_command import check_command
 from zone_guard.config import CCWUJI_ROUTE, PKG_ROUTE
-from zone_guard.denied import Denied
+from dan.model.errors import Denied
 from zone_guard.docs_files_refusal import docs_files_refusal
 from zone_guard.jin_write import jin_write
 from zone_guard.lead_beat import lead_beat

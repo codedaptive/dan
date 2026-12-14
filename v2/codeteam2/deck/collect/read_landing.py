@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from ._parse_lines import _parse_lines
+from dan.transcripts.tail import parse_lines
 from .entry_wos import entry_wos
 from .landing_summary import landing_summary
 from .read_state import read_state
@@ -11,7 +11,7 @@ from .read_state import read_state
 def _rows(path):
     """The JSON object lines of path; a missing file gives none and a bad line is skipped."""
     try:
-        return _parse_lines(Path(path).read_text())
+        return parse_lines(Path(path).read_text())
     except OSError:
         return []
 

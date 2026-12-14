@@ -97,7 +97,7 @@ def test_join(ccwuji_case, monkeypatch, outcome, expected):
     assert calls == [([str(Path.home() / ".local/bin/ccwuji"), *args], folder)]
 
 
-@pytest.mark.parametrize("scenario", ["base-moved", "base-unmoved-after-publish",
+@pytest.mark.parametrize("scenario", ["base-moved", "base-unmoved-after-publish", "origin-moved", "other-refusal",
                                       "push-false", "push-true", "push-unset"])
 def test_publish(ccwuji_case, scenario):
     repo, calls, answers, run = ccwuji_case
@@ -109,16 +109,32 @@ def test_publish(ccwuji_case, scenario):
     no_push = ("publish", "--no-push", "--json", "--actor", "codeteam-land")
     for args in (plain, no_push):
         answers[args] = (0, json.dumps({"verb": "publish", "ok": True, "outcome": "published", "lines": []}))
+    refusal = {"verb": "publish", "ok": False, "outcome": scenario, "lines": ["nothing was published"]}
+    if scenario in ("origin-moved", "other-refusal"):
+        answers[plain] = (3, json.dumps(refusal))
     main_reads = []
 
     def queued_run(argv, **kwargs):
-        if scenario.startswith("push-") and argv[0] == layer.GIT and tuple(argv[1:]) == ("rev-parse", "main"):
+        if (scenario == "origin-moved" or scenario.startswith("push-")) and argv[0] == layer.GIT \
+                and tuple(argv[1:]) == ("rev-parse", "main"):
             main_reads.append(1)
             calls.append((list(argv), Path(kwargs["cwd"])))
-            return SimpleNamespace(returncode=0, stdout="old\n" if len(main_reads) == 1 else "new\n", stderr="")
+            output = "old\n" if len(main_reads) == 1 else ("moved\n" if scenario == "origin-moved" else "new\n")
+            return SimpleNamespace(returncode=0, stdout=output, stderr="")
         return run(argv, **kwargs)
 
-    if scenario.startswith("push-"):
+    if scenario == "origin-moved":
+        with pytest.raises(layer.JjError) as error:
+            layer.publish(repo, "main", "integration", "old", run=queued_run)
+        assert isinstance(error.value, layer.PublishRefused)
+        assert error.value.position == "moved"
+        assert error.value.expected == "old"
+    elif scenario == "other-refusal":
+        with pytest.raises(layer.JjError) as error:
+            layer.publish(repo, "main", "integration", "old", run=queued_run)
+        assert type(error.value) is layer.JjError
+        assert error.value.answer == refusal
+    elif scenario.startswith("push-"):
         assert layer.publish(repo, "main", "integration", "old", run=queued_run) == "new"
         expected = no_push if scenario == "push-false" else plain
         assert [(argv, cwd) for argv, cwd in calls if argv[0] == layer.CCWUJI] == [([layer.CCWUJI, *expected], repo)]

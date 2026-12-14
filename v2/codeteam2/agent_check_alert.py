@@ -1,6 +1,6 @@
 """The agent check's one report about a start: a NOTE to the orchestrator (none about the orchestrator itself) and
 one notice to Bob."""
-from .herdr import HerdrError
+from dan.model.errors import HerdrError
 from .team.seat_name import seat_name
 
 

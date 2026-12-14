@@ -161,3 +161,11 @@ toolchain = ["xcodebuild -version"]   # local tier: same Mac; swift --version sp
 "Packages/Harness/Sources/Harness/Bundles/**" = ["process", "sandbox"]
 "Packages/Harness/Sources/Harness/BundleManifest.swift" = ["process", "sandbox"]
 "Packages/Harness/Sources/Harness/BundleAtomKind.swift" = ["process", "sandbox"]   # #2385, Kong sev 3
+
+# SPEC v5.5 §24.3: the running team keeps its seat names (creator 12-12, Orc-Dan #32760)
+[seats]
+orchestrator = "Orc-Forge"
+designer = "Designer-Forge"
+reviewer = "Kong"
+lander = "Nagatha"
+coordinator = "Coord"

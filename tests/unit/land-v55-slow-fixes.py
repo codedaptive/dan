@@ -94,7 +94,7 @@ def test_squash_records_open_mixed_fixes_in_order(unit, rework):
     cl.load_slow_tests.return_value = [{"id": "slow#2", "state": "open"}]
     unit.jj.squash_out.return_value = "out" if rework else None
     cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=["f#1", "slow#2"]))
-    cl.record_fixes.assert_called_once_with(unit.team, "change", ["f#1", "slow#2"], "app")
+    cl.record_fixes.assert_called_once_with(unit.team, "change", ["f#1", "slow#2"], "app", "commit")
     cl.find_finding.assert_called_once_with(unit.team, "f#1")
     cl.load_slow_tests.assert_called_with(unit.team)
 
@@ -129,7 +129,7 @@ def test_close_returns_findings_then_only_slow_ids_closed_by_this_change(unit):
         ]
 
     cl.load_slow_tests.side_effect = after_close
-    assert cl.close_fixes(unit.team, "change") == ["f#1", "slow#4", "slow#2"]
+    assert cl.close_fixes(unit.team, "change", "target") == ["f#1", "slow#4", "slow#2"]
     assert unit.events.index("close_slow") < unit.events.index("load_slow")
     assert cl.find_finding.call_args_list == [call(unit.team, "f#1"), call(unit.team, "f#9")]
     cl.update_finding.assert_called_once_with(unit.team, "f#1", state="closed", fixed_by="change", closed="the-time")
@@ -137,7 +137,7 @@ def test_close_returns_findings_then_only_slow_ids_closed_by_this_change(unit):
 
 def test_close_without_slow_ids_does_not_close_or_load_slow_followups(unit):
     cl.find_finding.return_value = {"state": "open"}
-    assert cl.close_fixes(unit.team, "change") == ["f#1"]
+    assert cl.close_fixes(unit.team, "change", "target") == ["f#1"]
     cl.close_slow_followups.assert_not_called()
     cl.load_slow_tests.assert_not_called()
     cl.update_finding.assert_called_once_with(unit.team, "f#1", state="closed", fixed_by="change", closed="the-time")
@@ -145,7 +145,7 @@ def test_close_without_slow_ids_does_not_close_or_load_slow_followups(unit):
 
 def test_close_missing_entry_does_not_write_or_close_anything(unit):
     unit.path.read_text.return_value = json.dumps({"other": ["slow#2"]})
-    assert cl.close_fixes(unit.team, "change") == []
+    assert cl.close_fixes(unit.team, "change", "target") == []
     cl.save_record.assert_not_called()
     cl.find_finding.assert_not_called()
     cl.update_finding.assert_not_called()

@@ -1,9 +1,6 @@
 """Constants several scheduler files read, and the grace periods plan reads (kept here so plan.py stays one pass)."""
-import re
 
 
-READY = ("idle", "done")
-START_GRACE_S = 120          # allow a recorded start time for the session to appear before retry or mail recovery
 TURN_GRACE_S = 50            # after a delivery, wait this long for the turn to show before the next.
                              # Claude Code writes a prompt to the transcript only after its UserPromptSubmit
                              # hooks finish, and they may take their whole 30 s timeout (2026-11-06: codegraph
@@ -27,6 +24,3 @@ WALK_KEY_CAP = 8             # keys leave_view sends per view episode. With one 
 READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
 LEAD_TAB = "orc"             # the orchestrator and designers' tab
 STAFF_TAB = "staff"          # the other standing sessions and the loop
-
-
-PASTED_OPEN = re.compile(r"<pasted_content\b[^>]*>\s*")

@@ -18,4 +18,4 @@ def recheck_moved_approval(team: Team, key: str, base: str, change_id: str) -> N
     if reason is None:
         return
     print(f"{key}: approval not re-recorded: {reason}")
-    host.ask_moved_review(team, key, change_id, base)
+    host.ask_moved_review(team, key, change_id, base, host.approved_commit(team, zone, commit), commit)

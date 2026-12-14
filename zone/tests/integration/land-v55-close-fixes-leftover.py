@@ -21,14 +21,9 @@ cl = setup.load_entry("cl_close_leftover", env={"SSH_AUTH_SOCK": "/tmp/test-agen
 
 @pytest.fixture
 def publishing(tmp_path, monkeypatch):
-    class PublishRefused(Exception):
-        pass
-
-    class JjError(Exception):
-        pass
-
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
-        publish=Mock(return_value="target"), PublishRefused=PublishRefused, JjError=JjError))
+        publish=Mock(return_value="target"),
+        PublishRefused=cl.codeteam_jj.PublishRefused, JjError=cl.codeteam_jj.JjError))
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "base"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
     monkeypatch.setattr(cl, "now", lambda: "now")
@@ -97,15 +92,15 @@ def test_close_published_fixes_continues_after_own_failure(publishing, monkeypat
     team = publishing
     real_close = cl.close_fixes
 
-    def close(team, change_id):
+    def close(team, change_id, target):
         if change_id == "B":
             raise failure
-        return real_close(team, change_id)
+        return real_close(team, change_id, target)
 
     monkeypatch.setattr(cl, "close_fixes", close)
     error = None
     try:
-        cl.close_published_fixes(team, "B")
+        cl.close_published_fixes(team, "B", "target")
     except Exception as exc:
         error = exc
     assert error is None, f"own close propagated: {error}"

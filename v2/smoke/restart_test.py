@@ -16,6 +16,10 @@ herdr session so no real team is touched.
 The steps are in smoke_restart/ beside this file; this file is the entry and its arguments.
 """
 import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
 from smoke_restart import run_restart_test
 

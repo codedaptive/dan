@@ -395,7 +395,7 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
         assert not path.exists()
         landing.team.notify.assert_not_called()
     elif state == "changed":
-        landing.team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
+        landing.team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval; the requests joined since the approval are unknown")
     elif state == "kept":
         lines.append("re-recorded webchange webnew (moved, only the recorded fix since webold)")
         assert moved.exists()

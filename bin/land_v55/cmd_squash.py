@@ -51,7 +51,7 @@ def cmd_squash(team, a):
             host.exit_on_paused(f"squash {a.zone}", e)
             raise
     host.widen_zone_folder(team, a.zone, folder, wait=True)
-    host.record_fixes(team, made.change_id, fixes, a.zone)
+    host.record_fixes(team, made.change_id, fixes, a.zone, made.commit_id)
     print(f"{'rework' if change else 'squash'} {made.change_id} {made.commit_id}")
     with host.jj_failures(f"squash {a.zone}"):
         if not host.docs_seat_squash(team, a.zone, subjects, made) and change:

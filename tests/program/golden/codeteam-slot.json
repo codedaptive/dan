@@ -1,0 +1,7 @@
+{
+  "--help": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "codeteam-slot: no real --help on PATH outside codeteam-slot wrappers\n"
+  }
+}

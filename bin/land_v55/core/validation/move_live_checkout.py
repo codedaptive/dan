@@ -59,21 +59,26 @@ def move_live_checkout(team: Team, old: str | None, tip: str) -> None:
 
 
 def _move_live_checkout_error(team: Team, base: str, kept: dict[Path, str]) -> str:
-    """Move a clean checkout onto base; what went wrong, or "" once it moved. Each kept file (a smudged or
-    pointer-holding LFS file, to its committed pointer text) holds that pointer during the move, so git checkout
-    neither refuses nor carries a modified file, and gets its content back afterwards, whether or not the move ran; an OSError writing it back is raised."""
+    """Move the checkout to base, restoring the index and working tree to HEAD if checkout fails.
+    Write the kept LFS files back before returning an error or an empty string on success."""
     saved = {}
     try:
         for file, pointer in kept.items():
             saved[file] = file.read_bytes()
             file.write_text(pointer)
         moved = git(team.repo, "checkout", "-q", "--detach", base, check=False)
+        if not moved.returncode:
+            return ""
+        error = moved.stderr.strip() or f"git checkout exited {moved.returncode}"
+        restored = git(team.repo, "read-tree", "-q", "--reset", "-u", "HEAD", check=False)
+        if restored.returncode:
+            return f"{error}; restoring the index failed: {restored.stderr.strip()}"
+        return error
     except (OSError, subprocess.CalledProcessError) as ex:
         return str(ex)
     finally:
         for file, content in saved.items():
             file.write_bytes(content)
-    return moved.stderr.strip() if moved.returncode else ""
 
 
 def _owed_restarts(team: Team, old: str | None, tip: str) -> tuple[bool, list[str] | None, set[Path] | None]:

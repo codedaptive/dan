@@ -1,6 +1,12 @@
 from __future__ import annotations
 
-host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+import sqlite3
+from contextlib import closing, suppress
+from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
+
+host: object
 
 
 def _start(argv: list[str], **kwargs) -> object | None:
@@ -12,25 +18,39 @@ def _start(argv: list[str], **kwargs) -> object | None:
         return None
 
 
-def seed_folder(team: Team, folder: Path, wait: bool = True) -> None:
-    """Start building each missing index in folder; best effort, never raises for a seed problem.
+def _copy_index(source: Path, target: Path) -> None:
+    target.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=target) as staging:
+        primary = source / "ccting.db"
+        databases = [p for p in source.iterdir() if p != primary and p.name.endswith(".db") and p.is_file()]
+        databases.append(primary)
+        for db in databases:
+            with closing(sqlite3.connect(db.absolute().as_uri() + "?mode=ro", uri=True)) as src, \
+                    closing(sqlite3.connect(Path(staging) / db.name)) as dst:
+                src.backup(dst)
+        if (source / ".gitignore").is_file():
+            copyfile(source / ".gitignore", target / ".gitignore")
+        for db in databases:
+            (Path(staging) / db.name).replace(target / db.name)
 
-    A folder without an index leaves G7 and every index user there with nothing (S-59). Two seeds, each on its own:
-    codeteam-seed-index copies a CodeGraph index in when .codegraph/codegraph.db is missing, and `ccting init` builds
-    one when ccting's index file (.codegraph/tessera.db, `CCTING_DB`) is missing and ccting is installed. ccting gets
-    stdin at EOF, so it skips its git-hook prompt and installs no hooks. Each seed runs in a new session with close_fds, so the child holds no lock
-    file descriptor of the caller and never keeps its locks held. One that fails to start is skipped. With wait, it
-    returns when every started seed has finished; without it, they carry on in the background.
+
+def seed_folder(team: Team, folder: Path, wait: bool = True) -> None:
+    """Seed a missing Ting index from the checkout with synchronous SQLite backups.
+
+    Only when the checkout has no index, start ccting init and optionally wait for it. Seeding is best effort.
     """
     if not team.c("seed_index", True):
         return
-    index = folder / ".codegraph"
-    seed = host.HERE / "codeteam-seed-index"
-    procs = []
-    if not (index / "codegraph.db").exists() and seed.exists():
-        procs.append(_start([str(seed), str(folder)]))
-    if not (index / host.CCTING_DB).exists() and host.shutil.which(host.CCTING):
-        procs.append(_start([host.CCTING, "init", str(folder)], stdin=host.subprocess.DEVNULL))
-    if wait:
-        for proc in filter(None, procs):
-            proc.wait()
+    target = folder / ".ccting"
+    if (target / "ccting.db").exists():
+        return
+    repo = getattr(team, "repo", None)
+    if repo is not None and (repo / ".ccting" / "ccting.db").is_file():
+        with suppress(OSError, sqlite3.Error):
+            _copy_index(repo / ".ccting", target)
+        return
+    with suppress(OSError):
+        if host.shutil.which(host.CCTING):
+            proc = _start([host.CCTING, "init", str(folder)], stdin=host.subprocess.DEVNULL)
+            if wait and proc is not None:
+                proc.wait()

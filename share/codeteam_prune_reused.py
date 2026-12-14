@@ -9,7 +9,7 @@ import os
 import shlex
 import subprocess
 import time
-import tomllib
+from dan.manifest import reader
 from pathlib import Path
 
 from codeteam_newest_write import newest_write
@@ -111,10 +111,10 @@ def _prune_team(m, q, queued_trees, runs_from, clones, held_by, now, dry_run):
     """(one line per landing clone of m's team pruned, the team's root when its .trash got a folder, else None); no
     lines when the manifest cannot be read or a queue it needs is missing (_guards)."""
     try:
-        cfg = tomllib.loads(m.read_text())
+        cfg = reader.loads(m.read_text())
     except (OSError, ValueError):
         return [], None
-    root = Path(os.path.expanduser(cfg.get("worktree_root") or f"~/devlop/team-{m.stem}"))
+    root = Path(os.path.expanduser(reader.landing_root(cfg, m.stem)))
     guards = _guards(m, q, queued_trees, runs_from, held_by)
     if guards is None:
         return [], None

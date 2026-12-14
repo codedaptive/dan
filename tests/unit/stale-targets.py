@@ -13,6 +13,7 @@ from types import ModuleType
 import unittest
 from unittest.mock import Mock, call, patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 tree_module = ModuleType("codeteam_order_trees")
 tree_module.order_trees = Mock()

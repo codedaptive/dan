@@ -1,15 +1,12 @@
 import os
 import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
                                 reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_failure_lines import FAILURE_LINES, failure_lines
+from dan.failures.failure_lines import FAILURE_LINES, failure_lines
 
 
 def test_grep_and_python_select_the_same_failure_lines(tmp_path):

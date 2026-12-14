@@ -6,7 +6,7 @@ one per failing file (with its failing tests), a pass for each open name no long
 and, on a hung run, the `suite` entry beside them.
 """
 
-from codeteam_vitest_failures import vitest_failures
+from dan.failures.vitest_failures import vitest_failures
 
 # The same cap as the run-wide failing list: a finding's text names at most this many tests.
 _MOST = 20

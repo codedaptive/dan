@@ -28,7 +28,7 @@ def accepted_publications(team: Team, recorded: dict[str, str] | None, current: 
         with (team.dir / host.PUBLISHED_FILE).open("a") as log:
             log.write(host.json.dumps(host.published_row(rec, target, team.repo)) + "\n")
         print(f"published {rec['change_id']} to {base} at {target} (accept-positions)")
-        host.close_published_fixes(team, rec["change_id"])
+        host.close_published_fixes(team, rec["change_id"], target)
 
 
 def _first_parent_line(repo: Path, old: str, target: str) -> list[str]:

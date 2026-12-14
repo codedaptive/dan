@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from .. import patrol as _patrol
-from ..lane_lines import READY
+from dan.model.scheduler import READY
 from ..own_since import own_since
 from ..own_work_time import own_work_time
 

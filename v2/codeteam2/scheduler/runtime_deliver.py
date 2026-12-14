@@ -9,8 +9,8 @@ deliver's screen_hold sends that paste Enter under the same typing_refused check
 # every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from ..store import RUNTIME
-from ..team import Session
-from ..transport import Refused
+from dan.model.team import Session
+from dan.model.errors import Refused
 from .typing_refused import typing_refused
 
 

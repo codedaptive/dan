@@ -16,7 +16,7 @@ def widen_request_folder(team: Team, rec: dict) -> tuple[str, ...]:
     target = host.request_folder_target(team, rec)
     lib = host.codeteam_jj
     before = set(lib.sparse_list(rec["tree"]))
-    missing = host.uncovered_paths(rec["tree"], target, before, rec["paths"])
+    missing = lib.uncovered_paths(rec["tree"], target, before, rec["paths"], recorded_folders=False)
     if missing:
         host.ccwuji_folder_retry(lambda: lib.widen_folder(rec["tree"], missing, wait=False),
                                  f"folder-widen {rec['wo']}" if "wo" in rec else f"folder-widen {rec['tree']}")

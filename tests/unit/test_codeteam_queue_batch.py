@@ -104,16 +104,18 @@ def test_matched_entry_is_sent_back_with_batch_results_and_other_entry_lands(fix
 
 
 @pytest.mark.parametrize("incomplete", [["test_failure"], []], ids=["incomplete", "complete"])
-def test_failing_step_callee_results(fixture, monkeypatch, incomplete):
+def test_failing_step_callee_results(fixture, monkeypatch, tmp_path, incomplete):
     f = fixture
     f.state["fail"] = "tb"
+    # Only existing files inside the checkout count, once per resolved path and line.
+    f.state["text"] += f"\n{f.paths[0]}:2\nmissing.py:3\n./src/b.py:7\n{tmp_path}/itest/src/b.py:5"
     monkeypatch.setattr(codeteam_queue_batch, "failing_test_callees",
                         Mock(return_value=[[["src/b.py", None]], incomplete]))
     verdict = Mock(return_value=True)
     monkeypatch.setattr(codeteam_queue_batch, "batch_verdict", verdict)
     assert queue_batch(f.team, f.paths, f.land) is True
     result = verdict.call_args.args[3]["results"][1]
-    assert result["frames"] == [["src/b.py", 7], ["src/b.py", None]]
+    assert result["frames"] == [["src/b.py", 7], ["src/b.py", 5], ["src/b.py", None]]
     if incomplete:
         assert result["callees_incomplete"] == ["test_failure"]
     else:

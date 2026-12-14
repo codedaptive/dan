@@ -8,6 +8,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from dan.model.errors import JjError
+
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -16,10 +18,6 @@ pytestmark = pytest.mark.skipif(
 ROOT = Path(__file__).resolve().parents[3]
 CHANGE = "ytqvnlltkqmxrxyzwyknqvltkmxryzqw"
 NAME = "fix-ytqvnlltkqmx"
-
-
-class JjError(Exception):
-    pass
 
 
 @pytest.fixture

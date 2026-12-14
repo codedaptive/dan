@@ -1,5 +1,4 @@
 import json
-import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -13,8 +12,9 @@ def seat_mark(environ: Mapping[str, str]) -> dict | None:
     """
     try:
         with open(environ["CODETEAM_MANIFEST"], "rb") as f:
-            manifest = tomllib.load(f)
-        root = manifest["worktree_root"] if "worktree_root" in manifest else f"~/devlop/{manifest['product']}-team"
+            from dan.manifest import reader
+            manifest = reader.loads(f.read())
+        root = reader.session_root(manifest)
         state = json.loads((Path(root).expanduser() / "team" / "v2" / "state.json").read_text())
         record = state[environ["CODETEAM_SESSION"]]
     except (OSError, ValueError, KeyError, TypeError):

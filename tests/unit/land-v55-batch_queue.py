@@ -13,7 +13,7 @@ cl = setup.load_entry("cl_batch_queue", env={"SSH_AUTH_SOCK": "/tmp/test-agent.s
 
 def queue_team(tmp_path, monkeypatch, squashes, approvals, holds=None):
     """A team with the given squashes, approvals and holds."""
-    team = SimpleNamespace(root=tmp_path, dir=tmp_path / "team")
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path / "team", repo=tmp_path)
     team.dir.mkdir()
     if holds:
         (team.dir / "v55-holds.json").write_text(json.dumps(holds))
@@ -22,6 +22,7 @@ def queue_team(tmp_path, monkeypatch, squashes, approvals, holds=None):
     monkeypatch.setattr(cl, "v55_zones", lambda team: [*squashes, "absent"])
     monkeypatch.setattr(cl, "zone_squash", Mock(side_effect=lambda team, zone: (squashes.get(zone) or (None,))[0]))
     monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone: (squashes[zone] or (None, None))[1]))
+    monkeypatch.setattr(cl, "squash_wos", lambda folder, commit: [f"w{commit[1:]}"])
     monkeypatch.setattr(cl, "approval_record", Mock(side_effect=lambda team, zone, commit: (
         {"commit_id": approvals[zone][0], "approved": approvals[zone][1]} if zone in approvals else None)))
     monkeypatch.setattr(cl, "made_after_approval", Mock(return_value=True), raising=False)

@@ -4,7 +4,7 @@ from datetime import datetime
 
 import pytest
 
-from codeteam_carried_order import Order
+from dan.model.records import Order
 from codeteam_carried_orders import carried_orders
 
 EARLY = datetime.fromisoformat("2026-11-17T09:00:00-06:00")

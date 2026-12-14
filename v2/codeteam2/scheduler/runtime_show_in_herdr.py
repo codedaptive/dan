@@ -1,5 +1,5 @@
 """Runtime.show_in_herdr: each pane's mail and hold shown in herdr's sidebar."""
-from ..herdr import HerdrError
+from dan.model.errors import HerdrError
 
 
 def show_in_herdr(self, obs, waiting_n, st):

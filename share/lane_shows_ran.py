@@ -6,7 +6,7 @@ tests may all be skipped or todo.
 """
 import re
 
-from lane_vitest_summary import lane_vitest_summary
+from dan.failures.vitest_summary import lane_vitest_summary
 
 # A test ran: a count above 0 passed, failed, xfailed or xpassed (cargo's and pytest's summaries, and vitest's Tests
 # summaries), XCTest's "Executed N tests" or Swift Testing's "Test run with N tests", each with N of 1 or more.

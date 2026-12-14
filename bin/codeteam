@@ -135,6 +135,8 @@ if sys.version_info < (3, 11):
 import tomllib
 
 TOOL_DIR = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(TOOL_DIR / "lib"), str(TOOL_DIR / "share")]
+from dan.manifest import reader  # Bound for land_v55. W8 retires its remaining team reads through tomllib.
 TOOL = TOOL_DIR / "bin" / "codeteam"
 ROLES_DIR = TOOL_DIR / "roles"
 MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets

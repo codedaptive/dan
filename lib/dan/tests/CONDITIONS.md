@@ -1,0 +1,8 @@
+- Legacy nonzero exits never become success or a request for another batch — lib/dan/tests/test_jin.py::test_legacy_exits
+- A pending prove batch retains findings and feedback and cannot pass as a completed proof — lib/dan/tests/test_jin.py::test_batch
+- The default stamp has the local offset and whole seconds — lib/dan/tests/test_stamp.py::test_default_stamp
+- Explicit instants include epoch zero and retain Dan's local formats — lib/dan/tests/test_stamp.py::test_local_stamps
+- UTC stamps distinguish Z, numeric offsets and optional fractions — lib/dan/tests/test_stamp.py::test_utc_stamps
+- Unrepresentable instants raise ClockError — lib/dan/tests/test_stamp.py::test_invalid_stamp
+- Invalid or obsolete Wuji versions fail with a diagnostic — lib/dan/tests/test_wuji.py::test_version_floor
+- Herdr job labels escape underscores and UTF-8 bytes — lib/dan/tests/test_jobs.py::test_server_labels

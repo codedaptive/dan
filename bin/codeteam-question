@@ -25,8 +25,9 @@ import importlib.util
 import os
 import re
 import sys
-import tomllib
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from dan.manifest import reader
 
 FORM = re.compile(r"^- ([A-Za-z0-9._-]+) \| ")
 
@@ -55,7 +56,7 @@ def main(argv):
     mpath = Path(a.manifest)
     if not mpath.exists() and not mpath.suffix:
         mpath = Path(__file__).resolve().parents[1] / "teams" / f"{a.manifest}.toml"
-    m = tomllib.loads(mpath.read_text())
+    m = reader.loads(mpath.read_text())
     root = Path(os.path.expanduser(m.get("worktree_root") or f"~/devlop/team-{mpath.stem}"))
     qf, closed = root / "team" / "questions.md", root / "team" / "questions-closed.md"
     me = os.environ.get("CODETEAM_SESSION", "")

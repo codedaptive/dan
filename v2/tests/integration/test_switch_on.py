@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from codeteam2 import team as team_module  # noqa: E402
-from codeteam2.team import Session, Team  # noqa: E402
+from dan.model.team import Session
+from codeteam2.team import Team  # noqa: E402
 
 
 class SwitchOnTests(unittest.TestCase):

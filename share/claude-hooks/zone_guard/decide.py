@@ -1,7 +1,7 @@
 from zone_guard import state
 from zone_guard.check_command import check_command
 from zone_guard.check_write import check_write
-from zone_guard.denied import Denied
+from dan.model.errors import Denied
 from zone_guard.jin_write import jin_write
 from zone_guard.unreadable_input import unreadable_input
 

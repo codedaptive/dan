@@ -158,7 +158,7 @@ class FakeHerdr:
 
     def _fails(self, call):
         if self.fail_after_1 == call and any(k == "1" for _, k in self.keys):
-            from codeteam2.herdr import HerdrError
+            from dan.model.errors import HerdrError
             raise HerdrError("pane gone")
 
     def agent_send_keys(self, target, *keys):
@@ -192,7 +192,7 @@ class FakeHerdr:
         return self._agent_rows()
 
     def agent_get(self, target):
-        from codeteam2.herdr import HerdrError
+        from dan.model.errors import HerdrError
         self.get_calls.append(target)
         for row in self._agent_rows():
             if row["pane_id"] == target:
@@ -203,7 +203,7 @@ class FakeHerdr:
         return {"pid": self.pids[target], "birth": self.births.get(target)}
 
     def agent_prompt(self, target, text, **_):
-        from codeteam2.herdr import HerdrError
+        from dan.model.errors import HerdrError
         if self.refuse:
             raise HerdrError(self.refuse)
         self.prompts.append((target, text))

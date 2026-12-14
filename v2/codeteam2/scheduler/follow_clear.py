@@ -1,14 +1,13 @@
 """Following a session's transcript across the loop's /clear."""
 import glob
-import json
 import os
 
-# _tail_lines is read on the package at call time: test_deck_cache.py's patch of
-# codeteam2.scheduler._tail_lines must catch any reread.
-from .. import scheduler as _pkg
+import codeteam_read_tail
 from ..helpers.earlier_sids import earlier_sids
-from .constants import START_GRACE_S
-from .last_epoch import _epoch
+from dan.transcripts.prompts import message_text
+from dan.transcripts.tail import decoded
+from dan.model.scheduler import START_GRACE_S
+from dan.timefmt.epoch import epoch
 
 TAIL = 400_000          # the transcript tail the scheduler's own scans read
 CLEAR_SLACK_S = 2       # a /clear record stamped this much before cleared_at still counts: cleared_at is taken
@@ -18,21 +17,11 @@ CLEAR_SLACK_S = 2       # a /clear record stamped this much before cleared_at st
 CLEAR_COMMAND = "<command-name>/clear</command-name>"
 
 
-def _text(r):
-    c = (r.get("message") or {}).get("content")
-    return c if isinstance(c, str) else " ".join(b.get("text", "") for b in c if isinstance(b, dict)) \
-        if isinstance(c, list) else ""
-
-
 def _shows_clear(path, since):
     """True when a user record in the transcript's tail is the /clear command, stamped at or after since."""
-    for line in _pkg._tail_lines(path, TAIL) or []:
-        try:
-            r = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(r, dict) and r.get("type") == "user" and _text(r).lstrip().startswith(CLEAR_COMMAND) \
-                and (_epoch(r) or 0) >= since:
+    for r in decoded(codeteam_read_tail.read_tail(path, TAIL) or []):
+        if isinstance(r, dict) and r.get("type") == "user" and message_text(r).lstrip().startswith(CLEAR_COMMAND) \
+                and (epoch(r.get("timestamp")) or 0) >= since:
             return True
     return False
 

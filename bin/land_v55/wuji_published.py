@@ -4,20 +4,16 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def wuji_published(team: Team, rec: dict, what: str) -> str | None:
-    """The commit Wuji already published for the waiting landing whose codeteam bookkeeping never ran, so the verdict
-    finishes it without publishing again; None when nothing was published (base and integration differ), and the
-    normal publish runs. Wuji keeps integration ahead of origin while a
-    landing is in flight, and a back-out puts integration back on origin, so a local base ref equal to integration
-    means no landing is in flight; that the waiting landing is what was published is shown by G7's receipts commit
-    being integration's. Refused (exit 3, the record left waiting) when
-    G7's receipts commit is not integration's (or was not recorded), or when origin's base, read, is not integration's;
-    an origin that cannot be read is one stderr line and the finish goes by the local base."""
+    """Return the published tip for unfinished bookkeeping, or None if base differs from integration.
+    G7's receipts commit, or the tested tip when there was no receipts commit, must match integration.
+    A missing or mismatched commit or a different base at origin refuses the finish (exit 3).
+    If origin cannot be read, warn and use the local base."""
     base = team.m.get("base", "main")
     main = host.out(team.repo, "rev-parse", f"refs/heads/{base}")
     integration = host.out(team.repo, "rev-parse", f"refs/heads/{team.integration}")
     if main != integration:
         return None
-    g7 = rec.get("g7_receipts", {}).get("commit")
+    g7 = rec.get("g7_receipts", {}).get("commit") or rec.get("g7_tested")
     if g7 != integration:
         host.die(f"{what} pass: {base} and integration are at {integration[:10]}, but G7's receipts commit is "
                  f"{g7[:10] if g7 else 'not recorded'}: the published commit is not the one G7 passed; nothing "

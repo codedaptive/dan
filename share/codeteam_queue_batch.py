@@ -10,6 +10,7 @@ record (batch_verdict): each failing step's repo frames and its tests' callees (
 (checkout_notice).
 `land`: codeteam-land's names, the team-bound parts.
 """
+from dan.model.records import QueueEntry
 
 import json
 from contextlib import nullcontext
@@ -21,18 +22,28 @@ from codeteam_batch_slow_entry import batch_slow_entry
 from codeteam_batch_verdict import batch_verdict
 from codeteam_checkout_notice import checkout_notice
 from codeteam_failing_test_callees import failing_test_callees
-from codeteam_failure_frames import failure_frames
+from dan.failures.frames import failure_frames
 from codeteam_step_failed import step_failed
 
 CHECKOUT_MARKER = "queue-batch-checkout.json"     # an episode of failed checkouts, already told (checkout_notice)
 
 
-def _union(items: list[tuple[Path, dict]], key: str) -> list[str]:
+def _union(items: list[tuple[Path, QueueEntry]], key: str) -> list[str]:
     return sorted({value for _, entry in items for value in entry.get(key, [])})
 
 
 def _rows(land, results: list[dict]) -> list[dict]:
     return [row for result in results for row in land.stage2_record([result], result.get("group"))]
+
+
+def _inside(tree: Path, raw: str) -> str | None:
+    """raw as a path relative to tree when it names an existing file inside it, else None."""
+    path = Path(raw) if Path(raw).is_absolute() else tree / raw
+    try:
+        relative = path.resolve().relative_to(tree.resolve())
+    except ValueError:
+        return None
+    return str(relative) if path.is_file() else None
 
 
 def _frames(team, land, tree: Path, text: str) -> tuple[list[list], list[str]]:
@@ -41,13 +52,15 @@ def _frames(team, land, tree: Path, text: str) -> tuple[list[list], list[str]]:
     "callees_incomplete")."""
     callees, incomplete = failing_test_callees(tree, land.failing_test_names(text), repo=team.repo)
     frames = []
-    for frame in failure_frames(text, tree) + callees:
+    stack = [[relative, line] for raw, line in failure_frames(text)
+             if (relative := _inside(tree, raw)) is not None]
+    for frame in stack + callees:
         if frame not in frames:
             frames.append(frame)
     return frames, incomplete
 
 
-def _run_steps(team, land, tree: Path, items: list[tuple[Path, dict]], run: dict) -> list[dict]:
+def _run_steps(team, land, tree: Path, items: list[tuple[Path, QueueEntry]], run: dict) -> list[dict]:
     """Compile steps, then integration steps unless a compile step failed (a SKIPPED one did not); a failing step's
     frames (and "callees_incomplete" when any of its tests' callees answers was incomplete), the run's Stage 2 rows
     (run["rows"], their test records kept), its test steps' R-26 measure (run["tests_s"], land.test_run_s) and logs
@@ -69,7 +82,7 @@ def _run_steps(team, land, tree: Path, items: list[tuple[Path, dict]], run: dict
     return results
 
 
-def _checkout_failed(team, land, kept: list[tuple[Path, dict]], run: dict) -> None:
+def _checkout_failed(team, land, kept: list[tuple[Path, QueueEntry]], run: dict) -> None:
     """Mark run as a failed checkout, so nothing lands or goes back, and tell the orchestrator once per episode."""
     run["checkout_failed"] = True
     checkout_notice(team.dir / CHECKOUT_MARKER, [wo for _, entry in kept for wo, _ in land.entry_members(entry)],
@@ -77,7 +90,7 @@ def _checkout_failed(team, land, kept: list[tuple[Path, dict]], run: dict) -> No
                     lambda text: team.notify(land.zone_session(team, "orc"), "NOTE", text))
 
 
-def _tested(team, land, group: list[tuple[Path, dict]], run: dict) -> tuple[bool, list[tuple[Path, dict]]]:
+def _tested(team, land, group: list[tuple[Path, QueueEntry]], run: dict) -> tuple[bool, list[tuple[Path, QueueEntry]]]:
     """Build the group's commit on integration's tip and test it, keeping base, commit and results in run."""
     entries = dict(group)
     member = {wo: (entry["base"], team.wo(wo)) for _, entry in group for wo, _ in land.entry_members(entry)}
@@ -109,7 +122,7 @@ def _tested(team, land, group: list[tuple[Path, dict]], run: dict) -> tuple[bool
     return not any(step_failed(result["outcome"]) for result in run["results"]), kept
 
 
-def _report_slow(team, land, items: list[tuple[Path, dict]], run: dict) -> None:
+def _report_slow(team, land, items: list[tuple[Path, QueueEntry]], run: dict) -> None:
     """R-26: the whole batch's slow-tests flag, every work order in the head, the batch's files, and as source the
     work order and zone of the entry that brought the slowest step into the run (batch_slow_entry, D583)."""
     flag = land.slow_tests_flag(run["results"])

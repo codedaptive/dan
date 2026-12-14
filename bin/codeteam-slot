@@ -20,7 +20,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # This checkout's share/ holds codeteam_pid_alive and codeteam_buildq_labels, and bin/ holds buildq.queue_dir, the one
 # reader of CODETEAM_QUEUE_DIR; put both first on sys.path.
-sys.path[:0] = [str(HERE), str(HERE.parent / "share")]
+sys.path[:0] = [str(HERE), str(HERE.parent / "share"), str(HERE.parent / "lib")]
+from dan.model.errors import QueueUnavailable
 from buildq.pid_started import pid_started
 from buildq.queue_dir import queue_dir
 from buildq.slot.env_seconds import env_seconds
@@ -35,10 +36,6 @@ GATED = {
     # check/c/clippy run straight away, never queued behind builds and tests (Bob, 2026-12-01, creator hotfix).
     "cargo": {"build", "b", "test", "t", "run", "r", "bench"},
 }
-
-
-class QueueUnavailable(Exception):
-    """The queue cannot give this build a turn; the message is the reason printed to the user."""
 
 
 def real_tool(name):

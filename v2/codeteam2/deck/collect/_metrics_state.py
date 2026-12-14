@@ -1,5 +1,5 @@
 """_metrics_state: a status-line log followed across reads, its newest record per session."""
-from ._epoch import _epoch
+from dan.timefmt.epoch import epoch as _epoch
 from ._read_new import _read_new
 
 

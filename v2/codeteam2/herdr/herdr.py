@@ -6,7 +6,7 @@ Herdr."""
 import os
 
 from . import herdr_agent_identity, herdr_agent_process, herdr_ensure_server, herdr_run, herdr_server_running
-from .herdr_error import HerdrError
+from dan.model.errors import HerdrError
 
 
 class Herdr:

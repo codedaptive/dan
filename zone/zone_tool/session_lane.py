@@ -1,11 +1,12 @@
 """The session's `[[lanes]]` entry in the team manifest, or the orc zone's entry made from it (session_lane)."""
+from dan.model.team import Zone
 from collections.abc import Mapping
 
-from zone_tool.team_manifest import team_manifest
+from zone_tool.configured_manifest import configured_manifest
 
 
-def session_lane(environ: Mapping[str, str]) -> dict | None:
-    """The `[[lanes]]` entry of the manifest CODETEAM_MANIFEST names (team_manifest) whose owns, joined with ":",
+def session_lane(environ: Mapping[str, str]) -> Zone | None:
+    """The `[[lanes]]` entry of the manifest CODETEAM_MANIFEST names (configured_manifest) whose owns, joined with ":",
     equal CODETEAM_OWNS; failing that, the entry whose name equals CODETEAM_SESSION. Owns comes first because a queued
     landing step carries CODETEAM_OWNS from the manifest (bin/land_v55/core/queue/unit_record_steps.py) but inherits
     the submitter's CODETEAM_SESSION, which may name another session; a session's own CODETEAM_SESSION is its lane's
@@ -16,7 +17,7 @@ def session_lane(environ: Mapping[str, str]) -> dict | None:
     SPEC-tatertot-stage5 section 1 "An owns zone's check lists"; land's bin/land_v55/ccjin_run_args.py reads the same
     key).
     None when there is no manifest or none of these matches."""
-    manifest = team_manifest(environ) or {}
+    manifest = configured_manifest(environ) or {}
     lanes = manifest.get("lanes") or []
     owns = environ.get("CODETEAM_OWNS")
     session = environ.get("CODETEAM_SESSION")

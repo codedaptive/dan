@@ -15,7 +15,16 @@ def test_api_error_stall(runtime_codeteam, tmp_path, later_user, expected):
         + ('{"type":"user","message":{"content":"resume"},"timestamp":"2026-10-24T13:40:00Z"}\n' if later_user else "")
     )
     result = runtime_codeteam.api_error_stall(transcript)
-    assert (result == expected if later_user else result[0] == expected)
+    assert result == (None if later_user else (expected, 1792848252.0))
+
+
+@pytest.mark.parametrize("stamp,expected", [("1970-01-01T00:00:00Z", 0), ("invalid", 42)])
+def test_api_error_timestamp(runtime_codeteam, tmp_path, monkeypatch, stamp, expected):
+    transcript = tmp_path / "stall.jsonl"
+    transcript.write_text('{"type":"assistant","isApiErrorMessage":true,"timestamp":"' + stamp + '"}\n')
+    monkeypatch.setattr(runtime_codeteam, "time", SimpleNamespace(time=lambda: 42))
+    assert runtime_codeteam.api_error_stall(transcript) == ("api error", expected)
+    assert runtime_codeteam.api_error_stall(transcript, tail_bytes=4) is None
 
 
 @pytest.mark.parametrize("path, expected", [

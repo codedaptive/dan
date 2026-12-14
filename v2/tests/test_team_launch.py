@@ -16,7 +16,8 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import integration_module
-from codeteam2.team import Session, Team  # noqa: E402
+from dan.model.team import Session
+from codeteam2.team import Team  # noqa: E402
 
 
 @integration_module
@@ -83,7 +84,8 @@ def test_write_launch_script_uses_isolated_home(request, check):
     program = """
 import json
 from pathlib import Path
-from codeteam2.team import Session, Team
+from dan.model.team import Session
+from codeteam2.team import Team
 home = Path.home()
 team = Team(home / 'team.toml')
 team.t.team_file.write_text(json.dumps({'lanes': {'alpha': {'path': '.'}}}))
@@ -91,7 +93,7 @@ path, _ = team.write_launch_script(Session('alpha', 'Coord-alpha', 'lane', 'alph
 print(path.read_text())
 """
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
-           "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+           "PYTHONPATH": os.pathsep.join((str(CT_HOME / "v2"), str(CT_HOME / "lib")))}
     script = subprocess.run([sys.executable, "-c", program], env=env, cwd=home,
                             check=True, capture_output=True, text=True).stdout.replace(str(CT_HOME), "")
     if check == "env-expanded":
@@ -118,7 +120,8 @@ class LaunchParityTests(unittest.TestCase):
         codeteam-land, so a lane has a zone folder and no standing worktree)."""
         import shlex
         from unittest.mock import patch
-        from codeteam2.team import Session, v1
+        from dan.model.team import Session
+        from codeteam2.team import v1
         t = self.stub(d)
         t.env = {} if env is None else env
         t.lab, t.isolate, t.repo_name, t.target = False, False, "repo", "main"

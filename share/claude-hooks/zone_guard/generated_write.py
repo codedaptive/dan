@@ -28,7 +28,7 @@ from zone_guard.config import LANE, TEAM_ROOT
 from zone_guard.git_changes import git_changes
 from zone_guard.lane_rule import lane_rule
 from zone_guard.repo_rel import repo_rel
-from zone_guard.team_manifest import team_manifest
+from zone_guard.manifest_table import cached_manifest
 from zone_guard.wuji_request import wuji_request
 
 
@@ -39,7 +39,7 @@ def _crosses(p: str) -> bool:
     if root is None:
         return False
     # A manifest that cannot be read is {}, which has no generated key, so this refuses.
-    key = generated_key(team_manifest())
+    key = generated_key(cached_manifest())
     if not key:   # nothing in this team crosses, or the manifest is unreadable: no need to run git
         return False
     if not wuji_request(root):

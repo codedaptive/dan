@@ -6,7 +6,7 @@ from zone_tool._key_env import _key_env
 from zone_tool._key_parts import _key_parts
 from zone_tool._zone_dir import _zone_dir
 from zone_tool.check_could_not_run import CHECK_COULD_NOT_RUN
-from zone_tool.could_not_run_refusal import CouldNotRunRefusal
+from dan.model.errors import CouldNotRunRefusal
 from zone_tool.guards_write_back import guards_write_back
 from zone_tool.jin_team import jin_team
 from zone_tool.key_short import key_short

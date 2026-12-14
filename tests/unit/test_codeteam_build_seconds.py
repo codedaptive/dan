@@ -25,7 +25,7 @@ OLD = f"zone-tool: queued 10 s, ran 9 s (job old)\n{SUMMARY}"
     ],
 )
 def test_build_seconds_sums_only_jobs_followed_by_summary(text, expected):
-    from codeteam_build_seconds import build_seconds
+    from dan.timefmt.build_seconds import build_seconds
 
     assert build_seconds(text) == expected
 

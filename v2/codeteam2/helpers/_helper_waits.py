@@ -5,7 +5,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from ._helper_scan import Scan
+from dan.model.records import Scan
 from .helper_meta import helper_meta
 
 _TICKET = re.compile(r"job wait ([\w-]+)")

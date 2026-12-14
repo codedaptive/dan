@@ -13,11 +13,8 @@ cl = setup.load_entry("cl_publish_sets", env={"SSH_AUTH_SOCK": "/tmp/test-agent.
 
 @pytest.fixture
 def unit(tmp_path, monkeypatch):
-    class PublishRefused(Exception):
-        pass
-    class JjError(Exception):
-        pass
-    jj = SimpleNamespace(publish=Mock(return_value="target"), PublishRefused=PublishRefused, JjError=JjError)
+    jj = SimpleNamespace(publish=Mock(return_value="target"),
+                         PublishRefused=cl.codeteam_jj.PublishRefused, JjError=cl.codeteam_jj.JjError)
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "base"}))
     monkeypatch.setattr(cl, "record_positions", Mock())

@@ -1,0 +1,12 @@
+- Sparse paths cover exact names and descendants, with dot and empty roots covering everything — tests/unit/test_lane_path_matches.py::test_in_sparse
+- Widen targets are stripped and deduplicated in order — tests/unit/test_lane_path_matches.py::test_normalized_paths
+- Widen skips checked-out recorded paths, counting recorded parents only for Wuji — tests/unit/test_lane_path_matches.py::test_uncovered_paths
+- Wall patterns match exact paths, descendants and case-sensitive globs crossing slashes — tests/unit/test_lane_path_matches.py::test_path_matches
+- Bare generated globs match basenames and slash patterns match full paths — tests/unit/test_lane_path_matches.py::test_generated_matches
+- A lane area strips slashes and omits whole-tree roots — tests/unit/test_lane_path_matches.py::test_lane_area
+- The single owner is the first most specific match, or None — tests/unit/test_dan_owning_zone.py::test_owning_zone
+- All zones tied at the longest matching entry are owners — tests/unit/test_dan_owning_zone.py::test_longest_owners
+- Test files are recognized by folder, name or configured glob — tests/unit/test_dan_is_test_file.py::test_is_test_file
+- The module check rejects test names and pytest globs only outside test folders — tests/unit/test_dan_is_test_file.py::test_misplaced_test_modules
+- Test moves ignore test folders but keep full-path globs — tests/unit/test_dan_is_test_file.py::test_moves_ignore_folder_names
+- Interface checks keep their legacy test markers — tests/unit/test_dan_is_test_file.py::test_legacy_marks

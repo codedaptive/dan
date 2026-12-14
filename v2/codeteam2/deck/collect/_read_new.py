@@ -2,7 +2,7 @@
 read takes."""
 import os
 
-from ._parse_lines import _parse_lines
+from dan.transcripts.tail import parse_lines
 
 # How much of a log or transcript a first read takes from the end: transcripts grow to many MB, so the deck
 # limits initial reads to 64 KB, enough for its latest records.
@@ -35,4 +35,4 @@ def _read_new(state, path):
     state["offset"] = base + end
     if first:
         state["partial"] = start > 0
-    return _parse_lines(data[:end])
+    return parse_lines(data[:end])

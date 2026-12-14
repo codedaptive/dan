@@ -9,7 +9,7 @@ those steps and frames, and its tree is kept for the fix.
 
 from pathlib import Path
 
-from codeteam_frames_text import frames_text
+from dan.failures.frames_text import frames_text
 from codeteam_step_failed import step_failed
 
 

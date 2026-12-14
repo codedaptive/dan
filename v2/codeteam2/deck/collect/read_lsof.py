@@ -1,4 +1,5 @@
 import re
+from dan.model.history import ZIT_LOCK_PREFIX
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -20,7 +21,7 @@ def read_lsof(text: str) -> dict[int, dict[str, str | None]]:
         elif field == "n" and entry is not None:
             if cwd:
                 entry["cwd"] = value
-            elif lock := re.fullmatch(r"codeteam-zit-(.+)\.lock", Path(value).name):
+            elif lock := re.fullmatch(re.escape(ZIT_LOCK_PREFIX) + r"(.+)\.lock", Path(value).name):
                 entry["zit"] = unquote(lock[1])
                 entry["zit_lock"] = value
     return out

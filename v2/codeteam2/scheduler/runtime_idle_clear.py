@@ -2,7 +2,7 @@
 from ..moot_guard import handoff_read_back, moot_answers
 from .background_tasks import background_tasks
 from .compact_instead import compact_instead
-from .constants import READY
+from dan.model.scheduler import READY
 from .last_own_line import last_own_line
 from .last_turn_end import last_turn_end
 from .missing_commands import missing_commands

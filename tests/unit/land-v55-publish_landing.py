@@ -16,11 +16,8 @@ cl = setup.load_entry("cl_publish_review", env={"SSH_AUTH_SOCK": "/tmp/test-agen
 
 @pytest.fixture
 def unit(tmp_path, monkeypatch):
-    class PublishRefused(Exception):
-        pass
-    class JjError(Exception):
-        pass
-    jj = SimpleNamespace(publish=Mock(return_value="target"), PublishRefused=PublishRefused, JjError=JjError)
+    jj = SimpleNamespace(publish=Mock(return_value="target"),
+                         PublishRefused=cl.codeteam_jj.PublishRefused, JjError=cl.codeteam_jj.JjError)
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "base"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
@@ -64,7 +61,7 @@ def test_reach_error_reports_and_publish_continues(unit, capsys):
 
 def test_close_notes_and_review_follow_published_row_and_precede_moves(unit):
     events = []
-    def close(team, change):
+    def close(team, change, target):
         assert json.loads((team.dir / cl.PUBLISHED_FILE).read_text())["change_id"] == "change"
         events.append("close")
         return ["f#1"]
@@ -111,12 +108,12 @@ def test_published_leftovers_are_retried_in_map_order(unit, retry_setup):
     (unit.team.dir / cl.PUBLISHED_FILE).write_text(
         json.dumps({"change_id": "A"}) + "\n" + json.dumps({"change_id": "Z"}) + "\n")
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
-    assert cl.close_fixes.call_args_list == [call(unit.team, "change"), call(unit.team, "Z"), call(unit.team, "A")]
+    assert cl.close_fixes.call_args_list == [call(unit.team, cid, "target") for cid in ("change", "Z", "A")]
 
 
 @pytest.mark.parametrize("error", [OSError("disk failed"), KeyError("missing key")], ids=["oserror", "keyerror"])
 def test_retry_error_is_reported_and_publish_continues(unit, retry_setup, capsys, error):
-    def close(team, change):
+    def close(team, change, target):
         if change == "A":
             raise error
         return []
@@ -132,7 +129,7 @@ def test_retry_error_is_reported_and_publish_continues(unit, retry_setup, capsys
 
 
 def test_retry_error_does_not_mask_move_failure(unit, retry_setup, capsys):
-    def close(team, change):
+    def close(team, change, target):
         if change == "A":
             raise OSError("retry failed")
         return []
@@ -150,7 +147,7 @@ def test_retry_error_does_not_mask_move_failure(unit, retry_setup, capsys):
 
 
 def test_retry_releases_findings_lock_before_closing(unit, retry_setup):
-    def close(team, change):
+    def close(team, change, target):
         retry_setup.events.append(f"close:{change}")
         return []
 
@@ -165,13 +162,13 @@ def test_no_fixes_map_does_not_construct_findings_lock(unit, monkeypatch):
     monkeypatch.setattr(cl, "FindingsLock", lock)
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     lock.assert_not_called()
-    cl.close_fixes.assert_called_once_with(unit.team, "change")
+    cl.close_fixes.assert_called_once_with(unit.team, "change", "target")
 
 
 def test_publishing_change_is_not_closed_twice(unit, retry_setup):
     (unit.team.dir / cl.FIXES_FILE).write_text(json.dumps({"change": ["f#2"]}))
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
-    cl.close_fixes.assert_called_once_with(unit.team, "change")
+    cl.close_fixes.assert_called_once_with(unit.team, "change", "target")
 
 
 @pytest.mark.parametrize("name, text", [
@@ -184,7 +181,7 @@ def test_malformed_map_or_log_is_one_line_and_publish_continues(unit, retry_setu
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 1 and lines[0].startswith("published changes' findings not retried:")
-    cl.close_fixes.assert_called_once_with(unit.team, "change")
+    cl.close_fixes.assert_called_once_with(unit.team, "change", "target")
     cl.move_zones_onto.assert_called_once()
     cl.ask_review.assert_called_once()
 

@@ -4,8 +4,8 @@ adopts its process when the command line shows it is this seat's Claude Code, an
 import os
 from types import SimpleNamespace
 
-from ..herdr import HerdrError
-from ..team import Session
+from dan.model.errors import HerdrError
+from dan.model.team import Session
 from ..team.seat_name import seat_name
 
 # Identity refusals lasting 10 minutes are not a start still settling (capture_identity reads a start's process

@@ -4,7 +4,7 @@
 It is identity_refused with the one exception section 3 point 7 makes: a session started before identities were
 recorded still gets its messages, with a log line each time, until its next start or recover_unknown_owner records
 its identity."""
-from ..team import Session
+from dan.model.team import Session
 from .identity_refused import identity_refused
 
 

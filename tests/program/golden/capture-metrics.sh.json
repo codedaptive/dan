@@ -1,0 +1,7 @@
+{
+  "--help": {
+    "exit": 0,
+    "stdout": "[?] 0k tok  $0.00\n",
+    "stderr": ""
+  }
+}

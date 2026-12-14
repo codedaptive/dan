@@ -3,7 +3,7 @@
 Over it is a flag on the record, a NOTE and one follow-up per zone (at a recheck, only when a covered work order's
 Stage 2 was over too, D566), closed by --fixes slow#N; never a hold (D463).
 The unit tests (ZUT, rule 11), including a step's "ran" (the parser of
-zone-tool's run lines is tests/unit/land-ran-seconds.py); git, notify,
+zone-tool's run lines is tests/unit/test_dan_ran_seconds.py); git, notify,
 the clock, the queue and the findings lock are faked. Some read or write a fixture file in a temp folder; that alone
 does not make a test an integration test (Orc-Codeteam-jj #4317, D474). The tests that take the real findings lock are in
 tests/integration/land-slow-tests.py."""

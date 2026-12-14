@@ -6,14 +6,11 @@ Prints one line per problem and a summary; exits 0 when there are none, else 1.
 import argparse
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
-# owner_problems imports the walls' path rule from share/lane_path_matches.py; appended, so a share module
-# never shadows one of scripts/.
-sys.path.append(str(Path(__file__).resolve().parent.parent / "share"))
-
-from owner_problems import owner_problems  # noqa: E402  (needs share/ on sys.path, the line above)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from dan.manifest import reader
+from owner_problems import owner_problems  # noqa: E402  (needs lib/ on sys.path)
 
 
 def main(argv: list[str] | None = None, files: list[str] | None = None) -> int:
@@ -22,7 +19,7 @@ def main(argv: list[str] | None = None, files: list[str] | None = None) -> int:
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--manifest", type=Path)
     args = parser.parse_args(argv)
-    manifest = tomllib.loads((args.manifest or args.repo / "teams" / "codeteam-jj.toml").read_text())
+    manifest = reader.loads((args.manifest or args.repo / "teams" / "codeteam-jj.toml").read_text())
     if files is None:
         files = subprocess.run(["git", "-C", str(args.repo), "ls-files"], capture_output=True,
                                text=True, check=True).stdout.splitlines()

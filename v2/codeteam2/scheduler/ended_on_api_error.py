@@ -1,17 +1,12 @@
 """ended_on_api_error: a transcript whose last answer is Claude Code's API error record (SPEC-api-retry-wait §3.1)."""
-import json
 
-# _tail_lines is read on the package at call time, as last_epoch.py does.
-from .. import scheduler as _pkg
+import codeteam_read_tail
+from dan.transcripts.tail import decoded
 
 
 def ended_on_api_error(path, tail=400_000) -> bool:
     """True when the transcript tail's last `assistant` record has `isApiErrorMessage: true`."""
-    for line in reversed(_pkg._tail_lines(path, tail) or []):
-        try:
-            r = json.loads(line)
-        except ValueError:
-            continue
+    for r in decoded(reversed(codeteam_read_tail.read_tail(path, tail) or [])):
         if r.get("type") == "assistant":
             return r.get("isApiErrorMessage") is True
     return False

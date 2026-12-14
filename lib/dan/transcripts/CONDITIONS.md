@@ -1,0 +1,13 @@
+- System turn endings and local commands end turns, compaction summaries give no verdict — tests/unit/test_dan_transcripts.py::test_record_state
+- Tail decoding ignores invalid UTF-8 and retains cut and unfinished lines — tests/unit/test_dan_transcripts.py::test_tail_lines
+- JSON decoding skips malformed lines without discarding valid scalars — tests/unit/test_dan_transcripts.py::test_decoded
+- Record parsing keeps only objects and accepts byte JSON with a BOM — tests/unit/test_dan_transcripts.py::test_parse_lines
+- Incremental windows retain only whole records while unfinished lines can supply state — tests/unit/test_dan_transcripts.py::test_parse_window
+- Latest state and most recent team prompt are independent — tests/unit/test_dan_transcripts.py::test_scan
+- Header fields retain message order and punctuation — tests/unit/test_dan_transcripts.py::test_prompt_header
+- Matching recognizes literal headers at line starts in bare and pasted prompts — tests/unit/test_dan_transcripts.py::test_prompt_names
+- Text blocks join with spaces and ignore non-object items — tests/unit/test_dan_transcripts.py::test_message_text
+- Team prompts preserve the user's original text — tests/unit/test_dan_transcripts.py::test_record_prompt
+- Typed prompts exclude meta and tool-result records — tests/unit/test_dan_transcripts.py::test_typed
+- The most recent main-thread prompt starts the Stop hook's turn — tests/unit/test_dan_transcripts.py::test_turn_lines
+- The latest nonempty main-thread reply supplies the handoff text — tests/unit/test_dan_transcripts.py::test_last_reply

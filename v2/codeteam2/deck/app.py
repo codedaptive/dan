@@ -12,7 +12,8 @@ import json
 import os
 import subprocess
 
-from ..herdr import Herdr, HerdrError
+from dan.model.errors import HerdrError
+from ..herdr import Herdr
 from ..team import CODETEAM2, CT_HOME
 # _log and _refresh are server/'s too: it reads them through this module.
 from ._live import _live

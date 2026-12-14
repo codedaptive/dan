@@ -3,10 +3,10 @@
 import re
 
 from .. import scheduler as _pkg
-from ..herdr import HerdrError
+from dan.model.errors import HerdrError
 from ..screen import permission_prompt, plain
 from ..screen.permission_prompt import QUESTION
-from ..team import Session
+from dan.model.team import Session
 from ..team.seat_name import seat_name
 from .identity_refused import identity_refused
 

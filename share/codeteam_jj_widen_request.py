@@ -9,6 +9,7 @@ from collections.abc import Mapping
 import json
 from pathlib import Path
 import subprocess
+from dan.model.errors import JjError
 # Bound at import: zone-tool's integration test replaces this module's subprocess with a fake that has only run.
 from subprocess import PIPE
 import sys
@@ -28,7 +29,7 @@ def _skipped(root, environ: Mapping[str, str]) -> bool:
     import codeteam_jj
     try:
         codeteam_jj.codeteam_jj_manifest(codeteam_jj.codeteam_manifest_path(environ))
-    except codeteam_jj.JjError:
+    except JjError:
         # The widen is best effort: an unreadable manifest names no team to widen for, so nothing runs.
         return True
     # Read for its refusal only: an unknown history is refused, not guessed.

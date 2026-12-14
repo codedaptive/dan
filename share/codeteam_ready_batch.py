@@ -4,11 +4,12 @@ An entry `land` queued with "integration": "owed" still needs Stage 2's integrat
 for every such ready entry together. An entry without the mark was fully checked when it was queued and lands alone,
 as Stage 4 always landed it, before any batch.
 """
+from dan.model.records import QueueEntry
 
 from collections.abc import Hashable
 
 
-def ready_batch(items: list[tuple[Hashable, dict]]) -> tuple[Hashable | None, list[Hashable]]:
+def ready_batch(items: list[tuple[Hashable, QueueEntry]]) -> tuple[Hashable | None, list[Hashable]]:
     """items: (key, entry) in the order queue-run takes them (priority, then queue order, D575; sorted by
     advance_queue, not here). Ready: not held and reviewed "land". (the first ready key without the owed
     mark, []) when there is one; else (None, every ready key, in input order)."""

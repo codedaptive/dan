@@ -2,7 +2,8 @@
 (SPEC-api-retry-wait-2026-12-02 §3)."""
 import time
 
-from ..team import Session
+from dan.timefmt.display import clock_text
+from dan.model.team import Session
 from .finished_turn import finished_turn
 from .model_turn_at import model_turn_at
 
@@ -30,7 +31,7 @@ def api_stall(self, s: Session, st: dict, status: str) -> None:
         return
     stall["resumed"] = True
     self.store.add("general", "codeteam", "NOTE", s.display, s.key,
-                   RESUME.format(since=time.strftime("%H:%M", time.localtime(stall["since"])), line=stall["line"]))
+                   RESUME.format(since=clock_text(time.localtime(stall["since"])), line=stall["line"]))
     self.log(f"{s.display}: a seat of the {stall['family']} family finished a turn since its API error; resume "
              "line typed")
 

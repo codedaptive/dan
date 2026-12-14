@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from codeteam2.team import Session, Team
+from dan.model.team import Session
+from codeteam2.team import Team
 from conftest import integration_module
 
 

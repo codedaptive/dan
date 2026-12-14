@@ -123,6 +123,8 @@ def main(argv):
     p = sp.add_parser("keep-sync"); p.add_argument("branch")
     sp.add_parser("docs-next")
     sp.add_parser("docs-done").add_argument("id", type=int)
+    sp.add_parser("docs-review-count")
+    sp.add_parser("docs-land").add_argument("wo")
     sp.add_parser("alpha-install")
     p = sp.add_parser("host-reserve"); p.add_argument("host"); p.add_argument("minutes", type=float)
     p.add_argument("--reason", required=True)
@@ -143,7 +145,7 @@ def main(argv):
     os.environ["CODETEAM_MANIFEST"] = os.path.abspath(os.path.expanduser(a.manifest))
     try:
         team = Team(a.manifest, create=not ((a.cmd == "migrate" and a.step == "plan")
-                                            or a.cmd in ("findings-count", "folder-widen", DRAIN_CHECK)))
+                                            or a.cmd in ("findings-count", "docs-review-count", "folder-widen", DRAIN_CHECK)))
         {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
          "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
          "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
@@ -163,7 +165,8 @@ def main(argv):
          "revert": cmd_revert, "install-hook": cmd_install_hook, "ensure-ccwuji": cmd_ensure_ccwuji,
          "accept-positions": cmd_accept_positions,
          "keep-sync": cmd_keep_sync,
-         "docs-next": cmd_docs_next, "docs-done": cmd_docs_done,
+         "docs-next": cmd_docs_next, "docs-done": cmd_docs_done, "docs-review-count": cmd_docs_review_count,
+         "docs-land": cmd_docs_land,
          "alpha-install": cmd_alpha_install,
          "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,
          "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,

@@ -18,17 +18,27 @@ def test_close_open_findings_and_remove_only_change(pending):
         "f#1": {"state": "open"},
         "f#2": {"state": "closed"},
     }.get(fid)
-    assert cl.close_fixes(pending.team, "change") == ["f#1"]
+    assert cl.close_fixes(pending.team, "change", "target") == ["f#1"]
     cl.update_finding.assert_called_once_with(
         pending.team, "f#1", state="closed", fixed_by="change", closed="the-time")
     assert pending.record == {"other": ["f#4"]}
     cl.save_record.assert_called_once()
 
 
+def test_legacy_id_closes_when_commit_is_not_ancestor(pending, monkeypatch):
+    pending.record = {"change": ["f#1", "f#2"], "commit/new": ["f#2"]}
+    pending.team.repo = "repo"
+    monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=1)))
+
+    assert cl.close_fixes(pending.team, "change", "target") == ["f#1"]
+    assert pending.record == {"change": ["f#2"], "commit/new": ["f#2"]}
+    cl.git.assert_called_once_with("repo", "merge-base", "--is-ancestor", "new", "target", check=False)
+
+
 def test_absent_entry_does_not_write(tmp_path, monkeypatch):
     save = Mock()
     monkeypatch.setattr(cl, "save_record", save)
-    assert cl.close_fixes(SimpleNamespace(dir=tmp_path), "missing") == []
+    assert cl.close_fixes(SimpleNamespace(dir=tmp_path), "missing", "target") == []
     save.assert_not_called()
 
 
@@ -80,7 +90,7 @@ def test_closure_failure_keeps_pending_entry(pending, ids, operation, failure, m
     pending.record = {"change": list(ids), "other": ["f#3"]}
     getattr(cl, operation).side_effect = failure
     with pytest.raises(OSError, match=message):
-        cl.close_fixes(pending.team, "change")
+        cl.close_fixes(pending.team, "change", "target")
     assert pending.record == {"change": ids, "other": ["f#3"]}
 
 
@@ -98,8 +108,8 @@ def test_retry_after_partial_update_closes_remaining(pending):
 
     cl.update_finding.side_effect = update
     with pytest.raises(OSError, match="update failed"):
-        cl.close_fixes(pending.team, "change")
-    assert cl.close_fixes(pending.team, "change") == ["f#2"]
+        cl.close_fixes(pending.team, "change", "target")
+    assert cl.close_fixes(pending.team, "change", "target") == ["f#2"]
     assert findings["f#2"]["state"] == "closed"
     assert pending.record == {"other": ["f#3"]}
 
@@ -121,7 +131,7 @@ def test_mixed_closures_finish_before_pending_entry_is_removed(pending):
     cl.update_finding.side_effect = update
     cl.close_slow_followups.side_effect = close_slow
     cl.load_slow_tests.side_effect = load_slow
-    assert cl.close_fixes(pending.team, "change") == ["f#1", "slow#2", "slow#4"]
+    assert cl.close_fixes(pending.team, "change", "target") == ["f#1", "slow#2", "slow#4"]
     events = pending.events
     assert events[:3] == [
         "lock", ("read", True, {"change": ["slow#2", "f#1", "slow#4"], "other": ["f#3"]}), "unlock",
@@ -147,7 +157,7 @@ def test_ids_added_during_closure_remain_pending(pending):
         pending.record.setdefault("change", []).append("f#9")
 
     cl.update_finding.side_effect = update
-    assert cl.close_fixes(pending.team, "change") == ["f#1"]
+    assert cl.close_fixes(pending.team, "change", "target") == ["f#1"]
     assert seen == [{"change": ["f#1"], "other": ["f#3"]}]
     assert pending.record == {"change": ["f#9"], "other": ["f#3"]}
 
@@ -159,7 +169,7 @@ def test_entry_removed_concurrently_is_not_written(pending):
         pending.record.pop("change", None)
 
     cl.update_finding.side_effect = update
-    assert cl.close_fixes(pending.team, "change") == ["f#1"]
+    assert cl.close_fixes(pending.team, "change", "target") == ["f#1"]
     assert pending.record == {"other": ["f#3"]}
     cl.save_record.assert_not_called()
 

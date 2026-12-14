@@ -4,6 +4,8 @@ holds nothing (no uncommitted files, no commits beyond its starting commit). Any
 else stays: for team worktrees, codeteam's sweep removes it once its work is accepted."""
 import json, os, subprocess, sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 os.environ["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + os.environ.get("PATH", "")
 data = json.load(sys.stdin)
 cands = [Path(v) for v in data.values() if isinstance(v, str) and v.startswith("/") and Path(v).is_dir()]

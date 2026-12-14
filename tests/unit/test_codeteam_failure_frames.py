@@ -1,29 +1,46 @@
 import pytest
 
-from codeteam_failure_frames import failure_frames
+from dan.failures.frames import failure_frames
+from dan.failures.frames_text import frames_text
+from dan.failures.words import failure_words
 
 
-@pytest.mark.parametrize("files,text,external,expected", [
-    pytest.param(["src/a.py"], 'File "src/a.py", line 12, in f', False, [["src/a.py", 12]], id="python-file"),
-    pytest.param(["src/a.py"], 'src/a.py:12: AssertionError', False, [["src/a.py", 12]], id="pytest"),
-    pytest.param(["src/a.py"], '  --> src/a.py:12:5', False, [["src/a.py", 12]], id="rust-arrow"),
-    pytest.param(["src/a.py"], 'panicked at src/a.py:12:5:', False, [["src/a.py", 12]], id="rust-panic"),
-    pytest.param(["A.swift"], '{root}/A.swift:7:3: error: failure', False, [["A.swift", 7]], id="absolute"),
-    pytest.param([], '{external}:2: error\nmissing.py:3: error', True, [], id="external-and-missing"),
-    pytest.param(["a.py", "b.py"], 'b.py:4: error\na.py:3: error\nb.py:4:5: error\na.py:8: error',
-                 False, [["b.py", 4], ["a.py", 3], ["a.py", 8]], id="deduplicated-order"),
+@pytest.mark.parametrize("text,expected", [
+    ('File "src/a.py", line 12, in f', [("src/a.py", 12)]),
+    ('src/a.py:12: AssertionError', [("src/a.py", 12)]),
+    ('  --> src/a.py:12:5', [("src/a.py", 12)]),
+    ('panicked at src/a.py:12:5:', [("src/a.py", 12)]),
+    ('/root/A.swift:7:3: error: failure', [("/root/A.swift", 7)]),
+    ('/external.py:2: error\nmissing.py:3: error', [("/external.py", 2), ("missing.py", 3)]),
+    ('b.py:4: error\na.py:3: error\nb.py:4:5: error\na.py:8: error', [("b.py", 4), ("a.py", 3), ("a.py", 8)]),
 ])
-def test_failure_frames(tmp_path, files, text, external, expected):
-    for name in files:
-        path = tmp_path / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("")
-    external_path = tmp_path.parent / (tmp_path.name + "-outside.py")
-    if external:
-        external_path.write_text("")
-    try:
-        text = text.replace("{root}", str(tmp_path)).replace("{external}", str(external_path))
-        assert failure_frames(text, tmp_path) == expected
-    finally:
-        if external:
-            external_path.unlink()
+def test_failure_frames(text, expected):
+    assert failure_frames(text) == expected
+
+
+def test_absolute_frame_inside_tree(tmp_path):
+    from codeteam_queue_batch import _inside
+
+    source = tmp_path / "A.swift"
+    source.touch()
+    assert _inside(tmp_path, str(source)) == "A.swift"
+
+
+def test_frames_text():
+    assert frames_text([["a.py", 2], ["b.py", None]]) == "a.py:2, b.py"
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("\x1b[31mFAIL x.py y.py (exit 1)\x1b[0m", ["x.py", "y.py"]),
+    ("FAILED src/t.py::test_a - assert", ["src/t.py"]),
+    ("ERROR src/b.py", ["src/b.py"]),
+    ("FAIL (exit 1)", []),
+    ("nothing failed", None),
+])
+def test_failure_words(text, expected):
+    assert failure_words(text) == expected
+
+
+def test_pytest_failure_words():
+    assert failure_words("FAIL file.py (exit 1)", pytest_only=True) is None
+    assert failure_words("ERROR x.py::one", pytest_only=True) == ["x.py"]

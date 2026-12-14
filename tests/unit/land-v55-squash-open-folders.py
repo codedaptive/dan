@@ -15,14 +15,11 @@ cl = setup.load_entry("cl_v55_squash_open_folders")
 
 @pytest.fixture
 def unit(tmp_path, monkeypatch):
-    class JjError(Exception):
-        pass
-
     @contextmanager
     def zit_lock(repo, key):
         yield
 
-    fake = SimpleNamespace(JjError=JjError, zit_lock=zit_lock, squash_out=Mock(return_value=None), squash=Mock(),
+    fake = SimpleNamespace(JjError=cl.codeteam_jj.JjError, zit_lock=zit_lock, squash_out=Mock(return_value=None), squash=Mock(),
                            rework=Mock(), _git=Mock(return_value=SimpleNamespace(stdout="")))
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "require_v55", Mock())

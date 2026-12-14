@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from .. import cli as _pkg
-from ..herdr import HerdrError
+from dan.model.errors import HerdrError
 from .cmd_await import cmd_await
 from .cmd_compact_now import cmd_compact_now
 from .cmd_down import cmd_down

@@ -13,6 +13,9 @@ The model can't skip it: the trailers are added to the command by Claude Code be
 `--no-verify` does not affect `--trailer`. Its code lives in provenance_hook/ beside it, one public function per file, private names beside it."""
 import os
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
 sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-import tomllib
+from dan.manifest import reader
 
 
 def ccjin_run(job: dict) -> bool:
@@ -15,7 +15,7 @@ def ccjin_run(job: dict) -> bool:
         return False
     try:
         with open(os.path.expanduser(path), "rb") as manifest:
-            land = tomllib.load(manifest).get("land")
+            team = reader.loads(manifest.read())
     except (OSError, ValueError):  # ValueError covers TOMLDecodeError and a manifest that is not UTF-8
         return False
-    return isinstance(land, dict) and "jin.toml" in (land.get("root_files") or [])
+    return reader.uses_jin(team)

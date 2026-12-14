@@ -1,5 +1,7 @@
 """join: bring a request's commits onto its zone with `ccwuji join`, for codeteam_jj.join."""
 
+from dan.model.history import Refusal
+
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
@@ -30,7 +32,7 @@ def join(repo, request_folder, request, zone, *, run=None, lock=None, source=Non
             answer = host.codeteam_ccwuji(["join", *(item for name in with_ for item in ("--with", name))],
                                           request_folder, actor=None, run=run)
         except host.JjError as error:
-            if error.answer is None or error.answer.get("outcome") != "conflicted":
+            if error.answer is None or error.answer.get("outcome") != Refusal.CONFLICTED:
                 raise
             files = tuple(error.answer["files"])
             if not (files and all(host._receipt(f) for f in files)

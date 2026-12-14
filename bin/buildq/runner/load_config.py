@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 import tomllib
 
-from buildq.runner.config import Config
+from dan.model.queue import Config
 from buildq.runner.constants import DEFAULT_BUDGET, SHARES
 from buildq.runner.num import num
 

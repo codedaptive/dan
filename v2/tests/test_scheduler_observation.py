@@ -72,7 +72,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         self.assertEqual(result["a"], ("absent", "p-a", None))
 
     def test_observe_other_agent_error_propagates(self):
-        from codeteam2.herdr import HerdrError
+        from dan.model.errors import HerdrError
         def fail(target):
             raise HerdrError("server_error")
         self.herdr.agent_get = fail
@@ -102,7 +102,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         self.assertEqual(renames, [("p-a", "a"), ("p-b", "b")])
 
     def test_observe_rereads_after_failed_rename(self):
-        from codeteam2.herdr import HerdrError
+        from dan.model.errors import HerdrError
         original_get = self.herdr.agent_get
         self.herdr.agent_get = lambda target: dict(original_get(target), name="wrong")
         def fail(target, name):
@@ -258,7 +258,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         self.assertEqual([pane for pane, _ in self.herdr.runs], ["new-pane"])
 
     def test_start_missing_label_raises_without_typing(self):
-        from codeteam2.herdr import HerdrError
+        from dan.model.errors import HerdrError
         def ensure(session, ws):
             self.herdr.panes = lambda workspace: []
             return "old-pane"

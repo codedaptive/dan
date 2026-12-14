@@ -1,6 +1,8 @@
 """Contracts for folding Kong's request into a zone squash."""
 import contextlib
+import inspect
 import importlib
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -13,6 +15,8 @@ cl = setup.load_entry("cl_cmd_fold_unit")
 
 @pytest.mark.parametrize("case, statuses, exit_code, named", [
     pytest.param("joined", ["joined"], 0, None, id="joined"),
+    pytest.param("base", ["joined"], 0, None, id="join-base"),
+    pytest.param("base-no-keyword", ["joined"], 0, None, id="join-without-base-keyword"),
     pytest.param("older", ["joined"], 0, None, id="older-than-standing-approval"),
     pytest.param("moved", ["moved", "joined"], 0, None, id="moved-then-joined"),
     pytest.param("unknown", [], 5, None, id="unknown-zone"),
@@ -22,12 +26,18 @@ cl = setup.load_entry("cl_cmd_fold_unit")
     pytest.param("dirty", [], 5, "fix-123456789abc", id="unsaved-fix"),
     pytest.param("conflict", ["conflicted"], 2, None, id="conflicted-join"),
     pytest.param("warning", ["joined"], 4, None, id="joined-with-warning"),
+    pytest.param("not-joined", ["not-joined"], 1, None, id="not-joined"),
     pytest.param("paused-join", [], 2, None, id="paused-join"),
     pytest.param("paused-fold", ["joined"], 2, None, id="paused-fold"),
 ])
 def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, named):
     team = SimpleNamespace(repo=tmp_path / "repo", root=tmp_path, dir=tmp_path, m={}, zones=["app"], v55=True,
-                           notify=Mock(), c=lambda key, default: default)
+                           notify=Mock(), c=lambda key, default: default,
+                           wo_file=lambda wo: tmp_path / f"{wo}.json")
+    if case == "joined":
+        (team.dir / cl.FIXES_FILE).write_text(json.dumps({"commit/old-commit": ["f#1"]}))
+    if case in ("base", "base-no-keyword"):
+        (tmp_path / "fix-123456789abc.json").write_text('{"base": "cut-base"}')
     folder = tmp_path / "fix-123456789abc"
     listing = "" if case == "missing" else f"worktree {folder}\nbranch refs/heads/req/app/fix-123456789abc\n\n"
     if case == "open":
@@ -60,6 +70,18 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
         _git=Mock(side_effect=lambda args, *a, **kw: SimpleNamespace(stdout=(
             listing if "worktree" in args else " M changed.txt\n" if case == "dirty" else ""), returncode=0)),
     )
+    if case == "base":
+        def takes_base(repo, folder, request, zone, *, lock=None, base=None):
+            pass
+
+        jj.join = Mock(side_effect=[SimpleNamespace(status="joined", conflicts={}, warning=None)])
+        jj.join.__signature__ = inspect.signature(takes_base)
+    if case == "base-no-keyword":
+        def no_base(repo, folder, request, zone, *, lock=None):
+            pass
+
+        jj.join = Mock(side_effect=[SimpleNamespace(status="joined", conflicts={}, warning=None)])
+        jj.join.__signature__ = inspect.signature(no_base)
     if case.startswith("paused-"):
         err = jj.JjError("refused")
         err.answer = {"verb": "join" if case == "paused-join" else "squash", "ok": False,
@@ -90,6 +112,8 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
     except SystemExit as exc:
         exit_actual = exc.code
     output = capsys.readouterr()
+    if case == "joined":
+        assert json.loads((team.dir / cl.FIXES_FILE).read_text())["commit/new-commit"] == ["f#1"]
     if case.startswith("paused-"):
         assert exit_actual == 2
         assert "/x/zwt/b" in output.out.splitlines()[0]
@@ -109,7 +133,11 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
         assert "approved-commit" in output.out
     else:
         team.notify.assert_not_called()
-    if case in ("joined", "moved", "warning", "open", "older"):
+    if case == "base":
+        assert jj.join.call_args.kwargs["base"] == "cut-base"
+    if case == "base-no-keyword":
+        assert "base" not in jj.join.call_args.kwargs
+    if case in ("joined", "base", "base-no-keyword", "moved", "warning", "open", "older"):
         assert "squash-change" in output.out
         assert "new-commit" in output.out
         assert [event[0] for event in events.mock_calls] == ["join"] * len(statuses) + ["fold_fix", "remove_folder"]
@@ -126,7 +154,10 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
             assert len(output.err.splitlines()) == 1
             assert "zone folder sync failed" in output.err
     else:
-        assert jj.join.call_count == (1 if case == "conflict" else 0)
+        assert jj.join.call_count == (1 if case in ("conflict", "not-joined") else 0)
+        if case == "not-joined":
+            assert output.out.startswith("fold app --fix fix-123456789abc: not-joined ")
+            assert "resolve" not in output.out + output.err
         jj.fold_fix.assert_not_called()
         jj.remove_folder.assert_not_called()
     assert exit_actual == (exit_code or None)

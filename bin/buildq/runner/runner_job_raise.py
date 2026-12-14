@@ -5,7 +5,7 @@ import sys
 from typing import TypeVar
 
 from buildq.runner.constants import JOB_RAISES
-from buildq.runner.lock_stall import LockStall
+from dan.model.errors import LockStall
 
 T = TypeVar("T")
 

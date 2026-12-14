@@ -10,6 +10,8 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
+
 REASON = "Rule 6: one plain command per shell call; use the Grep and Glob tools for searches."
 
 

@@ -14,7 +14,7 @@ only ride along (once when first seen, again only after one clears and returns),
 One function per file here. The checks findings and stalled_work_orders call are names on this package, which
 they read at call time, so tests patch them here (findings.py names the tests).
 """
-from ..lane_lines import READY, lane_lines  # noqa: F401
+from ..lane_lines import lane_lines  # noqa: F401
 from ..own_since import own_since  # noqa: F401
 from ..own_work_time import own_work_time  # noqa: F401
 from ..patrol_landing import patrol_landing  # noqa: F401

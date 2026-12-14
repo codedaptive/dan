@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import codeteam_settled_env
 
 from buildq.runner.atomic_write import atomic_write
-from buildq.runner.lock_stall import LockStall
+from dan.model.errors import LockStall
 from buildq.runner.lock_wait_seconds import lock_wait_seconds
 from buildq.runner.read_json import read_json
 from buildq.runner.wait_lock import wait_lock

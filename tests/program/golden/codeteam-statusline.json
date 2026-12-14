@@ -1,0 +1,12 @@
+{
+  "--help": {
+    "exit": 0,
+    "stdout": "[?] 0k tok  $0.00\n",
+    "stderr": ""
+  },
+  "questions.md": {
+    "exit": 0,
+    "stdout": "[?] 0k tok  $0.00  Questions: 1 (+1 not in question form)\n",
+    "stderr": ""
+  }
+}

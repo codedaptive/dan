@@ -1,0 +1,72 @@
+{
+  "--help": {
+    "exit": 0,
+    "stdout": "usage: codeteam [-h]\n                {init,launch,status,trust,link-guides,roles,sync-lanes,rotate,watch,repin,sleep,branch-audit,compact-now,patrol,sweep-accepted,teardown,say,unit,squash,push-up,pull-down,backup,nudge,tick,wake,sweep,sweep-branches,procreg,await,register,ready,integrate,promote,discard,approve,retire,accept,remove-worktree,snapshot,drop,seat-files,plan-check,preflight-lookup} ...\n\ncodeteam: run any git repo as a team of standing sessions.\n\nSetup\n  codeteam init      MANIFEST (--lanes A,B | --all-lanes) [--dry-run]\n  codeteam launch    MANIFEST [orc | staff | all | NAME ...] [--dry-run]\n  codeteam status    MANIFEST\n  codeteam trust     MANIFEST                  mark every launch folder trusted in ~/.claude.json\n  codeteam roles     MANIFEST                  re-render every role file\n  codeteam repin     MANIFEST PIN [--ref REF]  move a pin branch to REF's tip\n  codeteam sleep     MANIFEST NAME             clean, then stop one session (it goes dark)\n  codeteam teardown  MANIFEST [--dry-run]\n\nTalking\n  codeteam say       MANIFEST CHANNEL FROM TYPE TO TEXT...\n  codeteam watch     MANIFEST NAME             wait for new lines for NAME, print them, exit\n  codeteam link-guides MANIFEST                make CLAUDE.md -> AGENTS.md in each finished lane\n                     CHANNEL: general | a lane | an assistant | link:<team>\n\nFeatures (a name chosen by the orchestrator; it travels with the work)\n  codeteam unit      MANIFEST LANE FEATURE              worker worktree for FEATURE, off the lane\n  codeteam squash    MANIFEST LANE FEATURE -m MESSAGE   worker -> lane\n  codeteam push-up   MANIFEST LANE -f FEATURE -m MESSAGE  lane -> exchange (lab: -> base); refused if it\n                             changes a path outside the lane's walls\n  codeteam pull-down MANIFEST LANE [-f FEATURE]         exchange -> lane, or lane -> worker\n  codeteam ready     MANIFEST NAME STEP FEATURE...      post READY for integrate or promote\n  codeteam integrate MANIFEST -m MESSAGE FEATURE...     exchange -> integration\n  codeteam promote   MANIFEST -m MESSAGE                integration -> base\n  codeteam discard   MANIFEST                           undo the last integrate\n  codeteam approve   MANIFEST FEATURE                   tell the lanes FEATURE's worktrees can go\n  codeteam retire    MANIFEST LANE FEATURE              remove an approved worker worktree\n  codeteam backup    MANIFEST LANE [-f FEATURE]         push a lane or worker branch to origin\n\nVerifier run copies\n  codeteam snapshot  MANIFEST LANE REF [--name NAME]  run copy at REF, on branch snap/<lane>/<name>\n  codeteam drop      MANIFEST LANE NAME\n\nPlanning\n  codeteam preflight-lookup FILE... [-p WORKTREE]  symbols, callers, impact and covering tests of a planned\n                             file set, from the codegraph CLI; records the plan; when the index is missing, stale\n                             or unusable, or its answer is cut short, prints the rg fallback and a NOTE line\n                             and exits 0; exits non-zero only when no plan is recorded\n  codeteam plan-check MANIFEST WO                  compare the files v5.5 request folder WO changed with\n                             preflight-lookup's recorded plan for it and with the zone's walls, and file a\n                             finding per gap (no recorded plan, an unplanned file, or a file outside the\n                             walls); exit 1 when there are any\n  codeteam seat-files MANIFEST [SEAT ...]          the files each seat reads, by kind, as JSON (re-read:\n                             role, rules, skills, commands; restart: agents, settings, mcp, and env,\n                             which holds values: its launch flags, exports and --settings; hooks: none)\n\nBranches: one line. Every tier is cut from the tier above it.\n  factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>\n  lab      base -> lane/<lane> -> unit/<lane>/<feature>\nWork moves up one tier at a time, squashed and naming its feature. Updates\ncome down the same line by merge. Every branch except base is backed up to\norigin when codeteam moves it; the base is pushed by whoever ships it.\nEvery worktree is on a branch: codeteam makes no detached checkouts.\n\nLayout (everything under ~/devlop; no dot folders of codeteam's own):\n  <worktree_root>/\n    design/        <repo>-<base>/ (the base checkout, `repo`), <Session>/ledger, scratchpad\n    integration/   <repo>-<base>-integration/, <Session>/ledger, scratchpad   (factory)\n    exchange/      <repo>-integration-exchange/, <Session>/ledger, scratchpad (factory)\n    workcrews/<Lane>/  <repo>-<parent>-<Lane>/, <repo>-<Lane>-<feature>/, ledger/, scratchpad/\n    <pin>/         <repo>-<ref>-pin/ on branch pin/<team>, and a `current` link\n    team/          general.log, sessions.json, roles/, launch/, claude/\n  ~/devlop/team-links/   channels between team orchestrators\nThe orchestrator and the designer work in the base checkout and may work in\nevery tree below it. Worktree folders are named <REPO>-<PARENT>-<WORKTREE>.\nEvery scratchpad/ is excluded from Time Machine when it is created.\n\nFunctions marked LIFTED come from ddfactory's wormhole. Their comments\nrecord bugs that were already paid for; keep them.\n\npositional arguments:\n  {init,launch,status,trust,link-guides,roles,sync-lanes,rotate,watch,repin,sleep,branch-audit,compact-now,patrol,sweep-accepted,teardown,say,unit,squash,push-up,pull-down,backup,nudge,tick,wake,sweep,sweep-branches,procreg,await,register,ready,integrate,promote,discard,approve,retire,accept,remove-worktree,snapshot,drop,seat-files,plan-check,preflight-lookup}\n\noptions:\n  -h, --help            show this help message and exit\n",
+    "stderr": ""
+  },
+  "status w0.toml": {
+    "exit": 0,
+    "stdout": "sample: integration is ? ahead of main; exchange is ? ahead of integration\nsession                 state        vs exchange  dirty  last message\nOrc-Sample              not started  -            1      -\n",
+    "stderr": ""
+  },
+  "branch-audit w0.toml": {
+    "exit": 0,
+    "stdout": "branches: 0 here, 0 on GitHub; allowed by the rule: 0 here\nclean: only the allowed branches, and GitHub matches\n",
+    "stderr": ""
+  },
+  "seat-files w0.toml": {
+    "exit": 0,
+    "stdout": "{\n  \"team\": \"sample\",\n  \"seats\": {\n    \"orc\": {\n      \"reread\": {\n        \"role\": [],\n        \"rules\": [],\n        \"skills\": [],\n        \"commands\": []\n      },\n      \"restart\": {\n        \"agents\": [],\n        \"settings\": [],\n        \"mcp\": [\n          \"<ROOT>/mcp.json\"\n        ],\n        \"env\": {\n          \"flags\": [],\n          \"exports\": [\n            [\n              \"CLAUDE_CODE_FORK_SUBAGENT\",\n              \"0\"\n            ],\n            [\n              \"BASH_DEFAULT_TIMEOUT_MS\",\n              \"1800000\"\n            ],\n            [\n              \"BASH_MAX_TIMEOUT_MS\",\n              \"3600000\"\n            ],\n            [\n              \"CLAUDE_CODE_NO_FLICKER\",\n              \"1\"\n            ],\n            [\n              \"TMPDIR\",\n              \"<TEAM>/design/Orc-Sample/scratchpad/\"\n            ],\n            [\n              \"PATH\",\n              \"/opt/homebrew/bin:$HOME/.local/bin:$PATH\"\n            ],\n            [\n              \"CLAUDE_CODE_TMPDIR\",\n              \"<TEAM>/design/Orc-Sample/scratchpad\"\n            ],\n            [\n              \"GIT_AUTHOR_NAME\",\n              \"Orc-Sample\"\n            ],\n            [\n              \"GIT_COMMITTER_NAME\",\n              \"Orc-Sample\"\n            ],\n            [\n              \"CODETEAM_SESSION\",\n              \"orc\"\n            ],\n            [\n              \"CODETEAM_HOME\",\n              \"<ROOT>\"\n            ],\n            [\n              \"CODETEAM_MANIFEST\",\n              \"<TEAM>/design/sample/w0.toml\"\n            ],\n            [\n              \"CODETEAM_CTX_WINDOW\",\n              \"1000000\"\n            ],\n            [\n              \"CODETEAM_MODEL\",\n              \"\"\n            ],\n            [\n              \"CODETEAM_EFFORT\",\n              \"\"\n            ],\n            [\n              \"PATH\",\n              \"<ROOT>/bin:$PATH\"\n            ]\n          ],\n          \"settings\": {\n            \"autoMemoryDirectory\": \"<TEAM>/design/Orc-Sample/ledger/memory/auto\",\n            \"worktree\": {\n              \"baseRef\": \"head\"\n            },\n            \"statusLine\": {\n              \"type\": \"command\",\n              \"command\": \"'<ROOT>/bin/codeteam-statusline' '<TEAM>/team/questions.md'\"\n            },\n            \"promptCacheTtl\": \"1h\",\n            \"autoMode\": {\n              \"environment\": [\n                \"$defaults\",\n                \"Organization: Bob's own software (codedaptive). Primary use: software development by a team of Claude Code sessions run by codeteam on this Mac.\",\n                \"Source control: the local bare repositories under <TEAM>/devlop/.repos/ and their worktrees under <TEAM>/devlop/team-*/, and the GitHub org codedaptive (all repos under it). All are private and trusted.\",\n                \"Org-specific CLIs: <ROOT>/bin/codeteam is the team's own workflow tool. Its unit, squash, pull-down, push-up, ready, retire, backup, say, watch and await commands are the routine steps a lane is told to run by its role file. In `codeteam push-up ... -f NAME`, -f means --feature, not force. <ROOT>/bin/codeteam-land, beside it, is the team's landing tool.\",\n                \"Additional context: the branches exchange, integration and lane/* are shared by design: every lane pushes its reviewed features to exchange with codeteam push-up. Squash-merging a worktree-* branch into the lane's own worktree, committing, and pushing it up is the normal accept step after the reviewers (Adams, Kong) pass it.\"\n              ]\n            }\n          }\n        }\n      }\n    }\n  }\n}\n",
+    "stderr": ""
+  },
+  "watch w0.toml orc --now": {
+    "exit": 0,
+    "stdout": "nothing waiting\n",
+    "stderr": ""
+  },
+  "plan-check w0.toml absent": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "plan-check: sample is not on [land] v55; nothing checked\n"
+  },
+  "preflight-lookup": {
+    "exit": 2,
+    "stdout": "preflight-lookup: no files given\n",
+    "stderr": ""
+  },
+  "wake w0.toml --plan": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "init w0.toml --dry-run": {
+    "exit": 0,
+    "stdout": "  WARN: the base checkout is <TEAM>/design/sample; the layout puts it at <TEAM>/design/sample-main\ncodeteam init sample (factory): repo sample, base main\n  lanes (0): \n  assistants: none; links: none\n  team folder: <TEAM>\n  would check the hand steps: mission, repo and gh, ~/.claude settings\n  would run generate.py w0 --install <TEAM>\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml install-hook\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml alpha-install\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml service install\n  would add <TEAM>/design/sample/w0.toml to the herdr plugin's teams.toml\n  would write <TEAM>/team/HALTED\n  would run codeteam-check-team <TEAM>/design/sample/w0.toml\n  would stop: step 1, mission: write <TEAM>/team/MISSION.md from the mission template (docs/mission-template.md), or set mission = \"<path>\" in <TEAM>/design/sample/w0.toml\n  dry run: nothing changed\n",
+    "stderr": ""
+  },
+  "patrol w0.toml --dry-run": {
+    "exit": 0,
+    "stdout": "nothing to act on\n",
+    "stderr": ""
+  },
+  "sweep w0.toml --dry-run": {
+    "exit": 0,
+    "stdout": "  accepted-worktree sweep: would remove 0\n",
+    "stderr": ""
+  },
+  "sweep-branches w0.toml --dry-run": {
+    "exit": 0,
+    "stdout": "0 landed branches would be deleted\n",
+    "stderr": ""
+  },
+  "sweep-accepted w0.toml --dry-run": {
+    "exit": 0,
+    "stdout": "  accepted-worktree sweep: would remove 0\n",
+    "stderr": ""
+  },
+  "teardown w0.toml --dry-run": {
+    "exit": 0,
+    "stdout": "codeteam teardown sample\n  sessions: 0; worktrees: 0; branches: \n  would remove <TEAM>/team\n  WARN: CodeGraph: codegraph project list failed: \n",
+    "stderr": ""
+  }
+}

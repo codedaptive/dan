@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from codeteam2.team import CT_HOME, Session, Team, v1
+from dan.model.team import Session
+from codeteam2.team import CT_HOME, Team, v1
 from codeteam2.team.constants import V2_DIR
 from conftest import integration_module
 

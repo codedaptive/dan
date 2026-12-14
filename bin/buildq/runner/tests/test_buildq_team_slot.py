@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.model.queue import Config
+
 from buildq.runner import runner_start
 
 
@@ -20,7 +22,7 @@ def setup_runner(buildq, tmp_path, monkeypatch):
         return SimpleNamespace(pid=12345)
 
     monkeypatch.setattr(buildq.Runner, "spawn", spawn)
-    cfg = buildq.Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
+    cfg = Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
 
     def setup(jobs, swap=0.0):
         for j in jobs:

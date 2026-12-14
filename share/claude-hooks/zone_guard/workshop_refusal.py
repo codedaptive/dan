@@ -5,8 +5,8 @@ write there. No key, nothing is refused.
 """
 from pathlib import Path
 
-import zone_guard.config  # noqa: F401  (before lane_path_matches: importing config puts share/ on sys.path)
-from lane_path_matches import path_matches
+import zone_guard.config  # noqa: F401  (config adds the checkout library to sys.path)
+from dan.paths.patterns import path_matches
 from zone_guard.designer_seat import designer_seat
 from zone_guard.docs_seat import docs_seat
 from zone_guard.manifest_table import manifest_table

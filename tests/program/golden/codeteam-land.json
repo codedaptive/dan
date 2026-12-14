@@ -1,0 +1,92 @@
+{
+  "--help": {
+    "exit": 0,
+    "stdout": "usage: codeteam-land [-h]\n                     manifest\n                     {wo-cut,wo-pull,land,queue,queue-run,recheck-run,validate-run,land-one,land-hold,land-next,wo-tag,feature-done,finding,findings,findings-count,backfill-wos,tool-check,g7-check,finding-drop,finding-rekind,reviewed,doc-fix,first-time,layers,land-cancel,wo-retire,folder-remove,folder-widen,drain-check,set,join,zit,squash,squash-withdraw,show,fix-folder,fold,approve,send-back,sent-back-drop,would-merge,land-change,land-verdict,g7-run,back-out,wo-hold,revert,install-hook,ensure-ccwuji,accept-positions,keep-sync,docs-next,docs-done,docs-review-count,docs-land,alpha-install,host-reserve,host-release,alpha-bisect,promote,service,validate-suite,migrate-v54,migrate} ...\n\npositional arguments:\n  manifest\n  {wo-cut,wo-pull,land,queue,queue-run,recheck-run,validate-run,land-one,land-hold,land-next,wo-tag,feature-done,finding,findings,findings-count,backfill-wos,tool-check,g7-check,finding-drop,finding-rekind,reviewed,doc-fix,first-time,layers,land-cancel,wo-retire,folder-remove,folder-widen,drain-check,set,join,zit,squash,squash-withdraw,show,fix-folder,fold,approve,send-back,sent-back-drop,would-merge,land-change,land-verdict,g7-run,back-out,wo-hold,revert,install-hook,ensure-ccwuji,accept-positions,keep-sync,docs-next,docs-done,docs-review-count,docs-land,alpha-install,host-reserve,host-release,alpha-bisect,promote,service,validate-suite,migrate-v54,migrate}\n\noptions:\n  -h, --help            show this help message and exit\n",
+    "stderr": ""
+  },
+  "w0.toml queue": {
+    "exit": 0,
+    "stdout": "queue empty\n",
+    "stderr": ""
+  },
+  "w0.toml queue --waiting-on orc": {
+    "exit": 0,
+    "stdout": "nothing waits on orc\n",
+    "stderr": ""
+  },
+  "w0.toml findings": {
+    "exit": 0,
+    "stdout": "no findings\n",
+    "stderr": ""
+  },
+  "w0.toml findings --json": {
+    "exit": 0,
+    "stdout": "{\n \"findings\": [],\n \"sent_back\": []\n}\n",
+    "stderr": ""
+  },
+  "w0.toml findings-count": {
+    "exit": 0,
+    "stdout": "no findings\n",
+    "stderr": ""
+  },
+  "w0.toml findings-count --json": {
+    "exit": 0,
+    "stdout": "{\n \"total\": 0,\n \"findings\": 0,\n \"sent_back\": 0,\n \"g2\": 0,\n \"kind\": {},\n \"reason\": {},\n \"by\": {}\n}\n",
+    "stderr": ""
+  },
+  "w0.toml first-time --json": {
+    "exit": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  "w0.toml layers --ref empty": {
+    "exit": 0,
+    "stdout": "no [layers] order in <TEAM>/design/sample/w0.toml: nothing to check\n",
+    "stderr": ""
+  },
+  "w0.toml wo-hold": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "w0.toml docs-next": {
+    "exit": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  "w0.toml drain-check --json": {
+    "exit": 0,
+    "stdout": "{\"open\": []}\n",
+    "stderr": ""
+  },
+  "w0.toml show @": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "show @: revision @: @ (the working copy) has no commit; @- is HEAD\n"
+  },
+  "w0.toml would-merge @": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "would-merge @: revision @: @ (the working copy) has no commit; @- is HEAD\n"
+  },
+  "w0.toml folder-widen absent --tree . --check": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "w0.toml backfill-wos --since 2026-01-01 --dry-run": {
+    "exit": 0,
+    "stdout": "dry run: the record is not written\n",
+    "stderr": ""
+  },
+  "w0.toml service status --help": {
+    "exit": 0,
+    "stdout": "usage: codeteam-land manifest service [-h] {install,remove,status}\n\npositional arguments:\n  {install,remove,status}\n\noptions:\n  -h, --help            show this help message and exit\n",
+    "stderr": ""
+  },
+  "w0.toml migrate plan": {
+    "exit": 0,
+    "stdout": "exchange exchange at 4b825dc642; integration at 4b825dc642; 0 commits on exchange not on integration; 0 on integration not on exchange\nstep 2 (validation tier on exchange's tip): not run\n\nlanes with finished, unpushed work (step 4: each becomes a work order tree):\n  (0 of 0 lanes)\n\nrequest worktrees (step 5: registered as work orders in progress): 0\n  with uncommitted changes: 0\n\nretired at step 6: 0 standing lane worktrees, 0 exchange, 0 integration worktree(s); their branches kept under refs/archive/v2/\n\nunfinished work reverted off exchange, back as work orders (reverts step): 0\n\nstashes kept as archived branches at retire: 0\n\nleft alone (1): <TEAM>/design/sample\n",
+    "stderr": ""
+  }
+}

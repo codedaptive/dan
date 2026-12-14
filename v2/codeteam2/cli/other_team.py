@@ -1,9 +1,7 @@
-import tomllib
 from pathlib import Path
 
 from ..team.seat_name import seat_is_set, seat_name
-from .peers import peers
-from .team_manifest import team_manifest
+from .peers import peer_data, peer_manifest, peers
 
 
 def other_team(team, name: str, kind: str) -> Path | None:
@@ -20,15 +18,14 @@ def other_team(team, name: str, kind: str) -> Path | None:
         return _by_orchestrator(team, low)
     if not prod or prod == str(team.product).lower():
         return None
-    return team_manifest(team, prod)
+    return peer_manifest(team, prod)
 
 
 def _by_orchestrator(team, low: str) -> Path | None:
     for _, manifests in peers(team):
         for path in manifests:
-            try:
-                m = tomllib.loads(path.read_text())
-            except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+            m = peer_data(path)
+            if m is None:
                 continue
             name = seat_name(m, "orchestrator")
             if name.lower() == low and (

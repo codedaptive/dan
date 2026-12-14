@@ -1,0 +1,2 @@
+- The root conftest registers dan.testing with kind testing — tests/unit/test_dan_layers.py::test_plugin_loaded
+- The plugin may use data, pure, ports, fakes and contracts, never adapters or logic — tests/unit/test_dan_layers.py::test_testing_dependencies

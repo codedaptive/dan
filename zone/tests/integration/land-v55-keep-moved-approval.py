@@ -12,21 +12,17 @@ setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_integration_keep_moved_approval", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
-class JjError(Exception):
-    pass
-
-
 @pytest.fixture
 def state(monkeypatch, tmp_path):
     team = SimpleNamespace(repo=Path("repo"), dir=tmp_path, m={}, c=lambda key, default: default, notify=Mock())
     move = SimpleNamespace(squash="changed", squash_commit="webnew", conflicts={})
-    jj = SimpleNamespace(JjError=JjError, unchanged_since=Mock(return_value=False), fix_diff=Mock(return_value="fix\n"))
+    jj = SimpleNamespace(JjError=cl.codeteam_jj.JjError, unchanged_since=Mock(return_value=False), fix_diff=Mock(return_value="fix\n"))
     folder = tmp_path / "approvals"
     folder.mkdir()
     (folder / "webold.json").write_text(json.dumps({"commit_id": "webold", "zone": "web", "reviewed": "R", "fix": "fix\n"}))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
-    # save_approval is faked: each row checks which re-record it is asked for.
     monkeypatch.setattr(cl, "save_approval", Mock())
+    monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
     return team, move, jj
 
 
@@ -58,7 +54,7 @@ def test_keep_moved_approval(state, capsys, mode):
         assert capsys.readouterr() == ("re-recorded webchange webnew (moved, no change since webold)\n", "")
     else:
         cl.save_approval.assert_not_called()
-        team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
+        team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval; the requests joined since the approval are unknown")
         assert capsys.readouterr() == ("", "")
 
 

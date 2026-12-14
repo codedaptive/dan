@@ -5,15 +5,15 @@ filtered out: that is FAIL ("cargo ran no test: N filtered out") unless CODETEAM
 or the run's group is not unit (zone/zone_tool/cargo_filtered_none.py). test-one's lane_leg_ran judges each pytest leg by the same rule. One run
 holds several legs (zone.mk's ZONE_TEST runs test-one on $(ZONE), then on $(ZONE)/rust, which usually finds no
 tests), so one empty leg never outweighs another that ran. Each line is judged with its colour codes stripped
-(lane_strip_colour): vitest writes them between the tokens of its summaries. lane_shows_ran decides whether a line
+by dan.failures.strip_colour. Vitest inserts them between summary tokens. lane_shows_ran decides whether a line
 shows a test ran: a count above 0 from pytest, cargo, vitest's Tests summary, XCTest or Swift Testing, or a test-one
 summary.
 """
 import re
 
 from lane_shows_ran import lane_shows_ran
-from lane_strip_colour import lane_strip_colour
-from lane_vitest_summary import lane_vitest_summary
+from dan.failures.strip_colour import lane_strip_colour
+from dan.failures.vitest_summary import lane_vitest_summary
 
 # test-one's line for a target that held no test.
 _TEST_ONE_EMPTY = re.compile(r"test-one: .+: no tests")

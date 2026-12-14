@@ -19,6 +19,8 @@ from pathlib import Path
 HOME = Path.home()
 # The checkout this tool runs from (<CT>/bin/codeteam-check-team); check() reads its teams/ and zone/zone.mk.
 CT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(CT / "lib"))
+from dan.manifest import reader  # Bound for land_v55. W8 retires its remaining team reads through tomllib.
 bad = 0
 
 

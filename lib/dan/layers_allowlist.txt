@@ -1,0 +1,9 @@
+# W8 bin/land_v55/core/shared/team.py migrate team TOML to reader.loads
+# W8 bin/land_v55/manifest_at.py migrate team TOML to reader.loads
+# W8 bin/land_v55/session/check_manifests/main.py migrate team TOML to reader.loads
+# W8 bin/land_v55/session/check_team/check.py migrate team TOML to reader.loads
+# W8 bin/land_v55/session/check_team/tool_versions.py migrate team TOML to reader.loads
+# W8 bin/land_v55/session/continue_tool/owner_refused.py migrate team TOML to reader.loads
+# W8 bin/land_v55/session/continue_tool/teams.py migrate team TOML to reader.loads
+# W8 bin/land_v55/session/manifest/Team.py migrate team TOML to reader.loads
+# W8 bin/land_v55/session/watch_agent/seat_of.py migrate team TOML to reader.loads

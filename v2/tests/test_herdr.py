@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest.mock import call, patch
 
 import pytest
+from dan.model.errors import HerdrError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -228,7 +229,7 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.commands.statuses.extend([False, False, True])
         try:
             started = self.client.ensure_server()
-        except herdr.HerdrError:
+        except HerdrError:
             started = False
         bootstrap = ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)]
         self.assertEqual(self.commands.launchctl_calls.count(bootstrap), 2)
@@ -241,7 +242,7 @@ class TestHerdrLaunchd(unittest.TestCase):
 
     def test_bootstrap_retry_failure_reports_second_stderr(self):
         self.commands.bootstrap_returncodes.extend([5, 7])
-        with self.assertRaises(herdr.HerdrError) as raised:
+        with self.assertRaises(HerdrError) as raised:
             self.client.ensure_server()
         self.assertEqual(raised.exception.message, "bootstrap failure 2")
         self.assertEqual(raised.exception.code, "server_start")
@@ -254,7 +255,7 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.commands.bootstrap_returncodes.extend([5, 7])
         self.commands.bootstrap_stderr = " \n\t"
         self.commands.statuses.extend([False, False, True])
-        with self.assertRaises(herdr.HerdrError) as raised:
+        with self.assertRaises(HerdrError) as raised:
             self.client.ensure_server()
         self.assertEqual(raised.exception.code, "server_start")
         self.assertEqual(raised.exception.message, "")
@@ -264,7 +265,7 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertEqual(self.commands.calls.count([herdr.HERDR_BIN, "status", "server"]), 2)
 
     def test_timeout_after_fifty_polls(self):
-        with self.assertRaises(herdr.HerdrError) as raised:
+        with self.assertRaises(HerdrError) as raised:
             self.client.ensure_server()
         self.assertEqual(raised.exception.code, "server_start")
         self.assertEqual(self.sleep.call_args_list, [call(0.2)] * 50)
@@ -335,7 +336,7 @@ def test_restart_after_exit_bootstraps_again(launchd_case, scenario):
         error = None
         try:
             case.client.ensure_server()
-        except herdr.HerdrError as exc:
+        except HerdrError as exc:
             error = exc
         assert case.commands.launchctl_calls == [printed, printed] + (
             [["launchctl", "bootout", case.target], printed, old_printed] if pid == 4545 else []
@@ -383,7 +384,7 @@ def test_ensure_server_launch(launchd_case, scenario):
     error = None
     try:
         started = case.client.ensure_server()
-    except herdr.HerdrError as exc:
+    except HerdrError as exc:
         error = exc
         started = False
     printed = ["launchctl", "print", case.target]

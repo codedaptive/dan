@@ -3,7 +3,7 @@ from pathlib import Path
 
 from .agent_name import agent_name
 from .load_v1 import v1
-from .session import Session
+from dan.model.team import Session
 
 
 def sessions(self):

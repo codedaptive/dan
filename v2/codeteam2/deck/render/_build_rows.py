@@ -10,7 +10,7 @@ from ._c import _c
 from ._clip import _clip
 from ._clock import _clock
 from ._dicts import _dicts
-from ._dur import _dur
+from dan.timefmt.duration import duration, timer
 from ._ease import _ease
 from ._fit import _fit
 from ._g import _g
@@ -21,7 +21,6 @@ from ._num import _num
 from ._queue_jobs import _queue_jobs
 from ._tag import _tag
 from ._tail import _tail
-from ._timer import _timer
 
 # Name caps fit this queued-job example's required fields into the dock's 49-cell body:
 # `#21 ` + team 8 + ` · ` + session 10 + `  held warm` + `  wait 23h59m` = 49. A job's worktree tail is optional
@@ -41,7 +40,7 @@ def _cap(text, n):
 def _runner_part(runner, label, motion):
     # The ease keys carry the queue's label, so each queue's gauges move on their own.
     if runner.get("state") != "live":
-        beat = f" (last beat {_dur(runner.get('beat_age_s'))} ago)" if runner.get("state") == "stale" else ""
+        beat = f" (last beat {duration(_num(runner.get('beat_age_s')))} ago)" if runner.get("state") == "stale" else ""
         return _c(f"no live runner{beat}", "amber")
     used, budget, swap = _num(runner.get("used")), _num(runner.get("budget")), _num(runner.get("swap"))
     count = _c(f" {_g(math.floor(used + 0.5) if used is not None else None)}/{_g(budget)}", "bold")
@@ -63,7 +62,7 @@ def _running_row(job, body):
     cost = _num(job.get("cost"))
     return _fit([(_c("● ", "green") + _c(_job_name(job)), 0),
                  (_c("  pid gone", "salmon") if job.get("pid_alive") is False else [], 0),
-                 (_c(f"  {_timer(job.get('running_s'))}", "dim"), 0), (_c(f"  {job.get('kind') or '?'}", "dim"), 1),
+                 (_c(f"  {timer(_num(job.get('running_s')))}", "dim"), 0), (_c(f"  {job.get('kind') or '?'}", "dim"), 1),
                  (_c(f"  cost {'?' if cost is None else f'{cost:.1f}'}", "dim"), 2),
                  (_c(f"  {_tail(job.get('worktree'), JOB_TAIL_CAP)}", "dim"), 3)], body)
 
@@ -72,7 +71,7 @@ def _queued_row(job, body):
     # The hold sits beside the identity it holds back; the estimated start, then the worktree, are kept while they fit.
     return _fit([(_c(f"#{_g(job.get('position'))} {_job_name(job)}", "dim"), 0),
                  (_c(f"  held {job.get('hold')}", "amber") if job.get("hold") else [], 0),
-                 (_c(f"  wait {_dur(job.get('waiting_s'))}", "dim"), 0),
+                 (_c(f"  wait {duration(_num(job.get('waiting_s')))}", "dim"), 0),
                  (_c(f"  start {_clock(job.get('estimated_start'))}", "dim"), 1),
                  (_c(f"  {_tail(job.get('worktree'), JOB_TAIL_CAP)}", "dim"), 2)], body)
 
@@ -83,7 +82,7 @@ def _class_rows(classes):
         waits = _mapping(c.get("waits"))
         if (_num(waits.get("n")) or 0) > 0:
             rows.append(_c(f"waits {_g(waits.get('window_h'))}h · {c.get('class') or '?'} · {_g(waits.get('n'))} · "
-                           f"med {_dur(waits.get('median_s'))} · max {_dur(waits.get('max_s'))}", "dim"))
+                           f"med {duration(_num(waits.get('median_s')))} · max {duration(_num(waits.get('max_s')))}", "dim"))
     return rows
 
 
@@ -120,6 +119,6 @@ def _build_rows(builds, body, motion=False):
     strip = job_strip(running, queued, motion)
     rows = [_clip(strip, body) if body < _len(strip) else strip,
             _c(f"■ {running} running", "green") + _c(f"   ■ {queued} queued", "dim"), *sections]
-    rows += [_c(f"warm {w.get('state') or '?'} {_dur(w.get('elapsed_s'))} {_tail(w.get('worktree'), PATH_CAP)}", "dim")
+    rows += [_c(f"warm {w.get('state') or '?'} {duration(_num(w.get('elapsed_s')))} {_tail(w.get('worktree'), PATH_CAP)}", "dim")
              for w in warms]
     return rows

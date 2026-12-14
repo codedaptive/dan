@@ -1,4 +1,5 @@
 """_text: the text a transcript record's message carries, for helper_state and the first-prompt readers."""
+from dan.model.records import TranscriptRecord
 
 
 def _blocks_text(content) -> str:
@@ -11,13 +12,13 @@ def _blocks_text(content) -> str:
                      if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str))
 
 
-def _text(r: dict) -> str:
+def _text(r: TranscriptRecord) -> str:
     """The text of a record's message content ("" when it has none, as a tool result's record has none)."""
     msg = r.get("message")
     return _blocks_text(msg.get("content")) if isinstance(msg, dict) else ""
 
 
-def _blocks(r: dict, kind: str) -> list[dict]:
+def _blocks(r: TranscriptRecord, kind: str) -> list[dict]:
     """The content blocks of a record's message that are of type `kind`."""
     msg = r.get("message")
     content = msg.get("content") if isinstance(msg, dict) else None

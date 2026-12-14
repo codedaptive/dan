@@ -11,7 +11,7 @@ from codeteam_job_port import job_port
 import codeteam_startable
 import codeteam_team_slot
 
-from buildq.runner.config import Config
+from dan.model.queue import Config
 from buildq.runner.constants import CLASS_NICE, CLASSES, QUICK_MAX
 from buildq.runner.guard import Guard
 from buildq.runner.hkey import hkey

@@ -1,6 +1,7 @@
 """codeteam v2 tests: a start killed part way leaves records the loop recovers from."""
 import time
 import unittest
+from dan.model.scheduler import START_GRACE_S
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -97,7 +98,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         self.assertEqual(record.get("startup_mids"), [mid])
         self.assertEqual(self.store.get(mid)["state"], "delivered")
         (self.team.dir / "down").write_text("down")
-        with mock.patch.object(scheduler, "ts", return_value=record["starting_at"] + scheduler.START_GRACE_S + 1):
+        with mock.patch.object(scheduler, "ts", return_value=record["starting_at"] + START_GRACE_S + 1):
             self.rt.tick()
         self.assertEqual(self.store.get(mid)["state"], "queued")
 

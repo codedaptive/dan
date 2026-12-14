@@ -7,7 +7,7 @@ import json
 import os
 import plistlib
 import sys
-import tomllib
+from dan.manifest import reader
 from pathlib import Path
 from xml.parsers.expat import ExpatError
 
@@ -31,10 +31,10 @@ def _manifests(agents: Path) -> list[Path]:
 
 
 def _state_path(manifest: Path) -> Path | None:
-    # Read with tomllib, not Team: Team exits on a bad manifest and makes folders.
+    # Only inspect the table here. Constructing Team creates directories and can exit.
     try:
-        m = tomllib.loads(manifest.read_text())
-        root = Path(os.path.expanduser(m["worktree_root"] if "worktree_root" in m else f"~/devlop/{m['product']}-team"))
+        m = reader.loads(manifest.read_text())
+        root = Path(os.path.expanduser(reader.session_root(m)))
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return root / "team" / "v2" / "state.json"

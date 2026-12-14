@@ -5,7 +5,7 @@ import sys
 from bisect import bisect_left, bisect_right, insort
 
 from ...store import RUNTIME
-from ._epoch import _epoch
+from dan.timefmt.epoch import epoch as _epoch
 from ._new_target import _new_target
 
 

@@ -41,7 +41,7 @@ def test_accept_positions(ccwuji_sandbox, tmp_path, monkeypatch, publish):
     assert invoke(manifest, "approve", change, squash["commit"]) == 0
     (team.dir / "findings").mkdir(exist_ok=True)
     cl.save_findings(team, "previous", [{"id": "previous#1", "state": "open", "fixed_by": None}])
-    cl.record_fixes(team, change, ["previous#1"], "a")
+    cl.record_fixes(team, change, ["previous#1"], "a", squash["commit"])
     cl.record_positions(team, {"refs/heads/main": base, "refs/heads/integration": base}, "test")
     assert invoke(manifest, "land-change", change) == 0
     landed = command(repo, "git", "rev-parse", "integration")

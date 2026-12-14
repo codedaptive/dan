@@ -5,7 +5,7 @@ from ._c import _c
 from ._clock import _clock
 from ._ctx_colour import _ctx_colour
 from ._dicts import _dicts
-from ._dur import _dur
+from dan.timefmt.duration import duration
 from ._ease import _ease
 from ._fit import _fit
 from ._g import _g
@@ -30,13 +30,13 @@ def _flags(s, now):
     if s.get("prompt_since") is not None or s.get("prompt_first_seen") is not None or f.get("permission_prompt"):
         parts.append(_c(f"permission prompt {_prompt_dur(s, f, now)}", "amber"))
     if f.get("blocked") or (s.get("herdr") or {}).get("status") == "blocked":
-        parts.append(_c(f"blocked {_dur(f.get('blocked_for_s'))}", "salmon bold"))
+        parts.append(_c(f"blocked {duration(_num(f.get('blocked_for_s')))}", "salmon bold"))
     if s.get("draft_since") is not None or f.get("typing"):
         parts.append(_c("typing", "amber"))
     if s.get("api_error") or f.get("api_error"):
         parts.append(_c("api error", "amber"))
     if _num(s.get("idle_exit_in_s")) is not None:
-        parts.append(_c(f"exit {_dur(s.get('idle_exit_in_s'))}", "faint"))
+        parts.append(_c(f"exit {duration(_num(s.get('idle_exit_in_s')))}", "faint"))
     return parts
 
 
@@ -69,7 +69,7 @@ def _cache(s):
         return _c("cache ◇ cold", "dim")
     hit = _num(cache.get("hit_ratio"))
     return (_c("cache ", "dim") + _c("◆ warm", "purple")
-            + _c(f" {_dur(cache.get('expires_in_s'))} left · hit {'?' if hit is None else f'{hit * 100:.0f}'}%", "dim"))
+            + _c(f" {duration(_num(cache.get('expires_in_s')))} left · hit {'?' if hit is None else f'{hit * 100:.0f}'}%", "dim"))
 
 
 def _tools(s, width):

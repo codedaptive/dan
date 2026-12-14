@@ -2,7 +2,7 @@
 another's tip holds that one's commits, and landing it alone takes them onto landing past their own Stage 3."""
 from collections.abc import Iterable
 
-from codeteam_carried_order import Order
+from dan.model.records import Order
 
 
 def _takes(member: Order, other: Order) -> bool:

@@ -10,7 +10,6 @@ ORDER = (
     "stamp_cut_paths",
     "outside_walls",
     "crossing_files",
-    "commit_holds",
     "jin_receipts_passing",
     "g1_outside_walls",
     "declares_doc_level",

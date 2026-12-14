@@ -11,6 +11,10 @@ def refusal(d: dict, environ: Mapping[str, str]) -> str | None:
     """
     if d.get("tool_name") not in ("Agent", "Task") or d.get("agent_id"):
         return None
+    # creator hotfix 12-12 (Orc-Tao #33600): refusing starts while the mark stands kept busy seats
+    # from cutting any work for hours (a busy seat is never idle, so the restart never came). The
+    # mark no longer blocks a start; the loop still restarts the seat the next time it is idle.
+    return None
     record = seat_mark(environ)
     if record is None:
         return None

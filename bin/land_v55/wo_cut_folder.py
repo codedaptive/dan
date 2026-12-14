@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+host: object
 
 
 def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
@@ -14,8 +14,9 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
     whole zone), beside its expanded paths (zone_folder_paths', which on a ccjin team also hold the covers of the
     checks they fall under, read from ccjin in the zone folder), so a widen re-expands them; the folder is added with
     them. With partners (ZONE or ZONE/REQUEST words, SPEC v5.5 §17 step 2) the folder sits on a merge of the zone's tip
-    with each partner's side, and the record keeps the words as given under "partners"; a partner ccwuji refuses for a
-    conflict raises JjError and makes no folder. Any exception from the add that leaves no folder puts the record back
+    with each partner's side, and the record keeps the words under "partners", a landing set's member zones resolved
+    to the set's own members (set_partners); a partner ccwuji refuses for a conflict raises JjError and makes no
+    folder. Any exception from the add that leaves no folder puts the record back
     as it was before the cut, byte for byte and whole (_put_back), or leaves none, and is raised again.
     A goal and a done given are kept, as given, under "goal" and "done" (SPEC v5.5 §4 step 1). A ZONE/REQUEST word
     reaches ccwuji as ZONE/rwt-REQUEST (wuji_partner). The zone folder's add or widen and the request folder's add are
@@ -23,11 +24,12 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
     is (wait=False), and called again with no deadline
     (ccwuji_folder_retry), so a cut beside another folder op waits for it, holding no codeteam lock, instead of
     failing. A retry finding the request folder already made (an earlier try's `folder request` ran and a later
-    `need` met the lock) widens it to the record's paths instead of adding it again."""
+    `need` met the lock) widens it to the record's paths instead of adding it again. Partners arrive resolved
+    and checked; record the partner merge as both base and zone boundary."""
     host.ensure_ccwuji_repo(team)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, wait=True)
     path = team.root / "wo" / zone / wo
-    path.parent.mkdir(parents=True, exist_ok=True)            # the folder add makes the folder, never its parent
+    path.parent.mkdir(parents=True, exist_ok=True)
     host.root_links(team, path)
     base = host.out(team.repo, "rev-parse", bookmark)
     rec = {"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
@@ -37,16 +39,12 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
     if partners:
         rec["partners"] = partners
     rec.update({key: value for key, value in (("goal", goal), ("done", done)) if value is not None})
-    # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force
-    # can retire; one that made nothing, whatever it raised, puts back the record a recut found, or leaves none.
     record = team.wo_file(wo)
     prior = record.read_bytes() if record.exists() else None
     team.save_wo(rec)
     revisions = [bookmark, *map(host.wuji_partner, partners)] if partners else bookmark
 
     def attempt() -> None:
-        # A folder that exists was made by an earlier try's `folder request` whose later `need` met the busy lock, so
-        # this try adds the rest of the paths to it instead of requesting it again.
         if path.exists():
             host.codeteam_jj.widen_folder(path, rec["paths"], wait=False)
         else:
@@ -59,12 +57,11 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
         if not path.exists():
             _put_back(record, prior)
         raise
-    # The clone and prepare come before the exclude, as the git cut does, so the build output they bring is marked. A
-    # failed prepare exits through die and leaves the folder and its record, which folder-remove --force retires.
+    if partners and (merge := host.wuji_base(path)):
+        rec["base"] = rec["zone_boundary"] = merge
+        team.save_wo(rec)
     host.clone_build_output(zone_folder, path)
     host.prepare(team, path)
-    # Q-58, S-11: marks, best effort, the request folder's build output that exists now;
-    # the hourly sweep marks what builds make later.
     host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(path))
     _, refused = host.link_team_skills(path, team.root / "team" / "claude" / "skills")
     if refused:

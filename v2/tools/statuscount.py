@@ -12,6 +12,7 @@ import sys
 
 # python3 -I leaves the script's own folder off sys.path, and the status_counts package lives beside this file.
 _TOOLS = str(Path(__file__).resolve().parent)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 if _TOOLS not in sys.path:
     sys.path.insert(0, _TOOLS)
 

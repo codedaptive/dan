@@ -1,6 +1,6 @@
 """Runtime.screen: a session's visible screen with its colours."""
-from ..herdr import HerdrError
-from ..team import Session
+from dan.model.errors import HerdrError
+from dan.model.team import Session
 
 
 def screen(self, s: Session):

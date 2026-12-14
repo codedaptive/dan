@@ -1,4 +1,4 @@
-"""print_done's wire lines are read by codeteam_ran and the landing tool, not prose."""
+"""The landing tool reads print_done's timing lines with dan.timefmt.ran and dan.timefmt.build_seconds."""
 import pytest
 
 

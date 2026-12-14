@@ -2,6 +2,8 @@
 
 import re
 
+from dan.model.history import Refusal
+
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
@@ -47,7 +49,7 @@ def rework(repo, zone_folder, origin, zone, *, run=None, lock=None, message=None
             # One argv item, so a text starting with "-" is never read as a flag.
             argv.append(f"--message={text}")
         answer = host._ccwuji_squash_settled(repo, zone_folder, origin, argv, run=run, wait=wait)
-        if answer["outcome"] == "nothing-to-squash":
+        if answer["outcome"] == Refusal.NOTHING_TO_SQUASH:
             # ccwuji answers ok with no change_id here; the answer rides on the error so a caller can tell this from a
             # refusal.
             error = host.JjError(f"zone {zone} has nothing to squash since its origin")

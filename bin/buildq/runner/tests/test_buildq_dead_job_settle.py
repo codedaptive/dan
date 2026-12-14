@@ -4,7 +4,7 @@ import json
 import pytest
 
 from buildq.runner import runner_reconcile
-from buildq.runner.lock_stall import LockStall
+from dan.model.errors import LockStall
 
 
 @pytest.mark.parametrize("case", [

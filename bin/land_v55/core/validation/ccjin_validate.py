@@ -1,4 +1,3 @@
-# ccjin_validate: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def ccjin_validate(team: Team, a: dict, C: str) -> dict:
     """G9's validation of C on a ccjin team. A remote tier runs its own suite there, through check_at with disk_check
     as validate_one does for a team without ccjin, and keeps no receipts: ccjin's receipts are read off the clone's
@@ -10,9 +9,9 @@ def ccjin_validate(team: Team, a: dict, C: str) -> dict:
     exit 6 means a check is unproven, so that level goes to the status read below with the levels that exited 0; any
     other non-zero exit means ccjin gave no pass or fail verdict (no check failed), so it makes the result "broken",
     with a detail naming the level and its exit code, for validate_one to rerun rather than file. A status
-    answer it cannot read before the runs makes the result "error" with that line, and nothing is held. Otherwise the
-    run's receipts file set (the clone's validation/jin/ against C's tree) is held for the next G7 receipts commit
-    (hold_receipts), under the landing lock taken around the hold only. When every level exited 0 or 6 or was not run,
+    answer it cannot read before the runs or no checks at either level makes the result "error", and nothing is held.
+    Otherwise the run's receipts file set (the clone's validation/jin/ against C's tree) is held for the next G7 receipts
+    commit (hold_receipts), under the landing lock taken around the hold only. When all levels that ran exited 0 or 6,
     _ccjin_unproven reads each run level's `ccjin status` again (SPEC v5.5 §10 step 4, "A check left unproven"): a
     listed check whose verdict is not "proven" makes the result "unproven", with a detail naming the checks, for
     validate_one to rerun rather than file; an answer it cannot read, or one listing problems, makes the result
@@ -34,9 +33,16 @@ def ccjin_validate(team: Team, a: dict, C: str) -> dict:
     runs = ccjin_validation_runs(team, a, C, ccjin)
     if isinstance(runs, str):
         return res | {"result": "error", "detail": runs}
+    if all(code == "no checks" for code in runs.values()):
+        return res | {"ccjin": runs, "result": "error",
+                      "detail": "ccjin selected nothing: ccjin status lists no integration or validation check"}
     if file_set := receipts_file_set(before, receipt_files(clone)):
         with Lock(team):
             hold_receipts(team, file_set)
+    return _ccjin_verdict(team, a, ccjin, runs, res)
+
+
+def _ccjin_verdict(team: Team, a: dict, ccjin: str, runs: dict, res: dict) -> dict:
     if 1 in runs.values():
         return res | {"ccjin": runs, "result": "fail"}
     if broke := [f"ccjin run --level {level} exited {code}" for level, code in runs.items()

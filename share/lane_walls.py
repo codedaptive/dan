@@ -14,6 +14,7 @@ folded to let a path through; it is folded only to refuse more (see Walls.in_are
 refused_by).
 """
 import importlib.util
+import sys
 from pathlib import Path
 
 ORCHESTRATOR = "orchestrator"
@@ -26,13 +27,16 @@ OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference", "docs/internal/ref
 # sys.path (`python -I`). Each piece that needs this module's names reads them through `host`, a live view of this
 # namespace; the loader's own names are deleted afterwards, so they are not taken for lane_walls' own.
 _here = Path(__file__).resolve().parent
+_lib = str(_here.parent / "lib")
+if _lib not in sys.path:
+    sys.path.insert(0, _lib)
+from dan.paths.patterns import lane_area as _area, path_matches as _matches
+
 _spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host", _here / "codeteam_jj_load_with_host.py")
 _loader = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_loader)
 _norm = _loader.codeteam_jj_load_with_host(_here / "lane_walls_norm.py", globals())._norm
-_matches = _loader.codeteam_jj_load_with_host(_here / "lane_path_matches.py", globals()).path_matches
-_area = _loader.codeteam_jj_load_with_host(_here / "lane_walls_area.py", globals())._area
 Walls = _loader.codeteam_jj_load_with_host(_here / "lane_walls_walls.py", globals()).Walls
 refused_by = _loader.codeteam_jj_load_with_host(_here / "lane_walls_refused_by.py", globals()).refused_by
 load_walls = _loader.codeteam_jj_load_with_host(_here / "lane_walls_load_walls.py", globals()).load_walls
-del importlib, _here, _spec, _loader
+del importlib, sys, _here, _lib, _spec, _loader

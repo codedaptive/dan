@@ -9,20 +9,11 @@ it as unlocked.
 from pathlib import Path
 
 from lane_rel_path import lane_rel_path
-from lane_strip_colour import lane_strip_colour
-
-
-def _named(line: str) -> list[str]:
-    """The words of one colour-stripped line that name failing test files, before the suffix filter."""
-    if line.startswith("FAIL "):
-        return line[len("FAIL "):].split("(exit")[0].split()
-    if line.startswith(("FAILED ", "ERROR ")):
-        return [w.split("::")[0] for w in line.split()[1:2]]
-    return []
+from dan.failures.words import failure_words
 
 
 def lane_failures_gone(lines: list[str], failing_files: list[str], root: Path) -> bool:
     """True when failing_files and lines name at least one test file and none of them exists under root."""
-    named = (w for line in lines for w in _named(lane_strip_colour(line)) if Path(w).suffix)
+    named = (w for line in lines for w in (failure_words(line) or []) if Path(w).suffix)
     files = [lane_rel_path(w, root) for w in (*failing_files, *named)]
     return bool(files) and not any((root / f).exists() for f in files)

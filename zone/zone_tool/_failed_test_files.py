@@ -3,19 +3,8 @@ import os
 from pathlib import Path
 
 from lane_rel_path import lane_rel_path
-from lane_strip_colour import lane_strip_colour
+from dan.failures.words import failure_words
 from zone_tool.record_path import record_path
-
-
-def _line_words(line: str) -> list[str] | None:
-    """The words one colour-stripped line names as failing, or None when it is not a failure line. test-one's
-    `FAIL <files> (exit N, ..)` names each word before "(exit", a folder leg's label too; pytest's
-    `FAILED <file>::<test>` and `ERROR <file>` name their first word's part before "::"."""
-    if line.startswith("FAIL "):
-        return line[len("FAIL "):].split("(exit")[0].split()
-    if line.startswith(("FAILED ", "ERROR ")):
-        return [w.split("::")[0] for w in line.split()[1:2]]
-    return None
 
 
 def _failed_test_files(root: Path, key: str, d: str, rec: dict) -> set[str] | None:
@@ -26,7 +15,7 @@ def _failed_test_files(root: Path, key: str, d: str, rec: dict) -> set[str] | No
     folder below the root."""
     log = record_path(root, key).with_suffix(".log")
     lines = [*(log.read_text(errors="replace").splitlines() if log.exists() else []), *(rec.get("tail") or [])]
-    failures = [words for words in (_line_words(lane_strip_colour(l)) for l in lines) if words is not None]
+    failures = [words for words in (failure_words(line) for line in lines) if words is not None]
     if not failures:
         return None
     named = set()

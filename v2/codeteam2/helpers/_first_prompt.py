@@ -2,7 +2,7 @@
 import json
 
 from ._record_text import _text
-from .record_epoch import _epoch
+from dan.timefmt.epoch import epoch
 
 
 def _first_prompt(path, since=None) -> str:
@@ -20,7 +20,7 @@ def _first_prompt(path, since=None) -> str:
                 if not isinstance(r, dict) or r.get("type") != "user":
                     continue
                 text = _text(r)
-                if text and (since is None or (_epoch(r) or 0) >= since):
+                if text and (since is None or (epoch(r.get("timestamp")) or 0) >= since):
                     return text
     except OSError:
         pass

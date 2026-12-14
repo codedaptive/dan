@@ -9,7 +9,7 @@ the landing RIT step's CODETEAM_RIT_SELECTOR (tests/runtime/conftest.py). Each p
 """
 import re
 
-from lane_strip_colour import lane_strip_colour
+from dan.failures.strip_colour import lane_strip_colour
 
 # A codeteam selection's line: the kinds plugin's "codeteam kinds: group integration: 0 selected, 4 deselected (...)",
 # or the RIT selector's "CODETEAM_RIT_SELECTOR=picks: 0 selected, 3 deselected".

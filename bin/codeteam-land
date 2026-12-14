@@ -155,6 +155,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST docs-next              the docs queue's next job as JSON (consecutive jobs on the same files as
                                              one), null when none is pending
   codeteam-land MANIFEST docs-done ID            mark the docs queue done through job ID (exit 5: no job ID)
+  codeteam-land MANIFEST docs-review-count     the docs reviews' GOOD and FIX totals ([land] docs_review)
+  codeteam-land MANIFEST docs-land WO            [land] v55: squash the docs seat's request WO alone and approve it to land
+                                             at once (exit 5: not a staff-as-orc cut, or withdrawn as not docs-only)
   codeteam-land MANIFEST finding CHANGE --zone Z --where W --severity 1|2|3 --kind K --what TEXT [--belongs B]
                                              [land] v55: a finding on a published change (its ID or a unique prefix),
                                              sent to the zone's coordinator to fix in its next squash; or
@@ -230,6 +233,8 @@ from itertools import count
 HERE = Path(__file__).resolve().parent
 # Prefer this checkout's shared module over one in the working directory.
 sys.path.insert(0, str(HERE.parent / "share"))
+sys.path.insert(0, str(HERE.parent / "lib"))
+from dan.manifest import reader  # Bound for land_v55. W8 retires its remaining team reads through tomllib.
 import codeteam_buildq_labels
 import codeteam_compile_folder_zone
 import codeteam_jj
@@ -239,8 +244,8 @@ import codeteam_runner_jobs
 import codeteam_step_timing
 import codeteam_tm
 from codeteam_host_reservation import HostReservation
-from codeteam_owning_zone import owning_zone
-from codeteam_longest_owners import longest_owners
+from dan.paths.owners import longest_owners, owning_zone
+from dan.paths.sparse import in_sparse
 from codeteam_codegraph_complete import codegraph_complete
 from codeteam_documents_only import documents_only
 from codeteam_carried_check import carried_check
@@ -248,7 +253,7 @@ from codeteam_finding_holds import finding_holds
 from codeteam_reached_roots import doc_entries, reached_roots
 from codeteam_reaching_tests import reaching_tests
 from codeteam_rit_roots import rit_roots
-from codeteam_test_file import TEST_MARKS, is_test_file
+from dan.paths.testfile_rules import TEST_MARKS, is_test_file
 from codeteam_folder_kind import folder_kind
 from codeteam_zone_steps import zone_steps
 from codeteam_diff_plus_lines import diff_plus_lines
@@ -290,8 +295,8 @@ from codeteam_interface_blast import interface_blast
 from codeteam_own_plus import own_plus
 from codeteam_declared_seed import declared_seed
 from codeteam_seed_zones import seed_zones
-from codeteam_failing_test_names import failing_test_names
-from codeteam_failure_lines import FAILURE_LINES, failure_lines
+from dan.failures.failing_test_names import failing_test_names
+from dan.failures.failure_lines import FAILURE_LINES, failure_lines
 from codeteam_file_test_rows import file_test_rows
 from codeteam_validation_log import validation_log
 from codeteam_doc_fix_reviewer import doc_fix_reviewer
@@ -311,7 +316,7 @@ from lane_entry_moved import lane_entry_moved
 from lane_hold_moved import lane_hold_moved
 from lane_hold_moved_owed import lane_hold_moved_owed
 from lane_entry_refused import lane_entry_refused
-from lane_path_matches import path_matches
+from dan.paths.patterns import path_matches
 from lane_review_features import lane_review_features
 # refresh_team_lanes (core/validation) imports this inside its body; the line here is what restart_targets reads.
 import codeteam_refresh_lanes  # noqa: F401

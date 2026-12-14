@@ -3,6 +3,8 @@ import time
 
 import pytest
 
+from dan.model.queue import Config
+
 
 def job(ticket, team="team-moot", state="queued", submitted=1, **fields):
     return {"ticket": ticket, "team": team, "state": state, "kind": "run", "class": "dev",
@@ -59,7 +61,7 @@ def first_then(first, after):
 ])
 def test_log_holds(buildq, tmp_path, capsys, steps, probe_factory):
     runner = buildq.Runner(tmp_path / "queue", tmp_path / "queue.toml")
-    cfg = buildq.Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
+    cfg = Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
     warm, port = probe_factory() if probe_factory else (None, None)
     warm = warm or (lambda path: path == "held")
     port = port or (lambda j: j.get("port"))
@@ -83,7 +85,7 @@ def test_log_holds(buildq, tmp_path, capsys, steps, probe_factory):
 
 def test_log_holds_restart(buildq, tmp_path, capsys):
     q, conf = tmp_path / "queue", tmp_path / "queue.toml"
-    cfg = buildq.Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
+    cfg = Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
     log = q.parent / "buildq-holds.log"
     snapshots = []
     for _ in range(2):
@@ -100,7 +102,7 @@ def test_log_holds_restart(buildq, tmp_path, capsys):
 
 def test_log_holds_retention(buildq, tmp_path, capsys):
     q, conf = tmp_path / "queue", tmp_path / "queue.toml"
-    cfg = buildq.Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
+    cfg = Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
     log = q.parent / "buildq-holds.log"
     now = time.time()
     old = {"event": "hold", "time": now - 25 * 3600, "ticket": "old", "hkey": "k-old",

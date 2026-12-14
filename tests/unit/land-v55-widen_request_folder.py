@@ -56,6 +56,12 @@ def test_unchanged_target_and_folder_neither_set_nor_save(setup):
     setup.team.save_wo.assert_not_called()
 
 
+def test_land_records_new_child_even_when_parent_is_checked_out(setup):
+    setup.target.return_value = ["app", "app/x"]
+    cl.widen_request_folder(setup.team, setup.rec)
+    assert sparse_sets(setup) == [(("app/x",), "/request/tree")]
+
+
 def test_stale_record_is_saved_without_setting_existing_path(setup):
     setup.current.append("tao.toml")
 

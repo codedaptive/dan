@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 # The zone_guard package sits beside this file; put it first on the path, as running zone-guard.py from here does.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from zone_guard.log import log  # noqa: E402 - needs the path above

@@ -5,7 +5,7 @@ import sys
 import codeteam_clean_settled_env
 
 from buildq.queue_dir import queue_dir
-from buildq.runner.lock_stall import LockStall
+from dan.model.errors import LockStall
 from buildq.runner.runner import Runner
 from buildq.runner.serve import serve
 from buildq.runner.take_runner_lock import take_runner_lock

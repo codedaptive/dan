@@ -7,17 +7,16 @@ def ensure_zone_folder(team: Team, zone: str, *, wait: bool = False) -> tuple[Pa
     """The zone's bookmark and folder, made at base on first use; a folder that already exists is widened, best effort,
     to the zone's paths now (its deps', root_files, and the conftest.py files above them, which a folder made earlier
     may lack; widen_zone_folder). The manifest's [root_links] are then put beside the folder, the folder is prepared
-    (the manifest's [land] prepare, when its key changed) and seeded with each index it lacks (waiting for
-    the seeds to finish); returns (folder, bookmark).
+    (the manifest's [land] prepare, when its key changed) and seeded without waiting for Ting init;
+    returns (folder, bookmark).
     The add and the widen pass ccwuji wait=False, so ccwuji refuses them at once while its folders lock is held, and
     after its own ~10 s wait while its op-log lock is. wait=True (wo_cut_folder, and existing_zone_folder for zit):
     on that refusal, wait with no deadline (ccwuji_folder_retry) instead of failing the add or printing `not
     widened`; each try takes the folder lock and releases it before the wait, so other cuts and ZITs wait behind one
     try, not the whole wait.
     wait=False: a busy add raises and a busy widen prints `zone folder <zone> not widened: <e>`, like any other JjError."""
-    bookmark = f"zone/{zone}"
+    bookmark = host.ensure_zone_branch(team, zone)
     folder = team.root / "zwt" / zone
-    _ensure_branch(team, zone, bookmark)
     # The walk (zone_folder_paths, which reads zone/<zone>'s commit, so after the branch) can take minutes: it runs
     # holding neither the folder lock nor the zone's ZIT lock, so other cuts and ZITs do not wait on it. A die in it
     # (the zone's paths are not in its commit; die already printed why), or a JjError listing the zone's files, is
@@ -70,17 +69,5 @@ def ensure_zone_folder(team: Team, zone: str, *, wait: bool = False) -> tuple[Pa
         # Q-58, S-11: outside the lock, which other cuts wait on (tmutil can take seconds a folder). Marks, best
         # effort, the build output that exists now; the hourly sweep marks what builds make later.
         host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(folder))
-    # Outside the folder lock too, like the prepare, and the callers (wo_cut_folder, and existing_zone_folder for zit
-    # and squash) hold no lock, so the seeds may be waited for.
-    host.seed_folder(team, folder)
+    host.seed_folder(team, folder, wait=False)
     return folder, bookmark
-
-
-def _ensure_branch(team: Team, zone: str, bookmark: str) -> None:
-    """Make the zone's git branch at base when it is missing. The create is checked again under the folder lock, so
-    two cuts never both make it."""
-    if host.zone_branch_exists(team, zone):
-        return
-    with host.codeteam_jj._exclusive(host.folder_lock_path(team)):
-        if not host.zone_branch_exists(team, zone):
-            host.git(team.repo, "branch", bookmark, team.m.get("base", "main"))

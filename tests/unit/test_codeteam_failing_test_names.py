@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_failing_test_names import failing_test_names
+from dan.failures.failing_test_names import failing_test_names
 
 
 XCODEBUILD = """\

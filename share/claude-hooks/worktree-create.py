@@ -21,9 +21,10 @@ if not name:
 # coordinator works in its zone folder, which is not a checkout.
 manifest = os.path.expanduser(os.environ.get("CODETEAM_MANIFEST", ""))
 if manifest and os.path.exists(manifest):
-    import tomllib
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
+    from dan.manifest import reader
     try:
-        landing = (tomllib.load(open(manifest, "rb")).get("land") or {}).get("enabled")
+        landing = (reader.loads(Path(manifest).read_bytes()).get("land") or {}).get("enabled")
     except (OSError, ValueError):
         landing = False
     if landing:

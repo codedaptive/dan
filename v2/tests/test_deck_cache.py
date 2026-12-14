@@ -48,7 +48,7 @@ class CacheRefreshTests(CacheRefreshCase):
         for path in (self.transcript, agent_path):
             append_text(path, json.dumps(turn) + "\n")
             self.touch(path, NOW + 1)
-        with patch("codeteam2.scheduler._tail_lines", side_effect=AssertionError("state reread")):
+        with patch("codeteam_read_tail.read_tail", side_effect=AssertionError("state reread")):
             snap = self.refresh(NOW + 5)
         row = next((s for s in snap["teams"][0]["sessions"] if s["key"] == "a"), {})
         self.assertEqual(row.get("transcript_state"), "in-turn", snap["teams"][0])

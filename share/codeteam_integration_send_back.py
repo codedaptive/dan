@@ -7,7 +7,7 @@ code, by file and line").
 """
 
 from codeteam_callees_incomplete_clause import callees_incomplete_clause
-from codeteam_frames_text import frames_text
+from dan.failures.frames_text import frames_text
 from codeteam_step_failed import step_failed
 
 

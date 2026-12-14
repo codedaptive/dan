@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from codeteam2.scheduler import runtime_docs, runtime_tick
-from codeteam2.scheduler.constants import START_GRACE_S
+from dan.model.scheduler import START_GRACE_S
 
 
 @pytest.mark.parametrize("case,mode,missing_seat", [

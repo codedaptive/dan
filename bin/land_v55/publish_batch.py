@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+host: object
 
 
 def publish_batch(team: Team, rec: dict, folder: Path, step: str = "land-verdict",
@@ -21,22 +21,24 @@ def publish_batch(team: Team, rec: dict, folder: Path, step: str = "land-verdict
     owe_only, uncaught, before any member overwrites LANDING_FILE) and are filed to orc (file_placeless; members'
     records never carry them; a failed filing is one stderr line, the publish stands, and it and the rest stay in
     OWED_FILE for the next filing, a member's included), the held G9 set is dropped if
-    the batch's G7 receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when
+    the batch's G7 receipts commit took it (drop_taken_receipts), and, when
     base moved from its recorded position, the team's live checkout moves onto base and, once it has moved, its loops
     restart, its landing runners are asked to restart and, in codeteam's own checkout, the build queue's restart is
     requested (move_live_checkout) if the diff from the recorded base touches their code (or there is no recorded base,
     or the diff or a program file cannot be read); each member's own approval (this squash's approval) is marked
     published (mark_approval_published). Refused: once the lock is released, integration goes back to the base where it
-    is now (reset_batch) and the batch lands again from G6 after accept-positions (exit 3). Then each member in order is
-    saved alone in LANDING_FILE and handed to publish_landing with recheck=False and no evidence flag (base has moved
-    and the approvals are marked published), whose own publish is now a no-op move (base is already at integration, its
-    recorded position), so it writes the member's PUBLISHED_FILE row, removes LANDING_FILE, prints `published <id> ...`,
-    runs §9 for the member and moves the zones (naming the member's zone as published; each other marked member zone
-    moves alone, as published), or, under moves_after_lock (its callers hold the
-    landing lock inside one), queues those moves for after the lock is released (a repeat move moves no commit
-    again, but it re-reads every zone and rewrites the moves record). A member whose publish_landing exits
-    (its inline zone moves failed after the publish, exit 1) does not stop the rest, so every member gets its row;
-    the first such exit code is then raised. Refused, or nothing left to publish without the members that left, the
+    is now (reset_batch) and the batch lands again from G6 after accept-positions (exit 3).
+    After base moves, pack_refs runs `git pack-refs --all`; a failure prints one stderr line.
+    The tested tip saved before the move follows each member into LANDING_FILE, with the batch's G7 receipts commit
+    if any, but not its held set. Each goes to publish_landing with recheck=False, the new base (published=) and
+    moves=False, so it publishes nothing again: it writes the member's PUBLISHED_FILE row, removes LANDING_FILE,
+    prints `published <id> ...` and runs §9 for the member. After all rows, queue_zone_moves runs one pass for the
+    batch using the first member's zone and change, or queues it until the landing lock is released. A member's
+    SystemExit does not stop later members or the moves. The first exit code from a member or inline moves is then
+    raised. On a member error, LANDING_FILE saves one unfinished member as its own record or two or more as a batch
+    without placeless failures or the held set, so `land-verdict pass` finishes them. A failed save prints one line
+    to stderr before the original error is raised.
+    Refused, or nothing left to publish without the members that left, the
     placeless failures are moved to OWED_FILE and filed before the exit (one that raises is one stderr line and stays
     there, and the refusal follows).
     Each member's call names its own change ID, and its record carries review_commit, its own squash commit, so the
@@ -52,6 +54,7 @@ def publish_batch(team: Team, rec: dict, folder: Path, step: str = "land-verdict
     left, refused, target = [], None, published
     if published is None:
         host.record_publish_evidence(team, rec, g7_passed, comments_only, no_new_failure)
+        host.record_g7_tested(team, rec)
         with host.approvals_lock(team):
             left = host.unapproved_members(team, rec)
             if not left:
@@ -70,30 +73,44 @@ def publish_batch(team: Team, rec: dict, folder: Path, step: str = "land-verdict
         host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
                  f"the moved {base} (accept-positions), land the batch again from G6: land-change --all", host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
-    host.mark_published_moves(team, [member["zone"] for member in host.landing_members(rec)])
+    members = host.landing_members(rec)
+    host.mark_published_moves(team, [member["zone"] for member in members])
     host.off_path_fix_forward(team, rec, [], owe_only=True)
     host.file_placeless(team, rec)
     host.drop_taken_receipts(team, rec)
     if target != expected:
         host.move_live_checkout(team, expected, target)
-    # Every member zone with a zwt folder is marked published in the moves record (above), so the first member's moves
-    # move each of them as published, each member zone but its own alone; each later member's moves re-read every zone
-    # and rewrite the record, and move no commit again.
-    for member in host.landing_members(rec):
+        host.pack_refs(team)
+    _publish_members(team, members, rec, folder, step, target)
+
+
+def _publish_members(team: Team, members: list[dict], rec: dict, folder: Path, step: str, target: str) -> None:
+    for member in members:
         host.mark_approval_published(team, member["zone"], member["commit"])
+    landing = team.dir / host.LANDING_FILE
+    shared = {"base": rec["base"], "time": rec["time"], **{k: rec[k] for k in rec.keys() & {"g8", "g7_tested"}}}
+    if "g7_receipts" in rec:
+        shared["g7_receipts"] = {"commit": rec["g7_receipts"]["commit"]}
     exit_code = None
-    for member in host.landing_members(rec):
-        record = {**member, "base": rec["base"], "time": rec["time"], "review_commit": member["commit"],
-                  **({"g8": rec["g8"]} if "g8" in rec else {})}
-        host.save_record(team.dir / host.LANDING_FILE, record)
+    for i, member in enumerate(members):
+        record = {**member, **shared, "review_commit": member["commit"]}
+        saved = False
         try:
-            if published is None:
-                host.publish_landing(team, member["change_id"], record, folder, step, recheck=False)
-            else:
-                host.publish_landing(team, member["change_id"], record, folder, step, recheck=False,
-                                     published=target)
+            host.save_record(landing, record)
+            saved = True
+            host.publish_landing(team, member["change_id"], record, folder, step, recheck=False, published=target,
+                                 moves=False)
         except SystemExit as e:
             exit_code = e.code if exit_code is None else exit_code
+        except BaseException:
+            remaining = members[i + 1:] if saved and not landing.exists() else members[i:]
+            host.save_unfinished_members(team, rec, remaining, shared)
+            raise
+    first = members[0]
+    try:
+        host.queue_zone_moves(team, first["zone"], first["change_id"], step)
+    except SystemExit as e:
+        exit_code = e.code if exit_code is None else exit_code
     if exit_code is not None:
         host.sys.exit(exit_code)
 

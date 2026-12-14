@@ -14,6 +14,10 @@ checked end to end. Never touches a real repo or team.
 The steps are in smoke_run/ beside this file; this file is the entry and its arguments.
 """
 import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
 from smoke_run import run_smoke
 

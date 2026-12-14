@@ -1,7 +1,7 @@
 """Runtime.refresh_at_point: compact mode's refresh for a session that has reached the hook's 70% point."""
 from ..store import RUNTIME
 from .background_tasks import background_tasks
-from .constants import READY
+from dan.model.scheduler import READY
 from .prepare_point import prepare_point
 from .queue_refresh import queue_refresh
 from .runtime_refresh_idle import REFRESH_COMMANDS

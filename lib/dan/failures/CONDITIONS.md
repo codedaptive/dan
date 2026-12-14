@@ -1,0 +1,13 @@
+- Validation lines match the remote grep pattern and retain final newlines — tests/unit/test_codeteam_failure_lines.py::test_failure_lines
+- Only the newest 400 matching lines survive in order — tests/unit/test_codeteam_failure_lines.py::test_only_last_400_matching_lines_are_kept_in_order
+- Python, Rust and Swift frames retain raw paths and unique line numbers in order — tests/unit/test_codeteam_failure_frames.py::test_failure_frames
+- Frame displays include line numbers only where known — tests/unit/test_codeteam_failure_frames.py::test_frames_text
+- Test-one and pytest failure words distinguish an empty failure from unrelated lines — tests/unit/test_codeteam_failure_frames.py::test_failure_words
+- Failing names cover Rust, XCTest, pytest, Swift and vitest and prefer explicit Swift lists — tests/unit/test_codeteam_failing_test_names.py::test_failing_test_names
+- Vitest failures distinguish file failures from test cases — tests/unit/test_codeteam_vitest_failures.py::test_vitest_failures
+- Vitest file names appear once in first occurrence order — tests/unit/test_lane_failing_files.py::test_vitest_failing_files
+- Nested CSI escapes cannot hide a vitest failure — tests/unit/test_lane_failing_files.py::test_nested_colour_in_failure
+- Only CSI escapes are removed from test output — tests/unit/test_lane_strip_colour.py::test_vitest_strip_colour_removes_only_csi
+- Vitest counts require a complete summary line — tests/unit/test_lane_vitest_summary.py::test_vitest_summary_parses_complete_lines
+- Coloured vitest summaries retain every count — tests/unit/test_lane_vitest_summary.py::test_vitest_summary_parses_recorded_coloured_lines
+- Pytest batch labels exclude test-one summaries — tests/unit/test_codeteam_failure_frames.py::test_pytest_failure_words

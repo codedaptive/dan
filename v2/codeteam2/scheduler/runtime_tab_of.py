@@ -1,5 +1,5 @@
 """Runtime.tab_of: the tab a session's pane goes in."""
-from ..team import Session
+from dan.model.team import Session
 from .constants import LEAD_TAB, STAFF_TAB
 
 

@@ -8,7 +8,7 @@ work shows only in a landing, a publish or a later message."""
 import re
 from datetime import datetime
 
-from ..lane_lines import READY
+from dan.model.scheduler import READY
 
 DAY_S = 24 * 3600
 

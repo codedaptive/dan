@@ -22,7 +22,7 @@ SIDECAR = "watch-agent-absent.json"
 def _absence(h, seat):
     """What one herdr read says of the seat: "pane closed", "absent from herdr", "" when it is live, or None when herdr
     did not answer (server down or failing, no workspace, or no pane of the team's other seats listed)."""
-    herdr = host.loop_module("herdr")
+    from dan.model import errors as herdr
     try:
         if not h.server_running():
             return None

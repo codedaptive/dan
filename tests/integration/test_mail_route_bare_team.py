@@ -23,7 +23,7 @@ def test_say_routes_only_the_real_team_manifest(tmp_path: Path, manifest_kind: s
         (tool / "teams").mkdir(parents=True)
         # Relocate the real entry point so its teams/ lookup cannot see the installed teams.
         shutil.copytree(source / "v2", tool / "v2", ignore=shutil.ignore_patterns("tests", "__pycache__"))
-        for name in ("bin", "share"):
+        for name in ("bin", "share", "lib"):
             (tool / name).symlink_to(source / name, target_is_directory=True)
         team_name = "mailroute-rit"
         team = home / "devlop" / f"team-{team_name}"

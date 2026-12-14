@@ -21,6 +21,9 @@ or under the repo holding this hook when CODETEAM_HOME is unset (read by the ana
 The code is in the agent_effort_guard package beside this file, one public symbol per file (bakeoff_rules.py is the guarded import of effort_guard_bakeoff with its fallback; config.py holds the settings), and the restart_refuse package beside it (refusal.py builds the deny reason; seat_mark.py reads the seat's restart mark).
 """
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
 from agent_effort_guard.main import main
 

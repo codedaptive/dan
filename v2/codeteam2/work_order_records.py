@@ -1,9 +1,10 @@
 """The landing tool's open work-order records (land/wo/<wo>.json), read once for the patrol's checks."""
+from dan.model.records import Request
 import json
 from pathlib import Path
 
 
-def work_order_records(land_dir) -> list[dict]:
+def work_order_records(land_dir) -> list[Request]:
     """Each land_dir/wo/*.json record, in file-name order, that is a JSON object whose "tree", "zone" and "wo" are all
     strings, so its readers can use them as a path and names without checking. Landed and retired records, unreadable
     files, bad JSON and any other record are left out; no wo folder gives []."""

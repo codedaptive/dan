@@ -16,7 +16,7 @@ def test_fresh_interpreter_import(module):
     result = subprocess.run(
         [sys.executable, "-c", f"import {module}"],
         cwd=v2,
-        env={**os.environ, "PYTHONPATH": str(v2)},
+        env={**os.environ, "PYTHONPATH": os.pathsep.join((str(v2), str(v2.parent / "lib")))},
         capture_output=True,
         text=True,
     )

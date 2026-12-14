@@ -1,5 +1,7 @@
 """would_merge: whether a squash merges onto integration and its conflicts, for codeteam_jj.would_merge."""
 
+from dan.model.history import Refusal
+
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
@@ -22,7 +24,7 @@ def would_merge(cwd, integration, squash, message, *, run=None, partners=()) -> 
         host.codeteam_ccwuji(["would-merge", squash, *withs], cwd, run=run)
     except host.JjError as error:
         # ccwuji answers a conflict as a refusal (ok false, exit 1) that lists the files and the step that conflicted.
-        if error.answer is None or error.answer.get("outcome") != "conflict":
+        if error.answer is None or error.answer.get("outcome") != Refusal.CONFLICT:
             raise
         return host.MergeCheck(False, tuple(error.answer["files"]))
     return host.MergeCheck(True, ())

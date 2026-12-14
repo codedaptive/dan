@@ -1,0 +1,7 @@
+{
+  "--help": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "worktree-create: no name in the hook input\n"
+  }
+}

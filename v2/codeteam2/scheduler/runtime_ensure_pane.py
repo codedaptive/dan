@@ -1,5 +1,5 @@
 """Runtime.ensure_pane: a session's labelled pane, made in its tab when missing."""
-from ..team import Session
+from dan.model.team import Session
 
 
 def ensure_pane(self, s: Session, ws=None):

@@ -5,15 +5,24 @@ publishing the base and the moves of every zone after a publish.
 A git command runs through `_run` with a copy of the caller's environment."""
 
 from contextlib import contextmanager
-from dataclasses import dataclass
 import fcntl
 import importlib.util
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 from urllib.parse import quote
+
+# Also loaded directly by path, without an entry script on sys.path.
+_lib = str(Path(__file__).resolve().parents[1] / "lib")
+if _lib not in sys.path:
+    sys.path.insert(0, _lib)
+
+from dan.model.errors import JjError, PublishRefused
+from dan.model.history import (LOCK_NAME, SQUASH_COMMIT_PREFIX, SQUASH_PREFIX, STATE_FOLDER, ZIT_LOCK_PREFIX,
+                               JoinResult, Landing, MergeCheck, Squash, ZoneMove)
 
 # git is called for what ccwuji has no verb to read: the refs, commits, diffs, branches, worktrees, sparse list and
 # its core.sparseCheckout setting, and file lists.
@@ -31,26 +40,8 @@ CCWUJI = _ccwuji if os.path.isabs(_ccwuji := os.path.expanduser("~/.local/bin/cc
 CCWUJI_MIN_VERSION = (0, 9, 4)
 # ccwuji's --actor on the verbs codeteam runs for the team; a request's own verbs (need, join, save, status) carry none.
 ACTOR = "codeteam-land"
-# The folder that holds the ZIT locks, squash records and commit records, keyed by history(): ccwuji keeps no .jj, so
-# they live in .git, or for a git worktree (whose .git is a file) in the main repository's common git folder.
-STATE_FOLDER = {"ccwuji": ".git"}
-LOCK_NAME = "codeteam-folder-add.lock"
-# Per-zone files in the STATE_FOLDER: the ZIT lock, the change ID of the zone's last squash (the S-2 record), and that
-# squash's change ID and current commit ID (the commit record).
-ZIT_LOCK_PREFIX = "codeteam-zit-"
-SQUASH_PREFIX = "codeteam-squash-"
-# Must not start with SQUASH_PREFIX: the loop's v2/codeteam2/squash_held.py reads every file with that prefix in the
-# state folder as a change-ID record.
-SQUASH_COMMIT_PREFIX = "codeteam-commit-"
-
 # jj and Wuji write change IDs in the letters k-z and commit IDs in hex, so the two never overlap.
 _CHANGE_ID = re.compile(r"[k-z]+")
-
-
-class JjError(Exception):
-    # ccwuji's parsed answer when the error is a ccwuji refusal (codeteam_ccwuji) or rework's nothing-to-squash, so a
-    # caller can read its outcome; else None.
-    answer = None
 
 
 # Loaded by path: tests load this module by path, with share/ not on sys.path.
@@ -82,8 +73,8 @@ for _stem, _names in (
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
         ("argv_batches", "_argv_batches"), ("uncovered_paths", "uncovered_paths"),
         ("widen_folder", "widen_folder"), ("widen_state", "widen_state"), ("widen_needed", "widen_needed"),
-        ("remove_folder", "remove_folder"), ("join_result", "JoinResult"),
-        ("squash_class", "Squash"), ("merge_check", "MergeCheck"), ("zone_file", "_zone_file"),
+        ("remove_folder", "remove_folder"),
+        ("zone_file", "_zone_file"),
         ("zit_lock", "zit_lock"), ("zit_try_lock", "zit_try_lock"),
         ("write_record", "_write_record"), ("record_commit", "_record_commit"),
         ("settle_receipts", "_receipt _take_onto settle_receipts"),
@@ -91,11 +82,11 @@ for _stem, _names in (
         ("join", "join"), ("recorded", "_recorded"), ("squash_out", "squash_out"),
         ("squash_recorded", "squash_recorded"),
         ("squash", "squash"),
-        ("withdraw", "withdraw"), ("rework", "rework"), ("show", "show"), ("unchanged_since", "unchanged_since"),
+        ("withdraw", "withdraw"), ("rework", "rework _caller_text"), ("show", "show"), ("unchanged_since", "unchanged_since"),
+        ("held_back", "_held_back"),
         ("resolve_revision", "resolve_revision"), ("put_folder_on", "put_folder_on"), ("would_merge", "would_merge"),
-        ("landing", "Landing"), ("land", "land"),
-        ("reset_integration", "reset_integration"), ("publish_refused", "PublishRefused"), ("publish", "publish"),
-        ("zone_move", "ZoneMove"),
+        ("land", "land"),
+        ("reset_integration", "reset_integration"), ("publish", "publish"),
         ("move_zones", "move_zones"),
         ("ccwuji_move_zones", "_ccwuji_move_zones"), ("commit_files", "commit_files"),
         ("refresh_with", "refresh_with"), ("release_folder", "release_folder"), ("widen_for_run", "widen_for_run"),

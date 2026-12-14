@@ -1,5 +1,6 @@
 """The sessions marked for a restart that can be ended for it this tick."""
-from .constants import READY, STOP_GRACE_S
+from dan.model.scheduler import READY
+from .constants import STOP_GRACE_S
 from .real import real
 
 

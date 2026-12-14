@@ -10,10 +10,9 @@ into unit is still code in v1 (D576). The caller runs git; this decides from its
 """
 import re
 from collections.abc import Callable, Iterable
-from fnmatch import fnmatchcase
 
 from codeteam_folder_kind import folder_kind
-from codeteam_test_file import is_test_file
+from dan.paths.testfile_rules import is_test_file
 
 GROUP_WORD = re.compile(r"\b(unit|integration|validation)\b")
 
@@ -31,10 +30,6 @@ def _rows(raw: str) -> list[tuple[str, str, str, str, str]]:
     return rows
 
 
-def _named_test(path: str, globs: list[str]) -> bool:
-    return is_test_file(path.rsplit("/", 1)[-1]) or any(fnmatchcase(path, glob) for glob in globs)
-
-
 def _gate_group(added: list[str], removed: list[str]) -> str | None:
     """The one group word the added lines name, when every changed line is a TEST_GROUP gate line."""
     if not added + removed or any("TEST_GROUP" not in line for line in added + removed):
@@ -45,9 +40,10 @@ def _gate_group(added: list[str], removed: list[str]) -> str | None:
 
 def _move(row, changed_lines, globs: list[str]) -> dict | None:
     old_mode, new_mode, status, old, new = row
-    if status == "R100" and _named_test(old, globs) and _named_test(new, globs):
+    if status == "R100" and all(is_test_file(path, globs, include_folders=False) for path in (old, new)):
         group = folder_kind(new)
-    elif status == "M" and old_mode == new_mode and _named_test(new, globs) and folder_kind(new) is None:
+    elif (status == "M" and old_mode == new_mode and is_test_file(new, globs, include_folders=False)
+          and folder_kind(new) is None):
         group = _gate_group(*changed_lines(new))
     else:
         return None

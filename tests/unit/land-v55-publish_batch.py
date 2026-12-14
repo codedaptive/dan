@@ -12,11 +12,10 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_publish_batch", en
 
 @pytest.fixture
 def setup(monkeypatch):
-    class PublishRefused(Exception):
-        position = "MOVED"
     team = SimpleNamespace(dir=Path("/team"), m={"base": "main"}, integration="integration", c=lambda key, default: default)
     rec = {"base": "BASE", "time": "TIME", "batch": [{"change_id": "A", "zone": "app", "position": "P1", "commit": "CA"}, {"change_id": "B", "zone": "lib", "position": "P2", "commit": "CB", "no_build": "comment-only"}]}
-    jj = SimpleNamespace(publish=Mock(return_value="TARGET"), PublishRefused=PublishRefused)
+    jj = SimpleNamespace(publish=Mock(return_value="TARGET"),
+                         PublishRefused=cl.codeteam_jj.PublishRefused, JjError=cl.codeteam_jj.JjError)
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
@@ -57,11 +56,11 @@ def test_refused_publish_resets_batch_and_names_batch_retry(setup, monkeypatch):
 
     team, rec, jj, events = setup
     monkeypatch.setattr(cl, "die", die)
-    jj.publish.side_effect = jj.PublishRefused("moved")
+    jj.publish.side_effect = jj.PublishRefused("main", "BASE", "MOVED")
     with pytest.raises(Refused) as exc:
         cl.publish_batch(team, rec, Path("/integration"))
     assert exc.value.args == (
-        "publish refused: moved; integration reset to MOVED; once the orchestrator accepts the moved "
+        "publish refused: base main is at MOVED, not BASE; nothing moved; integration reset to MOVED; once the orchestrator accepts the moved "
         "main (accept-positions), land the batch again from G6: land-change --all", cl.GATE,
     )
     cl.reset_batch.assert_called_once_with(team, rec, Path("/integration"), origin="MOVED", step="land-verdict")
@@ -111,12 +110,10 @@ def test_publish_batch_evidence(setup, monkeypatch, runs_ccjin, outcome, g7_pass
     folder = Path("/integration")
     events = Mock()
     events.publish.return_value = "TARGET"
-    error_type = type("JjError", (Exception,), {})
     if outcome:
-        error = error_type(f"evidence {outcome}")
+        error = jj.JjError(f"evidence {outcome}")
         error.answer = {"verb": "evidence", "ok": False, "outcome": outcome, "exit": 3 if outcome == "refused" else 4}
         events.evidence.side_effect = error
-    monkeypatch.setattr(jj, "JjError", error_type, raising=False)
     monkeypatch.setattr(cl, "runs_ccjin", Mock(return_value=runs_ccjin))
     monkeypatch.setattr(jj, "codeteam_ccwuji", events.evidence, raising=False)
     monkeypatch.setattr(jj, "publish", events.publish)

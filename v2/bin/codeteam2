@@ -19,6 +19,7 @@ if sys.version_info < (3, 11):
     sys.exit("codeteam2 needs Python 3.11+ (tomllib), and none was found")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
 if len(sys.argv) > 1 and sys.argv[1] == "plugin":
     from codeteam2.plugin import main  # noqa: E402

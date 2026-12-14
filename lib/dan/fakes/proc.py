@@ -1,0 +1,127 @@
+"""In-memory process table. Install small programs, not responses keyed by argv."""
+import io
+import signal
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from dan.fakes.clock import FakeClock
+from dan.model.errors import ProcessError
+from dan.model.process import Result
+
+
+@dataclass(frozen=True)
+class Invocation:
+    argv: tuple[str, ...]
+    cwd: str
+    env: dict[str, str]
+    stdin: bytes
+    new_session: bool
+    pass_fds: tuple[int, ...] = ()
+    nice: int | None = None
+
+
+@dataclass
+class Process:
+    invocation: Invocation
+    started_us: int
+    parent: int
+    group: int
+    ends: float
+    exit_signal: int | None = None
+
+
+class FakeProc:
+    def __init__(self, clock: FakeClock, *, cwd="/", env=None):
+        self.cwd = cwd
+        self.env = dict(env or {})
+        self.clock = clock
+        self.programs: dict[str, Callable[[Invocation], tuple[float, Result]]] = {}
+        self.processes: dict[int, Process] = {}
+        self._jobs: dict[int, tuple[int, io.BytesIO | None]] = {}
+        self.logs: dict[str, bytes] = {}
+
+    def _start(self, argv, cwd, env, stdin, session, log, pass_fds=(), nice=None):
+        if not argv or argv[0] not in self.programs:
+            raise ProcessError(f"cannot start {argv!r}")
+        request = Invocation(tuple(argv), self.cwd if cwd is None else cwd, dict(self.env if env is None else env),
+                             stdin or b"", session, pass_fds, nice)
+        duration, result = self.programs[argv[0]](request)
+        pid = 100 + len(self.processes)
+        self.processes[pid] = Process(request, self.clock.now_ns() // 1000, 1, pid if session else 1,
+                                      self.clock.monotonic() + duration)
+        if log is not None:
+            self.logs[log] = self.logs.get(log, b"") + result.stdout + result.stderr
+        return pid, duration, result
+
+    def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False, log=None):
+        pid, duration, result = self._start(argv, cwd, env, stdin, new_session, log)
+        if log is not None or capture in ("discard", "inherit"):
+            result = Result(result.returncode)
+        elif capture == "merged":
+            result = Result(result.returncode, result.stdout + result.stderr)
+        elif capture == "stdout":
+            result = Result(result.returncode, result.stdout)
+        elif capture != "both":
+            raise ProcessError(f"unknown capture mode {capture}")
+        if timeout is not None and duration > timeout:
+            self.clock.sleep(timeout)
+            self.signal(pid, signal.SIGKILL)
+            raise ProcessError(f"{argv} timed out", timeout=timeout, output=result.stdout, stderr=result.stderr)
+        self.clock.sleep(duration)
+        return result
+
+    def spawn_detached(self, argv, *, cwd=None, env=None, log=None, pass_fds=(), nice=None):
+        return self._start(argv, cwd, env, b"", True, log, pass_fds, nice)[0]
+
+    def start_job(self, argv, *, cwd=None, env=None, new_session=False, stream=True):
+        pid, _, result = self._start(argv, cwd, env, None, new_session, None)
+        output = io.BytesIO(result.stdout + result.stderr) if stream else None
+        self._jobs[pid] = result.returncode, output
+        return pid
+
+    def read_line(self, pid):
+        if pid not in self._jobs or self._jobs[pid][1] is None:
+            raise ProcessError("no streaming job")
+        return self._jobs[pid][1].readline()
+
+    def wait(self, pid, *, timeout=None):
+        if pid not in self._jobs:
+            raise ProcessError("unknown job")
+        child = self.processes[pid]
+        if timeout is not None and self.clock.monotonic() + timeout < child.ends:
+            self.clock.sleep(timeout)
+            return None
+        self.clock.sleep(max(0, child.ends - self.clock.monotonic()))
+        code, _ = self._jobs.pop(pid)
+        return -child.exit_signal if child.exit_signal else code
+
+    def pid_alive(self, pid, *, started=None):
+        proc = self.processes.get(pid) if type(pid) is int and pid > 0 else None
+        return bool(proc and proc.ends > self.clock.monotonic()
+                    and (started is None or proc.started_us // 1_000_000 <= int(started)))
+
+    def signal(self, pid, sig, *, group=False):
+        targets = [p for p, child in self.processes.items()
+                   if (child.group if group else p) == pid and self.pid_alive(p)]
+        if not targets or sig not in signal.valid_signals() | {0}:
+            raise ProcessError("invalid process or signal")
+        if sig in (signal.SIGTERM, signal.SIGKILL, signal.SIGINT, signal.SIGHUP):
+            for target in targets:
+                child = self.processes[target]
+                child.ends = self.clock.monotonic()
+                child.exit_signal = sig
+
+    def kill_tree(self, pid, sig):
+        if type(pid) is not int or pid <= 0:
+            raise ProcessError("expected a positive pid")
+        for other, child in self.processes.items():
+            if child.parent == pid and self.pid_alive(other):
+                self.kill_tree(other, sig)
+        if self.pid_alive(pid):
+            self.signal(pid, sig)
+
+    def birth(self, pid):
+        if not self.pid_alive(pid):
+            return None
+        seconds, micros = divmod(self.processes[pid].started_us, 1_000_000)
+        return f"{seconds}.{micros:06d}"

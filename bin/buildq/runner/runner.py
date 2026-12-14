@@ -8,7 +8,7 @@ from buildq.runner.check_fields import check_fields
 from buildq.runner.guard import Guard
 from buildq.runner.history import History
 from buildq.runner.load_config import load_config
-from buildq.runner.lock_stall import LockStall
+from dan.model.errors import LockStall
 from buildq.runner.queue import Queue
 from buildq.runner.read_swap import read_swap
 from buildq.runner.runner_hang import RunnerHang

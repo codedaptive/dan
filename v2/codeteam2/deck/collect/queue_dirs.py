@@ -1,6 +1,6 @@
 """queue_dirs: the build queue folders the deck reads, each with its label."""
 import os
-import tomllib
+from dan.manifest import reader
 from pathlib import Path
 
 from ...team import CT_HOME
@@ -10,7 +10,7 @@ def _repo(manifest):
     """The folder the manifest's top-level `repo` names, or None when the file cannot be read or has none. A lane
     table's own `repo` is not read: it names a lane's checkout, which no runner serves."""
     try:
-        repo = tomllib.loads(Path(manifest).read_text()).get("repo")
+        repo = reader.loads(Path(manifest).read_text()).get("repo")
     except (OSError, ValueError, RecursionError):
         return None
     return Path(repo).expanduser() if isinstance(repo, str) and repo else None

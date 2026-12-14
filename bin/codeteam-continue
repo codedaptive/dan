@@ -29,8 +29,10 @@ from pathlib import Path
 
 HOME = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HOME / "v2"))
+sys.path.insert(0, str((HOME / "v2").resolve().parent / "lib"))
 from codeteam2 import screen as screen_mod          # noqa: E402
-from codeteam2.herdr import Herdr, HerdrError       # noqa: E402
+from dan.model.errors import HerdrError
+from codeteam2.herdr import Herdr       # noqa: E402
 from codeteam2.scheduler.identity_refused import identity_refused  # noqa: E402
 from codeteam2.team import Team                     # noqa: E402
 

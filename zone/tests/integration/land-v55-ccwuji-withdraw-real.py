@@ -57,7 +57,7 @@ def test_squash_withdraw_real(ccwuji_sandbox, tmp_path, monkeypatch, case):
     if case == "archive-ref":
         assert command(repo, "git", "rev-parse", f"refs/archive/squash/{change}") == commit
     else:
-        assert json.loads((land / "v55-fixes.json").read_text()) == {"zone/app": ["slow#1"]}
+        assert json.loads((land / "v55-fixes.json").read_text()) == {"zone/app": ["slow#1"], f"commit/{commit}": ["slow#1"]}
 
 
 if __name__ == "__main__":

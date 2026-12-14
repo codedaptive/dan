@@ -7,7 +7,7 @@ import pytest
 
 from buildq.runner import runner_reconcile
 from buildq.runner.constants import JOB_RAISES
-from buildq.runner.lock_stall import LockStall
+from dan.model.errors import LockStall
 
 
 @pytest.mark.parametrize(

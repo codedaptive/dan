@@ -1,0 +1,61 @@
+- Manifest and JSON record types retain their dictionary representation — tests/unit/test_dan_model.py::test_record_shapes
+- A session carries its seat identity and launch directory — tests/unit/test_dan_model.py::test_seat
+- Each transcript scan owns its collections — tests/unit/test_dan_model.py::test_independent_scans
+- Lock, squash and commit files retain distinct prefixes — tests/unit/test_dan_model.py::test_state_names
+- Scheduler and patrol agree on ready states and start grace — tests/unit/test_dan_model.py::test_scheduler_values
+- History results stay frozen and preserve optional result defaults — tests/unit/test_dan_model.py::test_history_results
+- History errors retain the Wuji answer or the refused base positions — tests/unit/test_dan_model.py::test_history_refusal
+- Session and guard errors carry their codes and refusal details — tests/unit/test_dan_model.py::test_session_errors
+- A carried order holds its name, unlanded commits and cut time — tests/unit/test_codeteam_carried_order.py::test_a_record_gives_its_name_unlanded_commits_and_cut_time
+- The queue client reports the runner start failure — bin/buildq/runner/tests/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
+- A stalled job write carries the affected ticket — tests/unit/test_dan_model.py::test_stalled_ticket
+- A check that could not run has its own refusal type — zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_could_not_run_values
+- Join, squash and trial merge results are immutable and compare by value — tests/unit/test_dan_model.py::test_result_dataclasses_are_frozen_and_equal
+- Build queue settings default to six landing jobs — tests/unit/test_dan_model.py::test_queue_settings
+- A successful launch job reinstall needs no reason and the result is immutable — zone/tests/test_launchd.py::test_result_is_frozen_and_success_reason_defaults_to_none
+
+## clock
+
+- Bounded durations reject negative sleep, nonfinite and out-of-range values — lib/dan/contracts/clock.py::test_invalid_sleep
+
+## files
+
+- File metadata exposes byte size and nanosecond and second times — lib/dan/contracts/files.py::test_append_and_info
+- Text conversion preserves binary records and distinguishes decoding policies — lib/dan/contracts/files.py::test_text_and_bytes
+- Invalid byte offsets report EINVAL — lib/dan/contracts/files.py::test_byte_window
+
+## proc
+
+- Process exits retain raw streams and failures distinguish deadlines from start errors — lib/dan/contracts/proc.py::test_run, lib/dan/contracts/proc.py::test_failures
+
+## git
+
+- Git entries, commits, changes and linked checkouts retain their object identities — lib/dan/contracts/git.py::test_objects, lib/dan/contracts/git.py::test_history, lib/dan/contracts/git.py::test_diff, lib/dan/contracts/git.py::test_worktrees
+
+## wuji
+
+- Wuji refusals retain the parsed answer and its typed outcome — lib/dan/contracts/wuji.py::test_origin_moved
+- The supported Wuji version excludes obsolete and unreadable releases — lib/dan/tests/test_wuji.py::test_version_floor
+
+## ccjin
+
+- A Jin proof contains per-test outcome, timing, reuse, dispute and result identity — lib/dan/contracts/ccjin.py::test_proof
+- A broken Jin transport is distinct from a returned failing verdict — lib/dan/contracts/ccjin.py::test_transport_error
+
+## panes
+
+- A missing terminal target carries a tmux diagnostic — lib/dan/contracts/panes.py::test_tmux_windows
+
+## mailstore
+
+- Drop outcomes distinguish missing, delivered and already dropped messages — lib/dan/contracts/mailstore.py::test_drop
+- Persisted mail flags combine across delivery attempts — lib/dan/contracts/mailstore.py::test_mark_guard
+
+## launchd
+
+- Job labels and programs identify old copies independent of filename — lib/dan/contracts/launchd.py::test_installed_plists
+- Distinct UTF-8 session names retain distinct job labels — lib/dan/tests/test_jobs.py::test_server_labels
+
+## net
+
+- A network error retains the HTTP status — lib/dan/contracts/net.py::test_http_error

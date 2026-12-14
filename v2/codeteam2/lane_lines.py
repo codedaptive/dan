@@ -2,7 +2,10 @@
 the lane's herdr state, and the lead of each judged ledger row (judged_rows), judged by its own records
 (lead_state, SPEC-api-retry-wait-2026-12-02 §4.6)."""
 import time
+from dan.timefmt.display import clock_text
 from datetime import datetime
+
+from dan.model.scheduler import READY
 
 from .judged_rows import judged_rows
 from .lane_session import lane_session
@@ -10,8 +13,6 @@ from .lead_state import ALIVE, lead_state
 from .open_work_order_leads import open_work_order_leads
 from .wait_rows import wait_rows
 from .wait_rows_parked import wait_rows_parked
-
-READY = ("idle", "done")
 
 
 def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mail=None,
@@ -101,7 +102,7 @@ def _lead_line(n, d, lead) -> str:
 
 
 def _hm(epoch) -> str:
-    return "?" if epoch is None else time.strftime("%H:%M", time.localtime(epoch))
+    return "?" if epoch is None else clock_text(time.localtime(epoch))
 
 
 def _state(n, status, st, now) -> tuple[bool, float]:
