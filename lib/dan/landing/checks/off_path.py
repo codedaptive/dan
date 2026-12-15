@@ -52,7 +52,7 @@ def off_path_no_new_failure(
 def _same_landing(ports: LandingPorts, team: Team, members: list[dict], again: list[dict]) -> bool:
     """Reusing a G7 verdict requires the same members in order and identical work on the two tips."""
     return [m["change_id"] for m in again] == [m["change_id"] for m in members] and not work_changes(
-        ports, team, members[-1]["position"], again[-1]["position"]
+        ports, team.repo, members[-1]["position"], again[-1]["position"]
     )
 
 

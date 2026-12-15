@@ -26,6 +26,7 @@ from dan.zone.proof import prove
 from dan.zone.run_group import test_group
 from dan.zone.run_planned import run_planned
 from dan.zone.storage import is_dir
+from dan.zone.swift_suites import run_swift, swift_plan
 from dan.zone.whole_set_refused import whole_set_refused
 from dan.zone.zone_python import zone_python
 
@@ -40,7 +41,9 @@ DURATIONS = ["--durations=0", "--durations-min=0", "--rootdir=."]
 def cmd_test_one(args, *, ports):
     """zone-tool test-one <DIR>: run the tests in one folder or file, from the repo root.
 
-    A folder runs pytest once over it when it holds test_*.py or *_test.py anywhere below
+    With SWIFT_TEST_ARGS="--filter Suite" and no pytest filter, a package DIR runs just that suite
+    in each matching unit or integration target. No match exits 6, including a SwiftPM run of zero tests.
+    Otherwise a folder runs pytest once over it when it holds test_*.py or *_test.py anywhere below
     (dot folders, __pycache__, node_modules, cargo-target and .build are not searched; pytest's exit 5, no tests
     collected, or exit 0 with a summary counting only skipped tests, is not a failure), then each *.sh, sorted, in the folder
     itself when it is named tests, else in <folder>/tests/, each as `bash <file>`.
@@ -152,6 +155,10 @@ def cmd_test_one(args, *, ports):
         return 2
     kinds = ports.rules.kinds_mode(ports.env) is not None
     _, environ, words = _pytest_args([], ports.env)
+    if not words and paths == [(target, False)]:
+        swift = swift_plan(root, target, ports=ports)
+        if swift is not None:
+            return run_swift(swift, root, target, ports=ports)
     group = test_group(ports.env)
     narrowed = _pytest_files(words, root, group, ports=ports)
     if narrowed is None:

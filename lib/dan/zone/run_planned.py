@@ -35,8 +35,8 @@ from dan.model.files import record_text
 NO_RUN = 6
 
 
-def _run_pytest(cmd: list[str], root: Path, env: dict[str, str], *, ports) -> tuple[int, list[str]]:
-    """Run pytest, echoing its output as it arrives; its exit code and every line it printed."""
+def stream_leg(cmd: list[str], root: Path, env: dict[str, str], *, ports) -> tuple[int, list[str]]:
+    """Run a test command, echoing its output as it arrives; its exit code and every line it printed."""
     lines = []
     pid = ports.proc.start_job(cmd, cwd=root, env=env)
     try:
@@ -97,7 +97,7 @@ def _run_leg(kind: str, cmd: list[str], root: Path, env: dict[str, str], *, port
     """Run one leg; its exit code, the lines a pytest leg printed, and its wall seconds."""
     start = ports.clock.monotonic()
     if kind == "py":
-        rc, lines = _run_pytest(cmd, root, env, ports=ports)
+        rc, lines = stream_leg(cmd, root, env, ports=ports)
     else:
         rc, lines = ports.proc.run(cmd, cwd=root, env=env, capture="inherit", stdin=None).returncode, []
     return rc, lines, ports.clock.monotonic() - start

@@ -19,7 +19,7 @@ from dan.landing.folders.receipts import carry_receipts
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
 from dan.manifest.landing import jin2
-from dan.model.errors import JjError
+from dan.model.errors import GitError, JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -84,7 +84,10 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
         if legacy:
             before_g1 = ccjin_unit_status(ports, team, rec["tree"])
             if not partners:
-                touched = rebase_touch(ports, rec["tree"], zone_before)
+                try:
+                    touched = rebase_touch(ports, rec["tree"], zone_before)
+                except (GitError, OSError, ValueError) as error:
+                    die(ports, f"join {wo}: cannot select rebase checks: {error}", GATE)
 
         def join(*, standing=False):
             if legacy:

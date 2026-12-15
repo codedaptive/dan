@@ -7,7 +7,9 @@ supplies `test-one`, which finds the Python and shell tests described below; `DI
 another group than the run's (`unit`, `integration` or `validation`) is skipped with that group, an owned folder
 under no such folder gets `--ignore` for each folder below it that starts another group's tests (the legs below),
 with or without `CODETEAM_KINDS_BY_NAME=1`, and with `CODETEAM_OWNS` empty `DIR=.` is refused.
-In a repo with its own Makefile, that Makefile's `test-one` decides. A DIR outside every package that holds only
+When `zone-tool test-one` plans the run, use `make zone-test-one DIR=<package> SWIFT_TEST_ARGS="--filter Suite"`
+for a named Swift suite. Each unit or integration target declaring it runs that suite alone. A miss exits 6
+from `zone-tool`. A repo Makefile running its own `test-one` decides what it runs. A DIR outside every package that holds only
 placeholder files (`.gitkeep`, `.keep`, `.DS_Store`) runs no `test-one` at all: its record is NO TESTS, exit 0.
 A planned pytest file whose tests a `-k` or `-m` filter in `PYTEST_ARGS` deselected to none is not no tests:
 `test-one` prints `FAIL <files> (exit <rc>, ran no test, <s> s)` and exits 6 (2 under make), and the record is FAIL,

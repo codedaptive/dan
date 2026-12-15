@@ -1363,6 +1363,11 @@ whatever config files appear, so nodeids are repo-relative; the record's `file_s
 from the durations lines.
 `PYTEST_ARGS` and `PYTEST_ADDOPTS`, when non-empty after stripping whitespace, append ` pytest=<value>` and
 ` pytest-addopts=<value>` before the group terms; unset, empty or whitespace-only values leave the key unchanged.
+For a Swift package DIR and no pytest arguments, `zone-tool test-one` takes `SWIFT_TEST_ARGS="--filter Suite"`
+to run only that suite. It reads literal test targets from `Package.swift` and looks for the suite declaration
+in their Swift sources. Each matching unit or integration target gets its own target-qualified filter with
+`GROUP` and `CODETEAM_TEST_GROUP` set for that child. If neither group runs a test, a successful but empty
+selection prints `test-one: <DIR>: the filter selected no test` and exits 6.
 `PYTEST_ARGS` can reach a repo Makefile's `test-one`; zone.mk's own narrows its run by it, and a value shlex cannot
 split is refused (exit 2). When some of its words name pytest files (a word whose path part before any `::` is an
 existing `.py` file, of any name, whose path resolves inside the repo root), DIR is still checked but nothing is

@@ -16,9 +16,9 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def work_changes(ports: LandingPorts, team: Team, base: str, tip: str) -> list[str]:
-    """Direct changes for G7 attribution, counting both sides of a move and excluding Jin output."""
-    return ports.git_history.changed_paths(str(team.repo), base, tip, paths=WITHOUT_RECEIPTS)
+def work_changes(ports: LandingPorts, repo: Path | str, base: str, tip: str) -> list[str]:
+    """Direct changes for rebase overlap and G7, counting both sides of a move and excluding Jin output."""
+    return ports.git_history.changed_paths(str(repo), base, tip, paths=WITHOUT_RECEIPTS)
 
 
 def restore_receipts(git: GitIndex, folder: Path) -> None:

@@ -89,8 +89,9 @@ zone-test:
 # in a repo with none; a team may set ZONE_TEST_ONE_CMD instead. A DIR of placeholder files only, outside any
 # package, runs neither: zone-tool test records NO TESTS (placeholder_only).
 # SWIFT_TEST_ARGS, CARGO_TEST_ARGS and PYTEST_ARGS reach a repo Makefile's test-one (moot's
-# moot-test reads PYTEST_ARGS), and all three key the record (on a ccjin team no record is kept, and a zone-tool test they narrow runs the given command as one ccjin command check). Of the three, zone.mk's own test-one narrows
-# its run by PYTEST_ARGS only, in zone-tool test-one's environment: words naming pytest files make the run those files
+# moot-test reads PYTEST_ARGS), and all three key the record (on a ccjin team no record is kept, and a zone-tool test they narrow runs the given command as one ccjin command check).
+# With no PYTEST_ARGS, zone-tool test-one takes SWIFT_TEST_ARGS="--filter Suite" in a Swift package
+# to run just that suite in its unit and/or integration targets. PYTEST_ARGS naming pytest files run those files
 # only, one pytest process per folder's files as planned files run (INTERFACE.md), and a named file of another
 # group than the run's is refused (exit 2); otherwise its words join each pytest command before the test paths, and with
 # them DIR's scripts and .sh files do not run (a filter names pytest tests). Exported PYTEST_ADDOPTS reaches zone.mk's

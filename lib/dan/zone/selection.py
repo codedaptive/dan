@@ -50,13 +50,18 @@ KEEP = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODET
 DROP = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR", "PYTEST_ADDOPTS")
 
 
+def child_environment(environ: Mapping[str, str]) -> dict[str, str]:
+    """Keep the queue ticket and run context, dropping make and session settings."""
+    return {k: v for k, v in environ.items()
+            if k not in DROP and (k in KEEP or not k.startswith(("CODETEAM_", "HERDR_")))}
+
+
 def child_command(environ: Mapping[str, str], py: str, group: str, kinds: bool, *, kind_runner, emit) -> tuple[list[str], dict[str, str]]:
     """The pytest command (`-p no:cacheprovider`: no .pytest_cache folder in the worktree) and the children's
     environment; with `kinds` (CODETEAM_KINDS_BY_NAME=1), after saying so, using the checkout’s pytest entry for
     `group`. A PYTEST_ADDOPTS in `environ` is left out of the environment and its words appended to the command, so
     only pytest sees it."""
-    env = {k: v for k, v in environ.items()
-           if k not in DROP and (k in KEEP or not k.startswith(("CODETEAM_", "HERDR_")))}
+    env = child_environment(environ)
     pytest = [py, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
     if kinds:
         emit(f"test-one: kinds by name (CODETEAM_KINDS_BY_NAME=1): this {group} run runs only tests named {group}; "

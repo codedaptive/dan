@@ -1,41 +1,15 @@
 """Whether a Swift package's integration or validation run ran no test at all (group_ran_none)."""
-import re as _re
 from pathlib import Path
 
-# The shared rule for a line that shows a test ran.
 from dan.failures.strip_colour import lane_strip_colour
 from dan.zone.package_of import package_of
 from dan.zone.storage import is_file
-
-# The folder a group's test targets live under, by moot's rule (scripts/moot-test): a target whose path is that
-# folder or below it belongs to the group. A target with no path: is read as having none: SwiftPM's default
-# Tests/<name> is not seen by this text read.
-GROUP_FOLDERS = {"integration": "Tests/Integration", "validation": "Tests/Validation"}
-TEST_TARGET = _re.compile(r"\.testTarget\s*\(")
-PATH = _re.compile(r'\bpath\s*:\s*"([^"]*)"')
+from dan.zone.swift_targets import GROUP_FOLDERS, in_folder, swift_targets
 
 
-def _target_paths(text):
-    """The path: of each .testTarget in a Package.swift's text, None for a target without one; a target's span ends
-    at the parenthesis that closes its call."""
-    paths = []
-    for m in TEST_TARGET.finditer(text):
-        depth, end = 1, m.end()
-        while depth and end < len(text):
-            depth += {"(": 1, ")": -1}.get(text[end], 0)
-            end += 1
-        found = PATH.search(text, m.end(), end)
-        paths.append(found.group(1) if found else None)
-    return paths
-
-
-def _in_folder(path, folder):
-    """Whether a target path, leading "./" stripped, is the folder or below it; a target with no path is not."""
-    if path is None:
-        return False
-    while path.startswith("./"):
-        path = path[2:]
-    return path.rstrip("/") == folder or path.startswith(folder + "/")
+def tests_ran(lines: list[str], *, ports) -> bool:
+    """Count a positive summary from either XCTest or Swift Testing, even if the other ran zero."""
+    return any(ports.rules.lane_shows_ran(line) for line in map(lane_strip_colour, lines))
 
 
 def group_ran_none(root: Path, scope: str | None, group: str, lines: list[str], *, ports) -> str | None:
@@ -58,9 +32,10 @@ def group_ran_none(root: Path, scope: str | None, group: str, lines: list[str], 
     if package is None or not is_file(package / "Package.swift", ports=ports):
         return None
     manifest = package / "Package.swift"
-    if not any(_in_folder(p, folder) for p in _target_paths(ports.files.read_text(manifest, errors="replace"))):
+    targets = swift_targets(ports.files.read_text(manifest, errors="replace"))
+    if not any(in_folder(path, folder) for _, path in targets):
         return None
-    if any(ports.rules.lane_shows_ran(plain) for plain in map(lane_strip_colour, lines)):
+    if tests_ran(lines, ports=ports):
         return None
     return (f"{manifest.relative_to(rroot)} declares {group} test targets under {folder}/ "
             f"but the run executed no test")

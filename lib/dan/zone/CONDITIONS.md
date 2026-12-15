@@ -105,6 +105,9 @@
 - A no-tests record does not count as a failed run — tests/zone/unit/test_record_output.py::test_no_tests_record_is_not_a_failure
 - Recorded results follow the child's exit and summary — tests/zone/unit/test_record_output.py::test_record_result
 - Swift integration summaries contribute to the recorded result — tests/zone/unit/test_record_output.py::test_swift_integration_record_result
+- A named Swift suite selects each matching unit and integration target once — tests/zone/unit/test_swift_suites.py::test_swift_plan
+- A Swift child gets its target's group and reports failures or zero executed tests — tests/zone/unit/test_swift_suites.py::test_run_swift
+- A Swift filter miss exits 6 without starting any other test — tests/zone/unit/test_swift_suites.py::test_swift_empty_plan
 - A saved sparse request is clean while private edits are dirty — tests/zone/unit/test_request_commit.py::test_commit_state
 - A damaged guard file prevents any check and is preserved — tests/zone/unit/test_review_records.py::test_damaged_guard_file
 - Review findings retain their owner, work order and severity — tests/zone/unit/test_review_records.py::test_review_findings

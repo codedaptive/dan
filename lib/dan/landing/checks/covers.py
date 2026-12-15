@@ -66,7 +66,7 @@ def _takes_in(
     commit: str,
 ) -> bool:
     try:
-        files = work_changes(ports, team, f"{commit}^", commit)
+        files = work_changes(ports, team.repo, f"{commit}^", commit)
     except (GitError, OSError):
         return True
     if not files:

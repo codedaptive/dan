@@ -1,10 +1,14 @@
 """A rebase or a new zone tip can carry only the evidence that still applies."""
-from types import SimpleNamespace
+from functools import partial
 from unittest.mock import Mock
 
 import pytest
+from dan.fakes.ccjin import Check, FakeReceiptJin
 from dan.fakes.team import RequestTeam
+from dan.landing.checks.covers import in_cover
+from dan.landing.checks.inventory import ccjin_answer
 from dan.landing.folders import rebase, validation
+from dan.model.history import JoinResult
 from dan.testing.landing_folders import folder_case
 
 
@@ -47,14 +51,38 @@ def test_carried_pass_skips_rerun_and_duplicate_log(case, monkeypatch, capsys, c
         assert (row["zit"], row["commit"], row["passed"]) == ("zone/app", "tip", True)
 
 
-@pytest.mark.parametrize("after,untouched,stands", [
-    ("proven", False, True), ("unproven", False, False), ("unproven", True, True),
-])
-def test_rebased_checks_report_each_standing_receipt_and_rerun(case, monkeypatch, capsys, after, untouched, stands):
+@pytest.mark.parametrize("overlap,changed,rerun", [
+    ([], "validation/jin/g4.json", None),
+    ([], "other.py", None),
+    (["train.py"], "train.py", "training"),
+    (["train.py"], "other.py", None),
+    (["other.py"], "other.py", "other"),
+], ids=["receipts", "disjoint", "shared-file", "still-proven", "other-shared-file"])
+def test_rebased_checks_report_each_standing_receipt_and_rerun(case, capsys, overlap, changed, rerun):
     team, ports = case
-    monkeypatch.setattr(rebase, "ccjin_unit_status", Mock(return_value={"unit": "proven", "runtime": after}))
-    monkeypatch.setattr(rebase, "_untouched", Mock(return_value={"runtime"} if untouched else set()))
-    assert rebase.g1_stands(ports, team, {"tree": "request"}, SimpleNamespace(status="moved", conflicts=[]),
-                            ["src"], {"runtime": "proven"}) == stands
+    ports.here = team.root / "bin"
+    ports.files.ensure_folder(team.dir / "tmp")
+    ports.find_tool = lambda name: (name, [])
+    ports.ccjin_answer = partial(ccjin_answer, ports)
+    ports.in_cover = in_cover
+    jin = ports.receipts = FakeReceiptJin(ports.clock, {
+        "training": Check(("train.py",), bool), "other": Check(("other.py",), bool),
+        "unrelated": Check(("elsewhere",), bool),
+    })
+    jin.files = {"train.py": "request", "other.py": "base"}
+    passed = jin.run_checks(team.repo, ("training", "other"))
+    before = {row["id"]: row["verdict"] for row in passed["checks"]}
+    jin.files[changed] = "zone"
+    assert rebase.g1_stands(ports, team, {"tree": str(team.repo)}, JoinResult("moved", {}),
+                            overlap, before) is (rerun is None)
     assert capsys.readouterr().out.splitlines() == [
-        "receipt stands: unit", ("receipt stands" if stands else "runs again") + ": runtime"]
+        f"runs again: {key}" if key == rerun else f"receipt stands: {key}" for key in before]
+    if not overlap:
+        assert not jin.calls
+
+
+def test_no_overlap_does_not_require_a_repository_wide_pass(case):
+    team, ports = case
+    rec = {"tree": str(team.repo)}
+    assert rebase.g1_stands(ports, team, rec, JoinResult("moved", {}), [], {"unrelated": "unproven"})
+    assert not rebase.g1_stands(ports, team, rec, JoinResult("moved", {"work": ["src"]}), [], {})

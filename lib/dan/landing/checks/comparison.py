@@ -151,7 +151,7 @@ def _one_out(
         where, landed = landing_assemble.land_batch(
             ports, team, [m["change_id"] for m in rest], zones={m["change_id"]: m["zone"] for m in rest}
         )
-        if landed is None or not work_changes(ports, team, landed["base"], landed["position"]):
+        if landed is None or not work_changes(ports, team.repo, landed["base"], landed["position"]):
             if landed is not None:
                 publication_reset.reset_landing(ports, team, landed, where)
             runs.append(f"without {', '.join(out)}: nothing landed")
