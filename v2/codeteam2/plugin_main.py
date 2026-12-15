@@ -12,7 +12,6 @@ from dan.plugin.cmd_wake import cmd_wake
 from dan.plugin.ct2 import ct2
 from dan.team.wake_run import wake_run
 
-from .plugin_ports import plugin_ports
 
 COMMANDS = {"startup": cmd_startup, "open": cmd_open, "board": cmd_board, "tail": cmd_tail, "say": cmd_say,
             "questions": cmd_questions, "wake": cmd_wake, "sleep": cmd_sleep,
@@ -26,4 +25,7 @@ def main(argv: list[str], ports=None) -> int | None:
     ap.add_argument("cmd", choices=sorted(COMMANDS))
     ap.add_argument("rest", nargs="*")
     a = ap.parse_args(argv)
-    return COMMANDS[a.cmd](ports or plugin_ports(a.cmd), a)
+    if ports is None:
+        from .plugin_ports import plugin_ports
+        ports = plugin_ports(a.cmd)
+    return COMMANDS[a.cmd](ports, a)

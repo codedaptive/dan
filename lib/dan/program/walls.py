@@ -4,6 +4,9 @@ from functools import partial
 from dan.adapters.files import LocalFiles
 from dan.hooks.zone_guard import ownership
 
-_files = LocalFiles()
-load_walls = partial(ownership.load_walls, read_text=_files.read_text, expand=_files.expanduser,
-                     read_manifest=partial(_files.read_manifest, binary=True))
+
+def load_walls(*, files=None, **inputs):
+    if files is None:
+        files = LocalFiles()
+    return ownership.load_walls(read_text=files.read_text, expand=files.expanduser,
+                                read_manifest=partial(files.read_manifest, binary=True), **inputs)

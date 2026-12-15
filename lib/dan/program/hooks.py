@@ -11,21 +11,6 @@ class LocalPorts(LocalGit):
         self.env = env
 
     @cached_property
-    def files(self):
-        from dan.adapters.files import LocalFiles
-        return LocalFiles()
-
-    @cached_property
-    def clock(self):
-        from dan.adapters.clock import SystemClock
-        return SystemClock()
-
-    @cached_property
-    def proc(self):
-        from dan.adapters.proc import ProcAdapter
-        return ProcAdapter()
-
-    @cached_property
     def guarded(self):
         from dan.adapters.git import GitAdapter
         return GitAdapter(self.proc, self.files, env=self.env, guarded=True)

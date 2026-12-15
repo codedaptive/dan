@@ -34,7 +34,7 @@ def test_main_repeated_flags(argv, cmd, attr, expected):
     ports.manifest_scope = nullcontext
     run = Mock()
     ports.dispatch = lambda: (lambda manifest, create: object(), {cmd: run})
-    main(ports, argv)
+    main(lambda: ports, argv)
     args = run.call_args.args[1]
     assert args.cmd == cmd and getattr(args, attr) == expected
     if cmd == "fold":
@@ -50,9 +50,8 @@ def test_main_repeated_flags(argv, cmd, attr, expected):
     (["sent-back-drop", "X", "--reason", "  "], "--reason"),
 ])
 def test_missing_review_arguments_fail_before_dispatch(argv, option, capsys):
-    ports = memory()
     with pytest.raises(SystemExit) as failure:
-        main(ports, ["team.toml", *argv])
+        main(lambda: pytest.fail("opened ports before parsing"), ["team.toml", *argv])
     assert failure.value.code == 2
     error = capsys.readouterr().err
     assert option in error and "required" in error
@@ -64,7 +63,7 @@ def test_missing_review_arguments_fail_before_dispatch(argv, option, capsys):
 ])
 def test_removed_options_fail_before_team_lookup(argv):
     with pytest.raises(SystemExit) as exc:
-        parser(memory()).parse_args(["m.toml", *argv])
+        parser().parse_args(["m.toml", *argv])
     assert exc.value.code == 2
 
 
@@ -124,8 +123,16 @@ def test_read_only_dispatch_releases_manifest_scope_even_on_exit(exits):
     ports.dispatch = lambda: (make_team, {"findings-count": run})
     if exits:
         with pytest.raises(SystemExit) as failure:
-            main(ports, ["m.toml", "findings-count"])
+            main(lambda: ports, ["m.toml", "findings-count"])
         assert failure.value.code == 7
     else:
-        main(ports, ["m.toml", "findings-count"])
+        main(lambda: ports, ["m.toml", "findings-count"])
     assert events == [("enter", "m.toml"), ("team", "m.toml", False), ("team", "findings-count"), ("exit", "m.toml")]
+
+
+@pytest.mark.parametrize("argv", [["--help"], ["team.toml", "--help"], ["team.toml", "service", "--help"]])
+def test_help_needs_no_ports(argv, capsys):
+    with pytest.raises(SystemExit) as result:
+        main(lambda: pytest.fail("opened ports for help"), argv)
+    assert result.value.code == 0
+    assert capsys.readouterr().out.startswith("usage: codeteam-land")

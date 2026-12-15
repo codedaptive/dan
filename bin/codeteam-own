@@ -10,9 +10,6 @@ stdin, stdout and stderr are the caller's. TERM, INT and HUP are passed to the s
 returned, or 128 plus the signal number if it is signalled. Without the macOS responsibility call, the validated
 command runs directly."""
 import sys
-from pathlib import Path
-
-
 
 # Pin the program so the responsibility bypass cannot reach another file named ssh or a PATH entry. Read by refused
 # and command through Owner.SSH, so a rebinding of this global reaches them.
@@ -28,12 +25,6 @@ class Owner(Own):
         return SSH
 
 
-_commands = Owner(runtime_ports())
-command = _commands.command
-exit_status = _commands.exit_status
-main = _commands.main
-refused = _commands.refused
-
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    args = sys.argv[1:]
+    sys.exit(Owner(runtime_ports()).main(args))

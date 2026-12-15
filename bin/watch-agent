@@ -58,34 +58,20 @@ INCOMPLETE = re.compile(
 from dan.program.session import runtime_ports
 from dan.runtime.watch_agent import WatchAgent
 
-_commands = WatchAgent(runtime_ports())
-child_state = _commands.child_state
-children_of = _commands.children_of
-dead_record = _commands.dead_record
-default_max = _commands.default_max
-PROJECTS = _commands.PROJECTS
-find_transcript = _commands.find_transcript
-helper_state = _commands.helper_state
-herdr_of = _commands.herdr_of
-records_of = _commands.records_of
-seat_of = _commands.seat_of
-session_ended = _commands.session_ended
-still_running = _commands.still_running
-text_of = _commands.text_of
-tool_calls = _commands.tool_calls
-waits_on = _commands.waits_on
-
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("agent_id")
-    ap.add_argument("--max", type=int, default=default_max(),
+    ap.add_argument("--max", type=int,
                     help="seconds to block before returning TIMEOUT (default: the Bash "
                          "limit less a minute, else 540)")
     ap.add_argument("--interval", type=int, default=20)
     a = ap.parse_args()
 
-    t = find_transcript(a.agent_id)
+    watcher = WatchAgent(runtime_ports())
+    if a.max is None:
+        a.max = watcher.default_max()
+    t = watcher.find_transcript(a.agent_id)
     if not t:
         print(f"UNKNOWN: no transcript for {a.agent_id}. It may not have "
               f"started yet — do not treat this as dead.")
@@ -93,7 +79,7 @@ def main():
 
     started = time.time()
     while True:
-        kind, what, since = helper_state(t)
+        kind, what, since = watcher.helper_state(t)
         # One line each: a multi-line command in `what` would split the line the caller reads.
         what = " ".join(what.split())
         if kind == "handed back":
@@ -117,5 +103,5 @@ def main():
         time.sleep(a.interval)
 
 
-if __name__ == "__main__":   # importable, so tests/runtime/test_watch_agent_default_max.py can read default_max()
+if __name__ == "__main__":
     main()

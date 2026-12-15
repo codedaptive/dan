@@ -45,7 +45,7 @@ from dan.review.batches import batch_tree
 from dan.timefmt.intervals import test_run_s
 
 
-def connect(ports, batch_callees):
+def batch_services(ports, batch_callees):
     batch = SimpleNamespace(
         files=ports.files, error=ports.error,
         CONFLICT=CONFLICT,
@@ -97,7 +97,9 @@ def connect(ports, batch_callees):
         SLOW_TESTS_LIMIT_S=SLOW_TESTS_LIMIT_S,
         slow_tests_note=slow_tests_note,
     )
-    ports.land_one = partial(land_one, land=batch)
-    ports.queue_batch = partial(queue_batch, land=batch)
-    ports.moved_line = lambda team, wo, row, state: moved_line(team, wo, row, batch, state)
-    ports.recheck_slow_report = lambda team, flag, row: recheck_slow_report(team, batch, flag, row)
+    return SimpleNamespace(
+        land_one=partial(land_one, land=batch),
+        queue_batch=partial(queue_batch, land=batch),
+        moved_line=lambda team, wo, row, state: moved_line(team, wo, row, batch, state),
+        recheck_slow_report=lambda team, flag, row: recheck_slow_report(team, batch, flag, row),
+    )

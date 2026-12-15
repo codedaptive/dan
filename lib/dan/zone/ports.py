@@ -21,18 +21,10 @@ class Git(GitRefs, GitHistory, GitIndex, GitWorktrees, Protocol):
 
 
 @dataclass
-class Ports:
+class ZoneContext:
     files: Files
     clock: Clock
-    proc: Proc
-    git: Git
-    wuji_git: Git
-    jin: ReceiptJin
-    cjin: ProofJin
-    wuji: Wuji
-    launchd: Launchd
     rules: ZoneRules
-    tree_cpu: Callable[[int], dict[int, float] | None]
     env: dict[str, str]
     cwd: Path
     root: Path
@@ -52,6 +44,18 @@ class Ports:
     @property
     def queue(self) -> Path:
         return queue_path(self.env, self.expand, lambda: self.root)
+
+
+@dataclass
+class Ports(ZoneContext):
+    proc: Proc
+    git: Git
+    wuji_git: Git
+    jin: ReceiptJin
+    cjin: ProofJin
+    wuji: Wuji
+    launchd: Launchd
+    tree_cpu: Callable[[int], dict[int, float] | None]
 
 
 def local_time(clock: Clock) -> datetime:

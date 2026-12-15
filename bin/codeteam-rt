@@ -14,40 +14,6 @@ import sys
 
 from dan.program.session import supervisor
 
-_commands = supervisor()
-HOUR = _commands.HOUR
-IDLE_CHECK = _commands.IDLE_CHECK
-alive = _commands.alive
-cmd_register = _commands.cmd_register
-cmd_send = _commands.cmd_send
-cmd_status = _commands.cmd_status
-cmd_sweep = _commands.cmd_sweep
-COMPACT_AFTER = _commands.COMPACT_AFTER
-EXIT_AFTER = _commands.EXIT_AFTER
-EXIT_WAIT = _commands.EXIT_WAIT
-cmd_tick = _commands.cmd_tick
-cmd_watch = _commands.cmd_watch
-COMPACT_MARKERS = _commands.COMPACT_MARKERS
-compact_count = _commands.compact_count
-git = _commands.git
-last_activity = _commands.last_activity
-log = _commands.log
-mail_dirs = _commands.mail_dirs
-make_target = _commands.make_target
-now = _commands.now
-owner_matches = _commands.owner_matches
-KILL_WAIT = _commands.KILL_WAIT
-precise_kill = _commands.precise_kill
-proc_command = _commands.proc_command
-proc_cwd = _commands.proc_cwd
-proc_start = _commands.proc_start
-put_to_sleep = _commands.put_to_sleep
-registry = _commands.registry
-registry_path = _commands.registry_path
-stamp = _commands.stamp
-unanswered = _commands.unanswered
-wait_gone = _commands.wait_gone
-
 
 def main():
     ap = argparse.ArgumentParser(prog="codeteam-rt")
@@ -64,8 +30,7 @@ def main():
     sub.add_parser("tick"); sub.add_parser("status")
     sw = sub.add_parser("sweep"); sw.add_argument("swt"); sw.add_argument("--mail")
     args = ap.parse_args()
-    return {"watch": cmd_watch, "send": cmd_send, "register": cmd_register, "tick": cmd_tick,
-            "sweep": cmd_sweep, "status": cmd_status}[args.cmd](args)
+    return getattr(supervisor(), "cmd_" + args.cmd)(args)
 
 
 if __name__ == "__main__":

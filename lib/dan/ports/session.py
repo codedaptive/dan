@@ -106,6 +106,7 @@ class BackupPorts(WorktreePorts):
 
 @dataclass(kw_only=True)
 class RuntimePorts(BackupPorts, HomePaths):
+    proc: Proc = field(init=False)
     clock: Clock
     env: Mapping[str, str]
     checkout: Path
@@ -145,8 +146,8 @@ class RuntimePorts(BackupPorts, HomePaths):
     process_tools: Callable
     agents: Path
     resume_limit: int
-    history: Callable
-    zit_try_lock: Callable
+    history: Callable = field(init=False)
+    zit_try_lock: Callable = field(init=False)
     read_tail: Callable
     wall_reader: Callable
     state: SweepState = field(default_factory=SweepState)

@@ -69,3 +69,37 @@ def test_session_process_options(tmp_path, monkeypatch):
             call(["git", "-C", "/repo", "push", "-q", "origin", "--delete", "refs/backup/wo/cli/x"],
                  capture_output=True, text=True),
         ], run.call_args_list
+
+
+@pytest.mark.program
+def test_manifest_readers_need_no_process(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    manifest = tmp_path / "sample.toml"
+    manifest.write_text(f'repo = "{tmp_path}"\nworktree_root = "{tmp_path}"\norchestrator_owns = ["private"]\n')
+    ports = runtime_ports()
+    team = ports.land_module().Team(manifest, create=False)
+    walls = ports.wall_reader()(lane="sample", zone=".", owns=(), team_json=tmp_path / "team.json",
+                                codeteam_home=tmp_path, manifest=team.manifest)
+    assert walls.orchestrator_owns == ("private",)
+    assert not {"proc", "_flow"}.intersection(vars(ports))
+
+
+@pytest.mark.program
+@pytest.mark.parametrize("socket", ["", "herdr.sock.unavailable", "local-agent"])
+def test_landing_ssh_agent(tmp_path, monkeypatch, socket):
+    from dan.testing.program_tools import calls, tool_environment
+
+    tools = tool_environment(tmp_path)
+    monkeypatch.setenv("PATH", tools["PATH"])
+    monkeypatch.setenv("SSH_AUTH_SOCK", socket)
+    monkeypatch.setenv("GIT_SSH_COMMAND", "codeteam-own /usr/bin/timeout 900 ssh")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    with patch("dan.adapters.session.spawn_owned", return_value=17):
+        ports = runtime_ports()
+        owner = Own(ports)
+        owner.SSH = "/usr/bin/ssh"
+        assert owner.main([]) == 2
+        assert calls(tmp_path, "launchctl") == []
+        assert owner.main(["ssh", "peer"]) == 17
+    assert calls(tmp_path, "launchctl") == ([] if socket == "local-agent" else [["getenv", "SSH_AUTH_SOCK"]])
+    assert ports.env["SSH_AUTH_SOCK"] == (socket if socket == "local-agent" else str(tmp_path / "agent"))

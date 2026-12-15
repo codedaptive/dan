@@ -11,8 +11,8 @@
 - The review entry loads the checkout’s zone recorder — tests/program/test_service_entries.py::test_review_record_loads_zone_tool
 - A warm run records its lock — zone/tests/test_warm_lock_record.py::test_warm_lock_record
 - The push gate uses Homebrew Python and preserves the decision and audit on import failure — tests/program/test_hook_entries.py::test_push_entry
-- The worktree entries create and remove a clean marked checkout with /usr/bin first — tests/program/test_hook_entries.py::test_worktree_entries
-- Metrics prints the status and appends the event with /usr/bin first — tests/program/test_hook_entries.py::test_metrics_entry
+- The worktree entries create and remove a clean marked checkout with a private tool path — tests/program/test_hook_entries.py::test_worktree_entries
+- Metrics prints the status and appends the event with a private tool path — tests/program/test_hook_entries.py::test_metrics_entry
 
 ## Scheduler
 
@@ -30,6 +30,9 @@
 ## Landing history
 
 - Every history attribute read by a landing package or a J6 module resolves in a fresh land entry — tests/program/test_land_history.py::test_land_history_names
-- All declared landing services are initialized before dispatch — tests/program/test_land_namespace.py::test_land_namespace
+- All declared landing services are available at dispatch — tests/program/test_land_namespace.py::test_land_namespace
 - Each landing invocation gets its own Jin proof and receipt clients — tests/program/test_land_namespace.py::test_land_namespace
 - Group selection starts the checkout’s pytest entry and keeps the project import path — lib/dan/contracts/test_zone.py::test_kind_entry
+- Queue and findings leave process, launchd, Git history and Jin clients unopened — tests/program/test_land_namespace.py::test_read_only_opens_no_process_services
+- The session can read a landing manifest and ownership rules without a process or history client — tests/program/test_runtime_bindings.py::test_manifest_readers_need_no_process
+- Only an admitted landing SSH command with an absent or forwarded socket asks launchd for the agent — tests/program/test_runtime_bindings.py::test_landing_ssh_agent

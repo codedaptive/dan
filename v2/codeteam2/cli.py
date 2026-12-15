@@ -6,8 +6,6 @@ from pathlib import Path
 
 from functools import partial
 
-from codeteam2.program import open_team as Team, open_runtime as Runtime
-from codeteam2.command_ports import command_ports
 from dan import cli
 from dan.model.errors import HerdrError
 from dan.cli.cmd_await import cmd_await
@@ -94,6 +92,10 @@ def main(argv=None):
     p("ensure-loop", "Start herdr's server and the loop if the team is up and they are not.")
     sp = p("drop"); sp.add_argument("ids", nargs="+"); sp.add_argument("--note", default="")
     a = ap.parse_args(args)
+    from dan.program.session import prepare_session_environment
+    prepare_session_environment(ssh=a.cmd in {"run", "up", "launch"})
+    from codeteam2.program import open_team as Team, open_runtime as Runtime
+    from codeteam2.command_ports import command_ports
     # The codeteam checkout, read from this module's __file__ at call time: test_say_bare_name.py patches __file__.
     tool = Path(__file__).resolve().parents[2]
     ports = command_ports()

@@ -26,13 +26,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-from buildq.wiring import install_service, local_ports
+from buildq.wiring import install_service, LocalQueue
 from dan.buildq.runner.install import install
 from dan.buildq.runner.main import main
 
 if __name__ == "__main__":
-    ports = local_ports(ROOT)
-    if sys.argv[1:] == ["install"]:
+    install_requested = sys.argv[1:] == ["install"]
+    ports = LocalQueue(ROOT)
+    if install_requested:
         install_service(install, ports)
     else:
         os.chdir("/")

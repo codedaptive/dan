@@ -8,7 +8,6 @@ rows and more; run it before unhalting a new team, and after any change to the h
 """
 import os
 import sys
-from functools import partial
 from pathlib import Path
 
 HOME = Path.home()
@@ -23,37 +22,32 @@ CATALOG = HOME / "dev_docs/simple-machines-docs/shared/agent_catalog/v4"
 from dan.ports.session import CheckPorts
 from dan.program.session import runtime_ports
 from dan.runtime.check_team import setup, versions
-from dan.runtime.check_team.setup import runner_checks
 from dan.runtime.packages import Packages
 
-bad = 0
 
+def main(teams):
+    bad = 0
 
-def failed():
-    global bad
-    bad += 1
+    def failed():
+        nonlocal bad
+        bad += 1
 
-
-_runtime = runtime_ports(checkout=CT)
-_ports = CheckPorts(stdout=_runtime.stdout, root=CT, catalog=CATALOG, home=HOME, env=os.environ, uid=os.getuid(),
-                    files=_runtime.files, proc=_runtime.proc, find_tool=_runtime.find_tool, failure=failed,
-                    package_checks=Packages(_runtime).package_checks, record_ignore_checks=Packages.record_ignore_checks)
-say = partial(setup.say, _ports)
-git = partial(setup.git, _ports)
-has_file = partial(setup.has_file, _ports)
-check = partial(setup.check, _ports)
-tool_versions = partial(versions.tool_versions, _ports)
+    runtime = runtime_ports(checkout=CT)
+    ports = CheckPorts(stdout=runtime.stdout, root=CT, catalog=CATALOG, home=HOME, env=os.environ, uid=os.getuid(),
+                       files=runtime.files, proc=runtime.proc, find_tool=runtime.find_tool, failure=failed,
+                       package_checks=Packages(runtime).package_checks, record_ignore_checks=Packages.record_ignore_checks)
+    for team in teams or [p.stem for p in sorted((CT / "teams").glob("*.toml"))]:
+        try:
+            setup.check(ports, team)
+        except Exception as e:
+            setup.say(ports, False, f"check failed: {type(e).__name__}: {e}")
+    # Tool versions are machine-wide and advisory.
+    try:
+        versions.tool_versions(ports)
+    except Exception as e:
+        setup.say(ports, None, f"tool versions not checked: {type(e).__name__}: {e}")
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    for t in sys.argv[1:] or [p.stem for p in sorted((CT / "teams").glob("*.toml"))]:
-        try:
-            check(t)
-        except Exception as e:
-            say(False, f"check failed: {type(e).__name__}: {e}")
-    # Once per run, after the teams: the tools are machine-wide, and it only reports, so it never sets the exit code.
-    try:
-        tool_versions()
-    except Exception as e:
-        say(None, f"tool versions not checked: {type(e).__name__}: {e}")
-    sys.exit(1 if bad else 0)
+    sys.exit(main(sys.argv[1:]))

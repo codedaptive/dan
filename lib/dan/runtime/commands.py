@@ -32,14 +32,13 @@ from .resources import Resources
 
 
 class Commands(Resources):
-    # Over 150 lines: main builds codeteam's whole argparse parser in one function, as
+    # Over 150 lines: parse builds codeteam's whole argparse parser in one function, as
     # scripts/interface/command_items.py reads a parser statement by statement within one file.
 
-    def main(self):
-        from .lane_sync import sync_lanes_command
-
+    @staticmethod
+    def parse(usage, argv):
         ap = argparse.ArgumentParser(
-            prog="codeteam", description=self.usage, formatter_class=argparse.RawDescriptionHelpFormatter
+            prog="codeteam", description=usage, formatter_class=argparse.RawDescriptionHelpFormatter
         )
         sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -196,7 +195,13 @@ class Commands(Resources):
         sp.add_argument("files", nargs="*")
         sp.add_argument("-p", "--worktree", default=".")
 
-        a = ap.parse_args(self.ports.arguments())
+        return ap.parse_args(argv)
+
+    def main(self, a=None):
+        from .lane_sync import sync_lanes_command
+
+        if a is None:
+            a = self.parse(self.usage, self.ports.arguments())
         if a.cmd == "preflight-lookup":
             sys.exit(self.preflight_lookup_cli(a.worktree, a.files))
         t = self.Team(a.manifest)

@@ -73,7 +73,6 @@ Functions marked LIFTED come from ddfactory's wormhole. Their comments
 record bugs that were already paid for; keep them.
 """
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -87,11 +86,11 @@ if sys.version_info < (3, 11):
 TOOL_DIR = Path(__file__).resolve().parent.parent
 from dan.program.session import open_session, prepare_session_environment, runtime_ports
 
-prepare_session_environment()
-_ports = runtime_ports(checkout=TOOL_DIR, run=lambda *a, **kw: subprocess.run(*a, **kw))
-session = open_session(_ports, __doc__)
+from dan.runtime.commands import Commands
+
 
 if __name__ == "__main__":
-    session.main()
-else:
-    __getattr__ = session.__getattribute__
+    args = Commands.parse(__doc__, sys.argv[1:])
+    prepare_session_environment(ssh=args.cmd not in {"status", "seat-files", "watch", "preflight-lookup", "plan-check"})
+    ports = runtime_ports(checkout=TOOL_DIR)
+    open_session(ports, __doc__).main(args)

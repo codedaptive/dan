@@ -1,39 +1,25 @@
 """Disposable checkout and tool paths for the program contracts."""
 from pathlib import Path
 import shutil
-import subprocess
-import sys
+
+from dan.testing.program_tools import tool_environment
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Start with an empty PATH. In particular, watchdog cannot query the host disk or manage snapshots.
-TOOLS = {
-    "codeteam-statusline": ("cat", "dirname", "grep", "jq", "python3"),
-    "capture-metrics.sh": ("cat", "python3"),
-    "gate-push.sh": ("mkdir", "date", "cat", "jq"),
-}
 
-
-def prepare_team(home, repo, env, args):
-    def git(*words):
-        return subprocess.check_output(["git", *words], cwd=repo, env=env, text=True).strip()
-
-    git("init", "-q", "-b", "main")
-    # Empty tree refs let ls-tree and migration's history queries run without creating commits.
+def prepare_team(home, repo, args):
+    refs = repo / ".git/refs"
+    refs.mkdir(parents=True)
     if "layers --ref" in args:
-        refs = ["refs/tags/empty"]
+        names = ("empty",)
     elif args.startswith("init "):
-        refs = ["refs/remotes/main"]
+        names = ("main",)
     elif args.endswith("migrate plan"):
-        refs = ["refs/tags/exchange", "refs/tags/integration", "refs/tags/main"]
+        names = ("exchange", "integration", "main")
     else:
-        refs = []
-    if refs:
-        tree = git("write-tree")
-        for ref in refs:
-            git("update-ref", ref, tree)
-    if args.startswith(("branch-audit", "patrol")):
-        git("remote", "add", "origin", ".")
+        names = ()
+    for name in names:
+        (refs / name).touch()
     (repo / "w0.toml").write_text(
         f'product = "sample"\nrepo = "{repo}"\nworktree_root = "{home}"\n'
         'base = "main"\nlocal_only = true\n[land]\nenabled = true\n'
@@ -45,20 +31,16 @@ def prepare_team(home, repo, env, args):
 
 
 def entry_environment(home, repo, entry, args):
-    tools = home / "tools"
-    tools.mkdir()
+    tools = tool_environment(home, history=Path(entry).name in {"codeteam-land", "zone-tool", "codeteam"},
+                             plugin=args in {"plugin questions", "plugin tail"})
     env = {
         "HOME": str(home), "TMPDIR": str(home), "CODETEAM_HOME": str(home),
-        "PATH": str(tools), "CODETEAM_MANIFEST": "", "GIT_DEFAULT_HASH": "sha1",
+        **tools, "CODETEAM_MANIFEST": "", "GIT_DEFAULT_HASH": "sha1",
         "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "file", "COLUMNS": "80",
         "PYTHON_COLORS": "0", "CODETEAM_QUEUE_DIR": str(home / "queue"),
-        "CODETEAM_HERDR_BIN": "/usr/bin/false", "CODETEAM_CODEGRAPH": "/usr/bin/false",
     }
-    for tool in TOOLS.get(Path(entry).name, ()):
-        (tools / tool).symlink_to(sys.executable if tool == "python3" else shutil.which(tool))
     if "w0.toml" in args or (entry == "bin/zone-tool" and args != "--help"):
-        (tools / "git").symlink_to(shutil.which("git"))
-        prepare_team(home, repo, env, args)
+        prepare_team(home, repo, args)
     if entry.endswith("/zone-guard.py") and args != "--help":
         tree = home / "team-sample" / "workcrews" / "sample" / "repo"
         tree.mkdir(parents=True)

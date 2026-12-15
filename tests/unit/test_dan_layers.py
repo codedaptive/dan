@@ -189,3 +189,11 @@ def test_contract_plugin(plugins, allowed):
              "contracts/program/__init__.py": 'KIND = "program"', "contracts/program/git.py": "",
              "contracts/program/clock.py": "", "contracts/git.py": f"pytest_plugins = {plugins}"}
     assert (not violations(files)) == allowed
+
+
+def test_bytecode_stays_in_pytest_temp(tmp_path_factory):
+    import os
+    import sys
+
+    assert Path(sys.pycache_prefix).parent == tmp_path_factory.getbasetemp()
+    assert os.environ["PYTHONPYCACHEPREFIX"] == sys.pycache_prefix

@@ -89,7 +89,7 @@ def test_plan_dispatch_is_read_only():
         return manifest
 
     ports.dispatch = lambda: (make_team, {"migrate": lambda team, args: seen.append((team, args.step, args.only))})
-    main(ports, ["lab.toml", "migrate", "plan", "--only", "lane", "--only", "done"])
+    main(lambda: ports, ["lab.toml", "migrate", "plan", "--only", "lane", "--only", "done"])
     assert seen == [("lab.toml", "plan", ["lane", "done"])]
 
 

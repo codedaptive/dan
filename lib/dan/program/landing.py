@@ -7,8 +7,9 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from functools import partial
+from functools import cached_property, partial
 from itertools import count
+from operator import attrgetter
 from pathlib import Path
 
 from dan.landing.documents.jobs import DocumentationJobs
@@ -17,8 +18,6 @@ from dan.adapters.ccjin import Ccjin, Cjin
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
 from dan.adapters.index_backup import SQLiteBackup
-from dan.adapters.launchd import Launchctl
-from dan.adapters.proc import ProcAdapter
 from dan.adapters.term_handlers import term_handlers
 from dan.adapters.tool_command import run_tool
 from dan.buildq.settlement import runner_jobs as _runner_jobs
@@ -111,6 +110,7 @@ from dan.ports.session import Backup, BackupPorts
 from dan.program import land_queue, landing_review, validation
 from dan.program.landing_commands import commands
 from dan.program.landing_publication import line_buffered_stdout
+from dan.program.local_git import LocalServices
 from dan.program.tools import checked_git_dir, find_tool, text_command
 from dan.program.walls import load_walls
 from dan.program.wujiflow import workflow
@@ -133,43 +133,81 @@ def manifest_scope(manifest):
             os.environ["CODETEAM_MANIFEST"] = previous
 
 
-def landing_ports(here, files, proc, clock):
+class LocalLanding(LocalServices, LandingPorts):
+    """Only commands using a service pay for its setup, once per invocation."""
+
+    @cached_property
+    def proc(self):
+        return self._runtime.proc if self._runtime is not None else super().proc
+
+    history = cached_property(lambda self: workflow(files=self.files, proc=self.proc, clock=self.clock))
+    workflow = cached_property(attrgetter("history"))
+    git_index = cached_property(attrgetter("history.checkout"))
+    commit_files = cached_property(attrgetter("history.commit_files"))
+    commit_of = cached_property(attrgetter("history.commit_of"))
+    zit_lock = cached_property(attrgetter("history.zit_lock"))
+    history_report = cached_property(attrgetter("history._git"))
+    history_git = cached_property(attrgetter("history_report"))
+    backup = cached_property(lambda self: SQLiteBackup())
+    jin = cached_property(lambda self: Cjin(self.proc, self.find_tool("cjin")[0] or "cjin"))
+    receipts = cached_property(lambda self: Ccjin(self.proc, self.find_tool("ccjin")[0] or "ccjin"))
+
+    @cached_property
+    def _exclusions(self):
+        return BackupPorts(files=self.files, proc=self.proc, backup=Backup(platform.system, mark))
+
+    build_dirs = cached_property(lambda self: partial(build_dirs, self._exclusions))
+    exclude = cached_property(lambda self: partial(exclude, self._exclusions))
+    unlanded_commits = cached_property(lambda self: partial(unlanded_commits, proc=self.proc))
+    carried_check = cached_property(lambda self: partial(carried_check, commits=self.unlanded_commits))
+    lane_branch_head = cached_property(lambda self: partial(lane_branch_head, proc=self.proc))
+    interface_blast = cached_property(lambda self: partial(interface_blast, run=partial(text_command, proc=self.proc)))
+
+    @cached_property
+    def warm_itest(self):
+        return partial(warm_itest, files=self.files, git_dir=partial(checked_git_dir, proc=self.proc), copy=shutil.copy)
+
+    @cached_property
+    def _batch(self):
+        query = partial(text_command, proc=self.proc, timeout=60)
+        callees = partial(_batch_callees, run=query, find_tool=find_tool, ports=self)
+        return land_queue.batch_services(self, callees)
+
+    land_one = cached_property(attrgetter("_batch.land_one"))
+    queue_batch = cached_property(attrgetter("_batch.queue_batch"))
+    moved_line = cached_property(attrgetter("_batch.moved_line"))
+    recheck_slow_report = cached_property(attrgetter("_batch.recheck_slow_report"))
+
+
+def landing_ports(here, *, runtime=None):
     """Compose the landing services shared by the entry, manifest checker and session planner."""
-    backup = BackupPorts(files=files, proc=proc, backup=Backup(platform.system, mark))
-    history = workflow(files=files, proc=proc)
-    ports = LandingPorts(
-        files=files, proc=proc, clock=clock, git_index=history.checkout, here=here, zone_tool_path=here / "zone-tool",
+    files = runtime.files if runtime is not None else LocalFiles()
+    clock = runtime.clock if runtime is not None else SystemClock()
+    ports = LocalLanding(
+        files=files, clock=clock, here=here, zone_tool_path=here / "zone-tool",
         environment=os.environ.copy, emit=print, stderr=lambda: sys.stderr, python=sys.executable,
-        uid=os.getuid(), launchd=Launchctl(proc, files, clock), manifest_scope=manifest_scope,
-        zone_tool=zone_tool, find_tool=find_tool, which=shutil.which, load_walls=load_walls,
-        commit_files=history.commit_files, exclude_build_dirs=lambda path: ports.exclude(ports.build_dirs(path)),
+        uid=os.getuid(), manifest_scope=manifest_scope,
+        zone_tool=zone_tool, find_tool=find_tool, which=shutil.which, load_walls=partial(load_walls, files=files),
+        exclude_build_dirs=lambda path: ports.exclude(ports.build_dirs(path)),
         graph=os.environ.get("CODETEAM_CODEGRAPH") or "codegraph", ting=os.environ.get("CODETEAM_CCTING") or "ccting",
     )
-    ports.history = history
-    ports.build_dirs = partial(build_dirs, backup)
-    ports.exclude = partial(exclude, backup)
+    ports._runtime = runtime
     ports.code_package_folder = code_package_folder
     return ports
 
 
 def open_landing(here):
-    ports = landing_ports(here, LocalFiles(), ProcAdapter(), SystemClock())
+    ports = landing_ports(here)
     os.environ["PATH"] = tool_path(ports, os.environ.get("PATH", "/usr/bin:/bin"))
     _configure_ssh(ports)
     ports.zone_ports = zone_ports
-    ports.jin = Cjin(ports.proc, ports.find_tool("cjin")[0] or "cjin")
-    ports.receipts = Ccjin(ports.proc, ports.find_tool("ccjin")[0] or "ccjin")
     ports.generated_key = partial(_generated_key, files=ports.files)
     ports.runner_jobs = partial(_runner_jobs, files=ports.files)
     ports.buildq_dir = partial(queue_path, os.environ, os.path.expanduser, lambda: ports.here.parent)
-    history = ports.history
     ports.env = os.environ
     ports.pid = os.getpid()
-    ports.workflow = history
-    ports.history_report = ports.history_git = history._git
     ports.command_error = subprocess.CalledProcessError
     ports.run_tool = run_tool
-    ports.backup = SQLiteBackup()
     ports.output = ports.stdout = print
     ports.error = ports.diagnostic = lambda *args, **kwargs: print(*args, file=sys.stderr, **kwargs)
     ports.local_load = lambda: os.getloadavg()[0]
@@ -184,7 +222,6 @@ def open_landing(here):
     ports.localtime = time.localtime
     ports.team = team_type(ports)
     ports.reservations = partial(HostReservation, ports=ports)
-    ports.commit_of = history.commit_of
     ports.program_modules = partial(program_modules, ports=ports)
     ports.refresh_lanes = partial(refresh_lanes, ports=ports)
     ports.bin_dir = ports.here
@@ -193,7 +230,6 @@ def open_landing(here):
     ports.parallelism = os.cpu_count() or 1
     ports.runner = landing_review.RUN_ALL
     ports.timeout_error = subprocess.TimeoutExpired
-    ports.zit_lock = history.zit_lock
     ports.keep_stage2_records = partial(keep_stage2_records, ports=ports)
     ports.reaching_tests = partial(reaching_tests, ports=ports)
     ports.loose_owned_tests = partial(loose_owned_tests, ports=ports)
@@ -205,17 +241,8 @@ def open_landing(here):
     ports.merged_base = partial(merged_base, environment=ports.environment)
     ports.source_mtimes = partial(source_mtimes, files=ports.files)
     ports.itest_lock = partial(itest_lock, files=ports.files)
-    ports.unlanded_commits = partial(unlanded_commits, proc=ports.proc)
-    ports.carried_check = partial(carried_check, commits=ports.unlanded_commits)
-    ports.lane_branch_head = partial(lane_branch_head, proc=ports.proc)
-    ports.warm_itest = partial(
-        warm_itest, files=ports.files, git_dir=partial(checked_git_dir, proc=ports.proc), copy=shutil.copy
-    )
     ports.unscoped_reach = partial(unscoped_reach, ports=ports)
-    ports.interface_blast = partial(interface_blast, run=partial(text_command, proc=ports.proc))
-    _query = partial(text_command, proc=ports.proc, timeout=60)
-    ports.seed_zones = partial(seed_zones, run=lambda argv: _query(argv).stdout)
-    batch_callees = partial(_batch_callees, run=_query, find_tool=find_tool, ports=ports)
+    ports.seed_zones = partial(seed_zones, run=lambda argv: text_command(argv, proc=ports.proc, timeout=60).stdout)
     ports.ccjin_answer = partial(ccjin_answer, ports)
     ports.ccjin_run_args = ccjin_run_args
     ports.commit_receipts = partial(commit_receipts, ports)
@@ -274,7 +301,6 @@ def open_landing(here):
     ports.recheck_at = recheck_at
     ports.serial_results = serial_results
     ports.term_handlers = term_handlers
-    land_queue.connect(ports, batch_callees)
     ports.dispatch = lambda: (ports.team, commands(ports))
     return ports
 
@@ -288,10 +314,3 @@ def _configure_ssh(ports):
             f"{shlex.quote(own)} /usr/bin/timeout 900 ssh -o ConnectTimeout=20 "
             "-o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes"
         )
-    if not os.environ.get("SSH_AUTH_SOCK") or "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
-        try:
-            sock = ports.proc.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], stdin=None).text().strip()
-            if sock:
-                os.environ["SSH_AUTH_SOCK"] = sock
-        except Exception:
-            pass

@@ -6,9 +6,6 @@ import sys
 from functools import cached_property
 from pathlib import Path
 
-from dan.adapters.clock import SystemClock
-from dan.adapters.files import LocalFiles
-from dan.adapters.proc import ProcAdapter
 from dan.program.local_git import LocalGit
 
 
@@ -30,7 +27,7 @@ class LocalSlot(LocalGit):
 
     def __init__(self, root, *, cpu_reader=None):
         self.root = root
-        self.files, self.clock, self.proc = LocalFiles(), SystemClock(), ProcAdapter(cpu_reader=cpu_reader)
+        self.cpu_reader = cpu_reader
         self.env = dict(os.environ)
         self.home = Path.home()
         try:
@@ -39,11 +36,6 @@ class LocalSlot(LocalGit):
             self.cwd = Path(".")  # Git discovery is best effort even when the caller's directory has gone.
         self.pid, self.uid, self.python = os.getpid(), os.getuid(), sys.executable
         self.ticket_suffix, self.expand, self.report = ticket_suffix, expand, report
-
-    @cached_property
-    def launchd(self):
-        from dan.adapters.launchd import Launchctl
-        return Launchctl(self.proc, self.files, self.clock)
 
     @cached_property
     def rules(self):

@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3
 """Land a team's work orders."""
 import sys
+from functools import partial
 from pathlib import Path
 
 from dan.landing.main import cli
@@ -8,4 +9,4 @@ from dan.program.landing import open_landing
 
 
 if __name__ == "__main__":
-    cli.main(open_landing(Path(__file__).resolve().parent), sys.argv[1:])
+    cli.main(partial(open_landing, Path(__file__).resolve().parent), sys.argv[1:])

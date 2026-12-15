@@ -9,11 +9,11 @@ if "dan-root" not in sys._xoptions and not (_checkout / "bin/dan").is_dir() and 
     entry = (_checkout / "lib").resolve().parent / "bin" / Path(__file__).name
     os.execv(sys.executable, [sys.executable, "-X", f"dan-root={ROOT}", str(entry), *sys.argv[1:]])
 
-from buildq.wiring import local_ports
+from buildq.wiring import LocalQueue
 from dan.paths.queue import queue_path
 from dan.buildq.watchdog.clear_incremental import clear_incremental
 from dan.buildq.watchdog.manifests import manifests
 
 if __name__ == "__main__":
-    ports = local_ports(ROOT)
+    ports = LocalQueue(ROOT)
     clear_incremental(ports, manifests(ports), queue_path(ports.env, ports.expand, lambda: ports.root))

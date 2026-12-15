@@ -27,8 +27,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-from buildq.wiring import local_ports
+from buildq.wiring import LocalQueue
 from dan.buildq.xcode.main import main
 
 if __name__ == "__main__":
-    sys.exit(main(local_ports(ROOT), sys.argv))
+    sys.exit(main(LocalQueue(ROOT), sys.argv))

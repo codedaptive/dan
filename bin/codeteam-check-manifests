@@ -25,7 +25,7 @@ def load() -> ManifestPorts:
 
 
 def main(argv):
-    prepare_session_environment()
+    prepare_session_environment(ssh=False)
     return check_manifests.main(load(), argv)
 
 

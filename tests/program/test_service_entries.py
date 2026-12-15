@@ -1,6 +1,5 @@
 """Background commands and hooks run in their own interpreter, including deferred imports."""
 import json
-import subprocess
 
 import pytest
 
@@ -26,7 +25,7 @@ def test_runner_tick(tmp_path, launch):
 ])
 def test_periodic_command(tmp_path, launch, entry, output):
     script = entry_path(tmp_path, entry)
-    result = launch(script, env={"PATH": str(tmp_path / "tools")})
+    result = launch(script)
     assert result.returncode == 0 and output in result.stdout
     if entry.endswith("-continue"):
         assert "herdr:" in (script.parents[1] / "scratchpad/continue.log").read_text()
@@ -70,7 +69,7 @@ def test_watch_agent_team_lookup(tmp_path, launch):
 
 
 def test_review_record_loads_zone_tool(tmp_path, launch):
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    (tmp_path / ".git").mkdir()
     event = {"tool_input": {"subagent_type": "change-reviewer", "prompt": "Unit: sample"}, "tool_response": "PASS"}
     result = launch(HOOKS / "review-record.py", event=event)
     assert result.returncode == 0

@@ -9,14 +9,20 @@ import sys
 from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
 
-store = LocalFiles()
-files = ProcAdapter().capture(["git", "ls-files", "-z", "-co", "--exclude-standard", "--",
-                               *(sys.argv[1:] or ["."])]).stdout.split("\0")
-bad = 0
-for f in (f for f in files if f.endswith(".py") and store.exists(f)):
-    try:
-        compile(store.read_text(f, errors="replace"), f, "exec")
-    except SyntaxError as e:
-        bad += 1
-        print(f"{f}:{e.lineno}:{e.offset}: {e.msg}")
-sys.exit(1 if bad else 0)
+
+def main(paths):
+    store = LocalFiles()
+    files = ProcAdapter().capture(["git", "ls-files", "-z", "-co", "--exclude-standard", "--",
+                                   *(paths or ["."])]).stdout.split("\0")
+    bad = 0
+    for f in (f for f in files if f.endswith(".py") and store.exists(f)):
+        try:
+            compile(store.read_text(f, errors="replace"), f, "exec")
+        except SyntaxError as e:
+            bad += 1
+            print(f"{f}:{e.lineno}:{e.offset}: {e.msg}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

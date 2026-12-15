@@ -6,4 +6,5 @@ from dan.hooks.snapshot import run
 from dan.program.hooks import session
 
 if __name__ == "__main__":
-    run(ProcAdapter(), session, sys.argv[1])
+    binary = sys.argv[1]
+    run(ProcAdapter(), session, binary)

@@ -35,9 +35,7 @@ HOME = Path(__file__).resolve().parent.parent
 from dan.screen import reader as screen_mod         # noqa: E402
 from dan.model.errors import HerdrError
 from dan.model.scheduler import READY
-from codeteam2.program import open_runtime as Runtime    # noqa: E402
 from dan.scheduler.identity_refused import identity_refused  # noqa: E402
-from codeteam2.program import open_team as Team  # noqa: E402
 
 from dan.program.session import runtime_ports
 from dan.runtime.type_all import TypeAll
@@ -51,16 +49,12 @@ class TypeCommand(TypeAll):
 
     @property
     def Team(self):
-        return Team
+        from codeteam2.program import open_team
+        return open_team
 
     @property
     def identity_refused(self):
         return identity_refused
-
-
-_commands = TypeCommand(runtime_ports())
-answer_exit_dialog = _commands.answer_exit_dialog
-team_list = _commands.team_list
 
 
 def main():
@@ -72,8 +66,10 @@ def main():
     ap.add_argument("--idle-only", action="store_true",
                     help="skip sessions with background agents running (for commands that relaunch, like /tui)")
     a = ap.parse_args()
+    from codeteam2.program import open_runtime as Runtime
+    commands = TypeCommand(runtime_ports())
     names = {x.strip() for x in a.teams.split(",") if x.strip()}
-    teams = team_list(names)
+    teams = commands.team_list(names)
     if not teams:
         sys.exit("no team is up (or every one named is down or HALTED)")
     done, refused, todo = set(), {}, None
@@ -98,7 +94,7 @@ def main():
                 text = rt.screen(s)
                 # Before the draft test: the dialog's choice rows read as a draft.
                 if text and screen_mod.exit_dialog(text):
-                    entry, final = answer_exit_dialog(rt, t, s, rec, a.dry_run)
+                    entry, final = commands.answer_exit_dialog(rt, t, s, rec, a.dry_run)
                     if final:
                         refused[key] = entry
                     else:

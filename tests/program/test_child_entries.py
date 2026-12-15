@@ -1,10 +1,10 @@
 """Fresh interpreter paths beyond the public argv and output cases in test_entry_points."""
 import json
 import shutil
-import subprocess
 
 import pytest
 
+from dan.testing.program_tools import calls
 from child_process import launch  # noqa: F401
 from entry_team import ROOT, entry_path
 
@@ -20,27 +20,33 @@ def test_slot_child(tmp_path, launch, entry, flags):
     if entry == "run_tool.py":
         job.write_text('{"state":"running","env":{"key":"value"}}')
         args.append(job)
-    result = launch(ROOT / "bin/buildq/slot" / entry, *args, *flags, "/bin/sh", "-c", "echo built; exit 17")
+    result = launch(ROOT / "bin/buildq/slot" / entry, *args, *flags, "xcodebuild", "build")
     assert (result.returncode, result.stdout, result.stderr) == (17, "built\n", "")
+    assert calls(tmp_path, "xcodebuild") == [["build"]]
+    assert all(args == ["-A", "-o", "pid=,ppid=,time="] for args in calls(tmp_path, "ps"))
     if args:
         settled = json.loads(job.read_text())
         assert (settled["state"], settled["exit"], settled["env"]) == ("done", 17, {})
 
 
 def test_snapshot_child(tmp_path, launch):
-    result = launch(ROOT / "share/claude-hooks/ccwuji-snapshot-run.py", "/usr/bin/false")
+    result = launch(ROOT / "share/claude-hooks/ccwuji-snapshot-run.py", "ccwuji")
     assert result.returncode == 0
+    assert calls(tmp_path, "ccwuji") == [["snapshot", "--actor", "codeteam-zone-guard"]]
     assert "ccwuji_snapshot_failed" in (tmp_path / ".claude/audit/hook-events.log").read_text()
 
 
 def test_detached_zone_fallback(tmp_path, launch):
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    (tmp_path / ".git").mkdir()
     result = launch(ROOT / "bin/zone-tool", "job", "submit", "--class", "dev", "--wait", "0", "--",
-                    "/bin/echo", "1 passed", env={"CODETEAM_BUILDQ_LAUNCH": "/usr/bin/false"})
+                    "xcodebuild", "test", env={"CODETEAM_BUILDQ_LAUNCH": "launchctl"})
     assert result.returncode == 0, result.stdout + result.stderr
     job, = (tmp_path / "queue").glob("*.json")
     row = json.loads(job.read_text())
     assert row["fallback"] and row["state"] == "done" and row["exit"] == 0
+    assert calls(tmp_path, "make") == [["-n", "--no-print-directory", "check"]]
+    assert calls(tmp_path, "launchctl") == [["kickstart"]]
+    assert calls(tmp_path, "xcodebuild") == [["test"]]
     assert "1 passed" in job.with_suffix(".log").read_text()
 
 
@@ -116,15 +122,16 @@ def test_clear_incremental_module(tmp_path, launch):
 
 
 def test_slot_exec_records_exit(tmp_path, launch):
-    (tmp_path / "swift").symlink_to("/bin/echo")
     result = launch(ROOT / "bin/codeteam-slot", "swift", "build",
-                    env={"PATH": f"{tmp_path}:/usr/bin:/bin", "CODETEAM_BUILDQ_LAUNCH": "/usr/bin/false"})
+                    env={"CODETEAM_BUILDQ_LAUNCH": "launchctl"})
     assert result.returncode == 0 and result.stdout.startswith("build -j "), result.stderr
+    assert calls(tmp_path, "swift") == [result.stdout.split()]
+    assert calls(tmp_path, "launchctl") == [["kickstart"]]
     job, = (tmp_path / "queue").glob("*.json")
     row = json.loads(job.read_text())
     assert row["fallback"] and row["state"] == "done" and row["exit"] == 0
 
 
 def test_agentgap(tmp_path, launch):
-    result = launch("-I", ROOT / "v2/tools/agentgap.py", "sample")
+    result = launch("-I", "-B", ROOT / "v2/tools/agentgap.py", "sample")
     assert result.returncode == 0 and result.stdout.startswith("calls 0;")

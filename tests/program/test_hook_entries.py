@@ -5,6 +5,7 @@ import subprocess
 
 import pytest
 
+from dan.testing.program_tools import calls, tool_environment
 from entry_team import ROOT
 
 pytestmark = pytest.mark.program
@@ -13,14 +14,12 @@ HOOKS = ROOT / "share/claude-hooks"
 
 @pytest.fixture
 def checkout(tmp_path):
-    env = dict(HOME=str(tmp_path), PATH="/usr/bin:/bin:/opt/homebrew/bin", CODETEAM_MANIFEST="",
+    env = dict(HOME=str(tmp_path), **tool_environment(tmp_path), CODETEAM_MANIFEST="",
                GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file", PYTHONNOUSERSITE="1")
     repo = tmp_path / "sample repo"
     repo.mkdir()
     (repo / "tracked").write_text("base")
-    for args in (["init", "-q", "-b", "main"], ["add", "tracked"],
-                 ["-c", "user.name=Test", "-c", "user.email=bilby@example.org", "commit", "-qm", "base"]):
-        subprocess.run(["git", *args], cwd=repo, env=env, check=True, timeout=10)
+    (repo / ".git").mkdir()
     return repo, env
 
 
@@ -37,6 +36,7 @@ def test_worktree_entries(checkout):
     assert run_entry(HOOKS / "worktree-create.py", repo, env, {"name": "child"}) == f"{dest}\n"
     assert (dest / "tracked").read_text() == "base"
     assert run_entry(HOOKS / "worktree-remove.py", repo, env, {"worktree_path": str(dest)}) == ""
+    assert any("add" in args for args in calls(repo.parent, "git"))
     assert not dest.exists()
     assert not (repo / ".git/worktree-hook/child").exists()
 
@@ -94,7 +94,7 @@ def test_broken_zone_import_is_silent(tmp_path, checkout):
     repo, env = checkout
     (tmp_path / "sitecustomize.py").write_text(
         "import sys\nsys.modules['dan.zone.record_review'] = None\n")
-    env.update(PYTHONPATH=str(tmp_path), PATH="/opt/homebrew/bin:/usr/bin:/bin")
+    env.update(PYTHONPATH=str(tmp_path))
     event = {"tool_input": {"subagent_type": "change-reviewer", "prompt": "Unit: sample"}, "tool_response": "PASS"}
     assert run_entry(HOOKS / "review-record.py", repo, env, event) == ""
     assert not (repo / ".git/codeteam-test-guards.json").exists()

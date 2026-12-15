@@ -1,8 +1,7 @@
-"""codeteam v1 loaded as a library. `v1` is made here, once, at import: every module that uses v1 imports this one
-object, so a patch of an attribute on it reaches every caller."""
+"""Build the loop's session and history on demand, shared within this process."""
 import os
 import sys
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 
 from dan.adapters.git import GitAdapter
@@ -10,33 +9,39 @@ from dan.adapters.team import LegacySeats
 from dan.model.scheduler import Mirror
 from dan.model.team import TeamSettings
 from dan.ports.team import TeamPorts
-from dan.program.session import open_session, prepare_session_environment, runtime_ports
+from dan.program.session import open_session, runtime_ports
 from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
 from dan.team.install import install_record
 
-from .machine import clock, files, open_panes, proc
+from .machine import machine, open_panes
 
 
-prepare_session_environment()
-v1 = open_session(runtime_ports(checkout=CT_HOME), None)
+@cache
+def loop_session():
+    return open_session(runtime_ports(checkout=CT_HOME), None)
 
 
-class LoopManifest(v1.Team):
-    """Render only the verbs owned by the loop with the v2 executable."""
-    def cmd(self, verb):
-        if verb in {"say", "watch", "await", "launch", "sleep", "status", "nudge", "compact-now"}:
-            return f"{CODETEAM2} {verb} {self.manifest}"
-        return super().cmd(verb)
+def loop_manifest(session):
+    class LoopManifest(session.Team):
+        """Render only the verbs owned by the loop with the v2 executable."""
+        def cmd(self, verb):
+            if verb in {"say", "watch", "await", "launch", "sleep", "status", "nudge", "compact-now"}:
+                return f"{CODETEAM2} {verb} {self.manifest}"
+            return super().cmd(verb)
+
+    return LoopManifest
 
 
 def _warn(message):
     print(message, file=sys.stderr)
 
 
-def open_team(manifest, *, session=v1, manifest_type=LoopManifest):
+def open_team(manifest, *, session=None):
+    session = session or loop_session()
+    files, clock = machine.files, machine.clock
     path = str(Path(manifest).expanduser().resolve())
-    legacy = manifest_type(path)
+    legacy = loop_manifest(session)(path)
     ports = TeamPorts(files, clock, LegacySeats(session, legacy), Path.home() / ".claude/tasks", _warn)
     try:
         record = install_record(files=files)
@@ -59,10 +64,6 @@ model_turns_path = partial(machine_path, "CODETEAM_MODEL_TURNS", "model-turns.js
 resume_turn_path = partial(machine_path, "CODETEAM_RESUME_TURN", "resume-turn.json")
 
 
-git = GitAdapter(proc, files, env=os.environ)
-session_git = GitAdapter(proc, files, env=os.environ, session=True)
-
-
 def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     """Compose the loop once per team. Sample redirected turn paths and child environments at use."""
     from dan.buildq.capacity import disk_free_gib
@@ -79,10 +80,12 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     from dan.landing.documents.jobs import DocumentationJobs
     from codeteam2.transport import PromptTransport
 
+    files, clock, proc = machine.files, machine.clock, machine.proc
+    session_git = GitAdapter(proc, files, env=os.environ, session=True)
     panes = herdr or open_panes(team.herdr_session)
     mail = store or SqliteMailStore(team.dir / "messages.db", team.dir / "messages.log", files=files, clock=clock)
     ports = SchedulerPorts(
-        files=files, clock=clock, git=git, session_git=session_git, proc=proc, ledger=SessionLedger(v1),
+        files=files, clock=clock, git=machine.git, session_git=session_git, proc=proc, ledger=SessionLedger(loop_session()),
         panes=panes, store=mail, transport=transport or PromptTransport(panes),
         screen=screen, own_paste=own_paste, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),

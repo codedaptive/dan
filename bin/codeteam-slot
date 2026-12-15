@@ -21,9 +21,10 @@ from dan.buildq.slot.client import command
 from dan.model.errors import ToolNotFound
 
 if __name__ == "__main__":
+    name, args = sys.argv[1], sys.argv[2:]
     ports = LocalSlot(ROOT)
     try:
-        argv = command(ports, sys.argv[1], sys.argv[2:])
+        argv = command(ports, name, args)
     except ToolNotFound as error:
         sys.exit(str(error))
     os.execve(argv[0], argv, ports.env)

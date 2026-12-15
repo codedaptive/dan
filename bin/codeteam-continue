@@ -33,7 +33,7 @@ if "dan-root" not in sys._xoptions and not (_checkout / "bin/dan").is_dir() and 
 
 from dan.screen import reader as screen_mod          # noqa: E402
 from dan.model.errors import HerdrError
-from codeteam2.program import open_panes as Herdr  # noqa: E402
+from codeteam2.machine import open_panes as Herdr  # noqa: E402
 from dan.scheduler.identity_refused import identity_refused  # noqa: E402
 from codeteam2.program import open_team as Team  # noqa: E402
 

@@ -9,6 +9,7 @@ from dan.ports.clock import Clock
 from dan.ports.git import GitIndex
 from dan.ports.launchd import Launchd
 from dan.ports.landing_review import IndexBackup, ToolCommand
+from dan.ports.proc import Proc
 from dan.ports.session import WorktreePorts
 
 
@@ -22,7 +23,8 @@ class LandingDocs(Protocol):
 @dataclass(kw_only=True, repr=False, eq=False)
 class LandingPorts(WorktreePorts):
     clock: Clock
-    git_index: GitIndex
+    proc: Proc = field(init=False)
+    git_index: GitIndex = field(init=False)
     zone_tool_path: Path
     here: Path
     environment: Callable[[], dict[str, str]]
@@ -30,14 +32,14 @@ class LandingPorts(WorktreePorts):
     stderr: Callable[[], TextIO]
     python: str
     uid: int
-    launchd: Launchd
+    launchd: Launchd = field(init=False)
     manifest_scope: Callable
     zone_ports: Callable = field(init=False)
     zone_tool: Callable
     find_tool: Callable
     which: Callable
     load_walls: Callable
-    commit_files: Callable
+    commit_files: Callable = field(init=False)
     exclude_build_dirs: Callable
     graph: str
     ting: str

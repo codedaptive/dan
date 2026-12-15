@@ -5,38 +5,57 @@ import platform
 import resource
 import secrets
 import shutil
-from functools import partial
+from functools import cached_property, partial
 from pathlib import Path
 from types import SimpleNamespace
 
 from dan.paths.wuji import GIT, ccwuji_binary
-from dan.zone.ports import Ports, zone_environment
+from dan.program.local_git import LocalGit
+from dan.zone.ports import ZoneContext, zone_environment
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
+class LocalZone(LocalGit, ZoneContext):
+    @cached_property
+    def cpu_reader(self):
+        from dan.adapters.cpu import rusage_cpu
+        return rusage_cpu
+
+    @cached_property
+    def wuji_git(self):
+        from dan.adapters.git import GitAdapter
+        return GitAdapter(self.proc, self.files, env=self.env, executable=GIT)
+
+    @cached_property
+    def jin(self):
+        from dan.adapters.ccjin import Ccjin
+        return Ccjin(self.proc, self.env.get("ZONE_CCJIN", "").strip() or "ccjin")
+
+    @cached_property
+    def cjin(self):
+        from dan.adapters.ccjin import Cjin
+        return Cjin(self.proc, self.env.get("ZONE_CCJIN", "").strip() or "cjin")
+
+    @cached_property
+    def wuji(self):
+        from dan.adapters.wuji import Wuji
+        return Wuji(self.proc, self.files, self.clock, binary=ccwuji_binary(self.files.expanduser), env=self.env)
+
+    def tree_cpu(self, pid):
+        from dan.buildq.process_table import process_table, tree_cpu
+        return tree_cpu(pid, process_table(self.proc), sample=self.proc.cpu_seconds)
+
+
 def zone_ports():
-    from dan.adapters.cpu import rusage_cpu
-    from dan.buildq.process_table import process_table, tree_cpu
     from dan.program.zone_rules import ZoneRules
-    from dan.adapters.ccjin import Ccjin, Cjin
     from dan.adapters.clock import SystemClock
     from dan.adapters.files import LocalFiles
-    from dan.adapters.git import GitAdapter
-    from dan.adapters.launchd import Launchctl
-    from dan.adapters.proc import ProcAdapter
-    from dan.adapters.wuji import Wuji
 
     env = zone_environment(os.environ, os.path.expanduser)
     files = LocalFiles()
-    proc = ProcAdapter(cpu_reader=rusage_cpu)
-    clock = SystemClock()
-    return Ports(
-        files, clock, proc, GitAdapter(proc, files, env=env), GitAdapter(proc, files, env=env, executable=GIT),
-        Ccjin(proc, env.get("ZONE_CCJIN", "").strip() or "ccjin"),
-        Cjin(proc, env.get("ZONE_CCJIN", "").strip() or "cjin"),
-        Wuji(proc, files, clock, binary=ccwuji_binary(files.expanduser), env=env),
-        Launchctl(proc, files, clock), ZoneRules(files), lambda pid: tree_cpu(pid, process_table(proc), sample=proc.cpu_seconds),
+    return LocalZone(
+        files, SystemClock(), ZoneRules(files),
         env, Path.cwd(), ROOT, Path.home(),
         os.getuid(), os.getpid(), os.cpu_count(), platform.system(),
         lambda: os.getloadavg()[0], lambda: resource.getrusage(resource.RUSAGE_CHILDREN),

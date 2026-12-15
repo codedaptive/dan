@@ -6,7 +6,8 @@ import shutil
 import subprocess
 import sys
 import tarfile
-from functools import cache, partial
+from functools import cache, cached_property, partial
+from operator import attrgetter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,6 +19,7 @@ from dan.hooks.zone_guard.code_package_folder import (
     PACKAGE_MARKERS,
     code_package_folder,
 )
+from dan.model.errors import ProcessError
 from dan.ports.session import Backup, RuntimePorts
 from dan.program.tools import find_tool
 from dan.program.wujiflow import workflow
@@ -66,7 +68,7 @@ def _cron_path():
     os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
 
 
-def prepare_session_environment():
+def prepare_session_environment(*, ssh=True):
     _cron_path()
     # Git over SSH never hangs a loop: a connection that does not open in 20 s, or goes silent for a minute, fails
     # (2026-10-29: after a reboot, an ls-remote opened before the network was up hung the codegraph and aimodel loops
@@ -84,14 +86,21 @@ def prepare_session_environment():
     # The ssh agent: a herdr pane's SSH_AUTH_SOCK is herdr's forward of the attached terminal's agent, which goes dead
     # ("herdr.sock.unavailable") when no terminal is attached, and ssh then falls back to the locked key file. Use the
     # Mac's own agent (launchd's, which holds the key through the keychain) whenever the herdr one is in place.
-    if "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
-        try:
-            _sock = subprocess.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], capture_output=True,
-                                   text=True, errors="replace").stdout.strip()
-            if _sock:
-                os.environ["SSH_AUTH_SOCK"] = _sock
-        except OSError:
-            pass
+    if ssh and "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
+        restore_agent(ProcAdapter(), os.environ)
+
+
+def restore_agent(proc, env):
+    """Use launchd's agent for an SSH call with a missing or disconnected forwarded socket."""
+    socket = env.get("SSH_AUTH_SOCK", "")
+    if socket and "herdr" not in socket:
+        return
+    try:
+        agent = proc.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], stdin=None).text().strip()
+    except ProcessError:
+        return
+    if agent:
+        env["SSH_AUTH_SOCK"] = agent
 
 
 def supervisor(ports=None):
@@ -100,8 +109,27 @@ def supervisor(ports=None):
     return Supervisor(ports if ports is not None else runtime_ports())
 
 
+class LocalRuntime(RuntimePorts):
+    @cached_property
+    def proc(self):
+        return ProcAdapter(runner=lambda *args, **kwargs: self.run(*args, **kwargs))
+
+    @cached_property
+    def _flow(self):
+        return workflow(files=self.files, proc=self.proc, clock=self.clock)
+
+    history = cached_property(attrgetter("_flow.history"))
+    zit_try_lock = cached_property(attrgetter("_flow.zit_try_lock"))
+
+
 def runtime_ports(*, checkout=ROOT, run=None):
     from dan.adapters.session import spawn_owned
+
+    def start_ssh(cmd, exit_status):
+        # Own has validated and pinned the command. Local Git reads never reach this point.
+        if "codeteam-own" in ports.env.get("GIT_SSH_COMMAND", ""):
+            restore_agent(ports.proc, ports.env)
+        return spawn_owned(cmd, exit_status)
 
     @cache
     def land_module():
@@ -110,22 +138,18 @@ def runtime_ports(*, checkout=ROOT, run=None):
         from dan.landing.shared.records import team_type
         from dan.program.landing import landing_ports
 
-        landing = landing_ports(checkout / "bin", files, proc, clock)
+        landing = landing_ports(checkout / "bin", runtime=ports)
         return SimpleNamespace(Team=team_type(landing), append_findings=partial(append_findings, landing),
                                g1_outside_walls=partial(g1_outside_walls, ports=landing))
 
     files = LocalFiles()
     clock = SystemClock()
-    proc = ProcAdapter(runner=lambda *args, **kwargs: ports.run(*args, **kwargs))
-    flow = workflow(files=files, proc=proc, clock=clock)
-    ports = RuntimePorts(
-        files=files, clock=clock, proc=proc,
-        history=flow.history,
-        zit_try_lock=flow.zit_try_lock,
+    ports = LocalRuntime(
+        files=files, clock=clock,
         agents=Path.home() / "Library" / "LaunchAgents",
         resume_limit=int(os.environ.get("CT_API_RESUME_PER_RUN", "3")),
         read_tail=partial(read_tail, files),
-        wall_reader=wall_reader,
+        wall_reader=partial(wall_reader, files),
         backup=Backup(platform.system, mark),
         env=os.environ,
         checkout=checkout,
@@ -143,7 +167,7 @@ def runtime_ports(*, checkout=ROOT, run=None):
         parent_pid=os.getppid,
         kill=lambda pid, sig: os.kill(pid, sig),
         waitpid=lambda pid, flags: os.waitpid(pid, flags),
-        spawn_owned=spawn_owned,
+        spawn_owned=start_ssh,
         replace_process=os.execv,
         which=shutil.which,
         mkdir=Path.mkdir,
@@ -165,10 +189,10 @@ def runtime_ports(*, checkout=ROOT, run=None):
     return ports
 
 
-def wall_reader():
+def wall_reader(files):
     # Match the old push-up failure path when the checkout lacks the rules.
     from dan.program.walls import load_walls
-    return load_walls
+    return partial(load_walls, files=files)
 
 
 def open_session(ports, usage):

@@ -10,7 +10,8 @@ from dan.ports.deck import DeckPorts
 from dan.ports.git import RepositoryNames
 from dan.program.session import open_session, runtime_ports
 from dan.team.constants import CT_HOME
-from .program import LoopManifest, clock, files, git, open_panes, open_team, proc
+from .machine import machine, open_panes
+from .program import open_team
 
 
 def deck_session(names: RepositoryNames):
@@ -21,16 +22,12 @@ def deck_session(names: RepositoryNames):
 
 
 def read_mail(path):
-    return closing(SqliteMailStore(path, files=files, clock=clock, read_only=True))
+    return closing(SqliteMailStore(path, files=machine.files, clock=machine.clock, read_only=True))
 
 
 def deck_ports():
     from dan.buildq.capacity import disk_free_gib
-    reader = deck_session(git)
-
-    class DeckManifest(LoopManifest):
-        session = reader
-
-    team = partial(open_team, session=reader, manifest_type=DeckManifest)
-    return DeckPorts(files, clock, proc, os.environ, Path.home(), open_panes, read_mail,
-                     reader.Team, team, partial(disk_free_gib, proc=proc))
+    reader = deck_session(machine.git)
+    team = partial(open_team, session=reader)
+    return DeckPorts(machine.files, machine.clock, machine.proc, os.environ, Path.home(), open_panes, read_mail,
+                     reader.Team, team, partial(disk_free_gib, proc=machine.proc))

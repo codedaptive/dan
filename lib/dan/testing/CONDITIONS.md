@@ -53,3 +53,6 @@
 ## Runtime
 
 - Session commands, owned children and patrol observations share the fixture clock and files — lib/dan/contracts/test_patrol.py::test_lane_evidence
+- The slot watch observes a private process list and preserves the tool exit — tests/program/test_child_entries.py::test_slot_child
+- A private Git checkout, Make probe, unavailable runner and build tool exercise detached execution — tests/program/test_child_entries.py::test_detached_zone_fallback
+- Pytest and its children use the session temporary directory for bytecode — tests/unit/test_dan_layers.py::test_bytecode_stays_in_pytest_temp

@@ -8,14 +8,14 @@ from pathlib import Path
 from dan.ports.cli import CommandPorts
 
 from . import program
-from .program import v1
+from .machine import machine
 
 
 _session = attrgetter('ports.seats.session')
 
 
 def _zones(team, lanes):
-    return v1.zone_folders(_session(team), lanes)
+    return program.loop_session().zone_folders(_session(team), lanes)
 
 
 def _route(tool, manifest, args):
@@ -24,7 +24,8 @@ def _route(tool, manifest, args):
 
 
 def command_ports():
+    v1 = program.loop_session()
     inbox = Path.home() / "devlop/team-codeteam/creator-inbox.log"
-    return CommandPorts(program.files, program.clock, program.proc, program.git, os.environ, inbox,
+    return CommandPorts(machine.files, machine.clock, machine.proc, machine.git, os.environ, inbox,
                         print, partial(print, file=sys.stderr), program.open_team, _session, v1.cmd_await,
                         v1.post, _zones, v1._someone_inside, _route)

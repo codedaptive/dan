@@ -1,10 +1,9 @@
 from dan.landing.docs_pass.versions import LEVELS
 from dan.landing.land_files import DRAIN_CHECK
 from dan.landing.review.findings import FINDING_KINDS
-from dan.ports.landing import LandingPorts
 
 
-def parser(ports: LandingPorts):
+def parser():
     import argparse
 
     ap = argparse.ArgumentParser(prog="codeteam-land")
@@ -291,8 +290,9 @@ def parser(ports: LandingPorts):
     return ap
 
 
-def main(ports: LandingPorts, argv):
-    a = parser(ports).parse_args(argv)
+def main(open_ports, argv):
+    a = parser().parse_args(argv)
+    ports = open_ports()
     with ports.manifest_scope(a.manifest):
         make_team, commands = ports.dispatch()
         team = make_team(

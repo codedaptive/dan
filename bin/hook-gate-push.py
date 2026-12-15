@@ -3,4 +3,6 @@ import sys
 from dan.hooks.gate_push import gate
 from dan.program.hooks import session
 
-gate(session(), sys.argv[1], sys.argv[2])
+if __name__ == "__main__":
+    timestamp, mode = sys.argv[1], sys.argv[2]
+    gate(session(), timestamp, mode)

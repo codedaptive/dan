@@ -1,7 +1,7 @@
 """Runner, watchdog and Xcode program wiring. Only the watch needs this in the slot client."""
 import os
 import sys
-from functools import partial
+from functools import cached_property, partial
 from pathlib import Path
 
 from dan.program.interpreter import require_python
@@ -11,23 +11,38 @@ from dan.adapters.ccjin import Cjin
 from dan.adapters.cpu import rusage_cpu
 from dan.buildq.rules import queue_rules
 from buildq.slot.wiring import LocalSlot
-from dan.adapters.launchd import Launchctl
 from dan.adapters.panes import TerminalPanes
-from dan.buildq.dependencies import Ports
 from dan.model.errors import InstallFailed
 
 
-def local_ports(root):
-    base = LocalSlot(root, cpu_reader=rusage_cpu)
-    launchd: Launchctl = base.launchd
-    panes = TerminalPanes(base.proc, base.files, base.clock, "codeteam", herdr="/opt/homebrew/bin/herdr",
-                          tmux="tmux", socket="codeteam", env=base.env, directory=root,
-                          use_terminal=False, launchd=launchd)
-    return Ports(jin=Cjin(base.proc, "cjin"), files=base.files, clock=base.clock, proc=base.proc, launchd=launchd, git=base.git,
-                 rules=queue_rules(), root=root, home=base.home, cwd=base.cwd, env=base.env,
-                 pid=base.pid, uid=base.uid, python=base.python, ticket_suffix=base.ticket_suffix,
-                 expand=base.expand, report=base.report, panes=panes, cores=os.cpu_count() or 8,
-                 priority=os.getpriority(os.PRIO_PROCESS, 0), emit=partial(print, flush=True))
+class LocalQueue(LocalSlot):
+    """The watch, installer and runner share a slot, each opening only its own services."""
+
+    def __init__(self, root):
+        super().__init__(root, cpu_reader=rusage_cpu)
+        self.emit = partial(print, flush=True)
+
+    @cached_property
+    def cores(self):
+        return os.cpu_count() or 8
+
+    @cached_property
+    def priority(self):
+        return os.getpriority(os.PRIO_PROCESS, 0)
+
+    @cached_property
+    def rules(self):
+        return queue_rules()
+
+    @cached_property
+    def jin(self):
+        return Cjin(self.proc, "cjin")
+
+    @cached_property
+    def panes(self):
+        return TerminalPanes(self.proc, self.files, self.clock, "codeteam", herdr="/opt/homebrew/bin/herdr",
+                             tmux="tmux", socket="codeteam", env=self.env, directory=self.root,
+                             use_terminal=False, launchd=self.launchd)
 
 
 def install_service(install, ports):

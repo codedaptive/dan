@@ -23,13 +23,14 @@ if "dan-root" not in sys._xoptions and not (_checkout / "bin/dan").is_dir() and 
     entry = (_checkout / "share").resolve().parent / "bin" / Path(__file__).name
     os.execv(sys.executable, [sys.executable, "-X", f"dan-root={ROOT}", str(entry), *sys.argv[1:]])
 
-from buildq.wiring import install_service, local_ports
+from buildq.wiring import install_service, LocalQueue
 from dan.buildq.watchdog.install import install
 from dan.buildq.watchdog.check import check
 
 if __name__ == "__main__":
-    ports = local_ports(ROOT)
-    if sys.argv[1:] == ["install"]:
+    install_requested = sys.argv[1:] == ["install"]
+    ports = LocalQueue(ROOT)
+    if install_requested:
         install_service(install, ports)
     else:
         check(ports)
