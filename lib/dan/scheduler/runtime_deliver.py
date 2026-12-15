@@ -7,8 +7,10 @@ sent_text, so screen_hold can tell the loop's own paste left unsent in the box f
 deliver's screen_hold sends that paste Enter under the same typing_refused check, since mail is typed next."""
 from dan.model.errors import Refused
 from dan.model.mail import RUNTIME
+from dan.model.scheduler import READY
 from dan.model.team import Session
 
+from .transcript_state import transcript_state
 from .typing_refused import typing_refused
 
 
@@ -25,7 +27,13 @@ def deliver(self, s: Session, mids, st):
     msgs = [m for m in (self.store.get(x) for x in mids) if m]
     if not msgs:
         return
-    owner = typing_refused(self, s, st.setdefault(s.key, {}), "deliver")
+    rec = st.setdefault(s.key, {})
+    if rec.get("refresh_mids") and rec.get("status") in READY:
+        # A ready observation can be stale by the time the loop reaches this seat.
+        path = self.transcript(rec)
+        if path and transcript_state(self.files, path)[0] == "in-turn":
+            return
+    owner = typing_refused(self, s, rec, "deliver")
     if owner:
         # Not the process this start recorded: no key and no text, held like the transport's Refused.
         _hold(self, s, msgs, owner)
@@ -43,10 +51,12 @@ def deliver(self, s: Session, mids, st):
         return
     for m in msgs:
         self.store.mark(m["id"], "delivered")
-    rec = st.setdefault(s.key, {})
     rec.update({"delivered_at": self.clock.now(), "awaiting_turn": True, "last_mids": [m["id"] for m in msgs],
                 "last_mid": None, "delivered_seq": rec.get("seq"), "sent_text": text,
                 "compacting": msgs[0]["kind"] == RUNTIME and msgs[0]["body"].startswith("/compact")})
+    if rec["compacting"] and msgs[0]["id"] in (rec.get("refresh_mids") or ()):
+        # A warning issued while compact-now was waiting for this turn end is covered too.
+        rec["refreshed_at"] = rec["delivered_at"]
     if msgs[0]["kind"] == RUNTIME and msgs[0]["body"] == "/clear":
         rec["cleared_at"] = rec["delivered_at"]     # its session may go on in a new transcript: follow_clear
     self.log(f"deliver {', '.join('#%d %s' % (m['id'], m['kind']) for m in msgs)} to {s.display}")

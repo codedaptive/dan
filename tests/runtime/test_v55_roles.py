@@ -108,3 +108,58 @@ def test_zone_template_precedence(runtime_session, shared_files, scripted):
     t = SimpleNamespace(m={"land": {"v55": True, "enabled": True, "approval": "scripted" if scripted else "kong"}})
     expected = "zone-v55-scripted.md" if scripted else "zone-v55.md"
     assert runtime_session._lane_template(t, "cli", {}) == folder / expected
+
+
+@pytest.mark.parametrize("land,expected", [
+    ({}, None),
+    ({"root_files": ["jin.toml"]}, "it for the zone's unit and zone checks"),
+    ({"jin": "2", "root_files": ["jin.toml"]}, "it for the zone's unit and zone checks"),
+    ({"jin": 2}, "its commit"),
+    ({"jin": 2, "root_files": ["jin.toml"]}, "its commit"),
+])
+def test_scripted_proof_target(runtime_session, land, expected):
+    t = SimpleNamespace(m={"land": {"approval": "scripted", **land}})
+    review = runtime_session.approval_role_values(t)["zone_kong_review"]
+    if expected is None:
+        assert "ccjin" not in review
+    else:
+        assert f"`ccjin proven` passes on {expected}" in review
+        assert ("unit and zone checks" in review) == (expected != "its commit")
+
+
+@pytest.mark.parametrize("land,legacy", [({"jin": 2}, False), ({"root_files": ["jin.toml"]}, True)])
+def test_owns_lane_still_requires_checks(runtime_session, land, legacy):
+    t = SimpleNamespace(m={"land": land})
+    with pytest.raises(SystemExit, match="owns lane needs `jin_checks`") as error:
+        runtime_session._lane_template(t, "cli", {"path": ".", "owns": ["lib/cli"]})
+    assert ("ccjin run" in str(error.value)) == legacy
+
+
+def test_kong_files_only_own_findings(lab_roles):
+    t = lab_roles.team(False)
+    t.m["review"] = "fix-forward"
+    values = lab_roles.cl._review_values(t, "land")
+    step = values["kong_code_findings"]
+    assert "file only your own code findings" in step
+    assert "files each `FIX-FORWARD:` line" in step and "file none of those by hand" in step
+    assert "the lead returned in the squash message" not in step
+    rows = values["kong_finding_rows"]
+    assert "File your own code finding" in rows and "FIX-FORWARD:" not in rows
+
+
+@pytest.mark.parametrize("approval,review,lab", [
+    ("kong", "fix-forward", False),
+    ("scripted", "send-back", False),
+    ("scripted", "fix-forward", True),
+])
+def test_zone_squash_findings(lab_roles, approval, review, lab):
+    t = lab_roles.team(lab)
+    t.m["land"].update(v55=True, approval=approval)
+    t.m["review"] = review
+    text = lab_roles.cl.land_role_values(t)["zone_kong_review"]
+    assert "landing tool files each `FIX-FORWARD:` line of the squash message at publish" in text
+    assert "one line each, at column 0" in text
+    assert "`FIX-FORWARD: <file:line> sev <1-3> (<zone>) <kind>: <what>`" in text
+    assert "spec, architecture, boundary, layer, security, test, comment, convention or other" in text
+    assert ("Kong" in text) == (approval == "kong")
+    assert "send-back" not in text and "in his approval" not in text

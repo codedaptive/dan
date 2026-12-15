@@ -6,18 +6,19 @@ from dan.model.errors import GitError
 from dan.zone.ccjin_json import ccjin_json
 from dan.zone.commit_record_options import commit_record_options
 from dan.zone.constants import PASSING
-from dan.zone.jin_team import jin_team
+from dan.zone.jin_team import jin_version
 from dan.zone.lane_jin_checks import lane_jin_checks
 from dan.zone.latest_commit_records import latest_commit_records
 from dan.zone.nameless_lane import nameless_lane
 from dan.zone.no_checks_line import no_checks_line
+from dan.zone.proof import proven
 
 
 def cmd_commit_record(args: list[str], *, ports) -> int:
     """zone-tool commit-record <commit> [--key K]: look up clean unit results, newest per key.
 
     Exit 0 clean, 1 when some key's newest record failed, 2 no record at the commit (or a commit that does not
-    resolve). On a ccjin team (jin_team) the commit's own receipts answer (_jin_record); on a lane listing
+    resolve). Jin 2 reads proven at the resolved commit. Jin 1 reads receipts (_jin_record). On a lane listing
     jin_checks (or the orc zone listing orchestrator_jin_checks), only its unit ids count."""
     revision, key = commit_record_options(args)
     root = Path(ports.git.root(str(ports.cwd)))
@@ -26,7 +27,12 @@ def cmd_commit_record(args: list[str], *, ports) -> int:
     except GitError:
         print(f"none: no clean unit-group record at {revision}")
         return 2
-    if jin_team(ports.env, ports=ports):
+    version = jin_version(ports.env, ports=ports)
+    if version == 2:
+        if key is not None:
+            print(f"commit-record: --key {key} cannot narrow under cjin: it is ignored")
+        return proven(root, commit, status=False, ports=ports)
+    if version == 1:
         return _jin_record(root, commit, key, ports=ports)
     latest = latest_commit_records(root, commit, key, ports=ports)
     if not latest:

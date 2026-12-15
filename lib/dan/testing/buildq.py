@@ -10,6 +10,7 @@ from dan.model.process import Result
 
 
 def queue_services(folder):
+    from dan.fakes.ccjin import FakeJin
     from dan.fakes.clock import FakeClock
     from dan.fakes.files import FakeFiles
     from dan.fakes.git import FakeGit
@@ -25,7 +26,9 @@ def queue_services(folder):
     files = FakeFiles(folder, clock=clock)
     jobs = FakeLaunchctl(clock)
     jobs.files = files
-    return dict(files=files, clock=clock, proc=FakeProc(clock, files=files), launchd=jobs, git=FakeGit(clock),
+    proc = FakeProc(clock, files=files)
+    return dict(files=files, clock=clock, proc=proc, launchd=jobs, git=FakeGit(clock),
+                jin=FakeJin(clock, {}, proc=proc),
                 panes=FakePanes(clock), root=folder / "checkout", home=folder, cwd=folder,
                 expand=expand, emit=partial(print, flush=True), report=lambda message: print(message, file=sys.stderr, flush=True),
                 pid=4242, uid=1234, cores=8, priority=0, env={}, ticket_suffix=lambda: "abc123")

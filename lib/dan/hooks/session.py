@@ -7,6 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
+from dan.paths.context_state import context_state_path
+
 if TYPE_CHECKING:
     from dan.ports.hooks import HookPorts
 
@@ -37,6 +39,8 @@ class Session:
         self.ENV_OWNS = env.get("CODETEAM_OWNS", "").split(":")
         self.MOOT = self.TEAM_ROOT is None or self.TEAM_ROOT.name.removeprefix("team-") == "moot"
         self.MANIFEST = self.expand(env.get("CODETEAM_MANIFEST", ""))
+        manifest = self.MANIFEST if "CODETEAM_MANIFEST" in env else "x"
+        self.CONTEXT_STATE = context_state_path(self.SWT, self.CT_HOME, manifest, self.LANE)
         self.ORC_ZONE = self.LANE == "orc" and not self.SWT and bool(self.MANIFEST)
         name = self.TEAM_ROOT.name.removeprefix("team-") if self.TEAM_ROOT else ""
         self.manifest = self.MANIFEST or str(self.CT_HOME / "teams" / f"{name}.toml")

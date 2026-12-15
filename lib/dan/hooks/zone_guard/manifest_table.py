@@ -3,7 +3,7 @@
 idle_mode, charter, designer_seat, docs_seat, workshop_refusal and integrator_session read their keys from it. A
 manifest that cannot be read or parsed reads as an empty table, so each caller answers as if its key were unset.
 
-jin_team and generated_write let deeply nested input raise. Only generated_write caches the result.
+jin_team and generated_write let deeply nested input raise. Both cache the result for the event.
 """
 
 

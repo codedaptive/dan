@@ -32,7 +32,9 @@ def start(self, s: Session, st, resume=False) -> bool:
         # and its mail waits in the queue for delivery after that turn.
         seat = st.get(s.key, {}).get("seat_resume")
         mail = []
-        if getattr(self.team, "mail_in_first_prompt", True) and not seat:
+        # A queued compact-now owns the first delivery after startup, ahead of even older mail.
+        refreshing = fresh.get(s.key, {}).get("refresh_mids")
+        if getattr(self.team, "mail_in_first_prompt", True) and not seat and not refreshing:
             mail = [m for m in self.store.pending(s.key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
         starting_at = self.clock.now()
         # The claim resets first_turn_seen so a start killed before rec lands cannot pair this starting_at with

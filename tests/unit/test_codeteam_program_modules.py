@@ -44,9 +44,22 @@ from dan.integration.program_modules import program_modules
      {"bin/prog", "share/codeteam_hang.py", "share/codeteam_quoted_helper.py"}),
     ({"bin/prog": "import codeteam_hang\n", "share/codeteam_hang.py": 'x = "codeteam_quoted_helper.py"\n'},
      "bin/prog", {"bin/prog", "share/codeteam_hang.py"}),
+    ({"bin/prog": "from buildq import wiring as w", "bin/buildq/__init__.py": "",
+      "bin/buildq/wiring.py": "import dan.runner.main", "lib/dan/__init__.py": "",
+      "lib/dan/runner/__init__.py": "from . import config", "lib/dan/runner/config.py": "",
+      "lib/dan/runner/main.py": "from .. import (model, helpers as h)\nfrom .local import x",
+      "lib/dan/runner/local.py": "import buildq.wiring", "lib/dan/model/__init__.py": "",
+      "lib/dan/helpers.py": "import codeteam_old", "share/codeteam_old.py": "",
+      "lib/dan/unrelated.py": ""}, "bin/prog",
+     {"bin/prog", "bin/buildq/__init__.py", "bin/buildq/wiring.py", "lib/dan/__init__.py",
+      "lib/dan/runner/__init__.py", "lib/dan/runner/main.py", "lib/dan/runner/local.py",
+      "lib/dan/runner/config.py", "lib/dan/model/__init__.py", "lib/dan/helpers.py", "share/codeteam_old.py"}),
+    ({"bin/prog": '"""\nimport dan.real\n"""\nimport danish.a, buildqx.b\nfrom dan.p.missing import x',
+      "lib/dan/real.py": "", "lib/dan/p/__init__.py": "", "bin/buildqx/b.py": "", "lib/danish/a.py": ""},
+     "bin/prog", {"bin/prog", "lib/dan/real.py", "lib/dan/p/__init__.py"}),
 ], ids=["direct-indirect", "missing-module", "string-comment", "missing-program",
         "jj-pieces", "hang-pieces", "tm-pieces", "launchd-pieces", "kinds-pytest-pieces",
-        "piece-import", "prefix-guard", "by-path-loader", "by-path-missing"])
+        "piece-import", "prefix-guard", "by-path-loader", "by-path-missing", "packages-and-relative-imports", "conservative-import-lines"])
 def test_program_modules(shared_files, tmp_path, files, program, expected):
     for name, text in files.items():
         shared_files.ensure_folder((tmp_path / name).parent)

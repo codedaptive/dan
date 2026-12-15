@@ -53,3 +53,10 @@
 - Landing has the configured minimum parallelism and class priority — tests/buildq/scenarios/test_disk_and_gate.py::test_gate_priority
 - The heartbeat, hold log and history match the records written by main byte for byte — tests/buildq/runner/test_main_queue.py::test_main_runner_files
 - A stalled settlement keeps the original exit even when another ticket acquires the same pid — tests/buildq/scenarios/test_restart.py::test_exit_survives_pid_reuse
+
+- A Jin 2 job proves in its worktree, repeats exit 5 once and settles without record history — tests/buildq/runner/test_buildq_prove.py::test_proof_job
+- A broken proof names the refusal, error or unexpected exit — tests/buildq/runner/test_buildq_prove.py::test_broken_reasons
+- Malformed, incomplete and previous batch reports cannot give a verdict — tests/buildq/runner/test_buildq_prove.py::test_invalid_or_previous_report
+- A trailing diagnostic preserves the entire large report — tests/buildq/runner/test_buildq_prove.py::test_full_report_before_diagnostic
+- Only a missing log defaults to offset zero — tests/buildq/runner/test_buildq_prove.py::test_log_stat_failure
+- A stalled log offset write cannot start a child or reuse an old report — tests/buildq/runner/test_buildq_prove.py::test_offset_lock_stall

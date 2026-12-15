@@ -3,7 +3,7 @@ import time
 
 
 from dan.hooks.zone_guard.hotfix_notice import hotfix_notice
-from dan.hooks.zone_guard.idle_mode import idle_mode
+from dan.hooks.zone_guard.idle_mode import TURN_END_STEPS, idle_mode
 from dan.hooks.zone_guard.load_state import load_state
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.save_state import save_state
@@ -68,9 +68,13 @@ def _compact_text(ctx, d):
     # Not posted as an inbox message (2026-10-23): unread mail makes codeteam's wake relaunch a
     # sleeping lane, which is how team-aimodel's lanes came back after Bob had stopped them.
     log(ctx, "prepare", f"{pct}% of {window}")
+    if ctx.env.get("CODETEAM_RUNTIME") == "herdr":
+        steps = TURN_END_STEPS
+    else:
+        steps = _CLEAR_STEPS if idle_mode(ctx) == "clear" else _COMPACT_STEPS
     return (f"Context check ({hhmm}): your context is at {pct}% of its {window // 1000}k window and "
             "compacts on its own at 100%. Finish the step you are on and start no new one. "
-            + (_CLEAR_STEPS if idle_mode(ctx) == "clear" else _COMPACT_STEPS))
+            + steps)
 
 
 def mode_context(ctx, d):

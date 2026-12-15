@@ -99,7 +99,13 @@ receipts = pytest.fixture(name="receipts", params=["ccjin", "receipts"])(_projec
 
 @pytest.fixture
 def broken_jin(tmp_path):
-    return (Cjin(ProcAdapter(), str(tmp_path / "absent")), Cjin(ProcAdapter(), executable("echo")))
+    proc = FakeProc(FakeClock())
+
+    def echo(call):
+        return 0, Result(0, " ".join(call.argv[1:]).encode())
+
+    proc.programs["echo"] = echo
+    return (Cjin(proc, str(tmp_path / "absent")), Cjin(proc, "echo"))
 
 
 @pytest.fixture(params=["cjin", "memory"])
@@ -122,8 +128,13 @@ def batched(request, tmp_path):
         return store, tmp_path
 
     def command(call):
-        binary, verb, flag = call.argv
+        binary, verb, *paths, flag = call.argv
         assert (binary, flag, call.cwd) == ("cjin", "--json", str(tmp_path))
+        if verb == "tests-for":
+            rows = store.tests_for(tmp_path, paths)
+            answer = {"version": 1, "tests": [dict(row, time=clock.now()) for row in rows]}
+            return 0, Result(0, json.dumps(answer).encode())
+        assert not paths
         action = {"prove": store.prove, "proven": store.proven}[verb]
         proof = action(tmp_path)
         return 0, Result(proof["exit"], json.dumps(proof).encode())

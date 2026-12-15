@@ -10,3 +10,9 @@
 - The guard evaluates the recorded decisions against isolated repository state — zone/tests/test_zone_guard_decisions.py::test_zone_decision
 - The manifest checker and zone guard give hooks and shared distinct owners — zone/tests/validation/test_hook_owners.py::test_hook_owners
 - A missing HEAD or ancestor at exit 128 logs a skip and leaves the worktree untouched — tests/runtime/integration/test_zone_guard_shell_writes.py::test_missing_head_logs_skip
+
+- Jin 2 refuses direct test tools, their launchers and legacy run with one message — zone/tests/test_zone_guard_jin2.py::test_prove_only
+- Jin 2 proof, planning and read commands pass the test route — zone/tests/test_zone_guard_jin2.py::test_read_or_prove
+- Other teams keep their receipt and make advice — zone/tests/test_zone_guard_jin2.py::test_legacy_advice
+- Lane notices name the team's proof verb — zone/tests/test_zone_guard_jin2.py::test_notice
+- Herdr warns the main seat once at the threshold and records the request for turn end — zone/tests/test_zone_guard_context_turn.py::test_turn_end_warning

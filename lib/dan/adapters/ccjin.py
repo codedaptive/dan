@@ -3,7 +3,7 @@
 import json
 import re
 
-from dan.jin.argv import json_words
+from dan.jin.argv import json_words, prove_words
 from dan.jin.proof import read_proof
 from dan.jin.receipts import ReceiptSelection, receipt_proof
 from dan.model.errors import JinError, ProcessError
@@ -42,6 +42,25 @@ class _Cli:
 
 
 class Cjin(_Cli):
+    def start_prove(self, root, *, env, log, nice):
+        return self.proc.start_job(prove_words(self.binary), cwd=str(root), env=env,
+                                   new_session=True, stream=False, log=log, nice=nice)
+
+    def tests_for(self, root, files, *, env=None):
+        if not files:
+            return []
+        result = self._run(root, json_words(["tests-for", *files]), env)
+        if result.returncode:
+            raise JinError(f"cjin tests-for exited {result.returncode}: {result.error_text().strip()}")
+        answer = self._decode(result) or {}
+        rows = answer.get("tests")
+        keys = ("test", "file", "result_id", "outcome")
+        if (type(answer.get("version")) is not int or answer["version"] != 1 or not isinstance(rows, list)
+                or any(not isinstance(row, dict) or not all(isinstance(row.get(k), str) for k in keys)
+                       for row in rows)):
+            raise JinError("cjin tests-for returned invalid registrations")
+        return [{key: row[key] for key in keys} for row in rows]
+
     def prove(self, root, *, base=None, env=None) -> Proof:
         words = ["prove", *(("--base", base) if base is not None else ())]
         return read_proof("prove", self._json(root, words, env))

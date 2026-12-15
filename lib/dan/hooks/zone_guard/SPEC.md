@@ -132,9 +132,9 @@ event (argv[1]):
             with --pathspec-from-file also judge that top. git merge and add (but for a
             workshop file or a request-folder SPEC or INTERFACE file) are not judged (S-43).
   context   PostToolUse. At 70% of the context window, tells the session to finish
-            its step and end its turn; once it is idle the loop then types /refocus,
-            /prepare-for-compact, /compact and /recover-from-compact, or, when the
-            manifest's [v2] idle_mode is "clear", /refocus and /start-clean; not
+            its step and end its turn. On herdr the loop sends /compact at the
+            next turn end even with background leads, then the resume line.
+            Mail waits until the resume turn ends. The warning itself is never
             posted as an inbox message. For a request lead's call whose cwd or
             paths lie in one of its lane's request folders
             (<team>/wo/<lane>/<request>), shows land's

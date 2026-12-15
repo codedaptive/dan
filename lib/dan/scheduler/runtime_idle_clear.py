@@ -9,7 +9,7 @@ from .last_own_line import last_own_line
 from .last_turn_end import last_turn_end
 from .missing_commands import missing_commands
 from .moot_answers import moot_answers
-from .prepare_point import prepare_point
+from .prepare_point import launch_context, prepare_point
 from .queue_refresh import queue_refresh
 from .transcript_usage import transcript_usage
 
@@ -26,7 +26,7 @@ def idle_clear(self, status, pending, st, now, held, sessions):
     Only a ready session with nothing queued or held for it that is not held is looked at; a held one mid-clear
     keeps its record until the hold lifts. Start: a session idle refresh_idle_min (50) by its transcript's last
     record (a keep_awake session: since its last own line), or at once when its context has reached the hook's 70%
-    point (prepare_point: the hook asks it to wait for the loop's clear), nothing queued, no view, draft, awaited
+    point without a recorded warning (prepare_point), nothing queued, no view, draft, awaited
     turn, no-turn episode, pending stop, background hold or background task, not in refresh_skip, context at least
     CLEAR_MIN_TOKENS, and not refreshed or cleared since its last [codeteam] prompt, gets /refocus and
     `/start-clean <key>` when moot answers for it, otherwise the refresh (compacting instead). When a command the
@@ -62,7 +62,8 @@ def _begin(self, s, st, p, now, idle_s, pending):
         last = last_own_line(self.files, p) or last
     if last is None or ctx < CLEAR_MIN_TOKENS:
         return False
-    if now - last < idle_s and ctx < prepare_point(self.ports, self.team.dir / "launch" / f"{s.key}.sh"):
+    if now - last < idle_s and ctx < prepare_point(
+            self.ports, launch_context(self.files, self.team.dir / "launch" / f"{s.key}.sh")):
         return False
     if rec.get("refreshed_at") and not (prompt and prompt > rec["refreshed_at"]):
         return False

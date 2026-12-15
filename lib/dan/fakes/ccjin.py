@@ -5,11 +5,12 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
+from pathlib import PurePosixPath
 from shlex import join
 
 from dan.fakes.clock import FakeClock
 from dan.fakes.proc import FakeProc
-from dan.jin.argv import json_words
+from dan.jin.argv import json_words, prove_words
 from dan.jin.receipts import ReceiptSelection, receipt_proof
 from dan.model.errors import JinError
 from dan.model.jin import Proof, TestResult
@@ -239,8 +240,9 @@ class FakeReceiptJin(ReceiptSelection):
 class FakeJin:
     """Jin 2 inventory, with per-test registrations keyed by the covered input snapshot."""
 
-    def __init__(self, clock: FakeClock, tests: dict[str, Check], *, recorded=True, batch_size=60):
+    def __init__(self, clock: FakeClock, tests: dict[str, Check], *, recorded=True, batch_size=60, proc=None):
         self.clock, self.tests = clock, dict(tests)
+        self.proc = proc or FakeProc(clock)
         self.recorded, self.batch_size = recorded, batch_size
         self.calls = []
         self.has_store = recorded
@@ -253,6 +255,32 @@ class FakeJin:
         name = f"{len(self.commits) + 1:040x}"
         self.commits[name] = self.commits["HEAD"] = self.files.copy()
         return name
+
+    def start_prove(self, root, *, env, log, nice):
+        def run(call):
+            proof = self.prove(root, env=call.env)
+            return 0, Result(proof["exit"], (json.dumps(proof) + "\n").encode())
+
+        self.proc.programs["cjin"] = run
+        return self.proc.start_job(prove_words("cjin"), cwd=str(root), env=env,
+                                   new_session=True, stream=False, log=log, nice=nice)
+
+    def tests_for(self, root, files, *, env=None):
+        if not files:
+            return []
+        self.calls.append(("tests-for", root, files, env))
+        if not self.has_store:
+            raise JinError("no inventory")
+        rows = []
+        for path in dict.fromkeys(str(PurePosixPath(p)) for p in files):
+            if path not in self.files:
+                continue
+            seen = set()
+            for (name, inputs), (result_id, outcome, _) in reversed(self.results.items()):
+                if name not in seen and (path, self.files[path]) in inputs:
+                    rows.append(dict(file=path, test=name, result_id=result_id, outcome=outcome))
+                    seen.add(name)
+        return rows
 
     def prove(self, root, *, base=None, env=None) -> Proof:
         self.calls.append(("prove", root, base, env))

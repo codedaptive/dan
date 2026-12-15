@@ -200,3 +200,6 @@
 - Checked commands inherit streams and raise with the failed command and status — lib/dan/contracts/test_proc.py::test_checked_command
 - Direct child paths include hidden entries — lib/dan/contracts/test_files.py::test_claim_and_remove
 - A landing block installs and restores both signal handlers only on the main thread — tests/program/test_term_handlers.py::test_main_thread_sets_both_handlers_for_the_block_and_restores_them
+
+- The Jin 2 job runs one detached proof with the caller's log, environment and priority — lib/dan/contracts/test_ccjin.py::test_start_prove
+- Jin 2 file queries return only current registered tests and their result IDs — lib/dan/contracts/test_ccjin.py::test_tests_for

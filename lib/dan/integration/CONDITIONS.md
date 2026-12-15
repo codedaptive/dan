@@ -38,3 +38,8 @@
 - A vanished batch entry with no landing record returns the gate status — lib/dan/integration/tests/test_records.py::test_batch_entry_vanishes
 - Two-dot comparison keeps added line numbers by new-side path — tests/unit/test_land_diff_plus_lines.py::test_diff_plus_lines
 - A missing or unmergeable set of independent bases has no synthetic base — tests/unit/test_land_merged_base.py::test_merged_base_without_result
+
+- Restart selection follows Dan and buildq packages, initializers, relative imports and share dependencies — tests/unit/test_codeteam_program_modules.py::test_program_modules
+
+- Jin 2 gives one proof per RIT zone while legacy teams keep check and template selection — tests/unit/test_rit_steps.py::test_rit_steps
+- A Jin 2 RIT step quotes its executable without consulting lane IDs or roots — lib/dan/integration/tests/test_selection.py::test_rit_prove_uses_only_tool_lookup

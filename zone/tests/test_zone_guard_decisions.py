@@ -36,8 +36,7 @@ def test_zone_decision(setup, row):
     assert (status, ctx.stdout.getvalue(), ctx.stderr.getvalue()) == (
         row["exit"], row["stdout"].replace("{clock}", clock), row["stderr"])
     if row["mode"] == "context":
-        from dan.hooks.zone_guard.state_file import state_file
-        state = json.loads(files.read_text(state_file(ctx)))
+        state = json.loads(files.read_text(ctx.CONTEXT_STATE))
         assert state == {"session": row["event"]["session_id"], "prompted": 123.0, "at": 150000}
     if files.exists(ctx.LOG):
         assert "error_fail_open" not in files.read_text(ctx.LOG)

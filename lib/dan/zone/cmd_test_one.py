@@ -16,11 +16,12 @@ from dan.zone.ccjin_run_log import ccjin_run_log
 from dan.zone.ccjin_widen_call import ccjin_widen_call
 from dan.zone.comma_dir_refused import comma_dir_refused
 from dan.zone.is_zone_target import is_zone_target
-from dan.zone.jin_team import jin_team
+from dan.zone.jin_team import jin_version
 from dan.zone.lane_run_tmpdir import lane_run_tmpdir
 from dan.zone.narrowed_no_run import narrowed_no_run
 from dan.zone.narrowed_zone_refused import narrowed_zone_refused
 from dan.zone.plan import plan_tests
+from dan.zone.proof import prove
 from dan.zone.run_group import test_group
 from dan.zone.run_planned import run_planned
 from dan.zone.storage import is_dir
@@ -112,7 +113,8 @@ def cmd_test_one(args, *, ports):
     no existing folder), removed when the run ends, so side-by-side runs never share pytest's basetemp. Only here, not
     in `zone-tool test`, so a build run outside test-one keeps the caller's TMPDIR: SwiftPM's build-folder locks live
     there (DECISIONS 395). sccache is not one of them: its wrapper starts it with its own fixed TMPDIR. A build a test-one child starts gets the run's folder.
-    On a ccjin team (jin_team) none of the above applies, unless CODETEAM_CCJIN_INNER is "1" (the test-one inside
+    Jin 2 proves the tree after the comma and whole-set guards, ignoring selectors.
+    On a Jin 1 team none of the above applies, unless CODETEAM_CCJIN_INNER is "1" (the test-one inside
     the one command check ccjin_command_run runs, which takes the run above and so honours PYTEST_ARGS, and never
     starts ccjin again): the exit is ccjin_test's rc (ccjin_command_run's for a folder that is no zone) for DIR's
     checks at the level the run's group resolves to (ccjin_level; integration runs level zone, else level
@@ -133,7 +135,10 @@ def cmd_test_one(args, *, ports):
         return 2
     if whole_set_refused(root, target, ports=ports):
         return 5
-    if jin_team(ports.env, ports=ports) and ports.env.get("CODETEAM_CCJIN_INNER") != "1":
+    version = jin_version(ports.env, ports=ports)
+    if version == 2:
+        return prove(root, ports=ports)
+    if version == 1 and ports.env.get("CODETEAM_CCJIN_INNER") != "1":
         if narrowed_zone_refused(root, target, ports=ports):
             return NO_VERDICT
         call = ccjin_widen_call(partial(ccjin_run_log, ports=ports), root, ports=ports)

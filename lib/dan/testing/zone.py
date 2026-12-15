@@ -2,7 +2,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from dan.fakes.ccjin import FakeReceiptJin
+from dan.fakes.ccjin import FakeJin, FakeReceiptJin
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
@@ -35,12 +35,12 @@ def fake_ports(folder, env, rules, bundle, *, shared=None):
         return str(Path(ports.env["HOME"]) / path[2:]) if str(path).startswith("~/") else path
 
     ports = bundle(
-        files, clock, proc, git, git, FakeReceiptJin(clock), FakeWuji(clock),
+        files, clock, proc, git, git, FakeReceiptJin(clock), FakeJin(clock, {}, proc=proc), FakeWuji(clock),
         shared.launchd if shared is not None else FakeLaunchctl(clock),
         rules(files), tree_cpu,
         env, folder, folder, folder, 501, 42, 4, "Darwin",
         lambda: 1, lambda: SimpleNamespace(ru_utime=0, ru_stime=0), expand,
-        lambda name: None, lambda root, pattern: files.glob(pattern, root_dir=root),
+        lambda name, path=None: None, lambda root, pattern: files.glob(pattern, root_dir=root),
         lambda size: "ab" * size, str(folder / "bin/zone-fallback"),
     )
     return ports

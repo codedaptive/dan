@@ -3,3 +3,4 @@
 - Halt cleans only eligible zone folders — v2/tests/test_cmd_halt.py::test_cmd_halt
 - Linked messages retain sender, destination and wake policy — v2/tests/test_cmd_say_link.py::test_cmd_say_link
 - Safe restart records the requested seats before the scheduler acts — v2/tests/test_cmd_restart_when_safe.py::test_restart_when_safe
+- Compact-now queues one tracked pair and leaves an active refresh alone — v2/tests/test_cmd_compact_now.py::test_compact_now_tracks_one_pair

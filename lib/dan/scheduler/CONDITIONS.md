@@ -21,7 +21,12 @@
 - A safe restart waits for work, queued mail and background activity to finish — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
 - API retry interrupts wait for same-family recovery and confirmation — v2/tests/test_api_retry_wait.py::test_retry_confirmation
 - Quiet helper recovery observes the helper transcript and reports each episode once — v2/tests/test_api_retry_wait_helpers.py::test_quiet_helpers_tick
-- A refresh at the hook threshold queues all four commands before waiting mail — v2/tests/test_refresh_at_point.py::test_tick_refresh_before_mail
+- A warning or compact-now sends /compact at turn end despite leads and holds mail through resume — v2/tests/test_refresh_at_point.py::test_tick_refresh_before_mail
+- Without a hook record, compact mode checks the threshold before idle exit — v2/tests/test_refresh_at_point.py::test_threshold_without_warning
+- Holds, skipped automatic refreshes, stale warnings and missing turn ends do not trigger compaction — v2/tests/test_refresh_at_point.py::test_refresh_guards
+- A warning works without mail even when idle refreshes are disabled — v2/tests/test_refresh_at_point.py::test_warned_seat_needs_no_mail_or_idle_refresh
+- A lead finishing or herdr changing state cannot substitute for the seat finishing — v2/tests/test_refresh_at_point.py::test_lead_turn_and_stale_ready_cannot_release_compaction
+- A queued compaction keeps mail out of the startup prompt — v2/tests/test_refresh_at_point.py::test_start_keeps_mail_behind_queued_compaction
 - Idle clear verifies the handoff before a staff clear or lane exit — v2/tests/test_idle_mode.py::test_idle_clear
 - Only an idle lane that actually exited starts zone cleanup — v2/tests/test_idle_exit_1h.py::test_tick_cleans_only_idle_exited_lanes
 - Mirror selection includes eligible v5.5 branches and excludes unrelated refs — v2/tests/test_backup_v55.py::test_backup_v55_selection

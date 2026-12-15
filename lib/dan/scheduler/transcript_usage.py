@@ -17,7 +17,7 @@ def transcript_usage(files, path, tail=400_000):
     for r in decoded(reversed(lines)):
         if last is None and r.get("timestamp"):
             last = epoch(r["timestamp"])
-        if ctx is None and r.get("type") == "assistant":
+        if ctx is None and r.get("type") == "assistant" and not r.get("isSidechain"):
             u = (r.get("message") or {}).get("usage") or {}
             if u:
                 ctx = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens",

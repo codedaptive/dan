@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from dan.ports.ccjin import ProofJin
     from dan.ports.clock import Clock
     from dan.ports.files import Files
     from dan.ports.git import GitCheckout
@@ -67,6 +68,7 @@ class SlotPorts:
 @dataclass
 class Ports(SlotPorts):
     rules: Rules
+    jin: ProofJin
     panes: Panes
     cores: int
     priority: int

@@ -95,7 +95,7 @@ Run each on its own, never chained with `&&` or `;`.
 ## Start and stop
 
 - On start: read `{{guide}}`, your `{{ledger}}/reports/handoff.md`, the end of your zone's CHANGELOG and your zone's open findings (`{{land}} findings --open --zone {{lane}}`); end your turn. Work arrives as a REQUEST.
-- At 70% of your context window, finish the step in hand, start no new one, and end your turn; the loop then types `/refocus`, `/prepare-for-compact`, `/compact` and `/recover-from-compact`, one per turn. Follow each as it comes and run none of them yourself before then: `/refocus` takes the four-part report as your whole message, and the handoff goes to `{{ledger}}/reports/handoff.md`. If the team's `[v2] idle_mode` is `clear`, none of that applies: once you are idle with nothing running, the loop types `/refocus`, then `/start-clean` with your handoff key (a cold-start handoff filed to moot), then clears the session and resumes you from that handoff if you are staff, or ends it if you are a lane; if moot cannot confirm the handoff, it compacts instead.
+- At the context warning, finish the step in hand, start no new one, and end your turn. The loop sends `/compact` even with leads running, then sends the resume line before mail. Follow the prompts as they come. Your handoff file is `{{ledger}}/reports/handoff.md`.
 
 ## Ledger
 

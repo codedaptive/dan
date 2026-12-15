@@ -1,5 +1,7 @@
 """Each proof scenario runs unchanged against the matching CLI and in-memory store."""
 
+import json
+
 import pytest
 
 from dan.model import jin as model
@@ -98,6 +100,8 @@ def test_no_match(receipts):
 
 def test_transport_error(broken_jin, tmp_path):
     for jin in broken_jin:
+        with pytest.raises(JinError):
+            jin.tests_for(tmp_path, ["x.py"])
         for action in (jin.prove, jin.proven):
             with pytest.raises(JinError) as caught:
                 action(tmp_path)
@@ -179,8 +183,6 @@ def test_receipt_counts(receipts):
 
 
 def test_landing_status_preserves_exit_and_selection(receipts):
-    import json
-
     jin, root, _, _ = receipts
     words = ["status", "--level", "unit", "example", "--json"]
     before = jin.capture(root, words)
@@ -209,3 +211,30 @@ def test_refuse_implicit_selection(receipt_client, tmp_path, base):
     assert answer["exit"] == 3 and not answer["ran"] and not answer["tests"]
     assert "requires explicit check or path selectors" in answer["refusal"]
     assert ("from base HEAD" in answer["refusal"]) == (base == "HEAD")
+
+
+def test_start_prove(batched):
+    jin, root = batched
+    log = str(root / "batch.log")
+    env = {"CODETEAM_BUILDQ_TICKET": "T"}
+    pid = jin.start_prove(root, env=env, log=log, nice=7)
+    invocation = jin.proc.processes[pid].invocation
+    assert invocation.argv == ("cjin", "prove", "--json")
+    assert invocation.cwd == str(root) and invocation.env == env
+    assert invocation.new_session and invocation.nice == 7
+    assert jin.proc.wait(pid) == 5
+    report = json.loads(jin.proc.logs[log])
+    assert report["exit"] == 5 and report["ran"] == 60 and report["remaining"] == 1
+    assert jin.proven(root)["answered"] == 60
+
+
+def test_tests_for(batched):
+    jin, root = batched
+    assert jin.tests_for(root, []) == []
+    assert jin.tests_for(root, ["tests/all"]) == []
+    proof = jin.prove(root)
+    rows = jin.tests_for(root, ["./tests/all", "tests/all", "untracked"])
+    assert len(rows) == proof["ran"]
+    assert {row["result_id"] for row in rows} == {test["result_id"] for test in proof["tests"]}
+    assert all(set(row) == {"file", "test", "outcome", "result_id"} for row in rows)
+    assert all(row["file"] == "tests/all" and row["outcome"] == "pass" for row in rows)

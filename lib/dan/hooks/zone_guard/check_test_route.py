@@ -2,7 +2,7 @@ import os
 
 from dan.hooks.words.config import TEST_ROUTE
 from dan.model.errors import Denied
-from dan.hooks.zone_guard.jin_team import jin_team
+from dan.hooks.zone_guard.jin_team import jin_team, refuse_direct_run
 
 _TEST_HELPERS = ("moot-test-xcode.py", "swift-test-xcode", "moot-test")
 
@@ -19,12 +19,14 @@ def check_test_route(ctx, words):
             return
         targets = [a for a in args if not a.startswith("-") and "=" not in a]
         if "zone-test" in targets and ctx.state.AGENT_ID:
+            refuse_direct_run(ctx)
             raise Denied(TEST_ROUTE + "`make zone-test` (the whole zone suite) is the coordinator's; a subagent "
                          "runs only the tests its brief names, with `make zone-test-one`")
     elif cmd in _TEST_HELPERS or words[0].endswith("/moot-test") or (
             cmd.startswith("python") and any(os.path.basename(a) in _TEST_HELPERS for a in args)):
         why = next((os.path.basename(w) for w in words if os.path.basename(w) in _TEST_HELPERS), cmd)
     if why:
+        refuse_direct_run(ctx)
         raise Denied(TEST_ROUTE + f"`{why}` runs tests with no record and no cache; " + _advice(ctx, why))
 
 

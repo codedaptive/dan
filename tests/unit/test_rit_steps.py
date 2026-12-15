@@ -12,6 +12,9 @@ fallback = [("rits cli (a/tests)",
 
 
 @pytest.mark.parametrize("row", [
+    ("prove", {"jin_checks": {"integration": ["ignored"]}}, True,
+     [("rits cli (cjin)", ["cjin", "prove", "--json"])],
+     {"manifest": {"land": {"jin": 2}}, "roots": ("a/tests", "b/tests")}),
     ("ccjin", {"jin_checks": {"integration": ["r-one", "r-two"]}}, True,
      [("rits cli (ccjin)", ["ccjin", "run", "r-one", "r-two"])]),
     ("per-root", {}, False, fallback),

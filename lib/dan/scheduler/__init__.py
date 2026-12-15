@@ -46,7 +46,9 @@ facts instead of guesses:
 - a session idle idle_exit_h (default 1) with nothing waiting is ended, except the ones the user talks to, a
   session the user put on hold, and one whose pane shows a subagent's view or whose input box holds unsent text; a
   lane ended this way gets `make zone-clean` in its zone folder once it has exited (clean_idle_lane.py);
-- with `[v2] idle_mode = "clear"` (default "compact": refresh_idle's compaction at 150k, and refresh_at_point's at the hook's 70% point), a session
+- the context hook's warning and compact-now put /compact first at the next turn end, even with a lead
+  running. Mail waits until the resume turn ends. The idle refresh still uses its full command list;
+- with `[v2] idle_mode = "clear"`, a session
   idle refresh_idle_min (50), or idle at all once its context reaches the hook's 70% point (prepare_point.py), with
   nothing waiting, no background work and at least CLEAR_MIN_TOKENS (50k) of context is asked for /refocus and
   `/start-clean seat/<product>/<key>/handoff` when moot answers for it; once its handoff reads back from moot, a staff

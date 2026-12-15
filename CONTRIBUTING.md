@@ -40,12 +40,9 @@ clone.
 
 | Purpose | Command |
 |---|---|
-| The runtime's unit tests | `ccjin run v2-tests` |
-| One runtime test | `ccjin run -- python3 -m pytest -q v2/tests/test_v2.py -k <name>` |
+| Run the tests your change reaches | `ccjin prove` |
+| See which tests would run and why, without running them | `ccjin prove --plan` |
 | `bin/codeteam` still parses | `python3 -m py_compile bin/codeteam` |
-| `bin/codeteam`'s shell tests (slow; makes git worktrees in a scratch folder) | `ccjin run tests-run-sh` |
-
-Start with the smallest test that proves your change, then widen.
 
 Never test against a team that is running. Use a throwaway team, like the one in the README's
 [First run](README.md#first-run), and remove it after.

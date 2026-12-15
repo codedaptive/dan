@@ -9,7 +9,8 @@ from dan.buildq.pid_started import pid_started
 from dan.buildq.process_table import process_table
 from dan.buildq.ps_command import ps_command
 from dan.buildq.read_json import read_json
-from dan.buildq.runner.ccjin_run import ccjin_run
+from dan.buildq.runner.ccjin_run import job_jin
+from dan.buildq.runner.proof import proof_fields
 from dan.buildq.runner.record_mtime import record_mtime
 from dan.buildq.runner.runner_settle_over import RunnerSettleOver
 from dan.model.exit_fields import ADOPTED, CCJIN_NO_VERDICT, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
@@ -37,10 +38,7 @@ class RunnerReconcile(RunnerSettleOver):
             del self.jobs[job["ticket"]]
 
     def settle(self, job: dict, state: str, expect: str | None = None, **fields) -> dict | None:
-        """Moves a job out of queued or running; its job file's env is emptied (D560). A caller that passes no `exit`
-        settles a job whose process never ran: exit "unknown", with the reason that the job never started. With
-        `expect`, the job file is changed only while its state on disk is still `expect`. The written job, or None
-        when nothing was written."""
+        """Settle under the expected state, recording an unknown exit for a job that never ran."""
         if "exit" not in fields:
             fields = {**exit_fields(None, NEVER_STARTED), **fields}
         written = self.write(job["ticket"], {"state": state, "finished": self.ports.clock.now(), "position": None, "hold": None,
@@ -74,6 +72,9 @@ class RunnerReconcile(RunnerSettleOver):
             return
         over, rc = self.ended(job)
         if over:
+            if rc == 5 and job.get("stopped") is None and not job.get("repeated") and job_jin(self.ports, job) == 2:
+                self.start_child(job | {"jin2": True}, repeat=True)
+                return
             self.finish_run(job, rc)
             self.forget_child(job["ticket"])
             return
@@ -112,24 +113,18 @@ class RunnerReconcile(RunnerSettleOver):
 
     def finish_run(self, job: dict, rc: int | None, gone_reason: str = NO_FRESH_RECORD,
                    expect: str | None = None) -> dict | None:
-        """A run job's process is over (rc is its exit code when the runner started it, None when it adopted it).
-        Every settle it makes passes `expect` on to settle. Done needs a record this run wrote: one newer than
-        `record_mtime`, whose result and exit are the job's and which the history learns from only once the
-        settle has written, so a settle that raises or writes nothing leaves no history line. A process that left no
-        fresh record is broken with `gone_reason`, whatever its exit code. The exceptions are a ccjin job (last
-        sentence) and a job `zone-test` answered from an existing record (it is older, or restamped): done with that
-        record's result, flagged
-        `answered`, and no history line, since nothing ran. A job stopped by the hang backstop is broken with its hung
-        reason, even if a record exists. A broken job keeps its process's exit; a done job takes the record's exit,
-        or its process's when the record has none. A process killed by a signal records minus the signal number and
-        `killed by <SIGNAME>`; an adopted job whose exit nothing recorded, exit "unknown" with the reason why. A ccjin
-        job (ccjin_run) that the hang backstop did not stop settles by its process's exit, with no record read and no
-        history line: exit 0 is done PASS, exit 1 done FAIL, and any other exit, a signal or an adopted job is broken,
-        since ccjin gave no verdict."""
+        """A stop overrides all evidence. Jin 2 requires the final batch report and its exit,
+        Jin 1 uses the process exit alone. Neither contributes to timing history. Other jobs
+        need a fresh record or a cached answer. Only a successful new settlement appends
+        history. An adopted job may have no exit even when a record survives."""
         ran = exit_fields(rc, ADOPTED)
         if job.get("stopped") is not None:
             return self.settle(job, "broken", expect, reason=job["reason"], **ran)
-        if ccjin_run(self.ports, job):
+        version = job_jin(self.ports, job)
+        if version == 2:
+            fields = proof_fields(self.ports.files, self.q / f"{job['ticket']}.log", job, ran["exit"])
+            return self.settle(job, expect=expect, **fields, **ran)
+        if version == 1:
             if rc in (0, 1):
                 return self.settle(job, "done", expect, result=("PASS", "FAIL")[rc], **ran)
             return self.settle(job, "broken", expect, reason=CCJIN_NO_VERDICT, **ran)
@@ -147,10 +142,7 @@ class RunnerReconcile(RunnerSettleOver):
         return written
 
     def reconcile_slot(self, job: dict) -> None:
-        """A slot job settles itself when its tool ends. When its codeteam-slot process is gone (a pid that now names
-        a process started after the job's submit counts as gone), or its pid no longer runs the tool, the runner
-        settles it done with exit "unknown", but only while the job file still says running: a slot that recorded its
-        own exit keeps it, and the snapshot takes what is on disk."""
+        """When the submitter vanishes, preserve any exit the slot already recorded on disk."""
         pid = job.get("pid")
         if self.ports.proc.pid_alive(pid, started=pid_started(job)) and job["tool"] in ps_command(self.ports.proc, pid):
             return

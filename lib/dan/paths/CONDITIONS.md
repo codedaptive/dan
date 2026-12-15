@@ -26,3 +26,4 @@
 - Session Git keeps existing search paths in place and adds missing git-lfs tool directories beside Homebrew — tests/runtime/integration/test_v55_run_sh_ct_cases.py::test_git_env_path
 - Only repository-root receipt directories count as Jin receipts — tests/unit/test_land_folders_receipt_path.py::test_receipt_path
 - Session sweeps use the published landing log to identify finished requests — tests/runtime/test_v55_request_branch_sweep.py::test_drop_request_branches
+- Lanes and staff use their respective context warning records — tests/unit/test_context_state_path.py::test_context_state_path

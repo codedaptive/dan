@@ -1,11 +1,9 @@
 import json
 
-from dan.hooks.zone_guard.state_file import state_file
-
 
 def save_state(ctx, s):
     try:
-        ctx.ports.files.ensure_folder(state_file(ctx).parent)
-        ctx.ports.files.write(state_file(ctx), json.dumps(s))
+        ctx.ports.files.ensure_folder(ctx.CONTEXT_STATE.parent)
+        ctx.ports.files.write(ctx.CONTEXT_STATE, json.dumps(s))
     except OSError:
         pass

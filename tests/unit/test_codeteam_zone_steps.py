@@ -51,8 +51,11 @@ def test_repo_integration_steps_follow_and_a_repeated_one_runs_once():
     pytest.param({"A": ["."], "B": ["."]},
                  ["zit A", "zit B"], id="dot-tie"),
 ])
-def test_zone_steps_changed_owner_ties(zones, expected):
-    team = SimpleNamespace(c=lambda key, default: "rit" if key == "rit_selector" else default, zones=zones)
+@pytest.mark.parametrize("version", [1, 2])
+def test_zone_steps_changed_owner_ties(zones, expected, version):
+    if version == 2:
+        expected = [name.replace("(ccjin)", "(cjin)") for name in expected]
+    team = SimpleNamespace(m={"land": {"jin": version}}, c=lambda key, default: "rit" if key == "rit_selector" else default, zones=zones)
     result = module.zone_steps(
         team, "/tree", ["A", "B"], ["pkg/x.py"],
         find_tool=lambda name: (name, []), in_scope=lambda path, entry: entry in (".", "") or path == entry or path.startswith(entry + "/"),

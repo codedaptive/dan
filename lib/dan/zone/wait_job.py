@@ -88,7 +88,7 @@ def wait_job(q, ticket, max_s, runs_here=False, deadline=None, *, ports):
         hung = age is not None and age > stale and runner_held(q, ports=ports)
         gone = _gone_since(q, job, gone, hung, ports=ports)
         if gone and _report_gone(job, gone, hung, ports=ports):
-            return answer_gone_job(q, job, ports=ports)
+            return answer_gone_job(q, job, ports=ports, hung=hung)
         if job["state"] == "queued" and hung:
             return _no_runner(ticket, job, runs_here, f"the runner is not responding (last beat {int(age)} s ago)")
         if deadline and ports.clock.now() >= deadline:

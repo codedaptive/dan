@@ -33,7 +33,13 @@
 - A session expands manifest paths under its own home — tests/runtime/test_v55_launch.py::test_manifest_paths_use_the_session_home
 - Delivery skips the sender and addresses each recipient once — tests/runtime/test_v55_launch.py::test_delivery_deduplicates_and_excludes_sender
 - An exit confirmation already in progress is left to the loop — tests/runtime/test_v55_companions.py::test_type_all_exit_dialog
-- Role check selection honors the configured IDs or lane folder — tests/runtime/test_v55_decide_and_commit_render.py::test_role_checks_use_ids_or_folder
+- Jin 1 role check selection honors the configured IDs or lane folder — tests/runtime/test_v55_decide_and_commit_render.py::test_role_checks_use_ids_or_folder
+- Jin 2 leads repeat selector-free proof on exit 5 and reviewers read the plan and report — `tests/runtime/test_v55_decide_and_commit_render.py::test_jin2_role_proves_without_selectors`
+- Teams without Jin keep the default role instructions — `tests/runtime/test_v55_decide_and_commit_render.py::test_without_jin_keeps_default_role`
+- Scripted approval names the commit for Jin 2, the zone checks for Jin 1 and no proof for other teams — `tests/runtime/test_v55_roles.py::test_scripted_proof_target`
+- Both Jin versions require owns-lane check IDs, and only Jin 1 names the path selector on refusal — `tests/runtime/test_v55_roles.py::test_owns_lane_still_requires_checks`
+- Kong files only his own code findings after publish — `tests/runtime/test_v55_roles.py::test_kong_files_only_own_findings`
+- Fix-forward and scripted zone roles give the squash line format that publish files — `tests/runtime/test_v55_roles.py::test_zone_squash_findings`
 - Only the lane awaiting a feature receives its notice — tests/runtime/test_v55_workflow.py::test_feature_wait_notifies_once_and_preserves_other_waits
 - Watch matches names in the recipient field only — tests/runtime/test_v55_workflow.py::test_watch_matches_only_named_recipients
 - A lane swap needs confirmed exit before freeing its slot — tests/runtime/test_v55_workflow.py::test_swap_requires_a_done_lane_and_confirmed_exit

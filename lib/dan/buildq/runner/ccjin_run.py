@@ -1,19 +1,19 @@
-"""Whether a run job belongs to a ccjin team (ccjin_run)."""
-from __future__ import annotations
+"""Select the job's own team, independently of the runner's environment."""
+from dan.manifest.landing import jin2
+from dan.manifest.reader import uses_jin
 
-from dan.manifest import reader
 
-
-def ccjin_run(ports, job: dict) -> bool:
-    """True when the job's env has CODETEAM_MANIFEST naming a readable TOML manifest whose `[land] root_files` lists
-    "jin.toml", the predicate zone-tool's jin_team uses. A ccjin run writes no test record (ccjin's receipts are the
-    record), so the runner settles it by its exit instead. No such variable, a manifest that cannot be read or parsed,
-    or no such entry: False."""
+def job_jin(ports, job: dict) -> int:
+    # Once prove has started, changes to the manifest must not change how we read its output.
+    if job.get("state") == "running" and job.get("jin2"):
+        return 2
     path = (job.get("env") or {}).get("CODETEAM_MANIFEST")
     if not path:
-        return False
+        return 0
     try:
         team = ports.files.read_manifest(ports.expand(path), binary=True)
-    except (OSError, ValueError):  # ValueError covers TOMLDecodeError and a manifest that is not UTF-8
-        return False
-    return reader.uses_jin(team)
+    except (OSError, ValueError):
+        return 0
+    if not isinstance(team.get("land"), dict):
+        return 0
+    return 2 if jin2(team) else int(uses_jin(team))

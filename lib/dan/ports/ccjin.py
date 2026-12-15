@@ -17,6 +17,18 @@ class Jin(Protocol):
         ...
 
 
+class ProofJin(Jin, Protocol):
+    """Jin 2 jobs and current file registrations."""
+
+    def start_prove(self, root: Path, *, env: dict, log: str, nice: int) -> int:
+        """Start one detached batch on the shared process port, appending output to log."""
+        ...
+
+    def tests_for(self, root: Path, files: list[str], *, env: dict | None = None) -> list[dict[str, str]]:
+        """Current registrations with test, file, outcome and result_id."""
+        ...
+
+
 class ReceiptJin(Jin, Protocol):
     """Legacy JSON and exits. Use run_checks with explicit selectors. Generic prove refuses selection."""
 

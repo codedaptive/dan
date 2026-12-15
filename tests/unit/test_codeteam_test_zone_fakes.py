@@ -7,10 +7,10 @@ import dan.integration.zone_steps as codeteam_zone_steps
 from dan.integration.rit_steps import rit_steps
 
 
-def rit_steps_case(lane, selector="rit_", roots=("a/tests",),
+def rit_steps_case(lane, selector="rit_", roots=("a/tests",), manifest=None,
                    template="make zone-test-one DIR={dir} CLASS={cls}"):
     values = {"test": template}
-    team = SimpleNamespace(c=lambda key, default=None: values.get(key, default))
+    team = SimpleNamespace(m=manifest or {}, c=lambda key, default=None: values.get(key, default))
 
     return rit_steps(team, "/tree", "cli", selector, ["x.py"], find_tool=lambda name: (name, []),
                      test_folders=lambda team, tree, zone, group, files: list(roots),

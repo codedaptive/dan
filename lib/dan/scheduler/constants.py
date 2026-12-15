@@ -25,10 +25,11 @@ READY_STABLE_S = 12          # ready and quiet this long, well after its start: 
 LEAD_TAB = "orc"             # the orchestrator and designers' tab
 STAFF_TAB = "staff"          # the other standing sessions and the loop
 
-REFRESH_COMMANDS = ("/refocus", "/prepare-for-compact",
-                    "/compact Keep the Refocus report and the handoff above verbatim as the working state. "
-                    "Summarize everything before them in a few lines.",
-                    "/recover-from-compact")
+COMPACT_COMMAND = ("/compact Keep the Refocus report and the handoff above verbatim as the working state. "
+                   "Summarize everything before them in a few lines.")
+RESUME_LINE = ("Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
+               "back if needed, check the repo), then carry on with the work in progress.")
+REFRESH_COMMANDS = ("/refocus", "/prepare-for-compact", COMPACT_COMMAND, "/recover-from-compact")
 
 # The end of moot_file_memory's tool name whatever its MCP prefix (mcp__plugin_mootx01_memory__moot_file_memory).
 FILE_MEMORY = "__moot_file_memory"

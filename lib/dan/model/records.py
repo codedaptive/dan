@@ -60,6 +60,7 @@ class TranscriptRecord(TypedDict, total=False):
     type: str
     subtype: str
     isCompactSummary: bool
+    isSidechain: bool
     message: dict
     timestamp: str
 

@@ -1,9 +1,17 @@
 from __future__ import annotations
 
 from dan.manifest.reader import runs_ccjin
-from dan.runtime.policy import approval_mode, review_mode
+from dan.runtime.policy import approval_mode, review_mode, role_jin_version
 
 from .resources import Resources
+
+_PUBLISH_FILES_LINES = "The landing tool files each `FIX-FORWARD:` line of the squash message at publish."
+_SQUASH_FINDINGS = (
+    f"{_PUBLISH_FILES_LINES} "
+    "Include every finding your leads hand back in `-m <message>` (step 5), one line each, at column 0, "
+    "in the form `FIX-FORWARD: <file:line> sev <1-3> (<zone>) <kind>: <what>`. "
+    "Choose a kind from spec, architecture, boundary, layer, security, test, comment, convention or other. "
+)
 
 # nagatha-v55.md's, zone-v55.md's and perkins-land.md's approval text when Kong approves (approval_mode "kong"): the words those templates
 # carry for Kong, so a team with `[land] approval` unset renders Kong's text unchanged.
@@ -101,11 +109,10 @@ class Approvals(Resources):
         placeholder: render() fills keys in order and these come after `land` and `orc`."""
         if approval_mode(t) != "scripted":
             return _KONG
-        ccjin = (
-            f" and, on this ccjin team, `{self.CCJIN} proven` passes on it for the zone's unit and zone checks"
-            if self.runs_ccjin(t)
-            else ""
-        )
+        ccjin = ""
+        if version := role_jin_version(t):
+            target = "its commit" if version == 2 else "it for the zone's unit and zone checks"
+            ccjin = f" and, on this ccjin team, `{self.CCJIN} proven` passes on {target}"
         return {
             **_SCRIPTED,
             "zone_kong_review": (
@@ -115,32 +122,47 @@ class Approvals(Resources):
                 "included, is approved again the same way. A conflict only in `Cargo.toml`, `Cargo.lock` or a shared list "
                 "file counts as clean: Nagatha resolves it at landing. Not approved, the tool tells you the conflicted "
                 "files or the unproven checks: each is a request for a lead, and when they are fixed you squash again "
-                "(step 5). Nothing else sends a squash back before it lands. After each publish the landing tool's checks "
-                "and reviews file every finding fix-forward (SPEC v5.5 §21.3), and each reaches you as a FIX-FORWARD "
-                "request (below). A comment or doc finding you run as a comment-only request (step 1); a misfiled test is "
+                f"(step 5). Nothing else sends a squash back before it lands. {_SQUASH_FINDINGS}"
+                "After publish the tool's checks and reviews file all other findings fix-forward (SPEC v5.5 §21.3). "
+                "Each finding reaches you as a FIX-FORWARD request (below). "
+                "A comment or doc finding you run as a comment-only request (step 1); a misfiled test is "
                 "moved by an ordinary request for a lead, since a move is not comment-only."
             ),
         }
 
     @staticmethod
-    def ccjin_values(lane, ccjin) -> dict[str, str]:
-        """zone-v55.md's G1-G3 fragments for a lane of a ccjin team (SPEC-tatertot-stage5 §2), its unit checks selected by
-        their ids or by its folder, over the non-ccjin text common_values gives the same keys. The lead runs the unit
-        checks itself, the reviewer reads their records, and a join moved by exit 3 asks ccjin what is left to prove. No
-        value holds a `{{`: render replaces keys one at a time, so a nested placeholder renders only if its key comes
-        later."""
-        # a lane's manifest `jin_checks.unit` ids select its unit checks; a folder lane without them selects every unit
-        # check under its folder (SPEC-tatertot-stage5 §1)
-        selector = " ".join(lane["jin_checks"]["unit"]) if lane.get("jin_checks") else f"--level unit {lane['path']}"
-        run = f"`{ccjin} run {selector}`"
-        read = f"`{ccjin} status` and `{ccjin} show`"
+    def ccjin_values(t, lane, ccjin) -> dict[str, str]:
+        """Override zone-v55's G1–G3 instructions only for teams using Jin."""
+        version = role_jin_version(t)
+        if version is None:
+            return {}
+        show = f"`{ccjin} show`"
+        if version == 2:
+            run = f"`{ccjin} prove`"
+            plan = f"`{ccjin} prove --plan`"
+            read = f"{plan} and {show}"
+            batches = f"{run} until it no longer exits 5"
+            checks = f"a request's checks. Its lead runs {batches}"
+            g1 = f"the lead runs {batches} and reads its short report"
+            join = f"{plan} names what the move left unproven. Run G1 again with {batches}"
+            allowed = f"{run}, {show}"
+        else:
+            selector = (
+                " ".join(lane["jin_checks"]["unit"]) if lane.get("jin_checks") else f"--level unit {lane['path']}"
+            )
+            run = f"`{ccjin} run {selector}`"
+            read = f"`{ccjin} status` and {show}"
+            checks = f"a request's unit checks: its lead runs them as {run}"
+            g1 = f"the lead runs {run} itself and reads its short report (no test runner is started)"
+            join = f"`{ccjin} status {selector}` names what the move left unproven; run G1 again as {run}"
+            allowed = f"`{ccjin} run`, `{ccjin} status`, {show}"
         return {
-            "ccjin_tests": f" The one exception is a request's unit checks: its lead runs them as {run}.",
-            "g1_tests": f"the lead runs {run} itself and reads its short report (no test runner is started)",
+            "ccjin_tests": f" The one exception is {checks}.",
+            "g1_tests": g1,
             "g2_review": f"reads {read} and runs nothing",
             "lead_review": f"\n- Change review in G2: the reviewer reads {read}; nothing runs.",
-            "join_rerun": (f"`{ccjin} status {selector}` names what the move left unproven; run G1 again as {run}"),
-            "lead_ccjin": f", `{ccjin} run`, `{ccjin} status`, `{ccjin} show`",
+            "join_rerun": join,
+            "lead_ccjin": f", {allowed}",
         }
 
     def land_role_values(self, t) -> dict[str, str]:
@@ -267,9 +289,11 @@ class Approvals(Resources):
                 "evidence-missing finding (a test not shown: a test that does not prove what it claims, or a named case "
                 "with no test; a missing receipt is not one) is a code finding like any other: you file it after the "
                 "publish, with `--kind test`, and it never holds your approval. Once the squash is published to the base "
-                "branch, file each code finding, and each `FIX-FORWARD:` line the lead returned in the squash message, as "
-                f'a fix-forward to the owning zone: {finding} <1-3> --kind <kind> --what "<text>"`, one call per finding. '
-                "Filing it opens the FIX-FORWARD request in that zone, and the zone's next squash carries the fix up "
+                "branch, file only your own code findings with "
+                f'{finding} <1-3> --kind <kind> --what "<text>"`, one call per finding. '
+                f"{_PUBLISH_FILES_LINES} "
+                "You file none of those by hand. Each finding opens a FIX-FORWARD request in the owning zone, "
+                "and the zone's next squash carries the fix up "
                 f"(`{L} squash <zone> --fixes <id>`). An interface flaw against the spec is filed as kind boundary, "
                 "severity 1 (`--kind boundary --severity 1`). In the same review, warn each zone that calls that interface "
                 "(find them with the team's code index or grep): one NOTE on its lane channel to its coordinator, "
@@ -282,16 +306,15 @@ class Approvals(Resources):
             ),
             "kong_fix_fails": "file it once the squash is published (step 5).",
             "kong_finding_rows": (
-                f"| File a code finding, or a lead's `FIX-FORWARD:` line, after publish (step 5) | {finding} <1-3> "
+                f"| File your own code finding after publish (step 5) | {finding} <1-3> "
                 '--kind <kind> --what "<text>"` |\n| File an interface flaw against the spec after publish (step 5) | '
                 f'{finding} 1 --kind boundary --what "<text>"` |'
             ),
             "zone_kong_review": (
                 "Kong reviews the squash by its change ID and sends nothing back: he approves it, and only a merge "
-                "conflict or failing landing tests stop a squash. After the publish he files each code finding, and "
-                "each `FIX-FORWARD:` line in the squash message, as a fix-forward: each reaches you as a FIX-FORWARD "
-                "request (below). List every finding your leads hand back under `FIX-FORWARD:` in the squash message "
-                "(`-m <message>`, step 5), one line each. Queue each fix-forward request as your zone's next work order, "
+                f"conflict or failing landing tests stop a squash. {_SQUASH_FINDINGS}"
+                "After publish Kong files his own code findings. Each finding reaches you as a FIX-FORWARD request "
+                "(below). Queue each fix-forward request as your zone's next work order, "
                 "ahead of feature work, a boundary finding (an interface flaw against the spec, severity 1) first. Kong "
                 "warns each zone that calls an interface with a boundary finding: when you are warned, start no new work "
                 "on that interface until its fix-forward is published."

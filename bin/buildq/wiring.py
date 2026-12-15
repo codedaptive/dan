@@ -7,6 +7,7 @@ from pathlib import Path
 from dan.program.interpreter import require_python
 require_python(sys.argv[0], f"{Path(sys.argv[0]).name} needs Python 3.11+, and none was found")
 
+from dan.adapters.ccjin import Cjin
 from dan.adapters.cpu import rusage_cpu
 from dan.buildq.rules import queue_rules
 from buildq.slot.wiring import LocalSlot
@@ -22,7 +23,7 @@ def local_ports(root):
     panes = TerminalPanes(base.proc, base.files, base.clock, "codeteam", herdr="/opt/homebrew/bin/herdr",
                           tmux="tmux", socket="codeteam", env=base.env, directory=root,
                           use_terminal=False, launchd=launchd)
-    return Ports(files=base.files, clock=base.clock, proc=base.proc, launchd=launchd, git=base.git,
+    return Ports(jin=Cjin(base.proc, "cjin"), files=base.files, clock=base.clock, proc=base.proc, launchd=launchd, git=base.git,
                  rules=queue_rules(), root=root, home=base.home, cwd=base.cwd, env=base.env,
                  pid=base.pid, uid=base.uid, python=base.python, ticket_suffix=base.ticket_suffix,
                  expand=base.expand, report=base.report, panes=panes, cores=os.cpu_count() or 8,

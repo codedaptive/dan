@@ -1,12 +1,11 @@
 """Runtime.tick: one observation of the team and the actions it calls for.
 
-Over 150 lines: tick is one function of 278 lines, and cutting it would move logic, so it
-stays whole in this file."""
+The observation, delivery decisions and state save share one tick snapshot."""
 import copy
 import datetime as dt
 
 from dan.model.errors import HerdrError
-from dan.model.mail import FLAG_NO_WAKE, RUNTIME
+from dan.model.mail import FLAG_NO_WAKE
 from dan.model.scheduler import READY, START_GRACE_S
 from dan.policy.turn_since_start import TURN_STATUSES, turn_since_start
 from dan.ports.team import AgentCheck
@@ -150,19 +149,6 @@ def tick(self):
         if rec.get("startup_mids") and s == "absent" and now - (rec.get("starting_at") or 0) >= START_GRACE_S:
             self._put_back_startup_mail(k, rec)
     self.ingest_v1_inboxes()
-    pending = {}
-    waiting_n = {}              # every message waiting per session, held too: for herdr's sidebar
-    for m in self.store.pending(held=True):
-        waiting_n[m["target"]] = waiting_n.get(m["target"], 0) + 1
-        if m["state"] != "queued":
-            continue            # held: it waits for a change in its session (released above), not for a tick
-        if st.get(m["target"], {}).get("no_turn"):
-            continue            # its recipient's no-turn episode is open: nothing is prompted to it until it
-                                # ends above (still counted in waiting_n)
-        if m["flags"] & FLAG_NO_WAKE and status.get(m["target"]) == "absent":
-            continue            # a no-wake message (say --no-wake, a broadcast) waits for its session to run
-        t = dt.datetime.fromisoformat(m["ts"]).timestamp()
-        pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
     sessions = {s.key: s for s in self.team.sessions()}
     held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
     capture_identity(self, sessions, status, st, now)
@@ -204,49 +190,40 @@ def tick(self):
                     getattr(self, act)(s, st, here)
             except (HerdrError, OSError) as e:  # a file gone or unwritable is logged like herdr's error
                 self.log(f"{act} {s.display}: {e}")
-    # Compact mode's refresh at the hook's 70% point goes in before mail (SPEC-v2-idle-2026-11-28 §5.2), after the
-    # screen pass above has brought view and draft up to date. Its commands join this tick's pending, so the filter
-    # below holds the session's mail behind them and plan delivers the first one now rather than ending or swapping
-    # the session.
-    if getattr(self.team, "idle_mode", "compact") != "clear" and not (
-            self.files.exists(self.team.dir / "down") or getattr(self.team, "halted", lambda: False)()):
-        try:
-            for k in self.refresh_at_point(status, st, now, held, sessions):
-                known = {i[0] for i in pending.get(k, [])}
-                pending.setdefault(k, []).extend(
-                    (m["id"], dt.datetime.fromisoformat(m["ts"]).timestamp(), m["kind"], m["ride"])
-                    for m in self.store.pending(k) if m["kind"] == RUNTIME and m["id"] not in known)
-        except Exception as e:          # a refresh is an economy: it never stops the loop
-            self.log(f"refresh_at_point: {type(e).__name__}: {e}")
-    # While a refresh of the loop's is in progress, only its runtime commands are delivered, one per turn and only to
-    # a session herdr shows ready (never between turns): the mail waits until the last command's turn has ended
-    # (waiting_n still counts it). Once over, the record of its commands goes.
-    refreshing = set()
-    for k in [k for k in pending if st.get(k, {}).get("refresh_mids")]:
-        if not refresh_in_progress(self, st[k]):
-            st[k].pop("refresh_mids")
-            continue
-        refreshing.add(k)
-        commands = [i for i in pending[k] if i[2] == RUNTIME]
-        if commands:
-            pending[k] = commands
-        else:
-            del pending[k]
+    # A lead can keep herdr at working through many turns. Establish the seat's own turn end before
+    # checking the hook, even with no pending mail. A command that ran can also settle awaiting_turn.
     between = set()
-    if getattr(self.team, "cfg", {}).get("deliver_between_turns", True):
-        for k in sessions:
-            rec = st.get(k, {})
-            if status.get(k) == "working" and k not in held and k not in refreshing \
-                    and (pending.get(k) or rec.get("awaiting_turn")):
-                if self.between_turns(k, rec, now):
-                    between.add(k)
-    # A ready session still awaiting its turn may have run a slash command, which starts none: its transcript
-    # says so before plan puts the prompt back. Not gated by deliver_between_turns, which is
-    # about prompting working sessions; this only confirms a delivery already made.
     for k in sessions:
         rec = st.get(k, {})
-        if status.get(k) in READY and rec.get("awaiting_turn"):
+        if status.get(k) == "working" and k not in held and self.between_turns(k, rec, now):
+            between.add(k)
+        elif status.get(k) in READY and rec.get("awaiting_turn"):
             self.prompt_ran(rec)
+        if rec.get("refresh_mids") and not refresh_in_progress(self, rec):
+            rec.pop("refresh_mids")
+    if not (self.files.exists(self.team.dir / "down") or getattr(self.team, "halted", lambda: False)()):
+        try:
+            self.refresh_at_point(status, st, now, held, sessions, between)
+        except Exception as e:
+            self.log(f"refresh_at_point: {type(e).__name__}: {e}")
+    # Take one queue snapshot after the hook check so its first command can go this tick.
+    pending = {}
+    waiting_n = {}              # every message waiting per session, held too: for herdr's sidebar
+    for m in self.store.pending(held=True):
+        waiting_n[m["target"]] = waiting_n.get(m["target"], 0) + 1
+        if m["state"] != "queued":
+            continue            # held: it waits for a change in its session (released above), not for a tick
+        rec = st.get(m["target"], {})
+        if rec.get("no_turn"):
+            continue            # nothing is prompted until the episode ends
+        if rec.get("refresh_mids") and m["id"] not in rec["refresh_mids"]:
+            continue            # even older mail waits until the resume turn ends
+        if m["flags"] & FLAG_NO_WAKE and status.get(m["target"]) == "absent":
+            continue            # a no-wake message (say --no-wake, a broadcast) waits for its session to run
+        t = dt.datetime.fromisoformat(m["ts"]).timestamp()
+        pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
+    if not getattr(self.team, "cfg", {}).get("deliver_between_turns", True):
+        between = {k for k in between if st[k].get("refresh_mids")}
     acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
                 self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
                 gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),

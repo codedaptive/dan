@@ -43,7 +43,7 @@ Read this before the first command: three of Dan's defaults act outside the team
 |---|---|
 | **Platforms** | macOS \| Linux \| Windows |
 | **Required** | git; Python 3.11 or later; [Claude Code](https://claude.com/claude-code), which runs each agent under your own Claude login; [herdr](https://herdr.dev), an agent multiplexer for the terminal: the runtime starts each agent in a herdr pane and delivers its messages through it (`brew install herdr`; we run 0.9.5; `init` does not need it); [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`), which cuts each request's folder and writes the git history (`history = "ccwuji"`) |
-| **Used when the manifest says so** | [Code Chi Jin](https://github.com/codedaptive/jin) (`ccjin`) runs the tests when the manifest's `[land] root_files` lists `jin.toml`; otherwise Dan keeps its own test records. [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) checks the rules where the team's check command runs Dan's `tool-check`. Code Chi Ting is not used yet |
+| **Used when the manifest says so** | [Code Chi Jin](https://github.com/codedaptive/jin) (`ccjin`) runs the tests for teams that set `jin = 2` in `[land]` or list `jin.toml` in `[land] root_files`. Other teams keep Dan's own test records. [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) checks the rules where the team's check command runs Dan's `tool-check`. Code Chi Ting is not used yet |
 | **Cost** | Not measured yet. Each running agent is one Claude Code session on your account; the two-agent first run will be measured and printed here once its agents can start from this repository |
 
 **What it touches**
@@ -193,7 +193,7 @@ the manifest says so (see [What it needs](#what-it-needs-and-what-it-touches)).
 |---|---|---|
 | [Code Chi Ting](https://github.com/codedaptive/ting) | `ccting` | Reads the code and graphs it |
 | [Code Chi Tao](https://github.com/codedaptive/tao) | `cctao` | Checks the code for lint against standards |
-| [Code Chi Jin](https://github.com/codedaptive/jin) | `ccjin` | Skips tests that already passed on the same inputs, with a receipt for each run |
+| [Code Chi Jin](https://github.com/codedaptive/jin) | `ccjin` | Reuses test results when the inputs are unchanged |
 | [Code Chi Wuji](https://github.com/codedaptive/wuji) | `ccwuji` | Keeps agents apart and lands their work in plain git |
 | [Code Chi Xiu](https://github.com/codedaptive/xiu) | `ccxiu` | Edits code across files, checked before it writes |
 | **Code Chi Dan** | `codeteam2` (`ccdan` is coming) | Runs a standing team of agents |
@@ -221,12 +221,6 @@ index.
 
 | Purpose | Command |
 |---|---|
-| The runtime's unit tests | `ccjin run v2-tests` |
-| One runtime test | `ccjin run -- python3 -m pytest -q v2/tests/test_v2.py -k <name>` |
+| Run the tests your change reaches | `ccjin prove` |
+| See which tests would run and why, without running them | `ccjin prove --plan` |
 | `bin/codeteam` still parses | `python3 -m py_compile bin/codeteam` |
-| `bin/codeteam`'s shell tests (slow; makes git worktrees in a scratch folder) | `ccjin run tests-run-sh` |
-
-The repository's `tests/unit` checks are split into `tests-unit-land`, `tests-unit-land-files`,
-`tests-unit-land-zonetool`, `tests-unit-hooks`, `tests-unit-session`, `tests-unit-runtime`, `tests-unit-scripts`,
-`tests-unit-share` and `tests-unit-rest`. The land integration `*-real.py` tests run in
-`zone-tests-integration-land-slow`, not in the other land integration checks.

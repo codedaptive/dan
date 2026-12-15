@@ -40,10 +40,17 @@ def test_selector_prunes_builds(shared_files, tmp_path):
 
 
 def test_rit_uses_tool_lookup():
-    result = rit_steps(None, None, "lib", "rit_", [], lane_rec=lambda *_: {"jin_checks": {"integration": ["app"]}},
+    result = rit_steps(SimpleNamespace(m={}), None, "lib", "rit_", [], lane_rec=lambda *_: {"jin_checks": {"integration": ["app"]}},
                        find_tool=lambda name: ("/tool dir/" + name, None), test_folders=None, rit_roots=None,
                        test_template="")
     assert result == [("rits lib (ccjin)", "'/tool dir/ccjin' run app")]
+
+
+def test_rit_prove_uses_only_tool_lookup():
+    team = SimpleNamespace(m={"land": {"jin": 2}})
+    steps = rit_steps(team, None, "lib", "rit_", [], lane_rec=None, test_folders=None, rit_roots=None,
+                      find_tool=lambda name: ("/tool dir/" + name, None), test_template="")
+    assert steps == [("rits lib (cjin)", "'/tool dir/cjin' prove --json")]
 
 
 def test_owned_outside_roots(shared_files, tmp_path):

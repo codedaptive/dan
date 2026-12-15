@@ -36,8 +36,9 @@ class RunnerStall:
         if job is None or job.get("state") not in ("queued", "running"):
             return
         reason = f"the runner {stall}"
-        if job["state"] == "queued":
-            self.settle(job, "broken", expect="queued", reason=reason)
+        if job["state"] == "queued" or (job.get("jin2") and job.get("pid") is None
+                                        and stall.ticket not in self.children):
+            self.settle(job, "broken", expect=job["state"], reason=reason)
             return
         over, rc = self.ended(job)
         if not over:

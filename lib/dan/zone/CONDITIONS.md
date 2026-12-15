@@ -217,3 +217,12 @@
 - An unreadable unnamed shell script defaults to the unit group — tests/unit/test_codeteam_shell_kind.py::test_unreadable_unnamed_file_defaults_to_unit
 - Generated paths can be read from a manifest mapping or a file — zone/tests/test_codeteam_generated_key.py::test_generated_key
 - Group selection starts the checkout’s pytest entry and keeps the project import path — lib/dan/contracts/test_zone.py::test_kind_entry
+
+- Jin 2 test and test-one prove the tree even with a filter or the legacy inner flag — tests/zone/unit/test_jin2.py::test_proves_tree_only
+- Only a landing limits zone proof to one repeat — tests/zone/unit/test_jin2.py::test_batch_limit
+- An empty inventory, refusal and failure have distinct exits — tests/zone/unit/test_jin2.py::test_proof_exit
+- Both commit readers query the exact revision and distinguish failure from missing proof — tests/zone/unit/test_jin2.py::test_commit_proof
+- Coverage uses current registrations on tracked zone files — tests/zone/unit/test_jin2.py::test_registered_coverage
+- Submission requires cjin on the job PATH and leaves queued proofs with the runner — tests/zone/unit/test_jin2.py::test_submit_never_claims_queued_proof
+- A missing child waits for the proof runner unless it is hung — tests/zone/unit/test_jin2.py::test_gone_proof_waits_for_runner
+- Job status and completed output preserve proof result IDs — tests/zone/unit/test_jin2.py::test_result_ids

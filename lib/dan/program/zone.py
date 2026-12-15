@@ -19,7 +19,7 @@ def zone_ports():
     from dan.adapters.cpu import rusage_cpu
     from dan.buildq.process_table import process_table, tree_cpu
     from dan.program.zone_rules import ZoneRules
-    from dan.adapters.ccjin import Ccjin
+    from dan.adapters.ccjin import Ccjin, Cjin
     from dan.adapters.clock import SystemClock
     from dan.adapters.files import LocalFiles
     from dan.adapters.git import GitAdapter
@@ -34,6 +34,7 @@ def zone_ports():
     return Ports(
         files, clock, proc, GitAdapter(proc, files, env=env), GitAdapter(proc, files, env=env, executable=GIT),
         Ccjin(proc, env.get("ZONE_CCJIN", "").strip() or "ccjin"),
+        Cjin(proc, env.get("ZONE_CCJIN", "").strip() or "cjin"),
         Wuji(proc, files, clock, binary=ccwuji_binary(files.expanduser), env=env),
         Launchctl(proc, files, clock), ZoneRules(files), lambda pid: tree_cpu(pid, process_table(proc), sample=proc.cpu_seconds),
         env, Path.cwd(), ROOT, Path.home(),

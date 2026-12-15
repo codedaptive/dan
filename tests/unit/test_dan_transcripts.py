@@ -13,6 +13,8 @@ from dan.transcripts.window import parse_window
     ({"type": "user", "message": {"content": "  <command-name>/clear"}}, "ended"),
     ({"type": "user", "message": {"content": [{"text": "<command-name>"}]}}, "in-turn"),
     ({"type": "assistant"}, "in-turn"),
+    ({"type": "assistant", "isSidechain": True}, None),
+    ({"type": "system", "subtype": "turn_duration", "isSidechain": True}, None),
     ({"type": "system", "subtype": "stop_hook_summary"}, "ended"),
     ({"type": "system", "subtype": "turn_duration"}, "ended"),
     ({"type": "system", "subtype": "unknown"}, None),

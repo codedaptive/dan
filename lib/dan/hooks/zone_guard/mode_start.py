@@ -6,7 +6,7 @@ from dan.hooks.zone_guard.active import active
 from dan.hooks.zone_guard.charter import charter
 from dan.hooks.zone_guard.charter_seat import charter_seat
 
-from dan.hooks.zone_guard.idle_mode import idle_mode
+from dan.hooks.zone_guard.idle_mode import TURN_END_STEPS, idle_mode
 from dan.hooks.zone_guard.lane_rule import lane_rule
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.log import log
@@ -44,6 +44,14 @@ def _zone_brief(ctx, source):
     except OSError:   # an unreadable park file must not break the brief
         parked = False
     product = ctx.TEAM_ROOT.name.removeprefix("team-") if ctx.TEAM_ROOT else "the product"
+    if ctx.env.get("CODETEAM_RUNTIME") == "herdr":
+        steps = "finish your step and start no new one. " + TURN_END_STEPS
+    elif idle_mode(ctx) == "clear":
+        steps = ("finish your step: once you are idle the loop types /refocus then /start-clean, "
+                 "then clears or ends this session.")
+    else:
+        steps = ("finish your step and end your turn: once you are idle the loop types /refocus, "
+                 "/prepare-for-compact, /compact and /recover-from-compact.")
     parts = [f"## Your zone: `{ctx.ZONE}` ({ctx.LANE} lane, team {product})",
              "You are this zone's expert: its code, its SPEC and INTERFACE, its history in the moot memory "
              "chain and its place in the product. The repo is checked out whole only so the zone can build.",
@@ -51,11 +59,7 @@ def _zone_brief(ctx, source):
              f"Moot pairs are parked in `{ctx.PENDING_MOOT}`: they wait for moot. File them when moot answers, "
              "then empty the file." if parked else "",
              "Notes: keep the moot memory chain as your role file directs: a moot memory pair for every request "
-             + ("you close, and when codeteam prompts you at 70% of the compaction window, finish your step: once "
-                "you are idle the loop types /refocus then /start-clean, then clears or ends this session." if idle_mode(ctx) == "clear" else
-                "you close, and when codeteam prompts you at 70% of the compaction window, finish your step and end "
-                "your turn: once you are idle the loop types /refocus, /prepare-for-compact, /compact and "
-                "/recover-from-compact.")]
+             "you close, and when codeteam prompts you at 70% of the compaction window, " + steps]
     if source == "compact":
         parts.append("You have just compacted. Before anything else, do steps 1-3 of "
                      ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check "

@@ -2,12 +2,13 @@
 import json
 from pathlib import Path
 
+from dan.model.errors import JinError
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.ccjin_json import ccjin_json
 from dan.zone.ccjin_selector import ccjin_selector
 from dan.zone.code_hash import code_hash
 from dan.zone.constants import PASSING
-from dan.zone.jin_team import jin_team
+from dan.zone.jin_team import jin_version
 from dan.zone.storage import matches
 
 
@@ -18,9 +19,12 @@ def cmd_covered(args, *, ports):
     NO TESTS never reads as PASS; exit 1 otherwise, naming what is missing. push-up runs it
     on the tree it is about to push (TF1, 2026-10-25: a record for the tree before
     an exchange merge passed for the merged tree, and 22 red tests sat on exchange).
-    On a ccjin team (jin_team) ccjin answers instead (_jin_covered); on a lane listing jin_checks, by its unit ids."""
+    Jin 2 checks registrations on the zone's tracked files. Jin 1 reads unit receipts (_jin_covered)."""
     root = Path(ports.git.root(str(ports.cwd)))
-    if jin_team(ports.env, ports=ports):
+    version = jin_version(ports.env, ports=ports)
+    if version == 2:
+        return _registrations(root, ports)
+    if version == 1:
         return _jin_covered(root, ports=ports)
     here = code_hash(root, ports=ports)
     passed, failed, stale = [], [], 0
@@ -44,6 +48,24 @@ def cmd_covered(args, *, ports):
               + (f" ({stale} older record(s) are for code before the last change or merge)" if stale else ""))
         return 1
     print("covered: on this exact code: " + "; ".join(passed))
+    return 0
+
+
+def _registrations(root, ports):
+    paths = ports.git.files(str(root), paths=(_zone_dir(ports=ports),))
+    try:
+        rows = ports.cjin.tests_for(root, paths, env=ports.env)
+    except JinError as error:
+        print(f"not covered: cjin tests-for cannot answer: {error}")
+        return 2
+    if not rows:
+        print("not covered: no test is registered on this exact code")
+        return 1
+    bad = [f"{row['test']} ({row['outcome']})" for row in rows if row["outcome"] != "pass"]
+    if bad:
+        print("not covered: on this exact code, " + "; ".join(bad))
+        return 1
+    print(f"covered: on this exact code: {len(rows)} tests pass")
     return 0
 
 

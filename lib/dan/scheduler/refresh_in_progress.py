@@ -1,12 +1,12 @@
 """Whether a refresh the loop queued for a session is still in progress (SPEC-v2-idle-2026-11-28 §5.2, §5.4)."""
 import datetime as dt
 
+from .last_mids import last_mids
 from .last_turn_end import last_turn_end
 
 
 def refresh_in_progress(rt, rec) -> bool:
-    """True from when queue_refresh queued a compact-mode refresh's commands (rec["refresh_mids"]; clear mode's
-    refreshes record none) until its last command's turn has ended: while any of them is still queued in rt.store,
+    """True while a tracked command is queued by the hook, compact-now or an idle refresh,
     or, once the last one is delivered, until the session's transcript shows a turn end later than that delivery.
     A held command does not count, so mail is not stranded behind it.
     No refresh_mids, a last command that is gone, dropped or held, or no transcript: False.
@@ -22,4 +22,8 @@ def refresh_in_progress(rt, rec) -> bool:
     p = rt.transcript(rec)
     if not p:
         return False
-    return (last_turn_end(rt.files, p) or 0) <= dt.datetime.fromisoformat(last["delivered_at"]).timestamp()
+    # Store timestamps have second precision. The previous turn can have ended earlier in that same second.
+    delivered = dt.datetime.fromisoformat(last["delivered_at"]).timestamp()
+    if last["id"] in last_mids(rec):
+        delivered = rec.get("delivered_at") or delivered
+    return (last_turn_end(rt.files, p) or 0) <= delivered

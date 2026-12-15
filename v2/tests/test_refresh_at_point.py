@@ -1,141 +1,161 @@
-"""The loop refreshes at the hook's point before delivering waiting mail."""
-from dan.testing.commands import commands
+"""A context warning or compact-now takes the next turn ahead of mail."""
 import json
 from types import SimpleNamespace
 
 import pytest
-from dan.model.mail import RUNTIME
+
+from dan.fakes.mailstore import FakeMailStore
 from dan.testing import scheduler as loop
-from dan.testing.scheduler import COMPACT
-from dan.testing.scheduler import utc_stamp as stamp
+from dan.scheduler.queue_refresh import queue_compaction
+from dan.testing.scheduler import COMPACT, utc_stamp
+from dan.testing.scheduler_panes import FakeHerdr, owned
+from dan.testing.scheduler_team import FakeTeam
 
-from loop_support import FakeHerdr, FakeTeam, make_runtime, owned
+from loop_support import make_runtime
 
-NOW = 1_800_000_000.0
+RESUME = ("Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
+          "back if needed, check the repo), then carry on with the work in progress.")
 
 
 @pytest.fixture
-def scenario(tmp_path, monkeypatch):
-    clock = [NOW]
-    monkeypatch.setattr(loop.clock, "now", lambda: clock[0])
-    commands = tmp_path / ".claude" / "commands"
-    loop.files.ensure_folder(commands)
-    for name in ("refocus", "prepare-for-compact", "recover-from-compact"):
-        loop.write(commands / f"{name}.md", "")
-    team = FakeTeam(tmp_path, ["a", "other"])
-    team.idle_mode, team.cfg = "compact", {}
-    herdr = FakeHerdr({"a": "idle", "other": "working"})
-    herdr.screen = "❯ "
-    herdr.births["a"] = NOW - 3600
+def seat(tmp_path):
+    team = FakeTeam(tmp_path, ["a"])
+    pane = FakeHerdr({"a": "working"})
+    pane.screen = "❯ "
+    pane.births["a"] = loop.clock.now() - 3600
     path = tmp_path / "a.jsonl"
-    team.state = {"a": {"sid": "a", "status": "idle", "starting_at": NOW - 3600,
-                        "first_turn_seen": True, "transcript": str(path)}, "other": {}}
-    owned(herdr, team.state, "a")
-    store = loop.FakeMailStore(loop.clock)
-    rt = make_runtime(team, log=lambda _: None, herdr=herdr, store=store)
-    yield team, rt, herdr, store, path, clock
+    loop.write(path, "")
+    rec = {"sid": "a", "status": "working", "starting_at": pane.births["a"], "first_turn_seen": True,
+           "transcript": str(path), "bg_until": loop.clock.now() + 600}
+    team.state = {"a": rec}
+    owned(pane, team.state, "a")
+    store = FakeMailStore(loop.clock)
+    rt = make_runtime(team, herdr=pane, store=store)
+    return SimpleNamespace(team=team, rt=rt, pane=pane, store=store, path=path, rec=rec)
 
 
-def transcript(path, ctx, age=60, background=False):
-    when = stamp(NOW - age)
-    records = []
-    if background:
-        records.append({"type": "assistant", "timestamp": when, "message": {"content": [
-            {"type": "tool_use", "id": "toolu_bg", "name": "Bash",
-             "input": {"command": "long task", "run_in_background": True}}]}})
-    records.extend([
-        {"type": "assistant", "timestamp": when, "message": {"usage": {
-            "input_tokens": 10, "cache_read_input_tokens": ctx - 10, "cache_creation_input_tokens": 0}}},
-        {"type": "system", "subtype": "turn_duration", "timestamp": when},
-    ])
-    loop.write(path, "".join(json.dumps(record) + "\n" for record in records))
+def record(seat, kind, **fields):
+    loop.clock.sleep(3)
+    row = {"type": kind, "timestamp": utc_stamp(loop.clock.now()), **fields}
+    loop.files.append(seat.path, json.dumps(row) + "\n")
 
 
-def append_record(path, record):
-    loop.files.append(path, json.dumps(record) + "\n")
-
-
-@pytest.mark.parametrize("context,refresh", [
-    pytest.param(140_000, True, id="at-point-mail-waits"),
-    pytest.param(139_999, False, id="below-point-mail-delivered"),
-])
-def test_tick_refresh_before_mail(scenario, context, refresh):
-    team, rt, herdr, store, path, clock = scenario
-    transcript(path, context)
-    mail = store.add("general", "Orc", "NOTE", "Coord-a", "a", "hi")
-    rt.tick()
-    if not refresh:
-        assert store.get(mail)["state"] == "delivered"
-        assert len(herdr.prompts) == 1 and "hi" in herdr.prompts[0][1]
-        return
-    assert [text for _, text in herdr.prompts] == [COMPACT[0]]
-    assert [store.get(mid)["body"] for mid in team.state["a"]["refresh_mids"]] == COMPACT
-    assert store.get(mail)["state"] == "queued"
-    for index in range(len(COMPACT)):
-        assert [text for _, text in herdr.prompts] == COMPACT[:index + 1]
-        assert store.get(mail)["state"] == "queued"
-        clock[0] += 1
-        herdr.status["a"] = "working"
-        rt.tick()
-        assert store.get(mail)["state"] == "queued"
-        clock[0] += 1
-        append_record(path, {"type": "system", "subtype": "turn_duration", "timestamp": stamp(clock[0])})
-        herdr.status["a"] = "idle"
-        rt.tick()
-    assert store.get(mail)["state"] == "delivered"
-    assert len(herdr.prompts) == 5 and "hi" in herdr.prompts[-1][1]
-
-
-def test_tick_refresh_prevents_idle_exit(scenario):
-    team, rt, herdr, store, path, _ = scenario
-    team.idle_exit_min = 1
-    team.state["a"]["state_since"] = NOW - 120
-    transcript(path, 140_000)
-    acts, _ = rt.tick()
-    assert not any(act[:2] == ("stop", "a") for act in acts)
-    assert [text for _, text in herdr.prompts] == [COMPACT[0]]
-    assert [store.get(mid)["body"] for mid in team.state["a"]["refresh_mids"]] == COMPACT
-
-
-def test_tick_refresh_waits_for_background_task(scenario):
-    team, rt, _, store, path, clock = scenario
-    transcript(path, 140_000, background=True)
-    rt.tick()
-    assert store.pending("a", held=True) == []
-    clock[0] += 1
-    append_record(path, {"type": "user", "timestamp": stamp(clock[0]), "message": {"content":
-        "<task-notification><tool-use-id>toolu_bg</tool-use-id></task-notification>"}})
-    rt.tick()
-    assert [store.get(mid)["body"] for mid in team.state["a"]["refresh_mids"]] == COMPACT
-
-
-@pytest.mark.parametrize("guard", [pytest.param("held", id="held"), pytest.param("skip", id="refresh-skip")])
-def test_tick_refresh_respects_hold_and_skip(scenario, guard):
-    team, rt, _, store, path, _ = scenario
-    transcript(path, 140_000)
-    if guard == "held":
-        team.held = lambda key: key == "a"
+def warning(seat, kind="lane", sid="a"):
+    root = seat.team.dir
+    seat.team.session("a").kind = kind
+    launch = f"export CODETEAM_HOME={root}\nexport CODETEAM_MANIFEST=/teams/sample.toml\n"
+    if kind == "lane":
+        launch += f"export CODETEAM_SWT='{root}/work crew/repo'\n"
+        path = root / "work crew/ledger/ctx-state.json"
     else:
-        team.cfg["refresh_skip"] = ["a"]
-    rt.tick()
-    assert store.pending("a", held=True) == []
+        path = root / "run/ctx/sample-a.json"
+    loop.write(root / "launch/a.sh", launch + "export CODETEAM_CTX_WINDOW=520000\n")
+    loop.write(path, json.dumps({"session": sid, "prompted": loop.clock.now(), "at": 364_000}))
 
 
-@pytest.mark.parametrize("in_progress", [pytest.param(True, id="refresh-in-progress"),
-                                        pytest.param(False, id="no-refresh")])
-def test_compact_now_respects_refresh(scenario, in_progress):
-    team, rt, _, store, path, _ = scenario
-    if in_progress:
-        transcript(path, 160_000, age=51 * 60)
-        rt.tick()
-        assert [store.get(mid)["body"] for mid in team.state["a"]["refresh_mids"]] == COMPACT
-    before = [r["body"] for r in store.pending("a", held=True) if r["kind"] == RUNTIME]
-    lines = []
-    rt.log = lines.append
-    from dan.cli.cmd_compact_now import cmd_compact_now
-    cmd_compact_now(commands(), team, rt, SimpleNamespace(name="a"))
-    assert len(lines) == 1 and team.session("a").display in lines[0]
-    after = [r["body"] for r in store.pending("a", held=True) if r["kind"] == RUNTIME]
-    assert after == (before if in_progress else [COMPACT[2],
-        "Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
-        "back if needed, check the repo), then carry on with the work in progress."])
+@pytest.mark.parametrize("source", ["lane", "staff", "compact-now"])
+def test_tick_refresh_before_mail(seat, source):
+    mail = seat.store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting")
+    record(seat, "assistant", message={"usage": {"input_tokens": 90_000}, "content": [
+        {"type": "tool_use", "name": "Agent", "id": "lead", "input": {"run_in_background": True}}]})
+    if source == "compact-now":
+        seat.team.idle_mode = "clear"
+        seat.rec["idle_clear"] = {"key": "seat/fake/a/handoff", "at": loop.clock.now()}
+        seat.rec.update(queue_compaction(seat.store, seat.team.session("a"), loop.clock.now()))
+        loop.clock.sleep(1)
+        warning(seat)
+    else:
+        warning(seat, source)
+    seat.rt.tick()
+    assert seat.pane.prompts == []
+    record(seat, "system", subtype="stop_hook_summary")
+    seat.rt.tick()
+    assert seat.pane.prompts == [("a", COMPACT[2])]
+    assert seat.store.get(mail)["state"] == "queued"
+    later = seat.store.add("general", "Orc", "NOTE", "Coord-a", "a", "more mail")
+    loop.clock.sleep(60)
+    seat.rt.tick()
+    assert seat.pane.prompts == [("a", COMPACT[2])]
+    record(seat, "user", message={"content": "<command-name>/compact</command-name>"})
+    seat.rt.tick()
+    assert seat.pane.prompts == [("a", COMPACT[2]), ("a", RESUME)]
+    record(seat, "user", message={"content": RESUME})
+    record(seat, "system", subtype="turn_duration", isSidechain=True)
+    seat.rt.tick()
+    assert [seat.store.get(mid)["state"] for mid in (mail, later)] == ["queued", "queued"]
+    record(seat, "system", subtype="turn_duration")
+    seat.rt.tick()
+    assert [seat.store.get(mid)["state"] for mid in (mail, later)] == ["delivered", "delivered"]
+    assert len(seat.pane.prompts) == 3
+    assert "refresh_mids" not in seat.rec
+
+
+@pytest.mark.parametrize("ctx,expected", [(139_999, False), (140_000, True)])
+def test_threshold_without_warning(seat, ctx, expected):
+    seat.team.idle_exit_min = 1
+    seat.pane.status["a"] = seat.rec["status"] = "idle"
+    seat.rec["state_since"] = loop.clock.now() - 120
+    seat.rec.pop("bg_until")
+    record(seat, "assistant", message={"usage": {"input_tokens": ctx}})
+    record(seat, "system", subtype="turn_duration")
+    acts, _ = seat.rt.tick()
+    if expected:
+        assert seat.pane.prompts == [("a", COMPACT[2])]
+        assert not any(act[0] == "stop" for act in acts)
+    else:
+        assert not seat.store.pending("a")
+        assert ("a", COMPACT[2]) not in seat.pane.prompts
+
+
+@pytest.mark.parametrize("guard", ["held", "skip", "old-session", "already-handled", "no-end"])
+def test_refresh_guards(seat, guard):
+    warning(seat, sid="previous" if guard in ("old-session", "skip") else "a")
+    if guard == "held":
+        seat.team.holds = {"a"}
+    elif guard == "skip":
+        seat.team.cfg["refresh_skip"] = ["a"]
+        record(seat, "assistant", message={"usage": {"input_tokens": 370_000}})
+    elif guard == "already-handled":
+        seat.rec["refreshed_at"] = loop.clock.now()
+    if guard != "no-end":
+        record(seat, "system", subtype="turn_duration")
+    seat.rt.tick()
+    assert seat.store.pending("a", held=True) == []
+    assert seat.pane.prompts == []
+
+
+def test_warned_seat_needs_no_mail_or_idle_refresh(seat):
+    seat.team.idle_mode = "clear"
+    seat.team.cfg.update(refresh_idle_min=0, deliver_between_turns=False)
+    warning(seat)
+    record(seat, "system", subtype="turn_duration")
+    seat.rt.tick()
+    assert seat.pane.prompts == [("a", COMPACT[2])]
+
+
+def test_lead_turn_and_stale_ready_cannot_release_compaction(seat):
+    warning(seat)
+    record(seat, "assistant", message={"content": "still working"})
+    record(seat, "system", subtype="turn_duration", isSidechain=True)
+    seat.rt.tick()
+    seat.pane.status["a"] = "idle"
+    seat.rt.tick()
+    assert seat.pane.prompts == []
+    record(seat, "system", subtype="turn_duration")
+    seat.rt.tick()
+    assert seat.pane.prompts == [("a", COMPACT[2])]
+    seat.pane.status["a"] = "working"
+    seat.pane.seqs["a"] = 2
+    seat.rt.tick()
+    assert seat.pane.prompts == [("a", COMPACT[2])]
+    record(seat, "user", message={"content": "<local-command-stdout>Compacted</local-command-stdout>"})
+    seat.rt.tick()
+    assert seat.pane.prompts[-1] == ("a", RESUME)
+
+
+def test_start_keeps_mail_behind_queued_compaction(seat):
+    mail = seat.store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting")
+    seat.rec.update(queue_compaction(seat.store, seat.team.session("a"), loop.clock.now()))
+    assert seat.rt.start(seat.team.session("a"), seat.team.state)
+    assert seat.team.launched == ("a", None)
+    assert seat.store.get(mail)["state"] == "queued"

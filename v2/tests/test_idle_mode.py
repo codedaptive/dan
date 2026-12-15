@@ -2,9 +2,7 @@
 
 Over 150 lines because idle, hook-triggered, and transcript-following cases share one runtime scenario.
 """
-from dan.testing.commands import commands
 import json
-from types import SimpleNamespace
 
 import pytest
 from dan.model.mail import RUNTIME
@@ -236,28 +234,6 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
     assert rt.start(team.session("a"), team.state)
     assert launches == [("a", None, None, "/seat-resume seat/fake/a/handoff")]
     assert store.get(mid)["state"] == "queued"
-
-
-def test_clear_refresh_allows_mail_and_compact_now(scenario, monkeypatch):
-    team, rt, herdr, store, _, path = scenario
-    reply(rt.ports.net, {"state": "mounted"})
-    write_transcript(path, 50_000)
-    herdr.births["a"] = NOW - 3600
-    owned(herdr, team.state, "a")
-    sessions = {s.key: s for s in team.sessions()}
-    assert rt.idle_clear({"a": "idle", "other": "working"}, {}, team.state, NOW, set(), sessions) == ["a"]
-    clear_rows = store.pending("a", held=True)
-    assert [r["body"] for r in clear_rows] == ["/refocus", "/start-clean seat/fake/a/handoff"]
-    mail = store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting mail")
-    from dan.cli.cmd_compact_now import cmd_compact_now
-    cmd_compact_now(commands(), team, rt, SimpleNamespace(name="a"))
-    compact = [r["body"] for r in store.pending("a", held=True) if r["kind"] == RUNTIME][2:]
-    for row in clear_rows:
-        store.mark(row["id"], "delivered")
-    rt.tick()
-    assert (store.get(mail)["state"], compact) == ("delivered", [
-        COMPACT[2], "Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, "
-        "walk back if needed, check the repo), then carry on with the work in progress."])
 
 
 @pytest.mark.parametrize("clear_record,history,expected_history", [

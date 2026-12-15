@@ -1,4 +1,5 @@
 """zone-tool job submit: queue `zone-tool test` for a class, or answer from a record (on a ccjin team, from receipts)."""
+import sys
 from pathlib import Path
 
 from dan.model.errors import CouldNotRunRefusal
@@ -12,7 +13,7 @@ from dan.zone.enqueue import enqueue
 from dan.zone.ensure_runner import ensure_runner
 from dan.zone.guard_file import GUARD_FILE
 from dan.zone.guard_run import guard_run
-from dan.zone.jin_team import jin_team
+from dan.zone.jin_team import jin_version
 from dan.zone.new_job import new_job
 from dan.zone.parse_submit import parse_submit
 from dan.zone.read_jobs import read_jobs
@@ -47,11 +48,12 @@ def cmd_job_submit(args, *, ports):
     """zone-tool job submit --class C [--wait SECONDS|auto] [--key T] [--salt T] [--scope DIR] [--timeout S]
     [--cached] [--single] -- <command>
 
-    Queue `zone-tool test` with these options for the class C. Prints the ticket and returns; with --wait waits
+    Jin 2 requires cjin on the job PATH. Only the runner can take a queued proof.
+    For other teams queue `zone-tool test` with these options for the class C. Prints the ticket and returns; with --wait waits
     like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
     not, 4 still waiting, 3 broken (also when the job's process is gone and the queue still shows it running, unless
     a fresh record answers a job with a pid: answer_gone_job gives 0, or 1 for a FAIL record, by submit_exit),
-    except that on a ccjin team a job that settled broken with exit 8 (no check to run) exits 8 (submit_exit): a
+    except that on a Jin 1 team a job that settled broken with exit 8 (no check to run) exits 8 (submit_exit): a
     caller reading this exit, such as the landing tool's step_outcome, records the step skipped. A run in place
     (a fallback run, or the ccjin_all_proven answer below) returns the test's own exit, which on a ccjin team can
     also be 2 (no verdict) or 8 (no check to run). Whenever it exits 8 on a ccjin team, by any of these paths,
@@ -93,8 +95,12 @@ def _submit(args, *, ports):
     # The folder goes to widen_request before the record and the run read the tree;
     # widen_request's own rules decide whether anything changes.
     widen_request(root, ports.env, ports=ports)
-    if jin_team(ports.env, ports=ports):
-        if ccjin_all_proven(root, o["scope"], ports=ports):
+    version = jin_version(ports.env, ports=ports)
+    if version == 2 and ports.which("cjin", path=ports.env.get("PATH", "")) is None:
+        print("zone-tool: cjin is not on PATH, so the runner cannot start cjin prove", file=sys.stderr)
+        return 2
+    if version:
+        if version == 1 and ccjin_all_proven(root, o["scope"], ports=ports):
             return cmd_test(test_args, ports=ports)
         tree_hash = None                # guard_run runs no type check on a ccjin team, so it reads no tree hash
     elif o["cached"] or o["single"]:
@@ -119,15 +125,18 @@ def _submit(args, *, ports):
         why = ensure_runner(q, deadline=deadline, ports=ports) if written else None
     except Exception as e:
         why = f"the queue failed: {type(e).__name__}: {e}"
-    if why and (here := run_fallback(q, ticket, why, record, test_args, o["wait"], deadline=deadline, ports=ports)) is not None:
-        return here
+    if why and (version != 2 or ticket is None):
+        here = run_fallback(q, ticket, why, record, test_args, o["wait"], deadline=deadline, ports=ports)
+        if here is not None:
+            return here
     if o["wait"] is None:
         print(ticket)
         return 0
-    code, job = wait_job(q, ticket, o["wait"], runs_here=True, deadline=deadline, ports=ports)
-    while code is None:
-        if (here := run_fallback(q, ticket, "the runner is not responding", record, test_args, o["wait"],
-                                  deadline=deadline, ports=ports)) is not None:
+    while True:
+        code, job = wait_job(q, ticket, o["wait"], runs_here=version != 2, deadline=deadline, ports=ports)
+        if code is not None:
+            return submit_exit(code, job, ports.env, ports=ports)
+        here = run_fallback(q, ticket, "the runner is not responding", record, test_args, o["wait"],
+                            deadline=deadline, ports=ports)
+        if here is not None:
             return here
-        code, job = wait_job(q, ticket, o["wait"], runs_here=True, deadline=deadline, ports=ports)
-    return submit_exit(code, job, ports.env, ports=ports)

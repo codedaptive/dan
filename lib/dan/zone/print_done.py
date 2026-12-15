@@ -42,5 +42,7 @@ def print_done(q, job, *, ports):
     code, path = job.get("exit"), job["record"]
     verdict = job.get("result") or ("BROKEN" if job.get("state") == "broken" else "PASS" if code == 0 else "FAIL")
     why = f", {job['exit_reason']}" if job.get("exit_reason") is not None else ""
+    for result_id in job.get("result_ids") or ():
+        print(f"result {result_id}")
     source = "answered from record" if job.get("answered") else "record"
     print(f"zone-test: {verdict} (exit {code}{why})" + (f"; {source} {path}" if path else ""))

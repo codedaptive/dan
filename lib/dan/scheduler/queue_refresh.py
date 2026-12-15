@@ -1,7 +1,17 @@
-"""Runtime commands queued for one idle session, once every one has a file the session can see."""
+"""Queue an immediate compaction or a scripted idle refresh."""
 from dan.model.mail import RUNTIME
 
+from .constants import COMPACT_COMMAND, RESUME_LINE
 from .missing_commands import missing_commands
+
+
+def _commands(store, s, cmds):
+    return [store.add("runtime", "codeteam", RUNTIME, s.display, s.key, c) for c in cmds]
+
+
+def queue_compaction(store, s, now):
+    """Track both commands through the end of the resume turn. Neither needs a slash-command file."""
+    return {"refresh_mids": _commands(store, s, (COMPACT_COMMAND, RESUME_LINE)), "refreshed_at": now}
 
 
 def queue_refresh(rt, s, st, cmds, now, ctx, why, *, track=False) -> bool:
@@ -20,7 +30,7 @@ def queue_refresh(rt, s, st, cmds, now, ctx, why, *, track=False) -> bool:
             rec["refresh_missing"] = missing
             rt.log(f"{s.display}: refresh not queued; missing command(s): " + ", ".join(f"/{n}" for n in missing))
         return False
-    mids = [rt.store.add("runtime", "codeteam", RUNTIME, s.display, s.key, c) for c in cmds]
+    mids = _commands(rt.store, s, cmds)
     rec.update({"refreshed_at": now, "refresh_ctx": ctx})
     if track:
         rec["refresh_mids"] = mids

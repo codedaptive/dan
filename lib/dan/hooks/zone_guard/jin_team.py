@@ -1,12 +1,21 @@
-from dan.manifest import reader
+"""Jin settings for one hook event."""
+from dan.hooks.words.config import PKG_ROUTE
+from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.manifest_table import cached_manifest
+from dan.manifest.landing import jin2
+from dan.manifest.reader import uses_jin
 
 
 def jin_team(ctx) -> bool:
-    """True when this team's manifest lists "jin.toml" in its [land] root_files: the team keeps its receipts with
-    ccjin, so only ccjin writes under validation/jin/ (SPEC-tatertot-stage5 section 5, Guard). A manifest that cannot
-    be opened, decoded or parsed gives False, and the team's writes are judged as for any other team."""
-    try:
-        data = ctx.ports.files.read_manifest(ctx.manifest, binary=True)
-    except (OSError, ValueError):   # TOMLDecodeError and a non-UTF-8 file's UnicodeDecodeError are both ValueError
-        return False
-    return reader.uses_jin(data, strict=True)
+    """The receipt marker still protects validation/jin writes."""
+    return uses_jin(cached_manifest(ctx), strict=True)
+
+
+def prove_only(ctx) -> bool:
+    team = cached_manifest(ctx)
+    return isinstance(team.get("land"), dict) and jin2(team)
+
+
+def refuse_direct_run(ctx):
+    if prove_only(ctx):
+        deny(PKG_ROUTE + "Run tests only through ccjin prove.")

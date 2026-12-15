@@ -5,7 +5,7 @@ import shlex
 
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
-from dan.hooks.zone_guard.jin_team import jin_team
+from dan.hooks.zone_guard.jin_team import jin_team, refuse_direct_run
 from dan.hooks.zone_guard.launcher_command import launcher_command
 from dan.hooks.zone_guard.package_script import package_script
 from dan.hooks.zone_guard.parallel_command import parallel_command
@@ -108,6 +108,7 @@ def _shell_word(word):
 
 
 def _refuse(ctx, label, cmd, outer):
+    refuse_direct_run(ctx)
     use = (f"ccjin run -- {' '.join(map(_shell_word, outer))}" if cmd not in ("make", "gmake") and jin_team(ctx)
            else "make zone-test-one DIR=<package>")
     deny(f"{PKG_ROUTE}`{label}` runs tests outside ccjin; run `{use}`")
@@ -119,13 +120,16 @@ def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str
     directly, or as the command of GNU parallel or of a launcher (launcher_command): their lines are judged by
     check_command from cwd under envs, parallel's packages_only, a launcher's with packages_only passed on; parallel
     is refused as `parallel` when parallel_command cannot tell what runs, a `{}` first word only under packages_only,
-    as the lane's placeholder_program refuses it. The hint is `make zone-test-one` for make or gmake or a team
+    as the lane's placeholder_program refuses it. Jin 2 requires prove. Otherwise the hint is `make zone-test-one` for make or gmake or a team
     without ccjin receipts (jin_team), else ccjin run with the outermost segment's words. Limit: only the literal
     words typed are judged; a command its inputs or the shell supply at run time (`$(...)` or `$X` as the command
     word, parallel's inputs, `{}` in a launcher's target, `env {}`, `sh -c {}`) is not."""
     check_command = ctx.check_command
     outer = _outer[0] if _outer else words
     cmd = os.path.basename(words[0])
+    if ((cmd in ("ccjin", "cjin") and _first_is(words[1:], "run"))
+            or (cmd == "cargo" and _first_is(words[1:], "bench", _CARGO_VALUED))):
+        refuse_direct_run(ctx)
     if cmd == "parallel":
         lines = parallel_command(words[1:], packages_only)
         if lines is None:

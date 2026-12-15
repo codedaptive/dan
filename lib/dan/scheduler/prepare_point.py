@@ -1,22 +1,46 @@
-"""The context size at which the zone guard's hook asks a session to hand off (its 70% point)."""
+"""The context check as launched for this seat."""
+import json
 import shlex
 
-# The hook's own defaults (share/claude-hooks/zone_guard: config.PREPARE_AT, mode_context's window).
-PREPARE_AT = 0.70
-CTX_WINDOW = 200_000
+from dan.paths.context_state import context_state_path
+
+_CONTEXT_VARS = ("CT_CTX_PREPARE", "CODETEAM_CTX_WINDOW", "CODETEAM_SWT", "CODETEAM_HOME", "CODETEAM_MANIFEST")
 
 
-def prepare_point(ports, launch_script) -> float:
-    """CT_CTX_PREPARE x CODETEAM_CTX_WINDOW, as the session's hook reads them: each from the `export` lines of the
-    launch script it was started with, else this process's environment, else the hook's defaults."""
+def launch_context(files, launch_script):
+    """Read the hook's settings from the script that started this seat."""
     env = {}
     try:
-        lines = ports.files.read_text(launch_script).splitlines()
+        lines = files.read_text(launch_script).splitlines()
     except OSError:
-        lines = []
+        return env
     for line in lines:
         name, _, value = line.removeprefix("export ").partition("=")
-        if line.startswith("export ") and name in ("CT_CTX_PREPARE", "CODETEAM_CTX_WINDOW"):
-            env[name] = shlex.split(value)[0] if value else ""
-    got = {name: env.get(name) or ports.context(name) for name in ("CT_CTX_PREPARE", "CODETEAM_CTX_WINDOW")}
-    return float(got["CT_CTX_PREPARE"] or PREPARE_AT) * int(got["CODETEAM_CTX_WINDOW"] or CTX_WINDOW)
+        if line.startswith("export ") and name in _CONTEXT_VARS:
+            try:
+                words = shlex.split(value)
+            except ValueError:
+                continue  # A partial launch script must not suppress other seats' checks.
+            env[name] = words[0] if words else ""
+    return env
+
+
+def prepare_point(ports, env) -> float:
+    """The hook's threshold, falling back to the loop environment and then the hook defaults."""
+    fraction = env.get("CT_CTX_PREPARE") or ports.context("CT_CTX_PREPARE") or 0.70
+    window = env.get("CODETEAM_CTX_WINDOW") or ports.context("CODETEAM_CTX_WINDOW") or 200_000
+    return float(fraction) * int(window)
+
+
+def context_warning(files, env, key, sid):
+    """Only this session's warning counts. The next assistant record can be below the threshold again."""
+    if not sid or not (env.get("CODETEAM_SWT") or env.get("CODETEAM_HOME") and env.get("CODETEAM_MANIFEST")):
+        return None
+    path = context_state_path(env.get("CODETEAM_SWT"), env.get("CODETEAM_HOME"), env.get("CODETEAM_MANIFEST"), key)
+    try:
+        record = json.loads(files.read_text(path))
+    except (OSError, ValueError):
+        return None
+    if isinstance(record, dict) and record.get("session") == sid and isinstance(record.get("prompted"), (int, float)):
+        return record
+    return None

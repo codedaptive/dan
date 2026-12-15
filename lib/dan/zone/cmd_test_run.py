@@ -21,9 +21,10 @@ from dan.zone.empty_legs import ran_no_test
 from dan.zone.group_ran_none import group_ran_none
 from dan.zone.hang_sample import hang_sample
 from dan.zone.hang_wait import hang_wait
-from dan.zone.jin_team import jin_team
+from dan.zone.jin_team import jin_version
 from dan.zone.load_span import LoadSpan
 from dan.zone.placeholder_only import placeholder_only
+from dan.zone.proof import prove
 from dan.zone.record_hit import record_hit
 from dan.zone.record_path import record_path
 from dan.zone.run_group import test_group
@@ -101,7 +102,7 @@ def cmd_test(args, *, ports):
     A request folder's non-unit-group run of a folder or the lane's whole set (whole_set_refused, on the --scope DIR,
     else the lane's zone) is refused before any record answers or the command runs: its REFUSED line, exit 5, no lock,
     no record, the command not run.
-    On a ccjin team (jin_team), after that refusal, ccjin answers instead (ccjin_zone_test): no lock, no record
+    Jin 2 proves the tree after that refusal check. On a Jin 1 team, ccjin answers instead (ccjin_zone_test): no lock, no record
     answers and nothing is written under .test-record* or zone-test-commits.jsonl. The given command runs only as
     one ccjin command check, for a --scope folder that is no zone or a run a narrowing variable narrows. The exit is
     ccjin_zone_test's: 0 all proven, 1 a check failed, NO_CHECKS no check at the run's level, NO_VERDICT any other
@@ -115,7 +116,10 @@ def cmd_test(args, *, ports):
     root = Path(ports.git.root(str(ports.cwd)))
     if whole_set_refused(root, scope_arg or _zone_dir(ports=ports), ports=ports):
         return REFUSED
-    if jin_team(ports.env, ports=ports):
+    version = jin_version(ports.env, ports=ports)
+    if version == 2:
+        return prove(root, ports=ports)
+    if version == 1:
         return ccjin_zone_test(root, scope_arg, cmd, ports=ports)
     lock = None
     if single:
