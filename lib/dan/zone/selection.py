@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from dan.paths.moves import folder_kind
 from dan.testsel.kinds import KIND_OPTION
+from dan.zone.ccjin_nested import RUN_ROOT
 
 
 # $NAME or ${NAME...}; \b keeps $GROUPS, $GROUP_ID and $CODETEAM_TEST_GROUPS out.
@@ -45,7 +46,7 @@ def dir_paths(target: str, root: Path, environ: Mapping[str, str], *, matches, c
 
 
 KEEP = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODETEAM_LANDING",
-        "CODETEAM_TEST_GROUP", "CODETEAM_RIT_SELECTOR")
+        "CODETEAM_TEST_GROUP", "CODETEAM_RIT_SELECTOR", RUN_ROOT)
 DROP = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR", "PYTEST_ADDOPTS")
 
 

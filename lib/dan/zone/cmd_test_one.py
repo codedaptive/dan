@@ -12,6 +12,7 @@ from dan.zone._pytest_files import _pytest_files
 from dan.zone.ccjin_checks import ccjin_test
 from dan.zone.ccjin_command_run import ccjin_command_run
 from dan.zone.ccjin_exit import NO_VERDICT
+from dan.zone.ccjin_nested import inside_run
 from dan.zone.ccjin_run_log import ccjin_run_log
 from dan.zone.ccjin_widen_call import ccjin_widen_call
 from dan.zone.comma_dir_refused import comma_dir_refused
@@ -89,7 +90,7 @@ def cmd_test_one(args, *, ports):
     test paths, after PYTEST_ADDOPTS's, and the planned scripts and .sh files do not run, with one line counting them
     (_pytest_args). Blank or unset, it changes nothing; one shlex cannot split is refused (exit 2).
     Python is ZONE_PYTHON, default /opt/homebrew/bin/python3. Children drop CODETEAM_* and
-    HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET,
+    HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET, CODETEAM_ZONE_RUN_ROOT,
     CODETEAM_LANDING and CODETEAM_RIT_SELECTOR, and get CODETEAM_TEST_GROUP set to the run's group (test_group, so
     GROUP=integration alone reaches tests that gate on CODETEAM_TEST_GROUP). They also drop MAKEFLAGS, MFLAGS,
     MAKELEVEL, MAKEOVERRIDES and DIR, so a command-line DIR=x does not reach a test that itself runs make.
@@ -114,7 +115,8 @@ def cmd_test_one(args, *, ports):
     in `zone-tool test`, so a build run outside test-one keeps the caller's TMPDIR: SwiftPM's build-folder locks live
     there (DECISIONS 395). sccache is not one of them: its wrapper starts it with its own fixed TMPDIR. A build a test-one child starts gets the run's folder.
     Jin 2 proves the tree after the comma and whole-set guards, ignoring selectors.
-    On a Jin 1 team none of the above applies, unless CODETEAM_CCJIN_INNER is "1" (the test-one inside
+    On a Jin 1 team the direct plan also applies inside a run in this same worktree.
+    Otherwise Jin selects the checks unless CODETEAM_CCJIN_INNER is "1" (the test-one inside
     the one command check ccjin_command_run runs, which takes the run above and so honours PYTEST_ARGS, and never
     starts ccjin again): the exit is ccjin_test's rc (ccjin_command_run's for a folder that is no zone) for DIR's
     checks at the level the run's group resolves to (ccjin_level; integration runs level zone, else level
@@ -138,7 +140,7 @@ def cmd_test_one(args, *, ports):
     version = jin_version(ports.env, ports=ports)
     if version == 2:
         return prove(root, ports=ports)
-    if version == 1 and ports.env.get("CODETEAM_CCJIN_INNER") != "1":
+    if version == 1 and ports.env.get("CODETEAM_CCJIN_INNER") != "1" and not inside_run(root, ports=ports):
         if narrowed_zone_refused(root, target, ports=ports):
             return NO_VERDICT
         call = ccjin_widen_call(partial(ccjin_run_log, ports=ports), root, ports=ports)

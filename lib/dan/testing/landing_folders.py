@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
+from dan.fakes.git import FakeGit
 from dan.fakes.proc import FakeProc
 from dan.fakes.wuji import FakeWuji
 
@@ -17,5 +18,5 @@ def folder_case(*roots, **services):
     clock = FakeClock(100)
     files = FakeFiles(*roots, clock=clock)
     return SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, clock=clock, files=files, proc=FakeProc(clock, files=files),
-                           history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
+                           git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
                            GATE=3, CONFLICT=2, **services)

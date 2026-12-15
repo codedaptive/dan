@@ -6,7 +6,7 @@ from typing import Protocol, TextIO
 
 from dan.ports.ccjin import Jin, ReceiptJin
 from dan.ports.clock import Clock
-from dan.ports.git import GitIndex
+from dan.ports.git import GitIndex, HistoryGit
 from dan.ports.launchd import Launchd
 from dan.ports.landing_review import IndexBackup, ToolCommand
 from dan.ports.proc import Proc
@@ -24,6 +24,7 @@ class LandingDocs(Protocol):
 class LandingPorts(WorktreePorts):
     clock: Clock
     proc: Proc = field(init=False)
+    git_history: HistoryGit = field(init=False)
     git_index: GitIndex = field(init=False)
     zone_tool_path: Path
     here: Path

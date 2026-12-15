@@ -5,3 +5,4 @@
 - Tool lookup preserves first occurrences and explicitly empty path components — tests/unit/test_landing_jobs.py::test_tool_path_preserves_first_occurrence
 - Team and operator notices start without waiting for delivery — tests/unit/test_landing_jobs.py::test_notices_return_while_delivery_is_still_running
 - Each writer supplies a complete record for atomic publication — tests/unit/test_landing_interrupted_work.py::test_two_writers_publish_complete_records_in_completion_order
+- Publication and cut advice read Wuji request names before prose tokens — tests/unit/test_landing_publish_moves.py::test_squash_wos

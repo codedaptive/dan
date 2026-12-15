@@ -138,7 +138,7 @@ class RemoveJoinedTests(unittest.TestCase):
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, join, 'git', 'now')
-    isolate(monkeypatch, folders_remove, 'cache_shell', 'git')
+    isolate(monkeypatch, folders_remove, 'cache_shell')
     isolate(monkeypatch, folders_retirement, 'now')
     isolate(monkeypatch, folders_reviews, 'hold_security_findings', 'now', 'security_findings')
     isolate(monkeypatch, zit, 'now')

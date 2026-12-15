@@ -7,3 +7,4 @@
 - Pull uses the requested branch and leaves conflicts available for resolution — tests/unit/test_landing_cut_history.py::test_pull_uses_selected_branch_and_leaves_conflicts_for_resolution
 - A repeated cut cannot replace or relocate the folder — tests/unit/test_landing_request_guards.py::test_recut_cannot_replace_or_move_a_folder
 - Partner conflicts name the path and exit 3 before creating a request — tests/unit/test_landing_request_guards.py::test_partner_conflict_names_path_and_leaves_no_request
+- Missing partner advice precedes creation and keeps stdout path-only — tests/unit/test_landing_cut_partners.py::test_warning_precedes_cut_and_preserves_stdout

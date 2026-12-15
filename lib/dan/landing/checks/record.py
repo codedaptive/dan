@@ -111,6 +111,13 @@ def paths_cover_own_diff(
     """Whether the checked paths cover every non-deleted file in the request's own diff."""
     root = ports.files.resolve(top)
     checked = [posixpath.relpath(ports.files.resolve(Path(p)), root) for p in paths]
+    names = own_diff_paths(ports, team, top, base, rec_paths, include_deleted=False)
+    return all(any(Path(file).is_relative_to(path) for path in checked) for file in names)
+
+
+def own_diff_paths(ports: LandingPorts, team: Team, top: Path, base: str, rec_paths: list[str] | None,
+                   *, include_deleted: bool = True) -> list[str]:
+    """Both sides of a rename can select a check. A path-limited tool run needs only the surviving side."""
     names = git_stdout(
         ports,
         top,
@@ -118,15 +125,13 @@ def paths_cover_own_diff(
         "--name-only",
         "-z",
         "--no-renames",
-        "--diff-filter=d",
+        *([] if include_deleted else ["--diff-filter=d"]),
         base,
         "HEAD",
         "--",
         *own_commit_files(ports, team, top, base, rec_paths),
     )
-    return all(
-        any(file.is_relative_to(path) for path in checked) for file in map(Path, filter(None, names.split("\0")))
-    )
+    return list(filter(None, names.split("\0")))
 
 
 def git_stdout(ports: LandingPorts, cwd: Path, *args: str) -> str:

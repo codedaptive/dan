@@ -17,3 +17,7 @@
 - Honor counted flaky receipts and explicit fresh selection on Jin 1 — tests/unit/test_landing_proof.py::test_refresh_policy
 - Refresh an uncounted flaky Jin 1 failure once — tests/unit/test_landing_proof.py::test_flaky_g7_gets_one_fresh_attempt
 - Read Jin 1 failure names only from structured status — tests/unit/test_landing_proof.py::test_g7_failure_names_come_only_from_status
+- Jin 1 combines resolved covers with working directories and declared inputs — tests/unit/test_jin_request_inputs.py::test_declaration_adds_run_paths_to_resolved_covers
+- A nested cover intersects a sparse zone folder even on a narrower cut — tests/unit/test_jin_request_inputs.py::test_sparse_inputs_follow_the_checked_revision
+- Named checks retain their declared inputs when the inventory is unavailable — tests/unit/test_jin_request_inputs.py::test_lane_ids_and_toml_work_without_inventory
+- A missing nested check file is read from the checked commit — tests/unit/test_jin_request_inputs.py::test_checkout_recovers_omitted_nested_declaration

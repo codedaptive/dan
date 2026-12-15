@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dan.landing.checks.proof import request_gate
 from dan.landing.folders.changes import uncommitted
-from dan.landing.folders.checks import carry_tool_check, require_tool_check
+from dan.landing.folders.checks import carry_tool_check, require_check_inputs, require_tool_check
 from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.rebase import (
@@ -80,11 +80,15 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
             request_gate(ports, team, rec, zone_before)
         before = _partner_status(ports, rec["tree"]) if partners and not current else None
         touched = before_g1 = None
-        if not current and not partners and runs_ccjin(team):
+        legacy = not current and runs_ccjin(team)
+        if legacy:
             before_g1 = ccjin_unit_status(ports, team, rec["tree"])
-            touched = rebase_touch(ports, rec["tree"], zone_before)
+            if not partners:
+                touched = rebase_touch(ports, rec["tree"], zone_before)
 
-        def join():
+        def join(*, standing=False):
+            if legacy:
+                require_check_inputs(ports, team, rec, None if standing else before_g1)
             tree = rec["tree"]
             tip = git(ports, tree, "rev-parse", "HEAD").stdout.strip()
             try:
@@ -125,7 +129,7 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
                 return result
             team.save_wo(rec)
             if carry_tool_check(ports, team, rec, row):
-                return join()
+                return join(standing=True)
             _sync_warning(wo, result)
             print(f"moved {wo}: rebased onto {bookmark}; tool-check not carried (own diff changed, or the line naming "
                   "it says why); run tool-check and the request's tests again, then join again")

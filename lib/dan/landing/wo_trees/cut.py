@@ -3,6 +3,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.landing.folders.cut import wo_cut_folder
+from dan.landing.folders.membership import warn_missing_partners
 from dan.landing.landing.workspace import prepare
 from dan.landing.shared.commands import die, git, now, out
 from dan.runtime.provision import link_team_skills
@@ -80,6 +81,7 @@ def _cut_zone_and_partners(ports: LandingPorts, team, zone, wo, staff_as_orc, re
     zone = cut_zone(ports, team, zone, wo, staff_as_orc, recut)
     if partners:
         partners = ports.cut_partners(team, zone, wo, partners)
+    warn_missing_partners(ports, team, zone, partners or [])
     return zone, partners
 
 

@@ -15,6 +15,7 @@ from dan.zone._test_options import _test_options
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
 from dan.zone.cargo_filtered_none import cargo_filtered_none
+from dan.zone.ccjin_nested import inside_run
 from dan.zone.ccjin_zone_run import ccjin_zone_test
 from dan.zone.commit_state import commit_state
 from dan.zone.empty_legs import ran_no_test
@@ -107,6 +108,7 @@ def cmd_test(args, *, ports):
     one ccjin command check, for a --scope folder that is no zone or a run a narrowing variable narrows. The exit is
     ccjin_zone_test's: 0 all proven, 1 a check failed, NO_CHECKS no check at the run's level, NO_VERDICT any other
     end.
+    A child in the same Jin 1 worktree runs the given command directly and returns its exit.
     With no options: run, record, return the exit code."""
     opts, cmd = _test_options(args)
     if not cmd:
@@ -119,6 +121,9 @@ def cmd_test(args, *, ports):
     version = jin_version(ports.env, ports=ports)
     if version == 2:
         return prove(root, ports=ports)
+    if inside_run(root, ports=ports):
+        # Re-selecting the lane here could invoke the parent check again under its widen lock.
+        return ports.proc.run(cmd, cwd=str(root), env=ports.env, capture="inherit", stdin=None).returncode
     if version == 1:
         return ccjin_zone_test(root, scope_arg, cmd, ports=ports)
     lock = None

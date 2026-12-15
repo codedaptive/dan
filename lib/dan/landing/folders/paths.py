@@ -5,6 +5,7 @@ import sys
 from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 
+from dan.landing.checks.selection import named_checks
 from dan.landing.folders.roots import cover_paths
 from dan.manifest.reader import runs_ccjin
 from dan.landing.landing.roots import lane_rec
@@ -29,8 +30,8 @@ def zone_folder_paths(ports: LandingPorts, team: Team, zone: str, own: list[str]
     test paths (_owned_tests), its deps' (orc, no lane, has none) and the root files, with globs expanded, and for a
     non-orc zone given own on a team that runs ccjin, the lane's jin.toml (lane_jin_toml: <lane path>/jin.toml; none
     for a lane at the root), only when the commit's tree tracks it; then, with a checks_folder on a team that runs
-    ccjin, the covers of the checks those paths fall under (cover_paths, run in checks_folder; one pass, so covers of
-    covers are not chased), each with one trailing "/" stripped, a glob expanded and a literal kept only when the tree
+    Jin 1, the run directories, covers and inputs of matching and explicitly named checks (one pass), each
+    with one trailing "/" stripped, a glob expanded and a literal kept only when the tree
     tracks it as a file or a parent folder of one; then every conftest.py the tree tracks on the way
     from the root down to each path's parent folder, duplicates dropped. The files come from the tree of one commit,
     read in team.repo with codeteam_jj.file_list, so a file the zone's commit has and the main checkout lacks is
@@ -45,7 +46,7 @@ def zone_folder_paths(ports: LandingPorts, team: Team, zone: str, own: list[str]
                 *(p for dep in lane_deps(team, zone) for p in team.zones.get(dep, [])), *team.c("root_files", [])]
     commit = _zone_tip(ports, team, zone) if at is None else at
     files = ports.history.file_list(team.repo, commit)
-    tree = _Tree(files)
+    tree = SparseTree(files)
     if zone != "orc" and own:
         # Only a lane jin.toml the tree tracks is added: ccwuji's need refuses a path the repository lacks.
         patterns += [p for p in lane_jin_toml(lane_rec(team, zone).get("path"), runs_ccjin(team))
@@ -57,7 +58,11 @@ def zone_folder_paths(ports: LandingPorts, team: Team, zone: str, own: list[str]
     if not paths:
         die(ports, f"zone {zone} has no paths for its folder: its owns, deps and root_files are not in commit {commit}")
     if checks_folder is not None and not jin2(team.m) and runs_ccjin(team):
-        paths += _covers(cover_paths(ports, checks_folder, paths), tree)
+        ids = {key for level in named_checks(team, zone).values() for key in level}
+        # Even a narrow cut runs its zone's checks. Do not recursively select on the inputs they add.
+        scope = list(dict.fromkeys([*paths, *tree.expand(team.zones.get(zone, []))]))
+        selectors = [str(PurePosixPath(p)) for p in scope]
+        paths += tree.expand(cover_paths(ports, checks_folder, selectors, tracked=tree.files, ids=ids))
     # A test folder's conftest.py sets up its imports (tests/unit/conftest.py puts the folder's own share/ first on
     # sys.path); without it a test in the folder imports the design checkout's copy instead.
     conftests = [str(d / "conftest.py") for p in paths for d in reversed(PurePosixPath(p).parents)
@@ -65,7 +70,7 @@ def zone_folder_paths(ports: LandingPorts, team: Team, zone: str, own: list[str]
     return list(dict.fromkeys([*paths, *conftests]))
 
 
-def _pattern_paths(pattern: str, tree: _Tree, zone: str, commit: str, requested: set[str]) -> list[str]:
+def _pattern_paths(pattern: str, tree: SparseTree, zone: str, commit: str, requested: set[str]) -> list[str]:
     """A glob's matches; a literal as given when requested or in the tree, else nothing and one stderr line."""
     if any(ch in pattern for ch in "*?["):
         return _glob(pattern, tree)
@@ -75,14 +80,6 @@ def _pattern_paths(pattern: str, tree: _Tree, zone: str, commit: str, requested:
         return [pattern]
     print(f"zone {zone}: {pattern} is not in commit {commit}; left out of its folder", file=sys.stderr)
     return []
-
-
-def _covers(covers: list[str], tree: _Tree) -> list[str]:
-    """The covers as sparse paths: a glob as its matches, a literal only when the tree has it as a file or a folder,
-    since the folder's sparse set refuses a path the commit lacks."""
-    paths = [c[:-1] if c.endswith("/") else c for c in covers]
-    return [match for c in paths for match in (_glob(c, tree) if any(ch in c for ch in "*?[") else [c])
-            if match in tree.known]
 
 
 def _owned_tests(team: Team, zone: str, own: list[str] | None) -> list[str]:
@@ -101,20 +98,36 @@ def _zone_tip(ports: LandingPorts, team: Team, zone: str) -> str:
     return ref.stdout.strip()
 
 
-class _Tree:
+class SparseTree:
     """A commit's file list, read once for all of a folder's globs and conftest checks: the files as a set, and the
     files with their parent folders, each once (known), and grouped by their number of `/`, since a glob part matches
     one path part and so only paths of its own depth can match."""
 
     def __init__(self, files: list[str]) -> None:
         self.files = set(files)
-        self.known = set([*files, *(str(d) for f in files for d in PurePosixPath(f).parents if d.name)])
+        self.under: dict[str, list[str]] = {}
+        for file in files:
+            for parent in PurePosixPath(file).parents:
+                if parent.name:
+                    self.under.setdefault(str(parent), []).append(file)
+        self.known = self.files | self.under.keys()
         self.by_depth: dict[int, list[str]] = {}
         for path in sorted(self.known):
             self.by_depth.setdefault(path.count("/"), []).append(path)
 
+    def expand(self, patterns: list[str]) -> list[str]:
+        """Only actual files and directories can be given to Wuji, even for literal inputs."""
+        paths = [str(PurePosixPath(pattern)) for pattern in patterns]
+        return [match for p in paths for match in (_glob(p, self) if any(c in p for c in "*?[") else [p])
+                if match in self.known]
 
-def _glob(pattern: str, tree: _Tree) -> list[str]:
+    def input_files(self, patterns: list[str]):
+        """Use the same expansion at join. Check each selected directory down to its tracked leaves."""
+        for path in self.expand(patterns):
+            yield from self.under.get(path, [path])
+
+
+def _glob(pattern: str, tree: SparseTree) -> list[str]:
     """The pattern's matches, sorted, as glob.glob gives them on disk: among the listed files and their parent
     folders."""
     return sorted(owned_glob_matches([pattern], tree.by_depth.get(pattern.count("/"), [])))

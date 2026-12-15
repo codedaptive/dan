@@ -47,7 +47,16 @@
 - Failed retirement leaves the live request intact — tests/unit/test_landing_interrupted_work.py::test_retirement_saves_before_removing_live_record
 - Disabled join and ZIT commands refuse before reading a request — tests/unit/test_landing_request_guards.py::test_disabled_folder_commands_refuse_before_reading_request
 - Join preserves sparse work and changes to Jin team records — tests/unit/test_landing_request_guards.py::test_join_protects_sparse_changes_and_jin_records
-- Forced removal saves recoverable work and protects unjoined changes — tests/unit/test_landing_folder_removal.py::test_force_saves_before_discard_and_never_discards_unjoined_work
+- Forced removal saves unsaved work before cleaning and preserves edits if the write fails — tests/unit/test_landing_folder_removal.py::test_force_saves_before_cleaning
+- Only untracked regular harness files are discarded without a patch — tests/unit/test_landing_folder_removal.py::test_only_untracked_regular_harness_files_are_discarded
+- Containment covers ancestry, net changes and complete patch equivalence — tests/unit/test_landing_folder_removal.py::test_containment_requires_all_work
+- An ancestor or equivalent patch uses plain removal — tests/unit/test_landing_folder_removal.py::test_contained_folder_uses_plain_remove_only
+- Only a forced removal refused as unjoined can retry with a backup and drop — tests/unit/test_landing_folder_removal.py::test_only_forced_unjoined_refusal_retries_with_backup
+- A previous backup of a different tip survives — tests/unit/test_landing_folder_removal.py::test_different_backup_blocks_drop
+- A request that moves during removal stays intact — tests/unit/test_landing_folder_removal.py::test_moved_request_is_kept
+- Each missing partner is named once via the latest unpublished request — tests/unit/test_landing_cut_partners.py::test_missing_partner_warns_once_via_newest_reachable_request
+- Named partners, unpublished cuts without a join, other zones and published history stay silent — tests/unit/test_landing_cut_partners.py::test_named_unjoined_foreign_or_published_partners_are_silent
+- Merged requests count and torn records are skipped — tests/unit/test_landing_cut_partners.py::test_merged_request_warns_but_torn_record_does_not_block_cut
 - Only the integrator or an authorized pending batch can use a restricted seat — tests/unit/test_land_folders_effects.py::test_session_grants_apply_only_to_the_named_integrator_or_pending_batch
 - Creation records the workspace and expanded paths before adding it — tests/unit/test_land_folders_wo_cut_folder.py::test_cut_records_workspace_and_expanded_paths_before_add
 - A partner cut records the partner merge as both the base and zone boundary — tests/unit/test_land_folders_wo_cut_folder.py::test_partner_merge_becomes_both_recorded_boundaries
@@ -56,3 +65,8 @@
 - Keep a refused request in its folder — tests/unit/test_landing_proof.py::test_refused_request_stays_in_its_folder
 - Keep only Jin result IDs as G4 evidence — tests/unit/test_landing_proof.py::test_g4_log_carries_ids_only
 - Retain partner order in a landing set — tests/unit/test_landing_publish_moves.py::test_landing_set_keeps_partner_order
+- Cut and widen expand Jin 1 inputs against the requested revision — tests/unit/test_jin_request_inputs.py::test_sparse_inputs_follow_the_checked_revision
+- Jin 2 skips receipt check discovery — tests/unit/test_jin_request_inputs.py::test_jin_two_does_not_use_legacy_inputs
+- Join refuses a partially checked out run directory even on a retry — tests/unit/test_jin_request_inputs.py::test_join_refuses_partial_run_directory
+- Only unit verdicts covering the request change gate the initial join — tests/unit/test_jin_request_inputs.py::test_join_reads_only_covering_unit_verdicts
+- Unreadable Jin inventory cannot authorize join — tests/unit/test_jin_request_inputs.py::test_join_cannot_mistake_unreadable_inventory_for_no_checks

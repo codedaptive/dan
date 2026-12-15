@@ -226,3 +226,7 @@
 - Submission requires cjin on the job PATH and leaves queued proofs with the runner — tests/zone/unit/test_jin2.py::test_submit_never_claims_queued_proof
 - A missing child waits for the proof runner unless it is hung — tests/zone/unit/test_jin2.py::test_gone_proof_waits_for_runner
 - Job status and completed output preserve proof result IDs — tests/zone/unit/test_jin2.py::test_result_ids
+- Only a Jin run marks its child environment and the parent stays unchanged — tests/zone/unit/test_ccjin_nested.py::test_only_run_marks_its_child
+- A nested submission skips the queue only in the marked worktree — tests/zone/unit/test_ccjin_nested.py::test_submit_bypasses_queue_only_in_parent_folder
+- An inner test runs the supplied command once and preserves its exit without entering Jin again — tests/zone/unit/test_ccjin_nested.py::test_nested_test_runs_command_once_without_reselecting_jin
+- A nested test-one keeps the parent marker through its direct test plan — tests/zone/unit/test_ccjin_nested.py::test_nested_test_one_keeps_marker_for_its_children

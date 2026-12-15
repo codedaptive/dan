@@ -1,14 +1,38 @@
 from __future__ import annotations
 
 import datetime as dt
-from os import fsdecode
 from pathlib import Path
 
 from dan.landing.shared.commands import git
 from dan.model.files import record_text
 from dan.paths.sparse import in_sparse
+from dan.ports.git import HistoryGit
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+
+
+def uncontained_tip(history: HistoryGit, tree: str, zone: str) -> str | None:
+    """Return a tip eligible for backup only when a known zone lacks its work."""
+    branch = f"refs/heads/zone/{zone}"
+    upstream = history.refs(tree, (branch,)).get(branch)
+    if not upstream:
+        return None
+    tip = history.resolve(tree)
+    if history.is_ancestor(tree, tip, upstream):
+        return None
+    bases = history.merge_bases(tree, tip, upstream, first=True)
+    if not bases:
+        return tip
+    # Compare only the request's net changes. A squash can carry them alongside unrelated edits.
+    changed = set(history.changed_paths(tree, bases[0], tip))
+    if not changed or changed.isdisjoint(history.changed_paths(tree, upstream, tip)):
+        return None
+    # Git cherry compares patch IDs but omits merges, including any manual conflict resolutions.
+    if history.unmatched_commits(tree, upstream, tip) or history.log(
+        tree, (tip,), exclude=(upstream,), merges=True, limit=1
+    ):
+        return tip
+    return None
 
 
 def save_unsaved_diff(ports: LandingPorts, team: Team, rec: dict) -> Path:
@@ -17,29 +41,17 @@ def save_unsaved_diff(ports: LandingPorts, team: Team, rec: dict) -> Path:
     file git does not ignore. Patches are binary (--binary), so the diff is read and written as bytes; `git apply`
     restores its content, as unstaged changes, in a folder at the same HEAD. Written to a .tmp file and moved into
     place, so the diff is whole or absent."""
-    tree = Path(rec["tree"])
-    paths = rec.get("paths") or ["."]
-    patch = _git(ports, tree, "diff", "--binary", "HEAD", "--", *paths)
-    untracked = _git(ports, tree, "ls-files", "--others", "--exclude-standard", "-z", "--", *paths)
-    for name in filter(None, untracked.split(b"\0")):
-        # --no-index exits 1 when the files differ, which a new file always does against /dev/null.
-        patch += _git(ports, tree, "diff", "--binary", "--no-index", "--", "/dev/null", fsdecode(name), ok=(0, 1))
+    tree = rec["tree"]
+    paths = tuple(rec.get("paths") or ["."])
+    history = ports.git_history
+    patch = history.patch(tree, "HEAD", paths=paths, binary=True)
+    untracked = history.files(tree, untracked=True, paths=paths)
+    patch += b"".join(history.untracked_patch(tree, name) for name in untracked)
     stamp = dt.datetime.fromtimestamp(ports.clock.now(), dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = team.dir / "discarded" / f"{rec['wo']}-{stamp}.diff"
     ports.files.ensure_folder(path.parent)
-    tmp = path.with_name(f"{path.name}.tmp")
-    ports.files.write(tmp, patch)
-    ports.files.move_atomic(tmp, path)
+    ports.files.write_atomic(path, patch, durable=True)
     return path
-
-
-def _git(ports: LandingPorts, tree, *args: str, ok: tuple[int, ...] = (0,)) -> bytes:
-    """git's stdout as bytes, run in tree; raises CalledProcessError on an exit code not in ok."""
-    argv = ["git", "-C", str(tree), *args]
-    run = ports.proc.run(argv, stdin=None)
-    if run.returncode not in ok:
-        raise ports.command_error(run.returncode, argv, run.stdout, run.stderr)
-    return run.stdout
 
 
 def uncommitted(ports: LandingPorts, rec: dict, *, except_records: bool = False) -> str:

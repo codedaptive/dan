@@ -17,8 +17,12 @@ def ccjin_run_args(team: Team, zone: str, level: str) -> list[str]:
     which has no lane, the manifest's orchestrator_jin_checks.<level> ids (§1 "The orc zone"). With no ids it is `run`
     alone: the zone selects no check at the level, and ccjin_zit runs no ccjin on it, since ccjin would select every
     check."""
-    checks = team.m.get("orchestrator_jin_checks", {}) if zone == "orc" else lane_rec(team, zone).get("jin_checks", {})
-    return ["run", *(checks.get(level) or [])]
+    return ["run", *(named_checks(team, zone).get(level) or [])]
+
+
+def named_checks(team: Team, zone: str) -> dict[str, list[str]]:
+    """The explicit check ids by level, including the orchestrator's root lane."""
+    return team.m.get("orchestrator_jin_checks", {}) if zone == "orc" else lane_rec(team, zone).get("jin_checks", {})
 
 
 def own_checks_scope(ports: LandingPorts, team: Team, zone: str) -> tuple[str, list[str]] | None:

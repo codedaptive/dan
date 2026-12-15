@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 from dan.model.errors import ProcessError
+from dan.zone.ccjin_nested import run_env
 
 # How many of ccjin's last stderr lines a stderr_tail keeps.
 _TAIL = 20
@@ -23,7 +24,8 @@ def ccjin_json(root: Path, words: list[str], stderr_tail: list[str] | None = Non
     stderr_tail, an empty list, gets ccjin's last 20 stderr lines (newlines stripped, in order). The adapter passes stderr on
     once ccjin answers. The answer is the same either way."""
     try:
-        answer, output, errors = ports.jin.answer(root, words, env=ports.env, tail=stderr_tail is not None)
+        env = run_env(root, ports=ports) if words[0] == "run" else ports.env
+        answer, output, errors = ports.jin.answer(root, words, env=env, tail=stderr_tail is not None)
     except ProcessError as err:
         return _broken(words, f"ccjin could not start: {err}")
     if stderr_tail is not None:

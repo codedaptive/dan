@@ -6,9 +6,11 @@ from errno import ENOENT
 from pathlib import Path
 
 from dan.landing.checks.context import tool_check_base
-from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash
+from dan.landing.checks.inputs import covering_checks
+from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash, own_diff_paths
+from dan.landing.folders.paths import SparseTree
 from dan.manifest.reader import runs_ccjin
-from dan.landing.shared.commands import GATE, git, now
+from dan.landing.shared.commands import GATE, die, git, now
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -76,3 +78,31 @@ def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict) -> b
         print(f"join {rec['wo']}: tool-check not carried: {e}", file=sys.stderr)
         return False
     return True
+
+
+def require_check_inputs(ports: LandingPorts, team: Team, rec: dict, verdicts: dict[str, str] | None) -> None:
+    """Check the request's own changes before each Jin 1 join, including a retry on a moved tree.
+
+    A parent directory can be present with only some of its files checked out. Check individual tracked
+    inputs, including files below a run directory. Later gates own non-unit verdicts. A retry that already
+    passed the rebase standing rules needs only the checkout check on its new tree.
+    """
+    folder = Path(rec["tree"])
+    try:
+        changed = own_diff_paths(ports, team, folder, rec.get("base") or rec["zone_boundary"], rec.get("paths"))
+        if not changed:
+            return
+        tree = SparseTree(ports.history.file_list(folder, "HEAD"))
+        checks = covering_checks(ports, folder, changed, tree.files, strict=True)
+        present = set()
+        for key, level, inputs in checks:
+            for path in tree.input_files(inputs):
+                if path in present:
+                    continue
+                if not ports.files.exists(folder / path) and not ports.files.is_link(folder / path):
+                    raise ValueError(f"{key} needs missing path {path}; widen the folder and rerun the check")
+                present.add(path)
+            if level == "unit" and verdicts is not None and verdicts.get(key) != "proven":
+                raise ValueError(f"{key} is {verdicts.get(key) or 'unrun'}; run the check before joining")
+    except (OSError, RuntimeError, ValueError) as error:
+        die(ports, f"join {rec['wo']}: {error}", GATE)

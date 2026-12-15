@@ -55,7 +55,7 @@ def _strip_comments(text):
     return "".join(_join_continuation(piece) for piece in kept)
 
 
-def _tokens(text):
+def shell_tokens(text):
     """The text's shell tokens, split once over the whole text after comments are dropped and line continuations
     joined, so a quote may span lines. A text shlex cannot split (an open quote) splits on whitespace, the operator
     characters and a backtick, with the quote characters stripped; it yields no operators, so a redirect target there
@@ -80,7 +80,7 @@ def _words(text):
     word after an operator containing > that does not end in `(`, so a >(...) substitution's command stays). A word
     with = also yields its value, the part after the first =."""
     words, after_redirect = [], False
-    for token in _tokens(text):
+    for token in shell_tokens(text):
         if _is_operator(token):
             after_redirect = ">" in token and not token.endswith("(")
             continue

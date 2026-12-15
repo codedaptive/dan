@@ -7,6 +7,7 @@ from dan.zone._zone_dir import _zone_dir
 from dan.zone.ccjin_checks import ccjin_test
 from dan.zone.ccjin_command_run import ccjin_command_run, narrowing_words
 from dan.zone.ccjin_exit import NO_VERDICT
+from dan.zone.ccjin_nested import run_env
 from dan.zone.ccjin_run_log import ccjin_run_log
 from dan.zone.ccjin_widen_call import ccjin_widen_call
 from dan.zone.is_assignment import is_assignment
@@ -24,7 +25,7 @@ def ccjin_zone_test(root: Path, scope: str | None, cmd: list[str], *, ports) -> 
         if narrowing_words(ports=ports):
             print("zone-tool: a narrowed landing ccjin run cannot be keyed; run it unnarrowed", file=sys.stderr)
             return NO_VERDICT
-        rc = ports.jin.execute(root, ["env", *cmd] if is_assignment(cmd[0]) else cmd, env=ports.env)
+        rc = ports.jin.execute(root, ["env", *cmd] if is_assignment(cmd[0]) else cmd, env=run_env(root, ports=ports))
         return rc if rc in (0, 1) else NO_VERDICT
     target = scope or _zone_dir(ports=ports)
     call = ccjin_widen_call(partial(ccjin_run_log, ports=ports), root, ports=ports)

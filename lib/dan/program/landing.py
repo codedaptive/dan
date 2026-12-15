@@ -17,6 +17,7 @@ from dan.adapters.backup import mark
 from dan.adapters.ccjin import Ccjin, Cjin
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
+from dan.adapters.git import GitAdapter
 from dan.adapters.index_backup import SQLiteBackup
 from dan.adapters.term_handlers import term_handlers
 from dan.adapters.tool_command import run_tool
@@ -142,6 +143,7 @@ class LocalLanding(LocalServices, LandingPorts):
 
     history = cached_property(lambda self: workflow(files=self.files, proc=self.proc, clock=self.clock))
     workflow = cached_property(attrgetter("history"))
+    git_history = cached_property(lambda self: GitAdapter(self.proc, self.files, env=self.environment(), landing=True))
     git_index = cached_property(attrgetter("history.checkout"))
     commit_files = cached_property(attrgetter("history.commit_files"))
     commit_of = cached_property(attrgetter("history.commit_of"))

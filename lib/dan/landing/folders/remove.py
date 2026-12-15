@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
-from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted
+from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
 from dan.landing.folders.guards import require_v55
 from dan.landing.folders.retirement import (
     gone_workspace,
@@ -14,7 +15,7 @@ from dan.landing.folders.retirement import (
 from dan.landing.folders.reviews import hold_reviews, read_reviews
 from dan.landing.queue.entries import entry_path
 from dan.landing.shared.cache import cache_shell
-from dan.landing.shared.commands import die, git
+from dan.landing.shared.commands import die
 from dan.landing.shared.findings import raise_security_findings
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
@@ -23,25 +24,11 @@ from dan.zone.storage import is_file
 
 
 def cmd_folder_remove(ports: LandingPorts, team, a):
-    """Remove a request folder (remove_request_tree) and keep its record as <wo>.retired.json. With no live record, it also
-    removes the folder of a retired record not yet removed, and records that in the retired record. Refused while
-    queued, and unless --force for a missing folder, one with changes whose HEAD is in zone/<zone> (below), or one
-    git cannot read as its own work tree (its changes cannot be checked). remove_request_tree removes the folder and dies, recording nothing, if it is
-    still there afterwards; it also dies, keeping the folder, when the folder's guard file cannot be read for its
-    security findings, and --force does not pass that. A folder gone_workspace names (a real directory with no .git
-    entry) goes to retire_gone_workspace instead, with or without --force or --drop: it
-    retires the record and deletes the folder only when it holds nothing but generated caches and build output
-    (generated_cache).
+    """Retire a request only after its removal succeeds. Queued requests stay live.
 
-    With --force and no --drop, a folder git reads as its own work tree that holds unsaved work (uncommitted, with
-    except_records) is refused, with nothing saved or discarded, when its HEAD is not contained in its zone's branch
-    zone/<zone> (its work never joined, so the removal would refuse it anyway). Otherwise that work is saved first,
-    to the diff save_unsaved_diff writes under <land dir>/discarded/, whose path is printed; only then is the work
-    inside its sparse paths discarded (git restore, then git clean), so the removal that follows finds nothing unsaved.
-
-    With --drop (which needs a --reason), the folder must be a directory, even with --force: remove_request_tree
-    runs Wuji's `folder remove --drop`, which removes a folder whose work never joined and keeps its tip under
-    refs/wuji/dropped/; the reason is kept in the record as drop_reason."""
+    Force saves unsaved work before plain removal. Only an unjoined refusal for this request can
+    trigger a backed-up drop. An explicit drop still needs a reason and an existing directory.
+    """
     if a.drop and a.reason is None:
         die(ports, "folder-remove --drop needs a --reason")
     require_v55(ports, "folder-remove", team)
@@ -59,12 +46,10 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
             die(ports, f"{a.wo}: no folder at {tree}; --force removes the workspace and the record")
     elif not a.force:
         _refuse_changes(ports, a.wo, tree, rec)
-    elif not a.drop:
-        _save_and_discard(ports, team, a.wo, tree, rec)
     if a.drop:
         rec["drop_reason"] = a.reason
     try:
-        remove_request_tree(ports, team, rec, drop=a.drop)
+        remove_request_tree(ports, team, rec, drop=a.drop, force=a.force)
     except JjError as e:
         die(ports, f"folder-remove {a.wo}: {e}", 1)
     if retired is None:
@@ -83,30 +68,65 @@ def _refuse_changes(ports: LandingPorts, wo, tree, rec):
         die(ports, f"{wo}: cannot check for changes in {tree}; --force removes it")
     dirty = uncommitted(ports, rec)
     if dirty:
-        die(ports, f"{wo}: uncommitted changes in {tree}; --force saves them to a diff under discarded/ and "
-                 f"discards them when its HEAD is in zone/<zone>, else --drop --reason drops them:\n{dirty[:800]}")
+        die(ports, f"{wo}: uncommitted changes in {tree}; --force saves them to a diff under discarded/ "
+                   f"before removal:\n{dirty[:800]}")
 
 
-def _save_and_discard(ports: LandingPorts, team, wo, tree, rec):
-    """Save the folder's unsaved work to a diff (save_unsaved_diff), then discard it inside the sparse paths. The diff
-    is written before anything is discarded, so a failed write discards nothing. A folder git does not read as its
-    own work tree, or one with no unsaved work, is left as it is. A folder with unsaved work whose HEAD is not
-    contained in refs/heads/zone/<zone> (git merge-base --is-ancestor fails, as when the zone branch is missing) dies
-    with code 1, as the removal's own refusal does, before anything is saved or discarded: Wuji's `folder remove`
-    refuses a folder whose work never joined, and only --drop removes it."""
-    if not own_work_tree(ports, tree) or not uncommitted(ports, rec, except_records=True):
-        return
-    zone = rec["zone"]
-    if git(ports, tree, "merge-base", "--is-ancestor", "HEAD", f"refs/heads/zone/{zone}", check=False).returncode:
-        die(ports, f"{wo}: its branch is not contained in zone/{zone}: its work never joined; nothing saved or "
-                 f"discarded; --drop --reason removes it, keeping its tip and unsaved work under refs/wuji/dropped/", 1)
-    print(f"{wo}: unsaved work saved to {save_unsaved_diff(ports, team, rec)}")
-    paths = rec.get("paths") or ["."]
-    git(ports, tree, "restore", "--source=HEAD", "--staged", "--worktree", "--", *paths)
-    git(ports, tree, "clean", "-fd", "--", *paths)
+def _save_and_discard(ports: LandingPorts, team: Team, tree: Path, rec: dict) -> Path | None:
+    """Remove untracked harness files and save other edits before cleaning the request's paths."""
+    history = ports.git_history
+    for name in (".lead-keep", "wait-pid.sh"):
+        path = tree / name
+        if ports.files.is_link(path) or not is_file(path, ports=ports):
+            continue
+        if not history.files(str(tree), paths=(name,)):
+            ports.files.remove(path)
+    if not uncommitted(ports, rec, except_records=True):
+        return None
+    saved = save_unsaved_diff(ports, team, rec)
+    ports.emit(f"{rec['wo']}: unsaved work saved to {saved}")
+    paths = tuple(rec.get("paths") or ["."])
+    history.restore(str(tree), paths)
+    history.clean(str(tree), paths)
+    return saved
 
 
-def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: bool = False) -> None:
+def _remove_folder(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, force: bool, drop: bool) -> None:
+    """Always try plain removal first unless the caller explicitly requested a drop."""
+    if not drop:
+        tip = saved = None
+        if force and ports.files.is_dir(tree) and own_work_tree(ports, tree):
+            tip = uncontained_tip(ports.git_history, str(tree), rec["zone"])
+            saved = _save_and_discard(ports, team, tree, rec)
+        try:
+            ports.history.remove_folder(team.repo, rec["workspace"])
+            return
+        except JjError as error:
+            if tip is None:
+                raise
+            zone, name = rec["zone"], rec["workspace"]
+            refusal = f"branch req/{zone}/{name} is not contained in zone/{zone}"
+            if not re.search(rf"{re.escape(refusal)}(?=\.?$|[\s,;:])", str(error)):
+                raise
+        _back_up(ports, tree, rec, tip, saved)
+    ports.history.wuji.remove(team.repo, tree, drop=True)
+
+
+def _back_up(ports: LandingPorts, tree: Path, rec: dict, tip: str, saved: Path | None) -> None:
+    """A failed drop can be retried, but never replace a different backup."""
+    history = ports.git_history
+    expected_branch = f"refs/heads/req/{rec['zone']}/{rec['workspace']}"
+    if history.symbolic_ref(str(tree)) != expected_branch or history.resolve(str(tree)) != tip:
+        die(ports, f"{rec['wo']}: request moved during removal, kept {tree}", 1)
+    ref = f"refs/backup/folder-remove/{rec['zone']}/{rec['workspace']}"
+    prior = history.refs(str(tree), (ref,)).get(ref)
+    history.update_ref(str(tree), ref, tip, expected=tip if prior else "")
+    ports.emit(f"{rec['wo']}: branch tip saved to {ref}")
+    reason = f"folder-remove: {rec['wo']} never joined, tip kept at {ref}"
+    rec["drop_reason"] = f"{reason}, unsaved work at {saved}" if saved else reason
+
+
+def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: bool = False, force: bool = False) -> None:
     """Remove the request folder rec["tree"], the ccwuji request folder named rec["workspace"]
     (codeteam_jj.remove_folder), or with drop, through Wuji's `ccwuji folder remove <tree> --drop`, which removes a folder
     whose branch is not contained in the zone and keeps its tip under refs/wuji/dropped/; a JjError from the removal
@@ -130,10 +150,7 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
             for record in ports.files.glob(tree, '.test-record*'):
                 if is_file(record, ports=ports) and not ports.files.is_link(record):
                     ports.files.remove(record)
-        if drop:
-            ports.history.wuji.remove(team.repo, tree, drop=True)
-        else:
-            ports.history.remove_folder(team.repo, rec["workspace"])
+        _remove_folder(ports, team, rec, tree, force=force, drop=drop)
         if cache_shell(ports, tree) and ports.files.resolve(team.root / "wo") in ports.files.resolve(tree).parents:
             ports.files.remove_tree(tree)
         if ports.files.is_link(tree) or ports.files.exists(tree):

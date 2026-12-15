@@ -9,7 +9,8 @@ import dan.landing.publication.followups as publication_followups
 from dan.landing.land_files import (
     SETS_FILE,
 )
-from dan.model.errors import JjError
+from dan.landing.shared.records import request_names
+from dan.model.errors import GitError, JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -121,3 +122,43 @@ def _read_record(ports: LandingPorts, f: Path) -> dict | None:
         return json.loads(ports.files.read_text(f))
     except (FileNotFoundError, ValueError):
         return None
+
+
+def warn_missing_partners(ports: LandingPorts, team: Team, zone: str, partners: list[str]) -> None:
+    """Trace unpublished zone commits back to their cuts. A join can strip the partner parents."""
+    branch = f"refs/heads/zone/{zone}"
+    try:
+        commits = ports.git_history.log(
+            str(team.repo), (branch,), exclude=(f"refs/heads/{team.m.get('base', 'main')}",)
+        )
+    except GitError:
+        # The first cut can precede creation of the zone branch. Advice must not block a cut.
+        return
+    named = {zone, *(word.partition("/")[0] for word in partners)}
+    seen = set()
+    for commit in commits:
+        for wo in request_names(commit.message):
+            if not wo or wo in seen or Path(wo).name != wo:
+                continue
+            seen.add(wo)
+            for word in _cut_partners(ports, team, zone, wo):
+                partner = word.partition("/")[0]
+                if partner and partner not in named:
+                    named.add(partner)
+                    ports.emit(f"zone/{zone}'s head needs {partner}'s commits (via {commit.oid[:12]}); "
+                               f"cut with --with {partner}", file=ports.stderr())
+
+
+def _cut_partners(ports: LandingPorts, team: Team, zone: str, wo: str) -> list[str]:
+    """A recut can have a live record while the previous join is still in the retired one."""
+    live = team.wo_file(wo)
+    for path in (live, live.with_suffix(".retired.json")):
+        if ports.files.exists(path):
+            try:
+                record = _read_record(ports, path)
+            except OSError:
+                continue
+            if isinstance(record, dict) and record.get("zone") == zone and "joined" in record:
+                words = record.get("partners")
+                return [word for word in words if isinstance(word, str)] if isinstance(words, list) else []
+    return []

@@ -6,6 +6,7 @@ from dan.model.errors import CouldNotRunRefusal
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
 from dan.zone.ccjin_all_proven import ccjin_all_proven
+from dan.zone.ccjin_nested import RUN_ROOT, inside_run
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.code_hash import code_hash
 from dan.zone.constants import COULD_NOT_RUN, REFUSED
@@ -69,7 +70,8 @@ def cmd_job_submit(args, *, ports):
     (jin_team) no record answers: when ccjin proves every check the run selects (ccjin_all_proven), `zone-tool test`
     runs here, answered from receipts, with no job and no guard; otherwise the queue goes on as below, and no guard
     (guard_run: type check, whole-rerun lock or budget of whole runs) refuses the run.
-    Inside a running job (CODETEAM_BUILDQ_TICKET, also set for a fallback run's test) the test just runs here.
+    Inside a running job the test runs here. A Jin 1 child inherits this shortcut only in the parent's tree,
+    including when the parent ran without a queue ticket.
     Otherwise a request folder's non-unit-group run of a folder or the lane's whole set (whole_set_refused, on --scope
     DIR, else the lane's zone) prints its REFUSED line and exits 5 first: nothing is widened, no record answers and
     nothing is queued, with or without --cached, --single and --wait. Else, before the record (or ccjin's status) and
@@ -87,9 +89,9 @@ def _submit(args, *, ports):
     o = parse_submit(args, ports=ports)
     deadline = ports.clock.now() + o["wait"] if o["wait"] else None
     test_args = [*o["flags"], "--", *o["cmd"]]
-    if ports.env.get("CODETEAM_BUILDQ_TICKET"):
-        return cmd_test(test_args, ports=ports)
     root = Path(ports.git.root(str(ports.cwd)))
+    if inside_run(root, ports=ports) or (ports.env.get("CODETEAM_BUILDQ_TICKET") and not ports.env.get(RUN_ROOT)):
+        return cmd_test(test_args, ports=ports)
     if whole_set_refused(root, o["scope"] or _zone_dir(ports=ports), ports=ports):
         return REFUSED
     # The folder goes to widen_request before the record and the run read the tree;

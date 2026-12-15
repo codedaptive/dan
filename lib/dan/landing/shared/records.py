@@ -1,6 +1,7 @@
 import errno
 import json
 import os
+import re
 import shlex
 from pathlib import Path
 
@@ -8,6 +9,20 @@ from dan.landing.shared.commands import die, spawn
 from dan.manifest import reader
 from dan.model.errors import FileError, TextError
 from dan.ports.landing import LandingPorts
+
+
+# The punctuation that may follow a `Request: <wo>` token in prose, stripped from it.
+_TRAILING = ".,;:)"
+
+
+def request_names(body: str) -> list[str]:
+    """One commit message's names: its Wuji-Request values without rwt-, else its Request: tokens."""
+    trailers = [
+        line.removeprefix("Wuji-Request:").strip().removeprefix("rwt-")
+        for line in body.splitlines()
+        if line.startswith("Wuji-Request:")
+    ]
+    return trailers or [token.rstrip(_TRAILING) for token in re.findall(r"Request:[ \t]*(\S+)", body)]
 
 
 def save_record(ports: LandingPorts, path: Path, record: dict | list) -> None:

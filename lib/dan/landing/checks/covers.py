@@ -4,7 +4,6 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import dan.landing.checks.inventory as checks_inventory
-import dan.landing.landing.membership as landing_membership
 from dan.landing.landing.workspace import team_env
 from dan.landing.shared.commands import git
 from dan.ports.landing import LandingPorts
@@ -12,18 +11,19 @@ from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
 
 
-def in_cover(covers: list[str], paths: list[str]) -> bool:
+def in_cover(covers: list[str], paths: list[str], *, folders: bool = False) -> bool:
     """Whether a check's covers take in one of paths by ccjin's covers rule (SPEC v5.5 §8 step 3, "On a team that
     tests through ccjin", rule 3): covers [] is the whole repository, so True; otherwise a cover takes in a path when
     its "/"-separated parts match the path's leading parts one by one, each with a case-sensitive fnmatch, and the
     cover has no more parts than the path (`src` covers src/deep/d.py, `*.py` covers top.py but not src/a.py). One
-    trailing "/" of a cover is stripped."""
-    return not covers or any(_covers(cover, path) for cover in covers for path in paths)
+    trailing "/" of a cover is stripped. When selecting for sparse folders, a cover inside a
+    requested folder also intersects it. Matching the common prefix avoids enumerating every descendant."""
+    return not covers or any(_covers(cover, path, folders) for cover in covers for path in paths)
 
 
-def _covers(cover: str, path: str) -> bool:
+def _covers(cover: str, path: str, folders: bool) -> bool:
     parts, path_parts = cover.removesuffix("/").split("/"), path.split("/")
-    return len(parts) <= len(path_parts) and all(map(fnmatchcase, path_parts, parts))
+    return (folders or len(parts) <= len(path_parts)) and all(map(fnmatchcase, path_parts, parts))
 
 
 def cover_members(ports: LandingPorts, team: Team, folder: Path, rec: dict, checks: list[str | None]) -> list[str]:
@@ -40,7 +40,7 @@ def cover_members(ports: LandingPorts, team: Team, folder: Path, rec: dict, chec
     A member that cannot be ruled out is in cover: a check None, ccjin not found, an answer that does not start or
     is not a JSON object with a checks list or has an "error" key, a check the checks answer lacks, or a diff that
     cannot be read."""
-    members = landing_membership.landing_members(rec)
+    members = ports.landing_members(rec)
     ccjin = ports.find_tool("ccjin")[0]
     if None in checks or not ccjin:
         return [member["change_id"] for member in members]

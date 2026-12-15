@@ -25,15 +25,25 @@ def own_check_ids(ports: LandingPorts, folder: Path, path: str, nested: list[str
     ids = []
     for name in sorted(files):
         try:
-            checks = tomllib.loads(ports.files.read_text(folder / name)).get("check", [])
+            source = ports.files.read_text(folder / name)
         except (OSError, ValueError) as error:
             raise ValueError(f"{name}: {error}") from error
-        if not isinstance(checks, list) or not all(isinstance(c, dict) for c in checks):
-            raise ValueError(f"{name}: check is not an array of tables ([[check]])")
-        if not all(isinstance(c.get("id"), str) for c in checks):
-            raise ValueError(f"{name}: a [[check]] has no id")
+        checks = check_declarations(source, name)
         ids += [check["id"] for check in checks if check.get("level") == level]
     return ids
+
+
+def check_declarations(source: str, name: str) -> list[dict]:
+    """Read the same validated Jin 1 declarations for level selection and sparse inputs."""
+    try:
+        checks = tomllib.loads(source).get("check", [])
+    except ValueError as error:
+        raise ValueError(f"{name}: {error}") from error
+    if not isinstance(checks, list) or not all(isinstance(c, dict) for c in checks):
+        raise ValueError(f"{name}: check is not an array of tables ([[check]])")
+    if not all(isinstance(c.get("id"), str) for c in checks):
+        raise ValueError(f"{name}: a [[check]] has no id")
+    return checks
 
 
 def ccjin_has_checks(

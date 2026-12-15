@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Callable
 
 from dan.zone.ccjin_exit import NO_VERDICT
+from dan.zone.ccjin_nested import run_env
 from dan.zone.ccjin_run_printed import ccjin_run_printed
 from dan.zone.invokes_ccjin import invokes_ccjin
 from dan.zone.run_group import test_group
@@ -21,7 +22,7 @@ def ccjin_command_run(root: Path, cmd: list[str], call: Callable[[Path, list[str
             print("Cannot key a narrowed run of a command that is itself ccjin; "
                   "run it unnarrowed or run ccjin with the ids directly.", file=sys.stderr)
             return NO_VERDICT
-        rc = ports.jin.execute(root, cmd, env=ports.env)
+        rc = ports.jin.execute(root, cmd, env=run_env(root, ports=ports))
     else:
         group = test_group(ports.env)
         rc = ccjin_run_printed(

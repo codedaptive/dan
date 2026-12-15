@@ -59,22 +59,22 @@ def test_binary_diff_tracks_sparse_untracked_files():
     ports = folder_case()
     team = RequestTeam(ports)
 
-    def git(call):
-        assert call.argv[:3] == ("git", "-C", "/work")
-        if call.argv[3] == "ls-files":
-            assert call.argv[4:] == ("--others", "--exclude-standard", "-z", "--", "app")
-            return 0, Result(0, b"app/new file\0")
-        if "--no-index" in call.argv:
-            assert call.argv[-2:] == ("/dev/null", "app/new file")
-            return 0, Result(1, b"\xffnew")
-        assert call.argv[3:] == ("diff", "--binary", "HEAD", "--", "app")
-        return 0, Result(0, b"tracked\0")
-
-    ports.proc.programs["git"] = git
+    history = ports.git_history
+    history.init("/work")
+    files = history.working("/work").files
+    files.update({"app/tracked": b"base", "other/tracked": b"base"})
+    history.stage("/work")
+    history.commit("/work", "base")
+    files.update({"app/tracked": b"\0binary", "other/tracked": b"omitted", "app/staged": b"staged"})
+    history.stage("/work")
+    files.update({"app/new file": b"new", "other/untracked": b"omitted"})
     path = changes.save_unsaved_diff(ports, team, {"wo": "w", "tree": "/work", "paths": ["app"]})
     assert path == team.dir / "discarded/w-19700101T000140Z.diff"
-    assert ports.files.read_bytes(path) == b"tracked\0\xffnew"
-    assert not ports.files.exists(str(path) + ".tmp")
+    patch = ports.files.read_bytes(path)
+    assert b"GIT binary patch" in patch and b"app/tracked" in patch
+    assert b"app/staged" in patch and b"+staged" in patch
+    assert b"app/new file" in patch and b"+new" in patch
+    assert b"other/" not in patch and b"omitted" not in patch
 
 
 def test_cwd_ignores_self_and_sibling_prefix():

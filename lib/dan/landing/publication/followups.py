@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import dan.landing.moves.publish as moves_publish
@@ -12,6 +11,7 @@ from dan.landing.review.closure import close_fixes
 from dan.landing.review.findings import FindingsLock
 from dan.landing.review.fixes import commit_only_changes, read_fixes
 from dan.landing.review.publications import published_rows
+from dan.landing.shared.records import request_names
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -95,10 +95,6 @@ def published_squash(ports: LandingPorts, repo: Path, row: dict) -> str | None:
         return None
 
 
-# The punctuation that may follow a `Request: <wo>` token in prose, stripped from it.
-_TRAILING = ".,;:)"
-
-
 def squash_wos(ports: LandingPorts, folder: Path, commit: str) -> list[str] | None:
     """The work orders commit's squash names, each once, sorted; [] when none names one. It runs after the publish,
     so it never raises: None with one stderr line when they cannot be read.
@@ -118,14 +114,4 @@ def _ccwuji_wos(ports: LandingPorts, folder: Path, commit: str) -> list[str]:
     parents, message = commit_header(ports, folder, commit)
     source = squash_source(parents, message)
     log = ports.history_git(["log", "--format=%B%x00", f"{parents[0]}..{source}"], folder).stdout
-    return sorted({name for body in log.split("\x00") for name in _names(body) if name})
-
-
-def _names(body: str) -> list[str]:
-    """One commit message's names: its Wuji-Request values without rwt-, else its Request: tokens."""
-    trailers = [
-        line.removeprefix("Wuji-Request:").strip().removeprefix("rwt-")
-        for line in body.splitlines()
-        if line.startswith("Wuji-Request:")
-    ]
-    return trailers or [token.rstrip(_TRAILING) for token in re.findall(r"Request:[ \t]*(\S+)", body)]
+    return sorted({name for body in log.split("\x00") for name in request_names(body) if name})
