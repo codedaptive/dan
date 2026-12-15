@@ -65,6 +65,23 @@ class FakeProc:
                 self.files.append(log, result.stdout + result.stderr, mode=0o600)
         return pid, duration, result
 
+    def checked(self, argv, *, env=None):
+        from subprocess import CalledProcessError
+        if not argv or argv[0] not in self.programs:
+            raise FileNotFoundError(argv[0] if argv else "")
+        result = self.run(argv, env=env, capture="inherit", stdin=None)
+        if result.returncode:
+            raise CalledProcessError(result.returncode, argv)
+
+    def capture(self, argv, *, cwd=None, env=None):
+        from types import SimpleNamespace
+        from dan.model.files import record_text
+        if not argv or argv[0] not in self.programs:
+            raise FileNotFoundError(argv[0] if argv else "")
+        result = self.run(argv, cwd=cwd, env=env, stdin=None)
+        return SimpleNamespace(returncode=result.returncode, stdout=record_text(result.stdout, "strict"),
+                               stderr=record_text(result.stderr, "strict"))
+
     def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False, log=None):
         pid, duration, result = self._start(argv, cwd, env, stdin, new_session, log)
         if log is not None or capture in ("discard", "inherit", "stderr"):
@@ -105,6 +122,13 @@ class FakeProc:
 
     def close_output(self, pid):
         del self._watched[pid]
+
+    def read_output(self, pid):
+        stream = self._streams.pop(pid, None)
+        if stream is None:
+            raise ProcessError("no streaming job")
+        with stream:
+            return stream.buffer.getvalue()
 
     def read_line(self, pid):
         if pid not in self._streams:

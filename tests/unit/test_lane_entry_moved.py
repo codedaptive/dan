@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from lane_entry_moved import lane_entry_moved
+from dan.integration.lane_entry_moved import lane_entry_moved
 
 RECORDS = {"one": {"branch": "wo/A/one"}, "same": {"branch": "wo/A/same"}, "none": {}}
 TEAM = SimpleNamespace(repo=Path("/repo"), wo=RECORDS.__getitem__)

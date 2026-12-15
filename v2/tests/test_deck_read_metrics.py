@@ -1,6 +1,6 @@
 """Tests for collect/read_metrics.py: a session's last status-line record."""
 
-from conftest import deck_inputs
+from loop_support import deck_inputs
 from dan.testing.deck import NOW, iso
 from deck_support import CollectReaderCase, assert_same, write_jsonl
 from dan.deck.collect.read_metrics import read_metrics

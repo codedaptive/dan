@@ -2,12 +2,9 @@
 Every case needs node, so the class is integration (rule 11) and skips without node."""
 import unittest
 
-from conftest import integration_only
 
 from deck_support import call_js, needs_node, snapshot
 
-
-@integration_only
 @needs_node
 class VisibleTests(unittest.TestCase):
     def test_visible_matches_render_visible(self):

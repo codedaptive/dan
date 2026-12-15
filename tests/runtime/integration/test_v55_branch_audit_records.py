@@ -1,10 +1,10 @@
-"""ZIT: branch audit reads land/wo records and land/v55-published.jsonl written by the test."""
+"""Classify work orders from the fake ledger and published log."""
 
 import json
 
 import pytest
 
-from conftest import branch_team as team
+from branch_cases import branch_team as team
 
 
 @pytest.mark.parametrize("state,branch,lab,expected_local,expected_remote", [
@@ -39,10 +39,10 @@ from conftest import branch_team as team
         "published-wos", "published-no-wos-key", "published-empty-wos", "published-and-live",
         "published-and-held", "published-other", "published-malformed-line", "published-longer-name",
         "published-malformed-then-wos"])
-def test_v55_branch_audit_records(runtime_codeteam, tmp_path, branch_git, state, branch, lab,
+def test_v55_branch_audit_records(runtime_session, tmp_path, branch_git, state, branch, lab,
                                   expected_local, expected_remote):
     wo_dir = tmp_path / "land" / "wo"
-    wo_dir.mkdir(parents=True)
+    runtime_session.ports.files.ensure_folder(wo_dir)
     published_row = {"time": "2026-01-01", "commit": "c", "change_id": "x", "zone": "z", "landed": "p"}
     published = {
         "published-wos": json.dumps({**published_row, "wos": ["item"]}),
@@ -56,7 +56,7 @@ def test_v55_branch_audit_records(runtime_codeteam, tmp_path, branch_git, state,
         "published-malformed-then-wos": "{not json\n" + json.dumps({**published_row, "wos": ["item"]}),
     }
     if state in published:
-        (tmp_path / "land" / "v55-published.jsonl").write_text(published[state] + "\n")
+        runtime_session.ports.files.write_text(tmp_path / "land" / "v55-published.jsonl", published[state] + "\n")
     local = f"a {branch}\n"
     backup = f"a refs/backup/{branch}\n"
     worktrees = ""
@@ -66,32 +66,32 @@ def test_v55_branch_audit_records(runtime_codeteam, tmp_path, branch_git, state,
             record = {"wo": name, "zone": "z", "tree": f"/fixture/{name}",
                       "branch": f"wo/z/{name}", "tip": "a"}
             if state in {"live", "live-and-retired", "published-and-live"}:
-                (wo_dir / f"{name}.json").write_text(json.dumps(record))
+                runtime_session.ports.files.write_text(wo_dir / f"{name}.json", json.dumps(record))
             if state in {"landed", "held-landed-and-retired"}:
                 landed = {**record, "landed_commit": "c", "landed_at": "2026-01-01T00:00:00-06:00"}
                 if state == "held-landed-and-retired":
                     landed["held"] = {"because": "review", "at": "2026-01-01T00:00:00-06:00"}
-                (wo_dir / f"{name}.landed.json").write_text(json.dumps(landed))
+                runtime_session.ports.files.write_text(wo_dir / f"{name}.landed.json", json.dumps(landed))
             if state in {"held", "retired", "live-and-retired", "held-landed-and-retired", "published-and-held",
                          "malformed-landed-and-retired", "not-a-dict-landed-and-retired"}:
                 retired = {**record, "retired": "2026-01-01T00:00:00-06:00"}
                 if state in {"held", "published-and-held"}:
                     retired["held"] = {"because": "review", "at": "2026-01-01T00:00:00-06:00"}
-                (wo_dir / f"{name}.retired.json").write_text(json.dumps(retired))
+                runtime_session.ports.files.write_text(wo_dir / f"{name}.retired.json", json.dumps(retired))
             if state == "malformed-retired":
-                (wo_dir / f"{name}.retired.json").write_text("{not json")
+                runtime_session.ports.files.write_text(wo_dir / f"{name}.retired.json", "{not json")
             if state in {"malformed-landed", "malformed-landed-and-retired"}:
-                (wo_dir / f"{name}.landed.json").write_text("{not json")
+                runtime_session.ports.files.write_text(wo_dir / f"{name}.landed.json", "{not json")
             if state == "not-a-dict-retired":
-                (wo_dir / f"{name}.retired.json").write_text("[]")
+                runtime_session.ports.files.write_text(wo_dir / f"{name}.retired.json", "[]")
             if state == "not-a-dict-landed-and-retired":
-                (wo_dir / f"{name}.landed.json").write_text("[]")
+                runtime_session.ports.files.write_text(wo_dir / f"{name}.landed.json", "[]")
         if state == "retired":
             worktrees = f"worktree /fixture\nbranch refs/heads/{branch}\n\n"
     branch_git(local, f"a refs/heads/{branch}\n", backup, worktrees=worktrees)
     t = team({"land": {"v55": True, "landing": "landing"}}, tmp_path)
     t.lab = lab
     t.root = tmp_path
-    result = runtime_codeteam.branch_leftovers(t, {"lanes": {}})
+    result = runtime_session.branch_leftovers(t, {"lanes": {}})
     assert result[0] == expected_local
     assert result[1] == expected_remote

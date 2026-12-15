@@ -3,7 +3,7 @@ from unittest.mock import Mock, call
 import pytest
 from dan.testing import scheduler as loop
 
-from conftest import (
+from loop_support import (
     SCREEN_EMPTY,
     SCREEN_TYPED,
     FakeHerdr,

@@ -3,7 +3,7 @@ import pytest
 from dan.scheduler.background_tasks import background_tasks
 from dan.testing import scheduler as loop
 
-from conftest import (
+from loop_support import (
     BG_BLOB_CALL,
     BG_BLOB_ERROR,
     BG_CALL,

@@ -12,14 +12,13 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_hook_owners(monkeypatch):
-    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
     from owner_problems import owner_problems
 
     text = (ROOT / "teams/codeteam-jj.toml").read_text()
     manifest = loads(text)
     lanes = {lane["name"]: lane for lane in manifest["lanes"]}
     hooks = ["lib/dan/hooks/zone_guard/main.py", "lib/dan/hooks/new_guard/check.py",
-             "lib/dan/program/hooks.py", "lib/dan/program/warm.py", "lib/dan/testing/hooks.py",
+             "lib/dan/program/hooks.py", "bin/worktree-warm", "lib/dan/testing/hooks.py",
              "lib/dan/testing/request.py", "share/claude-hooks/zone-guard.py",
              "tests/program/test_hook_entries.py", "tests/runtime/test_zone_restart_refuse.py",
              "tests/runtime/integration/test_zone_guard_shell_writes.py",

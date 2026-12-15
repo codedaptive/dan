@@ -1,18 +1,18 @@
-"""share/codeteam_zone_steps.py alone (D545): the reached zones' integration steps run each distinct command once.
+"""dan.integration.zone_steps alone (D545): the reached zones' integration steps run each distinct command once.
 The step builders are fakes (rit_steps is real in the owner-tie test); reached_zone_steps is used as it is (a one-line
 choice between them)."""
 from types import SimpleNamespace
 
 import pytest
 
-import codeteam_zone_steps as module
+import dan.integration.zone_steps as module
 from test_codeteam_test_zone_fakes import unused, zone_steps_case as steps, zone_team, zone_tests
 
 
 def test_zone_steps_without_lane_test_key():
     team = zone_team()
     assert module.zone_steps(
-        team, "/tree", ["VaultKit"], ["packages/libs/SQLCipher/x.c"], in_scope=unused,
+        team, "/tree", ["VaultKit"], ["packages/libs/SQLCipher/x.c"], find_tool=lambda name: (name, []), in_scope=unused,
         zone_tests=zone_tests, test_folders=unused, rit_roots=unused, lane_rec=unused,
         repo_integration_steps=unused, zone_tool="zone-tool", test_template=""
     ) == [("tests VaultKit (packages/kits/VaultKit)",
@@ -55,7 +55,7 @@ def test_zone_steps_changed_owner_ties(zones, expected):
     team = SimpleNamespace(c=lambda key, default: "rit" if key == "rit_selector" else default, zones=zones)
     result = module.zone_steps(
         team, "/tree", ["A", "B"], ["pkg/x.py"],
-        in_scope=lambda path, entry: entry in (".", "") or path == entry or path.startswith(entry + "/"),
+        find_tool=lambda name: (name, []), in_scope=lambda path, entry: entry in (".", "") or path == entry or path.startswith(entry + "/"),
         zone_tests=lambda team, tree, zone, cls, group, files: [(f"zit {zone}", f"zit-command-{zone}")],
         test_folders=lambda *args: [], rit_roots=lambda *args: [],
         lane_rec=lambda team, zone: {"jin_checks": {"integration": ["r"]}}, lane_test_key=lambda zone, group: zone,

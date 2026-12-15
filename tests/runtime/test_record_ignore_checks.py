@@ -1,11 +1,11 @@
-from types import SimpleNamespace
 
 import pytest
+from dan.runtime.packages import Packages
 
 
 @pytest.fixture
-def record_ignore_checks(load_session_module):
-    return load_session_module("record_ignore_checks", SimpleNamespace()).record_ignore_checks
+def record_ignore_checks():
+    return Packages.record_ignore_checks
 
 
 @pytest.mark.parametrize("zone_ignored,plan_ignored", [

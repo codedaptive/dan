@@ -1,9 +1,9 @@
-"""share/codeteam_carried_order.py (Orc-Codegraph #4653, D559): a work order record as the carried-commits check weighs
+"""dan.review.carried_order (Orc-Codegraph #4653, D559): a work order record as the carried-commits check weighs
 it. Unit tests (rule 11): git's commit list is a fake."""
 from datetime import datetime, timezone
 
 from dan.model.records import Order
-from codeteam_carried_order import carried_order
+from dan.review.carried_order import carried_order
 
 
 def order_of(rec):

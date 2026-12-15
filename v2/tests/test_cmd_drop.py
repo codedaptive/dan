@@ -1,13 +1,13 @@
 """codeteam v2 unit tests: `codeteam2 drop`."""
 from dan.testing.commands import commands
 import copy
-import tempfile
+from dan.testing import scheduler as loop
 import unittest
 from types import SimpleNamespace
 
 from dan.testing.scheduler import FakeStore  # noqa: E402
 
-from conftest import FakeHerdr, FakeTeam, make_runtime  # noqa: E402
+from loop_support import FakeHerdr, FakeTeam, make_runtime  # noqa: E402
 
 
 class CliDropTests(unittest.TestCase):
@@ -15,15 +15,11 @@ class CliDropTests(unittest.TestCase):
     that was awaiting its turn leaves the session's state so the loop does not put it back."""
 
     def setUp(self):
-        self.d = tempfile.TemporaryDirectory()
-        self.team = FakeTeam(self.d.name, ["a", "b"])
+        self.team = FakeTeam(str(loop.root), ["a", "b"])
         self.team._read_state = lambda: copy.deepcopy(self.team.state)   # only a write-back changes the state
         self.store = FakeStore()
         self.rt = make_runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "working"}),
                           store=self.store)
-
-    def tearDown(self):
-        self.d.cleanup()
 
     def drop(self, *ids):
         import contextlib

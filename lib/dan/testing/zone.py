@@ -1,5 +1,4 @@
 """Build isolated zone dependencies for one test."""
-from fnmatch import filter as matching_names
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -41,8 +40,8 @@ def fake_ports(folder, env, rules, bundle, *, shared=None):
         rules(files), tree_cpu,
         env, folder, folder, folder, 501, 42, 4, "Darwin",
         lambda: 1, lambda: SimpleNamespace(ru_utime=0, ru_stime=0), expand,
-        lambda name: None, lambda root, pattern: matching_names(files.list_folder(root), pattern),
-        lambda size: "ab" * size, "",
+        lambda name: None, lambda root, pattern: files.glob(pattern, root_dir=root),
+        lambda size: "ab" * size, str(folder / "bin/zone-fallback"),
     )
     return ports
 

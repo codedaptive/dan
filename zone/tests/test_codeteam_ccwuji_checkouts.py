@@ -30,12 +30,14 @@ def test_folder_verbs(history, tmp_path, verb):
 def test_request_collapses_need(flow, tmp_path):
     from dan.testing.wujiflow import configured_history
 
-    x = [f"x/{i:04d}-" + "x" * 53 for i in range(1075)] + ["x/extra"]
+    # Exactly 128 paths including their NULs fill the 64 KiB argv budget.
+    parent = "x" * 255
+    x = [f"{parent}/{i:04d}-".ljust(511, "x") for i in range(129)]
     c = [f"c/{i:04d}-" + "x" * 53 for i in range(3)]
-    configured_history(flow, tmp_path, tree={path: path for path in x + c})
+    configured_history(flow, tmp_path, tree={path: path for path in [*x, f"{parent}/extra", *c]})
     folder = tmp_path / "request"
-    flow.add_request_folder(tmp_path, tmp_path / "zone", folder, "name", "zone/a", [*x[:1075], *c])
-    assert flow.wuji.needs == [(folder, x[1074]), (folder, "c")]
+    flow.add_request_folder(tmp_path, tmp_path / "zone", folder, "name", "zone/a", [*x, *c])
+    assert flow.wuji.needs == [(folder, x[-1]), (folder, "c")]
     assert [flow.git.working(folder).files[path].decode() for path in c] == c
 
 

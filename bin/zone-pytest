@@ -1,0 +1,8 @@
+#!/opt/homebrew/bin/python3
+"""Collect one named group with the checkout’s plugin."""
+import pytest
+
+from dan.program import kinds
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main(plugins=[kinds]))

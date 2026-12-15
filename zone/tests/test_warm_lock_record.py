@@ -41,7 +41,7 @@ def test_warm_lock_record(seat, refuse, monkeypatch):
         monkeypatch.setattr(files, "write_locked", read_only)
 
     def child(call):
-        assert call.argv == (ctx.python, "/dan/lib/dan/program/warm.py", DEST, LOG)
+        assert call.argv == (ctx.python, "/dan/bin/worktree-warm", DEST, LOG)
         assert call.new_session and call.env["CODETEAM_WARMING"] == "1"
         assert call.pass_fds == (files.info(LOCK).inode,)
         return 10, Result(0)

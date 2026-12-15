@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from codeteam_merged_landing import merged_landing
+from dan.integration.merged_landing import merged_landing
 
 
 @pytest.fixture

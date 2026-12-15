@@ -1,53 +1,48 @@
-import io
+import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock
+from unittest.mock import Mock
 
 import pytest
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.runtime.planning import Planning
+
+RECORD = Path("/w/t/.test-record-preflight-plan.jsonl")
 
 
 @pytest.fixture
-def module(load_session_module):
-    writer = io.StringIO()
-    opened = MagicMock()
-    opened.__enter__.return_value = writer
-    path = Mock()
-    path.open.return_value = opened
-    clock = Mock()
-    clock.now.return_value.astimezone.return_value = datetime(
-        2026, 11, 18, 8, 0, tzinfo=timezone(timedelta(hours=-6)),
-    )
-    module = load_session_module("record_plan", SimpleNamespace(
-        Path=Mock(return_value=path),
-        datetime=clock,
-        plan_record_path=Mock(return_value="/w/t/.test-record-preflight-plan.jsonl"),
-    ))
-    module.writer = writer
-    module.path = path
-    return module
+def module():
+    files = FakeFiles("/w/t", clock=FakeClock())
+    files.append = Mock(wraps=files.append)
+    command = Planning(SimpleNamespace(files=files, stderr=lambda: sys.stderr))
+    command.local_now = Mock()
+    command.local_now.return_value.astimezone.return_value = datetime(2026, 11, 18, 8, 0, tzinfo=timezone(timedelta(hours=-6)))
+    command.plan_record_path = Mock(return_value=str(RECORD))
+    return command
 
 
 def test_appends_exact_line_with_order_and_duplicates(module):
     result = module.record_plan("/w/t", ["b.py", "a.py", "b.py"])
 
     assert result is True
-    assert module.writer.getvalue() == (
+    assert module.ports.files.read_text(RECORD) == (
         '{"time": "2026-11-18T08:00:00-06:00", '
         '"files": ["b.py", "a.py", "b.py"]}\n'
     )
-    module.host.plan_record_path.assert_called_once_with("/w/t")
-    module.host.Path.assert_called_once_with("/w/t/.test-record-preflight-plan.jsonl")
-    module.path.open.assert_called_once_with("a")
+    module.plan_record_path.assert_called_once_with("/w/t")
+    module.ports.files.append.assert_called_once_with(RECORD, module.ports.files.read_text(RECORD))
 
 
 @pytest.mark.parametrize("failure", ["open", "write"])
 def test_oserror_reports_once_and_returns_without_writing(module, capsys, failure):
+    error = OSError("disk unavailable")
     if failure == "open":
-        module.path.open.side_effect = OSError("disk unavailable")
+        module.ports.files.append.side_effect = error
     else:
-        writer = Mock()
-        writer.write.side_effect = OSError("disk unavailable")
-        module.path.open.return_value.__enter__.return_value = writer
+        module.ports.files.append.side_effect = lambda path, line: module.ports.files.write(path, line)
+        module.ports.files.write = Mock(side_effect=error)
 
     assert module.record_plan("/w/t", ["a.py"]) is False
     captured = capsys.readouterr()
@@ -56,4 +51,4 @@ def test_oserror_reports_once_and_returns_without_writing(module, capsys, failur
         "preflight-lookup: plan not recorded at "
         "/w/t/.test-record-preflight-plan.jsonl: disk unavailable\n"
     )
-    assert module.writer.getvalue() == ""
+    assert not module.ports.files.exists(RECORD)

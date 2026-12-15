@@ -46,7 +46,7 @@ def _record(ctx, words, folder):
     if alias[1].startswith("!"):
         zone_ref_shell(ctx, *alias, folder)
     ctx.state._SET_ON_LINE[alias[0].lower()] = alias[1]
-    from dan.hooks.zone_guard.zone_ref_move import zone_ref_move   # here, not at the top: zone_ref_move reaches this module
+    zone_ref_move = ctx.zone_ref_move
     for use in ctx.state._UNSET_USES.pop(alias[0].lower(), []):
         zone_ref_move(ctx, *use)
 

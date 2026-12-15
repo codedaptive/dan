@@ -1,0 +1,93 @@
+"""Accepting an external publish and handing off its subsequent documentation work."""
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock, call
+
+import pytest
+from dan.landing.documents import queue
+from dan.landing.positions import accept
+from landing_cases import memory
+
+
+@pytest.mark.parametrize("publish", [True, False], ids=["base-moved", "integration-only"])
+def test_accept_closes_only_newly_published_changes(monkeypatch, publish):
+    ports = memory()
+    team = SimpleNamespace(dir=ports.here.parent, repo=ports.here.parent, m={})
+    old = {"refs/heads/main": "base", "refs/heads/integration": "base"}
+    current = {"refs/heads/main": "landed" if publish else "base", "refs/heads/integration": "landed"}
+    row = dict(change_id="change", zone="a", commit="landed", landed="landed")
+    rec = dict(change_id="change", zone="a", commit="squash", position="landed")
+    ports.published_row = Mock(return_value=row)
+    ports.output, ports.close_published_fixes = Mock(), Mock()
+    commits = Mock(return_value=["landed", "duplicate"])
+    monkeypatch.setattr(accept, "_first_parent_line", commits)
+    monkeypatch.setattr(accept, "_landing", Mock(return_value=rec))
+    path = team.dir / "v55-published.jsonl"
+    for _ in range(2):
+        accept.accepted_publications(ports, team, old, current)
+    if not publish:
+        commits.assert_not_called()
+        assert not ports.files.exists(path)
+        ports.close_published_fixes.assert_not_called()
+        ports.output.assert_not_called()
+        return
+    assert [json.loads(line) for line in ports.files.read_text(path).splitlines()] == [row]
+    ports.published_row.assert_called_once_with(rec, "landed", team.repo)
+    ports.close_published_fixes.assert_called_once_with(team, "change", "landed")
+    ports.output.assert_called_once_with("published change to main at landed (accept-positions)")
+
+
+@pytest.mark.parametrize("merge", [False, True])
+def test_published_squash_uses_own_or_second_parent_trailers(merge):
+    ports = memory()
+    header = (["base"], ["Wuji-Change-Id: A", "Wuji-Zone: app"])
+    ports.commit_header = Mock(side_effect=[(["base", "squash"], ["land A (app)"]), header] if merge else [header])
+    assert accept._landing(ports, ports.here, "tip") == {
+        "change_id": "A", "zone": "app", "commit": "squash" if merge else "tip", "position": "tip",
+    }
+
+
+def test_docs_publish_skips_own_work_and_preserves_request_order(monkeypatch):
+    ports = memory()
+    team = SimpleNamespace(root=ports.here.parent)
+    docs = Mock()
+    ports.docs_queue = lambda: docs
+    own = Mock(side_effect=[False, True])
+    monkeypatch.setattr(queue, "docs_seat_commit", own)
+    for name, row in [("first", {"wos": ["b", "a"]}), ("docs", {"wos": ["d"]}), ("last", {})]:
+        rec = dict(change_id=name, commit=name, changed=[name + ".py"])
+        queue.queue_docs_job(ports, team, rec, "target", row, team.root)
+    assert docs.append_docs_job.call_args_list == [
+        call(team.root, "first", "target", ["b", "a"], ["first.py"]),
+        call(team.root, "last", "target", [], ["last.py"]),
+    ]
+    assert own.call_count == 2
+
+
+@pytest.mark.parametrize("job", [None, {"id": 1, "squash": ["A"], "requests": ["r1"], "files": ["a"]}])
+def test_docs_next_prints_json_for_job_or_empty_queue(job):
+    ports = memory()
+    team = SimpleNamespace(root=ports.here.parent)
+    docs = Mock()
+    docs.docs_next.return_value = job
+    ports.docs_queue, ports.output = lambda: docs, Mock()
+    queue.cmd_docs_next(ports, team, None)
+    docs.docs_next.assert_called_once_with(team.root)
+    ports.output.assert_called_once_with(json.dumps(job))
+
+
+@pytest.mark.parametrize("unknown", [True, False])
+def test_docs_done_refuses_unknown_ids(unknown, capsys):
+    ports = memory()
+    team = SimpleNamespace(root=ports.here.parent)
+    docs = Mock()
+    ports.docs_queue = lambda: docs
+    if unknown:
+        docs.docs_done.side_effect = ValueError("no job 99")
+        with pytest.raises(SystemExit) as failure:
+            queue.cmd_docs_done(ports, team, SimpleNamespace(id=99))
+        assert failure.value.code == 5
+        assert capsys.readouterr().err == "docs-done refused: no job 99\n"
+    else:
+        queue.cmd_docs_done(ports, team, SimpleNamespace(id=1))
+    docs.docs_done.assert_called_once_with(team.root, 99 if unknown else 1)

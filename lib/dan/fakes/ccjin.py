@@ -1,4 +1,6 @@
 """In-memory checks, covered inputs, immutable results and per-commit proof snapshots."""
+
+import json
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
@@ -6,10 +8,12 @@ from fnmatch import fnmatchcase
 from shlex import join
 
 from dan.fakes.clock import FakeClock
+from dan.fakes.proc import FakeProc
 from dan.jin.argv import json_words
-from dan.jin.receipts import receipt_proof, selection_required
+from dan.jin.receipts import ReceiptSelection, receipt_proof
 from dan.model.errors import JinError
 from dan.model.jin import Proof, TestResult
+from dan.model.process import Result
 
 
 @dataclass(frozen=True)
@@ -19,15 +23,22 @@ class Check:
     level: str = "unit"
     kind: str = "command"
     runner: str = ""
+    flaky_ok: bool = False
 
     def covers_path(self, path):
-        return not self.covers or any(path == c or path.startswith(c + "/") or fnmatchcase(path, c)
-                                      for c in self.covers)
+        return not self.covers or any(
+            path == c or path.startswith(c + "/") or fnmatchcase(path, c) for c in self.covers
+        )
 
 
-class FakeReceiptJin:
+class FakeReceiptJin(ReceiptSelection):
     """One store per project. Predicates evaluate actual inputs, including ad hoc command checks."""
-    def __init__(self, clock: FakeClock, checks=None, *, commands=None, version=(1, 0, 0)):
+
+    def __init__(self, clock: FakeClock, checks=None, *, commands=None, version=(1, 0, 0), files=None, proc=None):
+        self.proc = proc or FakeProc(clock, files=files)
+        self.output_files = files
+        self.invocations = []
+        self.capture_error: Result | None = None
         self.clock = clock
         self.declared = dict(checks or {})
         self.commands = dict(commands or {})
@@ -38,6 +49,32 @@ class FakeReceiptJin:
         self.results = {}
         self.latest = {}
         self.commits = {}
+
+    def start_checks(self, root, selectors, *, env):
+        def execute(request):
+            return 0, self.capture(request.cwd, list(request.argv[1:]), env=request.env, capture="merged")
+
+        self.proc.programs["ccjin"] = execute
+        return self.proc.start_job(["ccjin", "run", *selectors], cwd=str(root), env=env, new_session=True)
+
+    def capture(self, root, words, *, env=None, capture="both", stdin=None, log=None):
+        self.calls.append(list(words))
+        self.invocations.append((root, list(words), env, log))
+        if self.capture_error is not None:
+            return self.capture_error
+        args = list(words)
+        if "--json" in args:
+            args.remove("--json")
+        answer = self._answer(root, args, env)
+        if "--json" in words:
+            output = (json.dumps(answer) + "\n").encode()
+        else:
+            output = "".join(f"{row['id']} {row['verdict']}\n" for row in answer.get("checks", [])).encode()
+        if log is not None and self.output_files is not None:
+            self.output_files.append(log, output)
+        if log is not None or capture in ("inherit", "discard", "stderr"):
+            output = b""
+        return Result(answer["exit"], output)
 
     def answer(self, root, words, *, env, tail=False):
         self.calls.append(json_words(words))
@@ -55,7 +92,7 @@ class FakeReceiptJin:
             command = ()
             if "--" in args:
                 i = args.index("--")
-                command, args = tuple(args[i + 1:]), args[:i]
+                command, args = tuple(args[i + 1 :]), args[:i]
             level = None
             if "--level" in args:
                 i = args.index("--level")
@@ -66,8 +103,9 @@ class FakeReceiptJin:
             elif verb == "run":
                 fresh, failed = "--fresh" in args, "--failed" in args
                 selectors = tuple(arg for arg in args if arg not in ("--fresh", "--failed"))
-                answer = self.run_checks(root, selectors, level=level, fresh=fresh, failed=failed,
-                                         command=command, env=env)
+                answer = self.run_checks(
+                    root, selectors, level=level, fresh=fresh, failed=failed, command=command, env=env
+                )
             else:
                 raise JinError(f"unknown receipt verb {verb}")
         return answer
@@ -103,16 +141,34 @@ class FakeReceiptJin:
         if executed:
             verdict = "proven" if check.passes(inputs.copy()) else "failed"
             result_id = f"{len(self.results) + 1:016x}"
-            self.results[result_id] = {"receipt": result_id, "inputs": inputs, "verdict": verdict, "exit": 0,
-                                       "tools": {check.runner: {}} if check.runner else {},
-                                       "check": {"id": name, "level": check.level, "kind": check.kind}}
+            self.results[result_id] = {
+                "receipt": result_id,
+                "inputs": inputs,
+                "verdict": verdict,
+                "exit": 0,
+                "tools": {check.runner: {}} if check.runner else {},
+                "check": {"id": name, "level": check.level, "kind": check.kind},
+            }
             self.latest[name] = result_id
         result_id = self.latest.get(name)
         verdict = self.results[result_id]["verdict"] if result_id else None
-        return {"id": name, "level": check.level, "kind": check.kind, "covers": list(check.covers), "receipt": result_id,
-                    "verdict": verdict if executed or current else "unproven", "receipt_verdict": verdict,
-                    "answered": bool(run and not executed), "ran_seconds": self.clock.monotonic() - start if executed else None,
-                    "in_store_only": False, "failures": [], "disputed": [], "flaky": []}
+        return {
+            "id": name,
+            "level": check.level,
+            "kind": check.kind,
+            "covers": list(check.covers),
+            "receipt": result_id,
+            "verdict": verdict if executed or current else "unproven",
+            "receipt_verdict": verdict,
+            "answered": bool(run and not executed),
+            "ran_seconds": self.clock.monotonic() - start if executed else None,
+            "in_store_only": False,
+            "failures": deepcopy(self.results[result_id].get("failures", []))
+            if result_id and (current or executed)
+            else [],
+            "disputed": [],
+            "flaky": [],
+        }
 
     def _select(self, verb, selectors, level, *, fresh=False, failed=False, command=()):
         checks = self.declared
@@ -126,8 +182,11 @@ class FakeReceiptJin:
                 continue
             if selectors and name not in selectors and not any(check.covers_path(s) for s in selectors):
                 continue
-            if failed and (check.kind == "command" or name not in self.latest
-                           or self.results[self.latest[name]]["verdict"] != "failed"):
+            if failed and (
+                check.kind == "command"
+                or name not in self.latest
+                or self.results[self.latest[name]]["verdict"] != "failed"
+            ):
                 row = self._row(name, check)
                 rows.append(row | {"verdict": "unproven", "receipt": None})
                 continue
@@ -136,14 +195,18 @@ class FakeReceiptJin:
         if verb != "checks":
             if not rows:
                 code = 2
-            elif any(r["verdict"] == "failed" for r in rows):
+            elif any(r["verdict"] in ("failed", "broken") for r in rows):
                 code = 1
+            elif any(r["verdict"] == "flaky" and not checks[r["id"]].flaky_ok for r in rows):
+                code = 7
             elif failed or any(r["verdict"] == "unproven" for r in rows):
                 code = 6
         result = {"verb": verb, "exit": code, "checks": rows, "problems": []}
         if verb == "run" and (self.count_cached_runs or any(r["ran_seconds"] is not None for r in rows)):
-            result["saved"] = {"runs_made": sum(r["ran_seconds"] is not None for r in rows),
-                               "runs_answered": sum(r["answered"] for r in rows)}
+            result["saved"] = {
+                "runs_made": sum(r["ran_seconds"] is not None for r in rows),
+                "runs_answered": sum(r["answered"] for r in rows),
+            }
         return result
 
     def checks(self, root, *, env=None):
@@ -165,9 +228,6 @@ class FakeReceiptJin:
     def run_checks(self, root, selectors=(), *, level=None, fresh=False, failed=False, command=(), env=None):
         return self._select("run", selectors, level, fresh=fresh, failed=failed, command=command)
 
-    def prove(self, root, *, base=None, env=None):
-        return selection_required(base)
-
     def proven(self, root, commit=None, *, env=None):
         if commit is None:
             answer = self.status(root, env=env)
@@ -182,6 +242,7 @@ class FakeJin:
     def __init__(self, clock: FakeClock, tests: dict[str, Check], *, recorded=True, batch_size=60):
         self.clock, self.tests = clock, dict(tests)
         self.recorded, self.batch_size = recorded, batch_size
+        self.calls = []
         self.has_store = recorded
         self.files = {}
         self.commits = {}
@@ -194,6 +255,7 @@ class FakeJin:
         return name
 
     def prove(self, root, *, base=None, env=None) -> Proof:
+        self.calls.append(("prove", root, base, env))
         # A first refusal creates the store, but only explicit recording admits the project.
         self.has_store = True
         if not self.recorded:
@@ -202,18 +264,29 @@ class FakeJin:
         return self._proof(self.files, run=True)
 
     def proven(self, root, commit=None, *, env=None) -> Proof:
+        self.calls.append(("proven", root, commit, env))
         if not self.has_store:
             return self._refusal(4, "no inventory")
         if not self.recorded:
-            return Proof(exit=1, inventory=0, answered=0, ran=0, remaining=0, tests=[], refusal=None,
-                         findings=["not proven: no recorded tests"], feedback=[])
+            return Proof(
+                exit=1,
+                inventory=0,
+                answered=0,
+                ran=0,
+                remaining=0,
+                tests=[],
+                refusal=None,
+                findings=["not proven: no recorded tests"],
+                feedback=[],
+            )
         if commit is not None and commit not in self.commits:
             return self._refusal(4, f"unknown commit {commit}")
         return self._proof(self.files if commit is None else self.commits[commit], run=False)
 
     def _refusal(self, code, reason):
-        return Proof(exit=code, inventory=0, answered=0, ran=0, remaining=0,
-                     tests=[], refusal=reason, findings=[], feedback=[])
+        return Proof(
+            exit=code, inventory=0, answered=0, ran=0, remaining=0, tests=[], refusal=reason, findings=[], feedback=[]
+        )
 
     def _proof(self, files, *, run):
         rows = []
@@ -234,9 +307,26 @@ class FakeJin:
                 remaining += 1
                 continue
             result_id, outcome, seconds = self.results[key]
-            rows.append(TestResult(test=name, result_id=result_id, outcome=outcome, seconds=0.0 if cached else seconds,
-                                   answered=cached, disputed=result_id in self.disputed))
+            rows.append(
+                TestResult(
+                    test=name,
+                    result_id=result_id,
+                    outcome=outcome,
+                    seconds=0.0 if cached else seconds,
+                    answered=cached,
+                    disputed=result_id in self.disputed,
+                )
+            )
         failed = any(row["disputed"] or row["outcome"] != "pass" for row in rows)
         code = 5 if run and remaining else int(failed or remaining > 0)
-        return Proof(exit=code, inventory=len(self.tests), answered=answered, ran=ran, remaining=remaining,
-                     tests=rows, refusal=None, findings=[], feedback=[])
+        return Proof(
+            exit=code,
+            inventory=len(self.tests),
+            answered=answered,
+            ran=ran,
+            remaining=remaining,
+            tests=rows,
+            refusal=None,
+            findings=[],
+            feedback=[],
+        )

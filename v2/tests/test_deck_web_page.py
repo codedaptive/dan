@@ -1,37 +1,25 @@
 """The deck's browser page (lib/dan/deck/web): its ES modules pass node's check, and deck.js's renderDeck runs
-under node. Every case needs node, so every class is integration (rule 11) and skips without node. handleKey is
+under node. These tests require Node. handleKey is
 test_deck_web_keys', visible test_deck_web_visible', and the served page test_deck_web_served_page'. Expected
 facts are copied by hand from v2/tests/deck_golden_120.txt, the terminal screen of the same fixture
 (deck_support.render_snapshot) at 120 columns."""
-import os
 import re
-import subprocess
 import unittest
-from concurrent.futures import ThreadPoolExecutor
 
-from conftest import integration_only
+import pytest
+
 
 from dan.testing.deck import NOW, render_agent
-from deck_support import BASE_UI, JS, NODE, Elements, call_js, classes, needs_node, snapshot
+from deck_support import BASE_UI, JS, Elements, call_js, classes, needs_node, snapshot
 
 # Box-drawing and block characters the terminal draws with; the page draws bars and boxes with CSS or SVG.
 TERMINAL_GLYPHS = "╭╮╰╯│─▰▱▮▯█▁▂▃▄▅▆▇▏▎▍▌▋▊▉"
 
-
-@integration_only
 @needs_node
-class ModuleTests(unittest.TestCase):
-    def test_every_module_passes_node_check(self):
-        files = sorted(JS.glob("*.js"))
-        for name in ("main.js", "deck.js", "keys.js", "visible.js"):
-            self.assertIn(JS / name, files)
-        # The checks run side by side: each is mostly a wait for node to start, so one after another is slow.
-        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
-            runs = pool.map(lambda path: subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True),
-                            files)
-            for path, done in zip(files, runs):
-                with self.subTest(path.name):
-                    self.assertEqual(done.returncode, 0, done.stderr)
+@pytest.mark.parametrize("path", sorted(JS.glob("*.js")), ids=lambda path: path.name)
+def test_web_syntax(path):
+    """Node parses each browser module without executing its DOM-dependent top level."""
+    assert call_js(path.name, None)
 
 
 class DeckCase(unittest.TestCase):
@@ -68,8 +56,6 @@ class DeckCase(unittest.TestCase):
             with self.subTest(fact):
                 self.assertRegex(el["text"], rf"(?<![0-9A-Za-z]){re.escape(fact)}(?![0-9A-Za-z])")
 
-
-@integration_only
 @needs_node
 class RenderDeckTests(DeckCase):
     """renderDeck over the golden fixture, cursor on Orc-Alpha, motion off. Each fact is looked for in its own panel."""
@@ -185,8 +171,6 @@ class RenderDeckTests(DeckCase):
     def test_no_terminal_box_or_block_characters(self):
         self.assertEqual([c for c in TERMINAL_GLYPHS if c in self.markup], [])
 
-
-@integration_only
 @needs_node
 class RenderDeckChangesTests(DeckCase):
     """renderDeck over the golden fixture changed, or with another ui."""
@@ -284,8 +268,6 @@ class RenderDeckChangesTests(DeckCase):
                 self.assertEqual(len(found["flow"]), flows)
                 self.assertEqual({el["attrs"].get("data-id") or el["text"][:8] for el in found["flash"]}, flashed)
 
-
-@integration_only
 @needs_node
 class TwoColumnTests(DeckCase):
     def test_middle_has_two_columns_with_all_panels(self):

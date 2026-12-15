@@ -4,32 +4,21 @@ from dan.deck.motion.state import State as motion_State
 from dan.deck.motion.gauge import FPS as motion_FPS
 from dan.deck.motion.cells import cells as motion_cells
 from dan.deck.motion.frame import frame as motion_frame
-import unittest
+from dan.deck.render.render import render
+
+import pytest
 
 from dan.testing.deck import NOW, changed, fleet_snapshot, grid, render_snapshot, tagged_span
 
 
-class MotionIntegrationTests(unittest.TestCase):
-    """The engine over render(motion=True) of render_snapshot and the 8-team, 60-session fleet: frames move only
-    tagged cells. That stripping the motion render gives the still render is test_deck_tag's MotionTagTests."""
-
-    def setUp(self):
-        from dan.deck.render import render
-        self.r = render
-        self.fleet = fleet_snapshot()
-
-    def snapshots(self):
-        return [("render_snapshot", render_snapshot(), {("alpha", 9)}), ("fleet", self.fleet, {("team-0", 9)})]
-
-    def test_two_frames_of_one_render_differ_only_in_tagged_cells(self):
-        fps = motion_FPS
-        for label, snap, flash in self.snapshots():
-            with self.subTest(snapshot=label):
-                rows = self.r.render(snap, 120, height=60, motion=True, flash=flash)
-                cells = motion_cells(rows)
-                state = motion_State()
-                state.retarget(cells)
-                a, b = (grid(motion_frame(rows, NOW + k / fps, state)) for k in (0.5, 2.5))
-                self.assertLessEqual(changed(a, b), tagged_span(cells))
-                if label == "fleet":
-                    self.assertTrue(changed(a, b), "nothing moved at 60 working sessions")
+@pytest.mark.parametrize("snapshot,team", [(render_snapshot, "alpha"), (fleet_snapshot, "team-0")])
+def test_two_frames_of_one_render_differ_only_in_tagged_cells(snapshot, team):
+    rows = render(snapshot(), 120, height=60, motion=True, flash={(team, 9)})
+    cells = motion_cells(rows)
+    state = motion_State()
+    state.retarget(cells)
+    a, b = (grid(motion_frame(rows, NOW + k / motion_FPS, state)) for k in (0.5, 2.5))
+    moved = changed(a, b)
+    assert moved <= tagged_span(cells)
+    if snapshot is fleet_snapshot:
+        assert moved, "nothing moved at 60 working sessions"

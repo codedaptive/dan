@@ -40,15 +40,13 @@ branch_allow = ["unit/*"]
 # The orchestrator also owns what no lane does: teams/ (the live manifests; changed only with Bob's go-ahead),
 # mcp.json, windows.toml, docs, scripts and the root files and folders (README.md, MANUAL-zones.md, .gitignore,
 # scratchpad, saved, reports).
-orchestrator_owns = ["tao.toml", "jin.toml", "teams", "mcp.json", "windows.toml", "tests/integration", "tests/validation", "docs", "scripts", "README.md", "MANUAL-zones.md", ".gitignore", "scratchpad", "saved", "reports"]
+orchestrator_owns = [".gitattributes", "AI_START_HERE.md", "CONTRIBUTING.md", "LICENSE", "llms.txt", "tao", "conftest.py", "pyproject.toml", "validation/jin", "tao.toml", "jin.toml", "teams", "mcp.json", "windows.toml", "tests/integration", "tests/validation", "docs", "scripts", "README.md", "MANUAL-zones.md", ".gitignore", "scratchpad", "saved", "reports"]
 
 # The conversion cut (Bob #7653; plan ~/dev_docs/forge-design/24-PLAN-codeteam-jj-conversion-2026-11-20.md,
 # section 2): eight lanes by job, each with path "." and owning named paths. Each test belongs to the lane whose
 # code it drives most (the test audit's drives column). deps (D422) name the lanes whose code this lane's code
 # imports or runs, so a change reaches only the lanes it touches.
 
-# bin/land_v55 minus its session/ package (runtime's): a walled folder cannot hold another lane's folder, and
-# fnmatch's * crosses "/", so the three globs name every top-level entry whose name does not begin "ses".
 # The orchestrator zone's zone check (creator 12-07, Orc-Codeteam-jj #25409(2), ADR 0086): with the zero-check fix a
 # zone that holds tests but names no zone check fails G4.
 orchestrator_jin_checks = { zone = ["tests-integration"] }
@@ -60,102 +58,47 @@ name = "land"
 path = "."
 role = "zone"
 owns = [
+        "tests/W9M.md",
         "tests/program/golden/codeteam-land.json",
+        "lib/dan/program/landing_publication.py",
+        "tests/unit/land_review_cases.py",
+        "tests/unit/test_land_review_*.py",
+        "lib/dan/program/landing_review.py",
+        "lib/dan/testing/landing_review.py",
+        "lib/dan/program/land_queue.py",
+        "lib/dan/testing/landing_queue.py",
+        "lib/dan/testing/landing_jobs.py",
+        "tests/unit/test_land_recheck_logs.py",
+        "tests/unit/test_land_queue_*.py",
         "bin/codeteam-land",
-        "bin/land_v55/[!s]*",
-        "bin/land_v55/s[!e]*",
-        "bin/land_v55/se[!s]*",
-        "zone/tests/integration/land-check-sigint.py",
-        "zone/tests/integration/test_land_v55_*",   # Bob 12-13 (Orc-Dan #34080): every land v55 test, one pattern
-        "tests/unit/land-build-restore.py",
-        "tests/unit/land-carried-orders.py",
-        "tests/unit/land-changelog-mover.py",
-        "tests/unit/land-check-remote-env.py",
-        "tests/unit/land-clean-idle-not-git.py",
-        "tests/unit/land-comment-only.py",
-        "tests/unit/land-doc-fix-code-read.py",
-        "tests/unit/land-dropped-findings.py",
-        "tests/unit/land-env.py",
-        "tests/unit/land-failing-tests.py",
-        "tests/unit/land-file-refs.py",
-        "tests/unit/land-fixes-d.py",
-        "tests/unit/land-host-reserve.py",
-        "tests/unit/land-kinds-stage2.py",
-        "tests/unit/land-lab-unit.py",
-        "tests/unit/land-lock-closes.py",
-        "tests/unit/land-merge-docs.py",
-        "tests/unit/land-prepare.py",
-        "tests/unit/land-queue-batch.py",
+        "lib/dan/landing",
+        "lib/dan/program/landing.py",
+        "lib/dan/program/landing_commands.py",
+        "tests/program/test_land_namespace.py",
+        "tests/program/test_land_service.py",
+        "tests/unit/test_landing_*.py",
+        "tests/unit/landing_cases.py",
+        "lib/dan/program/land_queue.py",
+        "lib/dan/testing/landing_folders.py",
+        "tests/program/test_land_folders.py",
+        "tests/unit/test_land_folders_*",
+        "lib/dan/program/validation.py",
+        "lib/dan/testing/validation.py",
         "tests/unit/test_land_queued.py",
-        "tests/unit/land-reach-base.py",
-        "tests/unit/land-recheck-batch.py",
-        "tests/unit/land-record-atomic.py",
-        "tests/unit/land-removal-*",
-        "tests/unit/land-security-findings.py",
-        "tests/unit/land-set-*",
-        "tests/unit/land-slow-new.py",
-        "tests/unit/land-slow-tests-request.py",
-        "tests/unit/land-slow-tests.py",
-        "tests/unit/land-stage2-*",
-        "tests/unit/land-stage3-*",
-        "tests/unit/land-tag-wo-replace.py",
-        "tests/unit/land-tell-dependents.py",
-        "tests/unit/land-test-move.py",
-        "tests/unit/land-v52-*",
-        "tests/unit/land-v54-*",
-        "tests/unit/land-v54.py",
-        "tests/unit/land-v55-*",
-        "tests/unit/land-wall-lockfiles.py",
-        "tests/unit/land-warm-clone.py",
-        "tests/unit/land-wo-hold.py",
-        "tests/unit/land-zone-plan.py",
         "tests/unit/test_codeteam_step_run_build.py",
         "tests/unit/test_land_repo_tests.py",
-        "zone/tests/integration/land-alpha.py",
-        "zone/tests/integration/land-path.py",
-        "zone/tests/integration/land-recheck-in-tree.py",
-        "zone/tests/integration/land-v52-validate.py",
-        "zone/tests/integration/land-v54-guard.py",
-        "zone/tests/integration/land-check-bytecode.py",
-        "zone/tests/integration/land-contracts.py",
-        "zone/tests/integration/land-fixes.py",
-        "zone/tests/integration/land-floor-clean-keep.py",
-        "zone/tests/integration/land-itest-readd.py",
-        "zone/tests/integration/land-lab.py",
-        "zone/tests/integration/land-migrate-reland.py",
-        "zone/tests/integration/land-moved-tip.py",
-        "zone/tests/integration/land-no-sha-messages.py",
-        "zone/tests/integration/land-own-base.py",
-        "zone/tests/integration/land-team-skills-tracked.py",
-        "zone/tests/integration/land-test-roots.py",
-        "zone/tests/integration/land-unblock.py",
-        "zone/tests/integration/land-union-logs.py",
-        "zone/tests/integration/land-v52-sets-queued.py",
-        "zone/tests/integration/land-v54-docs-stamp.py",
-        "zone/tests/integration/land-v54.py",
-        "zone/tests/integration/land-v55-*",
-        "zone/tests/integration/land-wo-cut-stale.py",
-        "zone/tests/integration/test_kinds_zit_validation.py",
-        "zone/tests/integration/test_land_guard_walls.py",
-        "zone/tests/integration/test_land_local_check_no_machine_lock.py",
-        "zone/tests/integration/test_land_stage3_security_fix_forward.py",
-        "zone/tests/integration/test_lane_cleanup_landing_real.py",
-        "zone/tests/integration/test_promote_restarts.py"
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
-jin_checks = { unit = ["tests-unit-land", "tests-unit-land-files", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest"], zone = ["zone-tool-check-land", "zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land-old", "zone-tests-integration-land"], integration = ["zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land-old", "zone-tests-integration-land", "zone-tests-integration-land-slow"] }
-job = "Landing: bin/codeteam-land and bin/land_v55 (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
+jin_checks = { unit = ["tests-unit-land", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest"], zone = ["zone-tool-check-land", "zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land"], integration = ["zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land", "zone-tests-integration-land-slow"] }
+job = "Landing: bin/codeteam-land and lib/dan/landing (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
 
-# bin/land_v55/session is bin/codeteam's (since 11-11, 7 of its 9 commits came with bin/codeteam; the other two,
-# 35ca384 and fc7994b, change only its __init__.py docstring), so it is runtime's, not land's.
-# R-34 item 1 (Bob, 2026-11-13, V55-15 (a)): tests/run.sh is this lane's suite, not a [land] gate. It runs in the
-# integration group (Stage 2's concurrent batch, rechecks, validation), never in the unit step; tests/runtime runs in
-# every group as before. Job env carries CODETEAM_TEST_GROUP and CODETEAM_HOME (team_env); cwd is the tree.
 [[lanes]]
 name = "runtime"
 path = "."
 role = "zone"
 owns = [
+        "lib/dan/testing/runtime.py",
+        "zone/tests/test_statusline.py",
         "tests/program/golden/codeteam-continue.json",
         "tests/program/golden/codeteam-mail-forward.json",
         "tests/program/golden/codeteam-rt.json",
@@ -164,9 +107,71 @@ owns = [
         "tests/program/golden/codeteam-stop.json",
         "tests/program/golden/codeteam.json",
         "tests/program/golden/watch-agent.json",
-        "tests/runtime/integration/test_seat_files.py",
         "bin/codeteam",
-        "bin/land_v55/session",
+        "lib/dan/runtime/__init__.py",
+        "lib/dan/program/session.py",
+        "lib/dan/runtime/CONDITIONS.md",
+        "lib/dan/runtime/api_resume",
+        "lib/dan/runtime/approvals.py",
+        "lib/dan/runtime/backups.py",
+        "lib/dan/runtime/bundle.py",
+        "lib/dan/runtime/check_manifests.py",
+        "lib/dan/runtime/check_team",
+        "lib/dan/runtime/commands.py",
+        "lib/dan/runtime/continue_tool.py",
+        "lib/dan/runtime/doors",
+        "lib/dan/runtime/git.py",
+        "lib/dan/runtime/guides.py",
+        "lib/dan/runtime/idle.py",
+        "lib/dan/runtime/init",
+        "lib/dan/runtime/lanes.py",
+        "lib/dan/runtime/launch.py",
+        "lib/dan/runtime/ledger.py",
+        "lib/dan/runtime/output.py",
+        "lib/dan/runtime/own.py",
+        "lib/dan/runtime/packages.py",
+        "lib/dan/runtime/patrol.py",
+        "lib/dan/runtime/pins.py",
+        "lib/dan/runtime/planning.py",
+        "lib/dan/runtime/policy.py",
+        "lib/dan/runtime/preflight.py",
+        "lib/dan/runtime/processes.py",
+        "lib/dan/runtime/promotion.py",
+        "lib/dan/runtime/provision.py",
+        "lib/dan/runtime/published.py",
+        "lib/dan/runtime/question.py",
+        "lib/dan/runtime/records.py",
+        "lib/dan/runtime/registry.py",
+        "lib/dan/runtime/resources.py",
+        "lib/dan/runtime/role_text.py",
+        "lib/dan/runtime/role_values.py",
+        "lib/dan/runtime/roles.py",
+        "lib/dan/runtime/roles_landing.py",
+        "lib/dan/runtime/rt_mail.py",
+        "lib/dan/runtime/rt_registry.py",
+        "lib/dan/runtime/rt_sweep.py",
+        "lib/dan/runtime/say.py",
+        "lib/dan/runtime/scripts.py",
+        "lib/dan/runtime/seats.py",
+        "lib/dan/runtime/session.py",
+        "lib/dan/runtime/sleep.py",
+        "lib/dan/runtime/snapshots.py",
+        "lib/dan/runtime/status.py",
+        "lib/dan/runtime/storage.py",
+        "lib/dan/runtime/supervisor.py",
+        "lib/dan/runtime/team.py",
+        "lib/dan/runtime/teardown.py",
+        "lib/dan/runtime/terminal.py",
+        "lib/dan/runtime/transcript.py",
+        "lib/dan/runtime/trust.py",
+        "lib/dan/runtime/type_all.py",
+        "lib/dan/runtime/typing_panes.py",
+        "lib/dan/runtime/watch.py",
+        "lib/dan/runtime/watch_agent.py",
+        "lib/dan/runtime/worktrees.py",
+        "tests/program/test_loop_modules.py",
+        "tests/program/test_runtime_bindings.py",
+        "tests/runtime/test_session_ports.py",
         "bin/codeteam-type-all",
         "bin/codeteam-rt",
         "bin/codeteam-statusline",
@@ -184,36 +189,20 @@ owns = [
         "roles",
         "share/mcp-codegraph.json",
         "share/com.bob.ssh-agent-link.plist",
-        "tests/unit/cron-run-elsewhere.py",
-        "tests/unit/land-check-team.py",
-        "tests/unit/sweep-land-tmp.py",
+        "tests/runtime/branch_cases.py",
         "tests/runtime/case_picked.sh",
         "tests/runtime/cases_start.sh",
         "tests/runtime/check_names.py",
-        "tests/runtime/claude-fake",
         "tests/runtime/conftest.py",
-        "tests/runtime/integration/test_backporter_refusal_render.py",
-        "tests/runtime/integration/test_cmd_init_zone_folder.py",
-        "tests/runtime/integration/test_kong_v55_doc_fix_render.py",
-        "tests/runtime/integration/test_launch_resume_cwd.py",
         "tests/runtime/integration/test_picks_a_case_chain.py",
-        "tests/runtime/integration/test_plan_split_roles_render.py",
         "tests/runtime/integration/test_preflight_lookup_cli_codegraph_dir.py",
-        "tests/runtime/integration/test_promote_body.py",
         "tests/runtime/integration/test_lane_work_helper_states.py",
-        "tests/runtime/integration/test_push_up_squash_body.py",
         "tests/runtime/integration/test_run_*",
-        "tests/runtime/validation/*",
         "tests/runtime/integration/test_seed_index_enabled_manifests.py",
         "tests/runtime/integration/test_unowned_packages.py",
         "tests/runtime/integration/test_v55_*",
-        "tests/runtime/integration/test_zone_v55_render.py",
-        "tests/runtime/launch-fake",
-        "tests/runtime/name_of.py",
         "tests/runtime/picks.py",
         "tests/runtime/picks_a_case.py",
-        "tests/runtime/r2_recipients.py",
-        "tests/runtime/run-*",
         "tests/runtime/shell_words.py",
         "tests/runtime/test_branch_*",
         "tests/runtime/test_check_names.py",
@@ -221,11 +210,12 @@ owns = [
         "tests/runtime/test_codegraph_run.py",
         "tests/runtime/test_delete_github_copies.py",
         "tests/runtime/test_designer_landing.py",
+        "tests/runtime/test_detached_on_base.py",
+        "tests/runtime/test_history_problem.py",
         "tests/runtime/test_guard_fixture_modules.py",
         "tests/runtime/test_init_*",
         "tests/runtime/test_kept_branches.py",
         "tests/runtime/test_lab_branch_rows.py",
-        "tests/runtime/test_land_module.py",
         "tests/runtime/test_landing_*",
         "tests/runtime/test_lane_*",
         "tests/runtime/test_lead_paths_wo.py",
@@ -252,18 +242,17 @@ owns = [
         "tests/runtime/test_v55_*",
         "tests/runtime/test_walls_refusals.py",
         "tests/runtime/test_watch_agent_default_max.py",
+        "tests/runtime/test_watch_agent_states.py",
         "tests/runtime/tests/integration",
         "tests/runtime/tests/unit",
-        "zone/tests/rt-no-wake.sh",
         "zone/tests/statusline.sh",
-        "tests/run.sh"
         ]
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
-jin_checks = { unit = ["tests-unit-land", "tests-unit-land-files", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "tests-runtime", "tests-runtime-tests-unit", "zone-tests"], zone = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime", "tests-runtime-tests-integration", "tests-run-sh"], integration = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime"] }
+jin_checks = { unit = ["tests-unit-land", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "tests-runtime", "tests-runtime-tests-unit", "zone-tests"], zone = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime", "tests-runtime-tests-integration"], integration = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime"] }
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
-# The group is CODETEAM_TEST_GROUP, else GROUP, else unit, an empty or blank value counting as unset, as zone-tool's test_group() (lib/dan/zone/run_group.py) reads it; a unit run skips tests/run.sh (slow#18).
+# The group is CODETEAM_TEST_GROUP, else GROUP, else unit, an empty or blank value counting as unset, as zone-tool's test_group() (lib/dan/zone/run_group.py) reads it.
 test = 'if [ "`(printenv CODETEAM_TEST_GROUP; printenv GROUP; echo unit) | tr -d " \t" | grep -m 1 .`" = unit ]; then ccjin run tests-runtime tests-runtime-tests-unit; else ccjin run tests-runtime tests-runtime-tests-unit tests-runtime-integration-runtime-run-sh; fi'   # through ccjin only (Bob 12-11, rule 16; Orc-Dan #31571)
-job = "Runtime: bin/codeteam (launch, tiers, role rendering, push-up, sweeps) with its land_v55/session package, the role templates in roles/, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all, codeteam-check-manifests, codeteam-seed-index, codeteam-mail-forward, codeteam-stop, codeteam-move, codeteam-start), and their tests: tests/run.sh is this lane's suite (R-34)."
+job = "Runtime: bin/codeteam (launch, tiers, role rendering, push-up, sweeps) with dan.runtime, the role templates in roles/, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all, codeteam-check-manifests, codeteam-seed-index, codeteam-mail-forward, codeteam-stop, codeteam-move, codeteam-start), and their tests."
 
 [[lanes]]
 name = "zonetool"
@@ -272,6 +261,8 @@ role = "zone"
 owns = [
         "tests/program/golden/zone-tool.json",
         "bin/zone-tool",
+        "bin/zone-pytest",
+        "bin/zone-fallback",
         "bin/py-syntax-check",
         "zone/zone*",
         "zone/docs/[!b]*",
@@ -368,7 +359,7 @@ owns = [
         "tests/zone"
         ]
 deps = ["shared", "runtime", "buildq", "land", "hooks"]
-jin_checks = { unit = ["zone-tool-tests-unit", "zone-tests"], zone = ["zone-tool-tests-integration-ccjin", "zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration", "zone-tests-integration-zonetool"], integration = ["zone-tool-tests-integration-ccjin", "zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration"] }
+jin_checks = { unit = ["zone-tool-tests-unit", "zone-tests"], zone = ["zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration", "zone-tests-integration-zonetool"], integration = ["zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration"] }
 job = "Zone tool: bin/zone-tool (test runs and their records), zone/zone.mk and its targets, the type-check bin/py-syntax-check, the zone docs, and their tests."
 
 [[lanes]]
@@ -399,7 +390,9 @@ owns = [
         "lib/dan/buildq/launch.py",
         "lib/dan/buildq/lock_wait_seconds.py",
         "lib/dan/buildq/log_answered.py",
-        "lib/dan/buildq/num.py",
+        "bin/run_tool.py",
+        "bin/xcodebuild_watch.py",
+        "bin/clear_incremental.py",
         "lib/dan/buildq/pid_started.py",
         "lib/dan/buildq/process_table.py",
         "lib/dan/buildq/ps_command.py",
@@ -427,11 +420,13 @@ name = "loop"
 path = "."
 role = "zone"
 owns = [
+        "v2/tests/loop_support.py",
         "tests/program/golden/codeteam2.json",
         "lib/dan/cli",
         "lib/dan/plugin",
         "lib/dan/screen",
         "lib/dan/scheduler",
+        "bin/codeteam2",
         "lib/dan/program/mirror.py",
         "lib/dan/program/transcripts.py",
         "lib/dan/testing/scheduler*.py",
@@ -475,7 +470,6 @@ owns = [
         "v2/teams",
         "v2/tools",
         "v2/codeteam2/[!d]*",
-        "v2/codeteam2/docs_loader.py",
         "v2/tests/conftest.py",
         "v2/tests/test_launch_task_list.py",
         "v2/tests/test_helper_state.py",
@@ -606,7 +600,8 @@ owns = [
         "lib/dan/program/__init__.py",
         "lib/dan/program/CONDITIONS.md",
         "lib/dan/program/hooks.py",
-        "lib/dan/program/warm.py",
+        "bin/worktree-warm",
+        "bin/hook-*.py",
         "lib/dan/testing/hooks.py",
         "lib/dan/testing/request.py",
         "tests/program/test_hook_entries.py",
@@ -639,7 +634,7 @@ owns = [
         "zone/tests/validation/test_hook_*.py"
         ]
 deps = ["shared", "buildq", "runtime", "land", "zonetool", "loop"]
-jin_checks = { unit = ["tests-unit-land", "tests-unit-land-files", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "tests-runtime", "tests-runtime-tests", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration-hooks", "zone-tests-zone", "zone-tests-integration-hooks"], integration = ["tests-runtime-integration-hooks", "zone-tests-integration-hooks"] }
+jin_checks = { unit = ["tests-unit-land", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "tests-runtime", "tests-runtime-tests", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration-hooks", "zone-tests-zone", "zone-tests-integration-hooks"], integration = ["tests-runtime-integration-hooks", "zone-tests-integration-hooks"] }
 job = "Hooks: lib/dan/hooks and share/claude-hooks, the session hooks (zone-guard, harness-guard, agent-effort and the rest), and their tests."
 
 [[lanes]]
@@ -647,6 +642,13 @@ name = "shared"
 path = "."
 role = "zone"
 owns = [
+        "tests/W9E.md",
+        "tests/program/child_process.py",
+        "tests/program/entry_team.py",
+        "tests/program/test_child_entries.py",
+        "tests/program/test_entry_points.py",
+        "tests/program/test_service_entries.py",
+        "tests/program/test_sparse_zone.py",
         "lib/dan/__init__.py",
         "lib/dan/CONDITIONS.md",
         "lib/dan/layers*",
@@ -693,24 +695,28 @@ owns = [
         "tests/unit/test_codeteam_order_trees.py",
         "tests/unit/test_codeteam_stale_copies.py",
         "tests/unit/test_codeteam_stale_targets.py",
-        "share/codeteam_*.py",
-        "share/lane_*.py",
-        "share/jj_*.py",
-        "tests/unit/detached-wo-branches.py",
-        "tests/unit/host-reservation.py",
-        "tests/unit/kinds-switch.py",
-        "tests/unit/land-diff-plus-lines.py",
-        "tests/unit/land-merged-base.py",
-        "tests/unit/land-ran-seconds.py",
-        "tests/unit/land-recheck-logs.py",
-        "tests/unit/land-slow-drop.py",
-        "tests/unit/lock-reach.py",
+        "lib/dan/runtime/exclusions.py",
+        "tests/runtime/test_backup_exclusions.py",
+        "lib/dan/runtime/detached.py",
+        "lib/dan/integration",
+        "lib/dan/MIGRATION.md",
+        "lib/dan/program/local_git.py",
+        "lib/dan/program/interpreter.py",
+        "bin/dan",
+        "lib/dan/runtime/lane_sync.py",
+        "lib/dan/runtime/terminal_start.py",
+        "tests/unit/test_host_reservation.py",
+        "tests/unit/test_kinds_switch.py",
+        "tests/unit/test_land_diff_plus_lines.py",
+        "tests/unit/test_land_merged_base.py",
+        "tests/unit/test_land_slow_drop.py",
+        "tests/unit/test_lock_reach.py",
         "tests/unit/owning-zone.py",
-        "tests/unit/reached-*",
-        "tests/unit/refresh-lanes.py",
-        "tests/unit/rit-*",
-        "tests/unit/runner-down-note.py",
-        "tests/unit/slow-repeat.py",
+        "tests/unit/test_reached_*.py",
+        "tests/unit/test_refresh_lanes.py",
+        "tests/unit/test_rit_*.py",
+        "tests/unit/test_runner_down_note.py",
+        "tests/unit/test_slow_repeat.py",
         "tests/unit/test-file.py",
         "tests/unit/test_codeteam_add_recheck_commit.py",
         "tests/unit/test_codeteam_batch_*",
@@ -736,6 +742,7 @@ owns = [
         "tests/unit/test_codeteam_folder_kind.py",
         "tests/unit/test_codeteam_integration_send_back.py",
         "tests/unit/test_codeteam_interface_blast.py",
+        "tests/unit/test_interface_env_items.py",
         "tests/unit/test_codeteam_itest_lock.py",
         "tests/unit/test_codeteam_job_team.py",
         "tests/unit/test_codeteam_json_paths.py",
@@ -764,7 +771,7 @@ owns = [
         "tests/unit/test_codeteam_step_timing.py",
         "tests/unit/test_codeteam_step_zone.py",
         "tests/unit/test_codeteam_team_*",
-        "tests/unit/test_codeteam_term_handlers.py",
+        "tests/program/test_term_handlers.py",
         "tests/unit/test_codeteam_test_*",
         "tests/unit/test_codeteam_tmux_terminal_start.py",
         "tests/unit/test_codeteam_unlanded_commits.py",
@@ -777,11 +784,12 @@ owns = [
         "tests/unit/test_dan_*.py",
         "tests/unit/test_lane_*",
         "tests/unit/test_loose_owned_tests.py",
-        "tests/unit/unit-record-refusal.py",
+        "tests/unit/test_unit_record_refusal.py",
         "zone/tests/integration/test_codeteam_*",
         "zone/tests/integration/test_jj_*",
         "zone/tests/integration/test_lane_hold_moved.py",
-        "zone/tests/lane-walls.sh",
+        "zone/tests/test_lane_walls.py",
+        "zone/tests/test_move_zones_docs.py",
         "zone/tests/test_codeteam_*",
         "zone/tests/test_hang_rule.py",
         "zone/tests/test_jj_*",
@@ -791,7 +799,7 @@ owns = [
         "zone/tests/integration/conftest.py"
         ]
 deps = ["land", "buildq", "zonetool", "runtime"]
-jin_checks = { unit = ["tests-unit-land", "tests-unit-land-files", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "zone-tests"], zone = ["zone-tests-integration-shared-jj", "zone-tests-integration-shared"], integration = ["zone-tests-integration-shared-jj", "zone-tests-integration-shared"] }
+jin_checks = { unit = ["tests-unit-land", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "zone-tests"], zone = ["zone-tests-integration-shared-jj", "zone-tests-integration-shared"], integration = ["zone-tests-integration-shared-jj", "zone-tests-integration-shared"] }
 job = "Shared: the shared Dan packages, checkout policies, jj library and remaining share helpers, and their tests."
 
 # Assistants.
@@ -873,11 +881,8 @@ enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = "/Users/bob/devlop/team-dan/design/dan/bin/codeteam-land /Users/bob/devlop/team-dan/design/dan/teams/codeteam-jj.toml tool-check"   # Python syntax is a Tao rule now (orc cbf7717f); was bin/py-syntax-check
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
-# tests/run.sh left the gates for the runtime lane's own test (R-34 item 1, Bob 2026-11-13, replacing creator #357's
-# placement): it runs beside the other suites, and only when runtime or what it depends on changes.
 gates = "bin/codeteam-check-manifests"
 # S-66 mode (a) (creator #3436; M-codeteam-jj-rit-selector): a reached zone with no changed file runs only its rit_ tests.
-# runtime's tests/run.sh and tests/runtime honour it from v55-run-sh-rit-selector (cli #3900); same value as tessera (D523).
 rit_selector = "rit_"
 # Branch flow v5.5 (Bob #15998 (3), fact c5af2575): switched on after the v5.4 queue drained and its last set promoted
 # (230c1f1f, 2026-11-25). root_files (land's answer to #16164, workcrews/land/ledger/reports/v55-switch-answer-16164.md):

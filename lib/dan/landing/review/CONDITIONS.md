@@ -1,0 +1,56 @@
+- Reject ambiguous change prefixes — tests/unit/test_land_review_published_change.py::test_ambiguous_different_ids_die
+- Report only violations introduced by the published change — tests/unit/test_land_review_change_layer_changes.py::test_report_new_violations
+- Report and log a failed review notification after publication — tests/unit/test_land_review_ask_review.py::test_notify_failure_is_reported_and_logged
+- Stop at the first bad fix ID — tests/unit/test_land_review_check_fix_ids.py::test_validation_stops_at_first_bad_id_in_order
+- Retain IDs added concurrently while closing fixes — tests/unit/test_land_review_close_fixes.py::test_ids_added_during_closure_remain_pending
+- Stage 3 reads only review rows, using the same filename stem as the deck — tests/unit/test_landing_review_records.py::test_review_stem_and_row_selection
+- A set request names the other members, their tips and how to file against them — tests/unit/test_landing_review_requests.py::test_a_set_member_names_the_others_and_their_tips_and_how_to_file_on_any_member
+- A lone request asks the reviewer to judge only the order’s own changes — tests/unit/test_landing_review_requests.py::test_a_lone_work_order_gets_no_set_and_judges_its_own_changes
+- Tool authorship requires both a matching record and every commit trailer — tests/unit/test_landing_review_features.py::test_pure_tool_made_reason_requires_record_and_every_trailer
+- The tool exemption preserves reviewers who previously filed findings — tests/unit/test_landing_review_records.py::test_previous_filer_survives_tool_skip
+- Rereview considers the fixing commit’s authoring order, time and reviewers — tests/unit/test_landing_review_fixes.py::test_reviewer_ranges_finding_fixes
+- Dropped findings no longer require new commits — tests/unit/test_landing_review_dropped.py::test_reviewer_ranges
+- Security findings never hold a verdict — tests/unit/test_landing_review_holds.py::test_open_security_never_holds_but_spec_does
+- A partner’s holding finding sends the set back — tests/unit/test_landing_review_verdicts.py::test_stage3_verdict
+- Acceptance closes only nonsecurity findings — tests/unit/test_landing_review_verdicts.py::test_accept_closes_only_nonsecurity
+- Each member must pass before its set leaves pending review — tests/unit/test_landing_review_records.py::test_set_release_waits_for_every_member
+- A finding write replaces the record atomically and releases the lock on failure — tests/unit/test_landing_review_records.py::test_finding_lock_and_replace
+- A refused documentation change discards the scratch index and preserves the real one — tests/unit/test_landing_review_records.py::test_doc_refusal_discards_scratch_index
+- A change selects its own layer rules even when the caller supplies a ref and feature — tests/unit/test_landing_review_layers.py::test_change_wins_over_ref_and_feature
+- The member record retains its base and landing time — tests/unit/test_landing_review_features.py::test_landing_record_carries_base_and_landed_at
+- Only sets record their full membership on each landing row — tests/unit/test_landing_review_sets.py::test_landed_rows_name_only_sets
+- Older records and current log rows exclude the same intermediate set commits — tests/unit/test_landing_review_sets.py::test_a_sets_commits_before_its_last_are_inner
+- Feature owners exclude the guard and Perkins — tests/unit/test_landing_review_features.py::test_owners_excludes_guard_and_perkins_from_default_and_configuration
+- A non-Git work tree is skipped and reported once — tests/unit/test_landing_review_records.py::test_non_git_tree_is_reported_once
+- Cleanup waits until the idle limit has passed — tests/unit/test_landing_review_records.py::test_clean_only_past_idle_limit
+- Validation honors step selection and the supplied environment — tests/unit/test_landing_review_validation.py::test_validate_suite_selection_and_environment
+- The heartbeat lists only pending steps and stops when validation returns — tests/unit/test_landing_review_validation.py::test_heartbeat_lists_only_pending_steps_and_stops
+- The hourly pass tolerates missing and incomplete records — tests/unit/test_landing_review_trees.py::test_missing_or_incomplete_tree_record
+- A locked zone is skipped without stopping the rest of the pass — tests/unit/test_landing_review_trees.py::test_idle_zone_skips_locked_tree_and_checks_next
+- Marking a rebased join preserves its newly recorded zone boundary — tests/unit/test_landing_review_trees.py::test_rebased_join_keeps_new_zone_boundary
+- Dirty trees and trees with unreadable findings survive retirement — tests/unit/test_landing_review_trees.py::test_retirement_preserves_unverified_tree
+- The commit and its parent use their own layer order and ignore shifted lines — tests/unit/test_landing_publication_inputs.py::test_each_commit_uses_its_own_layer_order_and_ignores_line_moves
+- Dropping a follow-up makes the zone eligible again — tests/unit/test_landing_slow_records.py::test_dropped_followup_frees_zone_and_cannot_be_fixed_or_dropped_again
+- Only the reviewed entry leaves pending review — tests/unit/test_landing_stage_boundaries.py::test_only_reviewed_queue_entry_is_released
+- Feature decisions hold the landing lock for each save — tests/unit/test_landing_stage_boundaries.py::test_feature_writes_hold_the_landing_lock
+- Owners alone complete a feature round — tests/unit/test_landing_stage_boundaries.py::test_nonowner_cannot_complete_a_round
+- Review notes name the changelog or its publication command — tests/unit/test_landing_stage_boundaries.py::test_review_note_names_after_command_or_missing_path
+- Documentation changes keep the pending review and queue position while moving the tip — tests/unit/test_landing_document_changes.py::test_doc_fix_moves_only_current_pending_review
+- Refused edits leave the index and branch untouched — tests/unit/test_landing_document_changes.py::test_doc_refusal_preserves_index_and_branch
+- The review base includes archived landing history — tests/unit/test_landing_review_ancestry.py::test_newest_shared_base_includes_archived_landing
+- A landing held by any member of a set cannot trigger a recheck — tests/unit/test_landing_review_ancestry.py::test_recheck_excludes_history_held_by_any_set_member
+- A checked-out integration branch refuses landing and keeps the entry queued — tests/unit/test_landing_review_boundaries.py::test_checked_out_integration_refuses_before_merge_and_preserves_the_queue
+- A conflict in the second member bounces the whole set before moving landing — tests/unit/test_landing_review_boundaries.py::test_second_member_conflict_bounces_entire_set_without_moving_landing
+- Review includes side work and hand edits in a merge — tests/unit/test_landing_review_ancestry.py::test_merge_ownership_keeps_side_work_and_shared_edits
+- Reviewer commands distinguish member history from the whole set — tests/unit/test_landing_review_ancestry.py::test_reviewer_command_distinguishes_member_and_whole_set
+- Idle time excludes ignored build products — tests/unit/test_landing_review_trees.py::test_idle_checks_only_paths_reported_by_git
+- Automatic joining requires a free lock and a passing tool check — tests/unit/test_landing_review_trees.py::test_ended_join_probes_before_check_and_only_joins_a_pass
+- Automatic cleanup preserves landing sets and partner work — tests/unit/test_landing_review_trees.py::test_ended_record_protects_partner_commits
+- First-time reporting excludes dropped findings and respects the waiting period — tests/unit/test_landing_review_features.py::test_first_time_excludes_dropped_findings_and_waits_out_window
+- A specification finding holds review while security work proceeds separately — tests/unit/test_landing_review_verdicts.py::test_single_order_holds_only_the_spec_finding
+- Security requests go directly to the orchestrator — tests/unit/test_landing_review_verdicts.py::test_security_request_goes_directly_to_orchestrator
+- Late findings honor feature ownership and pending partners — tests/unit/test_landing_review_refusals.py::test_late_finding_respects_held_partner_and_feature
+- Review refusals identify the current order or set state — tests/unit/test_landing_review_refusals.py::test_refusal_names_the_recorded_state
+- A batch starts once and identifies both findings — tests/unit/test_landing_finding_routes.py::test_batch_starts_once_and_names_both_findings
+- Withdrawal selects exact findings and sends each message ID once — tests/unit/test_landing_finding_routes.py::test_withdrawal_uses_exact_findings_and_deduplicates_message_ids
+- Run the current folder through Jin 2 for validate-suite — tests/unit/test_landing_proof.py::test_validation_suite_uses_folder_proof

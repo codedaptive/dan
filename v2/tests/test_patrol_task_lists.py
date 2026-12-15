@@ -5,9 +5,9 @@ from dan.fakes.panes import FakePanes
 from dan.team.team import Team
 from dan.testing.team import patrol_manifest, write_tasks
 
-from conftest import integration_module, make_runtime
+from loop_support import make_runtime
 
-pytestmark = integration_module
+
 
 
 @pytest.fixture

@@ -1,18 +1,12 @@
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import json
-import os
 from datetime import datetime, timezone
 
-import pytest
 
 from dan.testing.deck import ReadOnlyHerdr
 from deck_support import silent_lane_fixture, write_manifest
 from dan.deck.collect import snapshot as collect
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
 
 NOW = datetime(2026, 11, 20, 12, tzinfo=timezone.utc).timestamp()
 

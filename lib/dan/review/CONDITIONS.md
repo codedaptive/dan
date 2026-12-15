@@ -6,3 +6,5 @@
 - A document fix requires a pending reviewer in the active session — tests/unit/test_codeteam_doc_fix_reviewer.py::test_doc_fix_reviewer
 - A security finding does not hold the queue and every other finding does — tests/unit/test_codeteam_finding_holds.py::test_finding_holds
 - Recheck groups retain the requested order and membership — tests/unit/test_codeteam_recheck_batch.py::test_recheck_batch
+- A carried order reports its work order, its unlanded commits and its cut time — tests/unit/test_codeteam_carried_order.py::test_a_record_gives_its_name_unlanded_commits_and_cut_time
+- A hold reports only moved members in queue order with ten-character revisions — lib/dan/integration/tests/test_records.py::test_branch_hold_records_moved_members

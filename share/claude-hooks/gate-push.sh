@@ -35,13 +35,7 @@ case "$bash_command" in
         ;;
 esac
 
-if decision="$(printf '%s' "$bash_command" | /opt/homebrew/bin/python3 -c '
-import os, sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(sys.argv[1])), "../../lib"))
-from dan.program.hooks import session
-from dan.hooks.gate_push import gate
-gate(session(), sys.argv[2], sys.argv[3])
-' "$0" "$ts" "$MODE" 2>/dev/null)"; then
+if decision="$(printf '%s' "$bash_command" | /opt/homebrew/bin/python3 "${BASH_SOURCE[0]%/*}/../../bin/hook-gate-push.py" "$ts" "$MODE" 2>/dev/null)"; then
     if [ -n "$decision" ]; then
         printf '%s\n' "$decision"
     fi

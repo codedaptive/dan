@@ -1,9 +1,6 @@
-from pathlib import Path
-import sys
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from status_counts.project_folder import project_folder
 
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import shlex
 from dataclasses import dataclass
 from collections.abc import Callable, Mapping
 
@@ -119,3 +120,13 @@ class MailRoute:
             return False
         self.emit(self.queue(there, program, args))
         return True
+
+
+def remote_command(entry):
+    def word(a):
+        if isinstance(a, dict):
+            return '"$HOME"/' + shlex.quote(a["home"])
+        return shlex.quote(a)
+    prog = '"$HOME"/' + shlex.quote(entry["program"])
+    return ("cd ~ && CODETEAM_MAIL_FORWARDED=1 PATH=/opt/homebrew/bin:$HOME/.local/bin:/usr/bin:/bin:$PATH "
+            + prog + " " + " ".join(word(a) for a in entry["args"]))

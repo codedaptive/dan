@@ -1,7 +1,10 @@
 """Jobs in one user's GUI domain. Install reads an already published plist."""
+from __future__ import annotations
+
 from pathlib import Path
 from typing import Protocol
 
+from dan.model.jobs import PREFIX, old_label
 from dan.model.queue import ReinstallResult
 from dan.model.process import Result
 
@@ -10,7 +13,11 @@ class Launchd(Protocol):
     def install(self, plist: Path) -> ReinstallResult: ...
     def reinstall(self, label: str, plist: Path) -> ReinstallResult:
         """Retire the old label first, then wait for the current label to disappear before bootstrap."""
-        ...
+        if label.startswith(PREFIX + ".") and not self.retire_old_label(label, plist.parent):
+            return ReinstallResult(False, f"{old_label(label)} is still loaded after its bootout")
+        self.unload(label, wait_pending=True)
+        return self.install(plist)
+
     def list_jobs(self) -> list[str]: ...
     def job_status(self, label: str) -> str | None: ...
     def start_queue(self, label: str, env: dict[str, str]) -> Result: ...

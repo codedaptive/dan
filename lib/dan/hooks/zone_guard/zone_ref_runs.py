@@ -86,7 +86,7 @@ def zone_ref_runs(ctx, sub, rest, folder, aliases, envs):
     if sub == "for-each-repo":
         zone_ref_for_each_repo(ctx, rest, aliases, envs)
         return
-    from dan.hooks.zone_guard.check_command import check_command   # here, not at the top: check_command reaches this module
+    check_command = ctx.check_command
     if sub == "submodule":
         line = _foreach(rest)
         if line is not None:

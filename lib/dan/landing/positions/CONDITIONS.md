@@ -1,0 +1,8 @@
+- Notify once for a moved guard and clear the stop on recovery — tests/unit/test_land_review_records.py::test_guard_notification_once_and_recovery
+- Publish accepted changes before recording the new position and lifting the stop — tests/unit/test_landing_recovery.py::test_accept_records_publications_before_releasing_stop
+- Malformed position records stay intact and stop work with one notice — tests/unit/test_landing_validation_decisions.py::test_malformed_guard_record_is_preserved_and_stops_once
+- Updating a guarded ref preserves unrelated refs — tests/unit/test_landing_validation_decisions.py::test_guard_records_only_guarded_moves_and_preserves_other_ref
+- Fast-forward a kept branch under the lock with its old tip as the update condition — tests/unit/test_landing_keep_sync.py::test_fast_forward_installs_hook_then_updates_with_expected_old
+- Refuse symbolic and rewritten kept branches without moving a ref or changing guarded positions — tests/unit/test_landing_keep_sync.py::test_keep_sync_refusals
+- Record each externally published change and close its fixes once, leaving integration-only moves alone — tests/unit/test_landing_external_publication.py::test_accept_closes_only_newly_published_changes
+- Read publication trailers from a direct squash or the second parent of a landing merge — tests/unit/test_landing_external_publication.py::test_published_squash_uses_own_or_second_parent_trailers

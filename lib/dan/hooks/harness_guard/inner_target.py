@@ -12,8 +12,7 @@ def inner_target(ctx, inners: list[str], judged: list[tuple[str, dict]], roots) 
     judging it under them all can only over-refuse. Used for a tool call's command and its substitutions
     (bash_target) and for the lines a part hands to an inner shell (line_target). Raises ValueError once more than
     _BUDGET inner commands have been judged, failing closed."""
-    from dan.hooks.harness_guard.bash_target import bash_target   # here, not at the top: bash_target imports part_target,
-    #                                                     which imports line_target, which imports this
+    bash_target = ctx.bash_target
     distinct = [pair for i, pair in enumerate(judged) if pair not in judged[:i]]
     for inner in inners:
         for folder, view in distinct:

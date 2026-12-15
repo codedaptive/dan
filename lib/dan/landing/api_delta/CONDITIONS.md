@@ -1,0 +1,2 @@
+- Public signature changes count once and declarations moved within a zone disappear from the delta — tests/unit/test_landing_jobs.py::test_public_delta_keeps_signature_changes_and_excludes_moves
+- A missing index tool gives a single notice and still classifies declarations — tests/unit/test_landing_publication_inputs.py::test_missing_graph_uses_declaration_fallback_once

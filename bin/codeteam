@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Over 150 lines: the usage text below (codeteam --help prints it) and the environment set before any code is loaded.
 """codeteam: run any git repo as a team of standing sessions.
 
 Setup
@@ -73,104 +72,26 @@ Every scratchpad/ is excluded from Time Machine when it is created.
 Functions marked LIFTED come from ddfactory's wormhole. Their comments
 record bugs that were already paid for; keep them.
 """
-import argparse
-import collections
-import contextlib
-import fnmatch
-import importlib.util
-import json
 import os
-import re
-import shutil
-import shlex
 import subprocess
 import sys
-import tempfile
-import threading
-import time
-# cron runs with a bare PATH: lsof (in /usr/sbin) and git-lfs (in /opt/homebrew/bin) must still resolve. Homebrew
-# comes first so every tool codeteam starts, the gate included, gets Homebrew's python3 (3.11+) and git.
-os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
-import uuid
-from datetime import datetime
 from pathlib import Path
 
-# Git over SSH never hangs a loop: a connection that does not open in 20 s, or goes silent for a minute, fails
-# (2026-10-29: after a reboot, an ls-remote opened before the network was up hung the codegraph and aimodel loops
-# for five minutes). Only set when nobody chose their own.
-# A hard cap as well (2026-11-03): after Bob moved to a remote location, five loops' `ls-remote` sat in ssh for
-# 2 h 14 min, keepalives notwithstanding (stuck before the session was up), and every team went deaf. No git ssh
-# call from codeteam lives past 5 minutes; the v2 loop's backups retry hourly (backup_min).
-# Forced, not setdefault (2026-11-04): the herdr server's environment still carried the old value from before the
-# cap, every pane inherited it, and five loops hung again at a passphrase prompt. Anyone's own value without
-# BatchMode is replaced too: a loop must never wait at a prompt.
-_ssh = os.environ.get("GIT_SSH_COMMAND", "")
-if "BatchMode=yes" not in _ssh or "timeout" not in _ssh:
-    os.environ["GIT_SSH_COMMAND"] = ("/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
-                                     "-o ServerAliveCountMax=4 -o BatchMode=yes")
-# The ssh agent: a herdr pane's SSH_AUTH_SOCK is herdr's forward of the attached terminal's agent, which goes dead
-# ("herdr.sock.unavailable") when no terminal is attached, and ssh then falls back to the locked key file. Use the
-# Mac's own agent (launchd's, which holds the key through the keychain) whenever the herdr one is in place.
-if "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
-    try:
-        _sock = subprocess.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], capture_output=True,
-                               text=True, errors="replace").stdout.strip()
-        if _sock:
-            os.environ["SSH_AUTH_SOCK"] = _sock
-    except OSError:
-        pass
-
+# cron runs with a bare PATH: lsof (in /usr/sbin) and git-lfs (in /opt/homebrew/bin) must still resolve. Homebrew
+# comes first so every tool codeteam starts, the gate included, gets Homebrew's python3 (3.11+) and git.
 if sys.version_info < (3, 11):
-    # Sessions often get the system Python 3.9 first on PATH. Re-run under the
-    # first Python 3.11+ found, so `codeteam ...` works from any shell.
-    import shutil as _sh
-    for _cand in ("/opt/homebrew/bin/python3", "python3.14", "python3.13", "python3.12", "python3.11",
-                  "/usr/local/bin/python3"):
-        _exe = _sh.which(_cand) or (_cand if Path(_cand).is_file() else None)
-        if _exe and os.path.realpath(_exe) != os.path.realpath(sys.executable):
-            _ok = subprocess.run([_exe, "-c", "import sys; sys.exit(sys.version_info < (3, 11))"]).returncode == 0
-            if _ok:
-                os.execv(_exe, [_exe, __file__, *sys.argv[1:]])
-    sys.exit("codeteam needs Python 3.11+ (tomllib), and none was found")
-import tomllib
+    os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
+    from dan.program.interpreter import require_python
+    require_python(__file__, "codeteam needs Python 3.11+ (tomllib), and none was found")
 
 TOOL_DIR = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(TOOL_DIR / "lib"), str(TOOL_DIR / "share")]
-from dan.manifest import reader  # Bound for land_v55. W8 retires its remaining team reads through tomllib.
-TOOL = TOOL_DIR / "bin" / "codeteam"
-ROLES_DIR = TOOL_DIR / "roles"
-MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
-from dan.manifest.launch import SESSION_ENV_DEFAULTS
-WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
-# claude-home routes Claude and Codex models through the local MiniLLM proxy;
-# sessions use it when it is installed.
-_HOME_LAUNCHER = Path.home() / ".local/bin/claude-home"
-CLAUDE_BIN = (os.environ.get("CODETEAM_CLAUDE_BIN")
-              or (str(_HOME_LAUNCHER) if _HOME_LAUNCHER.exists() else None)
-              or shutil.which("claude") or str(Path.home() / ".local/bin/claude"))
-# tmux: sessions run as tabs inside one tmux session per window group (windows.toml),
-# on codeteam's own tmux server, so the user's own tmux sessions are never touched.
-TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
-TMUX_SOCKET = os.environ.get("CODETEAM_TMUX_SOCKET", "codeteam-ui")
-TMUX_START_WAIT_S = 60   # how long tmux_add waits for a server Terminal starts (10 s missed at load 54.6)
-CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
-MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
+from dan.program.session import open_session, prepare_session_environment, runtime_ports
 
-# LIFTED (micro-wormhole.py): Terminal app for launching sessions.
-# Was Ghostty, switched to Terminal.app due to surface-allocator OOM
-# bug in Ghostty 1.3.1 (Discussion #10712) causing repeated launch
-# failures. Terminal.app has no such issue.
-TERMINAL_APP = "Terminal"
-
-# Every function, class and later module-level value of codeteam lives in bin/land_v55/session/, one per file: its
-# sections in <section>/ folders and the [land] v55 session functions beside them (Bob, 2026-11-11, creator #382).
-# bind runs them in its FILES order and writes each name into these globals, so a patch on this module reaches every
-# function.
-_session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
-_session = importlib.util.module_from_spec(_session_spec)
-_session_spec.loader.exec_module(_session)
-globals().update(_session.bind(globals()))
-
+prepare_session_environment()
+_ports = runtime_ports(checkout=TOOL_DIR, run=lambda *a, **kw: subprocess.run(*a, **kw))
+session = open_session(_ports, __doc__)
 
 if __name__ == "__main__":
-    main()
+    session.main()
+else:
+    __getattr__ = session.__getattribute__

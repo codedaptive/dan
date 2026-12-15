@@ -1,10 +1,9 @@
 """Tests for collect/_session_row.py through collect(): a session row keeps its fields and carries the tool trace,
 the turns and turns left (SPEC-deck-motion B3-B5, DECISIONS 207-209)."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import json
-import tempfile
+from dan.testing import scheduler as loop
 import unittest
-from pathlib import Path
 
 import deck_support
 from dan.testing.deck import NOW, ReadOnlyHerdr, iso
@@ -74,9 +73,7 @@ class SessionRowTurnsTests(unittest.TestCase):
 
     def row(self, records):
         """The lane's session row and its transcript's size in bytes, with a status-line window of 200000."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        root = loop.root / loop.clock.new_sid()
         folders = silent_lane_fixture(root, root / "wt")
         transcript = folders["projects_dir"] / "-tessa" / "sid-a.jsonl"
         write_jsonl(transcript, records)

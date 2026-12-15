@@ -66,7 +66,6 @@ def test_tool_imports(launch, entry, code, message):
 def test_check_team(tmp_path, launch):
     # Its machine-wide version report scans the checkout's teams directory even with an explicit path.
     (tmp_path / "bin").mkdir()
-    (tmp_path / "bin/land_v55").symlink_to(ROOT / "bin/land_v55")
     (tmp_path / "lib").symlink_to(ROOT / "lib")
     script = shutil.copyfile(ROOT / "bin/codeteam-check-team", tmp_path / "bin/codeteam-check-team")
     (tmp_path / "teams").mkdir()

@@ -1,10 +1,11 @@
 """Jin 2 sends the proof directly. Legacy ccjin proves whole checks and identifies results by receipt."""
+
 import json
 import re
 
 from dan.jin.argv import json_words
 from dan.jin.proof import read_proof
-from dan.jin.receipts import receipt_proof, selection_required
+from dan.jin.receipts import ReceiptSelection, receipt_proof
 from dan.model.errors import JinError, ProcessError
 from dan.model.jin import Proof
 from dan.ports.proc import Proc
@@ -32,10 +33,11 @@ class _Cli:
     def _json(self, root, words, env):
         result = self._run(root, json_words(words), env)
         answer = self._decode(result)
-        if (answer is None or type(answer.get("exit")) is not int
-                or answer["exit"] != result.returncode):
-            raise JinError(f"{self.binary} {words[0]} exited {result.returncode}: invalid answer "
-                           f"{(result.text() or result.error_text()).strip()[:300]}")
+        if answer is None or type(answer.get("exit")) is not int or answer["exit"] != result.returncode:
+            raise JinError(
+                f"{self.binary} {words[0]} exited {result.returncode}: invalid answer "
+                f"{(result.text() or result.error_text()).strip()[:300]}"
+            )
         return answer
 
 
@@ -49,10 +51,15 @@ class Cjin(_Cli):
         return read_proof("proven", self._json(root, words, env))
 
 
-class Ccjin(_Cli):
+class Ccjin(_Cli, ReceiptSelection):
+    def start_checks(self, root, selectors, *, env):
+        return self.proc.start_job([self.binary, "run", *selectors], cwd=str(root), env=env, new_session=True)
+
+    def capture(self, root, words, *, env=None, capture="both", stdin=None, log=None):
+        return self.proc.run([self.binary, *words], cwd=str(root), env=env, capture=capture, stdin=stdin, log=log)
+
     def answer(self, root, words, *, env, tail=False):
-        result = self.proc.run([self.binary, *json_words(words)], cwd=str(root), env=env,
-                               capture="both" if tail else "stdout", stdin=None)
+        result = self.capture(root, json_words(words), env=env, capture="both" if tail else "stdout", stdin=None)
         answer = self._decode(result)
         return answer, result.text() if answer is None else "", result.error_text()
 
@@ -91,16 +98,16 @@ class Ccjin(_Cli):
 
     def _checks(self, root, words, env):
         answer = self._json(root, words, env)
-        if not answer.get("error") and (not isinstance(answer.get("checks"), list) or any(
+        if not answer.get("error") and (
+            not isinstance(answer.get("checks"), list)
+            or any(
                 not isinstance(row, dict) or not isinstance(row.get("id"), str) or "verdict" not in row
-                for row in answer["checks"])):
+                for row in answer["checks"]
+            )
+        ):
             raise JinError(f"ccjin {words[0]} returned an invalid check list")
         return answer
 
-    def prove(self, root, *, base=None, env=None) -> Proof:
-        return selection_required(base)
-
     def proven(self, root, commit=None, *, env=None) -> Proof:
-        answer = (self.status(root, env=env) if commit is None
-                  else self.commit_receipts(root, commit, env=env))
+        answer = self.status(root, env=env) if commit is None else self.commit_receipts(root, commit, env=env)
         return receipt_proof(answer, running=False)

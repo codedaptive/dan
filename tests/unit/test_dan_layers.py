@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from dan.layers import violations
+from dan.layers import layer_index, violations
 from dan.paths.testfile_rules import misplaced_test_modules
 
 DAN = Path(__file__).resolve().parents[2] / "lib/dan"
@@ -14,15 +14,49 @@ def test_plugin_loaded(pytestconfig):
     assert plugin.KIND == "testing"
 
 
-def test_dan_layers():
-    files = {p.relative_to(DAN).as_posix(): p.read_bytes() for p in DAN.rglob("*.py")}
-    allowlist = (DAN / "layers_allowlist.txt").read_text().splitlines()
-    assert not (errors := violations(files, allowlist)), "\n".join(errors)
+@pytest.fixture(scope="module")
+def layer_sources():
+    # Only package declarations are needed to index cross-batch imports.
+    files = {p.relative_to(DAN).as_posix(): p.read_bytes() if p.name == "__init__.py" else None
+             for p in DAN.rglob("*.py")}
+    return files, layer_index(files), (DAN / "layers_allowlist.txt").read_text().splitlines()
+
+
+BATCHES = 32
+
+
+@pytest.mark.parametrize("batch", range(BATCHES))
+def test_dan_layers(layer_sources, batch):
+    files, index, allowlist = layer_sources
+    sources = {path: files[path] if files[path] is not None else (DAN / path).read_bytes()
+               for path in sorted(files)[batch::BATCHES]}
+    assert not (errors := violations(sources, allowlist, index=index)), "\n".join(errors)
+
+
+def test_layer_batches_keep_import_targets_and_stale_exceptions():
+    files = {"__init__.py": 'KIND = "root"', "team/__init__.py": 'KIND = "logic"',
+             "team/job.py": "from dan.adapters import git", "adapters/__init__.py": 'KIND = "adapters"',
+             "adapters/git.py": "", "team/other.py": "import os"}
+    allowed = "team/job.py:1 -> dan.adapters.git"
+    stale = "missing.py:1 -> dan.adapters.git"
+    index = layer_index(files)
+    job = {"team/job.py": files["team/job.py"]}
+    assert violations({"team/other.py": files["team/other.py"]}, [allowed], index=index) == []
+    assert violations(job, [allowed, stale], index=index) == [f"stale allowlist entry: {stale}"]
+    assert violations(job, index=index) == violations(files)
+    assert "logic -> adapters" in violations(job, index=index)[0]
 
 
 def test_runtime_module_names(pytestconfig):
     """Dan and pytest must both treat modules outside test folders as production code."""
-    modules = (p.relative_to(DAN).as_posix() for p in DAN.rglob("*.py"))
+    # Contracts are test suites. Their fixture plugins must match the suite basename
+    # exactly (checked by violations), and neither belongs to the runtime.
+    contracts = DAN / "contracts"
+    suites = set(contracts.glob("test_*.py"))
+    fixtures = {contracts / "program" / p.name for p in suites}
+    assert fixtures == set((contracts / "program").glob("test_*.py"))
+    test_modules = suites | fixtures
+    modules = (p.relative_to(DAN).as_posix() for p in DAN.rglob("*.py") if p not in test_modules)
     offenders = misplaced_test_modules(modules, pytestconfig.getini("python_files"))
     assert not offenders, f"Rename these modules or move them into a test folder: {offenders}"
 

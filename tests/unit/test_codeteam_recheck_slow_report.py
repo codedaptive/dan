@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from codeteam_recheck_slow_report import recheck_slow_report
+from dan.integration.recheck_slow_report import recheck_slow_report
 
 
 FLAG = {"total_s": 960.0}

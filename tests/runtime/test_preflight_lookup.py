@@ -1,9 +1,8 @@
-from collections import Counter
 import json
-from types import SimpleNamespace
+from collections import Counter
 
 import pytest
-
+from dan.runtime import preflight
 
 W = "/work/tree"
 STATUS = {
@@ -73,8 +72,8 @@ def indexed_lookup(module, files, runner):
 
 
 @pytest.fixture
-def module(load_session_module):
-    return load_session_module("preflight_lookup", SimpleNamespace())
+def module():
+    return preflight
 
 
 def symbol_answers(answers, path, names):

@@ -1,0 +1,917 @@
+lib/dan/CONDITIONS.md:1  - Pytest finds the shared plugin in the current checkout — tests/unit/test_dan_layers.py::test_plugin_loaded
+lib/dan/CONDITIONS.md:2  - Sparse zone folders collect tests before check covers are added — tests/program/test_sparse_zone.py::test_sparse_zone_collects
+lib/dan/CONDITIONS.md:3  - Every Dan package declares its kind and obeys the layer table — tests/unit/test_dan_layers.py::test_dan_layers
+lib/dan/CONDITIONS.md:4  - Outside test folders, module names match neither Dan nor pytest test patterns — tests/unit/test_dan_layers.py::test_runtime_module_names
+lib/dan/CONDITIONS.md:5  - A package without a kind fails the check — tests/unit/test_dan_layers.py::test_missing_kind
+lib/dan/CONDITIONS.md:6  - Static checks accept lower imports without executing package code — tests/unit/test_dan_layers.py::test_allowed_import
+lib/dan/CONDITIONS.md:7  - A forbidden adapter import names its location, both kinds and the repair — tests/unit/test_dan_layers.py::test_forbidden_import
+lib/dan/CONDITIONS.md:8  - Dynamic Dan imports and computed loader paths require an exact exception — tests/unit/test_dan_layers.py::test_dynamic_import
+lib/dan/CONDITIONS.md:9  - Logic imports only lower logic in a shared chain — tests/unit/test_dan_layers.py::test_logic_order
+lib/dan/CONDITIONS.md:10  - Logic roots cannot import their successors or peers — tests/unit/test_dan_layers.py::test_logic_roots_are_independent
+lib/dan/CONDITIONS.md:11  - Logic refuses third-party dependencies — tests/unit/test_dan_layers.py::test_third_party_import
+lib/dan/CONDITIONS.md:12  - An adapter may use data, pure and any port, never another adapter — tests/unit/test_dan_layers.py::test_adapter_uses_ports
+lib/dan/CONDITIONS.md:13  - An exception covers only its specified file, line and import — tests/unit/test_dan_layers.py::test_allowlist_matches_only_the_named_edge
+lib/dan/CONDITIONS.md:14  - An exception must still match a violation — tests/unit/test_dan_layers.py::test_stale_allowlist
+lib/dan/CONDITIONS.md:15  - Only runtime Python changes under lib/dan restart loops, landing runners and buildq — tests/unit/test_landing_validation_split.py::test_restart_targets
+lib/dan/CONDITIONS.md:16  - Wave notes grant no import exceptions — tests/unit/test_dan_layers.py::test_wave_notes_cannot_allow_an_import
+lib/dan/CONDITIONS.md:17  - Contract tests use pytest and receive implementations from the test entry point — tests/unit/test_dan_layers.py::test_contract_dependencies
+lib/dan/CONDITIONS.md:18  - Only the matching program module supplies a contract’s pytest fixtures — tests/unit/test_dan_layers.py::test_contract_plugin
+lib/dan/CONDITIONS.md:19  - The codeteam2 CLI module remains executable — tests/program/test_child_entries.py::test_cli_module
+lib/dan/CONDITIONS.md:20  - Sessions open the loop’s panes, team and plugin writer through the program ports — tests/program/test_loop_modules.py::test_land_loop_modules
+lib/dan/CONDITIONS.md:23  - Each layer check sees the full module index and rejects stale exceptions for missing files — tests/unit/test_dan_layers.py::test_layer_batches_keep_import_targets_and_stale_exceptions
+lib/dan/adapters/CONDITIONS.md:178  - The loop uses HttpNet for JSON-RPC with its five-second socket timeout — v2/tests/test_idle_mode.py::test_idle_clear
+lib/dan/adapters/CONDITIONS.md:184  - The hang rule accounts for CPU consumed by the process tree — zone/tests/test_hang_rule.py::test_tree_cpu
+lib/dan/adapters/CONDITIONS.md:193  - History reports an inconclusive holder check and keeps the request lock — zone/tests/test_codeteam_stale_index_lock.py::test_remove_stale_index_lock
+lib/dan/adapters/CONDITIONS.md:202  - A landing block installs and restores both signal handlers only on the main thread — tests/program/test_term_handlers.py::test_main_thread_sets_both_handlers_for_the_block_and_restores_them
+lib/dan/buildq/CONDITIONS.md:1  - Main’s slot record reads and rewrites byte for byte with private permissions, lock exclusion and state checks — tests/buildq/runner/test_main_queue.py::test_main_queue
+lib/dan/buildq/CONDITIONS.md:2  - Submitting to an existing folder preserves its mode — tests/buildq/runner/test_main_queue.py::test_existing_queue_keeps_its_mode
+lib/dan/buildq/CONDITIONS.md:3  - A writer with no deadline keeps the heartbeat moving until the lock is free — tests/buildq/runner/test_main_queue.py::test_unbounded_writer_keeps_beating
+lib/dan/buildq/CONDITIONS.md:4  - The queue directory honors the explicit override and home expansion — tests/buildq/runner/test_slot_class.py::test_queue_dir
+lib/dan/buildq/CONDITIONS.md:5  - Settlement clears the environment in both the returned and published record — tests/buildq/runner/test_buildq_settled_env.py::test_queue_update_returns_and_writes_empty_settled_env
+lib/dan/buildq/CONDITIONS.md:6  - Process identity uses the job’s earliest applicable start time — tests/buildq/runner/test_buildq_pid_started.py::test_pid_started
+lib/dan/buildq/CONDITIONS.md:7  - Retirement stops at the first old label still loaded — tests/buildq/watchdog/test_retire_old_jobs.py::test_retire_old_jobs
+lib/dan/buildq/CONDITIONS.md:8  - Zone reports position, output and completion even after the submitter exits — tests/buildq/scenarios/test_zone_clients.py::test_wait_and_orphaned_submit
+lib/dan/buildq/CONDITIONS.md:9  - A cached submission prints the direct result without creating a ticket — tests/buildq/scenarios/test_zone_clients.py::test_cached_submit_matches_direct
+lib/dan/buildq/CONDITIONS.md:10  - Zone reads a slot exit and nested tools inherit the granted turn — tests/buildq/scenarios/test_zone_clients.py::test_slot_wait_and_inside_job
+lib/dan/buildq/CONDITIONS.md:11  - Launch and plist paths expand named accounts — tests/buildq/runner/test_slot_start_runner.py::test_named_home_launch_and_plist
+lib/dan/buildq/CONDITIONS.md:12  - The queue installer handles loaded and refused jobs — tests/buildq/runner/test_buildq_install.py::test_install
+lib/dan/buildq/CONDITIONS.md:13  - A local promotion requests a build queue restart for the changed package paths — tests/unit/test_landing_validation_replay.py::test_only_own_program_refreshes_lanes_and_build_queue
+lib/dan/buildq/CONDITIONS.md:14  - A restart marker records the tip and changed package files before the queue consumes it — tests/unit/test_landing_validation_stages.py::test_buildq_consumes_request_once_and_only_for_matching_queue
+lib/dan/buildq/CONDITIONS.md:15  - Runner labels match the checkout and expanded queue in plist order — zone/tests/test_codeteam_buildq_labels.py::test_buildq_labels
+lib/dan/buildq/CONDITIONS.md:16  - Job ports recheck missing and plain directories until a package appears — zone/tests/test_codeteam_job_port.py::test_job_port_after_the_folder_changes
+lib/dan/buildq/CONDITIONS.md:17  - CPU sampling omits excluded subtrees and treats a missing root as unknown — zone/tests/test_hang_rule.py::test_tree_cpu
+lib/dan/buildq/CONDITIONS.md:18  - The runner recognizes a cached answer only after leading wait lines — tests/buildq/runner/test_buildq_hang.py::test_answered
+lib/dan/buildq/CONDITIONS.md:19  - Admission preserves class guarantees and the global budget — tests/unit/test_codeteam_pool_admits.py::test_pool_admits
+lib/dan/buildq/CONDITIONS.md:20  - The first eligible class wins the next turn — tests/unit/test_codeteam_class_pick.py::test_class_pick
+lib/dan/buildq/CONDITIONS.md:21  - Only a matching checkout supplies runner jobs and current labels take precedence — tests/unit/test_codeteam_runner_jobs.py::test_runner_jobs_prefix_selection
+lib/dan/buildq/CONDITIONS.md:22  - The disk probe passes a volume path as a literal argument — zone/tests/test_codeteam_disk_free.py::test_disk_free_gib_passes_hostile_path_as_argument
+lib/dan/buildq/CONDITIONS.md:23  - A read or write since the cutoff protects an old copy — tests/unit/test_codeteam_stale_copies.py::StaleCopiesTests::test_stale_copy_selection
+lib/dan/buildq/CONDITIONS.md:24  - Pruning respects protected and reused landing trees — zone/tests/integration/test_codeteam_prune_reused.py::test_prune_reused_trees
+lib/dan/buildq/CONDITIONS.md:25  - A stale target moves to trash without disturbing cargo-target — tests/unit/test_codeteam_stale_targets.py::StaleTargetsTests::test_stale_target_is_removed_despite_fresh_tree_and_cargo_output_stays
+lib/dan/buildq/runner/CONDITIONS.md:1  - A hold released before logging produces no stale hold entry — tests/buildq/runner/integration/test_buildq_hold_log_freed.py::test_buildq_hold_log_freed
+lib/dan/buildq/runner/CONDITIONS.md:2  - A healthy decision publishes heartbeat updates while waiting to write — tests/buildq/runner/integration/test_buildq_lock_wait_beat.py::test_tick_beats_while_waiting_for_queue_lock
+lib/dan/buildq/runner/CONDITIONS.md:3  - A repeated lock stall lets the heartbeat go stale — tests/buildq/runner/integration/test_buildq_lock_wait_beat.py::test_tick_after_lock_stall_does_not_beat_while_waiting
+lib/dan/buildq/runner/CONDITIONS.md:4  - Runner settings resolve under the supplied home — tests/buildq/runner/integration/test_runner_lane_repo_ports.py::test_main_expands_home_paths
+lib/dan/buildq/runner/CONDITIONS.md:5  - Swap input accepts a home-relative path — tests/buildq/runner/integration/test_runner_lane_repo_ports.py::test_read_swap_expands_home
+lib/dan/buildq/runner/CONDITIONS.md:6  - Lane and repository port assignments reach the child — tests/buildq/runner/integration/test_runner_lane_repo_ports.py::test_tick_lane_and_repo_ports
+lib/dan/buildq/runner/CONDITIONS.md:7  - Malformed state and class do not interrupt other jobs — tests/buildq/runner/test_buildq_dead_job.py::test_tick_skips_nonstring_state_or_class
+lib/dan/buildq/runner/CONDITIONS.md:8  - A settled job retains its result after a processing error — tests/buildq/runner/test_buildq_dead_job.py::test_tick_keeps_settled_job_that_raises
+lib/dan/buildq/runner/CONDITIONS.md:9  - An invalid price cannot discard a running job — tests/buildq/runner/test_buildq_dead_job.py::test_tick_keeps_running_job_with_bad_cost
+lib/dan/buildq/runner/CONDITIONS.md:10  - A malformed start time does not stop reconciliation — tests/buildq/runner/test_buildq_dead_job.py::test_tick_handles_running_job_with_bad_started
+lib/dan/buildq/runner/CONDITIONS.md:11  - A failed job write settles after lock recovery — tests/buildq/runner/test_buildq_dead_job.py::test_tick_settles_stalled_write
+lib/dan/buildq/runner/CONDITIONS.md:12  - Repeated errors settle just the offending job — tests/buildq/runner/test_buildq_dead_job.py::test_tick_settles_repeated_job_errors
+lib/dan/buildq/runner/CONDITIONS.md:13  - A delayed pid write retains the live child — tests/buildq/runner/test_buildq_dead_job.py::test_tick_recovers_pid_write_stall_with_live_child
+lib/dan/buildq/runner/CONDITIONS.md:14  - Repeated errors cannot orphan an active child — tests/buildq/runner/test_buildq_dead_job.py::test_tick_keeps_raising_child_until_it_exits
+lib/dan/buildq/runner/CONDITIONS.md:15  - A stalled running job is reconciled once writing resumes — tests/buildq/runner/test_buildq_dead_job_settle.py::test_tick_settles_stalled_running_job
+lib/dan/buildq/runner/CONDITIONS.md:16  - A child receives the original test command with no timeout wrapper — tests/buildq/runner/test_buildq_hang.py::test_spawn_does_not_add_timeout
+lib/dan/buildq/runner/CONDITIONS.md:17  - The runner distinguishes a terminal answer from partial output — tests/buildq/runner/test_buildq_hang.py::test_answered
+lib/dan/buildq/runner/CONDITIONS.md:18  - Only a full silent window with low measured CPU triggers termination — tests/buildq/runner/test_buildq_hang.py::test_enforce_hang
+lib/dan/buildq/runner/CONDITIONS.md:19  - Hang termination takes precedence over a fresh pass record — tests/buildq/runner/test_buildq_hang.py::test_stopped_run_is_broken_even_with_fresh_pass_record
+lib/dan/buildq/runner/CONDITIONS.md:20  - Slot jobs remain owned by the client — tests/buildq/runner/test_buildq_hang.py::test_slot_ignores_timeout_file_and_stays_running
+lib/dan/buildq/runner/CONDITIONS.md:21  - Each change in a job’s hold is logged — tests/buildq/runner/test_buildq_hold_log.py::test_log_holds
+lib/dan/buildq/runner/CONDITIONS.md:22  - A restarted runner resumes hold logging — tests/buildq/runner/test_buildq_hold_log.py::test_log_holds_restart
+lib/dan/buildq/runner/CONDITIONS.md:23  - Old hold history expires — tests/buildq/runner/test_buildq_hold_log.py::test_log_holds_retention
+lib/dan/buildq/runner/CONDITIONS.md:24  - The reported hold identifies the blocking resource — tests/buildq/runner/test_buildq_hold_reason.py::test_hold_reason
+lib/dan/buildq/runner/CONDITIONS.md:25  - An idle runner rechecks work after releasing its lock — tests/buildq/runner/test_buildq_idle_exit.py::test_release_when_idle
+lib/dan/buildq/runner/CONDITIONS.md:26  - The last queue scan runs without the runner lock — tests/buildq/runner/test_buildq_idle_exit.py::test_the_lock_is_free_while_the_queue_is_listed
+lib/dan/buildq/runner/CONDITIONS.md:27  - An intervening owner keeps the runner lock — tests/buildq/runner/test_buildq_idle_exit.py::test_a_new_runner_that_took_the_lock_first_wins
+lib/dan/buildq/runner/CONDITIONS.md:28  - Runner installation publishes the correct plist and removes it on bootstrap failure — tests/buildq/runner/test_buildq_install.py::test_install
+lib/dan/buildq/runner/CONDITIONS.md:29  - Runner installation retires obsolete suffixes for this checkout — tests/buildq/runner/test_buildq_install.py::test_install_retires_suffixed_old_job
+lib/dan/buildq/runner/CONDITIONS.md:30  - Recorded exits distinguish normal, signaled and unknown outcomes — tests/buildq/runner/test_buildq_job_exit.py::test_reconcile_job_exit
+lib/dan/buildq/runner/CONDITIONS.md:31  - A reused pid cannot keep the original job alive — tests/buildq/runner/test_buildq_job_exit.py::test_reconcile_reused_pid
+lib/dan/buildq/runner/CONDITIONS.md:32  - Both successful and broken jobs discard their environment — tests/buildq/runner/test_buildq_settled_env.py::test_runner_settle_writes_empty_env
+lib/dan/buildq/runner/CONDITIONS.md:33  - The running record retains the child’s environment — tests/buildq/runner/test_buildq_settled_env.py::test_runner_start_keeps_running_env
+lib/dan/buildq/runner/CONDITIONS.md:34  - Startup scrubs settled records while holding the runner lock — tests/buildq/runner/test_buildq_settled_env.py::test_once_startup_cleans_settled_records_before_tick_under_lock
+lib/dan/buildq/runner/CONDITIONS.md:35  - A startup cleanup stall is reported without abandoning the first decision — tests/buildq/runner/test_buildq_settled_env.py::test_once_startup_continues_when_settled_env_lock_stalls
+lib/dan/buildq/runner/CONDITIONS.md:36  - Team shares and worktree ownership constrain admission — tests/buildq/runner/test_buildq_team_slot.py::test_start_jobs
+lib/dan/buildq/runner/CONDITIONS.md:37  - Heartbeats retain existing fields and literal team counts — tests/buildq/runner/test_buildq_team_slot.py::test_heartbeat_contains_literal_team_counts_and_existing_fields
+lib/dan/buildq/runner/CONDITIONS.md:38  - An adopted job without a live child needs a fresh record — tests/buildq/scenarios/test_restart.py::test_missing_child
+lib/dan/buildq/runner/CONDITIONS.md:39  - Slot recovery and failed launches leave consistent records — tests/buildq/scenarios/test_restart.py::test_slots_and_launch_failure
+lib/dan/buildq/runner/CONDITIONS.md:40  - Recovery preserves records with no environment — tests/buildq/scenarios/test_restart.py::test_missing_environment_untouched
+lib/dan/buildq/runner/CONDITIONS.md:41  - Expired job records and logs are pruned together — tests/buildq/scenarios/test_restart.py::test_retention
+lib/dan/buildq/runner/CONDITIONS.md:42  - A replacement runner adopts running jobs — tests/buildq/scenarios/test_restart.py::test_adopt_after_restart
+lib/dan/buildq/runner/CONDITIONS.md:43  - A silent exit is distinguished from a recorded answer — tests/buildq/scenarios/test_restart.py::test_answers_and_silent_exit
+lib/dan/buildq/runner/CONDITIONS.md:44  - History supplies the job price — tests/buildq/scenarios/test_scheduling.py::test_pricing
+lib/dan/buildq/runner/CONDITIONS.md:45  - The runner refreshes its start estimates — tests/buildq/scenarios/test_scheduling.py::test_estimate_refreshed
+lib/dan/buildq/runner/CONDITIONS.md:46  - Temporary resource holds clear when capacity returns — tests/buildq/scenarios/test_scheduling.py::test_transient_hold
+lib/dan/buildq/runner/CONDITIONS.md:47  - A standby runner waits for the previous owner — tests/buildq/scenarios/test_scheduling.py::test_standby
+lib/dan/buildq/runner/CONDITIONS.md:48  - Large settled queues remain readable — tests/buildq/scenarios/test_scheduling.py::test_many_finished
+lib/dan/buildq/runner/CONDITIONS.md:49  - Class priority respects admission limits — tests/buildq/scenarios/test_scheduling.py::test_class_order
+lib/dan/buildq/runner/CONDITIONS.md:50  - Active jobs consume the configured budget — tests/buildq/scenarios/test_scheduling.py::test_budget
+lib/dan/buildq/runner/CONDITIONS.md:51  - Eligible teams take turns — tests/buildq/scenarios/test_scheduling.py::test_round_robin
+lib/dan/buildq/runner/CONDITIONS.md:52  - A run keeps its ticket, priority, arguments and result across decisions — tests/buildq/scenarios/test_scheduling.py::test_run_lifecycle
+lib/dan/buildq/runner/CONDITIONS.md:53  - Landing has the configured minimum parallelism and class priority — tests/buildq/scenarios/test_disk_and_gate.py::test_gate_priority
+lib/dan/buildq/runner/CONDITIONS.md:54  - The heartbeat, hold log and history match the records written by main byte for byte — tests/buildq/runner/test_main_queue.py::test_main_runner_files
+lib/dan/buildq/runner/CONDITIONS.md:55  - A stalled settlement keeps the original exit even when another ticket acquires the same pid — tests/buildq/scenarios/test_restart.py::test_exit_survives_pid_reuse
+lib/dan/buildq/slot/CONDITIONS.md:1  - Explicit class overrides landing and development defaults — tests/buildq/runner/test_slot_class.py::test_slot_class
+lib/dan/buildq/slot/CONDITIONS.md:2  - A live inaccessible process still counts as a duplicate — tests/buildq/runner/test_slot_same_build.py::test_same_build_running_counts_a_pid_it_cannot_signal
+lib/dan/buildq/slot/CONDITIONS.md:3  - Kickstart selects the installed queue label and reports launch failures — tests/buildq/runner/test_slot_start_runner.py::test_start_runner
+lib/dan/buildq/slot/CONDITIONS.md:4  - Failed kickstart returns immediately — tests/buildq/runner/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
+lib/dan/buildq/slot/CONDITIONS.md:5  - A development submission ignores obsolete tree class files — tests/buildq/scenarios/test_build_identity.py::test_slot_job_dev_ignores_tree_class
+lib/dan/buildq/slot/CONDITIONS.md:6  - Duplicate detection distinguishes commands, worktrees and pid reuse — tests/buildq/scenarios/test_build_identity.py::test_same_build
+lib/dan/buildq/slot/CONDITIONS.md:7  - An unavailable runner allows local execution with a fallback record — tests/buildq/scenarios/test_slot_queue.py::test_fallback
+lib/dan/buildq/slot/CONDITIONS.md:8  - A grant wins a concurrent fallback attempt — tests/buildq/scenarios/test_slot_queue.py::test_grant_wins_stale_heartbeat_race
+lib/dan/buildq/slot/CONDITIONS.md:9  - Local execution remains available when submission fails — tests/buildq/scenarios/test_slot_queue.py::test_unwritable_queue
+lib/dan/buildq/slot/CONDITIONS.md:10  - The configured share controls tool parallelism — tests/buildq/scenarios/test_slot_queue.py::test_jobs_per_slot
+lib/dan/buildq/slot/CONDITIONS.md:11  - Tool discovery skips wrappers from other checkouts — tests/buildq/scenarios/test_slot_queue.py::test_no_wrapper_recursion
+lib/dan/buildq/slot/CONDITIONS.md:12  - A granted job runs with the requested tool, arguments and queue environment — tests/buildq/scenarios/test_slot_queue.py::test_grant
+lib/dan/buildq/slot/CONDITIONS.md:13  - Informational and ungated calls bypass the queue — tests/buildq/scenarios/test_slot_queue.py::test_direct
+lib/dan/buildq/slot/CONDITIONS.md:14  - An exit is retained until the writer can acquire the queue lock — tests/buildq/slot/integration/test_record_exit_waits.py::test_record_exit_waits_for_queue_lock
+lib/dan/buildq/slot/CONDITIONS.md:15  - Request-folder Cargo builds disable incremental compilation — tests/buildq/slot/integration/test_slot_incremental.py::test_slot_cargo_incremental
+lib/dan/buildq/slot/CONDITIONS.md:16  - Nested builds reuse the original turn — tests/buildq/slot/integration/test_slot_nesting.py::test_nested_builds_use_parent_slot
+lib/dan/buildq/slot/CONDITIONS.md:17  - Worktree and warm lock discovery return the Git checkout paths — tests/buildq/slot/integration/test_slot_slow_git.py::test_slot_slow_git
+lib/dan/buildq/slot/CONDITIONS.md:18  - A silent idle Xcode build reports its last output and exits 124 — tests/buildq/slot/integration/test_xcodebuild_silence.py::test_slot_xcodebuild_silence
+lib/dan/buildq/slot/CONDITIONS.md:19  - Only a running ticket is settled with the tool’s exit — tests/buildq/slot/test_record_exit.py::test_record_exit_settles_running_job_done_with_tool_exit
+lib/dan/buildq/slot/CONDITIONS.md:20  - Request paths require a team work-order ancestor — tests/buildq/slot/test_request_folder.py::test_request_folder
+lib/dan/buildq/slot/CONDITIONS.md:21  - Invalid silence limits fall back to the default — tests/buildq/slot/test_silence_limit.py::test_silence_limit
+lib/dan/buildq/slot/CONDITIONS.md:22  - Queue timing settings handle missing and malformed values — tests/buildq/slot/test_slot_env_seconds.py::test_env_seconds
+lib/dan/buildq/slot/CONDITIONS.md:23  - Wait messages reflect queue position and stale heartbeats — tests/buildq/slot/test_slot_knob_defaults.py::test_wait_in_queue
+lib/dan/buildq/slot/CONDITIONS.md:24  - Job counts respect defaults and explicit arguments — tests/buildq/slot/test_slot_knob_defaults.py::test_jobs
+lib/dan/buildq/slot/CONDITIONS.md:25  - Termination reaches a child even when received before launch — tests/buildq/slot/test_forward_signals.py::test_termination
+lib/dan/buildq/slot/CONDITIONS.md:26  - A terminal interrupt is forwarded once after the grace period — tests/buildq/slot/test_forward_signals.py::test_interrupt_is_delayed_once
+lib/dan/buildq/slot/CONDITIONS.md:27  - A slot child preserves the queued tool’s output and exit — tests/program/test_child_entries.py::test_slot_child
+lib/dan/buildq/slot/CONDITIONS.md:28  - An unchanged Cargo workspace reuses its first build — tests/buildq/slot/test_cargo_rebuild.py::test_offline_rebuild
+lib/dan/buildq/slot/CONDITIONS.md:29  - The cache wrapper selects the intended temporary directory — tests/buildq_program/test_entries.py::test_sccache_tmpdir
+lib/dan/buildq/slot/CONDITIONS.md:30  - A version request bypasses the queue — tests/buildq/slot/test_slot_startup.py::test_version_bypasses_queue
+lib/dan/buildq/slot/CONDITIONS.md:31  - The slot records the executed tool’s exit — tests/program/test_child_entries.py::test_slot_exec_records_exit
+lib/dan/buildq/slot/CONDITIONS.md:32  - Informational requests do not start a process during admission — tests/buildq/slot/test_slot_startup.py::test_version_bypasses_queue
+lib/dan/buildq/slot/CONDITIONS.md:33  - A named home in the runner override and plist selects the same queue — tests/buildq/runner/test_slot_start_runner.py::test_named_home_launch_and_plist
+lib/dan/buildq/watchdog/CONDITIONS.md:1  - Disk sweeping preserves active, warm, edited and queued trees — tests/buildq/scenarios/test_disk_and_gate.py::test_disk_and_gate
+lib/dan/buildq/watchdog/CONDITIONS.md:2  - A live landing stage protects its clone across manifest locations — tests/buildq/scenarios/test_disk_and_gate.py::test_stage_five_protects_clone
+lib/dan/buildq/watchdog/CONDITIONS.md:3  - Duplicate and orphan cleanup preserves unrelated jobs — tests/buildq/scenarios/test_queue_sweeper.py::test_sweep_duplicates_and_orphans
+lib/dan/buildq/watchdog/CONDITIONS.md:4  - Queue sweep accepts a home-relative folder — tests/buildq/watchdog/integration/test_check_disk_pass.py::test_sweep_queue_expands_home
+lib/dan/buildq/watchdog/CONDITIONS.md:5  - Capacity failures preserve the remaining disk checks and diagnostics — tests/buildq/watchdog/integration/test_check_disk_pass.py::test_check
+lib/dan/buildq/watchdog/CONDITIONS.md:6  - Unknown capacity prevents emergency deletion — tests/buildq/watchdog/integration/test_disk_emergency_unknown.py::test_disk_emergency
+lib/dan/buildq/watchdog/CONDITIONS.md:7  - An unknown free-space reading skips the disk sweep — tests/buildq/watchdog/integration/test_sweep_disk_unknown.py::test_sweep_disk
+lib/dan/buildq/watchdog/CONDITIONS.md:8  - Incremental cleanup skips active work and preserves unrelated outputs — tests/buildq/watchdog/test_clear_incremental.py::test_clear_incremental
+lib/dan/buildq/watchdog/CONDITIONS.md:9  - Every missing landing service is reported — tests/buildq/watchdog/test_watchdog_check.py::test_check_reports_all_runner_problems_for_land_enabled_team
+lib/dan/buildq/watchdog/CONDITIONS.md:10  - A failed check leaves subsequent checks enabled — tests/buildq/watchdog/test_watchdog_check.py::test_each_part_runs_in_order_when_one_fails
+lib/dan/buildq/watchdog/CONDITIONS.md:11  - Team failures reach the orchestrator — tests/buildq/watchdog/test_watchdog_check.py::test_check_teams_tells_the_orchestrator
+lib/dan/buildq/watchdog/CONDITIONS.md:12  - Each team’s own checkout delivers its note — tests/buildq/watchdog/test_watchdog_check.py::test_the_note_goes_through_the_teams_own_codeteam2_to_its_orchestrator
+lib/dan/buildq/watchdog/CONDITIONS.md:13  - Notification paths accept a home-relative checkout — tests/buildq/watchdog/test_watchdog_check.py::test_tell_orchestrator_expands_checkout_home
+lib/dan/buildq/watchdog/CONDITIONS.md:14  - Both label generations are checked for running services — tests/buildq/watchdog/test_watchdog_check.py::test_runner_problems
+lib/dan/buildq/watchdog/CONDITIONS.md:15  - A placed manifest uses the team’s up marker — tests/buildq/watchdog/test_watchdog_check.py::test_check_teams_respects_up_marker_for_placed_manifest
+lib/dan/buildq/watchdog/CONDITIONS.md:16  - Linked manifests use the target name for service labels — tests/buildq/watchdog/test_watchdog_check.py::test_check_teams_uses_resolved_manifest_stem_for_runner_labels
+lib/dan/buildq/watchdog/CONDITIONS.md:17  - Emergency cleanup observes snapshot and cache thresholds — tests/buildq/watchdog/test_watchdog_disk_emergency.py::test_disk_emergency
+lib/dan/buildq/watchdog/CONDITIONS.md:18  - Cache sizes follow sccache units — tests/buildq/watchdog/test_watchdog_disk_emergency.py::test_size_bytes_reads_sizes_as_sccache_does
+lib/dan/buildq/watchdog/CONDITIONS.md:19  - Cache limits honor configuration — tests/buildq/watchdog/test_watchdog_disk_emergency.py::test_sccache_cap
+lib/dan/buildq/watchdog/CONDITIONS.md:20  - Clone cleanup requires low capacity, inactivity and no hold — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_an_idle_land_clone_loses_its_build_output_only_below_the_red_line_and_never_while_held
+lib/dan/buildq/watchdog/CONDITIONS.md:21  - The installed landing plist identifies the checkout — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_runs_from_reads_the_land_job
+lib/dan/buildq/watchdog/CONDITIONS.md:22  - A restarted loop uses the runner checkout — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_a_dead_loop_starts_with_the_checkout_its_runners_run
+lib/dan/buildq/watchdog/CONDITIONS.md:23  - Other checkouts retain active trees and landing clones — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_the_floor_leaves_another_checkouts_clones_and_queued_trees
+lib/dan/buildq/watchdog/CONDITIONS.md:24  - Capacity is reported in decimal gigabytes — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_free_gb
+lib/dan/buildq/watchdog/CONDITIONS.md:25  - A placed manifest takes precedence — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_manifests_take_the_placed_copy_first
+lib/dan/buildq/watchdog/CONDITIONS.md:26  - Validation settings determine the clone set — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_land_clones_follow_the_validation_tier
+lib/dan/buildq/watchdog/CONDITIONS.md:27  - Active stages protect the matching team’s clones — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_busy_land_clones_are_the_live_stage_5_and_6_runs_by_manifest
+lib/dan/buildq/watchdog/CONDITIONS.md:28  - An inaccessible live process still protects its clone — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_busy_land_clone_with_other_users_process
+lib/dan/buildq/watchdog/CONDITIONS.md:29  - The watchdog publishes its schedule and log destinations only after retirement — tests/buildq/watchdog/test_watchdog_install.py::test_install
+lib/dan/buildq/watchdog/CONDITIONS.md:30  - Old suffixes for this checkout are retired before publication — tests/buildq/watchdog/test_watchdog_install.py::test_install_retires_suffixed_old_job
+lib/dan/buildq/watchdog/CONDITIONS.md:31  - Installation passes the exact label and plist and preserves refusal reasons — tests/buildq/watchdog/test_watchdog_install.py::test_launchd_arguments_and_error
+lib/dan/buildq/watchdog/CONDITIONS.md:32  - Failed cancellation is logged without stopping the sweep — tests/buildq/watchdog/test_watchdog_sweep_queue.py::test_sweep_queue_logs_failed_cancel_and_continues
+lib/dan/buildq/watchdog/CONDITIONS.md:33  - Entry imports preserve usage messages and exit codes — tests/program/test_child_entries.py::test_tool_imports
+lib/dan/buildq/xcode/CONDITIONS.md:1  - The compilation cache accepts a home-relative path — tests/buildq/xcode/test_constants.py::test_cas_expands_home
+lib/dan/buildq/xcode/CONDITIONS.md:2  - Listing and filtering preserve identifiers, argument scope, child exit and scratch cleanup — tests/buildq/xcode/test_main.py::test_list_then_run_filtered
+lib/dan/cli/CONDITIONS.md:1  - One-name await reports the same queued mail as watch — v2/tests/test_cmd_await.py::test_await_one_name
+lib/dan/cli/CONDITIONS.md:2  - Drop reports every id and fails when any message remains — v2/tests/test_cmd_drop.py::CliDropTests::test_reports_each_id_and_fails_when_one_is_not_dropped
+lib/dan/cli/CONDITIONS.md:3  - Halt cleans only eligible zone folders — v2/tests/test_cmd_halt.py::test_cmd_halt
+lib/dan/cli/CONDITIONS.md:4  - Linked messages retain sender, destination and wake policy — v2/tests/test_cmd_say_link.py::test_cmd_say_link
+lib/dan/cli/CONDITIONS.md:5  - Safe restart records the requested seats before the scheduler acts — v2/tests/test_cmd_restart_when_safe.py::test_restart_when_safe
+lib/dan/contracts/CONDITIONS.md:1  - Contract modules import pytest and lower layers only — tests/unit/test_dan_layers.py::test_contract_dependencies
+lib/dan/contracts/CONDITIONS.md:2  - Each suite loads its own program fixtures — tests/unit/test_dan_layers.py::test_contract_plugin
+lib/dan/contracts/CONDITIONS.md:115  - Herdr job names escape underscores and UTF-8 bytes — lib/dan/tests/test_jobs.py::test_server_labels
+lib/dan/deck/CONDITIONS.md:1  - The deck command supports a JSON snapshot — v2/tests/test_deck_app.py::test_deck_command
+lib/dan/deck/CONDITIONS.md:2  - Pane mode reuses an existing deck or creates and runs one pane — v2/tests/test_deck_app.py::test_deck_pane
+lib/dan/deck/CONDITIONS.md:3  - The flag, NO_MOTION and a dumb terminal disable motion — v2/tests/test_deck_motion.py::MotionTests::test_enabled_is_off_with_the_flag_a_non_empty_no_motion_or_a_dumb_terminal
+lib/dan/deck/collect/CONDITIONS.md:1  - Cold and warm snapshots preserve the recorded JSON shape — v2/tests/test_deck_cache.py::CacheRefreshTests::test_json_snapshot_golden_and_warm_cache_after_appends
+lib/dan/deck/collect/CONDITIONS.md:2  - Incremental summaries match a full recount across replacements and clock changes — v2/tests/test_deck_collect_messages.py::CollectTests::test_incremental_messages_match_full_summary_through_changes_and_replacements
+lib/dan/deck/collect/CONDITIONS.md:3  - Session discovery uses the origin in Git configuration without running Git — v2/tests/test_deck_no_git.py::test_repo_name
+lib/dan/deck/collect/CONDITIONS.md:4  - Queue snapshots omit job commands and environments — v2/tests/test_deck_collect.py::QueueCollectTests::test_collect_gives_the_queue_the_contract_shape_and_no_job_env_or_command
+lib/dan/deck/model/CONDITIONS.md:1  - Session flags reflect the supplied observations — v2/tests/test_deck_model.py::ModelTests::test_session_flags
+lib/dan/deck/model/CONDITIONS.md:2  - Alert history records changes across snapshots — v2/tests/test_deck_model.py::ModelTests::test_alert_log_update
+lib/dan/deck/motion/CONDITIONS.md:1  - Importing the motion engine does not initialize curses — v2/tests/test_deck_motion.py::MotionTests::test_importing_motion_does_not_import_curses
+lib/dan/deck/motion/CONDITIONS.md:2  - Only tagged segments change between frames — v2/tests/test_deck_motion.py::MotionTests::test_two_frames_differ_only_inside_tagged_segments
+lib/dan/deck/render/CONDITIONS.md:1  - A 120-column screen matches the golden rendering — v2/tests/test_deck_render.py::RenderTests::test_the_render_at_120_matches_the_golden_file
+lib/dan/deck/render/CONDITIONS.md:2  - Screen rows fit the requested width — v2/tests/test_deck_render.py::RenderTests::test_every_screen_fits_its_width
+lib/dan/deck/server/CONDITIONS.md:1  - Routes, asset names, page bytes and snapshot bytes match the pre-W3d tree 3da5dff37 — v2/tests/test_deck_http_golden.py::test_http_contract
+lib/dan/deck/server/CONDITIONS.md:2  - Each request sees the current asset listing — v2/tests/test_deck_web_server.py::test_handler_refreshes_listing
+lib/dan/deck/server/CONDITIONS.md:3  - A failed refresh logs the error and keeps the previous pair — v2/tests/test_deck_web_server.py::CollectorTests::test_failed_collect_keeps_previous_pair_and_logs
+lib/dan/deck/server/CONDITIONS.md:4  - A request after idle refreshes the shared snapshot — v2/tests/test_deck_web_server.py::CollectorTests::test_latest_after_idle_returns_fresh_snapshot
+lib/dan/failures/CONDITIONS.md:1  - Validation lines match the remote grep pattern and retain final newlines — tests/unit/test_codeteam_failure_lines.py::test_failure_lines
+lib/dan/failures/CONDITIONS.md:2  - Only the newest 400 matching lines survive in order — tests/unit/test_codeteam_failure_lines.py::test_only_last_400_matching_lines_are_kept_in_order
+lib/dan/failures/CONDITIONS.md:3  - Python, Rust and Swift frames retain raw paths and unique line numbers in order — tests/unit/test_codeteam_failure_frames.py::test_failure_frames
+lib/dan/failures/CONDITIONS.md:4  - Frame displays include line numbers only where known — tests/unit/test_codeteam_failure_frames.py::test_frames_text
+lib/dan/failures/CONDITIONS.md:5  - Test-one and pytest failure words distinguish an empty failure from unrelated lines — tests/unit/test_codeteam_failure_frames.py::test_failure_words
+lib/dan/failures/CONDITIONS.md:6  - Failing names cover Rust, XCTest, pytest, Swift and vitest and prefer explicit Swift lists — tests/unit/test_codeteam_failing_test_names.py::test_failing_test_names
+lib/dan/failures/CONDITIONS.md:7  - Vitest failures distinguish file failures from test cases — tests/unit/test_codeteam_vitest_failures.py::test_vitest_failures
+lib/dan/failures/CONDITIONS.md:8  - Vitest file names appear once in first occurrence order — tests/unit/test_lane_failing_files.py::test_vitest_failing_files
+lib/dan/failures/CONDITIONS.md:9  - Nested CSI escapes cannot hide a vitest failure — tests/unit/test_lane_failing_files.py::test_nested_colour_in_failure
+lib/dan/failures/CONDITIONS.md:10  - Only CSI escapes are removed from test output — tests/unit/test_lane_strip_colour.py::test_vitest_strip_colour_removes_only_csi
+lib/dan/failures/CONDITIONS.md:11  - Vitest counts require a complete summary line — tests/unit/test_lane_vitest_summary.py::test_vitest_summary_parses_complete_lines
+lib/dan/failures/CONDITIONS.md:12  - Coloured vitest summaries retain every count — tests/unit/test_lane_vitest_summary.py::test_vitest_summary_parses_recorded_coloured_lines
+lib/dan/failures/CONDITIONS.md:13  - Pytest batch labels exclude test-one summaries — tests/unit/test_codeteam_failure_frames.py::test_pytest_failure_words
+lib/dan/failures/CONDITIONS.md:14  - Successful empty legs and pytest exit 5 record no run — tests/unit/test_lane_leg_ran.py::test_leg_ran
+lib/dan/failures/CONDITIONS.md:15  - Failure messages carry the relevant steps and incomplete callee evidence — tests/unit/test_codeteam_integration_send_back.py::test_integration_send_back
+lib/dan/fakes/CONDITIONS.md:42  - Landing teams store work orders and log rows and deliver the requested notification arguments — tests/program/test_land_folders.py::test_landing_team_contract
+lib/dan/hooks/CONDITIONS.md:1  - The guard uses the manifest orchestrator name or its default when absent — zone/tests/test_zone_guard_seat_name.py::test_config_orchestrator_seat_name
+lib/dan/hooks/CONDITIONS.md:2  - Each event receives its own settings, recursion state, paths, streams and file namespace — tests/runtime/integration/test_zone_guard_hook_wiring.py::test_run_hook_matches_subprocess
+lib/dan/hooks/CONDITIONS.md:3  - A status line shows cumulative tokens and cost and appends one raw turn under the workspace basename — zone/tests/test_zone_guard_status.py::test_status_totals
+lib/dan/hooks/CONDITIONS.md:4  - The push gate checks the targeted repository, tracked changes, author and running wormhole and preserves the audit and refusal text — zone/tests/test_zone_guard_gate_push.py::test_push
+lib/dan/hooks/CONDITIONS.md:5  - Stop and SubagentStop start a snapshot without waiting — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_stop_ccwuji_snapshot
+lib/dan/hooks/CONDITIONS.md:6  - Snapshot failures log the last stderr line, the stdout fallback or the launch error — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_snapshot_child_log
+lib/dan/hooks/CONDITIONS.md:7  - Live ownership falls back only when the lane record cannot supply the list — tests/unit/test_lane_own_owns.py::test_lane_own_owns
+lib/dan/hooks/agent_effort_guard/CONDITIONS.md:1  - A restart mark allows both seat and subagent starts until the next idle restart — tests/runtime/test_zone_restart_refuse.py::test_restart_mark_allows_start
+lib/dan/hooks/agent_effort_guard/CONDITIONS.md:2  - Bake-off agents retain only supported overrides and log the choice — zone/tests/integration/test_agent_effort_guard_hook.py::test_bakeoff_start
+lib/dan/hooks/agent_effort_guard/CONDITIONS.md:3  - Other agents inherit their own model and effort — zone/tests/integration/test_agent_effort_guard_hook.py::test_other_agent_drops_model_and_effort
+lib/dan/hooks/agent_effort_guard/CONDITIONS.md:4  - Unreadable events pass silently — zone/tests/integration/test_agent_effort_guard_hook.py::test_bad_json_is_silent
+lib/dan/hooks/effort_mode/CONDITIONS.md:1  - A ladder sets the session mode, prompts remind it and a changed rung blocks Stop once — zone/tests/test_zone_guard_status.py::test_mode_changes_once
+lib/dan/hooks/effort_mode/CONDITIONS.md:2  - Ladder state is confined to the configured home — tests/runtime/integration/test_zone_guard_home_neutral.py::test_hooks_resolve_paths_under_home
+lib/dan/hooks/effort_mode/CONDITIONS.md:3  - An unrelated event or missing role skips session creation — zone/tests/test_zone_guard_status.py::test_irrelevant_mode_events_skip_session
+lib/dan/hooks/harness_guard/CONDITIONS.md:1  - Harness edits and shell write targets are refused without refusing read-only calls — tests/integration/test_harness_guard.py::test_harness_guard
+lib/dan/hooks/harness_guard/CONDITIONS.md:2  - Archive operations distinguish their inputs and destinations through folder changes — tests/runtime/integration/test_zone_guard_harness_archive.py::test_harness_archive_decision
+lib/dan/hooks/harness_guard/CONDITIONS.md:3  - Literal non-target words do not trigger a denial — tests/runtime/integration/test_zone_guard_harness_words.py::test_harness_non_target_words
+lib/dan/hooks/provenance/CONDITIONS.md:1  - Commit detection and attribution follow the target checkout — tests/unit/test_provenance.py::test_commit_dir
+lib/dan/hooks/provenance/CONDITIONS.md:2  - Commit messages receive the expected provenance trailers — tests/unit/test_provenance.py::test_add_trailers
+lib/dan/hooks/provenance/CONDITIONS.md:3  - Backporter sessions keep plain public messages — tests/runtime/test_provenance_backporter.py::test_integration_provenance_backporter
+lib/dan/hooks/review_record/CONDITIONS.md:1  - Review kind, verdict, findings, work order and owner are preserved, and damaged records are left untouched — tests/runtime/integration/test_zone_guard_review_record.py::test_review_record
+lib/dan/hooks/review_record/CONDITIONS.md:2  - An unavailable zone recorder exits silently — tests/program/test_hook_entries.py::test_broken_zone_import_is_silent
+lib/dan/hooks/shell_loop_guard/CONDITIONS.md:1  - A shell loop is denied with the rule-six reason, other calls pass — tests/unit/test_shell_loop_guard.py::test_decide
+lib/dan/hooks/shell_loop_guard/CONDITIONS.md:2  - Excessive nesting never breaks a tool call — tests/unit/test_shell_loop_guard.py::test_decide_allows_when_real_parser_exceeds_recursion_limit
+lib/dan/hooks/words/CONDITIONS.md:1  - Command words, quoting and redirects survive shell tokenization — tests/unit/test_command_words.py::test_command_words
+lib/dan/hooks/words/CONDITIONS.md:2  - Separators split compound commands outside quoted literals — tests/unit/test_segments.py::test_segments_examples
+lib/dan/hooks/words/CONDITIONS.md:3  - Each segment sees the working folder established by its predecessors — tests/unit/test_part_folders.py::test_part_folders
+lib/dan/hooks/words/CONDITIONS.md:4  - Recursive globs honor link boundaries and visit limits — tests/runtime/integration/test_zone_guard_write_words.py::test_decide_write_words
+lib/dan/hooks/worktree/CONDITIONS.md:1  - Team requests inherit the base revision and pass the lock to a detached warmer even when the holder write fails — zone/tests/test_warm_lock_record.py::test_warm_lock_record
+lib/dan/hooks/worktree/CONDITIONS.md:2  - Cold creation leaves no warm log or lock, and removal requires a clean marked checkout still at its starting commit — zone/tests/test_warm_lock_record.py::test_cold_worktree_cleanup
+lib/dan/hooks/zone_guard/CONDITIONS.md:1  - Pretool, context, start, stop and subagent verdicts preserve the recorded status and both output streams — zone/tests/test_zone_guard_decisions.py::test_zone_decision
+lib/dan/hooks/zone_guard/CONDITIONS.md:2  - CLI and pretool agree on owners, whole-repository lanes, lockfiles and reference documents — tests/integration/test_guard_push_up_real_walls.py::test_guard_pretool_and_push_up_agree_with_real_lane_walls
+lib/dan/hooks/zone_guard/CONDITIONS.md:3  - The orchestrator cannot edit a code package even with a manifest grant — tests/integration/test_orc_package_refusal_real_walls.py::test_orc_package_refusal_joins_real_lane_walls
+lib/dan/hooks/zone_guard/CONDITIONS.md:4  - A compact handoff tolerates late transcript writes and starts at most once — tests/integration/test_zone_guard_stop_compact.py::test_stop_hook
+lib/dan/hooks/zone_guard/CONDITIONS.md:5  - Shell keywords and substitutions are judged with the same working folder and refusal rules — tests/runtime/integration/test_zone_guard_shell_keywords.py::test_shell_lines
+lib/dan/hooks/zone_guard/CONDITIONS.md:6  - Ref moves and remote mappings respect the session and Git configuration — tests/runtime/integration/test_zone_guard_ref_remotes.py::test_git_remote_ref_moves
+lib/dan/hooks/zone_guard/CONDITIONS.md:7  - Post-tool checking restores outside writes while preserving allowed generated and receipt changes — tests/runtime/integration/test_zone_guard_shell_writes.py::test_shell_writes
+lib/dan/hooks/zone_guard/CONDITIONS.md:8  - A lead heartbeat is written for active request calls — tests/runtime/integration/test_zone_guard_lead_heartbeat.py::test_pretool_lead_heartbeat
+lib/dan/hooks/zone_guard/CONDITIONS.md:9  - Only eligible Wuji request and attempt folders launch snapshots — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_stop_ccwuji_snapshot_not_started
+lib/dan/hooks/zone_guard/CONDITIONS.md:10  - The guard evaluates the recorded decisions against isolated repository state — zone/tests/test_zone_guard_decisions.py::test_zone_decision
+lib/dan/hooks/zone_guard/CONDITIONS.md:11  - The manifest checker and zone guard give hooks and shared distinct owners — zone/tests/validation/test_hook_owners.py::test_hook_owners
+lib/dan/hooks/zone_guard/CONDITIONS.md:12  - A missing HEAD or ancestor at exit 128 logs a skip and leaves the worktree untouched — tests/runtime/integration/test_zone_guard_shell_writes.py::test_missing_head_logs_skip
+lib/dan/integration/CONDITIONS.md:13  - A successful batch saves its rows before landing members in order — tests/unit/test_codeteam_queue_batch.py::test_whole_batch_passes_and_saves_rows_before_landing_in_order
+lib/dan/integration/CONDITIONS.md:14  - Held entries stay queued — tests/unit/test_codeteam_batch_landed.py::test_held_entry_is_not_landed
+lib/dan/integration/CONDITIONS.md:15  - Unmatched failures open a finding on the newest feature — tests/unit/test_codeteam_batch_fix_finding.py::test_unmatched_failure_opens_and_routes_finding_on_newest_feature
+lib/dan/integration/CONDITIONS.md:16  - A returned entry loses its queue record and the first zone receives a notice — tests/unit/test_codeteam_batch_send_back.py::test_send_back_removes_queue_records_saved_rows_and_notifies_first_zone
+lib/dan/integration/CONDITIONS.md:17  - Only matching entries are sent back on failure — tests/unit/test_codeteam_batch_verdict.py::test_matching_entry_is_sent_back_and_rest_land
+lib/dan/integration/CONDITIONS.md:18  - Carried commits are checked against the queued and open work orders — tests/unit/test_codeteam_carried_check.py::test_carried_check
+lib/dan/integration/CONDITIONS.md:19  - Incomplete callee results are flagged — tests/unit/test_codeteam_failing_test_callees.py::test_failing_test_callees_incomplete
+lib/dan/integration/CONDITIONS.md:20  - Interface changes account for affected callers — tests/unit/test_codeteam_interface_blast.py::test_interface_blast
+lib/dan/integration/CONDITIONS.md:21  - Entries owing no integration run land under the queue lock — tests/unit/test_codeteam_land_one.py::test_entry_without_integration_lands_under_lock
+lib/dan/integration/CONDITIONS.md:22  - A moved tip identifies the member that needs a new queue entry — tests/unit/test_codeteam_land_one.py::test_moved_line
+lib/dan/integration/CONDITIONS.md:23  - Merged landing checks compare member tips with landed commits — tests/unit/test_codeteam_merged_landing.py::test_merged_landing
+lib/dan/integration/CONDITIONS.md:24  - Recheck holds the lock through checkout and execution — tests/unit/test_codeteam_recheck_at.py::test_checkout_and_run_happen_inside_the_lock
+lib/dan/integration/CONDITIONS.md:25  - The slow report uses matching source records — tests/unit/test_codeteam_recheck_slow_report.py::test_recheck_slow_report_source
+lib/dan/integration/CONDITIONS.md:26  - Seed zones follow the configured selection mode — tests/unit/test_codeteam_seed_zones.py::test_seed_zones
+lib/dan/integration/CONDITIONS.md:27  - Serial execution finishes each step before starting the next — tests/unit/test_codeteam_serial_results.py::test_each_step_finishes_before_the_next_starts_and_results_keep_order
+lib/dan/integration/CONDITIONS.md:28  - Commits already on landing are excluded — tests/unit/test_codeteam_unlanded_commits.py::test_commits_already_on_landing_are_left_out
+lib/dan/integration/CONDITIONS.md:29  - Lockfile changes reach the owners of the changed packages — tests/unit/test_codeteam_unscoped_reach.py::test_unscoped_reach
+lib/dan/integration/CONDITIONS.md:30  - Warming copies the prepared marker to the clone — tests/unit/test_codeteam_warm_itest.py::test_prepared_mark_is_copied_to_destination_git_dir
+lib/dan/integration/CONDITIONS.md:31  - Shared roots run once under the first reaching zone — tests/unit/test_codeteam_zone_steps.py::test_the_shared_folder_keeps_the_zone_that_reaches_it_first
+lib/dan/integration/CONDITIONS.md:32  - Branch heads are queried only for named branches — tests/unit/test_lane_branch_head.py::test_lane_branch_head
+lib/dan/integration/CONDITIONS.md:33  - Cleanup respects branches that moved after landing — tests/unit/test_lane_cleanup_landing.py::test_lane_cleanup_landing
+lib/dan/integration/CONDITIONS.md:34  - A branch that moved beyond its queued tip is reported — tests/unit/test_lane_entry_moved.py::test_lane_entry_moved
+lib/dan/integration/CONDITIONS.md:35  - Obsolete entries are set aside before refusal — tests/unit/test_lane_entry_refused.py::test_non_current_entry_is_set_aside_and_refused
+lib/dan/integration/CONDITIONS.md:36  - Only current unheld entries owing integration are checked for a hold — tests/unit/test_lane_hold_moved_owed.py::test_only_current_unheld_land_owed_entries_are_checked
+lib/dan/integration/CONDITIONS.md:39  - Two-dot comparison keeps added line numbers by new-side path — tests/unit/test_land_diff_plus_lines.py::test_diff_plus_lines
+lib/dan/integration/CONDITIONS.md:40  - A missing or unmergeable set of independent bases has no synthetic base — tests/unit/test_land_merged_base.py::test_merged_base_without_result
+lib/dan/jin/CONDITIONS.md:1  - Legacy nonzero exits never become success or a request for another batch — lib/dan/tests/test_jin.py::test_legacy_exits
+lib/dan/jin/CONDITIONS.md:2  - A pending prove batch retains findings and feedback and cannot pass as a completed proof — lib/dan/tests/test_jin.py::test_batch
+lib/dan/jin/CONDITIONS.md:4  - Only an accepted receipt’s current and earlier test lists may cross the lane boundary — zone/tests/test_codeteam_jin_receipts_passing.py::test_jin_receipts_passing
+lib/dan/lists/CONDITIONS.md:1  - The report readers have no import path back into the loop — v2/tests/test_team_graph.py::test_team_graph
+lib/dan/lists/CONDITIONS.md:2  - Missing lists are empty and unreadable or malformed task records are skipped — v2/tests/test_list_reports.py::test_task_files
+lib/dan/lists/CONDITIONS.md:3  - Reports use unique enabled lists and compute staleness from the supplied time and file metadata — v2/tests/test_list_reports.py::test_reports
+lib/dan/lists/CONDITIONS.md:4  - Stale work and overdue milestone exceptions preserve their thresholds and text — v2/tests/test_task_list_rules.py::test_exceptions
+lib/dan/lists/CONDITIONS.md:5  - Milestone summaries retain tag order, status counts and stalled counts — v2/tests/test_task_list_rules.py::test_summary
+lib/dan/lists/CONDITIONS.md:6  - The lists command prints only relevant exceptions and requested summaries — v2/tests/test_cmd_lists.py::test_integration_lists
+lib/dan/lists/CONDITIONS.md:7  - Task list subjects never trigger patrol wakeups or notifications — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_exceptions
+lib/dan/lists/CONDITIONS.md:8  - Patrol sends a stale task again only after it clears and recurs — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_rides_once_until_cleared
+lib/dan/lists/CONDITIONS.md:9  - Designers receive milestone summaries only when they change — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_designer_summary_changes_only
+lib/dan/lists/CONDITIONS.md:10  - Report readers bind the current seat snapshot to the team's task directory — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_designer_summary_changes_only
+lib/dan/manifest/CONDITIONS.md:1  - Text and UTF-8 bytes preserve seats, lanes, paths, explicit flags and unknown tables — tests/unit/test_dan_manifest.py::test_team_tables
+lib/dan/manifest/CONDITIONS.md:2  - Parsing adds no fields and requires no program-specific keys — tests/unit/test_dan_manifest.py::test_partial_manifest
+lib/dan/manifest/CONDITIONS.md:3  - Invalid TOML and invalid UTF-8 remain distinct errors for the caller — tests/unit/test_dan_manifest.py::test_bad_input
+lib/dan/manifest/CONDITIONS.md:4  - The zone and queue checks use the land root_files marker for Jin — tests/unit/test_dan_manifest.py::test_jin_marker
+lib/dan/manifest/CONDITIONS.md:5  - Runtime defaults match a team without a v2 table — tests/unit/test_dan_manifest.py::test_runtime_defaults
+lib/dan/manifest/CONDITIONS.md:6  - Runtime overrides preserve zeros, false flags and the conversion from hours to minutes — tests/unit/test_dan_manifest.py::test_runtime_overrides
+lib/dan/manifest/CONDITIONS.md:7  - Invalid numeric settings raise ValueError — tests/unit/test_dan_manifest.py::test_runtime_bad_number
+lib/dan/manifest/CONDITIONS.md:8  - The default warm interval follows the session cache lifetime — v2/tests/test_team_warm.py::WarmTests::test_warm_follows_cache_lifetime
+lib/dan/manifest/CONDITIONS.md:9  - Landing defaults by filename and sessions by product, with different empty-root behavior — tests/unit/test_dan_manifest.py::test_worktree_defaults
+lib/dan/manifest/CONDITIONS.md:10  - The guard propagates a malformed nonempty land table — tests/unit/test_dan_manifest.py::test_guard_marker
+lib/dan/manifest/CONDITIONS.md:17  - Missing history defaults to ccwuji and invalid history names or tables are refused — zone/tests/test_codeteam_ccwuji.py::test_history
+lib/dan/manifest/CONDITIONS.md:21  - Seat names retain defaults and coordinator suffixes — zone/tests/test_codeteam_seat_name.py::test_seat_name
+lib/dan/manifest/CONDITIONS.md:22  - Loop lookups treat blank names as absent — v2/tests/test_team_seat_name.py::test_seat_name
+lib/dan/manifest/CONDITIONS.md:29  - Landing selection preserves legacy enabled teams and the strict boolean v5.5 switch — v2/tests/test_patrol_ports.py::test_landing_settings
+lib/dan/manifest/CONDITIONS.md:30  - Only the integer 2 enables Jin 2 in the landing table — tests/unit/test_dan_manifest_jin2.py::test_jin2
+lib/dan/manifest/CONDITIONS.md:31  - Session plans and landing folders recognize Jin by the root file list — tests/runtime/test_plan_check.py::test_plan_walls, tests/unit/test_land_folders_setup.py::test_ensure_ccwuji_repo
+lib/dan/model/CONDITIONS.md:1  - Manifest and JSON record types retain their dictionary representation — tests/unit/test_dan_model.py::test_record_shapes
+lib/dan/model/CONDITIONS.md:2  - A session carries its seat identity and launch directory — tests/unit/test_dan_model.py::test_seat
+lib/dan/model/CONDITIONS.md:3  - Each transcript scan owns its collections — tests/unit/test_dan_model.py::test_independent_scans
+lib/dan/model/CONDITIONS.md:4  - Lock, squash and commit files retain distinct prefixes — tests/unit/test_dan_model.py::test_state_names
+lib/dan/model/CONDITIONS.md:5  - Scheduler and patrol agree on ready states and start grace — tests/unit/test_dan_model.py::test_scheduler_values
+lib/dan/model/CONDITIONS.md:6  - History results stay frozen and preserve optional result defaults — tests/unit/test_dan_model.py::test_history_results
+lib/dan/model/CONDITIONS.md:7  - History errors retain the Wuji answer or the refused base positions — tests/unit/test_dan_model.py::test_history_refusal
+lib/dan/model/CONDITIONS.md:8  - Session and guard errors carry their codes and refusal details — tests/unit/test_dan_model.py::test_session_errors
+lib/dan/model/CONDITIONS.md:9  - A carried order holds its name, unlanded commits and cut time — tests/unit/test_codeteam_carried_order.py::test_a_record_gives_its_name_unlanded_commits_and_cut_time
+lib/dan/model/CONDITIONS.md:10  - The queue client reports the runner start failure — tests/buildq/runner/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
+lib/dan/model/CONDITIONS.md:11  - A stalled job write carries the affected ticket — tests/unit/test_dan_model.py::test_stalled_ticket
+lib/dan/model/CONDITIONS.md:12  - A check that could not run has its own refusal type — tests/zone/unit/test_zone_tool_run_check.py::test_could_not_run_values
+lib/dan/model/CONDITIONS.md:13  - Join, squash and trial merge results are immutable and compare by value — tests/unit/test_dan_model.py::test_result_dataclasses_are_frozen_and_equal
+lib/dan/model/CONDITIONS.md:14  - Build queue settings default to six landing jobs — tests/unit/test_dan_model.py::test_queue_settings
+lib/dan/model/CONDITIONS.md:15  - A successful launch job reinstall needs no reason and the result is immutable — zone/tests/test_launchd.py::test_result_is_frozen_and_success_reason_defaults_to_none
+lib/dan/model/CONDITIONS.md:30  - Exit fields distinguish codes, signals and an unknown result after adoption — tests/buildq/runner/test_buildq_job_exit.py::test_reconcile_job_exit
+lib/dan/model/CONDITIONS.md:40  - The supported Wuji version excludes obsolete and unreadable releases — lib/dan/tests/test_wuji.py::test_version_floor
+lib/dan/model/CONDITIONS.md:59  - Distinct UTF-8 session names retain distinct job labels — lib/dan/tests/test_jobs.py::test_server_labels
+lib/dan/model/CONDITIONS.md:60  - A failed service installation reports the label and reason — tests/buildq/watchdog/test_watchdog_install.py::test_launchd_arguments_and_error
+lib/dan/model/CONDITIONS.md:64  - The wait notice precedes cached answers at the configured interval — tests/zone/unit/test_single_wait.py::test_wait_for_lock_repeats_at_each_interval_until_taken
+lib/dan/model/CONDITIONS.md:66  - Tool lookup reports a missing executable outside wrappers — tests/buildq/scenarios/test_slot_queue.py::test_no_wrapper_recursion
+lib/dan/model/CONDITIONS.md:74  - A team view supplies report settings and seat list IDs — v2/tests/test_list_reports.py::test_reports
+lib/dan/model/CONDITIONS.md:78  - Patrol instructions and wake tokens agree on which lead findings wake the orchestrator — v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens
+lib/dan/model/CONDITIONS.md:79  - Waiting stages apply equally to landing and nonlanding teams — v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits
+lib/dan/model/CONDITIONS.md:84  - The mirror settings preserve the branch selection of each manifest — v2/tests/test_backup_v55.py::test_backup_v55_selection
+lib/dan/model/CONDITIONS.md:85  - Label prefixes enumerate current and legacy runner families — tests/unit/test_codeteam_runner_jobs.py::test_launchd_label_constants
+lib/dan/paths/CONDITIONS.md:1  - Sparse paths cover exact names and descendants, with dot and empty roots covering everything — tests/unit/test_lane_path_matches.py::test_in_sparse
+lib/dan/paths/CONDITIONS.md:2  - Widen targets are stripped and deduplicated in order — tests/unit/test_lane_path_matches.py::test_normalized_paths
+lib/dan/paths/CONDITIONS.md:3  - Widen skips checked-out recorded paths, counting recorded parents only for Wuji — tests/unit/test_lane_path_matches.py::test_uncovered_paths
+lib/dan/paths/CONDITIONS.md:4  - Wall patterns match exact paths, descendants and case-sensitive globs crossing slashes — tests/unit/test_lane_path_matches.py::test_path_matches
+lib/dan/paths/CONDITIONS.md:5  - Bare generated globs match basenames and slash patterns match full paths — tests/unit/test_lane_path_matches.py::test_generated_matches
+lib/dan/paths/CONDITIONS.md:6  - A lane area strips slashes and omits whole-tree roots — tests/unit/test_lane_path_matches.py::test_lane_area
+lib/dan/paths/CONDITIONS.md:7  - The single owner is the first most specific match, or None — tests/unit/test_dan_owning_zone.py::test_owning_zone
+lib/dan/paths/CONDITIONS.md:8  - All zones tied at the longest matching entry are owners — tests/unit/test_dan_owning_zone.py::test_longest_owners
+lib/dan/paths/CONDITIONS.md:9  - Test files are recognized by folder, name or configured glob — tests/unit/test_dan_is_test_file.py::test_is_test_file
+lib/dan/paths/CONDITIONS.md:10  - The module check rejects test names and pytest globs only outside test folders — tests/unit/test_dan_is_test_file.py::test_misplaced_test_modules
+lib/dan/paths/CONDITIONS.md:11  - Test moves ignore test folders but keep full-path globs — tests/unit/test_dan_is_test_file.py::test_moves_ignore_folder_names
+lib/dan/paths/CONDITIONS.md:12  - Interface checks keep their legacy test markers — tests/unit/test_dan_is_test_file.py::test_legacy_marks
+lib/dan/paths/CONDITIONS.md:14  - Path batches preserve order and count UTF-8 bytes and terminators — tests/zone/unit/test_widen_request.py::test_argv_batches
+lib/dan/paths/CONDITIONS.md:15  - Temporary widening preserves batch order and reports only newly checked-out paths — zone/tests/test_codeteam_ccwuji_seams.py::test_widen_for_run
+lib/dan/paths/CONDITIONS.md:16  - Widening tracks the request’s sparse state — tests/zone/unit/test_widen_request.py::test_ccwuji_widen_record
+lib/dan/paths/CONDITIONS.md:17  - Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/test_landing_entry_options.py::test_build_queue_expands_home, tests/buildq/runner/test_slot_class.py::test_queue_dir
+lib/dan/paths/CONDITIONS.md:18  - The longest matching lane area wins and ties exclude foreign edits — tests/unit/test_lane_walls_in_area.py::test_in_area
+lib/dan/paths/CONDITIONS.md:20  - A job may name its team explicitly or by its worktree — tests/unit/test_codeteam_job_team.py::test_job_team
+lib/dan/paths/CONDITIONS.md:21  - Test moves use the source and destination groups — tests/unit/test_codeteam_test_moves.py::test_test_moves
+lib/dan/paths/CONDITIONS.md:22  - A changed input may carry its generated output across the walls — zone/tests/test_codeteam_generated_crossing.py::test_generated_crossing
+lib/dan/paths/CONDITIONS.md:23  - An executable on PATH takes precedence over the home bin directory — zone/tests/test_codeteam_find_tool.py::test_find_tool
+lib/dan/paths/CONDITIONS.md:24  - Zone status ignores paths outside literal sparse roots and untracked root cargo output — zone/tests/test_codeteam_jj_git_noise.py::test_jj_git_noise
+lib/dan/paths/CONDITIONS.md:25  - Review filenames keep ASCII letters, digits, dots, dashes and underscores and replace each other character with an underscore — tests/unit/test_landing_review_records.py::test_review_stem_and_row_selection
+lib/dan/paths/CONDITIONS.md:26  - Session Git keeps existing search paths in place and adds missing git-lfs tool directories beside Homebrew — tests/runtime/integration/test_v55_run_sh_ct_cases.py::test_git_env_path
+lib/dan/paths/CONDITIONS.md:27  - Only repository-root receipt directories count as Jin receipts — tests/unit/test_land_folders_receipt_path.py::test_receipt_path
+lib/dan/paths/CONDITIONS.md:28  - Session sweeps use the published landing log to identify finished requests — tests/runtime/test_v55_request_branch_sweep.py::test_drop_request_branches
+lib/dan/patrol/CONDITIONS.md:1  - Patrol depends on lists and team without a return edge through the loop — v2/tests/test_team_graph.py::test_team_graph
+lib/dan/patrol/CONDITIONS.md:2  - Cold imports leave the program and adapters unloaded — v2/tests/test_patrol_import_order.py::test_fresh_interpreter_import
+lib/dan/patrol/CONDITIONS.md:3  - Each round samples worktree occupancy afresh — v2/tests/test_v2_patrol_cli_fresh_leads.py::test_patrol_fresh_leads_reports_after_lead_leaves
+lib/dan/patrol/CONDITIONS.md:4  - A newly occupied tree clears a stalled wait — v2/tests/test_v2_patrol_cli_fresh_leads.py::test_patrol_fresh_leads_clears_after_lead_arrives
+lib/dan/patrol/CONDITIONS.md:5  - Missing session transcripts never trigger registry fallback — v2/tests/test_quiet_judges_lanes.py::test_no_transcript_reads_no_registry
+lib/dan/patrol/CONDITIONS.md:6  - The latest matching top-level prompt or explicit agent token identifies a lead — v2/tests/test_helper_state.py::test_lead_state
+lib/dan/patrol/CONDITIONS.md:7  - Lane findings distinguish quiet, blocked, retrying, dead and returned leads — v2/tests/test_quiet_judges_lanes.py::test_lane_lines
+lib/dan/patrol/CONDITIONS.md:8  - A ledger row and an open order naming the same tree count once — v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_ledger_tree_and_work_order_count_once
+lib/dan/patrol/CONDITIONS.md:9  - A live record overrides a retirement marker — v2/tests/test_lane_lines.py::test_lane_lines_serial_ignores_retired_work_orders
+lib/dan/patrol/CONDITIONS.md:10  - Held lanes contribute no stopped work — v2/tests/test_team_idle_patrol.py::PatrolHeldFindingsTest::test_patrolheld_findings_passes_held_to_stalled_check
+lib/dan/patrol/CONDITIONS.md:11  - Only valid open work orders are read in filename order — v2/tests/test_work_order_records.py::test_work_order_records
+lib/dan/patrol/CONDITIONS.md:12  - A running landing excludes every named work order — v2/tests/test_patrol_landing.py::test_existing_land_wo_returns_landing_names
+lib/dan/patrol/CONDITIONS.md:13  - Only commits beyond the order's base count as work — v2/tests/test_own_work_time.py::test_own_work_time
+lib/dan/patrol/CONDITIONS.md:14  - Waiting rows exempt their own staged trees — v2/tests/test_patrol_stalled_staged.py::test_stalled_wait_exempts_only_the_staged_tree
+lib/dan/patrol/CONDITIONS.md:15  - A broken stalled-wait check logs once and leaves the rest of patrol running — v2/tests/test_patrol_stalled_waits.py::test_findings_logs_stalled_wait_failure
+lib/dan/patrol/CONDITIONS.md:16  - Pending Stage 3 reviews group by reviewer and retain the oldest hold reason — v2/tests/test_waiting_reviews.py::test_waiting_reviews
+lib/dan/patrol/CONDITIONS.md:17  - Squash findings distinguish approval of the current commit from older approval — v2/tests/test_patrol_squash_held_approval.py::test_squash_held_approval
+lib/dan/patrol/CONDITIONS.md:18  - Only a recent refusal on the last nonblank queue log line is reported — v2/tests/test_queue_refusals.py::test_queue_refusals
+lib/dan/patrol/CONDITIONS.md:19  - Malformed open orders count as work and malformed queue entries do not count as holds — v2/tests/test_team_idle_records.py::test_team_idle_records
+lib/dan/patrol/CONDITIONS.md:20  - A continuous team idle episode is new once — v2/tests/test_team_idle.py::TeamIdleRecordTest::test_open_work_changing_within_an_episode_is_not_new
+lib/dan/patrol/CONDITIONS.md:21  - Broadcast and ride-along mail do not start an absent lane — v2/tests/test_patrol_queue_refusals_findings.py::PatrolCarriesRefusalTest::test_findings_ignore_ride_and_broadcast_for_absent_mail
+lib/dan/patrol/CONDITIONS.md:22  - Branch audit failures yield a diagnostic without ending patrol — v2/tests/test_patrol_branch_audit.py::test_findings_branch_audit
+lib/dan/patrol/CONDITIONS.md:23  - Saving a round returns new lines and keeps the whole snapshot — v2/tests/test_v2.py::PatrolTests::test_only_new_findings
+lib/dan/patrol/CONDITIONS.md:24  - Branch findings count all names and display the first six in local, remote and unmirrored order — v2/tests/test_patrol_branch_audit.py::test_branch_groups_keep_order_and_limit
+lib/dan/plugin/CONDITIONS.md:1  - Session filtering respects the invoking herdr socket — v2/tests/test_plugin_layer.py::PluginTests::test_session_and_teams_here
+lib/dan/plugin/CONDITIONS.md:2  - Startup continues after a team fails — v2/tests/test_plugin_layer.py::PluginTests::test_startup_goes_on_after_a_failed_up
+lib/dan/plugin/CONDITIONS.md:3  - Wake detaches launch and returns immediately — v2/tests/test_wake_run.py::test_wake_detaches_and_returns_without_waiting
+lib/dan/plugin/CONDITIONS.md:4  - Registration preserves existing config bytes, permissions and symlinks — v2/tests/integration/test_plugin_add_team.py::test_add_team_filesystem
+lib/dan/policy/CONDITIONS.md:1  - Agent tool declarations preserve the allowed agent names — v2/tests/test_allowed_agents.py::test_allowed_agents
+lib/dan/policy/CONDITIONS.md:2  - Missing agents trigger bounded retries and a final alert — v2/tests/test_agent_check_action.py::test_agent_check_action
+lib/dan/policy/CONDITIONS.md:3  - Only an interrupted resume with its exit resolved is cancelled — v2/tests/test_resume_cancelled.py::test_resume_cancelled
+lib/dan/policy/CONDITIONS.md:4  - Resume turns match the team, seat and start and expire after sixty seconds — v2/tests/test_check_agents_resume.py::test_check_agents_resume_one_at_a_time
+lib/dan/policy/CONDITIONS.md:5  - A start waits for the newest unobserved start within the stagger interval — v2/tests/test_start_held.py::test_start_held
+lib/dan/policy/CONDITIONS.md:6  - Resume choice respects both saved state and launch configuration — v2/tests/test_start_resumes.py::test_start_resumes
+lib/dan/policy/CONDITIONS.md:7  - A first turn is measured against the same terminal and its initial count — v2/tests/test_turn_since_start.py::test_turn_since_start
+lib/dan/policy/CONDITIONS.md:8  - Staff starts respect presence, mail and pending starts — v2/tests/test_staff_starts.py::test_staff_starts
+lib/dan/policy/CONDITIONS.md:9  - A starving lane is selected from the eligible waiters — v2/tests/test_starving_lane.py::test_starving_lane
+lib/dan/policy/CONDITIONS.md:10  - The lane session is the current transcript or the empty string — v2/tests/test_lane_lines.py::test_lane_states_receives_lane_session
+lib/dan/policy/CONDITIONS.md:11  - Waiting rows stay out of lead and parked counts on every team — v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits
+lib/dan/policy/CONDITIONS.md:12  - Landing names come from the matching command and its set arguments — v2/tests/test_stalled.py::test_landing_work_order_names
+lib/dan/policy/CONDITIONS.md:13  - Work is measured from the selected base or v5.5 bookmark — v2/tests/test_own_since.py::test_own_since
+lib/dan/policy/CONDITIONS.md:14  - A named wait reports only a quiet target with supporting evidence — v2/tests/test_stalled_waits.py::test_stalled_named_waits
+lib/dan/policy/CONDITIONS.md:15  - Delivered requests with subsequent work or replies are suppressed — v2/tests/test_patrol_unanswered_requests.py::UnansweredRequestsTest::test_unanswered_requests
+lib/dan/policy/CONDITIONS.md:16  - Review requests advance only at the configured repeat ages — v2/tests/test_patrol_review_requests.py::test_patrol_review_requests
+lib/dan/policy/CONDITIONS.md:17  - Low disk warnings rearm only after sustained recovery — v2/tests/test_disk_watch.py::test_disk_warning_cases
+lib/dan/policy/CONDITIONS.md:19  - Stage words and awaited tokens exclude waiting rows before lead lookup — tests/runtime/test_lane_row_waits.py::test_lane_states_non_landing_waits
+lib/dan/policy/CONDITIONS.md:20  - The session and patrol read the same ledger rows, tree tokens and lead IDs — tests/runtime/integration/test_lane_work_helper_states.py::test_lane_work_helper_states
+lib/dan/policy/CONDITIONS.md:24  - Only non-ride messages count as real mail, in input order — v2/tests/test_store_store.py::StoreTests::test_real_mail
+lib/dan/ports/CONDITIONS.md:57  - Landing teams store work orders and log rows and deliver the requested notification arguments — tests/program/test_land_folders.py::test_landing_team_contract
+lib/dan/ports/CONDITIONS.md:117  - Require at least Wuji 0.9.4 and reject unreadable versions — lib/dan/tests/test_wuji.py::test_version_floor
+lib/dan/ports/CONDITIONS.md:204  - Each scheduler receives the machine, mailbox and pane dependencies used for its delivery stamps — v2/tests/test_scheduler_deadlines.py::test_clear_then_resume_stamps_follow_prompt
+lib/dan/ports/CONDITIONS.md:212  - A command can replace process and repository access independently — v2/tests/test_cmd_halt.py::test_cmd_halt
+lib/dan/ports/CONDITIONS.md:213  - Deck inputs can replace the mailbox independently of the clock — v2/tests/test_deck_collect_messages.py::CollectTests::test_incremental_messages_reuse_same_object_without_opening_unchanged_db
+lib/dan/program/CONDITIONS.md:1  - The zone-tool entry builds its dependencies without changing command output or status — tests/program/test_entry_points.py::test_entry_point
+lib/dan/program/CONDITIONS.md:2  - A detached fallback can import the package and write its record — tests/program/test_child_entries.py::test_detached_zone_fallback
+lib/dan/program/CONDITIONS.md:3  - Review recording works through the hook's package imports — tests/runtime/integration/test_zone_guard_review_record.py::test_review_record
+lib/dan/program/CONDITIONS.md:4  - Owned globs restrict the test paths passed to the child — tests/zone/integration/test_zone_cli.py::test_owned_globs
+lib/dan/program/CONDITIONS.md:5  - The runner respects the configured launch path — tests/zone/unit/test_zone_tool_start_runner.py::test_start_runner_launch_path
+lib/dan/program/CONDITIONS.md:6  - Submission preserves the normalized key, scope and command — tests/zone/integration/test_make_arguments.py::test_submit_keeps_key_scope_and_command
+lib/dan/program/CONDITIONS.md:7  - Nested make retains the record identity — tests/zone/validation/test_make_records.py::test_record_identity
+lib/dan/program/CONDITIONS.md:8  - A make job reports its queue outcome — tests/zone/validation/test_make_job.py::test_job_outcome
+lib/dan/program/CONDITIONS.md:9  - A Jin check widens the requested paths — tests/zone/unit/test_ccjin_widen_call.py::test_ccjin_widen_call
+lib/dan/program/CONDITIONS.md:10  - Claude settings keep their script names, arguments, output and exit codes — tests/program/test_entry_points.py::test_entry_point
+lib/dan/program/CONDITIONS.md:11  - The review entry loads the checkout’s zone recorder — tests/program/test_service_entries.py::test_review_record_loads_zone_tool
+lib/dan/program/CONDITIONS.md:12  - A warm run records its lock — zone/tests/test_warm_lock_record.py::test_warm_lock_record
+lib/dan/program/CONDITIONS.md:13  - The push gate uses Homebrew Python and preserves the decision and audit on import failure — tests/program/test_hook_entries.py::test_push_entry
+lib/dan/program/CONDITIONS.md:14  - The worktree entries create and remove a clean marked checkout with /usr/bin first — tests/program/test_hook_entries.py::test_worktree_entries
+lib/dan/program/CONDITIONS.md:15  - Metrics prints the status and appends the event with /usr/bin first — tests/program/test_hook_entries.py::test_metrics_entry
+lib/dan/program/CONDITIONS.md:19  - The mirror job verifies existing heads, retries failed pushes separately and runs the sweep last — v2/tests/integration/test_mirror_program.py::test_mirror_job
+lib/dan/program/CONDITIONS.md:20  - Disk sampling can recover at the next interval — v2/tests/test_disk_watch.py::test_disk_read_recovers_on_next_interval
+lib/dan/program/CONDITIONS.md:24  - The API stall check uses the local bounded transcript reader — tests/runtime/integration/test_v55_run_sh_ct_cases.py::test_api_error_timestamp
+lib/dan/program/CONDITIONS.md:25  - Kind selection separates named tests from unclassified tests — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_named_and_unnamed_selection
+lib/dan/program/CONDITIONS.md:26  - Push-up fails closed if the ownership reader is unavailable — tests/runtime/test_walls_refusals.py::test_missing_rules_refuse_push
+lib/dan/program/CONDITIONS.md:27  - The landing entry binds its own checkout’s launch service — tests/program/test_land_service.py::test_imports_launchd_from_own_checkout
+lib/dan/program/CONDITIONS.md:28  - Each landing command accepts the team and parsed arguments — tests/program/test_land_namespace.py::test_land_namespace
+lib/dan/program/CONDITIONS.md:32  - Every history attribute read by a landing package or a J6 module resolves in a fresh land entry — tests/program/test_land_history.py::test_land_history_names
+lib/dan/program/CONDITIONS.md:33  - All declared landing services are initialized before dispatch — tests/program/test_land_namespace.py::test_land_namespace
+lib/dan/program/CONDITIONS.md:34  - Each landing invocation gets its own Jin proof and receipt clients — tests/program/test_land_namespace.py::test_land_namespace
+lib/dan/review/CONDITIONS.md:1  - Only earlier, nonconflicting work orders touching the same files count as batch causes — tests/unit/test_codeteam_batch_causes.py::test_batch_causes
+lib/dan/review/CONDITIONS.md:2  - Readiness preserves queue order and priority — tests/unit/test_codeteam_ready_batch.py::test_ready_batch
+lib/dan/review/CONDITIONS.md:3  - A batch finding belongs to the member responsible for its zone — tests/unit/test_codeteam_batch_owner.py::test_batch_owner
+lib/dan/review/CONDITIONS.md:4  - Changed line ranges follow the new side of each hunk — tests/unit/test_codeteam_diff_ranges.py::test_diff_ranges
+lib/dan/review/CONDITIONS.md:5  - Carried work retains its original order — tests/unit/test_codeteam_carried_orders.py::test_carried_orders
+lib/dan/review/CONDITIONS.md:6  - A document fix requires a pending reviewer in the active session — tests/unit/test_codeteam_doc_fix_reviewer.py::test_doc_fix_reviewer
+lib/dan/review/CONDITIONS.md:7  - A security finding does not hold the queue and every other finding does — tests/unit/test_codeteam_finding_holds.py::test_finding_holds
+lib/dan/review/CONDITIONS.md:8  - Recheck groups retain the requested order and membership — tests/unit/test_codeteam_recheck_batch.py::test_recheck_batch
+lib/dan/review/CONDITIONS.md:9  - A carried order reports its work order, its unlanded commits and its cut time — tests/unit/test_codeteam_carried_order.py::test_a_record_gives_its_name_unlanded_commits_and_cut_time
+lib/dan/runtime/CONDITIONS.md:3  - Lookup reports the original launch status and diagnostics for missing tools — tests/runtime/test_codegraph_run.py::test_missing_executable_returns_127
+lib/dan/runtime/CONDITIONS.md:4  - Landing notes retain v55 fix-forward wording — tests/runtime/test_landing_note.py::test_v55_landing_note
+lib/dan/runtime/CONDITIONS.md:5  - Backup fallback batches only unmarked paths in input order — tests/runtime/test_backup_exclusions.py::test_refused_paths_are_batched_in_order
+lib/dan/runtime/CONDITIONS.md:6  - A failed fallback launch counts only completed exclusions — tests/runtime/test_backup_exclusions.py::test_fallback_start_failure_counts_only_marked_paths
+lib/dan/runtime/CONDITIONS.md:8  - Runtime entries expose their commands and each session owns its team and remote-head cache — `tests/program/test_runtime_bindings.py::test_session_exports`
+lib/dan/runtime/CONDITIONS.md:9  - Aborting a registry change releases its lock and leaves the previous record intact. `tests/runtime/test_session_ports.py::test_registry_rollback`
+lib/dan/runtime/CONDITIONS.md:10  - A launch in another session observes the previous launch stamp. `tests/runtime/test_session_ports.py::test_two_sessions_share_launch_stamp`
+lib/dan/runtime/CONDITIONS.md:11  - tmux receives the configured executable and socket. `tests/runtime/test_session_ports.py::test_tmux_uses_configured_socket`
+lib/dan/runtime/CONDITIONS.md:12  - Terminal startup waits up to 60 seconds for a server and reports the last socket error. `tests/unit/test_codeteam_tmux_terminal_start.py::test_a_session_that_never_appears_exits_naming_the_wait_after_240_polls`
+lib/dan/runtime/CONDITIONS.md:13  - An unusable index discards partial results while concurrent queries preserve file order. `tests/runtime/tests/integration/test_preflight_lookup_pool.py::test_preflight_lookup_pool`
+lib/dan/runtime/CONDITIONS.md:14  - A recorded plan preserves the caller's file order and duplicates. `tests/runtime/test_record_plan.py::test_appends_exact_line_with_order_and_duplicates`
+lib/dan/runtime/CONDITIONS.md:15  - Rechecking an unplanned change reports it without filing a duplicate. `tests/runtime/test_plan_check.py::test_rerun_dedupes_but_still_reports`
+lib/dan/runtime/CONDITIONS.md:16  - A missing package owner produces a failing row in input order. `tests/runtime/test_package_checks.py::test_unowned_lines_become_failing_rows_in_order`
+lib/dan/runtime/CONDITIONS.md:17  - Both supervisor and session use the same one-hour exit default. `tests/runtime/test_v55_idle_exit_default.py::test_idle_exit_default`
+lib/dan/runtime/CONDITIONS.md:18  - Agent liveness distinguishes exited and running processes when signalling is denied. `tests/program/test_runtime_bindings.py::test_alive_permission_denied`
+lib/dan/runtime/CONDITIONS.md:19  - A helper transcript distinguishes a handback, an outstanding command, a retry and a recorded death. `tests/runtime/test_watch_agent_states.py::test_helper_state`
+lib/dan/runtime/CONDITIONS.md:20  - The default wait has a 30-second floor. `tests/runtime/test_watch_agent_default_max.py::test_default_max_has_a_30_second_floor`
+lib/dan/runtime/CONDITIONS.md:24  - The owner rejects unapproved programs and pins bare ssh before launch. `tests/runtime/test_v55_companions.py::test_owned_entry`
+lib/dan/runtime/CONDITIONS.md:28  - A process is stopped only after its identity, command and working directory match — tests/runtime/test_v55_ownership.py::test_precise_kill_requires_identity_command_and_folder
+lib/dan/runtime/CONDITIONS.md:29  - Launch settlement records the process ID and birth time together — tests/runtime/test_v55_ownership.py::test_launching_records_pid_and_birth_together
+lib/dan/runtime/CONDITIONS.md:30  - A bounced request waits until the tree changes — tests/runtime/test_v55_maintenance.py::test_landing_holds_until_new_activity
+lib/dan/runtime/CONDITIONS.md:31  - Bundle updates leave local files that are absent from the catalog alone — tests/runtime/test_v55_setup.py::test_bundle_replaces_only_recorded_names
+lib/dan/runtime/CONDITIONS.md:32  - A matching v2 seat supplies the launch environment — tests/runtime/test_v55_launch.py::test_seat_environment_prefers_matching_v2_session
+lib/dan/runtime/CONDITIONS.md:33  - A session expands manifest paths under its own home — tests/runtime/test_v55_launch.py::test_manifest_paths_use_the_session_home
+lib/dan/runtime/CONDITIONS.md:34  - Delivery skips the sender and addresses each recipient once — tests/runtime/test_v55_launch.py::test_delivery_deduplicates_and_excludes_sender
+lib/dan/runtime/CONDITIONS.md:35  - An exit confirmation already in progress is left to the loop — tests/runtime/test_v55_companions.py::test_type_all_exit_dialog
+lib/dan/runtime/CONDITIONS.md:36  - Role check selection honors the configured IDs or lane folder — tests/runtime/test_v55_decide_and_commit_render.py::test_role_checks_use_ids_or_folder
+lib/dan/runtime/CONDITIONS.md:37  - Only the lane awaiting a feature receives its notice — tests/runtime/test_v55_workflow.py::test_feature_wait_notifies_once_and_preserves_other_waits
+lib/dan/runtime/CONDITIONS.md:38  - Watch matches names in the recipient field only — tests/runtime/test_v55_workflow.py::test_watch_matches_only_named_recipients
+lib/dan/runtime/CONDITIONS.md:39  - A lane swap needs confirmed exit before freeing its slot — tests/runtime/test_v55_workflow.py::test_swap_requires_a_done_lane_and_confirmed_exit
+lib/dan/runtime/CONDITIONS.md:40  - An idle request answered busy keeps its session awake — tests/runtime/test_v55_supervisor.py::test_tick_requests_idle_reply_and_respects_busy
+lib/dan/runtime/CONDITIONS.md:41  - A confirmed compaction suppresses another attempt — tests/runtime/test_v55_supervisor.py::test_tick_verifies_compaction_before_retrying
+lib/dan/runtime/CONDITIONS.md:42  - Time Machine excludes whole landing trees and only existing build outputs elsewhere — tests/runtime/test_backup_exclusions.py::test_team_includes_only_land_trees_and_existing_build_output
+lib/dan/runtime/CONDITIONS.md:43  - Only ignored team skills are linked, preserving tracked names and exclusion order across repeats. `tests/runtime/test_provision_claude.py::test_tracked_team_skills`
+lib/dan/runtime/CONDITIONS.md:44  - An admitted timeout preserves the duration and the timeout program's exit code. `tests/runtime/test_v55_companions.py::test_owned_timeout`
+lib/dan/runtime/CONDITIONS.md:46  - Standing worktrees keep lane order and v5.5 adds sorted zone directories only. `tests/runtime/test_v55_setup.py::test_zone_folders`
+lib/dan/runtime/CONDITIONS.md:47  - A nameless entry with Jin checks stops synchronization before the team record changes. `tests/runtime/test_v55_setup.py::test_sync_refuses_nameless_checks_before_writing`
+lib/dan/runtime/api_resume/CONDITIONS.md:3  - Refresh invalidates the process directory cache until the next lookup — tests/runtime/test_refresh_live_cwds.py::test_refresh_live_cwds_reloads_the_cached_process_listing
+lib/dan/runtime/api_resume/CONDITIONS.md:4  - A failed heads deletion still allows the backup deletion — tests/runtime/test_delete_github_copies.py::test_heads_failure_still_attempts_backup
+lib/dan/runtime/api_resume/CONDITIONS.md:5  - Old temp entries are removed while locks and active trees survive — tests/runtime/test_v55_maintenance.py::test_old_entries_go_and_fresh_ones_and_locks_stay
+lib/dan/runtime/api_resume/CONDITIONS.md:6  - An unmirrored branch makes branch audit exit one — tests/runtime/test_branch_audit_exit.py::test_branch_audit_behind_and_unmirrored_exits_one
+lib/dan/runtime/api_resume/CONDITIONS.md:7  - The cron lock excludes concurrent jobs until the holder closes it — tests/runtime/test_v55_maintenance.py::test_cron_lock_excludes_other_jobs_until_closed
+lib/dan/runtime/api_resume/CONDITIONS.md:8  - An open unit or a unit without its standing lane tree survives the sweep — tests/runtime/test_v55_maintenance.py::test_unit_sweep_protects_open_or_uncheckable_units
+lib/dan/runtime/api_resume/CONDITIONS.md:9  - A work order keeps its tree and any build in use — tests/runtime/test_v55_maintenance.py::test_work_order_sweep_only_clears_idle_builds
+lib/dan/runtime/api_resume/CONDITIONS.md:10  - Compaction resumes only after a new transcript boundary — tests/runtime/test_v55_ownership.py::test_compact_recovers_only_after_a_new_boundary
+lib/dan/runtime/check_team/CONDITIONS.md:3  - Runner diagnostics retain their labels — tests/runtime/test_v55_companions.py::test_check_runner_labels
+lib/dan/runtime/check_team/CONDITIONS.md:4  - Installed versions are compared with the latest release tag without changing failure counts — tests/runtime/test_v55_companions.py::test_tool_versions
+lib/dan/runtime/doors/CONDITIONS.md:3  - Push-up checks each applicable wall with its original arguments — tests/runtime/test_walls_refusals.py::test_share_module_verdicts_and_wall_arguments
+lib/dan/runtime/doors/CONDITIONS.md:4  - A push-up squash lists only the original subjects — tests/runtime/test_v55_branches.py::test_push_up_squash_body_lists_only_original_subjects
+lib/dan/runtime/doors/CONDITIONS.md:5  - Concurrent sweep requests cause one more pass before the lock is released — tests/runtime/test_v55_maintenance.py::test_accepted_sweep_repeats_once_when_another_request_arrives
+lib/dan/runtime/doors/CONDITIONS.md:6  - A push needs a passing record for this tree — tests/runtime/test_v55_branches.py::test_push_requires_coverage_of_this_tree
+lib/dan/runtime/doors/CONDITIONS.md:7  - A promotion lists the included changes oldest first — tests/runtime/test_v55_branches.py::test_promote_preserves_short_ids_oldest_first
+lib/dan/runtime/doors/CONDITIONS.md:8  - Picks resolve to unique commits in file order — tests/runtime/test_v55_workflow.py::test_picks_resolve_once_in_file_order
+lib/dan/runtime/doors/CONDITIONS.md:9  - READY messages must match the step, features and tip for every decider — tests/runtime/test_v55_workflow.py::test_ready_needs_all_deciders_for_the_same_change
+lib/dan/runtime/doors/CONDITIONS.md:10  - Worktree removal protects unaccepted or dirty changes — tests/runtime/test_v55_workflow.py::test_remove_worktree_preserves_unaccepted_work
+lib/dan/runtime/init/CONDITIONS.md:3  - Hand checks report the first missing prerequisite in setup order — tests/runtime/test_init_hand_steps.py::test_hand_step_missing
+lib/dan/runtime/init/CONDITIONS.md:4  - Initialization runs landing entries in order and stops on failure — tests/runtime/test_v55_setup.py::test_land_entry_order
+lib/dan/runtime/init/CONDITIONS.md:5  - Catalog setup preserves its install and skip choices — tests/runtime/test_v55_setup.py::test_install_catalog
+lib/dan/runtime/init/CONDITIONS.md:6  - Disabled or unreachable remotes report the missing prerequisite — tests/runtime/test_v55_setup.py::test_repo_access_missing
+lib/dan/scheduler/CONDITIONS.md:3  - The loop imports lower logic only and has no return edge into codeteam2 — v2/tests/test_team_graph.py::test_team_graph
+lib/dan/scheduler/CONDITIONS.md:4  - Mail waits through the gather interval, preserves ride order and prevents idle exit — v2/tests/test_scheduler_deadlines.py::test_gather_then_clear_and_idle_boundary
+lib/dan/scheduler/CONDITIONS.md:5  - Ordinary and compact prompts receive their full 50 and 600 seconds before redelivery — v2/tests/test_scheduler_deadlines.py::test_turn_retry_boundary
+lib/dan/scheduler/CONDITIONS.md:6  - A refused stop backs off from 30 seconds to a ten-minute cap without typing — v2/tests/test_scheduler_deadlines.py::test_stop_retry_uses_exact_doubling_deadlines
+lib/dan/scheduler/CONDITIONS.md:7  - Clear and resume are distinct prompts and delivery stamps follow the pane action — v2/tests/test_scheduler_deadlines.py::test_clear_then_resume_stamps_follow_prompt
+lib/dan/scheduler/CONDITIONS.md:8  - The run lock excludes other loops and only successful ticks replace the heartbeat — v2/tests/test_scheduler_deadlines.py::test_lock_excludes_second_loop_and_heartbeat_follows_tick
+lib/dan/scheduler/CONDITIONS.md:9  - Valid legacy inbox files move to read once in filename order with broadcast flags intact — v2/tests/test_scheduler_deadlines.py::test_inbox_moves_only_valid_records_once_in_order
+lib/dan/scheduler/CONDITIONS.md:10  - Turn records publish under a stable lock with mode 0600 — v2/tests/test_scheduler_deadlines.py::test_turn_record_lock_and_private_publication
+lib/dan/scheduler/CONDITIONS.md:11  - A later model-family turn survives out-of-order publication — v2/tests/test_model_turns.py::test_record_model_turn
+lib/dan/scheduler/CONDITIONS.md:12  - A deferred action shortens the next poll at most ten times consecutively — v2/tests/test_scheduler_run.py::RunPacingTests::test_run_bounds_consecutive_quick_pauses_and_resets
+lib/dan/scheduler/CONDITIONS.md:13  - Each acting call waits for a fresh observation even if the wall clock steps backward — v2/tests/test_scheduler_observation.py::ObservationFreshnessTests::test_tick_defers_second_delivery_when_wall_clock_steps_backward
+lib/dan/scheduler/CONDITIONS.md:14  - A burst arrives in one ordered prompt — v2/tests/test_loop.py::LoopTests::test_burst_is_one_prompt
+lib/dan/scheduler/CONDITIONS.md:15  - Only the held messages named by a prompt that ran settle without another delivery — v2/tests/test_loop.py::LoopTests::test_prompt_that_ran_settles_its_held_mail
+lib/dan/scheduler/CONDITIONS.md:16  - A walk back to the main pane checks each view before delivering mail — v2/tests/test_loop.py::test_mail_reaches_main_behind_an_agent_view
+lib/dan/scheduler/CONDITIONS.md:17  - An interrupted start retains the claimed mail and prior conversation through a stale save — v2/tests/test_scheduler_killed_start_claim.py::KilledStartClaimTests::test_killed_start_claim_survives_stale_tick_save
+lib/dan/scheduler/CONDITIONS.md:18  - Launch staggering and resume settings determine when a start can proceed — v2/tests/test_start_or_hold.py::test_start_or_hold
+lib/dan/scheduler/CONDITIONS.md:19  - Process ownership is checked before mail or keys reach the pane — v2/tests/test_scheduler_kill_by_identity.py::test_deliver_identity
+lib/dan/scheduler/CONDITIONS.md:20  - Unknown ownership triggers one recovery check per ten-minute episode — v2/tests/test_scheduler_unknown_owner.py::test_tick_unknown_owner
+lib/dan/scheduler/CONDITIONS.md:21  - A safe restart waits for work, queued mail and background activity to finish — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
+lib/dan/scheduler/CONDITIONS.md:22  - API retry interrupts wait for same-family recovery and confirmation — v2/tests/test_api_retry_wait.py::test_retry_confirmation
+lib/dan/scheduler/CONDITIONS.md:23  - Quiet helper recovery observes the helper transcript and reports each episode once — v2/tests/test_api_retry_wait_helpers.py::test_quiet_helpers_tick
+lib/dan/scheduler/CONDITIONS.md:24  - A refresh at the hook threshold queues all four commands before waiting mail — v2/tests/test_refresh_at_point.py::test_tick_refresh_before_mail
+lib/dan/scheduler/CONDITIONS.md:25  - Idle clear verifies the handoff before a staff clear or lane exit — v2/tests/test_idle_mode.py::test_idle_clear
+lib/dan/scheduler/CONDITIONS.md:26  - Only an idle lane that actually exited starts zone cleanup — v2/tests/test_idle_exit_1h.py::test_tick_cleans_only_idle_exited_lanes
+lib/dan/scheduler/CONDITIONS.md:27  - Mirror selection includes eligible v5.5 branches and excludes unrelated refs — v2/tests/test_backup_v55.py::test_backup_v55_selection
+lib/dan/scheduler/CONDITIONS.md:28  - The detached mirror and sweep respect their shared deadline even when pushing is disabled — v2/tests/test_backup_sweep.py::test_backup_sweep
+lib/dan/scheduler/CONDITIONS.md:29  - Low free space is sampled once a minute and logged once per level — v2/tests/test_disk_watch.py::DiskWatchTest::test_checked_once_a_minute_and_logged_once
+lib/dan/scheduler/CONDITIONS.md:30  - The docs seat receives one job at a time and delivery failures retain the job — v2/tests/test_scheduler_docs_dispatch.py::test_docs_dispatch
+lib/dan/scheduler/CONDITIONS.md:31  - The docs review seat defaults to docs-review when omitted or empty — v2/tests/test_team_seat_name.py::test_docs_review_seat_name
+lib/dan/scheduler/CONDITIONS.md:32  - Review dispatch respects the high-water mark and the configured seat — v2/tests/test_scheduler_docs_review.py::test_docs_review
+lib/dan/scheduler/CONDITIONS.md:33  - Patrol sends review requests on their escalation schedule — v2/tests/test_patrol_review_requests.py::test_patrol_review_requests
+lib/dan/scheduler/CONDITIONS.md:34  - Reload retains the prior team until new roles render successfully — v2/tests/test_scheduler_run.py::test_reload_publishes_only_a_rendered_team
+lib/dan/scheduler/CONDITIONS.md:35  - A permission refusal waits 120 seconds and verifies the selected row before Enter — v2/tests/test_status_permission_prompt.py::test_tick_permission_prompt
+lib/dan/scheduler/CONDITIONS.md:36  - Missing identity fields abort the tick without holding mail — v2/tests/test_scheduler_kill_by_identity.py::test_malformed_identity_aborts_tick
+lib/dan/screen/CONDITIONS.md:1  - Typed drafts exclude faint suggestions — v2/tests/test_v2.py::ScreenTests::test_draft
+lib/dan/screen/CONDITIONS.md:2  - A selected task row is not a draft — v2/tests/test_v2.py::TaskListFocusTests::test_selected_task_row_is_not_a_draft
+lib/dan/screen/CONDITIONS.md:3  - Permission prompts carry the command and selected choice — v2/tests/test_screen_permission_prompt.py::test_permission_prompt
+lib/dan/screen/CONDITIONS.md:4  - Agent views identify the selected child — v2/tests/test_v2.py::ScreenTests::test_agent_view
+lib/dan/team/CONDITIONS.md:1  - The team package has no import path back to the loop or lists — v2/tests/test_team_graph.py::test_team_graph
+lib/dan/team/CONDITIONS.md:2  - The loop reads live lane limits, holds and halt flags on each request — v2/tests/test_team_ports.py::test_live_settings
+lib/dan/team/CONDITIONS.md:3  - A state update takes a separate lock, preserves other fields and replaces the state record — v2/tests/test_team_ports.py::test_state_lock_and_update
+lib/dan/team/CONDITIONS.md:4  - Saving an older snapshot retains a newer start as a whole — v2/tests/test_team_merge_save.py::test_save_moves_newer_start_whole
+lib/dan/team/CONDITIONS.md:5  - Channel records use the supplied wall clock and collapse embedded whitespace — v2/tests/test_team_ports.py::test_channel_line
+lib/dan/team/CONDITIONS.md:6  - Trust updates require installer consent and honor manifest refusal — v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes
+lib/dan/team/CONDITIONS.md:7  - Malformed trust data is preserved and reported — v2/tests/test_team_approve_dirs.py::test_approve_dirs
+lib/dan/team/CONDITIONS.md:8  - Role rendering preserves the owner's role — v2/tests/test_team_roles.py::test_render_roles_preserves_owner_role
+lib/dan/team/CONDITIONS.md:9  - A session resumes only with a transcript at the launch directory — v2/tests/test_team_launch.py::test_write_launch_script_resume_requires_transcript_at_launch_cwd
+lib/dan/team/CONDITIONS.md:10  - An explicitly empty agent suppresses the lane and orchestrator agent flag while assistants retain theirs — v2/tests/test_launch_agent.py::test_launch_agent
+lib/dan/team/CONDITIONS.md:11  - The task list switch and seat role select the exported ID — v2/tests/test_task_list_env.py::test_task_list_env
+lib/dan/team/CONDITIONS.md:12  - The seat environment retains shared flags and settings in launch order — v2/tests/test_seat_env_shape.py::test_seat_env_shape
+lib/dan/team/CONDITIONS.md:13  - Per-seat task list selection honors aliases, overrides and removals — v2/tests/test_team_ports.py::test_lists_match_launch_overlays
+lib/dan/team/CONDITIONS.md:14  - Scripts clear inherited task list IDs when the seat has none — v2/tests/test_launch_task_list.py::test_launched_task_list
+lib/dan/team/CONDITIONS.md:15  - Staff and lane launch scripts retain their exact bytes — v2/tests/integration/test_launch_seat_bytes.py::test_write_launch_script_bytes
+lib/dan/team/CONDITIONS.md:16  - A lazy import that closes the loop is detected by the package graph — v2/tests/test_team_graph.py::test_graph_catches_lazy_return_edge
+lib/dan/team/CONDITIONS.md:17  - A newer start carries the full agent check state and prior session IDs — v2/tests/test_team_merge_starts.py::test_a_newer_disk_start_carries_its_fields
+lib/dan/team/CONDITIONS.md:18  - An older start leaves the current agent check state alone — v2/tests/test_team_merge_starts.py::MergeStartsTests::test_an_older_disk_start_leaves_the_agent_check_state
+lib/dan/team/CONDITIONS.md:19  - Stop records move as a whole while unrelated saved fields survive — v2/tests/test_team_merge_stops.py::TestMergeStops::test_stop_records_move_whole
+lib/dan/team/CONDITIONS.md:20  - A directory at the configuration path stays intact and produces one warning — v2/tests/test_team_approve_dirs.py::test_approve_dirs_config_is_directory
+lib/dan/team/CONDITIONS.md:21  - Launch exports expand paths against the isolated home — v2/tests/test_team_launch.py::test_write_launch_script_uses_isolated_home
+lib/dan/team/CONDITIONS.md:22  - Landing lanes keep the session's incremental build setting — v2/tests/test_team_launch.py::test_landing_lane_keeps_session_incremental_setting
+lib/dan/team/CONDITIONS.md:23  - Every session gets zone.mk and only lanes receive zone variables — v2/tests/test_team_launch.py::test_every_session_gets_zone_mk_and_only_a_lane_gets_its_walls
+lib/dan/team/CONDITIONS.md:24  - Each lane exports the ledger directory the patrol reads — v2/tests/test_team_launch.py::test_a_lane_names_the_ledger_folder_the_patrol_reads
+lib/dan/team/CONDITIONS.md:25  - The docs seat has its own model and clears the standing worktree — v2/tests/test_seat_env_shape.py::test_seat_env_model
+lib/dan/team/CONDITIONS.md:26  - The shared session exports supply expanded launch values — v2/tests/test_switch_on.py::test_base_environment_comes_from_session_env_and_is_expanded
+lib/dan/team/CONDITIONS.md:27  - The session path prefix precedes the loop binaries — v2/tests/test_switch_on.py::test_path_puts_session_path_head_before_codeteam_bin
+lib/dan/team/CONDITIONS.md:28  - The v5.5 launcher drops the shared trailing unset and clears an absent task list — v2/tests/test_switch_on.py::test_v55_script_unsets_only_the_task_list
+lib/dan/team/CONDITIONS.md:29  - Designers share the product's milestone list — v2/tests/test_milestones_list_id.py::test_milestones_list_id_uses_product_name
+lib/dan/team/CONDITIONS.md:30  - Only an absent list key requests an unset — v2/tests/test_task_list_unset.py::test_task_list_unset
+lib/dan/team/CONDITIONS.md:31  - The launcher emits exactly the selected seat's task list assignment — v2/tests/test_launch_task_list.py::test_launch_script_task_list
+lib/dan/team/CONDITIONS.md:32  - Installer errors produce a single warning through the supplied log — v2/tests/test_team_ports.py::test_default_log_receives_installer_failure_once
+lib/dan/team/CONDITIONS.md:33  - Agent files use the same seat launch target and overrides as the launcher — v2/tests/test_session_agent_file.py::test_session_agent_file
+lib/dan/team/CONDITIONS.md:34  - An agent check replays delta listings across a resume — v2/tests/test_check_agents_resume.py::test_check_agents_resume
+lib/dan/team/CONDITIONS.md:35  - A missing request lead allows at most three consecutive resumes — v2/tests/test_check_agents_resume.py::test_check_agents_resume_chain
+lib/dan/team/CONDITIONS.md:36  - The agent check sends a single alert when retries end — v2/tests/test_check_agents.py::CheckAgentsTests::test_still_missing_after_the_resume_alerts_once_and_never_resumes_again
+lib/dan/team/CONDITIONS.md:37  - A resume turn holds the lock across publication and preserves the record on failure — v2/tests/test_patrol_ports.py::test_turn_is_exclusive_and_a_failed_change_preserves_the_record
+lib/dan/team/CONDITIONS.md:38  - Clearing a wake preserves a newer request — v2/tests/test_clear_wake.py::test_clear_wake
+lib/dan/team/CONDITIONS.md:39  - A halt during a stagger prevents the next start — v2/tests/test_up_start.py::test_up_start_halted
+lib/dan/team/CONDITIONS.md:40  - A detached wake allows the full launch wait and reports the output tail — v2/tests/integration/test_wake_run_launch.py::test_wake_run_launches_without_timeout_and_notifies_output
+lib/dan/team/CONDITIONS.md:41  - Cleanup accepts only the worktree root — v2/tests/test_patrol_ports.py::test_worktree_must_be_its_own_root
+lib/dan/team/CONDITIONS.md:42  - Helper state follows transcript and parent evidence — v2/tests/test_helper_state.py::test_helper_state
+lib/dan/team/CONDITIONS.md:43  - Prompt reads preserve Unicode separators within a JSON line — v2/tests/test_patrol_ports.py::test_first_prompt_reads_physical_records
+lib/dan/team/CONDITIONS.md:44  - A session may send only as its own seat — v2/tests/test_say.py::test_say_sender_is_session
+lib/dan/team/CONDITIONS.md:45  - Unknown recipient detection respects cross-team forwarding and fallback — v2/tests/test_say_unknown.py::test_unknown_names
+lib/dan/team/CONDITIONS.md:46  - Agent checks log the native error name for missing transcripts and malformed agent files — v2/tests/test_check_agents_resume.py::test_agent_check_logs_native_read_error
+lib/dan/team/CONDITIONS.md:50  - Bounded reads provide the transcript state and the last prompt to the loop — v2/tests/test_scheduler_between_turns.py::BetweenTurnsTests::test_transcript_state
+lib/dan/team/CONDITIONS.md:51  - Transcript reads stay within the byte bound — tests/unit/test_dan_read_tail.py::test_tail_byte_bound
+lib/dan/team/CONDITIONS.md:52  - Cut and unfinished lines survive a tail read — tests/unit/test_dan_read_tail.py::test_tail_keeps_partial_edge_lines
+lib/dan/team/CONDITIONS.md:53  - An unreadable transcript returns None — tests/unit/test_dan_read_tail.py::test_tail_unreadable
+lib/dan/team/CONDITIONS.md:54  - A missing installer record supplies defaults and invalid records are refused — zone/tests/test_codeteam_install_record.py::test_install_record
+lib/dan/team/CONDITIONS.md:55  - Mail forwarding translates only the manifest argument — tests/unit/test_codeteam_mail_route.py::test_message_text_naming_a_path_is_not_rewritten
+lib/dan/team/CONDITIONS.md:56  - A scratch manifest named after a real team stays local — tests/unit/test_codeteam_mail_route.py::test_a_scratch_manifest_only_named_like_a_team_stays_here
+lib/dan/testing/CONDITIONS.md:1  - The root conftest registers dan.testing with kind testing — tests/unit/test_dan_layers.py::test_plugin_loaded
+lib/dan/testing/CONDITIONS.md:2  - The plugin may use data, pure, ports, fakes and contracts, never adapters or logic — tests/unit/test_dan_layers.py::test_testing_dependencies
+lib/dan/testing/CONDITIONS.md:3  - The zone checkout fixture keeps file edits and the fake Git working tree in sync — tests/zone/unit/test_commit_record.py::test_change_is_not_clean
+lib/dan/testing/CONDITIONS.md:4  - Copying a receipt project excludes Git maintenance locks — tests/zone/unit/test_receipt_team.py::test_team_copy_excludes_git_lock
+lib/dan/testing/CONDITIONS.md:5  - Inline, multiline and home-relative manifests select the same lane through Make and the fake checkout — tests/zone/unit/test_zone_tool_ccjin_make.py::test_zone_test_one_via_jin
+lib/dan/testing/CONDITIONS.md:9  - A queue scenario shares one fake clock, process table, file store and launch service — tests/buildq/scenarios/test_scheduling.py::test_run_lifecycle
+lib/dan/testing/CONDITIONS.md:10  - Both job installers can observe the plist at each retirement — tests/buildq/watchdog/test_watchdog_install.py::test_install_retires_suffixed_old_job
+lib/dan/testing/CONDITIONS.md:14  - Team fixtures supply isolated session, filesystem and clock inputs — v2/tests/test_team_ports.py::test_state_lock_and_update
+lib/dan/testing/CONDITIONS.md:15  - Task fixtures set ages relative to one observation time — v2/tests/test_cmd_lists.py::test_integration_lists
+lib/dan/testing/CONDITIONS.md:16  - Patrol reads the same lane records and paths as the seat source — v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_exceptions
+lib/dan/testing/CONDITIONS.md:20  - Independent worktree histories preserve commit times and the common observation time — v2/tests/test_own_work_time.py::test_own_work_time
+lib/dan/testing/CONDITIONS.md:21  - The stagger clock records each requested delay — v2/tests/test_up_start.py::test_up_start_after_observation
+lib/dan/testing/CONDITIONS.md:22  - Shared transcript records cover original and resumed helper prompts — v2/tests/test_quiet_judges_lanes.py::test_open_work_order_leads
+lib/dan/testing/CONDITIONS.md:23  - Launch, up and wake share staggered observations and start timestamps — v2/tests/integration/test_wake_run_launch.py::test_wake_launch_survives_five_consecutive_held_starts
+lib/dan/testing/CONDITIONS.md:27  - Hook fixtures isolate event state and fake storage — tests/runtime/integration/test_zone_guard_hook_wiring.py::test_run_hook_matches_subprocess
+lib/dan/testing/CONDITIONS.md:28  - A linked request fixture carries separate base, index, working contents and receipts — tests/runtime/integration/test_zone_guard_shell_writes.py::test_shell_writes
+lib/dan/testing/CONDITIONS.md:29  - Guard decisions use a common table of inputs and expectations — zone/tests/test_zone_guard_decisions.py::test_zone_decision
+lib/dan/testing/CONDITIONS.md:33  - Scripted pane observations and a private mailbox preserve prompt order across polls — v2/tests/test_scheduler_run.py::RealTickRunTests::test_run_delivers_three_due_messages_in_three_ticks_with_quick_pauses
+lib/dan/testing/CONDITIONS.md:37  - Fake command and plugin inputs share the scheduler machine — v2/tests/test_plugin_layer.py::PluginTests::test_startup_brings_back_autostart_teams_only
+lib/dan/testing/CONDITIONS.md:38  - Reusable snapshots reproduce the deck's expected rows — v2/tests/test_deck_render.py::test_each_screen_row_shows_its_facts_and_colours
+lib/dan/testing/CONDITIONS.md:39  - Queue cleanup captures detached shell arguments without executing them — tests/unit/test_codeteam_stale_targets.py::StaleTargetsTests::test_one_background_removal_per_root_with_quoted_trash_path
+lib/dan/testing/CONDITIONS.md:40  - Command reads follow the fake checkout through merges and detached HEAD — tests/unit/test_codeteam_unlanded_commits.py::test_a_merged_branchs_commits_count_and_the_merge_does_not
+lib/dan/testing/CONDITIONS.md:44  - The in-memory request fixture keeps the zone tip unchanged until join succeeds — zone/tests/test_codeteam_ccwuji_requests.py::test_join
+lib/dan/testing/CONDITIONS.md:45  - The command fixture observes each wait policy on the fake process port — zone/tests/test_codeteam_ccwuji_seams.py::test_narrow_folder
+lib/dan/testing/CONDITIONS.md:46  - Linked history fixtures expose Wuji publication through local and remote Git refs — zone/tests/test_codeteam_ccwuji_history.py::test_publish
+lib/dan/testing/CONDITIONS.md:50  - The team and ports share the same in-memory work orders, findings and queue — tests/unit/test_landing_review_records.py::test_set_release_waits_for_every_member
+lib/dan/testing/CONDITIONS.md:51  - The set fixture can represent membership in the log or only in old records — tests/unit/test_landing_review_sets.py::test_a_sets_commits_before_its_last_are_inner
+lib/dan/testing/CONDITIONS.md:52  - Landing tests can observe direct collaborators against one fake disk and clock — tests/unit/test_land_queue_journal.py::test_checkout_and_result_hold_the_itest_lock
+lib/dan/testsel/CONDITIONS.md:1  - A declared seed limits the roots selected for testing — tests/unit/test_codeteam_declared_seed.py::test_declared_seed
+lib/dan/testsel/CONDITIONS.md:2  - Cargo lock changes include affected workspace dependants — tests/unit/test_lock_reach.py::test_lock_changed_folders
+lib/dan/testsel/CONDITIONS.md:3  - An incomplete caller or callee answer cannot narrow a test run — tests/unit/test_codeteam_codegraph_complete.py::test_codegraph_complete
+lib/dan/testsel/CONDITIONS.md:4  - Only a trimmed value of 1 selects tests by name — tests/unit/test_codeteam_kinds_mode.py::test_only_exactly_one_after_strip_turns_kinds_on
+lib/dan/testsel/CONDITIONS.md:5  - Record summaries return unique paths in order — tests/unit/test_codeteam_record_paths.py::test_record_paths
+lib/dan/testsel/CONDITIONS.md:6  - A unit refusal names the affected keys and commands — tests/unit/test_unit_record_refusal.py::UnitRecordRefusalTests::test_keys_and_commands_are_actionable
+lib/dan/testsel/CONDITIONS.md:7  - Unnamed tests outside the unit collection can run in another group — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_named_and_unnamed_selection
+lib/dan/testsel/CONDITIONS.md:8  - A collection probe preserves user arguments and removes its own options — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_probe_preserves_user_options_only
+lib/dan/timefmt/CONDITIONS.md:1  - ISO timestamps retain offsets and fractions, invalid or missing values give None — tests/unit/test_dan_timefmt.py::test_epoch
+lib/dan/timefmt/CONDITIONS.md:2  - Session timestamps expand Z and leave invalid-date handling to the caller — tests/unit/test_dan_timefmt.py::test_session_epoch
+lib/dan/timefmt/CONDITIONS.md:3  - Alert ages use seconds, minutes and seconds, or hours and minutes — tests/unit/test_dan_timefmt.py::test_age
+lib/dan/timefmt/CONDITIONS.md:4  - Timers clamp negatives, switch at one hour and mark missing input — tests/unit/test_dan_timefmt.py::test_timer
+lib/dan/timefmt/CONDITIONS.md:5  - Job run times add together, with zero for cached answers and None for absent timings — tests/unit/test_dan_ran_seconds.py::test_ran_seconds
+lib/dan/timefmt/CONDITIONS.md:6  - Build time counts only job lines followed immediately by a summary — tests/unit/test_codeteam_build_seconds.py::test_build_seconds_sums_only_jobs_followed_by_summary
+lib/dan/timefmt/CONDITIONS.md:7  - UTC savings timestamps require extended form, truncate fractions and accept end-of-day leap seconds — tests/unit/test_dan_timefmt.py::test_utc_epoch
+lib/dan/timefmt/CONDITIONS.md:8  - Compact deck durations show days past 24 hours and omit seconds past a minute — tests/unit/test_dan_timefmt.py::test_duration
+lib/dan/timefmt/CONDITIONS.md:9  - Clock readings show zero-padded hours and minutes with optional seconds — tests/unit/test_dan_timefmt.py::test_clock_text
+lib/dan/timefmt/CONDITIONS.md:10  - The default stamp has the local offset and whole seconds — lib/dan/tests/test_stamp.py::test_default_stamp
+lib/dan/timefmt/CONDITIONS.md:11  - Explicit instants include epoch zero and retain Dan's local formats — lib/dan/tests/test_stamp.py::test_local_stamps
+lib/dan/timefmt/CONDITIONS.md:12  - UTC stamps distinguish Z, numeric offsets and optional fractions — lib/dan/tests/test_stamp.py::test_utc_stamps
+lib/dan/timefmt/CONDITIONS.md:13  - Unrepresentable instants raise ClockError — lib/dan/tests/test_stamp.py::test_invalid_stamp
+lib/dan/timefmt/CONDITIONS.md:14  - CPU durations accept the day and hour fields emitted by ps — zone/tests/test_hang_rule.py::test_parse_cputime
+lib/dan/timefmt/CONDITIONS.md:15  - Queue durations use the default for blank values and reject malformed numbers — tests/buildq/slot/test_slot_env_seconds.py::test_env_seconds
+lib/dan/timefmt/CONDITIONS.md:16  - A hang requires the configured quiet interval and low CPU use — zone/tests/test_hang_rule.py::test_hang_watch
+lib/dan/timefmt/CONDITIONS.md:17  - Build phases contribute only their observed durations — tests/unit/test_codeteam_build_clock.py::test_seconds
+lib/dan/timefmt/CONDITIONS.md:18  - Overlapping run intervals contribute elapsed time once — tests/unit/test_codeteam_run_union.py::test_run_union
+lib/dan/transcripts/CONDITIONS.md:1  - System turn endings and local commands end turns, compaction summaries give no verdict — tests/unit/test_dan_transcripts.py::test_record_state
+lib/dan/transcripts/CONDITIONS.md:2  - Tail decoding ignores invalid UTF-8 and retains cut and unfinished lines — tests/unit/test_dan_transcripts.py::test_tail_lines
+lib/dan/transcripts/CONDITIONS.md:3  - JSON decoding skips malformed lines without discarding valid scalars — tests/unit/test_dan_transcripts.py::test_decoded
+lib/dan/transcripts/CONDITIONS.md:4  - Record parsing keeps only objects and accepts byte JSON with a BOM — tests/unit/test_dan_transcripts.py::test_parse_lines
+lib/dan/transcripts/CONDITIONS.md:5  - Incremental windows retain only whole records while unfinished lines can supply state — tests/unit/test_dan_transcripts.py::test_parse_window
+lib/dan/transcripts/CONDITIONS.md:6  - Latest state and most recent team prompt are independent — tests/unit/test_dan_transcripts.py::test_scan
+lib/dan/transcripts/CONDITIONS.md:7  - Header fields retain message order and punctuation — tests/unit/test_dan_transcripts.py::test_prompt_header
+lib/dan/transcripts/CONDITIONS.md:8  - Matching recognizes literal headers at line starts in bare and pasted prompts — tests/unit/test_dan_transcripts.py::test_prompt_names
+lib/dan/transcripts/CONDITIONS.md:9  - Text blocks join with spaces and ignore non-object items — tests/unit/test_dan_transcripts.py::test_message_text
+lib/dan/transcripts/CONDITIONS.md:10  - Team prompts preserve the user's original text — tests/unit/test_dan_transcripts.py::test_record_prompt
+lib/dan/transcripts/CONDITIONS.md:11  - Typed prompts exclude meta and tool-result records — tests/unit/test_dan_transcripts.py::test_typed
+lib/dan/transcripts/CONDITIONS.md:12  - The most recent main-thread prompt starts the Stop hook's turn — tests/unit/test_dan_transcripts.py::test_turn_lines
+lib/dan/transcripts/CONDITIONS.md:13  - The latest nonempty main-thread reply supplies the handoff text — tests/unit/test_dan_transcripts.py::test_last_reply
+lib/dan/transcripts/CONDITIONS.md:14  - Helper scans retain tool calls, results, completion and handback evidence — v2/tests/test_helper_state.py::test_helper_state
+lib/dan/transcripts/CONDITIONS.md:15  - Earlier session IDs are preserved across restarts — v2/tests/test_seat_sid_history.py::test_earlier_sids
+lib/dan/transcripts/CONDITIONS.md:16  - Agent listings respect the start timestamp and replay additions and removals in order — v2/tests/test_initial_agents.py::test_initial_agents
+lib/dan/wujiflow/CONDITIONS.md:1  - Read the selected manifest on every history lookup and reject unsupported histories — zone/tests/test_codeteam_ccwuji.py::test_history
+lib/dan/wujiflow/CONDITIONS.md:2  - The ZIT lock is shared by linked worktrees and released on exit — zone/tests/test_codeteam_jj_lock_holder.py::test_zit_lock_excludes_other_holders
+lib/dan/wujiflow/CONDITIONS.md:3  - Nonblocking acquisition leaves the current holder record intact — zone/tests/test_codeteam_jj_lock_holder.py::test_try_exclusive
+lib/dan/wujiflow/CONDITIONS.md:4  - A quoted zone key names one file in the Git common directory — zone/tests/test_codeteam_jj.py::test_zone_file_worktree_squash
+lib/dan/wujiflow/CONDITIONS.md:5  - Setup installs the guard and writes the exclude entry once — zone/tests/test_codeteam_ccwuji.py::test_setup_repo
+lib/dan/wujiflow/CONDITIONS.md:6  - Resolve unique change and commit prefixes, treating @- as HEAD — zone/tests/test_codeteam_jj_revisions.py::test_resolve_revision
+lib/dan/wujiflow/CONDITIONS.md:7  - Tree reads preserve Git ordering and reject filesets — zone/tests/test_codeteam_jj_file_list.py::test_file_list_revision
+lib/dan/wujiflow/CONDITIONS.md:8  - Refuse a bad revision or existing fix folder before creating a request — zone/tests/test_codeteam_jj_fix_folder.py::test_fix_folder_refused_before_add
+lib/dan/wujiflow/CONDITIONS.md:9  - Collapse a whole directory only when the request covers every tracked descendant — zone/tests/test_codeteam_ccwuji_folders.py::test_add_request_folder_collapse
+lib/dan/wujiflow/CONDITIONS.md:10  - A multi-batch request retries a failed Git launch and reports cleanup failures — zone/tests/test_codeteam_ccwuji_folders.py::test_add_request_folder
+lib/dan/wujiflow/CONDITIONS.md:11  - Temporary widening reports only the gained paths in sparse list order — zone/tests/test_codeteam_ccwuji_seams.py::test_widen_for_run
+lib/dan/wujiflow/CONDITIONS.md:12  - Narrowing leaves the configured paths and obeys the caller's wait flag — zone/tests/test_codeteam_ccwuji_seams.py::test_narrow_folder
+lib/dan/wujiflow/CONDITIONS.md:13  - Only selected changes are saved and a repeat save returns an empty tuple — zone/tests/test_codeteam_ccwuji_requests.py::test_save_paths
+lib/dan/wujiflow/CONDITIONS.md:14  - Join distinguishes a moved base from a conflict or a completed join — zone/tests/test_codeteam_ccwuji_requests.py::test_join
+lib/dan/wujiflow/CONDITIONS.md:15  - A completed join survives a checkout synchronization failure with a warning — zone/tests/test_codeteam_ccwuji_seams.py::test_join
+lib/dan/wujiflow/CONDITIONS.md:16  - Only top-level receipt conflicts can be resolved automatically — zone/tests/test_codeteam_ccwuji_join_receipts.py::test_join
+lib/dan/wujiflow/CONDITIONS.md:17  - A squash writes both the change and commit records — zone/tests/test_codeteam_ccwuji_commit_records.py::test_squash
+lib/dan/wujiflow/CONDITIONS.md:18  - Rework preserves the caller's paragraphs and strips generated request and trailer text — zone/tests/test_codeteam_jj_rework_caller_text.py::test_rework_caller_text
+lib/dan/wujiflow/CONDITIONS.md:19  - Withdrawal keeps the old commit before removing the zone records — zone/tests/test_codeteam_ccwuji_commit_records.py::test_withdraw
+lib/dan/wujiflow/CONDITIONS.md:20  - Trial merges return the conflict paths and leave integration alone — zone/tests/test_codeteam_ccwuji_landing.py::test_would_merge
+lib/dan/wujiflow/CONDITIONS.md:21  - A failed land reports whether integration moved — zone/tests/test_codeteam_ccwuji_landing.py::test_land
+lib/dan/wujiflow/CONDITIONS.md:22  - Back-out verifies the returned origin position — zone/tests/test_codeteam_ccwuji_landing.py::test_reset_integration
+lib/dan/wujiflow/CONDITIONS.md:23  - Publish distinguishes a moved base from a command refusal — zone/tests/test_codeteam_ccwuji_landing.py::test_publish
+lib/dan/wujiflow/CONDITIONS.md:24  - Zone moves defer busy zones without sleeping — zone/tests/test_codeteam_ccwuji_requests.py::test_move_zones_busy
+lib/dan/wujiflow/CONDITIONS.md:25  - A vanished request folder permits one immediate retry — zone/tests/test_codeteam_ccwuji_move_zones.py::test_move_zones_retry
+lib/dan/wujiflow/CONDITIONS.md:26  - A later request stays outside an already approved squash during replay — zone/tests/test_codeteam_ccwuji_replay.py::test_move_zones_carried_only
+lib/dan/wujiflow/CONDITIONS.md:27  - A moved remote resets integration and preserves the pending squash — zone/tests/test_codeteam_ccwuji_replay.py::test_publish_refuses_when_origin_moved
+lib/dan/wujiflow/CONDITIONS.md:28  - Receipt replay preserves the published receipts and refuses dirty zone folders — zone/tests/test_codeteam_ccwuji_receipts.py::test_receipt_conflicts
+lib/dan/wujiflow/CONDITIONS.md:29  - Promotion accepts only Git commits and rejects the working copy — zone/tests/test_codeteam_jj_revisions.py::test_commit_of
+lib/dan/zone/CONDITIONS.md:1  - Changed test key values invalidate the command receipt — tests/zone/integration/test_ccjin_key_words_receipt.py::test_command_receipt_identity
+lib/dan/zone/CONDITIONS.md:2  - Narrowed pytest arguments produce a separate command receipt — tests/zone/integration/test_ccjin_key_words_receipt.py::test_command_receipt_identity
+lib/dan/zone/CONDITIONS.md:3  - An empty narrowed folder earns no proof — tests/zone/unit/test_narrowed_no_run.py::test_narrowed_no_run
+lib/dan/zone/CONDITIONS.md:4  - A Jin check requests the sparse paths it needs — tests/zone/unit/test_ccjin_widen_call.py::test_ccjin_widen_call
+lib/dan/zone/CONDITIONS.md:5  - The distributed zone specification includes its interface section — tests/zone/integration/test_cmd_init_docs.py::test_shipped_zone_spec
+lib/dan/zone/CONDITIONS.md:6  - Copying a scratch team leaves its Git locks behind — tests/zone/unit/test_receipt_team.py::test_team_copy_excludes_git_lock
+lib/dan/zone/CONDITIONS.md:7  - Scratch templates disable automatic Git maintenance — tests/zone/unit/test_receipt_team.py::test_team_template_disables_git_maintenance
+lib/dan/zone/CONDITIONS.md:8  - The request records which paths need widening — tests/zone/unit/test_widen_request.py::test_ccwuji_widen_record
+lib/dan/zone/CONDITIONS.md:9  - A manifest checker overrides the repository check and retains its diagnostics — tests/zone/integration/test_zone_check_linter.py::test_zone_check
+lib/dan/zone/CONDITIONS.md:10  - A failing linter refuses the run before queue creation — tests/zone/integration/test_zone_check_linter.py::test_zone_check
+lib/dan/zone/CONDITIONS.md:11  - Interleaved review records are retained in order — tests/zone/integration/test_zone_review_findings.py::test_interleaved_reviews_survive_check
+lib/dan/zone/CONDITIONS.md:12  - The findings reader separates ordinary and security findings — tests/zone/unit/test_review_records.py::test_review_findings
+lib/dan/zone/CONDITIONS.md:13  - A missing folder has no findings — tests/zone/integration/test_zone_review_findings.py::test_missing_folder_has_no_findings
+lib/dan/zone/CONDITIONS.md:14  - A concurrent review survives guard updates — tests/zone/integration/test_zone_review_findings.py::test_interleaved_reviews_survive_check
+lib/dan/zone/CONDITIONS.md:15  - A planted temporary link cannot redirect a review — tests/zone/integration/test_zone_review_findings.py::test_symlink_is_never_a_write_target
+lib/dan/zone/CONDITIONS.md:16  - A lock link cannot create a victim file — tests/zone/integration/test_zone_review_findings.py::test_symlink_is_never_a_write_target
+lib/dan/zone/CONDITIONS.md:17  - Published records are complete after replacement — lib/dan/contracts/test_files.py::test_atomic_publication
+lib/dan/zone/CONDITIONS.md:18  - A changed environment key prevents receipt reuse — tests/zone/integration/test_ccjin_key_words_receipt.py::test_command_receipt_identity
+lib/dan/zone/CONDITIONS.md:19  - A command that invokes Jin runs without another Jin wrapper — tests/zone/integration/test_zone_tool_ccjin_nested.py::test_ccjin_command_position
+lib/dan/zone/CONDITIONS.md:20  - Teams using Jin execute the selected test command — tests/zone/unit/test_receipt_team.py::test_ccjin_team_test
+lib/dan/zone/CONDITIONS.md:21  - Cross checks cache each target independently of the native check — tests/zone/integration/test_zone_tool_check_cmd.py::test_target_check_identity
+lib/dan/zone/CONDITIONS.md:22  - Different Make commands have independent cached results — tests/zone/integration/test_zone_tool_fallback_cached.py::test_cached_command_identity
+lib/dan/zone/CONDITIONS.md:23  - A waiting fallback can use the record written by its predecessor — tests/zone/unit/test_queue_fallback.py::test_cached_wait
+lib/dan/zone/CONDITIONS.md:24  - A detached fallback completes and writes its result — tests/program/test_child_entries.py::test_detached_zone_fallback
+lib/dan/zone/CONDITIONS.md:25  - Recorded test output retains the result — tests/zone/unit/test_record_output.py::test_record_result
+lib/dan/zone/CONDITIONS.md:26  - Durations are summed per file across test legs — tests/zone/unit/test_zone_tool_file_seconds.py::test_file_seconds
+lib/dan/zone/CONDITIONS.md:27  - A cached record must match the selected group — tests/zone/unit/test_zone_tool_kinds.py::test_record_hit_requires_matching_kind_in_both_branches
+lib/dan/zone/CONDITIONS.md:28  - The innermost named group determines collection — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs
+lib/dan/zone/CONDITIONS.md:29  - Explicit pytest paths respect group selection — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs
+lib/dan/zone/CONDITIONS.md:30  - Make's integration group reaches pytest collection — tests/zone/unit/test_zone_tool_no_tests_run.py::test_integration_group_reaches_pytest
+lib/dan/zone/CONDITIONS.md:31  - Finishing one run cleans only its own temporary directory — tests/zone/integration/test_zone_tool_own_tmpdir.py::test_independent_tmpdirs
+lib/dan/zone/CONDITIONS.md:32  - Concurrent pytest runs use separate temporary roots — tests/zone/integration/test_zone_tool_own_tmpdir.py::test_independent_tmpdirs
+lib/dan/zone/CONDITIONS.md:33  - Warming a fresh checkout reports nothing to clone — tests/zone/integration/test_zone_tool_warm_fresh_tree.py::test_warm_fresh_tree_without_cargo_target
+lib/dan/zone/CONDITIONS.md:34  - A missing Jin executable produces a broken answer — tests/zone/unit/test_ccjin_json.py::test_ccjin_json_missing_binary
+lib/dan/zone/CONDITIONS.md:35  - Run logs include only counts Jin supplied — tests/zone/unit/test_ccjin_run_log.py::test_ccjin_run_log
+lib/dan/zone/CONDITIONS.md:36  - A failed Jin run retains its diagnostic tail — tests/zone/unit/test_ccjin_run_log.py::test_ccjin_run_log_stderr
+lib/dan/zone/CONDITIONS.md:37  - A failed or interrupted check attempts to restore the request and preserves retry state on failure — tests/zone/unit/test_ccjin_widen_call.py::test_ccjin_widen_call
+lib/dan/zone/CONDITIONS.md:38  - A cover selects files at the current revision in repository order — tests/zone/unit/test_ccjin_widen_call.py::test_files
+lib/dan/zone/CONDITIONS.md:39  - Narrowing restores the request through Wuji — tests/zone/unit/test_ccjin_widen_call.py::test_narrow
+lib/dan/zone/CONDITIONS.md:40  - Only a worktree with a readable Wuji request record is eligible for temporary widening — tests/zone/unit/test_ccjin_widen_call.py::test_request
+lib/dan/zone/CONDITIONS.md:41  - A temporary widen returns only the sparse paths the checkout gained — tests/zone/unit/test_ccjin_widen_call.py::test_widen
+lib/dan/zone/CONDITIONS.md:42  - Changing the checker invalidates its cached result — tests/zone/unit/test_check_cache.py::test_check_cache
+lib/dan/zone/CONDITIONS.md:43  - Checker exit five produces a distinct uncached refusal — tests/zone/unit/test_check_cache.py::test_check_exit_five_could_not_run
+lib/dan/zone/CONDITIONS.md:44  - The checker display quotes paths containing spaces — tests/zone/unit/test_check_cache.py::test_check_shows_quoted_path
+lib/dan/zone/CONDITIONS.md:45  - An unreadable checker has a distinct identity from a missing or readable file — tests/zone/unit/test_check_cache.py::test_checker_identity_unreadable_file
+lib/dan/zone/CONDITIONS.md:46  - Only an explicitly group-blind checker shares a result across groups — tests/zone/unit/test_check_groups.py::test_check_group_blind
+lib/dan/zone/CONDITIONS.md:47  - A direct check keeps its group distinct from the all-groups cache — tests/zone/unit/test_check_groups.py::test_make_check_group_scope
+lib/dan/zone/CONDITIONS.md:48  - A commit query uses its lane's check selection — tests/zone/unit/test_cmd_commit_record.py::test_cmd_commit_record
+lib/dan/zone/CONDITIONS.md:49  - Initializing docs fills missing files and preserves existing edits — tests/zone/unit/test_cmd_init_docs.py::test_cmd_init_docs
+lib/dan/zone/CONDITIONS.md:50  - The status command reports missing executables and unnamed lanes — tests/zone/unit/test_cmd_test_status.py::test_cmd_test_status
+lib/dan/zone/CONDITIONS.md:51  - A hung run on a clean tree records failure — tests/zone/unit/test_commit_record.py::test_clean_hung_commit_record_is_failure
+lib/dan/zone/CONDITIONS.md:52  - Clean passing runs produce commit evidence — tests/zone/unit/test_commit_record.py::test_clean_pass_commit_record
+lib/dan/zone/CONDITIONS.md:53  - Commit answers respect keys and groups — tests/zone/unit/test_commit_record.py::test_commit_record_answer
+lib/dan/zone/CONDITIONS.md:54  - An unborn tree has no commit and cannot count as clean — tests/zone/unit/test_commit_record.py::test_no_head_records_no_commit_and_not_clean
+lib/dan/zone/CONDITIONS.md:55  - A reusable record can answer at a later commit — tests/zone/unit/test_commit_record.py::test_record_at_a_later_commit
+lib/dan/zone/CONDITIONS.md:56  - Commit evidence accounts for sparse paths and excludes test records — tests/zone/unit/test_commit_record.py::test_sparse_commit_evidence
+lib/dan/zone/CONDITIONS.md:57  - An unfinished record fails status and cannot satisfy a cache lookup — tests/zone/unit/test_commit_record.py::test_unfinished_record_fails_status_and_cannot_answer_cache
+lib/dan/zone/CONDITIONS.md:58  - The caller's explicit class wins over the worktree setting — tests/zone/unit/test_drop_tree_class.py::test_submit_ignores_tree_class
+lib/dan/zone/CONDITIONS.md:59  - Blank duration settings use the default and fractional seconds are preserved — tests/zone/unit/test_env_seconds.py::test_env_seconds
+lib/dan/zone/CONDITIONS.md:60  - A check grants only the scope it covered — tests/zone/unit/test_guard_commands.py::test_check_scopes
+lib/dan/zone/CONDITIONS.md:61  - A corrected command is judged on its own result — tests/zone/unit/test_guard_commands.py::test_corrected_command
+lib/dan/zone/CONDITIONS.md:62  - Group settings survive the guard command — tests/zone/unit/test_guard_commands.py::test_group_env
+lib/dan/zone/CONDITIONS.md:63  - Guard records distinguish test groups — tests/zone/unit/test_guard_commands.py::test_group_records
+lib/dan/zone/CONDITIONS.md:64  - Guard refusals and grants respect the landing context — tests/zone/unit/test_guard_commands.py::test_guards
+lib/dan/zone/CONDITIONS.md:65  - A child producing output can run past the idle window — tests/zone/unit/test_hang.py::test_a_child_that_keeps_printing_runs_past_the_window_and_passes
+lib/dan/zone/CONDITIONS.md:66  - An idle child is stopped and its hang recorded — tests/zone/unit/test_hang.py::test_a_silent_idle_child_is_hung_and_recorded
+lib/dan/zone/CONDITIONS.md:67  - Test-one filters session variables and keeps home and RIT selection — tests/zone/unit/test_land_fixes_c.py::test_test_one_child_environment_is_filtered
+lib/dan/zone/CONDITIONS.md:68  - Removed failures no longer block a whole run — tests/zone/unit/test_lane_failures_gone.py::test_lane_failures_gone
+lib/dan/zone/CONDITIONS.md:69  - A test run receives a fresh temporary directory that is removed on exit — tests/zone/unit/test_lane_run_tmpdir.py::test_caller_parent_fresh_environment_and_normal_cleanup
+lib/dan/zone/CONDITIONS.md:70  - Cleanup errors leave the original failure visible — tests/zone/unit/test_lane_run_tmpdir.py::test_cleanup_errors_do_not_mask_child_failure
+lib/dan/zone/CONDITIONS.md:71  - A child exception survives temporary directory cleanup — tests/zone/unit/test_lane_run_tmpdir.py::test_exception_propagates_after_cleanup
+lib/dan/zone/CONDITIONS.md:72  - A home-relative temporary folder expands under the caller's home — tests/zone/unit/test_lane_run_tmpdir.py::test_home_caller_parent_is_read_from_home
+lib/dan/zone/CONDITIONS.md:73  - Invalid temporary parents fall back to the system temporary directory — tests/zone/unit/test_lane_run_tmpdir.py::test_invalid_caller_parent_uses_gettempdir
+lib/dan/zone/CONDITIONS.md:74  - A matching successful retry can unlock a whole run — tests/zone/unit/test_lane_whole_unlocked.py::test_lane_whole_unlocked
+lib/dan/zone/CONDITIONS.md:75  - Worktrees share ledger exclusions — tests/zone/unit/test_ledger_folder.py::test_common_excludes
+lib/dan/zone/CONDITIONS.md:76  - An explicit ledger root selects the lane's own files — tests/zone/unit/test_ledger_folder.py::test_named_folder
+lib/dan/zone/CONDITIONS.md:77  - A plain lane folder supports ledger ordering, stages, closure and backlog — tests/zone/unit/test_ledger_folder.py::test_plain_folder
+lib/dan/zone/CONDITIONS.md:78  - An empty filtered selection reports that no test ran — tests/zone/unit/test_narrowed_no_run.py::test_narrowed_no_run
+lib/dan/zone/CONDITIONS.md:79  - A narrowed Jin zone is refused before execution — tests/zone/unit/test_narrowed_no_run.py::test_narrowed_zone_refused
+lib/dan/zone/CONDITIONS.md:80  - A reused result is identified in the completed job — tests/zone/unit/test_queue_commands.py::test_answered_job
+lib/dan/zone/CONDITIONS.md:81  - Invalid classes and absent runners have distinct outcomes — tests/zone/unit/test_queue_commands.py::test_bad_class_and_absent_runner
+lib/dan/zone/CONDITIONS.md:82  - Job submit translates a failed test to exit 1 while job wait reports completion — tests/zone/unit/test_queue_commands.py::test_completion
+lib/dan/zone/CONDITIONS.md:83  - Queue creation keeps private permissions without launching tmutil — tests/zone/unit/test_queue_commands.py::test_private_queue_without_tmutil
+lib/dan/zone/CONDITIONS.md:84  - Waiting respects the caller's deadline — tests/zone/unit/test_queue_commands.py::test_queue_wait
+lib/dan/zone/CONDITIONS.md:85  - A single submission can be inspected through status — tests/zone/unit/test_queue_commands.py::test_single_and_status
+lib/dan/zone/CONDITIONS.md:86  - Queue jobs preserve arguments, paths, owner, environment and private permissions — tests/zone/unit/test_queue_commands.py::test_ticket_fields
+lib/dan/zone/CONDITIONS.md:87  - A cache hit needs no submission — tests/zone/unit/test_queue_fallback.py::test_cached_does_not_submit
+lib/dan/zone/CONDITIONS.md:88  - A waiting client can consume a cached answer — tests/zone/unit/test_queue_fallback.py::test_cached_wait
+lib/dan/zone/CONDITIONS.md:89  - A killed fallback child leaves its signal on the completed ticket — tests/zone/unit/test_queue_fallback.py::test_fallback_child_killed_records_signal
+lib/dan/zone/CONDITIONS.md:90  - Fallback runs keep the active environment and clear it when settled — tests/zone/unit/test_queue_fallback.py::test_fallback_ownership
+lib/dan/zone/CONDITIONS.md:91  - Fallback settlement distinguishes fresh records from earlier results — tests/zone/unit/test_queue_fallback.py::test_fallback_previous_mtime
+lib/dan/zone/CONDITIONS.md:92  - The runner retains ownership of jobs it claimed — tests/zone/unit/test_queue_fallback.py::test_only_runner_executes
+lib/dan/zone/CONDITIONS.md:93  - Failed pytest checks run their failures first and repeat the whole check on recovery — tests/zone/unit/test_receipt_team.py::test_ccjin_team_failed_pytest_first
+lib/dan/zone/CONDITIONS.md:94  - Receipt teams use Jin's check outcomes for gating — tests/zone/unit/test_receipt_team.py::test_ccjin_team_gates
+lib/dan/zone/CONDITIONS.md:95  - The manifest determines whether a team uses Jin — tests/zone/unit/test_receipt_team.py::test_ccjin_team_marker_is_manifest
+lib/dan/zone/CONDITIONS.md:96  - Receipt queries select the owning lane's checks — tests/zone/unit/test_receipt_team.py::test_ccjin_team_owns_readings
+lib/dan/zone/CONDITIONS.md:97  - Jin selects owned checks in manifest order and keeps unrelated checks out — tests/zone/unit/test_receipt_team.py::test_ccjin_team_owns_test_one
+lib/dan/zone/CONDITIONS.md:98  - Whole integration runs in a request require landing context — tests/zone/unit/test_receipt_team.py::test_ccjin_team_refuses_request_whole_integration
+lib/dan/zone/CONDITIONS.md:99  - A second unchanged run logs an answered receipt — tests/zone/unit/test_receipt_team.py::test_ccjin_team_run_log
+lib/dan/zone/CONDITIONS.md:100  - The run group selects the appropriate team check — tests/zone/unit/test_receipt_team.py::test_ccjin_team_test
+lib/dan/zone/CONDITIONS.md:101  - Test-one selects the team's checks for a named target — tests/zone/unit/test_receipt_team.py::test_ccjin_team_test_one
+lib/dan/zone/CONDITIONS.md:102  - The fake team disables automatic maintenance and garbage collection — tests/zone/unit/test_receipt_team.py::test_team_template_disables_git_maintenance
+lib/dan/zone/CONDITIONS.md:103  - A finished run retains the failure classification in its record — tests/zone/unit/test_record_faults.py::test_record_faults
+lib/dan/zone/CONDITIONS.md:104  - Filtered Cargo output with zero tests is classified separately — tests/zone/unit/test_record_output.py::test_cargo_filtered_zero_record
+lib/dan/zone/CONDITIONS.md:105  - A no-tests record does not count as a failed run — tests/zone/unit/test_record_output.py::test_no_tests_record_is_not_a_failure
+lib/dan/zone/CONDITIONS.md:106  - Recorded results follow the child's exit and summary — tests/zone/unit/test_record_output.py::test_record_result
+lib/dan/zone/CONDITIONS.md:107  - Swift integration summaries contribute to the recorded result — tests/zone/unit/test_record_output.py::test_swift_integration_record_result
+lib/dan/zone/CONDITIONS.md:108  - A saved sparse request is clean while private edits are dirty — tests/zone/unit/test_request_commit.py::test_commit_state
+lib/dan/zone/CONDITIONS.md:109  - A damaged guard file prevents any check and is preserved — tests/zone/unit/test_review_records.py::test_damaged_guard_file
+lib/dan/zone/CONDITIONS.md:110  - Review findings retain their owner, work order and severity — tests/zone/unit/test_review_records.py::test_review_findings
+lib/dan/zone/CONDITIONS.md:111  - Successful and failing legs both report elapsed seconds — tests/zone/unit/test_run_planned.py::test_leg_seconds_on_success_and_failure
+lib/dan/zone/CONDITIONS.md:112  - A pytest output failure stops the child before returning — tests/zone/unit/test_run_planned.py::test_pytest_output_failure_kills_before_exit
+lib/dan/zone/CONDITIONS.md:113  - Planned files batch by folder and preserve script order — tests/zone/unit/test_run_planned.py::test_run_planned
+lib/dan/zone/CONDITIONS.md:114  - Folder checks reuse results only within their scope — tests/zone/unit/test_scoped_cache.py::test_scoped_cache
+lib/dan/zone/CONDITIONS.md:115  - An immediately available lock produces no waiting message — tests/zone/unit/test_single_wait.py::test_wait_for_lock_immediate_acquisition_is_silent
+lib/dan/zone/CONDITIONS.md:116  - A blocked lock reports progress at each interval — tests/zone/unit/test_single_wait.py::test_wait_for_lock_repeats_at_each_interval_until_taken
+lib/dan/zone/CONDITIONS.md:117  - A test command inherits TMPDIR and its record keeps the key, salt and unexpanded command — tests/zone/unit/test_test_command_tmpdir.py::test_test_command_keeps_callers_tmpdir_and_records_key_salt_and_command
+lib/dan/zone/CONDITIONS.md:118  - Job waits respect the caller's shell budget — tests/zone/unit/test_wait_defaults.py::test_job_wait
+lib/dan/zone/CONDITIONS.md:119  - Automatic wait seconds reserve time for the shell — tests/zone/unit/test_wait_defaults.py::test_wait_seconds
+lib/dan/zone/CONDITIONS.md:120  - Batched arguments count UTF-8 bytes and keep oversized paths intact — tests/zone/unit/test_widen_request.py::test_argv_batches
+lib/dan/zone/CONDITIONS.md:121  - A successful widen saves the pre-run inputs in place — tests/zone/unit/test_widen_request.py::test_ccwuji_widen_record
+lib/dan/zone/CONDITIONS.md:122  - Failed widen checks still attempt the operation — tests/zone/unit/test_widen_request.py::test_check_outcomes
+lib/dan/zone/CONDITIONS.md:123  - The request check and widen use the process port — tests/zone/unit/test_widen_request.py::test_default_runner_is_proc
+lib/dan/zone/CONDITIONS.md:124  - Land failures print one warning and let the check proceed — tests/zone/unit/test_widen_request.py::test_failure_prints_one_stderr_line_without_raising
+lib/dan/zone/CONDITIONS.md:125  - Request inputs exclude partner history — tests/zone/unit/test_widen_request.py::test_git_request_folder_history
+lib/dan/zone/CONDITIONS.md:126  - Land receives the manifest, request and tree in a copied environment — tests/zone/unit/test_widen_request.py::test_invokes_land_with_exact_arguments_and_copied_environment
+lib/dan/zone/CONDITIONS.md:127  - Non-request contexts and nested jobs skip the land invocation — tests/zone/unit/test_widen_request.py::test_skipped_roots_and_environments_do_not_run
+lib/dan/zone/CONDITIONS.md:128  - An unreadable manifest prevents history validation and widening — tests/zone/unit/test_widen_request.py::test_unreadable_manifest_skips_history_and_widen
+lib/dan/zone/CONDITIONS.md:129  - Only changes to own files, the manifest or HEAD invalidate a widen record — tests/zone/unit/test_widen_request.py::test_widen_once
+lib/dan/zone/CONDITIONS.md:130  - Saving an unchanged tree rechecks the newly clean request HEAD once — tests/zone/unit/test_zone_check_request_wo.py::test_check_after_save
+lib/dan/zone/CONDITIONS.md:131  - A checker receives the request name only for nonempty request paths — tests/zone/unit/test_zone_check_request_wo.py::test_check_arguments
+lib/dan/zone/CONDITIONS.md:132  - A queue launch uses the first matching installed job or an explicit override — tests/zone/unit/test_zone_tool_buildq_launch.py::test_launch_installed_job
+lib/dan/zone/CONDITIONS.md:133  - Cargo summaries distinguish filtered runs from executed tests — tests/zone/unit/test_zone_tool_cargo_filtered_none.py::test_cargo_filtered_none
+lib/dan/zone/CONDITIONS.md:134  - Receipt lookup uses the same integration level as execution — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_all_proven_integration_level
+lib/dan/zone/CONDITIONS.md:135  - A broken Jin response identifies the refusal and reports no verdict — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_stop
+lib/dan/zone/CONDITIONS.md:136  - Type checks run first and a failed check takes precedence over a missing verdict — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test
+lib/dan/zone/CONDITIONS.md:137  - File checks run alone and restore the caller's group and bytecode settings — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test_existing_file
+lib/dan/zone/CONDITIONS.md:138  - A lane root selects checks by id — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test_folder_lane_root
+lib/dan/zone/CONDITIONS.md:139  - Folder zones exclude nested zones' checks — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test_folder_own_checks
+lib/dan/zone/CONDITIONS.md:140  - Integration uses zone checks first and falls back to integration — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test_integration_level
+lib/dan/zone/CONDITIONS.md:141  - Narrowing words participate in command selection — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_zone_test_command
+lib/dan/zone/CONDITIONS.md:142  - A non-zone folder uses a single Jin command check — tests/zone/unit/test_zone_tool_ccjin.py::test_cmd_test_one_ccjin_folder
+lib/dan/zone/CONDITIONS.md:143  - An empty unit selection cannot establish coverage — tests/zone/unit/test_zone_tool_ccjin.py::test_jin_covered_folder_without_unit_checks
+lib/dan/zone/CONDITIONS.md:144  - Cargo file selection keeps the receipt result and exit code — tests/zone/unit/test_zone_tool_ccjin_cargo_file.py::test_ccjin_test_cargo_file
+lib/dan/zone/CONDITIONS.md:145  - A Jin job has no traditional test record — tests/zone/unit/test_zone_tool_ccjin_job.py::test_new_job
+lib/dan/zone/CONDITIONS.md:146  - An in-process fallback preserves Jin's no-verdict behavior — tests/zone/unit/test_zone_tool_ccjin_job.py::test_run_here_child_start_failure_with_zone_tool_error
+lib/dan/zone/CONDITIONS.md:147  - A Jin job distinguishes failure from a broken run with no verdict — tests/zone/unit/test_zone_tool_ccjin_job.py::test_settle
+lib/dan/zone/CONDITIONS.md:148  - A landing command invoking Jin cannot be narrowed again — tests/zone/unit/test_zone_tool_ccjin_landing.py::test_ccjin_zone_test_landing
+lib/dan/zone/CONDITIONS.md:149  - A Make job selects named checks at the root and a single command for other folders — tests/zone/unit/test_zone_tool_ccjin_make.py::test_zone_test_one_via_jin
+lib/dan/zone/CONDITIONS.md:150  - A receipt bypasses the whole-suite budget without changing it — tests/zone/unit/test_zone_tool_ccjin_receipt_answer.py::test_ccjin_job_submit_ignores_whole_budget
+lib/dan/zone/CONDITIONS.md:151  - The integration group collects nested integration tests — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs
+lib/dan/zone/CONDITIONS.md:152  - Jin exceptions and usage failures yield no verdict — tests/zone/unit/test_zone_tool_exit_on_crash.py::test_exit_on_crash
+lib/dan/zone/CONDITIONS.md:153  - Cached failure handling follows the rerun policy — tests/zone/unit/test_zone_tool_fail_rerun.py::test_cached_record_answers_or_runs
+lib/dan/zone/CONDITIONS.md:154  - A reused result is relabelled or restamped in place — tests/zone/unit/test_zone_tool_fail_rerun.py::test_cached_record_group_is_logged_and_relabelled
+lib/dan/zone/CONDITIONS.md:155  - A fallback job logs and reports its own run — tests/zone/unit/test_zone_tool_fallback_tree_busy.py::test_submit_fallback_logs_and_reports_run
+lib/dan/zone/CONDITIONS.md:156  - A busy worktree blocks fallback for at most the selected budget — tests/zone/unit/test_zone_tool_fallback_tree_busy.py::test_submit_fallback_waits_for_tree
+lib/dan/zone/CONDITIONS.md:157  - Per-file timings combine the relevant duration rows — tests/zone/unit/test_zone_tool_file_seconds.py::test_file_seconds
+lib/dan/zone/CONDITIONS.md:158  - Grant selection resolves paths and option words — tests/zone/unit/test_zone_tool_grant_key.py::test_grant_key
+lib/dan/zone/CONDITIONS.md:159  - Short keys omit the ownership list and retain the group and environment — tests/zone/unit/test_zone_tool_grant_key.py::test_key_short
+lib/dan/zone/CONDITIONS.md:160  - CODETEAM_TEST_GROUP takes precedence over GROUP — tests/zone/unit/test_zone_tool_groups.py::test_group_reads_codeteam_test_group_then_group
+lib/dan/zone/CONDITIONS.md:161  - Root checks expand owned paths and skip unmatched patterns — tests/zone/unit/test_zone_tool_guard_paths.py::test_check_dir
+lib/dan/zone/CONDITIONS.md:162  - A checker reports its verdict and full output location — tests/zone/unit/test_zone_tool_guard_paths.py::test_check_prints_verdict_and_full_output_path
+lib/dan/zone/CONDITIONS.md:163  - A submission distinguishes a checker that could not run — tests/zone/unit/test_zone_tool_guard_paths.py::test_submit_check_exit_five_could_not_run
+lib/dan/zone/CONDITIONS.md:164  - A failed file blocks a whole run until cleared in the same group — tests/zone/unit/test_zone_tool_guard_paths.py::test_submit_whole_after_failure
+lib/dan/zone/CONDITIONS.md:165  - A job inherits absolute paths for home-relative team settings — tests/zone/unit/test_zone_tool_home_paths.py::test_job_environment_expands_home
+lib/dan/zone/CONDITIONS.md:166  - Manifest paths expand relative to home — tests/zone/unit/test_zone_tool_home_paths.py::test_manifest_from_home
+lib/dan/zone/CONDITIONS.md:167  - A home-relative queue receives job files — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home
+lib/dan/zone/CONDITIONS.md:168  - A moved home-relative dependency pin invalidates the run hash — tests/zone/unit/test_zone_tool_home_paths.py::test_record_hash_tracks_home_pin
+lib/dan/zone/CONDITIONS.md:169  - Warm can clone a build from a home-relative exchange — tests/zone/unit/test_zone_tool_home_paths.py::test_warm_from_exchange_home
+lib/dan/zone/CONDITIONS.md:170  - Job status shows the queue guarantee when present — tests/zone/unit/test_zone_tool_job_line.py::test_job_line
+lib/dan/zone/CONDITIONS.md:171  - A record names the selection mode only when enabled — tests/zone/unit/test_zone_tool_kinds.py::test_cmd_test_records_only_enabled_kind
+lib/dan/zone/CONDITIONS.md:172  - The selected test group and ownership determine the test plan — tests/zone/unit/test_zone_tool_kinds.py::test_plan_by_kind
+lib/dan/zone/CONDITIONS.md:173  - Kind filtering selects the checkout runner and preserves the inherited project import path — tests/zone/unit/test_zone_tool_kinds.py::test_pytest_command_and_pythonpath_follow_switch
+lib/dan/zone/CONDITIONS.md:174  - Both whole and restamped hits require a matching kind — tests/zone/unit/test_zone_tool_kinds.py::test_record_hit_requires_matching_kind_in_both_branches
+lib/dan/zone/CONDITIONS.md:175  - Ownership resolves a lane's named checks — tests/zone/unit/test_zone_tool_lane_jin_checks.py::test_lane_jin_checks
+lib/dan/zone/CONDITIONS.md:176  - The selected group reaches the pytest child — tests/zone/unit/test_zone_tool_no_tests_run.py::test_integration_group_reaches_pytest
+lib/dan/zone/CONDITIONS.md:177  - Skipped-only, mixed and refused test runs have distinct recorded results — tests/zone/unit/test_zone_tool_no_tests_run.py::test_record_result
+lib/dan/zone/CONDITIONS.md:178  - Completed jobs report their result and record — tests/zone/unit/test_zone_tool_print_done.py::test_print_done
+lib/dan/zone/CONDITIONS.md:179  - Answered jobs omit queued and run times — tests/zone/unit/test_zone_tool_print_done.py::test_print_done_timings
+lib/dan/zone/CONDITIONS.md:180  - Only a run with numeric build time reports build seconds — tests/zone/unit/test_zone_tool_print_done_build.py::test_print_done
+lib/dan/zone/CONDITIONS.md:181  - Narrowing arguments apply to pytest legs — tests/zone/unit/test_zone_tool_pytest_args.py::test_pytest_args
+lib/dan/zone/CONDITIONS.md:182  - A scan leaves the lock available and detects competing claims — tests/zone/unit/test_zone_tool_queue_scan_unlocked.py::test_queue_scan_does_not_hold_lock
+lib/dan/zone/CONDITIONS.md:183  - Run records retain starting, ending and mean load — tests/zone/unit/test_zone_tool_record_load.py::test_cmd_test_record_load
+lib/dan/zone/CONDITIONS.md:184  - Repository test scripts follow the selected group's execution rules — tests/zone/unit/test_zone_tool_repo_scripts.py::test_plan
+lib/dan/zone/CONDITIONS.md:185  - The could-not-run sentinel remains distinct from ordinary failure — tests/zone/unit/test_zone_tool_run_check.py::test_could_not_run_values
+lib/dan/zone/CONDITIONS.md:186  - A checker runs without an added timeout — tests/zone/unit/test_zone_tool_run_check.py::test_run_check_invokes_only_the_check_without_timeout
+lib/dan/zone/CONDITIONS.md:187  - Checker identity distinguishes quoted text from comments — tests/zone/unit/test_zone_tool_run_check.py::test_words
+lib/dan/zone/CONDITIONS.md:188  - Scope discovery excludes unused Rust ports — tests/zone/unit/test_zone_tool_scope_ports.py::test_scope_dirs_keeps_an_unused_rust_port_out
+lib/dan/zone/CONDITIONS.md:189  - Cancellation clears the queued environment — tests/zone/unit/test_zone_tool_settled_env.py::test_cancel_queued_job_writes_empty_env
+lib/dan/zone/CONDITIONS.md:190  - Settled jobs discard their environment — tests/zone/unit/test_zone_tool_settled_env.py::test_update_job_settled_state_writes_empty_env
+lib/dan/zone/CONDITIONS.md:191  - Pending and active jobs retain their environment — tests/zone/unit/test_zone_tool_settled_env.py::test_write_unsettled_job_keeps_env
+lib/dan/zone/CONDITIONS.md:192  - Runner overrides accept absolute and home-relative paths — tests/zone/unit/test_zone_tool_start_runner.py::test_start_runner_launch_path
+lib/dan/zone/CONDITIONS.md:193  - An empty selection emits the skipped summary — tests/zone/unit/test_zone_tool_submit_exit.py::test_skipped_line
+lib/dan/zone/CONDITIONS.md:194  - Submission maps completed verdicts to command exit codes — tests/zone/unit/test_zone_tool_submit_exit.py::test_submit_exit
+lib/dan/zone/CONDITIONS.md:195  - A malformed manifest reports its error once — tests/zone/unit/test_zone_tool_team_manifest.py::test_team_manifest
+lib/dan/zone/CONDITIONS.md:196  - Waiting reports a runner startup failure — tests/zone/unit/test_zone_tool_wait_dead_job.py::test_wait_reports_runner_could_not_start
+lib/dan/zone/CONDITIONS.md:197  - A dead worker receives at most one verdict without rewriting its job — tests/zone/unit/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job
+lib/dan/zone/CONDITIONS.md:198  - A broken job reports the collected exit — tests/zone/unit/test_zone_tool_wait_job.py::test_wait_job_broken_reports_exit
+lib/dan/zone/CONDITIONS.md:199  - A request restricts whole non-unit runs outside a landing — tests/zone/unit/test_zone_tool_whole_set_refused.py::test_whole_set_refused
+lib/dan/zone/CONDITIONS.md:200  - Empty folder selections and individual files cannot claim a whole receipt — tests/zone/unit/test_zone_tool_widen_request.py::test_ccjin_all_proven_empty_folder_or_file
+lib/dan/zone/CONDITIONS.md:201  - A request widens before a check takes its snapshot — tests/zone/unit/test_zone_tool_widen_request.py::test_check_widens_before_snapshot_and_hash
+lib/dan/zone/CONDITIONS.md:202  - A submitted request widens before consulting records — tests/zone/unit/test_zone_tool_widen_request.py::test_job_submit_widens_before_snapshot_or_record_hit
+lib/dan/zone/CONDITIONS.md:203  - Nested submissions run in place without another widen — tests/zone/unit/test_zone_tool_widen_request.py::test_running_job_goes_directly_to_cmd_test_without_widening
+lib/dan/zone/CONDITIONS.md:204  - A missing external dependency prevents package proof — tests/zone/validation/test_ccjin_package_cover_real.py::test_unproven_package
+lib/dan/zone/CONDITIONS.md:205  - A failed Vitest zone record reports its summary and failing file — tests/unit/test_land_folders_validation.py::test_vitest_failed_record_prints_plain_summaries_and_failing_file
+lib/dan/zone/CONDITIONS.md:206  - Rebases exclude newer zone files while joined and partner work keeps the recorded boundary — tests/zone/unit/test_widen_request.py::test_own_boundary
+lib/dan/zone/CONDITIONS.md:207  - A request can be widened and narrowed again — zone/tests/test_codeteam_ccwuji_checkouts.py::test_widen_and_narrow
+lib/dan/zone/CONDITIONS.md:208  - Make, rustc, cp and tmutil see expanded team paths — tests/zone/unit/test_zone_tool_home_paths.py::test_child_paths
+lib/dan/zone/CONDITIONS.md:209  - Log and record lines follow universal newlines and separate pytest durations — tests/zone/unit/test_hang.py::test_record_newlines
+lib/dan/zone/CONDITIONS.md:210  - Output arriving after the bounded join cannot change the log or stdout — tests/zone/unit/test_hang.py::test_output_after_join
+lib/dan/zone/CONDITIONS.md:211  - A second run overwrites the existing record in place — tests/zone/unit/test_hang.py::test_run_record_in_place
+lib/dan/zone/CONDITIONS.md:212  - Updating a linked ledger preserves its target and native write errors — tests/zone/unit/test_ledger_folder.py::test_linked_ledger
+lib/dan/zone/CONDITIONS.md:213  - Jin widening appends paths to the same state inode and exposes a missing parent — tests/zone/unit/test_ccjin_widen_call.py::test_record_in_place
+lib/dan/zone/CONDITIONS.md:214  - Cargo package discovery ignores build output and reports duplicate names as ambiguous — tests/integration/test_cargo_folders.py::test_cargo_package_folders
+lib/dan/zone/CONDITIONS.md:215  - A root test run expands only the owned paths and refuses empty ownership — tests/unit/test_codeteam_dir_paths.py::test_dir_paths
+lib/dan/zone/CONDITIONS.md:216  - The pytest child receives its selected group and a filtered environment — tests/unit/test_codeteam_child_command.py::test_child_command
+lib/dan/zone/CONDITIONS.md:217  - An unreadable unnamed shell script defaults to the unit group — tests/unit/test_codeteam_shell_kind.py::test_unreadable_unnamed_file_defaults_to_unit
+lib/dan/zone/CONDITIONS.md:218  - Generated paths can be read from a manifest mapping or a file — zone/tests/test_codeteam_generated_key.py::test_generated_key

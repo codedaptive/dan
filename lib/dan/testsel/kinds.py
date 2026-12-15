@@ -39,7 +39,6 @@ def reached_zone_steps(zones: list[str], changed: set[str], selector: str | None
 
 KIND_OPTION = "--codeteam-kind"
 PROBE_OPTION = "--codeteam-kind-probe"
-PLUGIN = "dan.program.kinds"
 
 
 def selected_by_kind(requested: str, group: str | None, nodeid: str, unit_run: set[str]) -> bool:
@@ -50,7 +49,7 @@ def selected_by_kind(requested: str, group: str | None, nodeid: str, unit_run: s
 
 
 def probe_args(args: tuple[str, ...]) -> list[str]:
-    """The run's own arguments without this plugin's options and without the -p pairs the probe adds itself."""
+    """The run's own arguments without this plugin's options and without the -p pair the probe adds itself."""
     kept: list[str] = []
     skip_next = False
     for index, arg in enumerate(args):
@@ -60,7 +59,7 @@ def probe_args(args: tuple[str, ...]) -> list[str]:
         if arg.startswith((f"{KIND_OPTION}=", f"{PROBE_OPTION}=")):
             continue
         if arg in (KIND_OPTION, PROBE_OPTION) or (
-                arg == "-p" and index + 1 < len(args) and args[index + 1] in ("no:cacheprovider", PLUGIN)):
+                arg == "-p" and index + 1 < len(args) and args[index + 1] == "no:cacheprovider"):
             skip_next = True
             continue
         kept.append(arg)

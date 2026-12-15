@@ -1,0 +1,167 @@
+# Dan W9M
+
+## Landing test migration
+
+The merged checkout contained 47 unit scripts and 62 integration scripts, including seven setup files. Another 21 pytest modules and the kind-selection test depended on the old entry or its setup. Each line identifies the package checks that now cover the decision, including tests already on the worker branches. The old multi-process scenarios were split by responsibility. A row names the retained behavior and does not imply that the old script ran.
+
+- `tests/unit/land-v55-approval_record.py` → `tests/unit/test_landing_review_commands.py::test_publish_only_matching_approval`
+- `tests/unit/land-v55-batch-commands.py` → `tests/unit/test_landing_batch_decisions.py::test_conflicting_batch_arguments`, `tests/unit/test_landing_batch_decisions.py::test_empty_landing_exit`, `tests/unit/test_landing_batch_decisions.py::test_add_to_waiting_batch`
+- `tests/unit/land-v55-batch_queue.py` → `tests/unit/test_landing_batch_decisions.py::test_queue_set_at_last_approval`
+- `tests/unit/land-v55-ccwuji-layer.py` → `tests/unit/test_landing_batch_decisions.py::test_unknown_revision`, `tests/unit/test_landing_transitions.py::test_move_during_admission_restores_record`
+- `tests/unit/land-v55-ccwuji-sets.py` → `tests/unit/test_landing_transitions.py::test_set_zone_guards`, `tests/unit/test_landing_publish_moves.py::test_landing_set_keeps_partner_order`
+- `tests/unit/land-v55-check_landing_approval.py` → `tests/unit/test_landing_transitions.py::test_approval_rechecked_under_lock`, `tests/unit/test_landing_transitions.py::test_unfolded_fix_holds_approval`
+- `tests/unit/land-v55-cmd-squash.py` → `tests/unit/test_landing_review_commands.py::test_squash_message`
+- `tests/unit/land-v55-cmd_approve.py` → `tests/unit/test_landing_review_commands.py::test_fix_requires_current_review`, `tests/unit/test_landing_publish_moves.py::test_save_approval`
+- `tests/unit/land-v55-cmd_fix_folder.py` → `tests/unit/test_landing_review_commands.py::test_fix_folder`
+- `tests/unit/land-v55-cmd_fold.py` → `tests/unit/test_landing_review_commands.py::test_fold_refusal`
+- `tests/unit/land-v55-cmd_squash.py` → `tests/unit/test_landing_review_commands.py::test_mixed_fixes`, `tests/unit/test_landing_review_commands.py::test_squash_conflict`
+- `tests/unit/land-v55-cmd_would_merge.py` → `tests/unit/test_landing_review_commands.py::test_preview_set_in_order`
+- `tests/unit/land-v55-code_read_docs.py` → `tests/unit/test_landing_documentation.py::test_code_read_docs`
+- `tests/unit/land-v55-comment-only-squash-unit.py` → `tests/unit/test_landing_transitions.py::test_comment_only_squash`
+- `tests/unit/land-v55-doc_fix_crew_docs.py` → `tests/unit/test_landing_documentation.py::test_doc_fix_crew_docs`
+- `tests/unit/land-v55-doc_fix_crew_refusal.py` → `tests/unit/test_landing_documentation.py::test_crew_refusal_gives_fix_forward_instructions_and_lists_paths`
+- `tests/unit/land-v55-drain-check.py` → `tests/unit/test_landing_batch_decisions.py::test_drain_json`
+- `tests/unit/land-v55-fail_batch.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_set_cover`, `tests/unit/test_landing_transitions.py::test_base_run_preserves_sets`
+- `tests/unit/land-v55-failing_test_callees.py` → `tests/unit/test_landing_batch_decisions.py::test_callee_completeness`
+- `tests/unit/land-v55-folder-tm-unit.py` → `tests/unit/test_landing_batch_decisions.py::test_integration_folder`
+- `tests/unit/land-v55-g7_commands.py` → `tests/unit/test_landing_transitions.py::test_printed_integration_block`, `tests/unit/test_landing_transitions.py::test_check_includes_dependent_zones`
+- `tests/unit/land-v55-g7_slow_tests.py` → `tests/unit/test_landing_transitions.py::test_g7_record_time`
+- `tests/unit/land-v55-integration_folder.py` → `tests/unit/test_landing_batch_decisions.py::test_integration_folder`
+- `tests/unit/land-v55-keep_moved_approval.py` → `tests/unit/test_landing_transitions.py::test_moved_squash_review`
+- `tests/unit/land-v55-land_batch.py` → `tests/unit/test_landing_batch_decisions.py::test_progressive_record`, `tests/unit/test_landing_transitions.py::test_move_during_admission_restores_record`
+- `tests/unit/land-v55-landing_blast.py` → `tests/unit/test_landing_batch_decisions.py::test_blast_requires_complete_index`
+- `tests/unit/land-v55-landing_list.py` → `tests/unit/test_landing_batch_decisions.py::test_landing_list`
+- `tests/unit/land-v55-move_zones_onto.py` → `tests/unit/test_landing_transitions.py::test_move_rechecks_hold_under_lock`, `tests/unit/test_landing_transitions.py::test_moved_squash_review`
+- `tests/unit/land-v55-orc.py` → `tests/unit/test_landing_batch_decisions.py::test_orc_once`
+- `tests/unit/land-v55-publish_batch.py` → `tests/unit/test_landing_transitions.py::test_published_batch_moves_once`, `tests/unit/test_landing_transitions.py::test_refused_publish_resets_to_new_origin`
+- `tests/unit/land-v55-publish_landing-sets.py` → `tests/unit/test_landing_transitions.py::test_set_ends_after_last_publication`
+- `tests/unit/land-v55-publish_landing.py` → `tests/unit/test_landing_transitions.py::test_publish_notifies_other_zones`
+- `tests/unit/land-v55-refused-again.py` → `tests/unit/test_landing_transitions.py::test_refused_publish_resets_to_new_origin`
+- `tests/unit/land-v55-refused-publish.py` → `tests/unit/test_landing_transitions.py::test_refused_publish_resets_to_new_origin`
+- `tests/unit/land-v55-report_moved_zone.py` → `tests/unit/test_landing_transitions.py::test_paused_move_notifies_once`, `tests/unit/test_landing_batch_decisions.py::test_move_notifications_reset`
+- `tests/unit/land-v55-rerecord_approval.py` → `tests/unit/test_land_review_save_kept_approval.py::test_save_kept_approval`
+- `tests/unit/land-v55-reset_batch.py` → `tests/unit/test_landing_batch_decisions.py::test_reset_waiting_landing`
+- `tests/unit/land-v55-send-back.py` → `tests/unit/test_landing_review_commands.py::test_bad_finding`, `tests/unit/test_landing_review_commands.py::test_comments_never_send_back`, `tests/unit/test_landing_review_commands.py::test_publication_guard`
+- `tests/unit/land-v55-sent-back-open.py` → `tests/unit/test_landing_review_commands.py::test_open_rounds`
+- `tests/unit/land-v55-setup.py` Deleted. Entry namespace loader and script globals.
+- `tests/unit/land-v55-slow-fixes.py` → `tests/unit/test_landing_review_commands.py::test_mixed_fixes`
+- `tests/unit/land-v55-squash-doc-levels.py` → `tests/unit/test_landing_documentation.py::test_with_doc_levels`
+- `tests/unit/land-v55-squash-open-folders.py` → `tests/unit/test_landing_review_commands.py::test_squash_conflict`
+- `tests/unit/land-v55-squash-withdraw.py` → `tests/unit/test_landing_review_commands.py::test_withdraw_requires_reason`, `tests/unit/test_landing_transitions.py::test_withdraw_guard`, `tests/unit/test_landing_review_commands.py::test_withdraw_recipients`
+- `tests/unit/land-v55-unowned_failure.py` → `tests/unit/test_landing_batch_decisions.py::test_frame_fallback`
+- `tests/unit/land-v55-wait_for_verdict.py` → `tests/unit/test_landing_transitions.py::test_stamp_before_verdict`, `tests/unit/test_landing_batch_decisions.py::test_comment_member_does_not_expand_g7`
+- `tests/unit/land-v55-zone_at_commit.py` → `tests/unit/test_landing_batch_decisions.py::test_first_zone_and_no_match`
+- `zone/tests/integration/land-v55-add-to-landed-real.py` → `tests/unit/test_landing_batch_decisions.py::test_add_to_waiting_batch`
+- `zone/tests/integration/land-v55-approval-keep-composed.py` → `tests/unit/test_landing_transitions.py::test_approval_rechecked_under_lock`
+- `zone/tests/integration/land-v55-approval-newer-record-on-move-real.py` → `tests/unit/test_land_review_records.py::test_approval_supersedes_newer_timestamp`, `tests/unit/test_landing_transitions.py::test_moved_approval_still_current`
+- `zone/tests/integration/land-v55-approval-same-patch.py` → `tests/unit/test_land_review_kept_approval.py::test_unchanged_own_patch_keeps_approval_without_loading_a_fix`
+- `zone/tests/integration/land-v55-approvals-by-commit.py` → `tests/unit/test_landing_review_commands.py::test_publish_only_matching_approval`, `tests/unit/test_landing_publish_moves.py::test_unapproved_members`
+- `zone/tests/integration/land-v55-approved-squash-kept-on-move-real.py` → `tests/unit/test_landing_transitions.py::test_moved_squash_review`
+- `zone/tests/integration/land-v55-batch-publish-moves-real.py` → `tests/unit/test_landing_transitions.py::test_published_batch_moves_once`
+- `zone/tests/integration/land-v55-carry-approval.py` → `tests/unit/test_landing_transitions.py::test_approval_rechecked_under_lock`, `tests/unit/test_landing_transitions.py::test_docs_seat_approval`
+- `zone/tests/integration/land-v55-ccwuji-back-out-real.py` → `tests/unit/test_landing_transitions.py::test_started_batch_cannot_back_out`, `tests/unit/test_landing_transitions.py::test_back_out_requires_one_reason_per_hold`
+- `zone/tests/integration/land-v55-ccwuji-finish-published-real.py` → `tests/unit/test_landing_publish_moves.py::test_resumed_publication_is_idempotent`, `tests/unit/test_landing_publish_moves.py::test_unfinished_member_keeps_exact_proof`
+- `zone/tests/integration/land-v55-ccwuji-g6-receipts-real.py` → `tests/unit/test_landing_batch_decisions.py::test_receipt_conflicts`
+- `zone/tests/integration/land-v55-ccwuji-integration-move-real.py` → `tests/unit/test_landing_transitions.py::test_move_during_admission_restores_record`
+- `zone/tests/integration/land-v55-ccwuji-kong-fold-real.py` → `tests/unit/test_landing_review_commands.py::test_fix_requires_current_review`, `tests/unit/test_landing_review_commands.py::test_fold_refusal`
+- `zone/tests/integration/land-v55-ccwuji-rework-after-land-real.py` → `tests/unit/test_landing_publish_moves.py::test_unapproved_members`
+- `zone/tests/integration/land-v55-ccwuji-set-gates-bound-real.py` → `tests/unit/test_landing_transitions.py::test_set_binds_only_its_requests`
+- `zone/tests/integration/land-v55-ccwuji-sets-landing-real.py` → `tests/unit/test_landing_batch_decisions.py::test_queue_set_at_last_approval`
+- `zone/tests/integration/land-v55-ccwuji-sets-real.py` → `tests/unit/test_landing_transitions.py::test_set_zone_guards`
+- `zone/tests/integration/land-v55-ccwuji-squash-wos-real.py` → `tests/unit/test_landing_publish_moves.py::test_squash_wos`
+- `zone/tests/integration/land-v55-ccwuji-verdict-fail-real.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_set_cover`, `tests/unit/test_landing_batch_decisions.py::test_reset_waiting_landing`
+- `zone/tests/integration/land-v55-ccwuji-withdraw-real.py` → `tests/unit/test_landing_transitions.py::test_withdraw_guard`, `tests/unit/test_landing_publish_moves.py::test_waiting_and_withdrawal`
+- `zone/tests/integration/land-v55-change-naming.py` → `tests/unit/test_landing_transitions.py::test_refused_publish_resets_to_new_origin`
+- `zone/tests/integration/land-v55-close-fixes-leftover.py` → `tests/unit/test_landing_transitions.py::test_close_leftovers_only_after_publish`
+- `zone/tests/integration/land-v55-cmd_backfill_wos.py` → `tests/unit/test_landing_batch_decisions.py::test_backfill_order`
+- `zone/tests/integration/land-v55-cmd_fix_folder.py` → `tests/unit/test_landing_review_commands.py::test_fix_folder`
+- `zone/tests/integration/land-v55-comment-only-squash.py` → `tests/unit/test_landing_transitions.py::test_comment_only_squash`, `tests/unit/test_landing_transitions.py::test_stamp_before_verdict`
+- `zone/tests/integration/land-v55-comment-only.py` → `tests/unit/test_landing_transitions.py::test_stamp_before_verdict`
+- `zone/tests/integration/land-v55-comment-send-back.py` → `tests/unit/test_landing_review_commands.py::test_comments_never_send_back`
+- `zone/tests/integration/land-v55-docs-queue.py` → `tests/unit/test_landing_external_publication.py::test_docs_publish_skips_own_work_and_preserves_request_order`, `tests/unit/test_landing_documentation.py::test_next_and_done`
+- `zone/tests/integration/land-v55-fail_batch-off-path.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_set_cover`, `tests/unit/test_landing_batch_decisions.py::test_frame_fallback`
+- `zone/tests/integration/land-v55-fixes-on-main-real.py` → `tests/unit/test_landing_transitions.py::test_close_leftovers_only_after_publish`, `tests/unit/test_land_review_drop_fixes.py::test_withdrawn_fixes_close_on_next_squash_publish`
+- `zone/tests/integration/land-v55-fixes-on-main-setup.py` Deleted. Shared Git fixture for the retired publication scripts.
+- `zone/tests/integration/land-v55-g4-ccjin-setup.py` Deleted. External Jin sandbox and receipt probes.
+- `zone/tests/integration/land-v55-g7-slow-tests.py` → `tests/unit/test_landing_transitions.py::test_g7_record_time`, `tests/unit/test_landing_slow_followups.py::test_slow_tests_flag`
+- `zone/tests/integration/land-v55-g7_run.py` → `tests/unit/test_landing_transitions.py::test_printed_integration_block`
+- `zone/tests/integration/land-v55-g8-window.py` → `tests/unit/test_landing_proof.py::test_proven_tip_is_published_under_approval_lock`
+- `zone/tests/integration/land-v55-init-entries.py` → `tests/unit/test_land_folders_setup.py::test_ensure_ccwuji_repo`
+- `zone/tests/integration/land-v55-keep-moved-approval.py` → `tests/unit/test_landing_transitions.py::test_moved_squash_review`
+- `zone/tests/integration/land-v55-landing.py` → `tests/unit/test_landing_batch_decisions.py::test_add_to_waiting_batch`, `tests/unit/test_landing_transitions.py::test_move_during_admission_restores_record`
+- `zone/tests/integration/land-v55-landing_blast-ccting.py` → `tests/unit/test_landing_batch_decisions.py::test_blast_requires_complete_index`
+- `zone/tests/integration/land-v55-move_zones_onto.py` → `tests/unit/test_landing_transitions.py::test_move_rechecks_hold_under_lock`, `tests/unit/test_landing_batch_decisions.py::test_held_zones`
+- `zone/tests/integration/land-v55-move_zones_onto_clean_real.py` → `tests/unit/test_landing_transitions.py::test_refresh_moved_folder`
+- `zone/tests/integration/land-v55-moved-review-names-real.py` → `tests/unit/test_landing_transitions.py::test_moved_review_names`
+- `zone/tests/integration/land-v55-moves-record-under-lock.py` → `tests/unit/test_landing_publish_moves.py::test_concurrent_publish_mark_survives_retry`
+- `zone/tests/integration/land-v55-moves-record-writers.py` → `tests/unit/test_landing_publish_moves.py::test_concurrent_publish_mark_survives_retry`, `tests/unit/test_landing_transitions.py::test_failed_move_records_each_transition`
+- `zone/tests/integration/land-v55-off_path_failure-cover.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_set_cover`
+- `zone/tests/integration/land-v55-off_path_failure.py` → `tests/unit/test_landing_transitions.py::test_base_run_preserves_sets`
+- `zone/tests/integration/land-v55-paused-zone-report.py` → `tests/unit/test_landing_transitions.py::test_paused_move_notifies_once`
+- `zone/tests/integration/land-v55-placeless-owed.py` → `tests/unit/test_landing_batch_decisions.py::test_owed_before_waiting_record_cleared`
+- `zone/tests/integration/land-v55-placeless-setup.py` Deleted. Shared placeless failure sandbox.
+- `zone/tests/integration/land-v55-publish-moves-live-checkout.py` → `tests/unit/test_landing_validation_replay.py::test_move_precedes_restart_and_dirty_checkout_stays_put`
+- `zone/tests/integration/land-v55-repo-setup.py` Deleted. Real checkout and manifest builder.
+- `zone/tests/integration/land-v55-report_moved_zone_approval.py` → `tests/unit/test_landing_transitions.py::test_moved_approval_still_current`
+- `zone/tests/integration/land-v55-rerecord-held-squash.py` → `tests/unit/test_landing_publish_moves.py::test_approval_follows_waiting_commit`
+- `zone/tests/integration/land-v55-rerecord-under-approvals-lock.py` → `tests/unit/test_landing_transitions.py::test_approval_rechecked_under_lock`
+- `zone/tests/integration/land-v55-retry_zone_moves.py` → `tests/unit/test_landing_batch_decisions.py::test_retry_preserves_failed_record`
+- `zone/tests/integration/land-v55-seat.py` → `tests/unit/test_land_folders_effects.py::test_session_grants_apply_only_to_the_named_integrator_or_pending_batch`
+- `zone/tests/integration/land-v55-send-back-published.py` → `tests/unit/test_landing_review_commands.py::test_publication_guard`
+- `zone/tests/integration/land-v55-sets-setup.py` Deleted. Installed Wuji set and multi-repository setup.
+- `zone/tests/integration/land-v55-setup.py` Deleted. Shared script entry and repository setup.
+- `zone/tests/integration/land-v55-squash-doc-levels-real.py` → `tests/unit/test_landing_documentation.py::test_with_doc_levels`
+- `zone/tests/integration/land-v55-withdraw-published.py` → `tests/unit/test_landing_transitions.py::test_withdraw_guard`
+- `zone/tests/integration/land-v55-zone_for_squash.py` → `tests/unit/test_landing_batch_decisions.py::test_first_zone_and_no_match`
+- `zone/tests/integration/test_land_v55_findings_real_records.py` → `tests/unit/test_landing_transitions.py::test_damaged_finding_does_not_hide_good_round`
+- `zone/tests/integration/test_land_v55_function_ranges_index.py` → `tests/unit/test_landing_batch_decisions.py::test_folder_index_precedes_repository`, `tests/unit/test_landing_membership.py::test_innermost_symbol`
+- `zone/tests/integration/test_land_v55_g7_ccjin.py` → `tests/unit/test_landing_transitions.py::test_g7_receipts_win_over_held`
+- `zone/tests/integration/test_land_v55_g7_check_folders.py` → `tests/unit/test_landing_transitions.py::test_check_includes_dependent_zones`
+- `zone/tests/integration/test_land_v55_g7_code_read_docs.py` → `tests/unit/test_landing_batch_decisions.py::test_code_read_view`
+- `zone/tests/integration/test_land_v55_g7_dependent_compile.py` → `tests/unit/test_landing_transitions.py::test_check_includes_dependent_zones`
+- `zone/tests/integration/test_land_v55_g7_owner_tie.py` → `tests/unit/test_landing_batch_decisions.py::test_frame_fallback`
+- `zone/tests/integration/test_land_v55_g7_printed_block.py` → `tests/unit/test_landing_transitions.py::test_printed_integration_block`
+- `zone/tests/integration/test_land_v55_g7_removed_name.py` → `tests/unit/test_landing_batch_decisions.py::test_removed_name_precedes_owner`
+- `zone/tests/integration/test_land_v55_g7_rit_env.py` → `tests/unit/test_landing_transitions.py::test_printed_integration_block`
+- `zone/tests/integration/test_land_v55_g7_run.py` → `tests/unit/test_landing_proof.py::test_fresh_only_repeats_failed_receipts`, `tests/unit/test_landing_proof.py::test_flaky_g7_gets_one_fresh_attempt`
+- `zone/tests/integration/test_land_v55_g7_test_owners.py` → `tests/unit/test_landing_transitions.py::test_g7_owner_fallback`
+- `zone/tests/integration/test_land_v55_move_zones_onto_record.py` → `tests/unit/test_landing_transitions.py::test_failed_move_records_each_transition`
+- `zone/tests/integration/test_land_v55_publish_tells_dependents.py` → `tests/unit/test_landing_transitions.py::test_publish_notifies_other_zones`
+- `zone/tests/integration/test_land_v55_retry_zone_moves_record.py` → `tests/unit/test_landing_batch_decisions.py::test_retry_preserves_failed_record`
+- `zone/tests/integration/test_land_v55_send_back_history.py` → `tests/unit/test_landing_review_commands.py::test_send_back_preserves_dropped_round`
+- `zone/tests/integration/test_land_v55_sent_back_drop.py` → `tests/unit/test_landing_transitions.py::test_drop_latest_round_only`
+- `zone/tests/integration/test_land_v55_sent_back_open_rounds.py` → `tests/unit/test_landing_review_commands.py::test_open_rounds`
+- `zone/tests/integration/test_land_v55_sent_back_records_rounds.py` → `tests/unit/test_landing_publish_moves.py::test_rounds_keep_file_and_review_order`, `tests/unit/test_landing_publish_moves.py::test_damaged_earlier_round_invalidates_record`
+- `zone/tests/integration/test_land_v55_unowned_failure_callees.py` → `tests/unit/test_landing_batch_decisions.py::test_callee_completeness`, `tests/unit/test_landing_batch_decisions.py::test_frame_fallback`
+- `zone/tests/integration/test_land_v55_verdict_moves_after_lock.py` → `tests/unit/test_landing_publish_moves.py::test_moves_after_lock`
+- `zone/tests/integration/test_kinds_zit_validation.py` → `tests/unit/test_landing_batch_decisions.py::test_zit_kind_selection`
+
+## Scripts already converted on the input branches
+
+W9B had already converted 24 scripts from the W9M base. Its earlier branch point also listed the zone-folder test now in the runtime suite. These rows account for the difference between 48 unit scripts in W9B and 47 after integration.
+
+- `tests/unit/land-v55-zone-folders.py` → `tests/runtime/test_v55_setup.py::test_zone_folders`
+- `tests/unit/land-v55-check_slot_steps.py` → `tests/unit/test_landing_proof.py::test_check_slot_expands_only_configured_command`
+- `tests/unit/land-v55-drop-squash-review.py` → `tests/unit/test_landing_publish_moves.py::test_drop_review_clears_zone_and_legacy_records`
+- `tests/unit/land-v55-folderless_failures.py` → `tests/unit/test_landing_membership.py::test_folderless_failures`
+- `tests/unit/land-v55-fresh_failed_receipts.py` → `tests/unit/test_landing_proof.py::test_fresh_only_repeats_failed_receipts`
+- `tests/unit/land-v55-function_ranges.py` → `tests/unit/test_landing_membership.py::test_innermost_symbol`
+- `tests/unit/land-v55-g7_test_failures.py` → `tests/unit/test_landing_proof.py::test_g7_failure_names_come_only_from_status`
+- `tests/unit/land-v55-in_cover.py` → `tests/unit/test_landing_membership.py::test_in_cover`
+- `tests/unit/land-v55-landing_hold_lock.py` → `tests/unit/test_landing_publish_moves.py::test_landing_hold_releases_on_exit`
+- `tests/unit/land-v55-landing_members.py` → `tests/unit/test_landing_membership.py::test_landing_members`
+- `tests/unit/land-v55-made_after_approval.py` → `tests/unit/test_landing_publish_moves.py::test_made_after_approval`
+- `tests/unit/land-v55-missing_name.py` → `tests/unit/test_landing_membership.py::test_missing_name`
+- `tests/unit/land-v55-moves_after_lock.py` → `tests/unit/test_landing_publish_moves.py::test_moves_after_lock`
+- `tests/unit/land-v55-moves_record.py` → `tests/unit/test_landing_publish_moves.py::test_moves_record`
+- `tests/unit/land-v55-orc-jin-checks.py` → `tests/unit/test_landing_proof.py::test_orc_zone_check_selection`
+- `tests/unit/land-v55-own-check-ids.py` → `tests/unit/test_landing_proof.py::test_own_check_ids`
+- `tests/unit/land-v55-save-withdrawal.py` → `tests/unit/test_landing_publish_moves.py::test_waiting_and_withdrawal`
+- `tests/unit/land-v55-save_approval.py` → `tests/unit/test_landing_publish_moves.py::test_save_approval`
+- `tests/unit/land-v55-sent_back_record.py` → `tests/unit/test_landing_publish_moves.py::test_damaged_earlier_round_invalidates_record`
+- `tests/unit/land-v55-sent_back_records.py` → `tests/unit/test_landing_publish_moves.py::test_rounds_keep_file_and_review_order`
+- `tests/unit/land-v55-squash_hunks.py` → `tests/unit/test_landing_membership.py::test_new_side_hunks_include_deletions`
+- `tests/unit/land-v55-squash_wos.py` → `tests/unit/test_landing_publish_moves.py::test_squash_wos`
+- `tests/unit/land-v55-unapproved_members.py` → `tests/unit/test_landing_publish_moves.py::test_unapproved_members`
+- `tests/unit/land-v55-waiting-landing.py` → `tests/unit/test_landing_publish_moves.py::test_waiting_and_withdrawal`
+- `tests/unit/land-v55-zone-test-files.py` → `tests/unit/test_landing_proof.py::test_zone_test_files`

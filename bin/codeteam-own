@@ -9,28 +9,30 @@ through this wrapper connected. Disclaiming responsibility lets macOS judge the 
 stdin, stdout and stderr are the caller's. TERM, INT and HUP are passed to the spawned command; its exit status is
 returned, or 128 plus the signal number if it is signalled. Without the macOS responsibility call, the validated
 command runs directly."""
-import ctypes
-import ctypes.util
-import importlib.util
-import os
-import re
-import signal
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 
 # Pin the program so the responsibility bypass cannot reach another file named ssh or a PATH entry. Read by refused
-# and command through host, so a rebinding of this global reaches them.
+# and command through Owner.SSH, so a rebinding of this global reaches them.
 SSH = "/usr/bin/ssh"
 
-# The functions, one per file in land_v55/session/own/, bound here by land_v55/session/_tool_load.py.
-# Path(__file__).resolve(): the tool is run through symlinks and from PATH.
-_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
-_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
-_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
-_tool._tool_load(globals(), _SESSION / "own", "own", ("refused", "command", "main", "exit_status"))
+from dan.program.session import runtime_ports
+from dan.runtime.own import Own
+
+
+class Owner(Own):
+    @property
+    def SSH(self):
+        return SSH
+
+
+_commands = Owner(runtime_ports())
+command = _commands.command
+exit_status = _commands.exit_status
+main = _commands.main
+refused = _commands.refused
 
 
 if __name__ == "__main__":

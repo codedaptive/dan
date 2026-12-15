@@ -3,7 +3,7 @@ from functools import partial
 
 import pytest
 
-from codeteam_unlanded_commits import unlanded_commits
+from dan.integration.unlanded_commits import unlanded_commits
 
 
 @pytest.fixture

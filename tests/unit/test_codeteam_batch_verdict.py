@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-import codeteam_batch_verdict as verdict_module
+import dan.integration.batch_verdict as verdict_module
 
 
 def _setup(tmp_path, monkeypatch):

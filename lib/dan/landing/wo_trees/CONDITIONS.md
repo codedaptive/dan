@@ -1,0 +1,9 @@
+- Root links respect existing paths — tests/unit/test_landing_links.py::test_root_links
+- Warm cloning selects cargo-target and leaves target alone — tests/unit/test_landing_workspace.py::test_target_is_not_cloned_and_cargo_target_is
+- A missing goal or completion condition refuses the cut before any work — tests/unit/test_landing_request_guards.py::test_missing_metadata_precedes_folder_creation
+- With v5.5 disabled a cut creates a Git worktree — tests/unit/test_landing_cut_history.py::test_switch_off_cuts_git_worktree_without_creating_zone_folder
+- A Git work order starts at the recorded integration tip — tests/unit/test_landing_cut_history.py::test_git_cut_starts_and_records_at_integration
+- A stale branch is archived only after checking the previous worktree — tests/unit/test_landing_cut_history.py::test_stale_branch_is_archived_only_when_safe
+- Pull uses the requested branch and leaves conflicts available for resolution — tests/unit/test_landing_cut_history.py::test_pull_uses_selected_branch_and_leaves_conflicts_for_resolution
+- A repeated cut cannot replace or relocate the folder — tests/unit/test_landing_request_guards.py::test_recut_cannot_replace_or_move_a_folder
+- Partner conflicts name the path and exit 3 before creating a request — tests/unit/test_landing_request_guards.py::test_partner_conflict_names_path_and_leaves_no_request

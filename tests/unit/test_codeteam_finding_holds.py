@@ -1,4 +1,4 @@
-"""finding_holds (share/codeteam_finding_holds.py; rule 12, D552): a security finding holds nothing, every other kind
+"""finding_holds (dan.review.findings; rule 12, D552): a security finding holds nothing, every other kind
 holds as before."""
 
 import pytest

@@ -3,6 +3,7 @@ flags, held mail, expanded detail, heat colours, eighth-block bars, tool trace, 
 facts one gauge row shows are the rows of gauge_cases(), each a deck_support.case reported on its own.
 """
 import copy
+import pytest
 import re
 
 from dan.testing.deck import (
@@ -88,12 +89,16 @@ def gauge_cases():
     ]
 
 
+@pytest.mark.parametrize("row", gauge_cases(), ids=lambda row: row["name"])
+def test_each_gauge_row_shows_its_facts_and_colours(row):
+    screen = RenderCase()
+    screen.setUp()
+    screen.check_case(row)
+
+
 class GaugeTests(RenderCase):
     """B1-B5 on screen: heat colours, bars, the tool trace and the turns row (gauge_cases), and what the table cannot
     hold."""
-
-    def test_each_gauge_row_shows_its_facts_and_colours(self):
-        self.check_cases(gauge_cases())
 
     def test_ctx_colour_between_and_without_the_thresholds(self):
         # The thresholds themselves are rows of gauge_cases (HEAT); these two values are not on screen.

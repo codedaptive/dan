@@ -1,11 +1,11 @@
 """Deck program fixtures, web test helpers, and assertions that call the renderer."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 from dan.testing.deck import (
-    HOUR, MIN, NOW, ReadOnlyHerdr, colour_of, find_box, has, iso, job, mailbox, queue_class, render_snapshot,
+    MIN, NOW, ReadOnlyHerdr, colour_of, find_box, has, iso, job, mailbox, queue_class, render_snapshot,
     row_text
 )
 import datetime as dt
-import importlib
+import loop_support
 import json
 import math
 import os
@@ -13,7 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
+from dan.testing import scheduler as loop
 import unittest
 from contextlib import contextmanager
 from html.parser import HTMLParser
@@ -142,56 +142,6 @@ class RenderCase(unittest.TestCase):
         self.assertTrue(has(colour, word), f"{what}: colour {colour!r} lacks {word!r}")
 
 
-class FakeDeckHerdr:
-    """A herdr whose run() is faked: each call's args are recorded, and the answers come from in-memory workspaces
-    and panes. With `fail` set, every call raises it."""
-
-    def __init__(self, workspaces, panes, fail=None):
-        self.spaces, self.layout, self.fail = workspaces, panes, fail
-        self.calls = []
-
-    def run(self, *args, timeout=None, raw=False):
-        self.calls.append(args)
-        if self.fail:
-            raise self.fail
-        verb = args[:2]
-        if verb == ("workspace", "list"):
-            return {"workspaces": self.spaces}
-        if verb == ("workspace", "create"):
-            self.spaces.append({"workspace_id": "w2", "label": "deck"})
-            self.layout.append({"pane_id": "p2", "workspace_id": "w2", "label": None})
-            return {"workspace": {"workspace_id": "w2"}, "tab": {"tab_id": "t2"}, "root_pane": {"pane_id": "p2"}}
-        if verb == ("pane", "list"):
-            ws = args[3] if len(args) > 3 else None
-            return {"panes": [p for p in self.layout if ws in (None, p["workspace_id"])]}
-        if verb == ("pane", "rename"):
-            for p in self.layout:
-                if p["pane_id"] == args[2]:
-                    p["label"] = args[3]
-            return {}
-        if verb == ("pane", "run"):
-            return {}
-        raise AssertionError(f"the deck made an unexpected herdr call: {args}")
-
-    def workspaces(self):
-        return self.run("workspace", "list")["workspaces"]
-
-    def panes(self, workspace):
-        return self.run("pane", "list", "--workspace", workspace)["panes"]
-
-    def workspace_create(self, cwd, label):
-        return self.run("workspace", "create", "--cwd", cwd, "--label", label, "--no-focus")
-
-    def pane_rename(self, pane, label):
-        self.run("pane", "rename", pane, label)
-
-    def pane_run(self, pane, command):
-        self.run("pane", "run", pane, command)
-
-    def verbs(self):
-        return {call[:2] for call in self.calls}
-
-
 def write_manifest(path, product, worktree_root, repo):
     path.write_text(f'product = "{product}"\nrepo = {json.dumps(str(repo))}\nbase = "main"\n'
                     f'repo_name = "{product}"\nworktree_root = {json.dumps(str(worktree_root))}\n'
@@ -277,7 +227,7 @@ def landing_scenario(root, case):
     pid = 5151 if case == "dead-stage" else 4242
     ps = f" {pid} 00:10 python3 /elsewhere/bin/codeteam-land{args} queue-run\n"
     with patch.dict(os.environ, {"HOME": str(root)}), \
-            patch("conftest.volume_reading", return_value=100.0):
+            patch("loop_support.volume_reading", return_value=100.0):
         yield dirs, ps
 
 
@@ -345,7 +295,7 @@ def lane_agent(snap):
 def quiet_disk_free(test):
     """Patches collect._free_gb's disk_free_gib to 100.0 GiB for the test's span: the real one runs osascript, a real
     process a unit test must not start."""
-    patcher = patch("conftest.volume_reading", return_value=100.0)
+    patcher = patch("loop_support.volume_reading", return_value=100.0)
     patcher.start()
     test.addCleanup(patcher.stop)
 
@@ -357,9 +307,7 @@ class CollectEndToEndCase(unittest.TestCase):
     def setUp(self):
         from dan.deck.collect import snapshot as collect
         quiet_disk_free(self)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        root = loop.root
         dirs, v2, repo = orc_team(root, state={
             "orc": {"status": "working", "state_since": NOW - 600, "sid": "sid-orc"},
             "a": {"status": "blocked", "state_since": NOW - 300, "sid": "sid-a"}})
@@ -539,17 +487,13 @@ class CollectReaderCase(unittest.TestCase):
         from dan.deck.collect import snapshot as collect
         self.c = collect
         quiet_disk_free(self)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = loop.root
 
 class QueueReadCase(unittest.TestCase):
     """A tempdir root and no build queue environment knobs, for the queue readers' tests."""
 
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = loop.root
         clear_queue_env(self)
 
 
@@ -561,9 +505,7 @@ class CacheRefreshCase(unittest.TestCase):
         from dan.deck.collect import snapshot as collect
         self.c = collect
         quiet_disk_free(self)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        root = loop.root
         self.wt = root / "wt-a"
         folders = silent_lane_fixture(root, self.wt)
         self.teams, self.projects = folders["teams_dir"], folders["projects_dir"]
@@ -659,24 +601,47 @@ def records_with_contexts(*contexts):
 
 WEB = Path(__file__).resolve().parents[2] / "lib/dan/deck/web"
 JS = WEB / "js"
+BROWSER = Path(__file__).resolve().with_name("deck_browser.mjs")
 NODE = shutil.which("node")
 needs_node = unittest.skipUnless(NODE, "node is not installed")
 BASE_UI = {"cursor": 0, "expanded": [], "allAgents": False, "teamAgents": False, "teamFilter": None, "flash": [],
            "motion": False}
 
 
+# The renderer is JavaScript. Keep one Node runtime for pure exports and pass each
+# call fresh JSON values, so large case tables do not start a process per row.
+_JS_DRIVER = r"""
+import {createInterface} from "node:readline";
+import {SourceTextModule} from "node:vm";
+import {readFileSync} from "node:fs";
+for await (const line of createInterface({input: process.stdin})) {
+  const [url, name, args] = JSON.parse(line);
+  if (name === null) {
+    new SourceTextModule(readFileSync(new URL(url), "utf8"), {identifier: url});
+    console.log("true");
+    continue;
+  }
+  const module = await import(url);
+  console.log(JSON.stringify(module[name](...args)));
+}
+"""
+
+
 def call_js(module, export, *args):
-    """export(*args) from web/js/<module>, run by node with the arguments passed as JSON on stdin; its JSON result."""
-    script = (f"import {{ {export} }} from {json.dumps((JS / module).as_uri())};\n"
-              "let input = '';\n"
-              "process.stdin.setEncoding('utf8');\n"
-              "process.stdin.on('data', (chunk) => { input += chunk; });\n"
-              f"process.stdin.on('end', () => {{ process.stdout.write(JSON.stringify({export}(...JSON.parse(input)))); }});\n")
-    done = subprocess.run([NODE, "--input-type=module", "-e", script], input=json.dumps(list(args)),
-                          capture_output=True, text=True)
-    if done.returncode:
-        raise AssertionError(f"node failed on {module}.{export}:\n{done.stderr}")
-    return json.loads(done.stdout)
+    """Parse a module (export=None) or evaluate a pure export in the shared Node interpreter."""
+
+    proc = node_process()
+    print(json.dumps([(JS / module).as_uri(), export, args]), file=proc.stdin, flush=True)
+    line = proc.stdout.readline()
+    assert line, f"node exited while evaluating {module}.{export}"
+    return json.loads(line)
+
+
+def node_process():
+    if not hasattr(node_process, "child"):
+        node_process.child = subprocess.Popen([NODE, "--experimental-vm-modules", "--input-type=module", "-e", _JS_DRIVER],
+                                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    return node_process.child
 
 
 def snapshot():
@@ -768,8 +733,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     for key in ("CODETEAM_QUEUE_DIR", "CODETEAM_QUEUE_CONF", "CLAUDE_METRICS_DIR", "CODETEAM_DECK_LOG"):
         monkeypatch.delenv(key, raising=False)
-    # The package's name _free_gb is the function it imports, so the module is fetched by its full name.
-    monkeypatch.setattr(importlib.import_module("conftest"), "volume_reading",
+    monkeypatch.setattr(loop_support, "volume_reading",
                         lambda *a, **k: 100.0)
     return tmp_path
 

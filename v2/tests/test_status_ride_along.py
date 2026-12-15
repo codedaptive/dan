@@ -1,11 +1,13 @@
 """Ride-along mail does not make a session's CLI waiting count nonzero."""
 import pytest
-from codeteam2 import cli
+from types import SimpleNamespace
+from dan.cli.cmd_status import cmd_status
+from dan.cli.cmd_watch import cmd_watch
 from dan.fakes.mailstore import FakeMailStore
 from dan.testing import scheduler as loop
 from dan.testing.commands import commands
 
-from conftest import FakeHerdr, FakeTeam, make_runtime
+from loop_support import FakeHerdr, FakeTeam, make_runtime
 
 
 @pytest.mark.parametrize("command,real_mail,expected", [
@@ -14,22 +16,18 @@ from conftest import FakeHerdr, FakeTeam, make_runtime
     ("watch", True, "1 message(s) waiting for Coord-a"),
     ("status", True, "1"),
 ], ids=["watch-ride-only", "status-ride-only", "watch-with-mail", "status-with-mail"])
-def test_ride_along_waiting(tmp_path, monkeypatch, capsys, command, real_mail, expected):
+def test_ride_along_waiting(tmp_path, capsys, command, real_mail, expected):
     team = FakeTeam(tmp_path, ["a"])
     team.halted = lambda: False
     team.update_state("a", {"state_since": loop.clock.now()})
     store = FakeMailStore(loop.clock)
-    monkeypatch.setattr(cli, "Team", lambda manifest: team)
-    monkeypatch.setattr(cli, "command_ports", commands)
-    monkeypatch.setattr(cli, "Runtime", lambda team, log: make_runtime(team, log=log, herdr=FakeHerdr({}), store=store))
+    rt = make_runtime(team, herdr=FakeHerdr({}), store=store)
     ride_id = store.add("general", "codeteam", "REQUEST", "Coord-a", "a", "PATROL", ride=True)
     if real_mail:
         store.add("general", "Orc", "NOTE", "Coord-a", "a", "hello")
 
-    args = [command, team.manifest]
-    if command == "watch":
-        args.extend(["a", "--now"])
-    cli.main(args)
+    action = cmd_watch if command == "watch" else cmd_status
+    action(commands(), team, rt, SimpleNamespace(name="a", now=True, timeout=None))
     output = capsys.readouterr().out
     if command == "watch":
         assert expected in output

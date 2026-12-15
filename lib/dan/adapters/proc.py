@@ -26,18 +26,30 @@ _STREAMS = {
 
 
 class ProcAdapter:
-    def __init__(self, *, cpu_reader=None):
+    def __init__(self, *, cpu_reader=None, runner=None):
+        self._runner = runner
         self._cpu_reader = cpu_reader
         self._children = {}
         self._jobs = {}
         self._streams = {}
         self._watched = {}
 
+    def checked(self, argv, *, env=None):
+        (self._runner or subprocess.run)(argv, env=env, check=True)
+
+    def capture(self, argv, *, cwd=None, env=None):
+        options = {}
+        if cwd is not None:
+            options["cwd"] = cwd
+        if env is not None:
+            options["env"] = env
+        return (self._runner or subprocess.run)(argv, capture_output=True, text=True, **options)
+
     def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False, log=None):
         try:
             with open(log, "ab") if log is not None else nullcontext() as stream:
                 out, err = (stream, subprocess.STDOUT) if stream else _STREAMS[capture]
-                r = subprocess.run(argv, check=False, cwd=cwd, env=env, timeout=timeout, input=stdin,
+                r = (self._runner or subprocess.run)(argv, check=False, cwd=cwd, env=env, timeout=timeout, input=stdin,
                                    stdout=out, stderr=err, start_new_session=new_session)
                 return Result(r.returncode, r.stdout or b"", r.stderr or b"")
         except subprocess.TimeoutExpired as e:
@@ -115,6 +127,16 @@ class ProcAdapter:
             selector.unregister(key.fd)
             os.close(key.fd)
         return bool(selector.get_map()), chunks
+
+    def read_output(self, pid):
+        stream = self._streams.pop(pid, None)
+        if stream is None:
+            raise ProcessError("no streaming job")
+        try:
+            with stream:
+                return stream.buffer.read()
+        except OSError as error:
+            raise ProcessError(str(error)) from error
 
     def read_line(self, pid):
         stream = self._streams.get(pid)

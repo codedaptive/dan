@@ -4,8 +4,6 @@
 import sys
 from pathlib import Path
 
-_root = Path(__file__).resolve().parents[2]
-for _folder in ("lib", "share"):
-    _path = str(_root / _folder)
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+_lib = str(Path(__file__).resolve().parents[2] / "lib")
+if _lib not in sys.path:
+    sys.path.insert(0, _lib)

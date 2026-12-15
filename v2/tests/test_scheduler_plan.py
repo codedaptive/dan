@@ -6,7 +6,7 @@ from dan.model.mail import RUNTIME
 from dan.scheduler.bundle import bundle  # noqa: E402
 from dan.scheduler.constants import BUNDLE_MAX
 
-from conftest import NOW, P, S, delivered  # noqa: E402
+from loop_support import NOW, P, S, delivered  # noqa: E402
 
 
 def stops(acts, key):

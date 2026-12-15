@@ -1,23 +1,21 @@
-"""RIT: real guard pretool and CLI walls_refusals join the shared lane_walls rule."""
+"""Guard and push-up decisions for the same in-memory lane assignments."""
 
 import json
-import os
-from pathlib import Path
-from dan.hooks.session import Session
-from dan.hooks.zone_guard.main import main
-from dan.testing.hooks import tree_inputs
+from functools import partial
+from types import SimpleNamespace
 
 import pytest
 
+from dan.hooks.session import Session
+from dan.hooks.zone_guard.main import main
+from dan.hooks.zone_guard.ownership import load_walls
+from dan.runtime.doors.checks import walls_refusals
+from dan.testing.hooks import hook_inputs
 
-ROOT = Path(__file__).resolve().parents[2]
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="repo integration group only",
-)
 
-
-def test_guard_pretool_and_push_up_agree_with_real_lane_walls(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("lane", ["A", "whole"])
+def test_guard_pretool_and_push_up_agree_with_real_lane_walls(tmp_path, shared_files, lane) -> None:
+    """The comparison checks both callers on every lane and path with a fresh hook session per event."""
     paths = ["A/item.py", "shared/A/item.py", "shared/whole/item.py", "B/item.py",
              "A/private/key", "teams/fixture.toml", "docs/reference/A_SPEC.md",
              "docs/reference/B_SPEC.md", "B/Cargo.lock"]
@@ -32,51 +30,49 @@ def test_guard_pretool_and_push_up_agree_with_real_lane_walls(tmp_path, monkeypa
     lanes = {"A": {"path": "A", "owns": ["shared/A"]},
              "B": {"path": "B"},
              "whole": {"path": ".", "owns": ["shared/whole"]}}
-    # HOME/devlop makes these real protected paths, not the guard's free-path exemption.
-    monkeypatch.syspath_prepend(str(ROOT / "share"))
-    monkeypatch.syspath_prepend(str(ROOT / "bin" / "land_v55" / "session" / "doors"))
-    import walls_refusals as cli
-    import sys
-    from types import SimpleNamespace
-    monkeypatch.setattr(cli, "host", SimpleNamespace(TOOL_DIR=ROOT, sys=sys), raising=False)
+    checkout = tmp_path / "dan"
+    reader = partial(load_walls, read_text=shared_files.read_text, expand=shared_files.expanduser,
+                     read_manifest=partial(shared_files.read_manifest, binary=True))
+    ports = SimpleNamespace(checkout=checkout, wall_reader=lambda: reader)
     home = tmp_path / "home"
     team = home / "devlop" / "team-fixture"
-    (team / "team").mkdir(parents=True)
     team_file = team / "team" / "team.json"
-    team_file.write_text(json.dumps({"lanes": lanes}))
     manifest = team / "fixture.toml"
-    manifest.write_text('orchestrator_owns = ["A/private", "teams"]\n')
-    env = {"HOME": str(home)}
-    for lane in expected:
-        repo = team / "workcrews" / lane / "fixture-exchange"
-        repo.mkdir(parents=True)
-        (repo / ".git").mkdir()
-        for rel in paths:
-            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-            (repo / rel).write_text("fixture\n")
-        refusals = cli.walls_refusals(team_file, lanes, lane, paths, manifest=manifest)
-        assert refusals == list(expected[lane].items())
-        guard_env = dict(env, CODETEAM_HOME=str(ROOT), CODETEAM_SESSION=lane,
-                         CODETEAM_ZONE=lanes[lane]["path"], CODETEAM_SWT=str(repo),
-                         CODETEAM_OWNS=":".join(lanes[lane]["owns"]),
-                         CODETEAM_MANIFEST=str(manifest))
-        for rel in paths:
-            event = {"tool_name": "Write", "cwd": str(repo),
-                     "tool_input": {"file_path": str(repo / rel), "content": "replacement\n"}}
-            ctx = Session(**tree_inputs(home, guard_env, json.dumps(event), cwd=str(repo)))
-            assert ctx.ports.git.tracks_top(str(repo), rel.split("/")[0])
-            try:
-                code = main(ctx, "pretool") or 0
-            except SystemExit as e:
-                code = e.code
-            refused = rel in expected[lane]
-            assert code == (2 if refused else 0), (lane, rel, ctx.stderr.getvalue())
-            assert bool(code) == any(path == rel for path, _ in refusals)
-            if refused:
-                assert "Zone guard:" in ctx.stderr.getvalue()
-            files = ctx.ports.files
-            assert files.read_text(repo / rel) == "fixture\n"
-            if files.exists(ctx.LOG):
-                assert "error_fail_open" not in files.read_text(ctx.LOG)
-            assert json.loads(files.read_text(team_file)) == {"lanes": lanes}
-            assert not files.exists(team / "team" / "general.log")
+    shared_files.ensure_folder(team_file.parent)
+    shared_files.write(team_file, json.dumps({"lanes": lanes}))
+    shared_files.write(manifest, 'orchestrator_owns = ["A/private", "teams"]\n')
+    repo = team / "workcrews" / lane / "fixture-exchange"
+    shared_files.ensure_folder(repo / ".git")
+    for rel in paths:
+        shared_files.ensure_folder((repo / rel).parent)
+        shared_files.write(repo / rel, "fixture\n")
+    refusals = walls_refusals(ports, team_file, lanes, lane, paths, manifest=manifest)
+    assert refusals == list(expected[lane].items())
+    guard_env = dict(HOME=str(home), CODETEAM_HOME=str(checkout), CODETEAM_SESSION=lane,
+                     CODETEAM_ZONE=lanes[lane]["path"], CODETEAM_SWT=str(repo),
+                     CODETEAM_OWNS=":".join(lanes[lane]["owns"]),
+                     CODETEAM_MANIFEST=str(manifest))
+    for rel in paths:
+        event = {"tool_name": "Write", "cwd": str(repo),
+                 "tool_input": {"file_path": str(repo / rel), "content": "replacement\n"}}
+        ctx = Session(**hook_inputs(guard_env, json.dumps(event), cwd=str(repo), files=shared_files))
+        git = ctx.ports.git
+        git.init(str(repo))
+        git.working(str(repo)).files.update({path: shared_files.read_bytes(repo / path) for path in paths})
+        git.stage(str(repo))
+        assert ctx.ports.git.tracks_top(str(repo), rel.split("/")[0])
+        try:
+            code = main(ctx, "pretool") or 0
+        except SystemExit as e:
+            code = e.code
+        refused = rel in expected[lane]
+        assert code == (2 if refused else 0), (lane, rel, ctx.stderr.getvalue())
+        assert bool(code) == any(path == rel for path, _ in refusals)
+        if refused:
+            assert "Zone guard:" in ctx.stderr.getvalue()
+        files = ctx.ports.files
+        assert files.read_text(repo / rel) == "fixture\n"
+        if files.exists(ctx.LOG):
+            assert "error_fail_open" not in files.read_text(ctx.LOG)
+        assert json.loads(files.read_text(team_file)) == {"lanes": lanes}
+        assert not files.exists(team / "team" / "general.log")

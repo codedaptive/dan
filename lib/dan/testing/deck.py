@@ -15,7 +15,7 @@ def fake_deck(**overrides):
     panes = FakePanes(loop.clock)
     values = dict(files=loop.files, clock=loop.clock, proc=loop.machine.proc, environ={}, home=loop.files.home,
                   open_panes=lambda name: panes, read_mail=Mock(), manifest=Mock(), open_team=Mock(),
-                  repo_names=lambda reader: nullcontext(), disk_free_gib=lambda path: 100.0)
+                  disk_free_gib=lambda path: 100.0)
     return DeckPorts(**(values | overrides))
 
 

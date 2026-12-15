@@ -1,6 +1,6 @@
 import threading
 
-from dan.buildq.num import num
+from dan.policy.num import num
 
 
 def lock_wait_seconds(env) -> float:

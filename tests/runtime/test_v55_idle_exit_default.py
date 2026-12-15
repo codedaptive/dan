@@ -1,18 +1,14 @@
-import os
-import re
-from types import SimpleNamespace
+"""Session and supervisor read the same idle limit, expressed in different units."""
 
 import pytest
+from dan.runtime.session import Session
+from dan.runtime.supervisor import Supervisor
 
 
-@pytest.mark.parametrize(
-    ("module", "constant", "expected"),
-    [
-        pytest.param("runtime/_constants", "EXIT_AFTER_H", 1.0, id="runtime-hours"),
-        pytest.param("rt/cmd_tick", "EXIT_AFTER", 3600.0, id="tick-seconds"),
-    ],
-)
-def test_idle_exit_default(module, constant, expected, load_session_module, monkeypatch):
-    monkeypatch.delenv("CT_EXIT_HOURS", raising=False)
-    host = SimpleNamespace(os=os, re=re, HOUR=3600)
-    assert getattr(load_session_module(module, host), constant) == expected
+@pytest.mark.parametrize("limit,hours", [(None, 1.0), ("0.5", 0.5)])
+def test_idle_exit_default(runtime_session, limit, hours):
+    ports = runtime_session.ports
+    if limit is not None:
+        ports.env["CT_EXIT_HOURS"] = limit
+    assert Session(ports).EXIT_AFTER_H == hours
+    assert Supervisor(ports).EXIT_AFTER == hours * 3600

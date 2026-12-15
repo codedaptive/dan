@@ -3,7 +3,7 @@ import json
 import math
 from pathlib import Path
 
-from ._conf_num import _conf_num
+from dan.policy.num import num
 from ._int import _int
 from ._is_number import _is_number
 from .live_fields import live_fields
@@ -47,6 +47,6 @@ def read_runner(ports, path, alive_pids, now):
         return _runner("?")
     pid, age = _int(data.get("pid")), now - data["beat"]
     gone = alive_pids is not None and pid is not None and pid not in alive_pids
-    if age > _conf_num(ports.environ.get("CODETEAM_BUILDQ_STALE"), RUNNER_STALE_S) or gone:
+    if age > num(ports.environ.get("CODETEAM_BUILDQ_STALE"), RUNNER_STALE_S) or gone:
         return _runner("stale", pid=pid, beat_age_s=age)
     return _runner("live", pid=pid, beat_age_s=age, **live_fields(data, RUNNER_NUMBERS, RUNNER_HOLDS, _finite))

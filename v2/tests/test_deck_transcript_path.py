@@ -1,5 +1,5 @@
 """Tests for collect/transcript_path.py: where a session's transcript is."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 from pathlib import Path
 
 from deck_support import CollectReaderCase, put_file

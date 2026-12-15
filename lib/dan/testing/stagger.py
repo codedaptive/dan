@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from dan.testing import scheduler as loop
 from dan.fakes.clock import FakeClock
+from dan.testing.scheduler_team import SessionList
 
 
 class Clock(FakeClock):
@@ -25,7 +26,7 @@ class Clock(FakeClock):
         super().sleep(s)
 
 
-class FakeTeam:
+class FakeTeam(SessionList):
     def __init__(self, keys, state):
         self.dir = loop.root
         self.product = "demo"
@@ -40,14 +41,10 @@ class FakeTeam:
     def approve_dirs(self, warn=None):
         return 0
 
+    halted_flag = False
+
     def halted(self):
-        return False
-
-    def held(self, key):
-        return False
-
-    def sessions(self):
-        return self._sessions
+        return self.halted_flag
 
     def session(self, name):
         return next((s for s in self._sessions if s.key == name), None)

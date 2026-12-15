@@ -1,0 +1,3 @@
+- Use the longest match across all path spellings and assign ties to orc — tests/unit/test_land_review_path_owner.py::test_path_owner
+- Match only zones in the team when reading a test map — tests/unit/test_land_review_mapped_test_owner.py::test_map_selects_matches_in_known_zones
+- Report a malformed map once and let the caller continue — tests/unit/test_land_review_mapped_test_owner.py::test_bad_map_returns_none_and_reports_one_line

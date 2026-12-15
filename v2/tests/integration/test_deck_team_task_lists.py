@@ -1,15 +1,13 @@
 """Tests for team_task_lists (deck/team_task_lists.py) through collect(): a team row's task_lists key."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 from unittest.mock import patch
 
 import pytest
 
-from conftest import integration_only
+
 from dan.testing.deck import NOW, ReadOnlyHerdr
 from deck_support import fake_task_lists, task_lists_team
 
-
-@integration_only
 @pytest.mark.parametrize(
     "switch,exceptions,summary,failure,expected",
     [
@@ -34,7 +32,7 @@ def test_collect_task_lists(tmp_path, monkeypatch, switch, exceptions, summary, 
 
     teams = task_lists_team(tmp_path, switch)
     calls = fake_task_lists(monkeypatch, exceptions, summary, failure)
-    with patch("conftest.volume_reading", return_value=100.0):
+    with patch("loop_support.volume_reading", return_value=100.0):
         row = collect(deck_inputs(), teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="",
                       queue_dir=tmp_path / "queue", metrics_dir=tmp_path / "metrics",
                       projects_dir=tmp_path / "projects", tasks_dir=tmp_path / "tasks",

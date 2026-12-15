@@ -1,0 +1,1 @@
+- An unsuccessful reinstall restores existing plist bytes and removes newly written plists — tests/unit/test_landing_jobs.py::test_failed_install_restores_existing_plist_and_removes_new_ones

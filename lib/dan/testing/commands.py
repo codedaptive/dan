@@ -65,8 +65,10 @@ class SayTeam:
     def sessions(self):
         return [ORC, KONG, BILBY]
 
+    users = frozenset()
+
     def is_user(self, to):
-        return False
+        return to in self.users
 
     def session(self, name):
         return {"Orc-Codeteam": ORC, "orc": ORC, "Kong": KONG, "kong": KONG, "Bilby": BILBY}.get(name)

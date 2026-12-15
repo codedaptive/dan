@@ -10,7 +10,7 @@ team = sys.argv[1]; since = sys.argv[2] if len(sys.argv) > 2 else "2026-10-28T22
 P = os.path.expanduser("~/.claude/projects"); rows = []
 iso = lambda s: D.datetime.fromisoformat(s.replace("Z", "+00:00"))
 # The project folder Claude Code names for ~/devlop/team-<team>-<session>: every character but a letter or digit
-# becomes "-" (the rule bin/land_v55/session/runtime/transcript_of.py resumes by).
+# becomes "-" (the rule dan.runtime.registry resumes by).
 prefix = re.sub(r"[^A-Za-z0-9]", "-", os.path.expanduser(f"~/devlop/team-{team}")) + "-"
 for f in glob.glob(os.path.join(P, glob.escape(prefix) + "*", "*.jsonl")):
     who = os.path.basename(os.path.dirname(f))[len(prefix):]

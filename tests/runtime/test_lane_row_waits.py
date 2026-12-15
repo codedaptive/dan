@@ -12,10 +12,10 @@ import pytest
     ("blockedx", 1),
     ("lead-started", 1),
 ])
-def test_lane_states_non_landing_waits(runtime_codeteam, team, tmp_path, stage, expected_parked):
+def test_lane_states_non_landing_waits(runtime_session, team, tmp_path, stage, expected_parked):
     team.repo_name, team.target, team.repo = "repo", "main", tmp_path / "repo"
     lane = tmp_path / "repo-main-lane"
-    lane.mkdir()
-    (lane / ".ledger.md").write_text(f"request · {stage} · -\n")
-    _, _, _, parked, _, _ = runtime_codeteam.lane_states(team, "lane", {}, 2_000_000_000)
+    runtime_session.ports.files.ensure_folder(lane)
+    runtime_session.ports.files.write_text(lane / ".ledger.md", f"request · {stage} · -\n")
+    _, _, _, parked, _, _ = runtime_session.lane_states(team, "lane", {}, 2_000_000_000)
     assert parked == expected_parked

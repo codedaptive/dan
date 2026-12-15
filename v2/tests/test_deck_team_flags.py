@@ -1,6 +1,6 @@
 """Tests for collect/team_flags.py: a team's state and heartbeat age from its folder."""
 
-from conftest import deck_inputs
+from loop_support import deck_inputs
 from dan.testing.deck import NOW
 from deck_support import CollectReaderCase, assert_same, put_file
 from dan.deck.collect.team_flags import team_flags

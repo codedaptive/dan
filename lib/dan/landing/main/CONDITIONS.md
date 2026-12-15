@@ -1,0 +1,4 @@
+- Migration planning combines repeated selections and requests a read-only team — tests/unit/test_landing_jobs.py::test_plan_dispatch_is_read_only
+- Read-only commands leave the manifest scope on return and exit — tests/unit/test_landing_entry_options.py::test_read_only_dispatch_releases_manifest_scope_even_on_exit
+- Dispatch review commands with the parsed zone, change and repeated findings in order — tests/unit/test_landing_entry_options.py::test_main_repeated_flags
+- Missing review arguments and blank sent-back reasons fail before dispatch — tests/unit/test_landing_entry_options.py::test_missing_review_arguments_fail_before_dispatch

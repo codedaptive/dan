@@ -1,11 +1,11 @@
-from types import SimpleNamespace
 
 import pytest
 
 
 @pytest.fixture
-def module(load_session_module):
-    return load_session_module("branch_refs", SimpleNamespace())
+def module():
+    from dan.runtime.api_resume import branches
+    return branches
 
 
 @pytest.fixture

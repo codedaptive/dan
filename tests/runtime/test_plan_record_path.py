@@ -1,11 +1,11 @@
-from types import SimpleNamespace
 
 import pytest
+from dan.runtime.planning import Planning
 
 
 @pytest.fixture
-def module(load_session_module):
-    return load_session_module("plan_record_path", SimpleNamespace())
+def module():
+    return Planning
 
 
 @pytest.mark.parametrize(

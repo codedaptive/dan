@@ -8,40 +8,45 @@ Mail: each session has <mail>/inbox, <mail>/outbox, <mail>/done. A message is
 
 Registry: JSON at --registry or $CODETEAM_REGISTRY, one entry per session.
 
-Its functions live in land_v55/session/rt/, one per file, loaded by path and bound here as globals."""
+Its commands and process helpers share dan.runtime.supervisor."""
 import argparse
-import datetime as dt
-import fcntl
-import importlib.util
-import json
-import os
-import platform
-import signal
-import subprocess
 import sys
-import time
-from contextlib import contextmanager
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from dan.program.session import supervisor
 
-# cron runs with a short PATH and lsof lives in /usr/sbin. Homebrew comes first
-# so every tool this starts gets one python3 and one git (R-5's order, ruling R-7).
-os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
-
-HOUR = 3600
-IDLE_CHECK = "_idle-check-"
-
-
-# The functions, one per file, bound here by land_v55/session/_tool_load.py. Path(__file__).resolve(): the tool is
-# run through symlinks and from PATH.
-_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
-_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
-_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
-_tool._tool_load(globals(), _SESSION / "rt", "codeteam_rt",
-      ("now", "stamp", "log", "registry_path", "registry", "mail_dirs", "unanswered", "last_activity", "cmd_watch",
-       "cmd_send", "alive", "proc_command", "proc_cwd", "wait_gone", "proc_start", "owner_matches", "precise_kill",
-       "compact_count", "make_target", "put_to_sleep", "cmd_register", "cmd_tick", "git", "cmd_sweep", "cmd_status"))
+_commands = supervisor()
+HOUR = _commands.HOUR
+IDLE_CHECK = _commands.IDLE_CHECK
+alive = _commands.alive
+cmd_register = _commands.cmd_register
+cmd_send = _commands.cmd_send
+cmd_status = _commands.cmd_status
+cmd_sweep = _commands.cmd_sweep
+COMPACT_AFTER = _commands.COMPACT_AFTER
+EXIT_AFTER = _commands.EXIT_AFTER
+EXIT_WAIT = _commands.EXIT_WAIT
+cmd_tick = _commands.cmd_tick
+cmd_watch = _commands.cmd_watch
+COMPACT_MARKERS = _commands.COMPACT_MARKERS
+compact_count = _commands.compact_count
+git = _commands.git
+last_activity = _commands.last_activity
+log = _commands.log
+mail_dirs = _commands.mail_dirs
+make_target = _commands.make_target
+now = _commands.now
+owner_matches = _commands.owner_matches
+KILL_WAIT = _commands.KILL_WAIT
+precise_kill = _commands.precise_kill
+proc_command = _commands.proc_command
+proc_cwd = _commands.proc_cwd
+proc_start = _commands.proc_start
+put_to_sleep = _commands.put_to_sleep
+registry = _commands.registry
+registry_path = _commands.registry_path
+stamp = _commands.stamp
+unanswered = _commands.unanswered
+wait_gone = _commands.wait_gone
 
 
 def main():

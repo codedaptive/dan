@@ -1,6 +1,9 @@
 import pytest
 
-from codeteam2.cli import main
+from types import SimpleNamespace
+
+from dan.cli.cmd_lists import cmd_lists
+from dan.testing.commands import commands
 
 
 @pytest.mark.parametrize(
@@ -30,9 +33,9 @@ from codeteam2.cli import main
     ],
 )
 def test_integration_lists(lists_case, capsys, settings, tasks, args, expected):
-    manifest = lists_case(settings, tasks)
+    team = lists_case(settings, tasks)
 
-    assert main(["lists", str(manifest), *args]) in (None, 0)
+    cmd_lists(commands(), team, None, SimpleNamespace(milestones="--milestones" in args))
     output = capsys.readouterr().out
     if expected:
         assert any(all(part in line for part in expected) for line in output.splitlines())

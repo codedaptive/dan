@@ -1,6 +1,7 @@
 """The initial zone path walk runs before ccjin can widen a folder for a check."""
 import json
-import runpy
+from dan.program.landing import open_landing
+from dan.landing.folders.paths import zone_folder_paths
 import shutil
 import subprocess
 import sys
@@ -38,10 +39,12 @@ def test_sparse_zone_collects(tmp_path, monkeypatch):
     manifest = tmp_path / "sample.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\n[[lanes]]\npath = "lane"\n'
                         f'[land]\nroot_files = {json.dumps(roots)}\n')
-    monkeypatch.setattr(sys, "path", sys.path.copy())
-    land = runpy.run_path(str(ROOT / "bin/codeteam-land"))
-    team = land["Team"](manifest)
-    paths = land["zone_folder_paths"](team, "lane", at=tree)
+    monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/test")
+    monkeypatch.setenv("GIT_SSH_COMMAND", "")
+    monkeypatch.setenv("PATH", str(ROOT / "bin") + ":/usr/bin:/bin")
+    land = open_landing(ROOT / "bin")
+    team = land.team(manifest)
+    paths = zone_folder_paths(land, team, "lane", at=tree)
     subprocess.run(["git", f"--work-tree={sparse}", "restore", f"--source={tree}", "--", *paths],
                    cwd=repo, check=True)
     assert not (sparse / "unrelated.py").exists()

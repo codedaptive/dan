@@ -12,7 +12,7 @@ from dan.scheduler import runtime_patrol
 from dan.testing.patrol import patrol_inputs
 from dan.testing.patrol_records import work_tree
 
-from conftest import make_runtime
+from loop_support import make_runtime
 
 
 class StalledTest(unittest.TestCase):

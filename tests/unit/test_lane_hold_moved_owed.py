@@ -2,7 +2,7 @@
 from pathlib import Path
 
 
-from lane_hold_moved_owed import lane_hold_moved_owed
+from dan.integration.lane_hold_moved_owed import lane_hold_moved_owed
 
 
 def _current(entry):

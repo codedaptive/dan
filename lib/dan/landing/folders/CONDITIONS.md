@@ -1,0 +1,58 @@
+# Request and zone folders
+
+- Setup uses the repository marker and base tree paths — tests/unit/test_land_folders_setup.py::test_ensure_ccwuji_repo
+- Sparse paths preserve lane ownership, dependencies and check covers — tests/unit/test_land_folders_zone_folder_paths.py::test_zone_folder_paths
+- A zone path walk precedes locking and seeding follows release — tests/unit/test_land_folders_ensure_zone_folder.py::test_zone_paths_are_resolved_outside_locks_and_applied, tests/unit/test_land_folders_ensure_zone_folder.py::test_missing_zone_is_seeded_after_lock_exit
+- A failed request add with no folder restores the previous record byte for byte — tests/unit/test_land_folders_wo_cut_folder.py::test_add_failure_restores_exact_prior_bytes
+- Build output clones leave existing work alone and trigger source timestamp matching once — tests/unit/test_land_folders_effects.py::test_clone_only_build_outputs_once
+- Saving discarded work preserves binary patches and uses the request sparse paths — tests/unit/test_land_folders_effects.py::test_binary_diff_tracks_sparse_untracked_files
+- Live directory checks exclude self and siblings — tests/unit/test_land_folders_effects.py::test_cwd_ignores_self_and_sibling_prefix
+- A second retirement keeps the saved record — tests/unit/test_land_folders_retire_request.py::RetireRequestTests::test_second_retire_keeps_existing_record_and_input
+- Failed removal rolls back carried reviews and leaves other rows intact — tests/unit/test_land_folders_effects.py::test_review_rollback_keeps_earlier_and_concurrent_rows
+- Only failed non-security reviews are carried — tests/unit/test_land_folders_effects.py::test_guard_filters_security_and_passing_rows
+- An orchestrator may add a batch only before G7 starts — tests/unit/test_land_folders_effects.py::test_orchestrator_batch_requires_pending_g7
+- Join locks the partner zones in order and checks membership again under lock — tests/unit/test_land_folders_ccwuji_join.py::test_join_lock_order
+- A join requires a passing check on the work tree — tests/unit/test_land_folders_require_tool_check.py::test_require_tool_check
+- Rebase overlap uses shared affected tests and excludes request receipts — tests/unit/test_land_folders_effects.py::test_rebase_touch_excludes_receipts_and_intersects_tests
+- Receipts replay creates, changes and deletes files idempotently — tests/unit/test_land_folders_effects.py::test_receipts_replay_twice
+- Zone refresh retries release the run lock before waiting — tests/unit/test_land_folders_cmd_zit.py::test_zit_folder_refresh_waits_outside_lock
+- A ZIT records its tested tip, left-out paths and receipts — tests/unit/test_land_folders_cmd_zit.py::test_zit_ccwuji_commits_receipts
+- ZIT prints summaries from fresh records and preserves test timing order — tests/unit/test_land_folders_validation.py::test_step_results_reach_slow_tests_in_order, tests/unit/test_land_folders_validation.py::test_worked_log_example_prints_only_test_summaries
+- Zone cleanup retires records only after removal succeeds — tests/unit/test_land_folders_remove_joined.py::RemoveJoinedTests::test_zit_pass_retires_both_records
+- Use a folder graph unless absent or Ting-only — tests/unit/test_land_review_index_root.py::test_index_root
+- Stage the databases before publishing any snapshot — tests/unit/test_land_review_records.py::test_seed_stages_every_database_before_publishing
+- Initialize a missing index and honor the wait flag — tests/unit/test_land_review_records.py::test_init_only_when_missing
+- Save new paths only after widening succeeds — tests/unit/test_land_review_widen_request_folder.py::test_sparse_set_failure_propagates_without_saving
+- Report additions across all attempts after lock contention — tests/unit/test_land_review_widen_request_folder.py::test_widen_request_waits_for_busy_folder
+- Seeding must leave a removed worktree absent — tests/unit/test_land_review_records.py::test_seed_does_not_recreate_a_removed_worktree
+- Only a standing integration pass removes joined folders — tests/unit/test_landing_request_guards.py::test_only_a_standing_zit_pass_removes_joined_folders
+- Unsuccessful removal rolls back held findings — tests/unit/test_landing_request_guards.py::test_removal_holds_joined_findings_and_rolls_back_on_failure
+- A broken index symlink still selects the folder — tests/unit/test_landing_publication_inputs.py::test_index_symlink_selects_folder_even_if_broken
+- Expand only tracked check covers — tests/unit/test_landing_publication_inputs.py::test_only_tracked_check_covers_expand_paths
+- A zone carries only its most recent passing and untouched evidence — tests/unit/test_land_folders_standing.py::test_only_latest_untouched_zone_pass_stands
+- Rebased checks report whether each receipt stands — tests/unit/test_land_folders_standing.py::test_rebased_checks_report_each_standing_receipt_and_rerun
+- Failed Vitest records name the failing file without terminal escapes — tests/unit/test_land_folders_validation.py::test_vitest_failed_record_prints_plain_summaries_and_failing_file
+- G4 checks freshness before running the selected checks — tests/unit/test_land_folders_g4.py::test_check_selection_and_freshness_precede_run
+- A missing lane manifest stops the run before any receipt operation — tests/unit/test_land_folders_g4.py::test_missing_lane_manifest_prevents_any_receipt_operation
+- Selecting nothing fails when the zone owns integration tests — tests/unit/test_land_folders_g4.py::test_empty_selection_fails_only_with_integration_files
+- Sparse requests expand dependencies and omit duplicate roots — tests/unit/test_landing_interrupted_work.py::test_sparse_request_expands_dependencies_and_deduplicates_root_files
+- Rejoining keeps the prior boundary only for work already on the zone, excluding partner history — tests/unit/test_land_folders_ccwuji_join.py::test_rejoin_excludes_partner_history
+- A carried tool check names the previous tree and requires the same own diff — tests/unit/test_land_folders_ccwuji_join.py::test_carry_requires_same_own_diff
+- A clean partner move preserves a pass only outside the unchanged zone’s scope — tests/unit/test_land_folders_ccwuji_join.py::test_partner_move_preserves_pass_only_outside_zone
+- A set run restores its zone before releasing the lock and refuses a pass if restoration fails — tests/unit/test_land_folders_cmd_zit.py::test_set_refresh_and_restore_hold_one_lock
+- Expand tracked check covers once against the requested commit — tests/unit/test_land_folders_zone_folder_paths.py::test_covered_paths_are_expanded_once_on_the_request_commit
+- Explicit cuts still include dependencies, lockfiles and build scripts — tests/unit/test_land_folders_zone_folder_paths.py::test_locked_build_keeps_dependencies_and_root_inputs
+- Orchestrator checks exclude configured vendor roots — tests/unit/test_land_folders_validation.py::test_orc_skips_only_configured_vendor_roots
+- Cleanup skips torn or vanished records and propagates access errors — tests/unit/test_landing_interrupted_work.py::test_cleanup_skips_only_missing_or_torn_records
+- Failed retirement leaves the live request intact — tests/unit/test_landing_interrupted_work.py::test_retirement_saves_before_removing_live_record
+- Disabled join and ZIT commands refuse before reading a request — tests/unit/test_landing_request_guards.py::test_disabled_folder_commands_refuse_before_reading_request
+- Join preserves sparse work and changes to Jin team records — tests/unit/test_landing_request_guards.py::test_join_protects_sparse_changes_and_jin_records
+- Forced removal saves recoverable work and protects unjoined changes — tests/unit/test_landing_folder_removal.py::test_force_saves_before_discard_and_never_discards_unjoined_work
+- Only the integrator or an authorized pending batch can use a restricted seat — tests/unit/test_land_folders_effects.py::test_session_grants_apply_only_to_the_named_integrator_or_pending_batch
+- Creation records the workspace and expanded paths before adding it — tests/unit/test_land_folders_wo_cut_folder.py::test_cut_records_workspace_and_expanded_paths_before_add
+- A partner cut records the partner merge as both the base and zone boundary — tests/unit/test_land_folders_wo_cut_folder.py::test_partner_merge_becomes_both_recorded_boundaries
+- An empty selection records the G4 code without staging receipts — tests/unit/test_land_folders_g4.py::test_empty_selection_keeps_exit_in_g4_record
+- Prove the request against the locked zone tip after each clean move — tests/unit/test_landing_proof.py::test_join_proves_each_moved_tree_before_join
+- Keep a refused request in its folder — tests/unit/test_landing_proof.py::test_refused_request_stays_in_its_folder
+- Keep only Jin result IDs as G4 evidence — tests/unit/test_landing_proof.py::test_g4_log_carries_ids_only
+- Retain partner order in a landing set — tests/unit/test_landing_publish_moves.py::test_landing_set_keeps_partner_order

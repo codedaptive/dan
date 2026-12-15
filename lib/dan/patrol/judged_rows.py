@@ -1,5 +1,5 @@
 """The ledger rows of a lane whose lead the patrol judges (SPEC-api-retry-wait-2026-12-02 §4.6), with v1.lane_states'
-own skip rules (bin/land_v55/session/runtime/_row_waits.py) and a wait row (wait_rows) skipped on every team."""
+own skip rules (dan.runtime.ledger) and a wait row (wait_rows) skipped on every team."""
 from dan.manifest.landing import landing as is_landing
 from dan.policy.ledger import queued_or_awaited, tree_tokens
 

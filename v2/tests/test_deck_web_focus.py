@@ -1,7 +1,7 @@
 """Focus box detail layout at wide and narrow column widths."""
 import pytest
 
-from conftest import integration_only
+
 from deck_support import Elements, call_js, classes, needs_node
 
 
@@ -72,8 +72,6 @@ def recent(tools, messages):
     return {**SESSION, "recent": {"tools": SESSION["recent"]["tools"][:tools],
                                   "messages": SESSION["recent"]["messages"][:messages]}}
 
-
-@integration_only
 @needs_node
 @pytest.mark.parametrize(("width", "session", "expanded", "data_rows", "right", "left_heads", "right_lacks"), [
     (1000, SESSION, False, "8", NEWEST_TOOLS[:4] + MESSAGES[:4], HEADS, ("alpha file", "fifth message")),
@@ -95,8 +93,6 @@ def test_wide(width, session, expanded, data_rows, right, left_heads, right_lack
     for text in right_lacks:
         assert text not in right_part["text"]
 
-
-@integration_only
 @needs_node
 @pytest.mark.parametrize(("width", "expanded", "heads", "details"), [
     (500, False, HEADS, []),
@@ -119,4 +115,3 @@ def test_narrow(width, expanded, heads, details):
         assert all("detail" in classes(row) for row in rows[7:-1])
     else:
         assert matching(elements, "detail") == []
-

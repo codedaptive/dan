@@ -3,7 +3,7 @@
 import pytest
 from dan.testing import scheduler as loop
 
-from conftest import (
+from loop_support import (
     NOW,
     SCREEN_EMPTY,
     SCREEN_PERMISSION,

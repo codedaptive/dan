@@ -187,7 +187,8 @@ def test_squash(wire, ccwuji_case, monkeypatch, code, answer, error, message, sc
     if scenario in ("large", "large-refusal"):
         folder = repo / "zone"
         wire.files.ensure_folder(folder)
-        dirs = [f"validation/jin/{i:04d}-" + "x" * 50 for i in range(3000)]
+        # Cross three 64 KiB boundaries, leaving work outstanding if the second widen fails.
+        dirs = [f"validation/jin/{i:04d}-".ljust(255, "測") for i in range(280)]
         files = [f"{d}/receipt" for d in dirs]
         conflict = {"verb": "squash", "ok": False, "outcome": "conflict", "files": files, "lines": ["conflict"]}
         batches, events = [], []

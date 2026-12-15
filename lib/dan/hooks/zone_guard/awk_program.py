@@ -110,7 +110,7 @@ def awk_program(ctx, words, cwd):
     or inside brackets within one, is a comparison. Each is judged with ctx.state.REFEED held at 0, so a runner's INPUT
     in it is refused as a command word, as on any line. Limits: a program file (-f, --file, -E, --exec, -W file=,
     -W exec=) is not read."""
-    from dan.hooks.zone_guard.check_command import check_command   # here: check_command reaches check_tool, which reaches this
+    check_command = ctx.check_command
     awk_loads(words[1:])
     held, ctx.state.REFEED = ctx.state.REFEED, 0
     try:

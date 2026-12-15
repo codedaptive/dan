@@ -1,4 +1,4 @@
 - Cold and warm snapshots preserve the recorded JSON shape — v2/tests/test_deck_cache.py::CacheRefreshTests::test_json_snapshot_golden_and_warm_cache_after_appends
 - Incremental summaries match a full recount across replacements and clock changes — v2/tests/test_deck_collect_messages.py::CollectTests::test_incremental_messages_match_full_summary_through_changes_and_replacements
-- Session discovery uses the origin in Git configuration without running Git — v2/tests/test_deck_no_git.py::NoGitTests::test_collect_names_the_lane_folder_from_the_origin_as_v1_does_and_runs_no_git
+- Session discovery uses the origin in Git configuration without running Git — v2/tests/test_deck_no_git.py::test_repo_name
 - Queue snapshots omit job commands and environments — v2/tests/test_deck_collect.py::QueueCollectTests::test_collect_gives_the_queue_the_contract_shape_and_no_job_env_or_command

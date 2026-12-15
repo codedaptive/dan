@@ -1,5 +1,5 @@
 """Tests for collect/read_queue_config.py: queue.toml read as the build queue runner reads it."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import copy
 
 from deck_support import DIR, QUEUE_TOML, QueueReadCase, put_file

@@ -15,7 +15,7 @@ from dan.wujiflow.api import Workflow
 
 
 class LandingHistory(Workflow):
-    """Names read by the host-bound and exec sections of land until W8."""
+    """History operations and record types used by landing."""
 
     JjError = errors.JjError
     PublishRefused = errors.PublishRefused

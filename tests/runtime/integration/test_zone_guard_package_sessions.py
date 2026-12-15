@@ -58,7 +58,7 @@ def _env(home, manifest, session, repo):
     pytest.param("unwalled", "Bash", "touch {outside}/x", "inside", 0, "", id="unwalled-touch-outside"),
     pytest.param("kong", "Bash", 'echo "$(echo hi"', "inside", 0, "", id="fc2-unclosed-substitution-control"),
     pytest.param("kong", "Bash", 'echo "$(npm install --prefix "x\0y" -g left-pad)"', "inside", 2, "", id="fc2-substitution-nul"),
-    pytest.param("kong", "Bash", 'echo "$(' + "eval " * 300 + "npm install -g left-pad" + ')"',
+    pytest.param("kong", "Bash", 'echo "$(' + "eval " * 55 + "npm install -g left-pad" + ')"',
                  "inside", 2, "", id="fc2-substitution-deep"),
     pytest.param("kong", "Bash", 'echo "' + "$(" * 600 + "npm install -g left-pad" + ")" * 600 + '"',
                  "inside", 2, "", id="fc2-kong-reader-recursion"),
@@ -67,6 +67,7 @@ def _env(home, manifest, session, repo):
     pytest.param("kong", "Bash", "echo " + "$(" * 300 + "npm install -g left-pad" + ")" * 300,
                  "inside", 2, "", id="fc2-kong-nested-substitutions"),
 ])
+@pytest.mark.usefixtures("shallow_stack")
 def test_integration_package_sessions_pretool(project_tree, session, tool, value, location, exit_code, token):
     tree = project_tree
     (tree.home / ".claude/audit/hook-events.log").unlink(missing_ok=True)

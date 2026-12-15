@@ -11,9 +11,8 @@ from dan.hooks.zone_guard.runner_arguments import runner_arguments
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.words.substitutions import substitutions
 
-# The words a runner the guard does not know may fill in or append at run time (parallel's `{}` and `:::` words, a
-# loop's item): one word holding `$`, which zone_ref and the subcommand checks take as unknown.
-INPUT = "$RUNNER_INPUT"
+from dan.hooks.zone_guard.check_command_word import INPUT
+
 # A `{...}` placeholder (`{}`, `{1}`, `{.}`): the runner puts its input there.
 _FILLED = re.compile(r"\{[^{}]*\}")
 # A `{...}` the shell runs commands in: a brace group (`{` is a group only as its own word, so followed by a blank),
@@ -74,7 +73,7 @@ def _refeed(ctx, line, raw, cwd):
     it (placeholder_program). Not raised when the argument `raw` it came from (before _FILLED) holds a `{...}` the
     shell runs commands in (_GROUP): _FILLED makes all of it INPUT, so a refused INPUT is the only judgment of the
     commands inside it (`parallel '{ git branch -D zone/x; }' ::: a`, `'{a;git branch -D zone/x}'`)."""
-    from dan.hooks.zone_guard.check_command import check_command   # here: check_command reaches check_tool, which calls this
+    check_command = ctx.check_command
     if _GROUP.search(raw):
         check_command(ctx, line, cwd)
         return

@@ -3,8 +3,10 @@ import os
 import sys
 from functools import cached_property
 
+from dan.program.local_git import LocalGit
 
-class LocalPorts:
+
+class LocalPorts(LocalGit):
     def __init__(self, env):
         self.env = env
 
@@ -22,11 +24,6 @@ class LocalPorts:
     def proc(self):
         from dan.adapters.proc import ProcAdapter
         return ProcAdapter()
-
-    @cached_property
-    def git(self):
-        from dan.adapters.git import GitAdapter
-        return GitAdapter(self.proc, self.files, env=self.env)
 
     @cached_property
     def guarded(self):
@@ -61,6 +58,5 @@ def session(*, worktree=False):
     env.setdefault("HOME", str(Path.home()))
     if worktree:
         env["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + env.get("PATH", "")
-    sys.path.append(str(root / "share"))
     return Session(LocalPorts(env), env, root=root, cwd=os.getcwd(), python=sys.executable,
                    parent_pid=os.getppid(), stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)

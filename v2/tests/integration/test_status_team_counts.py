@@ -1,19 +1,12 @@
 from datetime import datetime, timezone
 import json
 import os
-from pathlib import Path
-import sys
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from status_counts.project_folder import project_folder
 from status_counts.team_counts import team_counts
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 @pytest.mark.parametrize("parent_offset", [100, -100], ids=["silent-parent", "old-parent"])
@@ -92,4 +85,3 @@ def test_integration_team_counts_designer_channel(tmp_path, external):
     end = datetime(2026, 11, 19, tzinfo=timezone.utc)
     counts = team_counts("demo", root, manifest, home / ".claude" / "projects", start, end, timezone.utc, home)
     assert counts["messages"]["logs"] == {"orc_to_designer": 1, "designer_to_orc": 0}
-

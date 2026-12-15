@@ -8,7 +8,7 @@ from dan.scheduler.constants import COMPACT_GRACE_S, TURN_GRACE_S
 from dan.scheduler.runtime_tick import PANE_CLOSE_DELAY_S
 from dan.testing import scheduler as loop
 
-from conftest import (  # noqa: E402
+from loop_support import (  # noqa: E402
     NOW,
     SCREEN_DRAFTED_SUBAGENT_VIEW,
     SCREEN_MAIN_VIEW,

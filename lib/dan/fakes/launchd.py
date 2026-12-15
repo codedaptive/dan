@@ -4,12 +4,13 @@ from types import SimpleNamespace
 
 from dan.fakes.clock import FakeClock
 from dan.model.errors import LaunchdError
-from dan.model.jobs import OLD_PREFIX, PREFIX, Job, old_label
-from dan.model.queue import ReinstallResult
+from dan.model.jobs import OLD_PREFIX, Job, old_label
 from dan.model.process import Result
+from dan.model.queue import ReinstallResult
+from dan.ports.launchd import Launchd
 
 
-class FakeLaunchctl:
+class FakeLaunchctl(Launchd):
     def __init__(self, clock: FakeClock, *, retry_s=2.0, timeout=None):
         self.timeout = timeout
         self.unload_delay = 0
@@ -43,12 +44,6 @@ class FakeLaunchctl:
         if job.run_at_load:
             self.kickstart(job.label)
         return ReinstallResult(True)
-
-    def reinstall(self, label, plist):
-        if label.startswith(PREFIX + ".") and not self.retire_old_label(label, plist.parent):
-            return ReinstallResult(False, f"{old_label(label)} is still loaded after its bootout")
-        self.unload(label, wait_pending=True)
-        return self.install(plist)
 
     def list_jobs(self):
         return sorted(self.loaded)

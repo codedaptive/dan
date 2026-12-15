@@ -1,11 +1,9 @@
 """The browser build panel's per-team runner counts."""
 import unittest
 
-from conftest import integration_only
+
 from deck_support import Elements, call_js, classes, needs_node
 
-
-@integration_only
 @needs_node
 class TeamslotWebTests(unittest.TestCase):
     def test_teamslot_web_row_is_after_runner_and_busiest_first(self):

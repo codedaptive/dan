@@ -76,3 +76,21 @@ class DiskWatchTest(unittest.TestCase):
         self.assertIn("skipped", rt.log.call_args.args[0])
         self.assertNotIn("GiB", rt.log.call_args.args[0])
         self.assertNotIn("warned", st["_disk"])
+
+
+def test_disk_read_recovers_on_next_interval(tmp_path):
+    from dataclasses import replace
+
+    from loop_support import make_runtime
+
+    team = SimpleNamespace(data=SimpleNamespace(root=tmp_path))
+    readings = iter([None, 100.0])
+    logs = []
+    rt = make_runtime(team, log=logs.append)
+    rt.ports = replace(rt.ports, disk_free_gib=lambda path: next(readings))
+    state = {}
+    rt.disk_watch(state, 1000)
+    assert logs == ["disk check skipped: free space unreadable"]
+    assert state == {"_disk": {"at": 1000}}
+    rt.disk_watch(state, 1060)
+    assert state["_disk"]["free_gib"] == 100.0

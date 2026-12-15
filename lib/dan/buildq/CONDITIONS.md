@@ -8,10 +8,10 @@
 - Zone reports position, output and completion even after the submitter exits — tests/buildq/scenarios/test_zone_clients.py::test_wait_and_orphaned_submit
 - A cached submission prints the direct result without creating a ticket — tests/buildq/scenarios/test_zone_clients.py::test_cached_submit_matches_direct
 - Zone reads a slot exit and nested tools inherit the granted turn — tests/buildq/scenarios/test_zone_clients.py::test_slot_wait_and_inside_job
-- Both program wirings expand named accounts and preserve unknown names — tests/buildq_program/test_slot_startup.py::test_named_home_expansion
-- Both installers preserve the success and refusal streams and statuses — tests/buildq_program/test_entries.py::test_install_output_and_status
-- A promotion records package paths in the build queue restart marker — tests/integration/land-v52-restart.py::test_after_promote_buildq_requests_restart
-- A restart request lists the changed build queue package files — tests/unit/land-v52-restart.py::test_restart_lists_buildq_package_changes
+- Launch and plist paths expand named accounts — tests/buildq/runner/test_slot_start_runner.py::test_named_home_launch_and_plist
+- The queue installer handles loaded and refused jobs — tests/buildq/runner/test_buildq_install.py::test_install
+- A local promotion requests a build queue restart for the changed package paths — tests/unit/test_landing_validation_replay.py::test_only_own_program_refreshes_lanes_and_build_queue
+- A restart marker records the tip and changed package files before the queue consumes it — tests/unit/test_landing_validation_stages.py::test_buildq_consumes_request_once_and_only_for_matching_queue
 - Runner labels match the checkout and expanded queue in plist order — zone/tests/test_codeteam_buildq_labels.py::test_buildq_labels
 - Job ports recheck missing and plain directories until a package appears — zone/tests/test_codeteam_job_port.py::test_job_port_after_the_folder_changes
 - CPU sampling omits excluded subtrees and treats a missing root as unknown — zone/tests/test_hang_rule.py::test_tree_cpu
@@ -20,6 +20,6 @@
 - The first eligible class wins the next turn — tests/unit/test_codeteam_class_pick.py::test_class_pick
 - Only a matching checkout supplies runner jobs and current labels take precedence — tests/unit/test_codeteam_runner_jobs.py::test_runner_jobs_prefix_selection
 - The disk probe passes a volume path as a literal argument — zone/tests/test_codeteam_disk_free.py::test_disk_free_gib_passes_hostile_path_as_argument
-- A read or write since the cutoff protects an old copy — tests/unit/test_codeteam_stale_copies.py::test_stale_copy_selection
-- Queued and held landing clones survive pruning — tests/integration/prune-reused.py::test_protected_clone_is_untouched
-- A stale target moves to trash without disturbing cargo-target — tests/unit/test_codeteam_stale_targets.py::test_stale_target_is_removed_despite_fresh_tree_and_cargo_output_stays
+- A read or write since the cutoff protects an old copy — tests/unit/test_codeteam_stale_copies.py::StaleCopiesTests::test_stale_copy_selection
+- Pruning respects protected and reused landing trees — zone/tests/integration/test_codeteam_prune_reused.py::test_prune_reused_trees
+- A stale target moves to trash without disturbing cargo-target — tests/unit/test_codeteam_stale_targets.py::StaleTargetsTests::test_stale_target_is_removed_despite_fresh_tree_and_cargo_output_stays

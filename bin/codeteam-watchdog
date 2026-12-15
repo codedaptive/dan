@@ -12,11 +12,17 @@ older than 10 minutes, or a landing queue, recheck or validation runner that lau
 to Bob once per episode (a herdr notice); a runner that is down is also told to the team's orchestrator (a NOTE with
 launchd's state and last exit code, at most once per runner in 6 hours, D497); and a missing loop is started again
 (codeteam2 ensure-loop)."""
+import os
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str((ROOT / "share").resolve().parent / "lib"), str(ROOT / "share"), str(ROOT / "bin")]
+# A split installation keeps configuration here and runs the linked checkout's code.
+_checkout = Path(__file__).resolve().parents[1]
+ROOT = Path(sys._xoptions.get("dan-root", _checkout))
+if "dan-root" not in sys._xoptions and not (_checkout / "bin/dan").is_dir() and (_checkout / "share").is_symlink():
+    entry = (_checkout / "share").resolve().parent / "bin" / Path(__file__).name
+    os.execv(sys.executable, [sys.executable, "-X", f"dan-root={ROOT}", str(entry), *sys.argv[1:]])
+
 from buildq.wiring import install_service, local_ports
 from dan.buildq.watchdog.install import install
 from dan.buildq.watchdog.check import check

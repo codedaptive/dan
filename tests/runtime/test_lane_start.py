@@ -2,6 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.runtime.init.plan import lane_start
+
 
 def team(lab=False):
     """Team.target is the base for a lab, exchange otherwise."""
@@ -17,7 +19,7 @@ def team(lab=False):
     (False, False, {}, "exchange"),
     (False, False, {"ref": "feature"}, "feature"),
 ], ids=["v55-ref", "v55-integration", "v55-empty-ref", "v55-lab", "off-exchange", "off-ref"])
-def test_lane_start(runtime_codeteam, v55, lab, lane, expected):
+def test_lane_start(v55, lab, lane, expected):
     config = team(lab=lab)
     config.m = {"land": {"v55": v55}}
-    assert runtime_codeteam.lane_start(config, lane) == expected
+    assert lane_start(config, lane) == expected

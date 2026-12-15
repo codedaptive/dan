@@ -1,15 +1,7 @@
 """Unit tests for shell command word parsing."""
-import importlib.util
-from pathlib import Path
-
 import pytest
 
-
-_path = Path(__file__).resolve().parent / "shell_words.py"
-_spec = importlib.util.spec_from_file_location("shell_words_under_test", _path)
-_module = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_module)
-shell_words = _module.shell_words
+from shell_words import shell_words
 
 
 def test_plain_words():

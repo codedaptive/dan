@@ -1,0 +1,72 @@
+"""The session library and the in-memory ledger observe equivalent lane and process changes."""
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from dan.adapters.patrol import SessionLedger
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.fakes.patrol import FakeLedger
+
+
+@pytest.fixture(params=["session", "memory"])
+def evidence(request, tmp_path, shared_files):
+    team = SimpleNamespace(base="main", lab=False, exchange="exchange", integration="integration",
+                           root=tmp_path, repo=tmp_path / "repo", m={"land": {"enabled": True}},
+                           lane_dir=lambda n: tmp_path / "workcrews" / n,
+                           ledger=lambda n: tmp_path / "workcrews" / n)
+    tree = tmp_path / "wo/z/q"
+    lane = team.lane_dir("z")
+    trees = [lane / "requests/agent-choice", tree.parent / "choice", tree.parent / "agent-id",
+             team.repo / ".claude/worktrees/agent-store"]
+    rows = [["repair", "working", "agent-42"], ["later", "queued", "-"], ["hold", "waits for review", "agent-42"]]
+    first = tmp_path / "first.jsonl"
+    second = tmp_path / "second.jsonl"
+    if request.param == "memory":
+        ledger = FakeLedger(FakeFiles(tree, lane, *trees, clock=FakeClock()))
+        ledger.rows["z"] = [["q", "queued", "-"]]
+        ledger.rows["other"] = rows
+        ledger.helpers[str(first), "42"] = ("dead", "interrupted by the user; last entry user text at 1970-01-01T00:01:00Z",
+                                              "1970-01-01T00:01:00Z")
+        ledger.helpers[str(second), "42"] = ("quiet", "no entry yet", "")
+        ledger.waiting["z"] = {"build"}
+        ledger.held.add(tree)
+        ledger.activity[tree] = 100
+        ledger.local.append("feature")
+        return ledger, team, tree, ledger.occupied.add
+
+    from dan.model.process import Result
+    from dan.runtime.session import Session
+    from dan.testing.runtime import runtime_ports
+
+    ports = runtime_ports(shared_files)
+    other = team.lane_dir("other")
+    for folder in (other, lane, tree, *trees, tmp_path / "land/wo"):
+        shared_files.ensure_folder(folder)
+    shared_files.write_text(other / ".ledger.md", "".join(" · ".join(row) + "\n" for row in rows))
+    for session in (first, second):
+        folder = session.with_suffix("") / "subagents"
+        shared_files.ensure_folder(folder)
+        shared_files.write_text(folder / "agent-42.jsonl",
+            '{"type":"user","message":{"content":"[Request interrupted by user]"},"timestamp":"1970-01-01T00:01:00Z"}'
+            if session == first else "")
+    shared_files.write_text(lane / ".ledger.md", "header\nq · queued · -\n")
+    shared_files.write_text(lane / "awaits.txt", "build\n")
+    shared_files.write_text(tmp_path / "land/wo/q.json", '{"held":true}')
+    occupied = set()
+
+    def lsof(call):
+        assert call.argv[1:] == ("-a", "-d", "cwd", "-Fn")
+        return 0, Result(0, "".join(f"n{p}\n" for p in occupied).encode())
+
+    def git(call):
+        _, _, folder, verb, *_ = call.argv
+        if Path(folder) == tree:
+            assert verb in ("log", "status")
+            return 0, Result(0, b"100\n" if verb == "log" else b"")
+        assert Path(folder) == team.repo and verb in ("worktree", "for-each-ref", "ls-remote")
+        return 0, Result(0, b"abc feature\n" if verb == "for-each-ref" else b"")
+
+    ports.proc.programs.update(git=git, lsof=lsof)
+    return SessionLedger(Session(ports)), team, tree, occupied.add

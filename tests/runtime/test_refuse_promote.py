@@ -1,5 +1,9 @@
+from types import SimpleNamespace
 
 import pytest
+
+from dan.runtime.doors import integration
+from dan.runtime.doors.checks import refuse_if_landing
 
 
 class FakeTeam:
@@ -8,7 +12,7 @@ class FakeTeam:
         self.manifest = "/x/team.toml"
 
 
-def test_promote_refuses_land_team_before_loading(runtime_codeteam, monkeypatch):
+def test_promote_refuses_land_team_before_loading(monkeypatch):
     calls = []
 
     def unexpected_load(*args, **kwargs):
@@ -19,11 +23,11 @@ def test_promote_refuses_land_team_before_loading(runtime_codeteam, monkeypatch)
         calls.append("tier_worktree")
         pytest.fail("tier_worktree called before promote refusal")
 
-    monkeypatch.setattr(runtime_codeteam, "load_team", unexpected_load)
-    monkeypatch.setattr(runtime_codeteam, "tier_worktree", unexpected_worktree)
+    session = SimpleNamespace(ports=None, load_team=unexpected_load)
+    monkeypatch.setattr(integration, "tier_worktree", unexpected_worktree)
 
     with pytest.raises(SystemExit) as exc:
-        runtime_codeteam.cmd_promote(FakeTeam({"land": {"enabled": True}}), None)
+        integration.cmd_promote(session, FakeTeam({"land": {"enabled": True}}), None)
 
     message = str(exc.value)
     assert message.startswith("promote is off for this team: it lands with codeteam-land (spec v5).")
@@ -33,13 +37,13 @@ def test_promote_refuses_land_team_before_loading(runtime_codeteam, monkeypatch)
 
 
 @pytest.mark.parametrize("manifest_data", [{}, {"land": {"enabled": False}}], ids=["absent", "disabled"])
-def test_refuse_promote_allows_teams_without_landing(runtime_codeteam, manifest_data):
-    assert runtime_codeteam.refuse_if_landing(FakeTeam(manifest_data), "promote") is None
+def test_refuse_promote_allows_teams_without_landing(manifest_data):
+    assert refuse_if_landing(FakeTeam(manifest_data), "promote") is None
 
 
-def test_refuse_push_up_message_is_unchanged(runtime_codeteam):
+def test_refuse_push_up_message_is_unchanged():
     with pytest.raises(SystemExit) as exc:
-        runtime_codeteam.refuse_if_landing(FakeTeam({"land": {"enabled": True}}), "push-up")
+        refuse_if_landing(FakeTeam({"land": {"enabled": True}}), "push-up")
 
     assert str(exc.value) == (
         "push-up is off for this team: it lands with codeteam-land (spec v5). "

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from dan.scheduler import runtime_tick
 from dan.testing import scheduler as loop
 
-from conftest import FakeHerdr, FakeStore, FakeTeam, make_runtime, seed_owned  # noqa: E402
+from loop_support import FakeHerdr, FakeStore, FakeTeam, make_runtime, seed_owned  # noqa: E402
 
 
 class RunPacingTests(unittest.TestCase):

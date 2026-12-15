@@ -5,7 +5,6 @@ import platform
 import resource
 import secrets
 import shutil
-import sys
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,19 +13,9 @@ from dan.paths.wuji import GIT, ccwuji_binary
 from dan.zone.ports import Ports, zone_environment
 
 ROOT = Path(__file__).resolve().parents[3]
-# The fallback runs under -P without putting repository paths on its children's PYTHONPATH.
-FALLBACK = """import sys
-root = sys.argv[1]
-sys.path[:0] = [root + '/lib', root + '/share']
-from dan.program.zone import zone_ports
-from dan.zone.run_here import fallback_child
-sys.exit(fallback_child(sys.argv[2], sys.argv[3], sys.argv[4:], ports=zone_ports()))
-"""
 
 
 def zone_ports():
-    if str(ROOT / "share") not in sys.path:
-        sys.path.append(str(ROOT / "share"))
     from dan.adapters.cpu import rusage_cpu
     from dan.buildq.process_table import process_table, tree_cpu
     from dan.program.zone_rules import ZoneRules
@@ -51,12 +40,12 @@ def zone_ports():
         os.getuid(), os.getpid(), os.cpu_count(), platform.system(),
         lambda: os.getloadavg()[0], lambda: resource.getrusage(resource.RUSAGE_CHILDREN),
         os.path.expanduser, shutil.which, lambda root, pattern: glob.glob(pattern, root_dir=root),
-        secrets.token_hex, FALLBACK,
+        secrets.token_hex, str(ROOT / "bin/zone-fallback"),
     )
 
 
 def land_zone():
-    """Bind the three operations used by land's exec-loaded sections."""
+    """Bind the three operations used by landing."""
     from dan.zone.plan import plan_tests
     from dan.zone.review_findings import review_findings
     from dan.zone.scope_dirs import scope_dirs

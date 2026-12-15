@@ -10,15 +10,19 @@
 - The module check rejects test names and pytest globs only outside test folders — tests/unit/test_dan_is_test_file.py::test_misplaced_test_modules
 - Test moves ignore test folders but keep full-path globs — tests/unit/test_dan_is_test_file.py::test_moves_ignore_folder_names
 - Interface checks keep their legacy test markers — tests/unit/test_dan_is_test_file.py::test_legacy_marks
-- Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/patrol.py::test_lead_tree_search_order
+- Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/test_patrol.py::test_lead_tree_search_order
 - Path batches preserve order and count UTF-8 bytes and terminators — tests/zone/unit/test_widen_request.py::test_argv_batches
 - Temporary widening preserves batch order and reports only newly checked-out paths — zone/tests/test_codeteam_ccwuji_seams.py::test_widen_for_run
-- The installed Wuji and Homebrew Git remain selected under a system PATH — tests/zone/integration/test_widen_record.py::test_widen_needed_after_narrow
-- Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/land-v55-main.py::test_buildq_dir, tests/buildq/runner/test_slot_class.py::test_queue_dir
+- Widening tracks the request’s sparse state — tests/zone/unit/test_widen_request.py::test_ccwuji_widen_record
+- Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/test_landing_entry_options.py::test_build_queue_expands_home, tests/buildq/runner/test_slot_class.py::test_queue_dir
 - The longest matching lane area wins and ties exclude foreign edits — tests/unit/test_lane_walls_in_area.py::test_in_area
-- The current account expands against the supplied home even when the host account differs — lib/dan/contracts/files.py::test_hook_records
+- The current account expands against the supplied home even when the host account differs — lib/dan/contracts/test_files.py::test_hook_records
 - A job may name its team explicitly or by its worktree — tests/unit/test_codeteam_job_team.py::test_job_team
 - Test moves use the source and destination groups — tests/unit/test_codeteam_test_moves.py::test_test_moves
 - A changed input may carry its generated output across the walls — zone/tests/test_codeteam_generated_crossing.py::test_generated_crossing
 - An executable on PATH takes precedence over the home bin directory — zone/tests/test_codeteam_find_tool.py::test_find_tool
 - Zone status ignores paths outside literal sparse roots and untracked root cargo output — zone/tests/test_codeteam_jj_git_noise.py::test_jj_git_noise
+- Review filenames keep ASCII letters, digits, dots, dashes and underscores and replace each other character with an underscore — tests/unit/test_landing_review_records.py::test_review_stem_and_row_selection
+- Session Git keeps existing search paths in place and adds missing git-lfs tool directories beside Homebrew — tests/runtime/integration/test_v55_run_sh_ct_cases.py::test_git_env_path
+- Only repository-root receipt directories count as Jin receipts — tests/unit/test_land_folders_receipt_path.py::test_receipt_path
+- Session sweeps use the published landing log to identify finished requests — tests/runtime/test_v55_request_branch_sweep.py::test_drop_request_branches

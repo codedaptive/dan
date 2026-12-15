@@ -1,12 +1,8 @@
-"""Queue waits and run times in job output. Their landing records are tests/unit/land-stage2-group.py's stage2_record
-and integration_result tables."""
-import importlib
-
+"""Queue wait and run times in job output."""
 import pytest
 
-setup = importlib.import_module("land-v55-setup")
+from dan.landing.landing.outcomes import queued_seconds
 
-cl = setup.load_entry("cl_queued")
 SUMMARY = "zone-test: PASS (exit 0); record /t/.test-record.json"
 
 
@@ -18,4 +14,4 @@ SUMMARY = "zone-test: PASS (exit 0); record /t/.test-record.json"
     pytest.param(f"{SUMMARY}\n", None, id="no-wait"),
 ])
 def test_queued_seconds(text, expected):
-    assert cl.queued_seconds(text) == expected
+    assert queued_seconds(text) == expected

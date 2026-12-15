@@ -1,4 +1,4 @@
-- One-name await reports the same queued mail as watch — v2/tests/test_cmd_await.py::CliAwaitTests::test_one_name_form_prints_what_watch_prints_when_mail_is_queued
+- One-name await reports the same queued mail as watch — v2/tests/test_cmd_await.py::test_await_one_name
 - Drop reports every id and fails when any message remains — v2/tests/test_cmd_drop.py::CliDropTests::test_reports_each_id_and_fails_when_one_is_not_dropped
 - Halt cleans only eligible zone folders — v2/tests/test_cmd_halt.py::test_cmd_halt
 - Linked messages retain sender, destination and wake policy — v2/tests/test_cmd_say_link.py::test_cmd_say_link

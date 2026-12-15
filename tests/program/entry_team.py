@@ -83,6 +83,5 @@ def entry_path(home, entry):
         shutil.copytree(ROOT / "bin/buildq", checkout / "bin/buildq",
                         ignore=shutil.ignore_patterns("__pycache__", "tests"))
     else:
-        (checkout / "bin/land_v55").symlink_to(ROOT / "bin/land_v55")
         (checkout / "v2").symlink_to(ROOT / "v2")
     return checkout / entry

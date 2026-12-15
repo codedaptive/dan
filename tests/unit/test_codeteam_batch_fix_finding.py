@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from codeteam_batch_fix_finding import batch_fix_finding
+from dan.integration.batch_fix_finding import batch_fix_finding
 
 
 def _setup(tmp_path, existing=()):

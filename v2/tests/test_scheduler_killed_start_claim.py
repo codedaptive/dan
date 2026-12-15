@@ -7,7 +7,7 @@ from dan.model.scheduler import START_GRACE_S
 from dan.policy.start_resumes import start_resumes
 from dan.testing import scheduler as loop
 
-from conftest import KilledStartSetup
+from loop_support import KilledStartSetup
 
 
 class KilledStartClaimTests(KilledStartSetup, unittest.TestCase):

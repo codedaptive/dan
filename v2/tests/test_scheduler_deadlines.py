@@ -7,7 +7,7 @@ from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.panes import FakePanes
 from dan.scheduler.plan import plan
 
-from conftest import make_runtime
+from loop_support import make_runtime
 
 
 def decisions(clock, rec, pending=()):

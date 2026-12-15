@@ -1,12 +1,9 @@
 """The savings panel's web rows and its placement in the deck."""
 import json
 import subprocess
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from conftest import integration_only
+
 from deck_support import BASE_UI, JS, NODE, Elements, call_js, classes, needs_node, panel, rows_of, snapshot
 
 
@@ -18,8 +15,6 @@ DAYS = [
     {"day": "2026-11-19", "teams": []},
 ]
 
-
-@integration_only
 @needs_node
 class SavingsPanelWebTests(unittest.TestCase):
     def test_savings_panel(self):
@@ -89,8 +84,6 @@ class SavingsPanelWebTests(unittest.TestCase):
             "2026-11-20", "alpha 0 ts - cctao - ccwuji -",
         ])
 
-
-@integration_only
 @needs_node
 class RenderDeckSavingsTests(unittest.TestCase):
     def test_savings_follows_halted_in_left_column(self):

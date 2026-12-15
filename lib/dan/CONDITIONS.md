@@ -12,25 +12,12 @@
 - An adapter may use data, pure and any port, never another adapter — tests/unit/test_dan_layers.py::test_adapter_uses_ports
 - An exception covers only its specified file, line and import — tests/unit/test_dan_layers.py::test_allowlist_matches_only_the_named_edge
 - An exception must still match a violation — tests/unit/test_dan_layers.py::test_stale_allowlist
-- Only runtime Python changes under lib/dan restart loops, landing runners and buildq — tests/unit/land-v52-restart.py::test_restart_targets
+- Only runtime Python changes under lib/dan restart loops, landing runners and buildq — tests/unit/test_landing_validation_split.py::test_restart_targets
 - Wave notes grant no import exceptions — tests/unit/test_dan_layers.py::test_wave_notes_cannot_allow_an_import
 - Contract tests use pytest and receive implementations from the test entry point — tests/unit/test_dan_layers.py::test_contract_dependencies
 - Only the matching program module supplies a contract’s pytest fixtures — tests/unit/test_dan_layers.py::test_contract_plugin
 - The codeteam2 CLI module remains executable — tests/program/test_child_entries.py::test_cli_module
-- Land can load every loop module and attribute it names — tests/program/test_loop_modules.py::test_land_loop_modules
-- Patrol receives its session through the ledger port — lib/dan/contracts/patrol.py::test_lane_evidence
+- Sessions open the loop’s panes, team and plugin writer through the program ports — tests/program/test_loop_modules.py::test_land_loop_modules
+- Patrol receives its session through the ledger port — lib/dan/contracts/test_patrol.py::test_lane_evidence
 
-## Owed
-
-The scheduler receives the patrol ledger and seat source as ports. In the program,
-`dan.adapters.team.LegacySeats` binds the session inbox lookup. The remaining v1 dependencies
-of `dan.adapters.patrol.SessionLedger` are
-
-- `begin_round` resets v1's `_CWDS` cache. `someone_inside` and `last_activity` read `_someone_inside` and `_last_activity`.
-- `lane_states` reads v1's `lane_states`, `has_rows` reads `lane_work` and `ledger_dir` uses `lane_ledger_dir`.
-- `lead_paths`, `landing_holds` and `awaited` use `_lead_paths`, `_landing_holds` and `awaited`.
-- `branch_leftovers` takes the local, remote and unmirrored lists from v1's `branch_leftovers`.
-
-Both Git adapters in `codeteam2.program` copy the environment at import. The session adapter also
-fills in missing Git search paths then. Later changes to PATH or Git variables do not reach either
-adapter until the process restarts.
+- Each layer check sees the full module index and rejects stale exceptions for missing files — tests/unit/test_dan_layers.py::test_layer_batches_keep_import_targets_and_stale_exceptions

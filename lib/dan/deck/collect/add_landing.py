@@ -9,7 +9,7 @@ from .read_running_batch import read_running_batch
 
 
 def _landing(ports, manifest, running, now):
-    """read_landing of land's folder for manifest, as land derives it (land_v55 Team): worktree_root with ~
+    """read_landing of land's folder for manifest, as the landing team derives it: worktree_root with ~
     expanded, else ~/devlop/team-<manifest stem>, then land; None when the manifest cannot be read."""
     path = Path(manifest)
     try:

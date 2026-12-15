@@ -1,8 +1,6 @@
 """Plan exit confirmation and discard stale stop state at start."""
 import copy
-import sys
 from contextlib import nullcontext
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,9 +8,8 @@ import pytest
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 
-from conftest import loop_screen
+from loop_support import loop_screen
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from dan.scheduler.plan import plan  # noqa: E402
 
 NOW = 1_000_000.0

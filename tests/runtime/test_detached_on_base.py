@@ -3,6 +3,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.fakes.proc import FakeProc
+from dan.model.process import Result
+from dan.runtime.init.plan import detached_on_base
+
 
 @pytest.mark.parametrize("branch,head,is_ancestor,expected", [
     pytest.param("", "base", True, True, id="detached-at-base"),
@@ -10,23 +14,23 @@ import pytest
     pytest.param("", "other", False, False, id="detached-off-base"),
     pytest.param("other-branch", "base", True, False, id="other-branch-at-base"),
 ])
-def test_detached_on_base(runtime_codeteam, monkeypatch, branch, head, is_ancestor, expected):
+def test_detached_on_base(shared_files, branch, head, is_ancestor, expected):
     repo = Path("/fixture/repo")
     team = SimpleNamespace(repo=repo, base="main")
     commits = {"HEAD": head, "refs/heads/main": "base"}
 
-    def git(path, *args, check=True):
-        assert path == repo
+    def git(job):
+        assert job.argv[:3] == ("git", "-C", str(repo))
+        args = job.argv[3:]
+        if args == ("symbolic-ref", "-q", "--short", "HEAD"):
+            return 0, Result(int(not branch), branch.encode())
         if args[0] == "rev-parse":
             refs = [arg.removesuffix("^{commit}") for arg in args[1:] if not arg.startswith("-")]
             assert len(refs) == 1 and refs[0] in commits
-            return SimpleNamespace(returncode=0, stdout=commits[refs[0]] + "\n", stderr="")
-        assert args[:2] == ("merge-base", "--is-ancestor")
-        assert len(args) == 4
-        assert commits.get(args[2], args[2]) == head
-        assert commits.get(args[3], args[3]) == "base"
-        return SimpleNamespace(returncode=0 if is_ancestor else 1, stdout="", stderr="")
+            return 0, Result(0, (commits[refs[0]] + "\n").encode())
+        assert args == ("merge-base", "--is-ancestor", head, "base")
+        return 0, Result(int(not is_ancestor))
 
-    monkeypatch.setattr(runtime_codeteam, "git", git)
-    monkeypatch.setattr(runtime_codeteam, "head_branch", lambda path: branch)
-    assert runtime_codeteam.detached_on_base(team) is expected
+    proc = FakeProc(shared_files.clock)
+    proc.programs["git"] = git
+    assert detached_on_base(SimpleNamespace(proc=proc, files=shared_files, env={}), team) is expected

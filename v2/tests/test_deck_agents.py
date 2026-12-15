@@ -3,6 +3,10 @@
 import copy
 import re
 
+import pytest
+
+from dan.deck.render.render import render
+
 from dan.testing.deck import (
     LEFT_120, NOW, a_session, broken_boxes, colour_of, coral_box, middle_rows, render_agent, row_text,
     tall_snapshot
@@ -158,10 +162,11 @@ def many_agents(sessions, total):
     return snap
 
 
-class RenderAgentsCutTests(RenderCase):
+class RenderAgentsCutTests:
     """Rework 3, T2: an unboxed agents list taller than the room shows its header, its first rows in order and a
     last `+n more` row counting the rest; it is dropped only when not even those two rows fit. Boxes stay whole."""
 
+    __test__ = True
     ALL = ("Orc-Alpha", "Coord-a", "Coord-b")
 
     def column(self, rows, width):
@@ -193,28 +198,28 @@ class RenderAgentsCutTests(RenderCase):
         boxed = column if width >= 120 else texts[texts.index(next(t for t in texts if "agents · " in t)):]
         return faults + broken_boxes(boxed)
 
-    def test_long_lists_show_their_first_rows_and_count_the_rest(self):
-        cases = ((many_agents(("Coord-a",), 40), 1, 40, {}), (many_agents(self.ALL, 42), 0, 42, {"all_agents": True}))
-        for snap, cursor, total, kwargs in cases:
-            for width, heights in ((80, (30, 40, 50)), (120, range(20, 51))):
-                for height in heights:
-                    with self.subTest(total=total, width=width, height=height):
-                        rows = self.rows(snap, width, cursor=cursor, height=height, **kwargs)
-                        if width == 120:
-                            column, focus = self.column(rows, width), coral_box(rows)
-                            room = len(column) - (len(focus[0]) + 1 if focus else 0)
-                            if room < 2:
-                                self.assertEqual([t for t in column if "agents · " in t], [])
-                                continue
-                            self.assertTrue(_MORE_ROW.match(column[-1]), f"list does not fill {room} rows")
-                        self.assertEqual(self.cut_faults(rows, width, height, total), [])
+    @pytest.mark.parametrize("all_agents", [False, True], ids=["cursor", "all"])
+    @pytest.mark.parametrize("width,height", [(80, h) for h in (30, 40, 50)] + [(120, h) for h in range(20, 51)])
+    def test_long_lists_show_their_first_rows_and_count_the_rest(self, all_agents, width, height):
+        """Exercise each height at which focus or the overflow count can displace an agent row."""
+        total = 42 if all_agents else 40
+        snap = many_agents(self.ALL if all_agents else ("Coord-a",), total)
+        rows = render(snap, width, cursor=0 if all_agents else 1, height=height, all_agents=all_agents)
+        if width == 120:
+            column, focus = self.column(rows, width), coral_box(rows)
+            room = len(column) - (len(focus[0]) + 1 if focus else 0)
+            if room < 2:
+                assert not any("agents · " in text for text in column)
+                return
+            assert _MORE_ROW.match(column[-1]), f"list does not fill {room} rows"
+        assert self.cut_faults(rows, width, height, total) == []
 
-    def test_a_list_with_room_shows_whole_without_more(self):
-        for width in (120, 80):
-            for kwargs in ({"cursor": 1}, {"cursor": 0, "all_agents": True}):
-                snap = many_agents(("Coord-a",) if "all_agents" not in kwargs else self.ALL, 5)
-                column = self.column(self.rows(snap, width, height=60, **kwargs), width)
-                shown = [m[2] for m in map(_AGENT_ROW.match, (t.strip() for t in column)) if m]
-                with self.subTest(width=width, **kwargs):
-                    self.assertEqual(shown, [f"task-{i:02d}" for i in range(1, 6)], column)
-                    self.assertEqual([t for t in column if _MORE_ROW.match(t)], [])
+    @pytest.mark.parametrize("width", [80, 120])
+    @pytest.mark.parametrize("all_agents", [False, True], ids=["cursor", "all"])
+    def test_a_list_with_room_shows_whole_without_more(self, width, all_agents):
+        snap = many_agents(self.ALL if all_agents else ("Coord-a",), 5)
+        rows = render(snap, width, height=60, cursor=0 if all_agents else 1, all_agents=all_agents)
+        column = self.column(rows, width)
+        shown = [m[2] for m in map(_AGENT_ROW.match, (t.strip() for t in column)) if m]
+        assert shown == [f"task-{i:02d}" for i in range(1, 6)], column
+        assert not any(_MORE_ROW.match(t) for t in column)

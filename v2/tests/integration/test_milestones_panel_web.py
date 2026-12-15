@@ -1,11 +1,8 @@
 """The deck page's milestones panel (web/js/milestonesPanel.js) and where renderDeck puts it: one box with a block
 per team that carries milestones or task-list lines, whether the team is up, down with no sessions, or HALTED."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from conftest import integration_only
+
 from deck_support import BASE_UI, Elements, call_js, classes, needs_node, panel, rows_of
 
 THREE = [
@@ -14,8 +11,6 @@ THREE = [
     {"id": "3", "subject": "Third", "status": "pending"},
 ]
 
-
-@integration_only
 @needs_node
 class MilestonesPanelWebTests(unittest.TestCase):
     def test_milestones_panel(self):
@@ -104,8 +99,6 @@ class MilestonesPanelWebTests(unittest.TestCase):
         self.assertNotIn("done", box["text"])
         self.assertNotIn("First", box["text"])
 
-
-@integration_only
 @needs_node
 class RenderDeckMilestonesTests(unittest.TestCase):
     def test_render_deck_milestones(self):

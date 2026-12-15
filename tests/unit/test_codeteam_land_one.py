@@ -1,3 +1,4 @@
+import sys
 import contextlib
 import json
 from types import SimpleNamespace
@@ -5,17 +6,17 @@ from unittest.mock import Mock
 
 import pytest
 
-from codeteam_land_one import land_one
-from codeteam_moved_line import moved_line
+from dan.integration.land_one import land_one
+from dan.integration.moved_line import moved_line
 
 
 @pytest.fixture
-def queued(tmp_path):
+def queued(tmp_path, shared_files):
     path = tmp_path / "entry.json"
     entry = {"wo": "first", "wos": ["first", "second"], "tip": "a",
              "tips": [["first", "a"], ["second", "b"]],
              "integration": "owed", "review": "land"}
-    path.write_text(json.dumps(entry))
+    shared_files.write_text(path, json.dumps(entry))
     state = {"locked": False, "events": []}
     team = SimpleNamespace(wo_file=lambda wo: tmp_path / f"{wo}.json")
 
@@ -36,7 +37,7 @@ def queued(tmp_path):
     def lookup(team_, wo):
         assert team_ is team and state["locked"]
         state["events"].append("lookup")
-        return path if wo in entry["wos"] and path.exists() else None
+        return path if wo in entry["wos"] and shared_files.exists(path) else None
 
     def die(message):
         raise SystemExit(message)
@@ -44,7 +45,7 @@ def queued(tmp_path):
     def members(value):
         return [(wo, tip) for wo, tip in value["tips"]]
 
-    land = SimpleNamespace(Lock=lock, prune_queue=Mock(side_effect=prune),
+    land = SimpleNamespace(files=shared_files, error=lambda msg: print(msg, file=sys.stderr), Lock=lock, prune_queue=Mock(side_effect=prune),
                            entry_path=Mock(side_effect=lookup), die=Mock(side_effect=die),
                            land_entry=Mock(), queue_batch=Mock(), entry_members=members,
                            lane_entry_moved=Mock(return_value=[]), lane_branch_head=Mock(),
@@ -53,7 +54,7 @@ def queued(tmp_path):
 
 
 def test_missing_entry_is_pruned_then_refused(queued):
-    queued.path.unlink()
+    queued.land.files.remove(queued.path)
     with pytest.raises(SystemExit, match="first is not queued"):
         land_one(queued.team, "first", queued.land)
     assert queued.state["events"] == ["prune", "lookup"]
@@ -65,17 +66,17 @@ def test_missing_entry_is_pruned_then_refused(queued):
 
 def test_entry_without_integration_lands_under_lock(queued):
     del queued.entry["integration"]
-    queued.path.write_text(json.dumps(queued.entry))
+    queued.land.files.write_text(queued.path, json.dumps(queued.entry))
 
     def legacy(team, path):
         assert queued.state["locked"]
         assert (team, path) == (queued.team, queued.path)
-        path.unlink()
+        queued.land.files.remove(path)
         return 3
 
     queued.land.land_entry.side_effect = legacy
     assert land_one(queued.team, "first", queued.land) == 3
-    assert not queued.path.exists()
+    assert not queued.land.files.exists(queued.path)
     assert queued.state["events"] == ["prune", "lookup"]
     queued.land.queue_batch.assert_not_called()
     assert not queued.state["locked"]
@@ -102,10 +103,10 @@ def test_moved_line(queued, moved, expected):
     ({"hold": True}, MOVED, MOVED_TOKENS, "land-hold"),
 ], ids=["review-pending", "review-send-back", "held", "held-and-moved"])
 def test_owed_entry_refused_before_its_batch(queued, capsys, change, moved, tokens, absent):
-    queued.path.write_text(json.dumps(queued.entry | change))
+    queued.land.files.write_text(queued.path, json.dumps(queued.entry | change))
     queued.land.lane_entry_moved.return_value = moved
     assert land_one(queued.team, "first", queued.land) == 5
-    assert queued.path.exists()
+    assert queued.land.files.exists(queued.path)
     queued.land.queue_batch.assert_not_called()
     queued.land.land_entry.assert_not_called()
     err = capsys.readouterr().err
@@ -121,7 +122,7 @@ def test_owed_entry_refused_before_its_batch(queued, capsys, change, moved, toke
 def test_owed_entry_still_queued_after_its_batch_is_refused(queued, capsys, moved, tokens):
     queued.land.lane_entry_moved.return_value = moved
     assert land_one(queued.team, "first", queued.land) == 5
-    assert queued.path.exists()
+    assert queued.land.files.exists(queued.path)
     queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)
     err = capsys.readouterr().err
     assert all(token in err for token in tokens)
@@ -129,30 +130,30 @@ def test_owed_entry_still_queued_after_its_batch_is_refused(queued, capsys, move
 
 def test_owed_entry_runs_alone_outside_lock_and_all_members_landed(queued):
     other = queued.path.parent / "other.json"
-    other.write_text('{"wo": "other"}')
+    queued.land.files.write_text(other, '{"wo": "other"}')
 
     def batch(team, paths, land):
         assert not queued.state["locked"]
         assert team is queued.team and land is queued.land
         assert paths == [queued.path]
-        queued.path.unlink()
+        queued.land.files.remove(queued.path)
         for wo in ("first", "second"):
-            team.wo_file(wo).with_suffix(".landed.json").write_text("{}")
+            queued.land.files.write_text(team.wo_file(wo).with_suffix(".landed.json"), "{}")
 
     queued.land.queue_batch.side_effect = batch
     assert land_one(queued.team, "second", queued.land) == 0
     queued.land.queue_batch.assert_called_once_with(queued.team, [queued.path], queued.land)
     queued.land.land_entry.assert_not_called()
-    assert other.exists()
+    assert queued.land.files.exists(other)
 
 
 @pytest.mark.parametrize("vanished", [False, True], ids=["member-record-missing", "entry-vanished-during-batch"])
 def test_entry_leaving_the_queue_unlanded_is_gate(queued, vanished):
     def batch(team, paths, land):
-        queued.path.unlink()
+        queued.land.files.remove(queued.path)
         if vanished:
             raise FileNotFoundError(queued.path)
-        team.wo_file("first").with_suffix(".landed.json").write_text("{}")
+        queued.land.files.write_text(team.wo_file("first").with_suffix(".landed.json"), "{}")
 
     queued.land.queue_batch.side_effect = batch
     assert land_one(queued.team, "first", queued.land) == 3

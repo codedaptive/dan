@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from dan.testing import scheduler as loop
 
-from conftest import DiskTeam, FakeHerdr, make_runtime
+from loop_support import DiskTeam, FakeHerdr, make_runtime
 
 START = 1_000_000.0
 LINE = "API error · retrying in 2h · attempt 1/300"

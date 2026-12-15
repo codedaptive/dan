@@ -5,7 +5,14 @@ from functools import partial
 from pathlib import Path
 
 from dan.manifest import launch, reader
-from dan.model.team import LanePaths, LaunchConfig, LaunchTarget, SeatData, TeamJson, Zone
+from dan.model.team import (
+    LanePaths,
+    LaunchConfig,
+    LaunchTarget,
+    SeatData,
+    TeamJson,
+    Zone,
+)
 
 
 class FakeSeats:
@@ -146,3 +153,51 @@ class FakeSeats:
             paths = self.lane_paths(key, lanes[key])
             rows += launch.lane_exports(lanes[key], self._tier("exchange"), paths.worktree, self.tool)
         return LaunchConfig(flags, settings, rows, self.path_head.copy(), self.tool / "mcp.json")
+
+
+class RequestTeam:
+    """Work orders, notifications and the landing log in an isolated team."""
+    v55 = True
+
+    def __init__(self, ports, root=Path("/team")):
+        self.zones = {}
+        self.m = {}
+        self.root = root
+        self.dir = root / "land"
+        self.manifest = root / "team.toml"
+        self.integration = "integration"
+        self.notifications = []
+        self.die = ports.die
+        self.repo = root / "repo"
+        self.files = ports.files
+        self.files.ensure_folder(self.dir / "wo")
+        self.files.ensure_folder(self.repo)
+        ports.save_record = self.save_record
+
+    @property
+    def cfg(self):
+        return self.m.get("land", {})
+
+    def c(self, key, default):
+        return self.cfg.get(key, default)
+
+    def wo_file(self, wo):
+        return self.dir / "wo" / f"{wo}.json"
+
+    def wo(self, wo):
+        path = self.wo_file(wo)
+        if not self.files.exists(path):
+            self.die(f"unknown work order {wo}")
+        return json.loads(self.files.read_text(path))
+
+    def save_record(self, path, record):
+        self.files.write_atomic(path, json.dumps(record, indent=1) + "\n", durable=True)
+
+    def save_wo(self, rec):
+        self.save_record(self.wo_file(rec["wo"]), rec)
+
+    def notify(self, to, kind, text):
+        self.notifications.append((to, kind, text))
+
+    def log(self, row):
+        self.files.append(self.dir / "landed.log", json.dumps(row) + "\n")

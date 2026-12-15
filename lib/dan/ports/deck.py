@@ -23,7 +23,6 @@ class DeckPorts(HomePaths):
     read_mail: Callable[[Path], AbstractContextManager[MailStore]]
     manifest: Callable[[Path], object]
     open_team: Callable[[Path], object]
-    repo_names: Callable[[Callable], AbstractContextManager]
     disk_free_gib: Callable[[Path], float | None]
 
 

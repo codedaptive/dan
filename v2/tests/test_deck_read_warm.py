@@ -1,5 +1,5 @@
 """Tests for collect/read_warm.py: a worktree's warm lock."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import json
 import os
 

@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from codeteam_warm_itest import warm_itest
+from dan.integration.warm_itest import warm_itest
 
 
 @pytest.fixture

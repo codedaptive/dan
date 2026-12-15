@@ -29,7 +29,7 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
     if cmd in PACKAGE_MANAGERS:
         check_package_manager(ctx, words, cwd, envs)
     elif cmd == "eval":
-        from dan.hooks.zone_guard.check_command import check_command
+        check_command = ctx.check_command
 
         check_command(ctx, " ".join(args), cwd, packages_only, shell_vars, stdin, process, passed)
     elif packages_only:

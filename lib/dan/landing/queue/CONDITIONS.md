@@ -1,0 +1,40 @@
+- Work orders respect lane walls, reference document ownership, shared locks and package boundaries — tests/unit/test_land_queue_walls.py::test_check_work_order_lockfiles
+- G1 permits only eligible committed receipt removals and accepted receipt lists — tests/unit/test_land_queue_walls.py::test_g1_outside_walls_receipt_removal
+- The carried-commit check precedes any member check — tests/unit/test_land_queue_carried.py::test_a_set_that_carries_commits_is_refused_before_any_member_is_checked
+- A base merge reruns units only for relevant non-document changes — tests/unit/test_land_queue_merge.py::test_merge_checked_base
+- Unit evidence uses every requested key at the current commit — tests/unit/test_land_queue_evidence.py::test_current_units_passes_each_key_at_head
+- Stage 2 schedules compile and unit batches in order and defers integration — tests/unit/test_land_repo_tests.py::test_c_d_stage2_uses_configured_unit_folder_and_batches_in_order
+- Test planning preserves the requested directory, quoted arguments and test group — tests/unit/test_land_repo_tests.py::test_repo_test_steps
+- Build restoration checks only the manifest inputs recorded by a lock file — tests/unit/test_land_queue_restore.py::test_lock_inputs_keep_only_what_the_lock_records
+- Batch records retain the group and timing fields — tests/unit/test_land_queue_groups.py::test_stage2_record
+- Slow tests exclude waiting and build time — tests/unit/test_codeteam_step_run_build.py::test_step_run_seconds_excludes_build
+- Opening a slow-test follow-up sends the caller’s request to the owning zone — tests/unit/test_land_queue_requests.py::test_report_slow_tests_uses_requested_text_for_opened_followup
+- Land-next takes precedence in reverse request order — tests/unit/test_land_queue_journal.py::test_land_next_newest_first
+- Pruning sets unreadable entries aside and removes landed entries — tests/unit/test_land_queue_journal.py::test_prune_bad_and_landed
+- A hold needs a reason and records the session and time until release — tests/unit/test_land_queue_hold.py::test_cmd_land_hold
+- Queue output lists holds and pending reviewers with stable ordering — tests/unit/test_land_queue_display.py::test_cmd_queue
+- An active batch counts only for its team or when its team is unspecified — tests/unit/test_landing_validation_stages.py::test_running_batches_ignore_partial_records_and_other_teams
+- Land-next wins and priorities use one findings snapshot — tests/unit/test_landing_queue_policy.py::test_queue_priority_reads_one_snapshot_and_honors_land_next
+- Retiring a non-joined tree raises findings without holding them — tests/unit/test_landing_request_guards.py::test_retire_raises_security_finding_without_holding_it
+- Git landing refuses orchestrator requests before merging — tests/unit/test_landing_request_guards.py::test_orc_git_refusal_precedes_any_merge
+- A landed report suppresses the same slowest step for 24 hours — tests/unit/test_landing_slow_records.py::test_repeat_window_uses_landed_report_and_slowest_step
+- Only the first report requests a fix — tests/unit/test_landing_slow_records.py::test_first_report_requests_once_and_each_observation_notifies
+- Stage records retain queue, build and run times — tests/unit/test_landing_slow_records.py::test_stage_record_preserves_queue_build_and_runner_times
+- Restore only files changed by the build — tests/unit/test_landing_stage_boundaries.py::test_build_restores_only_new_changes
+- A rewritten lock fails the stage only for changed inputs in its tree — tests/unit/test_landing_stage_boundaries.py::test_lock_requires_changed_input_under_its_directory
+- Preserve resource stops in submission order — tests/unit/test_landing_stage_boundaries.py::test_stage_records_resource_stop_in_submission_order
+- A signal unwinds the stage before restoring its handlers — tests/unit/test_landing_interrupted_work.py::test_signal_exit_unwinds_admission_and_restores_handlers
+- Recover only a clean detached set merge or its own tip — tests/unit/test_landing_interrupted_work.py::test_restore_only_clean_detached_tip_or_its_set_merge
+- Unregistered work trees require a known folder and preserve branch tips — tests/unit/test_landing_interrupted_work.py::test_unregistered_retirement_requires_force_or_archives_branch
+- Retirement protects untracked work and queued orders — tests/unit/test_landing_queue_removal.py::test_retire_keeps_queued_or_untracked_work
+- The stamp exemption requires every recorded marker — tests/unit/test_land_queue_walls.py::test_stamp_cut_requires_all_three_marks
+- The stamp exemption covers only the named documents — tests/unit/test_land_queue_walls.py::test_stamp_exemption_stops_at_recorded_documents
+- Generated output needs its input and must respect ownership — tests/unit/test_land_queue_walls.py::test_generated_output_requires_input_and_respects_owner
+- Only accepted receipts and named lists cross the lane boundary — tests/unit/test_land_queue_walls.py::test_receipt_crossing_uses_only_the_accepted_record_and_named_lists
+- Stage 2 uses the reached zone’s unit checks — tests/unit/test_landing_jin_selection.py::test_record_and_stage_use_the_reached_zone_units
+- Affected zones receive one interface notice per change — tests/unit/test_landing_review_boundaries.py::test_api_notices_go_once_to_affected_zone_and_replace_fixes
+- Git-only actions reject v5.5 request folders before doing work — tests/unit/test_landing_request_guards.py::test_git_operations_refuse_workspaces_before_work
+- Retiring a Git order saves its reason before removing the live record — tests/unit/test_landing_interrupted_work.py::test_retirement_saves_before_removing_live_record
+- Allow removal of receipt files only with proof at HEAD — tests/unit/test_landing_proof.py::test_only_removed_receipts_cross_on_proven_head
+- Use the HEAD snapshot for unit evidence — tests/unit/test_landing_proof.py::test_unit_evidence_uses_the_head_snapshot
+- Keep store references for a slow Jin 2 run — tests/unit/test_landing_proof.py::test_slow_zone_keeps_only_store_references

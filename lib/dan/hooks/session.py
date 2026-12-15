@@ -133,3 +133,18 @@ class Session:
             return self.ports.git.status(repo, untracked="normal")
         except GitError:
             return {}
+
+    @cached_property
+    def check_command(self):
+        from dan.hooks.zone_guard.check_command import check_command
+        return check_command
+
+    @cached_property
+    def zone_ref_move(self):
+        from dan.hooks.zone_guard.zone_ref_move import zone_ref_move
+        return zone_ref_move
+
+    @cached_property
+    def bash_target(self):
+        from dan.hooks.harness_guard.bash_target import bash_target
+        return bash_target

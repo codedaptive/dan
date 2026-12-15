@@ -8,16 +8,14 @@ from dan.cli.cmd_down import cmd_down
 from dan.cli.cmd_halt import cmd_halt
 from dan.testing import scheduler as loop
 
-from conftest import (
+from loop_support import (
     SCREEN_EMPTY,
     SCREEN_TYPED,
     Clock,
     FakeHerdr,
-    integration_module,
+
 )
 
-
-@integration_module
 @pytest.mark.parametrize("case", [pytest.param("nudge", id="mismatch"), pytest.param("dialog", id="dialog-mismatch")])
 def test_cmd_halt_nudge_identity(halt_teams, monkeypatch, capsys, case):
     setup = halt_teams("source-and-ledger", False)

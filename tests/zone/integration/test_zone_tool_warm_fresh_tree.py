@@ -1,19 +1,15 @@
-"""Warm a fresh tree without a cargo build to clone."""
-import os
-
+"""No build tree exists to clone in a new checkout."""
 import pytest
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
+from dan.zone.cmd_warm import cmd_warm
 
 
-@pytest.mark.parametrize("zone", [None, "."], ids=["unset", "dot"])
-def test_warm_fresh_tree_without_cargo_target(warm_fresh_tree, zone):
-    repo, result = warm_fresh_tree(zone)
-    assert result.returncode == 0, result.stdout
-    lines = [line for line in result.stdout.splitlines() if line.strip()]
-    assert len(lines) == 1, lines
-    assert lines[0].startswith("warm: nothing to clone")
-    assert not (repo / "cargo-target").exists()
+@pytest.mark.parametrize("zone", [None, "."])
+def test_warm_fresh_tree_without_cargo_target(checkout, zone):
+    if zone:
+        checkout.ports.env["CODETEAM_ZONE"] = zone
+    result = checkout.run(cmd_warm, "--from", str(checkout.root), "--target", "cargo-target")
+    assert result.returncode == 0
+    line, = result.stdout.splitlines()
+    assert line.startswith("warm: nothing to clone")
+    assert not checkout.files.exists(checkout.root / "cargo-target")
+    assert not checkout.ports.proc.processes

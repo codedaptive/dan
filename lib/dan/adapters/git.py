@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, GitError, ProcessError
+from dan.paths.git import checkout_name, git_dir, session_git_path
+from dan.ports.files import is_file
 
 if TYPE_CHECKING:
     from dan.ports.files import Files
@@ -23,6 +25,20 @@ def _entry(mode, oid):
     return Entry(mode, "commit" if mode == "160000" else "blob", oid)
 
 
+def _origin_url(files, config):
+    try:
+        lines = files.read_text(Path(config)).splitlines()
+    except OSError:
+        return None
+    section = ""
+    for line in map(str.strip, lines):
+        if line.startswith("["):
+            section = line
+        elif section == '[remote "origin"]' and line.startswith("url") and "=" in line:
+            return line.split("=", 1)[1].strip()
+    return None
+
+
 class GitAdapter:
     def __init__(self, proc: Proc, files: Files, *, env, executable="git", landing=False, guarded=False, session=False, history=False):
         self.proc = proc
@@ -31,13 +47,10 @@ class GitAdapter:
         self.history = history
         self.env = env if history else dict(env)
         if session:
-            # Keep the caller's tool order, inserting missing git-lfs search paths beside Homebrew.
-            parts = self.env.get("PATH", "").split(":")
-            paths = ("/opt/homebrew/bin", "/usr/local/bin")
-            missing = [p for p in paths if p not in parts and files.exists(p) and files.info(p).is_dir]
-            if missing:
-                at = parts.index(paths[0]) + 1 if paths[0] in parts else 0
-                self.env["PATH"] = ":".join(parts[:at] + missing + parts[at:])
+            path = self.env.get("PATH", "")
+            expanded = session_git_path(path, lambda p: files.exists(p) and files.info(p).is_dir)
+            if expanded != path:
+                self.env["PATH"] = expanded
         if landing:
             self.env["CODETEAM_LAND_TOOL"] = "1"
         self.guarded = guarded
@@ -83,6 +96,17 @@ class GitAdapter:
 
     def root(self, repo):
         return self._line(repo, "rev-parse", "--show-toplevel")
+
+    def checkout_name(self, repo):
+        common = Path(repo)
+        dot = git_dir(self._files, repo)
+        if dot:
+            common = Path(dot)
+            pointer = common / "commondir"
+            if is_file(self._files, pointer):
+                common = self._files.resolve(common / self._files.read_text(pointer).strip())
+        url = _origin_url(self._files, common / "config")
+        return checkout_name(url, common)
 
     def git_dir(self, repo, *, common=False):
         return self._line(repo, "rev-parse", "--path-format=absolute", "--git-common-dir" if common else "--git-dir")

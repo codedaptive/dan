@@ -60,11 +60,10 @@ def run_here(q, ticket, why, test_args, *, ports):
 
 def _spawn(q, ticket, test_args, *, ports):
     """Start this module's main for the job in a new session (stdin /dev/null, stdout and stderr appended to the job
-    log), its environment this process's plus CODETEAM_BUILDQ_TICKET, booted by the program layer, and -P so the caller's
-    folder cannot shadow dan.zone. The job's pid becomes the child's at once, only while the job is
+    log), its environment this process's plus CODETEAM_BUILDQ_TICKET, using the checkout's entry directory so the caller's folder cannot shadow dan.zone. The job's pid becomes the child's at once, only while the job is
     still running, so the runner sees a live pid for as long as the run lasts; a pid write that fails leaves the
     client's pid and is not a failed start, so the test never runs twice."""
-    argv = [sys.executable, "-P", "-c", ports.fallback, str(ports.root), str(q), ticket, *test_args]
+    argv = [sys.executable, ports.fallback, str(q), ticket, *test_args]
     child = ports.proc.start_job(argv, env={**ports.env, TICKET: ticket}, new_session=True,
                                  log=str(q / f"{ticket}.log"))
     with contextlib.suppress(OSError):

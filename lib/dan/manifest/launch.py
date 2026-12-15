@@ -71,7 +71,7 @@ def lane_exports(lane, exchange, worktree, tool) -> list[tuple[str, str]]:
 
 # Environment every team's sessions get unless the manifest's [env] says otherwise (Bob, 2026-10-29: "an ALL
 # team repair"); under [land] v55 a manifest's JJ_CONFIG is never handed to a session
-# (bin/land_v55/session/session_env.py).
+# (dan.runtime.scripts).
 # CLAUDE_CODE_FORK_SUBAGENT=0: a subagent's own Agent calls run in the foreground, so a lead is never stranded
 # waiting on a background child (moot, 10-28; codegraph's leads got 160 async children without it).
 SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0",

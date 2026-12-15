@@ -13,11 +13,11 @@ def command_newlines(cmd: str) -> set[int]:
     ends, last, start = set(), 0, 0
     while (nl := code.find("\n", start)) >= 0:
         ops = [(m.group(1) == "-", m.group(3))
-               for m in HEREDOC.finditer(code, start, nl) if not _escaped(code, m.start())]
+               for m in HEREDOC.finditer(code, start, nl) if not escaped(code, m.start())]
         if ops:
             start = _bodies_end(cmd, nl + 1, ops)
             continue
-        if not _escaped(code, nl) and _ends_command(code, last, nl):
+        if not escaped(code, nl) and _ends_command(code, last, nl):
             ends.add(nl)
             last = nl
         start = nl + 1
@@ -51,6 +51,6 @@ def _delimiter_end(cmd, start, dash, word):
     return len(cmd)
 
 
-def _escaped(code, i):
+def escaped(code, i):
     """Whether the character at i follows an odd run of backslashes."""
     return (i - len(code[:i].rstrip("\\"))) % 2 == 1

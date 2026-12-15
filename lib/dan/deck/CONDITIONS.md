@@ -1,3 +1,3 @@
-- JSON output collects once before constructing a command runtime — v2/tests/test_deck_app.py::AppTests::test_json_prints_the_collected_snapshot_before_any_team_is_built
-- Pane mode reuses an existing deck or creates and runs one pane — v2/tests/test_deck_app.py::AppTests::test_pane
+- The deck command supports a JSON snapshot — v2/tests/test_deck_app.py::test_deck_command
+- Pane mode reuses an existing deck or creates and runs one pane — v2/tests/test_deck_app.py::test_deck_pane
 - The flag, NO_MOTION and a dumb terminal disable motion — v2/tests/test_deck_motion.py::MotionTests::test_enabled_is_off_with_the_flag_a_non_empty_no_motion_or_a_dumb_terminal

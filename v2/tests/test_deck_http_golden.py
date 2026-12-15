@@ -7,7 +7,7 @@ from dan.deck.server.route import route
 from dan.deck.server.snapshot_payload import snapshot_payload
 from dan.deck.server.web_files import web_files
 
-from conftest import deck_inputs
+from loop_support import deck_inputs
 
 TESTS = Path(__file__).parent
 WEB = TESTS.parents[1] / "lib/dan/deck/web"

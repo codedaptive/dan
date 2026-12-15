@@ -1,7 +1,9 @@
+from dan.hooks.zone_guard.check_command_word import check_command_word
+
+
 def _refuse(ctx, filler):
     """Refuses `filler` as check_command_word refuses a command word the shell rewrites, with ctx.state.REFEED held at 0
     for the call so its re-feed exemption does not apply; the refusal names `filler` as the token."""
-    from dan.hooks.zone_guard.check_command_word import check_command_word   # here: it imports inner_git, which imports this
     held, ctx.state.REFEED = ctx.state.REFEED, 0
     try:
         check_command_word(ctx, filler)

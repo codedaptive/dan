@@ -141,3 +141,10 @@ class GitError(JjError):
         self.code = code
         self.stdout = stdout
         self.stderr = stderr
+
+
+class FalsyMarker:
+    """A distinct sentinel for an unavailable value, false in a condition."""
+
+    def __bool__(self):
+        return False

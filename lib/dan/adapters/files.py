@@ -79,6 +79,10 @@ class LocalFiles:
         from dan.paths.home import expand_home
         return expand_home(os.fspath(path), home, lambda user: os.path.expanduser("~" + user))
 
+    def symlink(self, path, target):
+        with _file_errors(path):
+            Path(path).symlink_to(target)
+
     def link_target(self, path):
         return os.readlink(path)
 
@@ -120,6 +124,10 @@ class LocalFiles:
     def binary_lines(self, path):
         with _file_errors(path), open(path, "rb") as stream:
             yield from stream
+
+    def touch(self, path):
+        with _file_errors(path):
+            Path(path).touch()
 
     def is_dir(self, path):
         return Path(path).is_dir()
@@ -209,6 +217,10 @@ class LocalFiles:
         with _file_errors(source):
             shutil.copy2(source, target, follow_symlinks=follow_symlinks)
 
+    def entries(self, path: FilePath) -> list[Path]:
+        with _file_errors(path):
+            return list(Path(path).iterdir())
+
     def list_folder(self, path: FilePath) -> list[str]:
         with _file_errors(path):
             return sorted(os.listdir(path))
@@ -220,6 +232,10 @@ class LocalFiles:
                             stat.S_IMODE(info.st_mode), stat.S_ISDIR(info.st_mode), stat.S_ISREG(info.st_mode), info.st_atime_ns,
                             getattr(info, "st_birthtime", info.st_ctime))
 
+    def set_times_ns(self, path, atime, mtime):
+        with _file_errors(path):
+            os.utime(path, ns=(atime, mtime), follow_symlinks=False)
+
     def resolve(self, path: FilePath) -> Path:
         with _file_errors(path):
             return Path(path).resolve()
@@ -230,6 +246,22 @@ class LocalFiles:
     def walk_files(self, folder):
         with _file_errors(folder):
             return [Path(root) / name for root, _, names in os.walk(folder) for name in names]
+
+    def clone_tree(self, source, target):
+        import ctypes
+        import shutil
+
+        try:
+            clone = ctypes.CDLL(None, use_errno=True).clonefile
+        except (AttributeError, OSError):
+            return False
+        if not self.is_dir(source) or os.path.lexists(target):
+            return False
+        if clone(os.fsencode(source), os.fsencode(target), 0) == 0:
+            return True
+        if ctypes.get_errno() != errno.EEXIST:
+            shutil.rmtree(target, ignore_errors=True)
+        return False
 
     def remove_tree(self, folder):
         import shutil

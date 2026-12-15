@@ -3,7 +3,7 @@ import copy
 
 from dan.testing import scheduler as loop
 
-from conftest import DiskTeam, FakeHerdr, make_runtime
+from loop_support import DiskTeam, FakeHerdr, make_runtime
 
 
 def test_start_keeps_earlier_sids_on_disk_and_in_tick(tmp_path, monkeypatch):

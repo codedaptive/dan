@@ -1,0 +1,2 @@
+- The shared file fake models contention and release without a system lock — lib/dan/integration/tests/test_records.py::test_warm_lock_is_nonblocking
+- Reach queries use the process fake and the same files as the selection service — lib/dan/integration/tests/test_selection.py::test_reach_follows_helper

@@ -23,6 +23,7 @@ LOGIC_CHAINS = (
     ({"team"}, {"lists"}, {"patrol"}, {"scheduler"}, {"deck", "cli", "plugin", "screen"}),
     ({"zone"}, {"hooks"}),
     ({"zone", "buildq"}, {"wujiflow"}, {"runtime"}, {"landing"}),
+    ({"zone"}, {"integration"}, {"landing"}),
 )
 
 
@@ -37,6 +38,9 @@ def permitted(module, target, owners, kinds):
     # Two adapter modules may share the same __init__.py. Check before the same-package shortcut.
     if kind == other == "adapters":
         return False
+    # Only pytest's fixture discovery file may import the contract wiring.
+    if module == "dan.contracts.conftest" and owner == "dan.contracts.program":
+        return other == "program"
     if source == owner:
         return True
     if other not in ALLOWED.get(kind, ()):
@@ -80,23 +84,32 @@ def invalid_plugins(tree, expected, has_wiring):
             yield node.lineno
 
 
-def violations(files, allowlist=()):
-    """Allowlist lines name one exact violation, e.g. team/run.py:2 -> dan.adapters.git."""
-    trees = {}
-    kinds = {}
-    owners = {}
+def layer_index(files):
+    """Index every module and its owning package once, even when checking sources in batches."""
+    modules, kinds, owners = {}, {}, {}
     for path, text in files.items():
         name = ("dan." + path[:-3].replace("/", ".")).removesuffix(".__init__")
-        tree = ast.parse(text, filename=path)
-        trees[name] = path, tree
+        modules[path] = name
         if PurePosixPath(path).name == "__init__.py":
-            kinds[name] = package_kind(tree, name, path)
+            kinds[name] = package_kind(ast.parse(text, filename=path), name, path)
             owners[name] = name
         else:
             owners[name] = name.rpartition(".")[0]
+    return modules, kinds, owners
+
+
+def violations(files, allowlist=(), *, index=None):
+    """Check sources against the full index. A missing allowlisted file is always stale.
+
+    Allowlist lines name one exact violation, e.g. team/run.py:2 -> dan.adapters.git.
+    """
+    modules, kinds, owners = layer_index(files) if index is None else index
     errors = []
-    unused = {edge for edge in allowlist if not edge.startswith("# ")}
-    for module, (path, tree) in trees.items():
+    unused = {edge for edge in allowlist if not edge.startswith("# ")
+              and (edge.partition(":")[0] in files or edge.partition(":")[0] not in modules)}
+    for path, text in files.items():
+        module = modules[path]
+        tree = ast.parse(text, filename=path)
         source = owners[module]
         assert source in kinds, f"{path}: add __init__.py declaring KIND"
         if module != "dan":

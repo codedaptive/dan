@@ -34,5 +34,5 @@ def zone_ref_for_each_repo(ctx, rest, aliases, envs):
         deny(GIT_ROUTE + f"git for-each-repo running `git {sub}`: the config of the repositories it runs in, which "
              "the guard cannot see, decides what it moves, and a lane may not move its zone ref (the guard's "
              "generated-write check reads the request's base from it)")
-    from dan.hooks.zone_guard.zone_ref_move import zone_ref_move   # here, not at the top: zone_ref_move reaches this module
+    zone_ref_move = ctx.zone_ref_move
     zone_ref_move(ctx, command, None, aliases, envs)

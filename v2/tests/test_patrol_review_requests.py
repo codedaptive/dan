@@ -4,9 +4,9 @@ import datetime as dt
 from dan.fakes.mailstore import FakeMailStore
 from dan.testing.patrol_records import write_review
 
-from conftest import integration_module, make_runtime, review_patrol_team
+from loop_support import make_runtime, review_patrol_team
 
-pytestmark = integration_module
+
 
 
 def test_patrol_review_requests(tmp_path, bind_patrol):

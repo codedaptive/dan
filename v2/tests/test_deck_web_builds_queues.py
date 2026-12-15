@@ -1,12 +1,10 @@
 """The web builds panel with jobs from two labelled queues."""
 import pytest
 
-from conftest import integration_only
+
 from dan.testing.deck import two_queue_builds
 from deck_support import Elements, call_js, classes, has_token, needs_node, split_parts
 
-
-@integration_only
 @needs_node
 @pytest.mark.parametrize("width", [600, 820], ids=["narrow", "wide"])
 def test_builds_multiple_queues(width):

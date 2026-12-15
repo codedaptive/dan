@@ -2,7 +2,7 @@
 team rows, and a silent subagent's stalled flag. Every path is a tempdir fixture, herdr is a fake and ps is text: no
 live team, no herdr, no git, no network. Each reader has its own test file (test_deck_<reader>.py).
 """
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import contextlib
 import json
 import os
@@ -57,7 +57,7 @@ def test_collect_multiple_queues(tmp_path, monkeypatch, source):
         kwargs["queue_conf"] = override
     elif source == "environment-conf":
         monkeypatch.setenv("CODETEAM_QUEUE_CONF", str(override))
-    with patch("conftest.volume_reading", return_value=100.0):
+    with patch("loop_support.volume_reading", return_value=100.0):
         snap = collect(deck_inputs(), teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text=PS_RUNNER,
                        metrics_dir=tmp_path / "metrics", projects_dir=tmp_path / "projects",
                        state_dir=tmp_path / "state", **kwargs)
@@ -173,7 +173,7 @@ class QueueCollectTests(QueueReadCase):
             write_manifest(self.teams / f"{name}.toml", name, self.root / f"team-{name}", self.root / name)
         for free, expected in ((123.456, 123.46), (None, None)):
             with self.subTest(free=free):
-                with patch("conftest.volume_reading", return_value=free) as disk_free:
+                with patch("loop_support.volume_reading", return_value=free) as disk_free:
                     snap = self.snapshot()
                 disk_free.assert_called_once_with(Path.home())
                 self.assertGreaterEqual(len(snap["teams"]), 2)
@@ -276,7 +276,7 @@ def test_collect_blocked_sources(tmp_path, request, row):
 
     folders = silent_lane_fixture(tmp_path, tmp_path / "wt-a")
     cache = Cache()
-    with patch("conftest.volume_reading", side_effect=volume), \
+    with patch("loop_support.volume_reading", side_effect=volume), \
             patch("dan.deck.collect.snapshot.VOLUME_WAIT_S", 0), \
             patch("dan.deck.collect._v2_team.HERDR_WAIT_S", 0), \
             patch("dan.deck.collect.snapshot.ThreadPoolExecutor", RecordingPool):

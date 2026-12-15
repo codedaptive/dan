@@ -4,7 +4,7 @@ import unittest
 from dan.scheduler import runtime_tick
 from dan.testing import scheduler as loop
 
-from conftest import DiskTeam, FakeHerdr, make_runtime, seed_owned  # noqa: E402
+from loop_support import DiskTeam, FakeHerdr, make_runtime, seed_owned  # noqa: E402
 
 
 class ObservationFreshnessFixture:

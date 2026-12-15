@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_serial_results import serial_results
+from dan.integration.serial_results import serial_results
 
 
 def test_each_step_finishes_before_the_next_starts_and_results_keep_order():

@@ -5,15 +5,11 @@ Usage: python3 scripts/interface_extract.py [--repo DIR] [--manifest PATH] [--te
 The sections, and what each reader can and cannot see, are in the modules of scripts/interface/. The documents
 are generated: rerun this, never edit them; scripts/interface_check.py says what the code no longer has.
 """
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from interface.cli_inputs import cli_inputs  # noqa: E402  (the package is found through the line above)
-from interface.extract import extract  # noqa: E402
-from interface.render import render  # noqa: E402
+from interface.cli_inputs import cli_inputs
+from interface.extract import extract
+from interface.render import render
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,8 +1,9 @@
+from types import SimpleNamespace
 """Identify imported share modules, including indirect imports and facade pieces."""
 
 import pytest
 
-from codeteam_program_modules import program_modules
+from dan.integration.program_modules import program_modules
 
 
 @pytest.mark.parametrize("files, program, expected", [
@@ -46,8 +47,8 @@ from codeteam_program_modules import program_modules
 ], ids=["direct-indirect", "missing-module", "string-comment", "missing-program",
         "jj-pieces", "hang-pieces", "tm-pieces", "launchd-pieces", "kinds-pytest-pieces",
         "piece-import", "prefix-guard", "by-path-loader", "by-path-missing"])
-def test_program_modules(tmp_path, files, program, expected):
+def test_program_modules(shared_files, tmp_path, files, program, expected):
     for name, text in files.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text(text)
-    assert program_modules(tmp_path, program) == expected
+        shared_files.ensure_folder((tmp_path / name).parent)
+        shared_files.write_text((tmp_path / name), text)
+    assert program_modules(tmp_path, program, ports=SimpleNamespace(files=shared_files)) == expected

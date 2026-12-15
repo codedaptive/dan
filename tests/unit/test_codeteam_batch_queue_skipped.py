@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_queue_batch import queue_batch
+from dan.integration.queue_batch import queue_batch
 
 
 @pytest.mark.parametrize("skip", ["compile", "integration"])

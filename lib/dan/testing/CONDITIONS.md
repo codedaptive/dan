@@ -26,7 +26,7 @@
 
 - Hook fixtures isolate event state and fake storage — tests/runtime/integration/test_zone_guard_hook_wiring.py::test_run_hook_matches_subprocess
 - A linked request fixture carries separate base, index, working contents and receipts — tests/runtime/integration/test_zone_guard_shell_writes.py::test_shell_writes
-- The fake and real hook replays share the same table inputs and expectations — zone/tests/validation/test_hook_decisions.py::test_hook_decision
+- Guard decisions use a common table of inputs and expectations — zone/tests/test_zone_guard_decisions.py::test_zone_decision
 
 ## Scheduler
 
@@ -35,8 +35,8 @@
 ## Deck and commands
 
 - Fake command and plugin inputs share the scheduler machine — v2/tests/test_plugin_layer.py::PluginTests::test_startup_brings_back_autostart_teams_only
-- Reusable snapshots reproduce the deck's expected rows — v2/tests/test_deck_render.py::RenderTests::test_each_screen_row_shows_its_facts_and_colours
-- Queue cleanup captures detached shell arguments without executing them — tests/unit/test_codeteam_stale_targets.py::test_one_background_removal_per_root_with_quoted_trash_path
+- Reusable snapshots reproduce the deck's expected rows — v2/tests/test_deck_render.py::test_each_screen_row_shows_its_facts_and_colours
+- Queue cleanup captures detached shell arguments without executing them — tests/unit/test_codeteam_stale_targets.py::StaleTargetsTests::test_one_background_removal_per_root_with_quoted_trash_path
 - Command reads follow the fake checkout through merges and detached HEAD — tests/unit/test_codeteam_unlanded_commits.py::test_a_merged_branchs_commits_count_and_the_merge_does_not
 
 ## Landing history
@@ -44,3 +44,12 @@
 - The in-memory request fixture keeps the zone tip unchanged until join succeeds — zone/tests/test_codeteam_ccwuji_requests.py::test_join
 - The command fixture observes each wait policy on the fake process port — zone/tests/test_codeteam_ccwuji_seams.py::test_narrow_folder
 - Linked history fixtures expose Wuji publication through local and remote Git refs — zone/tests/test_codeteam_ccwuji_history.py::test_publish
+
+## Landing review
+
+- The team and ports share the same in-memory work orders, findings and queue — tests/unit/test_landing_review_records.py::test_set_release_waits_for_every_member
+- The set fixture can represent membership in the log or only in old records — tests/unit/test_landing_review_sets.py::test_a_sets_commits_before_its_last_are_inner
+- Landing tests can observe direct collaborators against one fake disk and clock — tests/unit/test_land_queue_journal.py::test_checkout_and_result_hold_the_itest_lock
+## Runtime
+
+- Session commands, owned children and patrol observations share the fixture clock and files — lib/dan/contracts/test_patrol.py::test_lane_evidence

@@ -4,12 +4,12 @@ from unittest.mock import Mock
 
 import pytest
 
-import codeteam_queue_batch
-from codeteam_queue_batch import queue_batch
+import dan.integration.queue_batch as codeteam_queue_batch
+from dan.integration.queue_batch import queue_batch
 
 
 # The batch's stage record names its own team; that another team's record leaves this queue unwaited is land's
-# running_batch_wos, proved by its running-other-team row (tests/unit/land-v55-queue-says-why.py).
+# running_batch_wos, proved by its running-other-team row.
 def test_queue_batch_stage_admission_team(fixture):
     f = fixture
     f.land.stage_admit = Mock(side_effect=lambda *args, **kwargs: contextlib.nullcontext())
@@ -42,7 +42,7 @@ def test_whole_batch_passes_and_saves_rows_before_landing_in_order(fixture):
 def test_entry_after_the_sent_back_one_still_lands(fixture):
     f = fixture
     path_c = f.paths[0].parent / "03.json"
-    path_c.write_text(json.dumps({"wo": "c", "tip": "tc", "base": "base", "zones": ["C"],
+    f.land.files.write_text(path_c, json.dumps({"wo": "c", "tip": "tc", "base": "base", "zones": ["C"],
                                   "files": ["src/c.py"], "review": "land", "integration": "owed"}))
     f.paths.append(path_c)
     f.records["c"] = {"wo": "c", "zone": "C", "queued": "now", "stage2": []}
@@ -82,7 +82,7 @@ def test_matched_entry_is_sent_back_with_batch_results_and_other_entry_lands(fix
     f.state["fail"] = "tb"
     assert queue_batch(f.team, f.paths, f.land) is True
     assert [name for name, _ in f.landed] == ["a"]
-    assert not f.paths[1].exists()
+    assert not f.land.files.exists(f.paths[1])
     assert "queued" not in f.records["b"]
     assert f.records["b"]["stage2"][-1]["result"] == "fail"
     f.team.notify.assert_called_once()
@@ -159,9 +159,9 @@ def test_landing_result(fixture, code, expected, landed, path_count):
 def test_slow_report_selects_matching_source(fixture, first, second):
     f = fixture
     for path, zones in zip(f.paths, (first, second)):
-        entry = json.loads(path.read_text())
+        entry = json.loads(f.land.files.read_text(path))
         entry["zones"] = zones
-        path.write_text(json.dumps(entry))
+        f.land.files.write_text(path, json.dumps(entry))
     f.land.slow_tests_flag.return_value = {"total_s": 1200, "limit_s": 900, "steps": [
         {"step": "tests B (src/b)", "run_s": 800, "queued_s": 0},
         {"step": "tests A (src/a)", "run_s": 400, "queued_s": 0},
@@ -188,18 +188,18 @@ def test_compile_failure_never_runs_integration_steps(fixture):
     assert f.land.step_results.call_args_list
     assert all(call.kwargs.get("group") == "compile" for call in f.land.step_results.call_args_list)
     assert [name for name, _ in f.landed] == ["a"]
-    assert not f.paths[1].exists()
+    assert not f.land.files.exists(f.paths[1])
 
 
 def test_entry_held_while_its_group_ran_is_not_landed(fixture):
     f = fixture
     def hold_b(team_, commit, rows):
-        entry = json.loads(f.paths[1].read_text())
-        f.paths[1].write_text(json.dumps(entry | {"hold": True}))
+        entry = json.loads(f.land.files.read_text(f.paths[1]))
+        f.land.files.write_text(f.paths[1], json.dumps(entry | {"hold": True}))
     f.land.keep_recheck_logs = Mock(side_effect=hold_b)
     assert queue_batch(f.team, f.paths, f.land) is True
     assert [name for name, _ in f.landed] == ["a"]
-    assert f.paths[1].exists()
+    assert f.land.files.exists(f.paths[1])
 
 
 def failing_checkout(f):
@@ -214,7 +214,7 @@ def test_checkout_failure_episode(fixture, episode):
     assert queue_batch(f.team, f.paths, f.land) is False
     if episode == "first":
         assert f.landed == []
-        assert all(path.exists() for path in f.paths)
+        assert all(f.land.files.exists(path) for path in f.paths)
         assert all(rec["queued"] == "now" and rec["stage2"] == [] for rec in f.records.values())
         f.land.integration_send_back.assert_not_called()
         f.land.step_results.assert_not_called()
@@ -223,7 +223,7 @@ def test_checkout_failure_episode(fixture, episode):
         recipient, kind, text = f.team.notify.call_args.args
         assert (recipient, kind) == ("Coord-orc", "NOTE")
         assert all(s in text for s in ("a, a2, b", "fatal: index.lock exists"))
-        assert (f.team.dir / "queue-batch-checkout.json").exists()
+        assert f.land.files.exists((f.team.dir / "queue-batch-checkout.json"))
     elif episode == "repeat":
         assert queue_batch(f.team, f.paths, f.land) is False
         f.team.notify.assert_called_once()
@@ -232,4 +232,4 @@ def test_checkout_failure_episode(fixture, episode):
         f.land.itest_checkout = working
         assert queue_batch(f.team, f.paths, f.land) is True
         assert [name for name, _ in f.landed] == ["a", "b"]
-        assert not (f.team.dir / "queue-batch-checkout.json").exists()
+        assert not f.land.files.exists((f.team.dir / "queue-batch-checkout.json"))

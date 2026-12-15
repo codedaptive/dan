@@ -8,7 +8,7 @@ from dan.model.mail import RUNTIME  # noqa: E402
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import utc_stamp as iso
 
-from conftest import make_runtime
+from loop_support import make_runtime
 
 NOW = 1_800_000_000.0
 

@@ -1,0 +1,3 @@
+- Hook installation handles existing hooks and reports the installed state — tests/unit/test_landing_hook.py::test_install_hook
+- Updating union rules preserves product attributes — tests/unit/test_landing_hook.py::test_union_policy_leaves_product_attributes_and_replaces_obsolete_entries
+- Changelog policy comes from the integration branch — tests/unit/test_landing_hook.py::test_product_changelog_policy_is_read_from_integration

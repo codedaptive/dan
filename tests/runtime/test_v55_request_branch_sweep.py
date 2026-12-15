@@ -4,14 +4,16 @@ import json
 
 import pytest
 
+from dan.runtime.api_resume.requests import _request_branch
+
 
 @pytest.mark.parametrize("value,expected", [
     ("wo/z/item", "req/z/rwt-item"),
     ("agent-a123", "worktree-agent-a123"),
 ], ids=["ccwuji-folder", "agent-id"])
-def test_request_branch(runtime_codeteam, tmp_path, value, expected):
+def test_request_branch(tmp_path, value, expected):
     w = str(tmp_path / value) if value.startswith("wo/") else value
-    assert runtime_codeteam._request_branch(w) == expected
+    assert _request_branch(w) == expected
 
 
 @pytest.mark.parametrize("state,deleted", [
@@ -21,19 +23,19 @@ def test_request_branch(runtime_codeteam, tmp_path, value, expected):
     ("unpublished", False),
     ("published-other-zone", False),
 ])
-def test_drop_request_branches(runtime_codeteam, request_sweep, state, deleted):
+def test_drop_request_branches(runtime_session, request_sweep, state, deleted):
     t, path, calls = request_sweep
     records = t.root / "land" / "wo"
-    records.mkdir(parents=True)
+    runtime_session.ports.files.ensure_folder(records)
     zone = "other" if state == "published-other-zone" else "z"
     if state != "unpublished":
-        (records.parent / "v55-published.jsonl").write_text(json.dumps({"zone": zone, "wos": ["item"]}) + "\n")
+        runtime_session.ports.files.write_text((records.parent / "v55-published.jsonl"), json.dumps({"zone": zone, "wos": ["item"]}) + "\n")
     if state == "live-folder":
-        path.mkdir(parents=True)
+        runtime_session.ports.files.ensure_folder(path)
     if state == "live-record":
-        (records / "item.json").write_text('{}')
+        runtime_session.ports.files.write_text((records / "item.json"), '{}')
 
-    result = runtime_codeteam.drop_request_branches(t, [str(path)], "finished", False)
+    result = runtime_session.drop_request_branches(t, [str(path)], "finished", False)
     pushes = [c[3:] for c in calls if c[3:4] == ["push"]]
     assert pushes == ([['push', '-q', 'origin', '--delete', 'refs/backup/req/z/rwt-item']] if deleted else [])
     assert not any(c[3:5] == ["branch", "-D"] and c[-1].startswith("req/") for c in calls)
@@ -50,7 +52,7 @@ def test_drop_request_branches(runtime_codeteam, request_sweep, state, deleted):
     ("unpublished", False),
     ("published-other-zone", False),
 ])
-def test_sweep_closed_requests(runtime_codeteam, request_sweep, monkeypatch, state, deleted):
+def test_sweep_closed_requests(runtime_session, request_sweep, monkeypatch, state, deleted):
     t, path, calls = request_sweep
     agent = t.root / "agents" / "agent-a123"
     if state in ("finished-worktree-entry", "mixed", "legacy"):
@@ -59,31 +61,31 @@ def test_sweep_closed_requests(runtime_codeteam, request_sweep, monkeypatch, sta
         ]
         if state in ("mixed", "legacy"):
             worktrees.append({"worktree": str(agent), "branch": "refs/heads/worktree-agent-a123"})
-            monkeypatch.setattr(runtime_codeteam, "_landed", lambda repo, sha, tiers: True)
-            monkeypatch.setattr(runtime_codeteam, "_CWDS", [])
-        monkeypatch.setattr(runtime_codeteam, "_worktrees", lambda repo: worktrees)
+            monkeypatch.setattr("dan.runtime.api_resume.requests._landed", lambda ports, repo, sha, tiers: True)
+            monkeypatch.setattr(runtime_session, "_CWDS", [])
+        monkeypatch.setattr("dan.runtime.api_resume.requests._worktrees", lambda ports, repo: worktrees)
     records = t.root / "land" / "wo"
-    records.mkdir(parents=True)
+    runtime_session.ports.files.ensure_folder(records)
     zone = "other" if state == "published-other-zone" else "z"
     if state != "unpublished":
-        (records.parent / "v55-published.jsonl").write_text(json.dumps({"zone": zone, "wos": ["item"]}) + "\n")
+        runtime_session.ports.files.write_text((records.parent / "v55-published.jsonl"), json.dumps({"zone": zone, "wos": ["item"]}) + "\n")
     if state == "live-folder":
-        path.mkdir(parents=True)
+        runtime_session.ports.files.ensure_folder(path)
     if state == "live-record":
-        (records / "item.json").write_text('{}')
+        runtime_session.ports.files.write_text((records / "item.json"), '{}')
     ledger = t.lane_dir("z") / ".ledger-closed"
-    ledger.parent.mkdir(parents=True)
+    runtime_session.ports.files.ensure_folder(ledger.parent)
     worktree_ids = "agent-a123" if state == "legacy" else str(path)
     if state == "mixed":
         worktree_ids += ",agent-a123"
     line = f"item · {worktree_ids} · 2026-12-09T12:00\n"
-    ledger.write_text(line)
+    runtime_session.ports.files.write_text(ledger, line)
 
-    runtime_codeteam.sweep_closed_requests(t, {"lanes": {"z": {}}}, False, None, [])
+    runtime_session.sweep_closed_requests(t, {"lanes": {"z": {}}}, False, None, [])
     pushes = [c[3:] for c in calls if c[3:4] == ["push"]]
     assert pushes == ([['push', '-q', 'origin', '--delete', 'refs/backup/req/z/rwt-item']]
                       if deleted and state != "legacy" else [])
-    assert ledger.read_text() == ("" if deleted else line)
+    assert runtime_session.ports.files.read_text(ledger) == ("" if deleted else line)
     removes = [c[-1] for c in calls if c[3:5] == ["worktree", "remove"]]
     assert removes == ([str(agent)] if state in ("mixed", "legacy") else [])
     if state == "legacy":
@@ -91,10 +93,10 @@ def test_sweep_closed_requests(runtime_codeteam, request_sweep, monkeypatch, sta
     assert not any(c[3:5] == ["branch", "-D"] and c[-1].startswith("req/") for c in calls)
 
 
-def test_remove_wt(runtime_codeteam, request_sweep):
+def test_remove_wt(runtime_session, request_sweep):
     t, path, calls = request_sweep
-    path.mkdir(parents=True)
-    result = runtime_codeteam._remove_wt(t, str(path), "finished", False, drop_branch=True, branch="req/z/rwt-n")
+    runtime_session.ports.files.ensure_folder(path)
+    result = runtime_session._remove_wt(t, str(path), "finished", False, drop_branch=True, branch="req/z/rwt-n")
     assert result == 1
-    assert not path.exists()
+    assert not runtime_session.ports.files.exists(path)
     assert not any(c[3:5] == ["branch", "-D"] and c[-1].startswith("req/") for c in calls)

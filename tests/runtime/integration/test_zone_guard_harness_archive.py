@@ -1,41 +1,17 @@
 import json
-import os
 from pathlib import Path
 import shlex
 
 import pytest
 
 from test_zone_guard_run_hook import run_hook
-
-
-@pytest.fixture(scope="module")
-def harness_tree(tmp_path_factory):
-    """(paths, env): the module's scratch folders and the hook's env. harness-guard.py writes nothing in them."""
-    base = tmp_path_factory.mktemp("harness").resolve()
-    paths = {name: base / name for name in ("R", "S", "W", "O", "home")}
-    for path in paths.values():
-        path.mkdir()
-    git_dir = paths["S"] / "repo" / ".git"
-    git_dir.mkdir(parents=True)
-    (git_dir / "HEAD").write_text("ref: refs/heads/main\n")
-    (git_dir / "objects").mkdir()
-    (git_dir / "refs").mkdir()
-    paths["Q"] = paths["S"] / "repo" / "sub"
-    paths["Q"].mkdir()
-    paths["P"] = paths["S"] / "repo" / "fake"
-    (paths["P"] / ".git").mkdir(parents=True)
-    manifest = base / "moot.toml"
-    manifest.write_text(f'product = "moot"\nworktree_root = "{paths["W"]}"\n')
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(paths["home"]), CODETEAM_MANIFEST=str(manifest), CODETEAM_HOME=str(paths["R"]))
-    return paths, env
+from test_zone_guard_harness_words import built  # noqa: F401
 
 
 @pytest.fixture
-def harness(harness_tree):
-    """harness_tree without the R/x and S/x the glob cases touch, and a fresh copy of the env."""
-    paths, env = harness_tree
+def harness(built):
+    """built without the R/x and S/x the glob cases touch, and a fresh copy of the env."""
+    paths, env = built
     for name in ("R", "S"):
         (paths[name] / "x").unlink(missing_ok=True)
     return paths, dict(env)
@@ -237,9 +213,11 @@ def test_harness_archive_decision(harness, shell_expansion, command, cwd, expect
     pytest.param("Bash", "R", "", 0, "deny", False, id="redirect-harness"),
     pytest.param("Edit", "S", "", 0, "allow", False, id="edit-outside"),
     pytest.param("Bash", "S", "", 0, "allow", False, id="redirect-outside"),
-    pytest.param("Bash", "R", "", 400, "deny", True, id="nested-too-deep"),
+    pytest.param("Bash", "R", "", 55, "deny", True, id="nested-too-deep"),
 ])
+@pytest.mark.usefixtures("shallow_stack")
 def test_harness_unreadable_input(harness, tool, root, suffix, depth, expected, unreadable):
+    """The nested-shell case must reach the parser recursion limit before the harness refuses the input."""
     paths, env = harness
     target = str(paths[root] / "file") + suffix
     tool_input = {"file_path": target} if tool == "Edit" else {

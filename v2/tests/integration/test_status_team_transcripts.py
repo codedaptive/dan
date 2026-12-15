@@ -1,18 +1,11 @@
 import json
 import os
 from pathlib import Path
-import sys
 
-import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from status_counts.project_folder import project_folder
 from status_counts.team_transcripts import team_transcripts
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 def test_integration_team_transcripts_scopes_folders_and_applies_mtime_and_meta(tmp_path):

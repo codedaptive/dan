@@ -6,18 +6,30 @@ import shlex
 
 import pytest
 
+from dan.hooks.session import Session
+from dan.hooks.words.glob_matches import glob_matches
+from dan.testing.hooks import hook_inputs
 from test_zone_guard_run_hook import run_hook
 
 
-def test_glob_matches_recursive_relative_slash(tmp_path, monkeypatch):
-    from dan.hooks.words.glob_matches import glob_matches
-    from dan.testing.hooks import tree_inputs
-    from dan.hooks.session import Session
-    (tmp_path / "a/b").mkdir(parents=True)
-    (tmp_path / ".hidden").mkdir()
-    (tmp_path / "file").touch()
+def test_glob_matches_recursive_relative_slash(tmp_path, shared_files):
+    shared_files.ensure_folder(tmp_path / "a/b")
+    shared_files.ensure_folder(tmp_path / ".hidden")
+    shared_files.write(tmp_path / "file", "")
+    ctx = Session(**hook_inputs(files=shared_files))
+    assert glob_matches(ctx, "**/", str(tmp_path)) == ["./", "a/", "a/b/"]
 
-    assert glob_matches(Session(**tree_inputs(tmp_path)), "**/", str(tmp_path)) == ["./", "a/", "a/b/"]
+
+def test_recursive_glob_cap(tmp_path, shared_files, monkeypatch):
+    matches = importlib.import_module("dan.hooks.words.glob_matches")
+    assert matches.GLOB_CAP == 1000
+    monkeypatch.setattr(matches, "GLOB_CAP", 5)
+    ctx = Session(**hook_inputs(files=shared_files))
+    for i in range(5):
+        shared_files.write(tmp_path / f"f{i}", "")
+    assert len(glob_matches(ctx, "**/f*", str(tmp_path))) == 5
+    shared_files.write(tmp_path / "f5", "")
+    assert glob_matches(ctx, "**/f*", str(tmp_path)) == "matches more than 5 files"
 
 
 @pytest.mark.parametrize("operation,grant,allowed", [
@@ -67,7 +79,6 @@ def test_glob_matches_recursive_relative_slash(tmp_path, monkeypatch):
     pytest.param("multi-cd-touch", "no-grant", False, id="multi-cd-touch"),
     pytest.param("own-cd-touch", "no-grant", True, id="own-cd-touch"),
     pytest.param("unknown-cd-read", "no-grant", True, id="unknown-cd-read"),
-    pytest.param("recursive-glob-cap", "no-grant", False, id="recursive-glob-cap"),
     pytest.param("recursive-folder-cap", "no-grant", False, id="recursive-folder-cap"),
     pytest.param("recursive-folder-under-cap", "no-grant", True, id="recursive-folder-under-cap"),
     pytest.param("recursive-glob-symlink-outside", "no-grant", False, id="recursive-glob-symlink-outside"),
@@ -100,12 +111,7 @@ def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, gran
         root = cwd.parents[1] if operation == "recursive-glob-other" else cwd
         suffix = "/**/app/f" if operation == "recursive-glob-other" else "/**/f"
         assert str(nested) in shell_expansion(f"{root}{suffix}")
-    if operation == "recursive-glob-cap":
-        many = cwd / "many"
-        many.mkdir()
-        for i in range(1001):
-            (many / f"f{i}").write_text("")
-    elif operation in ("recursive-folder-cap", "recursive-folder-under-cap"):
+    if operation in ("recursive-folder-cap", "recursive-folder-under-cap"):
         monkeypatch.setattr(importlib.import_module("dan.hooks.words.glob_matches"), "FOLDER_CAP", 5, raising=False)
         root = cwd / "budget"
         root.mkdir()
@@ -174,7 +180,6 @@ def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, gran
         "multi-cd-touch": ("cd a b && touch f", cwd),
         "own-cd-touch": (f"cd {shlex.quote(str(cwd))} && touch f", cwd),
         "unknown-cd-read": ("cd $NOPE && ls", cwd),
-        "recursive-glob-cap": (f"touch {shlex.quote(str(cwd / 'many'))}/**/f*", cwd),
         "recursive-folder-cap": (f"touch {shlex.quote(str(cwd / 'budget'))}/**/zzz", cwd),
         "recursive-folder-under-cap": (f"touch {shlex.quote(str(cwd / 'budget'))}/**/f", cwd),
         "recursive-glob-symlink-outside": (f"touch {shlex.quote(str(cwd / 'links-only'))}/**/f", cwd),
@@ -191,8 +196,6 @@ def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, gran
         assert isinstance(result, str)
         if operation in ("quoted-parens-subshell-write", "quoted-parens-substitution-target"):
             assert str(other / "f") in result
-        elif operation == "recursive-glob-cap":
-            assert "1000" in result
         elif operation == "recursive-folder-cap":
             assert "5" in result.split("`: ", 1)[-1]
         elif operation == "recursive-glob-symlink-outside":

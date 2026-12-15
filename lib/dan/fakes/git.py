@@ -89,6 +89,10 @@ class FakeGit:
                 return str(path)
         raise GitError(f"no repository at {repo}")
 
+    def checkout_name(self, repo):
+        from dan.paths.git import checkout_name
+        return checkout_name(self.remotes(repo).get("origin"), PurePosixPath(self.git_dir(repo, common=True)))
+
     def git_dir(self, repo, *, common=False):
         store = self._repo(repo)
         folder = store.root + "/.git"

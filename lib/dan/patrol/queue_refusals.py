@@ -23,7 +23,7 @@ _REFUSALS = (
     "a queue entry without current Stage 2/3 records",
     # bin/codeteam-land, move_landing
     "the entry stays queued",
-    # bin/land_v55/v54_orc_refusal.py:18, printed by land_entry
+    # dan.landing.folders.coordinators, printed by land_entry
     "not by the git landing",
 )
 

@@ -9,7 +9,7 @@ from dan.testing import scheduler as loop
 from dan.testing.scheduler import COMPACT
 from dan.testing.scheduler import utc_stamp as stamp
 
-from conftest import FakeHerdr, FakeTeam, make_runtime, owned
+from loop_support import FakeHerdr, FakeTeam, make_runtime, owned
 
 NOW = 1_800_000_000.0
 

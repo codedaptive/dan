@@ -1,13 +1,11 @@
 """Landing queue line in the terminal and web team boxes."""
 import unittest
 
-from conftest import integration_only
+
 from dan.testing.deck import box_bodies, row_text
 from deck_support import call_js, needs_node, rows_of
 from dan.deck.render._team_box import _team_box
 
-
-@integration_only
 @needs_node
 class DeckLandingLineTests(unittest.TestCase):
     def test_team_boxes_show_landing_line(self):

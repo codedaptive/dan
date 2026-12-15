@@ -1,146 +1,66 @@
-"""Tests for codeteam2.deck_app: `deck --json` and `deck --pane` through cli.main (herdr faked: a workspace created, a
-running pane reused, herdr's errors printed), `deck --web` handing its options to serve, _parse's defaults, and
---no-motion with the environment switches that turn motion off.
-"""
-import contextlib
-import io
+"""Workspace selection and the deck command's handoff to each display."""
 import json
-import os
-import unittest
-from unittest.mock import patch
+from unittest.mock import Mock
 
-from dan.model.errors import HerdrError
-from dan.testing.deck import NOW
-from deck_support import FakeDeckHerdr
+import pytest
 
-
-class AppTests(unittest.TestCase):
-    """app.py and the hook-in in cli.main."""
-
-    def run_main(self, *argv):
-        from codeteam2.cli import main
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = main(list(argv))
-        return code, out.getvalue(), err.getvalue()
-
-    def test_json_prints_the_collected_snapshot_before_any_team_is_built(self):
-        snap = {"version": 1, "at": NOW, "teams": []}
-        with patch("codeteam2.cli.Team") as team, \
-                patch("dan.deck.collect.snapshot.collect", return_value=snap) as collect:
-            code, out, _ = self.run_main("deck", "--json", "x")
-        self.assertEqual(code, 0)
-        collect.assert_called_once()
-        self.assertEqual(tuple(collect.call_args.args[1]), ("x",))
-        self.assertEqual(json.loads(out), snap)
-        team.assert_not_called()
-
-    def test_pane(self):
-        from dan.team.constants import CODETEAM2
-        everything = {("workspace", "list"), ("workspace", "create"), ("pane", "list"), ("pane", "rename"),
-                      ("pane", "run")}
-        # (case, argv after `deck --pane`, FakeDeckHerdr(workspaces, panes, fail), exit code, words stdout carries,
-        # words stdout or stderr carries, words neither carries, herdr verbs called exactly (None: not checked),
-        # verbs never called, herdr calls made)
-        rows = [
-            ("creates the workspace and runs the deck", ["moot", "tessera"],
-             ([{"workspace_id": "w1", "label": "tessa"}],
-              [{"pane_id": "p1", "workspace_id": "w1", "label": "tessa-orc"}], None),
-             0, (), (), (), everything, set(),
-             [("pane", "rename", "p2", "deck"), ("pane", "run", "p2", f"{CODETEAM2} deck moot tessera")]),
-            ("reuses a running deck pane", [],
-             ([{"workspace_id": "w9", "label": "deck"}], [{"pane_id": "p5", "workspace_id": "w9", "label": "deck"}],
-              None),
-             0, ("p5",), (), (), None,
-             {("pane", "run"), ("pane", "rename"), ("workspace", "create")}, []),
-            ("herdr fails", [], ([], [], HerdrError("exit", "boom")), 1, (), ("herdr:", "boom"), (), None, set(), []),
-            ("herdr times out", [], ([], [], TimeoutError("herdr workspace list after 10s")),
-             1, (), ("herdr:",), ("Traceback",), None, set(), []),
-            ("herdr is not installed", [], ([], [], FileNotFoundError(2, "No such file or directory", "herdr")),
-             1, (), ("herdr:",), ("Traceback",), None, set(), []),
-        ]
-        for case, argv, (workspaces, panes, fail), code, prints, says, lacks, verbs, never, calls in rows:
-            with self.subTest(case):
-                fake = FakeDeckHerdr(workspaces, panes, fail=fail)
-                with patch("codeteam2.deck_app.open_panes", return_value=fake):
-                    try:
-                        got, out, err = self.run_main("deck", "--pane", *argv)
-                    except Exception as e:
-                        self.fail(f"--pane let {type(e).__name__} escape instead of printing it: {e}")
-                self.assertEqual(got, code)
-                for word in prints:
-                    self.assertIn(word, out)
-                for word in says:
-                    self.assertIn(word, out + err)
-                for word in lacks:
-                    self.assertNotIn(word, out + err)
-                if verbs is not None:
-                    self.assertEqual(fake.verbs(), verbs)
-                self.assertFalse(never & fake.verbs())
-                for made in calls:
-                    self.assertIn(made, fake.calls)
-
-    def test_main_web_passes_options_and_returns_serve_result(self):
-        from codeteam2.deck_app import main
-        from codeteam2 import deck_serve as serve_module
-
-        with patch.object(serve_module, "serve", return_value=17) as serve:
-            self.assertEqual(main(["--web", "alpha", "--port", "9000", "--no-motion"]), 17)
-        serve.assert_called_once_with(["alpha"], port=9000, interval=2.0, thresholds=None, motion_on=False)
-
-    def test_parse_web_default_port(self):
-        from codeteam2.deck_app import _parse
-
-        args = _parse(["--web"])
-        self.assertTrue(args.web)
-        self.assertEqual(args.port, 8770)
+from dan.deck.pane import pane
+from dan.fakes.panes import FakePanes
+from dan.team.constants import CODETEAM2
+from dan.testing import scheduler as loop
+from dan.testing.deck import fake_deck
 
 
-class MotionAppTests(unittest.TestCase):
-    """app.py: --no-motion, --pane passing it on, and the environment turning motion off."""
+@pytest.mark.parametrize("no_motion", [False, True])
+def test_deck_pane(tmp_path, no_motion):
+    panes = FakePanes(loop.clock)
+    other = panes.workspace_create(str(tmp_path), "other")
+    output = []
+    teams = ["moot", "tessera"]
+    assert pane(panes, output.append, teams, no_motion) == 0
+    deck, = [w for w in panes.workspaces() if w["label"] == "deck"]
+    screen, = panes.panes(deck["workspace_id"])
+    assert screen["label"] == "deck"
+    assert panes.panes(other["workspace"]["workspace_id"]) == [other["root_pane"]]
+    command = f"{CODETEAM2} deck moot tessera" + (" --no-motion" if no_motion else "")
+    assert panes.runs == [(screen["pane_id"], command)]
+    action = panes.last_action
+    assert pane(panes, output.append, teams, no_motion) == 0
+    assert output == [f"deck already running in pane {screen['pane_id']}"]
+    assert panes.last_action == action
 
-    def main(self, argv, env):
-        """app.main(argv) under env (NO_MOTION and TERM unset unless given) with curses.wrapper faked; the
-        wrapper's call."""
-        from codeteam2 import deck_app as app
-        with patch.dict(os.environ, env), patch("curses.wrapper") as wrapper, \
-                contextlib.redirect_stderr(io.StringIO()):
-            for name in {"NO_MOTION", "TERM"} - env.keys():
-                os.environ.pop(name, None)
-            try:
-                app.main(argv)
-            except SystemExit as e:
-                self.fail(f"deck {' '.join(argv)} exited at parse: {e}")
-        return wrapper.call_args
 
-    def motion_on(self, argv, env):
-        call = self.main(argv, env)
-        return call.kwargs.get("motion_on", call.args[-1])
+@pytest.mark.parametrize("failure", [None, TimeoutError("workspace list"), FileNotFoundError("herdr")])
+def test_pane_reports_errors(failure):
+    panes = FakePanes(loop.clock, running=False)
+    if failure:
+        def unavailable():
+            raise failure
+        panes.workspaces = unavailable
+    output = []
+    assert pane(panes, output.append, []) == 1
+    message, = output
+    assert message.startswith("herdr: ") and (str(failure) if failure else "stopped") in message
+    assert not panes.runs
 
-    def test_pane_passes_no_motion_to_the_deck_it_runs(self):
-        from codeteam2 import deck_app as app
-        from dan.team.constants import CODETEAM2
-        fake = FakeDeckHerdr([{"workspace_id": "w1", "label": "tessa"}],
-                             [{"pane_id": "p1", "workspace_id": "w1", "label": "tessa-orc"}])
-        with patch("codeteam2.deck_app.open_panes", return_value=fake), contextlib.redirect_stdout(io.StringIO()), \
-                contextlib.redirect_stderr(io.StringIO()):
-            try:
-                self.assertEqual(app.main(["--pane", "--no-motion", "moot"]), 0)
-            except SystemExit as e:
-                self.fail(f"--pane --no-motion exited at parse: {e}")
-        runs = [call for call in fake.calls if call[:2] == ("pane", "run")]
-        self.assertEqual(len(runs), 1, fake.calls)
-        command = runs[0][3]
-        self.assertTrue(command.startswith(f"{CODETEAM2} deck "), command)
-        self.assertIn("--no-motion", command.split())
-        self.assertIn("moot", command.split())
 
-    def test_motion_is_on_unless_the_flag_no_motion_or_a_dumb_terminal_turns_it_off(self):
-        for argv, env, on in (([], {"TERM": "xterm-256color"}, True),
-                              (["moot"], {"TERM": "xterm-256color"}, True),
-                              (["--no-motion", "moot"], {"TERM": "xterm-256color"}, False),
-                              (["--no-motion"], {"TERM": "xterm-256color"}, False),
-                              ([], {"NO_MOTION": "1", "TERM": "xterm-256color"}, False),
-                              ([], {"TERM": "dumb"}, False)):
-            with self.subTest(argv=argv, env=env):
-                self.assertIs(self.motion_on(argv, env), on)
+@pytest.mark.program
+@pytest.mark.parametrize("args", [["--json"], ["--web"], ["--web", "alpha", "--port", "9000", "--no-motion"]])
+def test_deck_command(monkeypatch, capsys, args):
+    from codeteam2 import deck_app, deck_serve
+
+    monkeypatch.delenv("NO_MOTION", raising=False)
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.setattr(deck_app, "deck_ports", fake_deck)
+    serve = Mock(return_value=17)
+    monkeypatch.setattr(deck_serve, "serve", serve)
+    if "--json" in args:
+        assert deck_app.main(args) == 0
+        snapshot = json.loads(capsys.readouterr().out)
+        assert snapshot["teams"] == [] and snapshot["at"] == loop.clock.now()
+        serve.assert_not_called()
+    else:
+        assert deck_app.main(args) == 17
+        custom = "--port" in args
+        serve.assert_called_once_with(["alpha"] if custom else [], port=9000 if custom else 8770,
+                                      interval=2.0, thresholds=None, motion_on=not custom)

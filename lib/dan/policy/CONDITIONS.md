@@ -15,7 +15,7 @@
 - Delivered requests with subsequent work or replies are suppressed — v2/tests/test_patrol_unanswered_requests.py::UnansweredRequestsTest::test_unanswered_requests
 - Review requests advance only at the configured repeat ages — v2/tests/test_patrol_review_requests.py::test_patrol_review_requests
 - Low disk warnings rearm only after sustained recovery — v2/tests/test_disk_watch.py::test_disk_warning_cases
-- A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/patrol.py::test_lane_states_follow_transcript
+- A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
 - Stage words and awaited tokens exclude waiting rows before lead lookup — tests/runtime/test_lane_row_waits.py::test_lane_states_non_landing_waits
 - The session and patrol read the same ledger rows, tree tokens and lead IDs — tests/runtime/integration/test_lane_work_helper_states.py::test_lane_work_helper_states
 

@@ -1,16 +1,12 @@
-"""Tests for render/_mail_counts.py: a snapshot without broadcast fields shows no ring.
-"""
+"""A snapshot without broadcast fields shows no ring at any cursor position."""
+import pytest
 
-from dan.testing.deck import BUDGET_WIDTHS
-from deck_support import RenderCase
+from dan.deck.render.render import render
+from dan.testing.deck import BUDGET_WIDTHS, render_snapshot, row_text
 
 
-class RenderBroadcastTests(RenderCase):
-    """deck-fixes item 6, render half: undelivered broadcasts show as `◎n` apart from mail (broadcast_cases)."""
-
-    def test_a_snapshot_without_broadcast_fields_shows_no_ring(self):
-        for width in sorted({30, 80, 120, 180, *BUDGET_WIDTHS}):
-            for cursor in range(4):
-                with self.subTest(width=width, cursor=cursor):
-                    screen = self.screen(width=width, cursor=cursor)
-                    self.assertNotIn("◎", screen)
+@pytest.mark.parametrize("width", sorted({30, *BUDGET_WIDTHS}))
+@pytest.mark.parametrize("cursor", range(4))
+def test_no_broadcast_ring(width, cursor):
+    rows = render(render_snapshot(), width, cursor=cursor)
+    assert all("◎" not in row_text(row) for row in rows)

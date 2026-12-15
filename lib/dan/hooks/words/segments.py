@@ -2,7 +2,7 @@
 import re
 import shlex
 
-from dan.hooks.words.command_newlines import command_newlines
+from dan.hooks.words.command_newlines import command_newlines, escaped
 from dan.hooks.words.shell_text import code_only
 
 _SEPARATORS = {";", "&&", "||", "|", "&", "|&"}
@@ -70,7 +70,7 @@ def _gaps(code):
     gaps, i = set(), 0
     while i < len(code):
         m = _OPERATOR.match(code, i)
-        if not m or _escaped(code, i) or code[i - 1:i + 1] == "&&":
+        if not m or escaped(code, i) or code[i - 1:i + 1] == "&&":
             i += 1
             continue
         if _glued_before(code, i, m.group()):
@@ -79,11 +79,6 @@ def _gaps(code):
             gaps.add(m.end())
         i = m.end()
     return gaps
-
-
-def _escaped(code, i):
-    """Whether the character at i follows an odd run of backslashes."""
-    return (i - len(code[:i].rstrip("\\"))) % 2 == 1
 
 
 def _glued_before(code, start, op):

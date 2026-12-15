@@ -98,8 +98,7 @@ class FakeHerdr(FakePanes):
         if name in self.status:
             self.births[name] = self.clock.now()
 
-    def pane_rename(self, *a):
-        return {}
+    pane_rename = agent_rename
 
     def pane_close(self, pane):
         self.closed.append(pane)

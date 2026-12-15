@@ -1,15 +1,10 @@
 """The deck page's keys (web/js/keys.js): handleKey under node over the golden fixture. Every case needs node, so
 the class is integration (rule 11) and skips without node."""
-import json
-import subprocess
 import unittest
 
-from conftest import integration_only
-
-from deck_support import BASE_UI, JS, NODE, call_js, needs_node, snapshot
+from deck_support import BASE_UI, BROWSER, call_js, needs_node, snapshot
 
 
-@integration_only
 @needs_node
 class HandleKeyTests(unittest.TestCase):
     def test_handle_key(self):
@@ -42,11 +37,5 @@ class HandleKeyTests(unittest.TestCase):
                                  {k: (v, type(v)) for k, v in shows.items()})
 
     def test_input_is_not_mutated(self):
-        script = (f"import {{ handleKey }} from {json.dumps((JS / 'keys.js').as_uri())};\n"
-                  f"const snap = {json.dumps(snapshot())};\n"
-                  f"const ui = {json.dumps(BASE_UI)};\n"
-                  "const before = JSON.stringify(ui);\n"
-                  "for (const key of ['j', 'k', 'Enter', 'a', 'T', 't']) handleKey(key, ui, snap);\n"
-                  "process.stdout.write(JSON.stringify(JSON.stringify(ui) === before));\n")
-        done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True)
-        self.assertEqual(done.stdout, "true", done.stderr)
+        keys = ["j", "k", "Enter", "a", "T", "t"]
+        self.assertIs(call_js(BROWSER, "keysPreserveInput", keys, BASE_UI, snapshot()), True)

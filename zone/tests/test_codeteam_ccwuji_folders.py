@@ -32,7 +32,7 @@ def test_add_request_folder(wire, tmp_path, monkeypatch, scenario):
     folder, zone_folder = tmp_path / "folder", tmp_path / "zone-folder"
     # Each long path costs 61 argv bytes; 1,074 fit in 65,536 bytes, but 1,075 do not.
     paths = (["src", "lib"] if scenario == "under-budget" else
-             [f"{i:04d}-" + "x" * 55 for i in range(2000)])
+             [f"{i:04d}-" + "x" * 55 for i in range(1077)])
     first, remaining = (paths, []) if scenario == "under-budget" else (paths[:1074], paths[1074:])
     events, sleeps = [], []
     monkeypatch.setattr(wire.clock, "sleep", sleeps.append)

@@ -5,12 +5,10 @@ Prints one line per problem and a summary; exits 0 when there are none, else 1.
 """
 import argparse
 import subprocess
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from dan.manifest import reader
-from owner_problems import owner_problems  # noqa: E402  (needs lib/ on sys.path)
+from owner_problems import owner_problems
 
 
 def main(argv: list[str] | None = None, files: list[str] | None = None) -> int:

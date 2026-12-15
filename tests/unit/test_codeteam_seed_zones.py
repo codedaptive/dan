@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from codeteam_seed_zones import seed_zones
+from dan.integration.seed_zones import seed_zones
 
 
 SEED = {"name": "own", "path": "A/own.rs"}

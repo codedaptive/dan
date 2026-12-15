@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 from dan.paths.moves import KINDS, folder_kind
-from dan.testsel.kinds import KIND_OPTION, PLUGIN, PROBE_OPTION, probe_args, selected_by_kind
+from dan.testsel.kinds import KIND_OPTION, PROBE_OPTION, probe_args, selected_by_kind
 
 
 PROBE_OUTPUT_LINES = 20
@@ -65,7 +65,8 @@ def _probe_unit_run(config: pytest.Config) -> set[str]:
     env = dict(os.environ, CODETEAM_TEST_GROUP="unit", GROUP="unit")
     with tempfile.TemporaryDirectory(prefix="codeteam-kinds-") as folder:
         probe_file = Path(folder) / "unit-nodeids.json"
-        command = [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-p", PLUGIN,
+        command = [sys.executable, str(Path(__file__).resolve().parents[3] / "bin/zone-pytest"),
+                   "--collect-only", "-q", "-p", "no:cacheprovider",
                    f"{PROBE_OPTION}={probe_file}", *probe_args(config.invocation_params.args)]
         result = subprocess.run(command, cwd=config.invocation_params.dir, env=env, capture_output=True, text=True)
         if not probe_file.exists():

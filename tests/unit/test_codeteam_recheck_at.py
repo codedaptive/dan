@@ -2,7 +2,7 @@ from pathlib import Path
 
 import contextlib
 
-from codeteam_recheck_at import recheck_at
+from dan.integration.recheck_at import recheck_at
 
 
 class Failed(Exception):

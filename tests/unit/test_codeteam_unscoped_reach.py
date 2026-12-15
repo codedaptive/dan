@@ -1,7 +1,7 @@
 """Unscoped file reach through the shared interface and in-memory Git history."""
 import pytest
 
-from codeteam_unscoped_reach import unscoped_reach
+from dan.integration.unscoped_reach import unscoped_reach
 
 
 @pytest.fixture

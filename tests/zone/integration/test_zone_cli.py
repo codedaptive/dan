@@ -1,50 +1,28 @@
-"""The system interpreter bootstrap and syntax-check entry in a disposable git worktree."""
-from zone.conftest import write_tree
+"""Owned glob expansion limits the child command to matching paths."""
+import pytest
+from dan.model.process import Result
+from dan.zone.cmd_test_one import cmd_test_one
 
 
-def test_zone_tool_under_system_path(cli_repo, root, tmp_path):
-    repo, env, tool, git = cli_repo
-    write_tree(repo, {
-        ".gitignore": "__pycache__/\n.pytest_cache/\nscratch/\n",
-        "pkg/test_ok.py": "def test_ok():\n    assert True\n",
-        "shpkg/tests/a.sh": "#!/bin/bash\nexit 0\n",
-        "bad/test_bad.py": "def test_bad():\n    assert False\n",
-        "clean/deleted.py": "x = 1\n",
-        "mixed/z_deleted.py": "x = 1\n",
-        "mixed/bad.py": "def broken(:\n",
-    })
-    env.update(GIT_CEILING_DIRECTORIES=str(tmp_path), PYTHONDONTWRITEBYTECODE="1", CODETEAM_HOME=str(root))
-    git("add", "-A")
-    git("commit", "-qm", "entry cases")
-    assert git("rev-parse", "--show-toplevel") == str(repo.resolve())
-    path = env["PATH"]
-    env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin"
-    for owns, success, expected, absent in (
-        ("pkg:sh*", True, ("ok   pkg", "ok   shpkg/tests/a.sh"), ("test_bad",)),
-        ("pkg:ba*", False, ("test_bad",), ()),
-        ("pkg:nomatch*", True, (), ()),
-        ("pkg/", True, ("ok   pkg",), ()),
-    ):
-        env["CODETEAM_OWNS"] = owns
-        result = tool("test-one", ".")
-        output = result.stdout + result.stderr
-        assert (result.returncode == 0) == success, output
-        assert "Traceback" not in output
-        for word in expected:
-            assert word in output
-        for word in absent:
-            assert word not in output
+@pytest.mark.parametrize("owns,expected,code", [
+    ("pkg:sh*", ["pkg", "shpkg/tests/a.sh"], 0),
+    ("pkg:ba*", ["pkg", "bad"], 1),
+    ("pkg:nomatch*", ["pkg"], 0),
+    ("pkg/", ["pkg"], 0),
+])
+def test_owned_globs(checkout, owns, expected, code):
+    checkout.write("pkg/test_ok.py", "")
+    checkout.write("bad/test_bad.py", "")
+    checkout.write("shpkg/tests/a.sh", "")
+    p = checkout.ports
+    p.env.update(CODETEAM_OWNS=owns, ZONE_PYTHON="py3")
+    targets = []
 
-    del env["CODETEAM_OWNS"]
-    env.update(PATH=path, ZONE_CHECK_CMD=str(root / "bin/py-syntax-check"))
-    (repo / "clean/deleted.py").unlink()
-    (repo / "mixed/z_deleted.py").unlink()
-    write_tree(repo, {"untracked/bad.py": "def broken(:\n", "scratch/bad.py": "def broken(:\n"})
-    for folder, code, verdict in (("clean", 0, ""), ("mixed", 1, "mixed/bad.py"),
-                                  ("untracked", 1, "untracked/bad.py"), ("scratch", 0, "")):
-        (repo / ".git/codeteam-test-guards.json").unlink(missing_ok=True)
-        result = tool("check", folder)
-        output = result.stdout + result.stderr
-        assert result.returncode == code, output
-        assert verdict in output
-        assert "Traceback" not in output
+    def run(call):
+        path = call.argv[-1]
+        targets.append(path)
+        return 0, Result(1, b"1 failed\n") if path == "bad" else Result(0, b"1 passed\n")
+
+    p.proc.programs.update(py3=run, bash=run)
+    assert checkout.run(cmd_test_one, ".").returncode == code
+    assert targets == expected

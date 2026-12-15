@@ -1,9 +1,7 @@
 """_v2_team: the row of a team on codeteam2: its flags, mail, milestones, task-list lines and session rows."""
-from functools import partial
 from types import SimpleNamespace
 
 from ._messages import _messages
-from ._no_git import _repo_name_from_config
 from ._session_row import _session_row
 from ._sig import _sig
 from ._start_herdr import _start_herdr
@@ -68,8 +66,7 @@ def _team_sessions(ports, cache, path, t2):
     entry = cache.teams[str(path)]
     sig = _sig(ports, t2.home / "team.json")
     if entry.get("sessions", (None,))[0] != sig or sig is None:
-        with ports.repo_names(partial(_repo_name_from_config, ports)):
-            entry["sessions"] = (sig, t2.sessions(), t2.keep_awake())
+        entry["sessions"] = (sig, t2.sessions(), t2.keep_awake())
     return entry["sessions"][1:]
 
 

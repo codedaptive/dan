@@ -1,4 +1,4 @@
-from dan.buildq.num import num
+from dan.policy.num import num
 
 
 def tick_seconds(env) -> float:

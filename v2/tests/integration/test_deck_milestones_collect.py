@@ -1,16 +1,11 @@
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import json
-import os
 
 import pytest
 
 from dan.testing.deck import ReadOnlyHerdr
 from dan.deck.collect import snapshot as collect  # noqa: E402
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 def collect_team(root, enabled, create_tasks):

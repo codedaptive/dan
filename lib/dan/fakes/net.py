@@ -3,9 +3,10 @@ from urllib.parse import urlsplit
 
 from dan.fakes.clock import FakeClock
 from dan.model.errors import NetworkError
+from dan.ports.net import Net
 
 
-class FakeNet:
+class FakeNet(Net):
     def __init__(self, clock: FakeClock):
         self.clock = clock
         self.routes = {}
@@ -13,12 +14,6 @@ class FakeNet:
 
     def route(self, method: str, url: str, body: bytes, *, status: int = 200, delay: float = 0):
         self.routes[method, url] = (body, status, delay)
-
-    def post(self, url, body, *, timeout, headers=None):
-        return self._request("POST", url, body, timeout, headers)
-
-    def get(self, url, *, timeout, headers=None):
-        return self._request("GET", url, None, timeout, headers)
 
     def _request(self, method, url, body, timeout, headers):
         self.requests.append((method, url, body, dict(headers or {}), timeout))

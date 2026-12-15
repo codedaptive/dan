@@ -5,8 +5,9 @@ import os
 from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, LaunchdError, ProcessError
-from dan.model.jobs import OLD_PREFIX, PREFIX, Job, old_label
+from dan.model.jobs import OLD_PREFIX, Job, old_label
 from dan.model.queue import ReinstallResult
+from dan.ports.launchd import Launchd
 
 if TYPE_CHECKING:
     from dan.ports.clock import Clock
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
     from dan.ports.proc import Proc
 
 
-class Launchctl:
+class Launchctl(Launchd):
     def __init__(self, proc: Proc, files: Files, clock: Clock, uid=None, *, poll_s=0.2, retry_s=2.0, timeout=None):
         self.proc, self.files, self.clock = proc, files, clock
         if not 0 < poll_s < float("inf") or (timeout is not None and not poll_s <= timeout < float("inf")):
@@ -79,12 +80,6 @@ class Launchctl:
     def install(self, plist):
         error = self.bootstrap(self.domain, plist)
         return ReinstallResult(True) if error is None else ReinstallResult(False, f"launchctl bootstrap failed: {error}")
-
-    def reinstall(self, label, plist):
-        if label.startswith(PREFIX + ".") and not self.retire_old_label(label, plist.parent):
-            return ReinstallResult(False, f"{old_label(label)} is still loaded after its bootout")
-        self.unload(label, wait_pending=True)
-        return self.install(plist)
 
     def installed_jobs(self, prefix, agents, program=None):
         jobs = []

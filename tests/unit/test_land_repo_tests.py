@@ -1,19 +1,18 @@
-import importlib.machinery
-import importlib.util
-from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import ANY, Mock, call, patch
+from unittest.mock import ANY, Mock, call
 
 import pytest
+from dan.integration.zone_steps import zone_steps
+from dan.landing.queue.plan import repo_integration_steps, repo_test_steps
+from dan.landing.queue.steps import check_integration
+from dan.landing.recheck.results import recheck_steps
+from dan.landing.queue import steps as queue_steps
+from dan.landing.recheck import results as recheck_results
+from dan.testing.landing_jobs import isolate
+from dan.testing.landing_queue import queue_ports
 
-
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_repo_tests", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader("cl_repo_tests", loader)
-cl = importlib.util.module_from_spec(spec)
-with patch("subprocess.run", return_value=SimpleNamespace(stdout="")):
-    loader.exec_module(cl)
+ROOT = Path("/checkout")
 
 
 def make_team(config=None):
@@ -40,44 +39,55 @@ def make_team(config=None):
         ("unit tests (my suite)", """'/zone tool' job submit --class full --wait 0 --key 'repo my suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q '"'"'my suite'"'"' || rc=1; sh '"'"'my suite/run me.sh'"'"' || rc=1; exit $rc'""")
     ], id="shell-quoted"),
 ])
-def test_repo_test_steps(tmp_path, folder_name, files, cls, tool, expected):
+def test_repo_test_steps(folder_name, files, cls, tool, expected):
+    tmp_path = Path("/tree")
+    ports = queue_ports(tmp_path)
     if files is not None:
         folder = tmp_path / folder_name
-        folder.mkdir()
+        ports.files.ensure_folder(folder)
         for name in files:
             path = folder / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.touch()
-    assert cl.repo_test_steps(tmp_path, folder_name, "unit", cls, tool) == expected
+            ports.files.ensure_folder(path.parent)
+            ports.files.write_text(path, "")
+    ports.reaching_tests = Mock(side_effect=AssertionError)
+    assert repo_test_steps(tmp_path, folder_name, 'unit', cls, tool, ports=ports) == expected
 
 
-def test_b_integration_name_and_key(tmp_path):
-    folder = tmp_path / "suite"
-    folder.mkdir()
-    (folder / "run.sh").touch()
-    assert cl.repo_integration_steps(tmp_path, "suite", "land", "/zt") == [
-        ("integration tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; sh suite/run.sh || rc=1; exit $rc'")
-    ]
+def test_b_integration_name_and_key():
+    tree = Path("/tree")
+    ports = queue_ports(tree / "suite")
+    ports.files.write_text(tree / "suite/run.sh", "")
+    assert repo_integration_steps(tree, 'suite', 'land', '/zt', ports=ports) == [('integration tests (suite)', "/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; sh suite/run.sh || rc=1; exit $rc'")]
 
 
 @pytest.fixture
 def stage2():
     team = make_team({"unit_tests": "custom/unit"})
     rec = {"tree": "tree", "files": ["a/file.py"]}
-    with ExitStack() as stack:
-        stack.enter_context(patch.object(cl, "reach", return_value=["A", "B"]))
-        stack.enter_context(patch.object(cl, "compile_steps", return_value=[("compile", "check")]))
-        stack.enter_context(patch.object(cl, "zone_tests", side_effect=[[('zone A', 'run A')], [('zone B', 'run B')]]))
-        repo_unit = stack.enter_context(patch.object(cl, "repo_test_steps", return_value=[("repo unit", "run unit")], create=True))
-        repo_integration = stack.enter_context(patch.object(cl, "repo_integration_steps", return_value=[("repo integration", "run integration")]))
-        stack.enter_context(patch.object(cl, "team_env", side_effect=lambda t, group: {"group": group}))
-        run = stack.enter_context(patch.object(cl, "run_steps", return_value=(True, [])))
-        yield team, rec, repo_unit, repo_integration, run
+    repo_unit, repo_integration = Mock(return_value=[("repo unit", "run unit")]), Mock()
+    def plan(tree, folder, group, cls, tool):
+        return {"unit": repo_unit, "integration": repo_integration}[group](tree, folder, group, cls, tool)
+
+    run = Mock(return_value=(True, []))
+    ports = queue_ports(tool=ROOT / "bin/zone-tool")
+    ports.changed_tracked = lambda _: set()
+    ports.made_stale = lambda *_: []
+    ports.no_check_judge = Mock()
+    ports.tree_files = Mock()
+    ports.run_steps = run
+    ports.restore_build_changes = lambda *_: []
+    ports.team_env = lambda t, group: {'group': group}
+    ports.compile_steps = lambda *_: [('compile', 'check')]
+    ports.reach = lambda *a, **k: ['A', 'B']
+    ports.repo_test_steps = plan
+    ports.zone_tests = Mock(side_effect=AssertionError)
+    check = partial(check_integration, ports=ports)
+    return team, rec, repo_unit, repo_integration, run, check
 
 
 def test_c_d_stage2_uses_configured_unit_folder_and_batches_in_order(stage2):
-    team, rec, repo_unit, repo_integration, run = stage2
-    assert cl.check_integration(team, rec, False) == ["A", "B"]
+    team, rec, repo_unit, repo_integration, run, check = stage2
+    assert check(team, rec, False) == ["A", "B"]
     repo_unit.assert_called_once_with("tree", "custom/unit", "unit", "land", str(ROOT / "bin" / "zone-tool"))
     repo_integration.assert_not_called()
     assert run.call_args_list == [
@@ -87,17 +97,17 @@ def test_c_d_stage2_uses_configured_unit_folder_and_batches_in_order(stage2):
 
 
 def test_c_stage2_defaults_to_tests_unit(stage2):
-    team, rec, repo_unit, _, _ = stage2
+    team, rec, repo_unit, _, _, check = stage2
     team.cfg.clear()
-    cl.check_integration(team, rec, False)
+    check(team, rec, False)
     repo_unit.assert_called_once_with("tree", "tests/unit", "unit", "land", str(ROOT / "bin" / "zone-tool"))
 
 
 def test_d_unit_failure_exits_gate_before_integration(stage2):
-    team, rec, _, repo_integration, run = stage2
+    team, rec, _, repo_integration, run, check = stage2
     run.side_effect = [(True, []), (False, ["FAIL unit"]), (True, [])]
     with pytest.raises(SystemExit) as exc:
-        cl.check_integration(team, rec, False)
+        check(team, rec, False)
     assert exc.value.code == 3
     assert run.call_args_list == [
         call("tree", [("compile", "check")], {"group": "integration"}, concurrent=False, on_result=ANY),
@@ -107,9 +117,9 @@ def test_d_unit_failure_exits_gate_before_integration(stage2):
 
 
 def test_d_empty_unit_steps_skip_unit_batch(stage2):
-    team, rec, repo_unit, _, run = stage2
+    team, rec, repo_unit, _, run, check = stage2
     repo_unit.return_value = []
-    assert cl.check_integration(team, rec, False) == ["A", "B"]
+    assert check(team, rec, False) == ["A", "B"]
     repo_unit.assert_called_once_with("tree", "custom/unit", "unit", "land", str(ROOT / "bin" / "zone-tool"))
     assert run.call_args_list == [
         call("tree", [("compile", "check")], {"group": "integration"}, concurrent=False, on_result=ANY),
@@ -117,8 +127,8 @@ def test_d_empty_unit_steps_skip_unit_batch(stage2):
 
 
 def test_d_docs_only_runs_no_batches(stage2):
-    team, rec, repo_unit, repo_integration, run = stage2
-    assert cl.check_integration(team, rec, True) == []
+    team, rec, repo_unit, repo_integration, run, check = stage2
+    assert check(team, rec, True) == []
     repo_unit.assert_not_called()
     repo_integration.assert_not_called()
     run.assert_not_called()
@@ -127,9 +137,21 @@ def test_d_docs_only_runs_no_batches(stage2):
 def test_f_recheck_never_requests_repo_unit_group():
     team = make_team()
     tree = Path("/fake-tree")
-    with patch.object(cl, "compile_steps", return_value=[("compile", "check"), ("repo gates", "gate")]), \
-            patch.object(cl, "zone_tests", return_value=[("zone integration", "run zone")]), \
-            patch.object(cl, "repo_test_steps", return_value=[("repo integration", "run repo")], create=True) as repo:
-        result = cl.recheck_steps(team, tree, ["A"])
+    repo = Mock(return_value=[("repo integration", "run repo")])
+    ports = queue_ports(tool=ROOT / "bin/zone-tool")
+    ports.compile_steps = lambda *_: [('compile', 'check'), ('repo gates', 'gate')]
+    ports.zone_tests = lambda *a, **k: [('zone integration', 'run zone')]
+    ports.repo_integration_steps = lambda tree, folder, cls, tool: repo(tree, folder, 'integration', cls, tool)
+    ports.zone_steps = partial(zone_steps, find_tool=lambda name: (name, []))
+    ports.ccjin_g7_steps = Mock()
+    ports.rit_roots = Mock()
+    ports.test_folders = Mock()
+    result = recheck_steps(team, tree, ['A'], ports=ports)
     assert result == ([("compile", "check")], [("zone integration", "run zone"), ("repo integration", "run repo")])
     repo.assert_called_once_with(tree, "tests/integration", "integration", "land", str(ROOT / "bin" / "zone-tool"))
+
+
+@pytest.fixture(autouse=True)
+def isolate_jobs(monkeypatch):
+    isolate(monkeypatch, queue_steps, 'changed_tracked', 'compile_steps', 'made_stale', 'no_check_judge', 'reach', 'repo_test_steps', 'restore_build_changes', 'run_steps', 'team_env', 'zone_tests')
+    isolate(monkeypatch, recheck_results, 'compile_steps', 'repo_integration_steps', 'test_folders', 'zone_tests')

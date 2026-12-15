@@ -226,7 +226,7 @@ def _run(root, key, salt, scope_arg, cmd, cached, single, *, ports):
             return rc, "BROKEN", f"{label}: {excerpt}"
         # The whole log, not the 80-line tail: test-one's "no tests" and leg lines can sit above a long build's output.
         lines = ports.files.read_text(log_path, errors="replace").splitlines()
-        # Exit 1, not 0 or run_planned's own: the run's exit is what a landing's step reads (bin/land_v55/core/landing/step_outcome.py).
+        # Exit 1, not 0 or run_planned's own: the run's exit is what a landing's step reads (dan.landing.landing.outcomes).
         if rc != 0 and (no_test := ran_no_test(lines)):
             print(f"zone-test: FAIL: {no_test}", flush=True)
             return 1, "FAIL", no_test

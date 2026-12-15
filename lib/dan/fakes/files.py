@@ -189,6 +189,11 @@ class FakeFiles:
         from io import BytesIO
         yield from BytesIO(self.read_bytes(path))
 
+    def touch(self, path):
+        name = self.resolve(path)
+        record = self._folders.get(name) or self._file(name, 0o666)
+        record.mtime_ns = record.atime_ns = self.clock.now_ns()
+
     def is_dir(self, path):
         try:
             return self.info(path).is_dir
@@ -285,12 +290,16 @@ class FakeFiles:
         copied = self._file(_path(target))
         copied.mode, copied.mtime_ns = record.mode, record.mtime_ns
 
-    def list_folder(self, path: FilePath) -> list[str]:
-        folder = _path(path)
+    def entries(self, path: FilePath) -> list[Path]:
+        folder = self.resolve(path)
         if folder not in self._folders:
             self._file(folder)
             raise _error(errno.ENOTDIR, folder)
-        return sorted(p.name for p in self._files.keys() | self._folders.keys() | self.links.keys() if p.parent == folder and p != folder)
+        return [Path(path) / p.name for entries in (self._files, self._folders, self.links)
+                for p in entries if p.parent == folder and p != folder]
+
+    def list_folder(self, path: FilePath) -> list[str]:
+        return sorted(p.name for p in self.entries(path))
 
     def info(self, path: FilePath, *, follow: bool = True) -> FileInfo:
         name = self.resolve(path) if follow else _path(path)
@@ -299,6 +308,12 @@ class FakeFiles:
         entry = self._folders.get(name) or self._link_info.get(name) or self._file(name)
         return FileInfo(len(entry.data), entry.mtime_ns, entry.inode, entry.mode, name in self._folders, name in self._files,
                         atime_ns=entry.atime_ns, birth=entry.birth_ns / 1e9)
+
+    def set_times_ns(self, path, atime, mtime):
+        name = _path(path)
+        self.info(name, follow=False)
+        entry = self._folders.get(name) or self._link_info.get(name) or self._file(name)
+        entry.atime_ns, entry.mtime_ns = atime, mtime
 
     def set_times(self, path, times):
         """Seed independent last-read and last-write times without accessing a host inode."""
@@ -324,6 +339,26 @@ class FakeFiles:
         root = _path(folder)
         links = (p for p in self.links if p.is_relative_to(root) and self.resolve(p) not in self._folders)
         return [p for p in self._files if p.is_relative_to(root)] + list(links)
+
+    def clone_tree(self, source, target):
+        source, target = self.resolve(source), _path(target)
+        if not self.is_dir(source) or self.is_link(target) or self.exists(target):
+            return False
+        if target.is_relative_to(source) or not self.is_dir(target.parent) or target.parent in self.read_only:
+            return False
+        self.ensure_folder(target)
+        try:
+            for name in self.list_folder(source):
+                child = source / name
+                if self.is_link(child) or not self.is_dir(child):
+                    self.copy_metadata_and_bytes(child, target / name, follow_symlinks=False)
+                elif not self.clone_tree(child, target / name):
+                    self.remove_tree(target)
+                    return False
+        except FileError:
+            self.remove_tree(target)
+            return False
+        return True
 
     def remove_tree(self, folder):
         folder = _path(folder)
@@ -398,3 +433,16 @@ class FakeFiles:
             record, _ = self._held.pop(token)
             record.locked = False
             self._changed.notify_all()
+
+
+class FakeBackupMarker:
+    def __init__(self, *, available=True, refused=()):
+        self.available = available
+        self.refused = set(refused)
+        self.excluded = set()
+
+    def __call__(self, paths: list[str]) -> list[str]:
+        if not self.available:
+            return paths
+        self.excluded.update(path for path in paths if path not in self.refused)
+        return [path for path in paths if path in self.refused]

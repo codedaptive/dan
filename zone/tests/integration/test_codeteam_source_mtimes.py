@@ -1,14 +1,7 @@
-import os
-
+"""A clone inherits timestamps for identical source files outside build and Git trees."""
 import pytest
 
-from codeteam_source_mtimes import source_mtimes
-
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
+from dan.integration.source_mtimes import source_mtimes
 
 
 @pytest.mark.parametrize(
@@ -22,18 +15,15 @@ pytestmark = pytest.mark.skipif(
         pytest.param("nested/.git/x", b"same", b"same", 1_700_000_000_987_654_321, id="skip-git"),
     ],
 )
-def test_source_mtimes(tmp_path, path, source_bytes, dest_bytes, expected):
-    source = tmp_path / "source"
-    dest = tmp_path / "dest"
-    source.mkdir()
-    (dest / path).parent.mkdir(parents=True)
-    (dest / path).write_bytes(dest_bytes)
-    os.utime(dest / path, ns=(1_700_000_000_987_654_321, 1_700_000_000_987_654_321))
-    if source_bytes is not None:
-        (source / path).parent.mkdir(parents=True, exist_ok=True)
-        (source / path).write_bytes(source_bytes)
-        os.utime(source / path, ns=(1_600_000_000_123_456_789, 1_600_000_000_123_456_789))
+def test_source_mtimes(shared_files, tmp_path, path, source_bytes, dest_bytes, expected):
+    source, dest = tmp_path / "source", tmp_path / "dest"
+    shared_files.ensure_folder(source)
+    for root, data, stamp in ((source, source_bytes, 1_600_000_000_123_456_789),
+                              (dest, dest_bytes, 1_700_000_000_987_654_321)):
+        if data is not None:
+            shared_files.ensure_folder((root / path).parent)
+            shared_files.write(root / path, data)
+            shared_files.set_times_ns(root / path, stamp, stamp)
 
-    source_mtimes(source, dest)
-
-    assert (dest / path).stat().st_mtime_ns == expected
+    source_mtimes(source, dest, files=shared_files)
+    assert shared_files.info(dest / path).mtime_ns == expected

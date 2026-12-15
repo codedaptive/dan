@@ -13,14 +13,14 @@ def test_extract(interface_repo, interface_api):
     expected = {
         "Commands": ["tool", "tool --verbose", "tool sync", "tool sync --dry-run", "tool target"],
         "Imported by other lanes": [
-            "libmod.helper",
-            "libmod.other",
-            "tool.plan",
-            "tool.render",
-            "tool.status",
-            "tool.sync_all",
+            "dan.libmod.helper",
+            "dan.libmod.other",
+            "dan.tool.plan",
+            "dan.tool.render",
+            "dan.tool.status",
+            "dan.tool.sync_all",
         ],
-        "Fixed paths": ["bin/tool", "share/libmod.py", "share/team.py", "share/zone.py"],
+        "Fixed paths": ["bin/tool", "share/team.py", "share/zone.py"],
         "Records and state files": ["state.json"],
         "Environment variables": ["CODETEAM_LIMIT", "CODETEAM_STORE", "CODETEAM_WINDOW", "CT_HOME"],
     }
@@ -56,10 +56,10 @@ def test_extract(interface_repo, interface_api):
         ),
         pytest.param(
             "consumer/user.py",
-            "from libmod import helper\n",
+            "from dan.libmod import helper\n",
             "",
             1,
-            ["MISSING a Imported by other lanes: libmod.helper"],
+            ["MISSING a Imported by other lanes: dan.libmod.helper"],
             id="import",
         ),
         pytest.param(
@@ -67,38 +67,38 @@ def test_extract(interface_repo, interface_api):
             "v1.render()\n",
             "",
             1,
-            ["MISSING a Imported by other lanes: tool.render"],
+            ["MISSING a Imported by other lanes: dan.tool.render"],
             id="loaded-call",
         ),
         pytest.param(
-            "share/libmod.py",
+            "lib/dan/libmod.py",
             "def helper(): pass\n",
             "",
             1,
-            ["MISSING a Imported by other lanes: libmod.helper"],
+            ["MISSING a Imported by other lanes: dan.libmod.helper"],
             id="definition",
         ),
         pytest.param(
-            "share/libmod.py",
+            "lib/dan/libmod.py",
             "def helper(): pass\n",
             "def outer():\n    def helper(): pass\n",
             1,
-            ["MISSING a Imported by other lanes: libmod.helper"],
+            ["MISSING a Imported by other lanes: dan.libmod.helper"],
             id="local-definition",
         ),
         pytest.param(
-            "share/libmod.py",
+            "lib/dan/libmod.py",
             "def helper(): pass\n",
             "class View:\n    def __getattr__(self, n): pass\n",
             1,
-            ["MISSING a Imported by other lanes: libmod.helper"],
+            ["MISSING a Imported by other lanes: dan.libmod.helper"],
             id="class-getattr",
         ),
         pytest.param(
-            "share/libmod.py", "def helper(): pass\n", "def __getattr__(n): pass\n", 0, [], id="module-getattr"
+            "lib/dan/libmod.py", "def helper(): pass\n", "def __getattr__(n): pass\n", 0, [], id="module-getattr"
         ),
         pytest.param(
-            "share/libmod.py",
+            "lib/dan/libmod.py",
             "def helper(): pass\n",
             "def setup():\n    global helper\n    helper = 1\n",
             0,
@@ -106,7 +106,7 @@ def test_extract(interface_repo, interface_api):
             id="global-binding",
         ),
         pytest.param(
-            "share/libmod.py",
+            "lib/dan/libmod.py",
             "def helper(): pass\n",
             "def outer(value=(helper := 1)): pass\n",
             0,
@@ -114,7 +114,7 @@ def test_extract(interface_repo, interface_api):
             id="walrus-default",
         ),
         pytest.param(
-            "share/libmod.py",
+            "lib/dan/libmod.py",
             "def helper(): pass\n",
             "@(helper := staticmethod)\ndef outer(): pass\n",
             0,
@@ -122,7 +122,7 @@ def test_extract(interface_repo, interface_api):
             id="walrus-decorator",
         ),
         pytest.param(
-            "share/libmod.py",
+            "lib/dan/libmod.py",
             "def helper(): pass\n",
             "class View((helper := object)): pass\n",
             0,
@@ -224,13 +224,10 @@ def test_loop_scheduler_and_program_bindings(interface_repo, interface_api):
 def test_land_loop_imports(interface_repo, interface_api):
     repo, _, _, teams_root, launchd_dir, _, _ = interface_repo
     sources = {
-        "bin/land_v55/session/use.py": (
-            'writer = host.loop_module("plugin_ports").register\n'
-            'client = loop_module(name="herdr").Herdr(session)\n'
-            'program = host.loop_module("program")\n'
-            'team = program.open_team(path)\n'
-            'host.loop_module("herdr").removed()\n'
-            'host.loop_module("herdr.extra")\n'
+        "lib/dan/program/session.py": (
+            'from codeteam2.plugin_ports import register\n'
+            'from codeteam2.herdr import Herdr\n'
+            'from codeteam2.program import open_team\n'
         ),
         "v2/codeteam2/plugin_ports.py": "def register(): pass",
         "v2/codeteam2/program.py": "def open_team(path): pass",
@@ -240,8 +237,8 @@ def test_land_loop_imports(interface_repo, interface_api):
     for name, source in sources.items():
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text(source)
-    manifest = {"lanes": [{"name": "loop", "path": "v2/codeteam2"}, {"name": "runtime", "path": "bin/land_v55"}]}
+    manifest = {"lanes": [{"name": "loop", "path": "v2/codeteam2"}, {"name": "runtime", "path": "lib/dan/program"}]}
     loop = interface_api.extract(repo, manifest, list(sources), teams_root, launchd_dir)["loop"]
     assert loop["Imported by other lanes"] == [
-        "codeteam2.herdr.Herdr", "codeteam2.herdr.extra", "codeteam2.plugin_ports.register", "codeteam2.program.open_team",
+        "codeteam2.herdr.Herdr", "codeteam2.plugin_ports.register", "codeteam2.program.open_team",
     ]

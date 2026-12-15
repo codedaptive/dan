@@ -6,10 +6,6 @@ from pathlib import Path
 
 from functools import partial
 
-# python -m codeteam2.cli may have only v2 on sys.path.
-if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
-
 from codeteam2.program import open_team as Team, open_runtime as Runtime
 from codeteam2.command_ports import command_ports
 from dan import cli

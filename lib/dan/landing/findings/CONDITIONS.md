@@ -1,0 +1,15 @@
+- Allocate IDs while holding the findings lock and append only the new rows — tests/unit/test_land_review_append_findings.py::test_build_runs_under_lock_and_only_its_rows_are_saved
+- Reject malformed tool reports atomically — tests/unit/test_land_review_record_tool_findings.py::test_invalid_report_is_atomic
+- Preserve report order when numbering new findings — tests/unit/test_land_review_record_tool_findings.py::test_ids_count_existing_rows_and_return_report_order
+- Route a security finding through fix-forward — tests/unit/test_land_review_change_finding.py::test_security_change_routes_through_fix_forward
+- Zone and time filters include closed and dropped findings — tests/unit/test_landing_count_output.py::test_counts_filter_each_source_including_closed_and_dropped
+- Only Jin teams report receipt counts — tests/unit/test_landing_count_output.py::test_receipt_counts_only_for_jin_teams
+- Sent-back findings are complete in JSON and shortened for display — tests/unit/test_landing_finding_output.py::test_v55_output_includes_sent_back_rows_and_limits_text
+- Count archived G2 reviews by zone and time without rewriting history — tests/unit/test_landing_count_output.py::test_removed_folder_reviews_count_without_rewriting_history
+- Count each sent-back round under its own zone and time — tests/unit/test_landing_count_output.py::test_rounds_use_the_zone_and_time_of_each_review
+- Each squash fix-forward is filed and routed once on the published commit across resumes — tests/unit/test_landing_squash_fix_forwards.py::test_resume_files_once_on_published_commit
+- Damaged findings wait for a later publish with their original squash and published commit — tests/unit/test_landing_squash_fix_forwards.py::test_next_publish_retries_original_squash
+- A failed line does not prevent later lines or duplicate existing findings — tests/unit/test_landing_squash_fix_forwards.py::test_partial_filing_preserves_existing_rows_and_retries_only_missing
+- An unreadable squash remains pending while other publications continue — tests/unit/test_landing_squash_fix_forwards.py::test_unreadable_squash_does_not_block_other_changes
+- An unreadable pending queue survives publication — tests/unit/test_landing_squash_fix_forwards.py::test_damaged_queue_is_preserved
+- Failed notification leaves the saved finding complete — tests/unit/test_landing_squash_fix_forwards.py::test_routing_failure_does_not_requeue_filed_lines

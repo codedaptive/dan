@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dan.buildq.num import num
+from dan.policy.num import num
 from dan.buildq.runner.release_when_idle import release_when_idle
 from dan.buildq.tick_seconds import tick_seconds
 from dan.model.errors import LockStall

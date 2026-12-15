@@ -10,7 +10,7 @@ import pytest
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 
-from conftest import loop_screen
+from loop_support import loop_screen
 
 from dan.screen.exit_dialog import exit_dialog  # noqa: E402
 

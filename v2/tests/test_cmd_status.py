@@ -7,11 +7,9 @@ from types import SimpleNamespace
 import pytest
 from dan.testing.scheduler import FakeStore  # noqa: E402
 
-from conftest import (  # noqa: E402
+from loop_support import (  # noqa: E402
     FakeHerdr,
     FakeTeam,
-    _halt_team,
-    integration_only,
     make_runtime,
 )
 
@@ -26,26 +24,20 @@ class CliStatusTests(unittest.TestCase):
         self.rt = make_runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "absent", "b": "idle"}),
                           store=self.store)
 
-    @integration_only
     def test_status_restart_pending(self):
         import contextlib
         import io
-        from unittest.mock import patch
+        from dan.cli.cmd_status import cmd_status
 
-        from codeteam2 import cli
-
-        team, _ = _halt_team(loop.root / "team", False)
-        team.save_state({"alpha": {"restart_pending": True}, "beta": {}})
-        self.store.add("general", "Orc", "NOTE", "Coord-alpha", "alpha", "existing")
+        self.team.save_state({"a": {"restart_pending": True}, "b": {}})
+        self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "existing")
         before = len(self.store.rows)
-        herdr = FakeHerdr({})
         out = io.StringIO()
-        with patch("codeteam2.cli.Runtime", side_effect=lambda team, log: make_runtime(
-                team, log=log, herdr=herdr, store=self.store)), contextlib.redirect_stdout(out):
-            cli.main(["status", team.manifest])
+        with contextlib.redirect_stdout(out):
+            cmd_status(commands(), self.team, self.rt, SimpleNamespace())
         lines = out.getvalue().splitlines()
-        self.assertIn("restart pending", next(line for line in lines if "Coord-alpha " in line))
-        self.assertNotIn("restart pending", next(line for line in lines if "Coord-beta " in line))
+        self.assertIn("restart pending", next(line for line in lines if "Coord-a " in line))
+        self.assertNotIn("restart pending", next(line for line in lines if "Coord-b " in line))
         self.assertEqual(len(self.store.rows), before)
 
     def test_status_heartbeat_invalid_is_absent(self):

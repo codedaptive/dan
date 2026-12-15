@@ -4,19 +4,8 @@ import sys
 from functools import partial
 from pathlib import Path
 
-if sys.version_info < (3, 11):
-    # tomllib needs Python 3.11+, and the system python3 is 3.9. Re-run under the first 3.11+
-    # found, before the runner lock is taken (the lock belongs to the process that keeps running).
-    import shutil as _sh
-    import subprocess
-    for _cand in ("/opt/homebrew/bin/python3", "python3.14", "python3.13", "python3.12", "python3.11",
-                  "/usr/local/bin/python3"):
-        _exe = _sh.which(_cand) or (_cand if Path(_cand).is_file() else None)
-        if _exe and os.path.realpath(_exe) != os.path.realpath(sys.executable):
-            _ok = subprocess.run([_exe, "-c", "import sys; sys.exit(sys.version_info < (3, 11))"]).returncode == 0
-            if _ok:
-                os.execv(_exe, [_exe, sys.argv[0], *sys.argv[1:]])
-    sys.exit(f"{Path(sys.argv[0]).name} needs Python 3.11+, and none was found")
+from dan.program.interpreter import require_python
+require_python(sys.argv[0], f"{Path(sys.argv[0]).name} needs Python 3.11+, and none was found")
 
 from dan.adapters.cpu import rusage_cpu
 from dan.buildq.rules import queue_rules

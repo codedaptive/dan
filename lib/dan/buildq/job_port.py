@@ -24,7 +24,7 @@ def job_port(j: dict, *, files, cache) -> str:
 
     Known collision: a lane job does not hold the whole tree, so a one or repo job of the same tree on another port
     can run beside it, even where the lane's command reads that folder or builds into shared state. What bounds it:
-    per zone, land queues that zone's lane key or its one-keys, never both (bin/land_v55/core/landing/zone_tests.py);
+    per zone, land queues that zone's lane key or its one-keys, never both (dan.landing.landing.checks);
     the repo jobs it queues beside a lane key run the team's tests/unit and tests/integration folders
     (repo_test_steps), and that overlap is what this port is for. Across zones a lane key of one zone can run beside
     another zone's one-keys in one tree on another port; Orc #14061 accepted that overlap.

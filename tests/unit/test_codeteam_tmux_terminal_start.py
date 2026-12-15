@@ -1,16 +1,17 @@
-"""share/codeteam_tmux_terminal_start.py alone (D505; D524): with no tmux server on macOS, Terminal starts one and the
+"""dan.runtime.terminal_start alone (D505; D524): with no tmux server on macOS, Terminal starts one and the
 session is waited for; otherwise, or when Terminal cannot be scripted, None tells tmux_add to start it detached.
 tmux, osascript, warn and sleep are fakes; nothing starts. tmux_add with it: tests/integration/test_tmux_add_terminal.py.
 """
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
-
-import codeteam_tmux_terminal_start as module
+from dan.fakes.clock import FakeClock
+from dan.runtime import terminal_start as module
 
 
 @pytest.fixture
-def fakes(monkeypatch):
+def fakes():
     """No server (list-sessions fails) unless `server`; after osascript ran, has-session succeeds from poll
     `appear_at` (None: never)."""
     f = SimpleNamespace(events=[], osa=[], osa_ok=True, server=False, appear_at=1, polls=0, warned=[], sleeps=0)
@@ -29,18 +30,13 @@ def fakes(monkeypatch):
         f.osa.append(script)
         return f.osa_ok
 
-    def sleep(_):
-        f.sleeps += 1
-
     f.tmux, f.osa_call, f.warn = tmux, osa, f.warned.append
-    monkeypatch.setattr(module.sys, "platform", "darwin")
-    monkeypatch.setattr(module.time, "sleep", sleep)
-    monkeypatch.delenv("CODETEAM_NO_TERMINAL", raising=False)
+    f.clock, f.platform, f.disabled = FakeClock(), "darwin", False
     return f
 
 
 def start(f, cmd="/bin/bash -l /tmp/launch.sh"):
-    return module.tmux_terminal_start("team", "worker", cmd, tmux=f.tmux, osa=f.osa_call, warn=f.warn,
+    return module.tmux_terminal_start("team", "worker", cmd, clock=f.clock, platform=f.platform, disabled=f.disabled, tmux=f.tmux, osa=f.osa_call, warn=f.warn,
                                       tmux_bin="tmux", socket="sock", terminal_app="Terminal", wait_s=60)
 
 
@@ -50,10 +46,10 @@ def start(f, cmd="/bin/bash -l /tmp/launch.sh"):
     ("darwin", False, True, [("list-sessions",)]),
 ], ids=["server-running", "not-macos", "terminal-disabled"])
 def test_terminal_not_used(fakes, monkeypatch, platform, server, disabled, events):
-    monkeypatch.setattr(module.sys, "platform", platform)
+    fakes.platform = platform
     fakes.server = server
     if disabled:
-        monkeypatch.setenv("CODETEAM_NO_TERMINAL", "1")
+        fakes.disabled = True
     assert start(fakes) is None
     assert fakes.osa == []
     if events is not None:
@@ -87,8 +83,10 @@ def test_a_terminal_that_cannot_be_scripted_warns_and_leaves_the_start_to_the_ca
 
 
 def test_a_session_that_never_appears_exits_naming_the_wait_after_240_polls(fakes):
+    fakes.clock.sleep = Mock(wraps=fakes.clock.sleep)
     fakes.appear_at = None
     with pytest.raises(SystemExit) as stop:
         start(fakes)
     assert all(token in str(stop.value) for token in ("worker", "team", "60 s", "error connecting"))
-    assert fakes.sleeps == 240
+    assert fakes.clock.sleep.call_count == 240
+    assert fakes.clock.monotonic() == 240 * 0.25

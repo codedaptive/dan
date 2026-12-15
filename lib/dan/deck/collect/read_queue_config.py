@@ -2,7 +2,7 @@
 import tomllib
 from pathlib import Path
 
-from ._conf_num import _conf_num
+from dan.policy.num import num
 
 # Each class's (guaranteed, ceiling) when queue.toml says nothing: the defaults of zone/docs/INTERFACE.md
 # "queue.toml", copied from SHARES in bin/codeteam-buildq. A ceiling of 0 means none.
@@ -26,7 +26,7 @@ def read_queue_config(ports, path):
     except (OSError, ValueError, RecursionError):  # RecursionError: a file nested too deep for the parser
         data = {}
     classes = _table(data, "classes")
-    return {"retention_hours": _conf_num(data.get("retention_hours"), RETENTION_HOURS),
-            "classes": {name: {"guaranteed": int(_conf_num(_table(classes, name).get("guaranteed"), guaranteed)),
-                               "ceiling": int(_conf_num(_table(classes, name).get("ceiling"), ceiling))}
+    return {"retention_hours": num(data.get("retention_hours"), RETENTION_HOURS),
+            "classes": {name: {"guaranteed": int(num(_table(classes, name).get("guaranteed"), guaranteed)),
+                               "ceiling": int(num(_table(classes, name).get("ceiling"), ceiling))}
                         for name, (guaranteed, ceiling) in CLASS_SHARES.items()}}

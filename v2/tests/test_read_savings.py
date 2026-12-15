@@ -1,4 +1,4 @@
-from conftest import deck_inputs
+from loop_support import deck_inputs
 from importlib import import_module
 
 import pytest

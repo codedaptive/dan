@@ -1,15 +1,18 @@
 import json
-import os
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.runtime.trust import Trust
 
 
 @pytest.mark.parametrize("case", ["missing", "bad-json", "non-object", "existing-object"])
-def test_trust_folders(case, tmp_path, monkeypatch, load_session_module):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("CODETEAM_CLAUDE_JSON", raising=False)
+def test_trust_folders(case):
+    tmp_path = Path("/home/owner")
+    clock = FakeClock()
+    files = FakeFiles(tmp_path, clock=clock, home=tmp_path)
     cfg = tmp_path / ".claude.json"
     paths = [str(tmp_path / "one"), str(tmp_path / "two")]
     original = {
@@ -19,16 +22,15 @@ def test_trust_folders(case, tmp_path, monkeypatch, load_session_module):
     contents = {"bad-json": b'{"projects":', "non-object": b'[1]\n',
                 "existing-object": json.dumps(original).encode()}
     if case != "missing":
-        cfg.write_bytes(contents[case])
+        files.write(cfg, contents[case])
     lines, warnings = [], []
-    host = SimpleNamespace(Path=Path, os=os, json=json, time=SimpleNamespace(sleep=lambda _: None),
-                           say_line=lines.append, warn=warnings.append)
-    module = load_session_module("trust/trust_folders", host)
+    module = Trust(SimpleNamespace(files=files, env={}, clock=clock))
+    module.say_line, module.warn = lines.append, warnings.append
     result = module.trust_folders(paths)
 
     assert isinstance(result, tuple) and len(result) == 2
     if case in ("bad-json", "non-object"):
-        assert cfg.read_bytes() == contents[case]
+        assert files.read_bytes(cfg) == contents[case]
         assert len(warnings) == 1 and str(cfg) in warnings[0]
         assert not lines
     else:
@@ -38,7 +40,7 @@ def test_trust_folders(case, tmp_path, monkeypatch, load_session_module):
             expected["other"] = {"keep": True}
             expected["projects"][paths[0]]["custom"] = "keep"
             expected["projects"]["elsewhere"] = {"custom": 42}
-        assert json.loads(cfg.read_text()) == expected
+        assert json.loads(files.read_text(cfg)) == expected
         assert result[0] == len(paths)
         if case == "missing":
             assert len(lines) == 1 and str(cfg) in lines[0]

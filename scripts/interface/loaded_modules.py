@@ -86,7 +86,11 @@ def loaded_modules(rel: str, tree: ast.Module, tracked: set[str],
     modules = {}
     for name, bound in values.items():
         for value in bound:
-            if _callee(value) in MODULES or _callee(value) in helpers:
+            # Planning gets the remaining land executable through RuntimePorts.
+            if (rel.startswith("lib/dan/runtime/") and _callee(value) == "land_module"
+                    and "bin/codeteam-land" in tracked):
+                modules[name] = "bin/codeteam-land"
+            elif _callee(value) in MODULES or _callee(value) in helpers:
                 strings: list[str] = []
                 _strings(value, values, helpers, set(), strings)
                 outside = _callee(value) in helpers and _callee(value) not in own

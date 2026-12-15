@@ -1,17 +1,16 @@
 """Tests for collect/_tail_window.py: a first read drops the line the window cuts and an unreadable tail is empty,
 and a transcript's tail window read through short reads gives the transcript's state, tools and trace. Both read real
 files, so both are in the integration group."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import builtins
 import io
 import json
 import os
-import tempfile
+from dan.testing import scheduler as loop
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-from conftest import integration_only  # noqa: E402
+
 from dan.testing.deck import NOW
 from deck_support import USER_TURN, CacheRefreshCase, append_text, write_jsonl
 from dan.deck.collect._tail_window import _tail_window  # noqa: E402
@@ -23,7 +22,7 @@ LINES = ([json.dumps({"i": i, "pad": "x" * 40}) for i in range(6)] + ['cut here 
 
 
 class TailWindowTests(unittest.TestCase):
-    @integration_only
+
     def test_tail_window(self):
         """Each row: whether the file is gone after its stat, TAIL for the read, the records' ids, and the state
         (None: not checked)."""
@@ -33,18 +32,17 @@ class TailWindowTests(unittest.TestCase):
             ("a first read drops the line the window cuts", False, cut, [7, 8, 9], None),
             ("an unreadable tail has no records and state ?", True, 65536, [], "?"),
         ]
-        with tempfile.TemporaryDirectory() as tmp:
-            for i, (name, gone, tail, ids, state) in enumerate(rows):
-                path = Path(tmp) / f"t-{i}.jsonl"
-                path.write_text("".join(line + "\n" for line in LINES))
-                st = deck_inputs().files.info(path)
-                if gone:
-                    path.unlink()
-                with self.subTest(name), patch("dan.deck.collect._tail_window.TAIL", tail):
-                    window = _tail_window(deck_inputs(), path, st)
-                    self.assertEqual([r["i"] for r in window["records"]], ids)
-                    if state is not None:
-                        self.assertEqual(window["state"], state)
+        for i, (name, gone, tail, ids, state) in enumerate(rows):
+            path = loop.root / f"t-{i}.jsonl"
+            path.write_text("".join(line + "\n" for line in LINES))
+            st = deck_inputs().files.info(path)
+            if gone:
+                path.unlink()
+            with self.subTest(name), patch("dan.deck.collect._tail_window.TAIL", tail):
+                window = _tail_window(deck_inputs(), path, st)
+                self.assertEqual([r["i"] for r in window["records"]], ids)
+                if state is not None:
+                    self.assertEqual(window["state"], state)
 
 
 class CacheRefreshTests(CacheRefreshCase):
@@ -52,7 +50,6 @@ class CacheRefreshTests(CacheRefreshCase):
     on disk and the next refresh within its cadence must show it: state.json and ps every refresh, messages and the
     session sources every 5 s. Lane a is working in herdr; its subagent s1 has been silent for 13 minutes in wt."""
 
-    @integration_only
     def test_tail_window_gives_the_transcript_through_short_underlying_reads(self):
         real_open, real_pread = builtins.open, os.pread
         reads = []

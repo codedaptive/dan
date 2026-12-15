@@ -1,10 +1,8 @@
 import json
 
-from conftest import integration_only
+
 from deck_support import CollectReaderCase, lane_agent, silent_lane_snapshot
 
-
-@integration_only
 class ZitWaitTests(CollectReaderCase):
     def test_collect_flags_join_with_zit_lock_open(self):
         wt = self.root / "wt"

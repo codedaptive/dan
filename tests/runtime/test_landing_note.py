@@ -27,19 +27,18 @@ V54_NOTE = (
 
 @pytest.fixture
 def team():
-    return SimpleNamespace(base="main", integration="integration", manifest=Path("/fixture/team.toml"),
+    return SimpleNamespace(m={"land": {"enabled": True, "v55": True, "landing": "landed-x"}}, base="main", integration="integration", manifest=Path("/fixture/team.toml"),
                            orc_name=lambda: "Orc-Example")
 
 
 @pytest.fixture
-def module(load_session_module):
-    return load_session_module("landing_note", SimpleNamespace(
-        landing=lambda t: True, land_v55=lambda t: True, landing_branch=lambda t: "landed-x",
-        review_mode=lambda t: "send-back"))
+def module():
+    from dan.runtime import roles_landing
+    return roles_landing
 
 
 def test_non_landing_team_has_no_note(module, team):
-    module.host.landing = lambda t: False
+    team.m["land"]["enabled"] = False
     assert module.landing_note(team) == ""
 
 
@@ -48,20 +47,20 @@ def test_v55_landing_note(module, team, fix_forward):
     if not fix_forward:
         assert module.landing_note(team) == V55_NOTE
         return
-    module.host.review_mode = lambda t: "fix-forward"
+    team.m["review"] = "fix-forward"
     note = module.landing_note(team)
     assert "FIX-FORWARD" in note
     assert "findings go back" not in note
 
 
 def test_v54_landing_note(module, team):
-    module.host.land_v55 = lambda t: False
+    team.m["land"]["v55"] = False
     assert module.landing_note(team) == V54_NOTE
 
 
 def test_lab_landing_note_names_its_one_branch(module, team):
     # D461 (Designer-Aimodel #6794 via creator #4277): a v5.4 lab lands on its base; it has no integration or landing.
-    module.host.land_v55 = lambda t: False
+    team.m["land"]["v55"] = False
     team.lab = True
     note = module.landing_note(team)
     assert note == (

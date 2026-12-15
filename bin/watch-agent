@@ -39,15 +39,10 @@ helper died dispatches a second one onto the same files.
 """
 
 import argparse
-from datetime import datetime
-import importlib.util
-import json
 import re
-import os
 import sys
 import time
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 # A true final return that still names unfinished work. Advisory only:
 # over 388 real finals this fired 3 times and all three were legitimate
@@ -60,15 +55,25 @@ INCOMPLETE = re.compile(
     re.I)
 
 
-# The functions, one per file, bound here by land_v55/session/_tool_load.py. Path(__file__).resolve(): the tool is
-# run through symlinks and from PATH.
-_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
-_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
-_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
-_tool._tool_load(globals(), _SESSION / "watch_agent", "watch_agent",
-      ("find_transcript", "default_max", "records_of", "text_of", "tool_calls", "children_of", "child_state",
-       "waits_on", "still_running", "loop_module", "seat_of", "herdr_of", "session_ended", "dead_record",
-       "helper_state"))
+from dan.program.session import runtime_ports
+from dan.runtime.watch_agent import WatchAgent
+
+_commands = WatchAgent(runtime_ports())
+child_state = _commands.child_state
+children_of = _commands.children_of
+dead_record = _commands.dead_record
+default_max = _commands.default_max
+PROJECTS = _commands.PROJECTS
+find_transcript = _commands.find_transcript
+helper_state = _commands.helper_state
+herdr_of = _commands.herdr_of
+records_of = _commands.records_of
+seat_of = _commands.seat_of
+session_ended = _commands.session_ended
+still_running = _commands.still_running
+text_of = _commands.text_of
+tool_calls = _commands.tool_calls
+waits_on = _commands.waits_on
 
 
 def main():

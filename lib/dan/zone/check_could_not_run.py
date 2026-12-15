@@ -1,11 +1,8 @@
 """CHECK_COULD_NOT_RUN: run_check's ok when the check command exited 5 (it could not run; not a code failure)."""
 
 
-class _CheckCouldNotRun:
-    """Falsy, so a caller testing `ok` never reports a clean check; distinct from False (failed) and None (no gate)."""
-
-    def __bool__(self):
-        return False
+from dan.model.errors import FalsyMarker
 
 
-CHECK_COULD_NOT_RUN = _CheckCouldNotRun()
+# Distinct from both a failed check (False) and a missing gate (None).
+CHECK_COULD_NOT_RUN = FalsyMarker()

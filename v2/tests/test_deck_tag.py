@@ -3,9 +3,12 @@ deck-motion "The contract between units (tags)"), draw ignoring them, and every 
 off and on. Fixtures come from deck_support; nothing here reads a file, a team or a terminal.
 """
 from dan.deck.motion.strip import strip as motion_strip
+from dan.deck.render._alerts import _alerts
 from dan.deck.render.draw import draw
 from dan.deck.render._colour_attrs import _colour_attrs
 import copy
+import pytest
+from dan.deck.render.render import render
 import curses
 from unittest.mock import patch
 
@@ -58,7 +61,11 @@ def gauge(rows, key):
 
 
 def enrich(snap):
-    """Every session gets a long tool trace, turns with a compaction, and a turns-left estimate."""
+    """Exercise long traces and alert text. Header counts and alert truncation have their own cases."""
+    # The repeated stress alerts differ only in their number and timestamp.
+    # Keep all digit widths and both ends of the log in each motion comparison.
+    if len(snap["alerts"]) == 123:
+        snap["alerts"] = [snap["alerts"][i] for i in (0, 1, 9, 10, 99, 100, 122)]
     for t in snap["teams"]:
         for s in t.get("sessions") or []:
             s["recent"] = {**(s.get("recent") or {}), "trace": list(LONG_TRACE)}
@@ -255,15 +262,6 @@ class MotionTagTests(RenderCase):
         self.assertEqual(len(both), 1, "the row's glyph pulses and flashes; the caption only pulses")
         self.assertEqual(words(both[0][3])[0], "green", both[0])
 
-    def test_motion_off_carries_no_tilde_word_and_motion_on_stripped_is_motion_off(self):
-        for label, snap, width, kwargs in motion_screens():
-            with self.subTest(snap=label, width=width, height=kwargs["height"]):
-                still = self.rows(snap, width, motion=False, **kwargs)
-                self.assertEqual([p for p in placed(still) if any(w.startswith("~") for w in words(p[3]))], [])
-                moving = self.rows(snap, width, motion=True, **kwargs)
-                self.assertEqual(strip_tags(moving), still)
-                self.assertEqual(motion_strip(moving), still)
-
     def test_draw_ignores_tilde_words(self):
         plain = [[("● ", "green"), ("x", None)]]
         tagged = [[("● ", "green ~pulse ~flash:alpha:9"), ("x", "~flash:alpha:9")]]
@@ -286,14 +284,32 @@ class MotionTagTests(RenderCase):
         self.assertEqual(screens, [[(0, 0, "● ", 1280), (0, 2, "x", curses.A_NORMAL)]] * 2)
 
 
-class WidthTests(RenderCase):
-    """Bars and the new focus rows still fit: no row is wider than the screen."""
+@pytest.mark.parametrize("width", WIDTHS)
+def test_full_alert_log_fits_without_motion_tags(width):
+    alerts = stress_snapshot()["alerts"]
+    rows = _alerts(alerts, width)
+    assert len(rows) == 123 + 2
+    assert all(len(row_text(row)) <= width for row in rows)
+    assert strip_tags(rows) == rows
 
-    def test_every_row_fits_the_width_with_motion_off_and_on(self):
-        for name, snap in (("render", working(enrich(render_snapshot()))), ("stress", enrich(stress_snapshot()))):
-            for width in WIDTHS:
-                for motion in (False, True):
-                    for view in ({}, {"cursor": 1, "expanded": {"alpha/a"}}, {"height": 40}):
-                        with self.subTest(snap=name, width=width, motion=motion, view=view):
-                            for row in self.rows(snap, width, motion=motion, **view):
-                                self.assertLessEqual(sum(len(t) for t, _ in row), width, row_text(row))
+
+@pytest.mark.parametrize("label,snap,width,kwargs", list(motion_screens()))
+def test_motion_tags(label, snap, width, kwargs):
+    still = render(snap, width, motion=False, **kwargs)
+    assert not [p for p in placed(still) if any(w.startswith("~") for w in words(p[3]))]
+    moving = render(snap, width, motion=True, **kwargs)
+    assert strip_tags(moving) == still
+    assert motion_strip(moving) == still
+
+
+@pytest.mark.parametrize("source", [render_snapshot, stress_snapshot])
+@pytest.mark.parametrize("width", WIDTHS)
+@pytest.mark.parametrize("motion", [False, True])
+@pytest.mark.parametrize("view", [{}, {"cursor": 1, "expanded": {"alpha/a"}}, {"height": 40}],
+                         ids=["default", "expanded", "fixed-height"])
+def test_every_row_fits_the_width_with_motion_off_and_on(source, width, motion, view):
+    snap = enrich(source())
+    if source is render_snapshot:
+        working(snap)
+    for row in render(snap, width, motion=motion, **view):
+        assert len(row_text(row)) <= width, row_text(row)

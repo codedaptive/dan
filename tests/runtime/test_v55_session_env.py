@@ -8,49 +8,49 @@ OFF_IDS = ["absent", "false", "string", "integer"]
 
 
 @pytest.mark.parametrize("manifest", OFF, ids=OFF_IDS)
-def test_session_path_head_v55_off(runtime_codeteam, team, set_manifest, manifest):
-    set_manifest(team, manifest)
-    assert runtime_codeteam.session_path_head(team) == [f"{runtime_codeteam.TOOL_DIR}/bin"]
+def test_session_path_head_v55_off(runtime_session, team, manifest):
+    team.m = manifest
+    assert runtime_session.session_path_head(team) == [f"{runtime_session.TOOL_DIR}/bin"]
 
 
 @pytest.mark.parametrize("manifest", [ON, *OFF], ids=["on", *OFF_IDS])
-def test_session_env_keeps_defaults_and_overrides(runtime_codeteam, team, manifest):
+def test_session_env_keeps_defaults_and_overrides(runtime_session, team, manifest):
     team.m = manifest
     team.env = {"BASH_DEFAULT_TIMEOUT_MS": "123", "CUSTOM": "value"}
-    assert runtime_codeteam.session_env(team) == {
-        **runtime_codeteam.SESSION_ENV_DEFAULTS, "BASH_DEFAULT_TIMEOUT_MS": "123", "CUSTOM": "value",
+    assert runtime_session.session_env(team) == {
+        **runtime_session.SESSION_ENV_DEFAULTS, "BASH_DEFAULT_TIMEOUT_MS": "123", "CUSTOM": "value",
     }
 
 
-def test_session_env_v55_removes_jj_config(runtime_codeteam, team):
+def test_session_env_v55_removes_jj_config(runtime_session, team):
     team.m = ON
     team.env = {"JJ_CONFIG": "/x/jj.toml", "CUSTOM": "value"}
-    assert runtime_codeteam.session_env(team) == {**runtime_codeteam.SESSION_ENV_DEFAULTS, "CUSTOM": "value"}
+    assert runtime_session.session_env(team) == {**runtime_session.SESSION_ENV_DEFAULTS, "CUSTOM": "value"}
 
 
 @pytest.mark.parametrize("manifest", OFF, ids=OFF_IDS)
-def test_session_env_off_keeps_jj_config(runtime_codeteam, team, manifest):
+def test_session_env_off_keeps_jj_config(runtime_session, team, manifest):
     team.m = manifest
     team.env = {"JJ_CONFIG": "/x/jj.toml", "CUSTOM": "value"}
-    assert runtime_codeteam.session_env(team) == {
-        **runtime_codeteam.SESSION_ENV_DEFAULTS, "JJ_CONFIG": "/x/jj.toml", "CUSTOM": "value",
+    assert runtime_session.session_env(team) == {
+        **runtime_session.SESSION_ENV_DEFAULTS, "JJ_CONFIG": "/x/jj.toml", "CUSTOM": "value",
     }
 
 
 @pytest.mark.parametrize("manifest", [{}, {"land": {"enabled": True}}], ids=["absent", "landing"])
-def test_launch_off_preserves_path_and_jj_config(runtime_codeteam, team, calls, set_manifest, launch, manifest):
-    set_manifest(team, manifest)
+def test_launch_off_preserves_path_and_jj_config(runtime_session, team, manifest):
+    team.m = manifest
     team.env = {"JJ_CONFIG": "/x/jj.toml"}
-    script = launch(runtime_codeteam, team)
-    assert f'export PATH="{runtime_codeteam.TOOL_DIR}/bin:$PATH"' in script.splitlines()
+    script = script_text(runtime_session, team)
+    assert f'export PATH="{runtime_session.TOOL_DIR}/bin:$PATH"' in script.splitlines()
     assert "unset JJ_CONFIG" not in script
     assert "export JJ_CONFIG='/x/jj.toml'" in script.splitlines()
 
 
 @pytest.mark.parametrize("manifest", [ON, {}, {"land": {"enabled": True}}], ids=["on", "off", "landing"])
-def test_launch_always_includes_homebrew_path(runtime_codeteam, team, calls, set_manifest, launch, manifest):
-    set_manifest(team, manifest)
-    assert 'export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"' in launch(runtime_codeteam, team).splitlines()
+def test_launch_always_includes_homebrew_path(runtime_session, team, manifest):
+    team.m = manifest
+    assert 'export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"' in script_text(runtime_session, team).splitlines()
 
 
 @pytest.mark.parametrize(
@@ -60,77 +60,37 @@ def test_launch_always_includes_homebrew_path(runtime_codeteam, team, calls, set
      ({}, None), (ON, None)],
     ids=["landing-v55", "landing-off", "no-land", "v55-without-enabled"],
 )
-def test_land_template_selects_by_manifest(runtime_codeteam, team, tmp_path, manifest, expected):
+def test_land_template_selects_by_manifest(runtime_session, team, tmp_path, manifest, expected):
     team.m = manifest
-    (tmp_path / "perkins-land.md").write_text("land")
-    (tmp_path / "perkins-v55.md").write_text("v55")
-    assert runtime_codeteam.land_template(team, tmp_path, "perkins") == (tmp_path / expected if expected else None)
+    runtime_session.ports.files.write_text(tmp_path / "perkins-land.md", "land")
+    runtime_session.ports.files.write_text(tmp_path / "perkins-v55.md", "v55")
+    assert runtime_session.land_template(team, tmp_path, "perkins") == (tmp_path / expected if expected else None)
 
 
-def test_land_template_v55_falls_back_to_land(runtime_codeteam, team, tmp_path):
+def test_land_template_v55_falls_back_to_land(runtime_session, team, tmp_path):
     team.m = LANDING_V55
-    (tmp_path / "perkins-land.md").write_text("land")
-    assert runtime_codeteam.land_template(team, tmp_path, "perkins") == tmp_path / "perkins-land.md"
+    runtime_session.ports.files.write_text(tmp_path / "perkins-land.md", "land")
+    assert runtime_session.land_template(team, tmp_path, "perkins") == tmp_path / "perkins-land.md"
 
 
-def test_land_template_missing_files_returns_none(runtime_codeteam, team, tmp_path):
+def test_land_template_missing_files_returns_none(runtime_session, team, tmp_path):
     team.m = LANDING_V55
-    assert runtime_codeteam.land_template(team, tmp_path, "perkins") is None
+    assert runtime_session.land_template(team, tmp_path, "perkins") is None
 
 
-@pytest.fixture
-def role_team(runtime_codeteam, team, monkeypatch):
-    team.assistants = {"Kong": {}, "Nagatha": {"role": "nagatha"}}
-    team.links = []
-    team.repo = team.root
-    team.batch = 0
-    team.exchange = "exchange"
-    team.guard = "Kong"
-    team.prefix = "lane/"
-    team.local_only = False
-    team.lab = False      # production's land_role_values() reads these for the Kong and Nagatha landing roles (D466, merge 19)
-    team.base, team.integration = "main", "integration"
-    team.lane_channel = lambda name: team.root / name
-    team.assistant_cwd = lambda name: team.root
-    team.assistant_channel = lambda name: team.root / name
-    team.assistant_links = lambda name: []
-    team.tier_of = lambda name: None
-    team.lane_class_of = lambda name: (None, None, "coder")
-    team.unit_wt = lambda name, feature: team.root / name / feature
-    team.staff = lambda: ["orc", "Kong", "Nagatha"]
-    monkeypatch.setattr(runtime_codeteam, "sync_lanes", lambda t, lanes: None)
-    monkeypatch.setattr(runtime_codeteam, "common_values", lambda t: {})
-    monkeypatch.setattr(runtime_codeteam, "promotion_text", lambda t: "")
-    monkeypatch.setattr(runtime_codeteam, "lane_wt", lambda t, name, lane: t.root)
-    monkeypatch.setattr(runtime_codeteam, "lane_cwd", lambda t, name, lane: t.root)
-    monkeypatch.setattr(runtime_codeteam, "lane_branch", lambda t, name, lane: "lane/cli")
-    monkeypatch.setattr(runtime_codeteam, "branch_rows", lambda t, branch: "")
-    monkeypatch.setattr(runtime_codeteam, "folders_section", lambda t, lanes, name: "")
-    monkeypatch.setattr(runtime_codeteam, "relink_claude", lambda t, lanes: None)
-    return team
+
+def script_text(session, team):
+    path = session.write_launch_script(
+        team, "orc", team.root, "Orc-Test", "", team.root / "role.md", "", "model", "sid", False,
+    )
+    return session.ports.files.read_text(path)
 
 
-@pytest.mark.parametrize(
-    "manifest,role,expected",
-    [
-        (LANDING_V55, "cli", "# codeteam lane: cli (branch flow v5.5)"),
-        (LANDING_V55, "Kong", "# codeteam assistant: Kong (approval, branch flow v5.5)"),
-        (LANDING_V55, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5.5)"),
-        ({"land": {"enabled": True}}, "cli", None),
-        ({"land": {"enabled": True}}, "Kong", "# codeteam assistant: Kong (review, branch flow v5)"),
-        ({"land": {"enabled": True}}, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5)"),
-    ],
-    ids=["v55-lane", "v55-kong", "v55-nagatha", "v54-lane", "v54-kong", "v54-nagatha"],
-)
-def test_render_roles_selects_landing_template(runtime_codeteam, role_team, manifest, role, expected):
-    role_team.m = manifest
-    lanes = {"lanes": {"cli": {"role": "zone", "path": "cli", "job": "", "guide": ""}}}
-    if role != "cli" and not manifest["land"].get("v55"):
-        lanes = {"lanes": {}}
-    if expected is None:
-        with pytest.raises(SystemExit, match=r"lane 'cli'.*\[land\] v55"):
-            runtime_codeteam.render_roles(role_team, lanes)
-        assert not (role_team.home / "roles").exists()
-    else:
-        runtime_codeteam.render_roles(role_team, lanes)
-        assert (role_team.home / "roles" / f"{role}.md").read_text().splitlines()[0] == expected
+def test_v55_path_and_jj_config(runtime_session, team):
+    team.m, team.env = ON, {"JJ_CONFIG": "/x/jj.toml"}
+    lines = script_text(runtime_session, team).splitlines()
+    paths = [line for line in lines if line.startswith('export PATH=')]
+    assert paths[-1] == 'export PATH="/tools/bin:$PATH"'
+    assert "unset JJ_CONFIG" in lines
+    assert lines.index("unset JJ_CONFIG") > lines.index(paths[-1])
+    assert not any(line.startswith("export JJ_CONFIG=") for line in lines)

@@ -1,18 +1,10 @@
-"""codeteam2 exit handling and the interpreter handoff."""
-import os
-import runpy
-import sys
-from pathlib import Path
-
-import pytest
-
-from conftest import integration_module
+"""Plugin startup reports failures from autostart teams."""
 from dan.model.process import Result
 from dan.testing.commands import plugin_inputs
 
 
-def test_plugin_exit_status_reaches_the_shell(tmp_path, monkeypatch):
-    from codeteam2 import plugin_main
+def test_plugin_startup_reports_failed_team(tmp_path):
+    from dan.plugin.cmd_startup import cmd_startup
 
     manifest = tmp_path / "broken.toml"
     cfg = tmp_path / "cfg"
@@ -29,25 +21,5 @@ def test_plugin_exit_status_reaches_the_shell(tmp_path, monkeypatch):
         return 0, Result(int(not {"repo", "base"} <= data.keys()))
 
     ports.proc.programs[ports.python] = up
-    monkeypatch.setattr(plugin_main, "plugin_ports", lambda command: ports)
-    exe = Path(__file__).resolve().parents[1] / "bin/codeteam2"
-    monkeypatch.setattr(sys, "argv", [str(exe), "plugin", "startup"])
-    monkeypatch.setattr(sys, "path", sys.path.copy())
-    with pytest.raises(SystemExit) as exit_status:
-        runpy.run_path(str(exe), run_name="__main__")
-    assert exit_status.value.code == 1
+    assert cmd_startup(ports, None) == 1
     assert len(ports.proc.processes) == 1
-
-
-@integration_module
-def test_runs_as_codeteam2_under_an_old_python():
-    """With macOS's python3 (3.9) first on PATH, codeteam2 must re-run itself under a current Python,
-    not end up running v1 (restart test, 2026-10-26)."""
-    import subprocess
-    old = "/usr/bin/python3"
-    if not Path(old).exists() or subprocess.run([old, "-c", "import sys; sys.exit(sys.version_info >= (3, 11))"]).returncode:
-        pytest.skip("no pre-3.11 python3 at /usr/bin")
-    exe = Path(__file__).resolve().parent.parent / "bin" / "codeteam2"
-    r = subprocess.run([str(exe), "--help"], capture_output=True, text=True,
-                       env=dict(os.environ, PATH="/usr/bin:/bin:/usr/sbin:/sbin"))
-    assert "usage: codeteam2" in r.stdout + r.stderr

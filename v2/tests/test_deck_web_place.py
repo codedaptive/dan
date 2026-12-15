@@ -1,14 +1,10 @@
 """Placement and row heights for the browser deck's two-column layout."""
-import json
 import random
-import subprocess
 import unittest
 
-from conftest import integration_only
-from deck_support import BASE_UI, JS, NODE, call_js, needs_node, snapshot
+from deck_support import BASE_UI, BROWSER, call_js, needs_node, snapshot
 
 
-@integration_only
 @needs_node
 class PlaceTests(unittest.TestCase):
     def test_place(self):
@@ -45,16 +41,10 @@ class PlaceTests(unittest.TestCase):
                         self.assertEqual(indices, sorted(indices))
 
     def test_input_arrays_are_not_mutated(self):
-        script = (f"import {{ place }} from {json.dumps((JS / 'place.js').as_uri())};\n"
-                  "const teams = [5, 5, 5, 5, 5, 5], details = [3, 3];\n"
-                  "place(teams, details);\n"
-                  "process.stdout.write(JSON.stringify([teams, details]));\n")
-        done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(json.loads(done.stdout), [[5, 5, 5, 5, 5, 5], [3, 3]])
+        teams, details = [5, 5, 5, 5, 5, 5], [3, 3]
+        self.assertEqual(call_js(BROWSER, "afterPlacement", teams, details), [teams, details])
 
 
-@integration_only
 @needs_node
 class RowsOfTests(unittest.TestCase):
     def test_rows_of(self):

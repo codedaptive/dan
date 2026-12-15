@@ -1,54 +1,28 @@
-import sys
-from pathlib import Path
-
+"""Input changes must not reuse a command receipt, and identical inputs may."""
 import pytest
+from dan.fakes.ccjin import Check
+from dan.zone.ccjin_command_run import ccjin_command_run
 
-from zone.conftest import ROOT, run
 
-
-@pytest.mark.parametrize("source", [
-    pytest.param("make", id="make-command-line"),
-    pytest.param("environment", id="environment"),
-    pytest.param("product-makefile", id="product-makefile"),
+@pytest.mark.parametrize("name,values,words", [
+    ("MOOT_X", ("1", "2"), ("MOOT_X=1", "MOOT_X=2")),
+    ("PYTEST_ARGS", ("-k test_one", ""), ("PYTEST_ARGS=-k test_one", "")),
+    ("CODETEAM_RIT_SELECTOR", ("rit_", "other"), ("CODETEAM_RIT_SELECTOR=rit_", "CODETEAM_RIT_SELECTOR=other")),
+    ("CODETEAM_KINDS_BY_NAME", ("0", "1"), ("", "CODETEAM_KINDS_BY_NAME=1")),
 ])
-def test_ccjin_key_words_receipt(jin_team, tmp_path, source):
-    repo, env, _, git, _ = jin_team
-    Path(env["CODETEAM_MANIFEST"]).write_text('[land]\nroot_files = ["jin.toml"]\n')
-    (repo / "pkg/jin.toml").unlink()
-    (repo / "pkg/tests/test_mod.py").write_text('''import os
-from pathlib import Path
+def test_command_receipt_identity(zone_ports, name, values, words):
+    p = zone_ports
+    p.env["ZONE_TEST_KEY_VARS"] = "MOOT_X CODETEAM_RIT_SELECTOR CODETEAM_KINDS_BY_NAME"
+    p.jin.files = {"pkg/source": b"ok"}
+    for word in words:
+        command = ("env", "CODETEAM_CCJIN_INNER=1", "PYTHONDONTWRITEBYTECODE=1",
+                   *([word] if word else []), "run-tests")
+        p.jin.commands[command] = Check(("pkg",), lambda inputs: inputs["pkg/source"] == b"ok")
 
+    def run(root, argv):
+        return p.jin.answer(root, argv, env=p.env)[0]
 
-def test_value():
-    with Path(os.environ["MOOT_COUNT"]).open("a") as counter:
-        counter.write(os.environ.get("MOOT_X", "<missing>") + "\\n")
-''')
-    if source == "product-makefile":
-        (repo / "Makefile").write_text("ZONE_TEST_KEY_VARS = MOOT_X\nMOOT_X = $(MOOT_VALUE)\n")
-    git("add", "-A")
-    git("commit", "-qm", "ad hoc key variable test")
-    env.pop("CODETEAM_BUILDQ_TICKET", None)
-    env.pop("MOOT_X", None)
-    env.pop("ZONE_TEST_KEY_VARS", None)
-    counter = tmp_path / "counter"
-    env.update(CODETEAM_HOME=str(ROOT), MAKEFILES=str(ROOT / "zone/zone.mk"),
-               ZONE_TOOL=str(ROOT / "bin/zone-tool"),
-               CODETEAM_SESSION="zonetool", CODETEAM_OWNS="pkg",
-               CODETEAM_LEDGER_ROOT=str(tmp_path), CODETEAM_BUILDQ_LAUNCH="/nonexistent",
-               CODETEAM_BUILDQ_START_WAIT="0.5", CODETEAM_BUILDQ_TICK="0.2", CODETEAM_LANDING="1",
-               ZONE_CHECK="0", ZONE_JOB_WAIT="0", MOOT_COUNT=str(counter),
-               ZONE_PYTHON=sys.executable, PYTEST_ARGS="-k test_value")
-    if source != "product-makefile":
-        env["ZONE_TEST_KEY_VARS"] = "MOOT_X"
-    for value in ("1", "2", "2"):
-        args = ["make", "--no-print-directory", "zone-test-one", "DIR=pkg"]
-        call_env = env.copy()
-        if source == "make":
-            args.append(f"MOOT_X={value}")
-        elif source == "environment":
-            call_env["MOOT_X"] = value
-        else:
-            call_env["MOOT_VALUE"] = value
-        result = run(args, repo, call_env)
-        assert result.returncode == 0, result.stdout + result.stderr
-    assert counter.read_text().splitlines() == ["1", "2"]
+    for value, count in zip((*values, values[-1]), (1, 2, 2)):
+        p.env[name] = value
+        assert ccjin_command_run(p.cwd, ["run-tests"], run, ports=p) == 0
+        assert len(p.jin.results) == count

@@ -30,4 +30,4 @@
 - Old suffixes for this checkout are retired before publication — tests/buildq/watchdog/test_watchdog_install.py::test_install_retires_suffixed_old_job
 - Installation passes the exact label and plist and preserves refusal reasons — tests/buildq/watchdog/test_watchdog_install.py::test_launchd_arguments_and_error
 - Failed cancellation is logged without stopping the sweep — tests/buildq/watchdog/test_watchdog_sweep_queue.py::test_sweep_queue_logs_failed_cancel_and_continues
-- Import selects this checkout without launching a process or writing state — tests/buildq_program/test_entries.py::test_watchdog_import_uses_own_checkout
+- Entry imports preserve usage messages and exit codes — tests/program/test_child_entries.py::test_tool_imports

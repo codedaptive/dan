@@ -1,18 +1,12 @@
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import json
-import os
 from datetime import datetime, timezone
 
-import pytest
 
 from dan.deck.collect.read_savings import read_savings  # noqa: E402
 from dan.deck.collect.savings_by_day import savings_by_day  # noqa: E402
 from dan.deck.render.savings_panel_rows import savings_panel_rows  # noqa: E402
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 def test_huge_integer_from_savings_file_renders_total_and_tool_without_overflow(tmp_path):

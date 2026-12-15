@@ -9,6 +9,7 @@ from pathlib import Path
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
+from dan.program.local_git import LocalGit
 
 
 def expand(value):
@@ -24,7 +25,7 @@ def ticket_suffix():
     return secrets.token_hex(3)
 
 
-class LocalSlot:
+class LocalSlot(LocalGit):
     """Delay queue discovery until a call needs a turn, and Git until it needs a checkout."""
 
     def __init__(self, root, *, cpu_reader=None):
@@ -38,11 +39,6 @@ class LocalSlot:
             self.cwd = Path(".")  # Git discovery is best effort even when the caller's directory has gone.
         self.pid, self.uid, self.python = os.getpid(), os.getuid(), sys.executable
         self.ticket_suffix, self.expand, self.report = ticket_suffix, expand, report
-
-    @cached_property
-    def git(self):
-        from dan.adapters.git import GitAdapter
-        return GitAdapter(self.proc, self.files, env=self.env)
 
     @cached_property
     def launchd(self):

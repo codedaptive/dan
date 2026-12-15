@@ -1,0 +1,37 @@
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import dan.landing.folders.widen as subject
+import pytest
+from dan.testing.landing_jobs import isolate
+from land_review_cases import review_ports  # noqa: F401
+
+
+def test_request_folder_target(ports, monkeypatch):
+    team = SimpleNamespace(repo="repo", zones={"app": ["app"]})
+    rec = {"zone": "app", "workspace": "rwt-w", "tree": "request-tree", "paths": ["app"], "zone_folder": "zone-folder"}
+    monkeypatch.setattr(
+        ports,
+        "git",
+        Mock(
+            side_effect=lambda repo, *args, **kwargs: {
+                (rec["tree"], "rev-parse", "HEAD"): SimpleNamespace(returncode=0, stdout="request-sha\n")
+            }[(repo, *args)]
+        ),
+        raising=False,
+    )
+    file_list = Mock(return_value=["app/a.py", "lib/b.py"])
+    ports.workflow.file_list = file_list
+    monkeypatch.setattr(ports, "zone_folder_paths", Mock(return_value=["app", "app/a.py", "gone", ".", "lib/"]))
+    monkeypatch.setattr(subject, "generated_targets", Mock(return_value=["generated.py"]))
+    assert subject.request_folder_target(ports, team, rec) == ["app", "app/a.py", ".", "lib/", "generated.py"]
+    ports.zone_folder_paths.assert_called_once_with(
+        team, "app", ["app"], at="request-sha", checks_folder=Path(rec["tree"])
+    )
+    file_list.assert_called_once_with("repo", "request-sha")
+
+
+@pytest.fixture(autouse=True)
+def isolate_jobs(monkeypatch):
+    isolate(monkeypatch, subject, 'git', 'zone_folder_paths')

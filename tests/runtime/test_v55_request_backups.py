@@ -5,7 +5,7 @@ from datetime import datetime
 
 import pytest
 
-from conftest import branch_team as team
+from branch_cases import branch_team as team
 
 
 @pytest.mark.parametrize("state,published_time,expected,expected_due", [
@@ -29,34 +29,28 @@ from conftest import branch_team as team
 ], ids=["live", "folder", "retired", "no-record", "published", "retired-published",
         "published-folder", "published-live", "published-other-zone", "recent", "old", "recent-live",
         "unparseable", "missing", "now", "one-hour", "future"])
-def test_branch_leftovers_v55_request_backup(runtime_codeteam, tmp_path, branch_git, monkeypatch,
+def test_branch_leftovers_v55_request_backup(runtime_session, tmp_path, branch_git, monkeypatch,
                                               state, published_time, expected, expected_due):
-    class FixedDateTime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            fixed = cls.fromisoformat("2026-12-10T10:00:00-06:00")
-            return fixed.astimezone(tz) if tz is not None else fixed
-
-    monkeypatch.setattr(runtime_codeteam, "datetime", FixedDateTime)
+    runtime_session.ports.clock.sleep(datetime.fromisoformat("2026-12-10T10:00:00-06:00").timestamp())
     wo_dir = tmp_path / "land" / "wo"
-    wo_dir.mkdir(parents=True)
+    runtime_session.ports.files.ensure_folder(wo_dir)
     record = {"wo": "item", "zone": "z", "tree": "/fixture/item", "branch": "wo/z/item", "tip": "a"}
     if state in {"live", "published-live"}:
-        (wo_dir / "item.json").write_text(json.dumps(record))
+        runtime_session.ports.files.write_text((wo_dir / "item.json"), json.dumps(record))
     if state in {"retired", "retired-published"}:
-        (wo_dir / "item.retired.json").write_text(json.dumps({**record, "retired": "2026-01-01"}))
+        runtime_session.ports.files.write_text((wo_dir / "item.retired.json"), json.dumps({**record, "retired": "2026-01-01"}))
     if state in {"folder", "published-folder"}:
-        (tmp_path / "wo" / "z" / "item").mkdir(parents=True)
+        runtime_session.ports.files.ensure_folder((tmp_path / "wo" / "z" / "item"))
     if state in {"published", "retired-published", "published-folder", "published-live", "published-other-zone"}:
         row = {"commit": "c", "change_id": "x", "zone": "y" if state == "published-other-zone" else "z",
                "landed": "p", "wos": ["item"]}
         if published_time is not None:
             row["time"] = published_time
-        (tmp_path / "land" / "v55-published.jsonl").write_text(json.dumps(row) + "\n")
+        runtime_session.ports.files.write_text((tmp_path / "land" / "v55-published.jsonl"), json.dumps(row) + "\n")
     branch_git("", "", "a\trefs/backup/req/z/rwt-item\n")
     t = team({"land": {"v55": True}}, tmp_path)
     t.root = tmp_path
-    result = runtime_codeteam.branch_leftovers(t, {"lanes": {}})
+    result = runtime_session.branch_leftovers(t, {"lanes": {}})
     assert result[1] == expected
     assert len(result) == 8
     assert result[7] == expected_due

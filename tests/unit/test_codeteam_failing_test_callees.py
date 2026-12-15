@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from codeteam_failing_test_callees import failing_test_callees
+from dan.integration.failing_test_callees import failing_test_callees
 
 
 @pytest.fixture

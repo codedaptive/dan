@@ -7,6 +7,11 @@ from interface.shell_env_reads import shell_env_reads
 
 
 def _environ(node: ast.AST) -> bool:
+    # Session jobs use the environment mapping supplied by the program.
+    if isinstance(node, ast.Attribute) and node.attr == "env":
+        owner = node.value
+        return (isinstance(owner, ast.Name) and owner.id == "ports"
+                or isinstance(owner, ast.Attribute) and owner.attr == "ports")
     return (isinstance(node, ast.Attribute) and node.attr == "environ") or (isinstance(node, ast.Name) and node.id == "environ")
 
 

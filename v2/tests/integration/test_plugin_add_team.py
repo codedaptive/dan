@@ -1,20 +1,14 @@
-import os
-from codeteam2.plugin_ports import plugin_ports
-import stat
 
 import pytest
 
+from dan.testing.commands import plugin_inputs
 from dan.plugin.add_team import add_team
 from dan.plugin.configured_teams import EXAMPLE_CONFIG
-from conftest import integration_module
-
-pytestmark = integration_module
 
 
-@pytest.fixture(autouse=True)
-def isolate_plugin_config(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("HERDR_PLUGIN_CONFIG_DIR", str(tmp_path / "plugin-config"))
+@pytest.fixture
+def plugin(tmp_path, shared_files):
+    return plugin_inputs(files=shared_files, home=tmp_path, cwd=tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -74,17 +68,17 @@ def isolate_plugin_config(tmp_path, monkeypatch):
         ),
     ],
 )
-def test_add_team(tmp_path, monkeypatch, initial, manifest, options, wrote, expected):
-    monkeypatch.chdir(tmp_path)
+def test_add_team(tmp_path, plugin, initial, manifest, options, wrote, expected):
+    files = plugin.files
     path = tmp_path / "new-parent" / "teams.toml"
     if initial is not None:
-        path.parent.mkdir()
-        path.write_bytes(initial.replace("{root}", str(tmp_path)).encode())
+        files.ensure_folder(path.parent)
+        files.write(path, initial.replace("{root}", str(tmp_path)).encode())
 
-    result = add_team(plugin_ports(), manifest.replace("{root}", str(tmp_path)), path=path, **options)
+    result = add_team(plugin, manifest.replace("{root}", str(tmp_path)), path=path, **options)
 
     assert result is wrote
-    assert path.read_bytes() == expected.replace("{root}", str(tmp_path)).encode()
+    assert files.read_bytes(path) == expected.replace("{root}", str(tmp_path)).encode()
 
 
 @pytest.mark.parametrize(
@@ -98,44 +92,43 @@ def test_add_team(tmp_path, monkeypatch, initial, manifest, options, wrote, expe
         "config-link",
     ],
 )
-def test_add_team_filesystem(tmp_path, monkeypatch, case):
-    monkeypatch.chdir(tmp_path)
+def test_add_team_filesystem(tmp_path, plugin, case):
+    files = plugin.files
     manifest = tmp_path / "teams" / "a.toml"
-    manifest.parent.mkdir()
+    files.ensure_folder(manifest.parent)
     if case.startswith("manifest-link-"):
         real_manifest = tmp_path / "real.toml"
-        real_manifest.touch()
-        manifest.symlink_to(real_manifest)
+        files.write_text(real_manifest, "")
+        files.symlink(manifest, real_manifest)
+    # FakeFiles has no process cwd. Bind this relative folder to the same tree.
+    files.ensure_folder(".")
+    files.symlink("teams", manifest.parent)
     argument = {
         "manifest-link-relative": "teams/a.toml",
         "manifest-link-home": "~/teams/a.toml",
     }.get(case, str(manifest))
 
     path = tmp_path / "plugin" / "teams.toml"
-    path.parent.mkdir()
+    files.ensure_folder(path.parent)
     initial = b"" if case == "new-mode-0644" else b"# existing\n"
     if case == "config-link":
         real_config = tmp_path / "real-config.toml"
-        real_config.write_bytes(initial)
-        path.symlink_to(real_config)
+        files.write(real_config, initial)
+        files.symlink(path, real_config)
     elif initial:
-        path.write_bytes(initial)
+        files.write(path, initial)
         if case == "existing-mode-0600":
-            path.chmod(0o600)
+            files.chmod(path, 0o600)
 
-    old_umask = os.umask(0o022)
-    try:
-        assert add_team(plugin_ports(), argument, path=path) is True
-    finally:
-        os.umask(old_umask)
+    assert add_team(plugin, argument, path=path) is True
     expected = initial + f'[[team]]\nmanifest = "{manifest}"\nautostart = false\n'.encode()
-    assert path.read_bytes() == expected
+    assert files.read_bytes(path) == expected
     if case == "config-link":
-        assert path.is_symlink()
-        assert real_config.read_bytes() == expected
+        assert files.is_link(path)
+        assert files.read_bytes(real_config) == expected
     if case == "existing-mode-0600":
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert files.info(path).mode & 0o777 == 0o600
     if case == "new-mode-0644":
-        assert stat.S_IMODE(path.stat().st_mode) == 0o644
-    assert add_team(plugin_ports(), argument, path=path) is False
-    assert path.read_bytes() == expected
+        assert files.info(path).mode & 0o777 == 0o644
+    assert add_team(plugin, argument, path=path) is False
+    assert files.read_bytes(path) == expected

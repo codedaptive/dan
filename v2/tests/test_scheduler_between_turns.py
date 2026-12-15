@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dan.testing import scheduler as loop
 
-from conftest import (  # noqa: E402
+from loop_support import (  # noqa: E402
     NOW,
     WRAPPED_PROMPT,
     FakeHerdr,

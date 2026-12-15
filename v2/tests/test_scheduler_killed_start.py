@@ -4,7 +4,7 @@ import unittest
 from dan.model.scheduler import START_GRACE_S
 from dan.testing import scheduler as loop
 
-from conftest import KilledStartSetup
+from loop_support import KilledStartSetup
 
 
 class KilledStartTests(KilledStartSetup, unittest.TestCase):

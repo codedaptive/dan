@@ -1,5 +1,5 @@
 """Tests for collect/read_queue.py: the build queue's classes, jobs, waits and runner from its folder."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import json
 
 from dan.testing.deck import HOUR, NOW, RUNNER_KEYS, job, queue_class

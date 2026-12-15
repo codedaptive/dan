@@ -44,7 +44,7 @@ def test_disk_free_gib_passes_hostile_path_as_argument():
     argv = calls[0]
     assert argv[0] == "osascript" or argv[0].endswith("/osascript")
     assert any(a == "-l" and b == "JavaScript" for a, b in zip(argv, argv[1:]))
-    assert path in argv
+    assert argv[-1] == path
     scripts = [arg for arg in argv if "NSURLVolumeAvailableCapacityForImportantUsageKey" in arg]
     assert scripts
     assert all(path not in script for script in scripts)

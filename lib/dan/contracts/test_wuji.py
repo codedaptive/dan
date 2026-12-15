@@ -1,0 +1,286 @@
+"""Exercise the public protocol only. The program fixtures own the external state."""
+import pytest
+
+from dan.model.errors import JjError, WujiRefused
+from dan.model.history import Refusal
+from dan.model.wuji import MIN_VERSION
+
+
+def _refusal(reason, action, *args, **kwargs):
+    with pytest.raises(WujiRefused) as caught:
+        action(*args, **kwargs)
+    error = caught.value
+    assert error.outcome is reason
+    assert error.answer and error.answer["ok"] is False
+    assert error.answer["outcome"] == reason
+    assert reason in str(error)
+    return error.answer
+
+
+def test_setup(history):
+    """The installed CLI initializes a private Git repo twice and installs its guard."""
+    w, repo, _ = history
+    assert w.require_version(repo) >= MIN_VERSION
+    _refusal(Refusal.NO_CONFIG, w.squash, repo, "a")
+    for expected in ("written", "already-done"):
+        answer = w.initialize(repo, "main", "integration", {"a": ["a"]}, root_files=("jin.toml",),
+                              build_dirs=("target",))
+        assert answer["outcome"] == expected
+    assert w.install_guard(repo)["outcome"] == "installed"
+
+
+def test_zone(configured):
+    """The CLI creates a zone worktree, commits through Git, then squashes and withdraws the same change."""
+    w, repo, write = configured
+    zone = repo.parent / "zone"
+    made = w.zone_folder(repo, "a", zone)
+    assert made["kind"] == "zone" and made["paths"] == ["a"]
+    assert w.refresh(zone)["tip"] == made["base"]
+    write(zone, "a/file", "edited")
+    tip = w.commit_files(zone, ("a/file",), "--subject")["commit"]
+    squash = w.squash(repo, "a")
+    assert squash["source"] == tip != made["base"]
+    out = w.withdraw(repo, "a")
+    assert out["withdrawn"] == squash["commit"] and out["change_id"] == squash["change_id"]
+
+
+def test_folder(configured):
+    """The installed CLI must observe the same checkout through widen, narrow, save and removal."""
+    w, repo, _ = configured
+    folder = repo.parent / "request"
+    made = w.request_folder(repo, "a", "r", folder, ("a",))
+    assert made["kind"] == "request" and made["request"] == "r"
+    assert w.status(folder, wait=False)["base"] == made["base"]
+    assert w.widen(folder, ("b",))["paths"] == ["a", "b"]
+    assert w.narrow(folder)["paths"] == ["a"]
+    assert w.need(folder, "b/file")["paths"][0]["added"]
+    assert w.release(folder)["outcome"] == "not-on-partners"
+    assert w.save(folder, ("a/file",), "unchanged")["outcome"] == "unchanged"
+    assert w.remove(repo, folder, drop=True)["outcome"] == "removed"
+    with pytest.raises(JjError) as caught:
+        w.status(folder)
+    assert caught.value.answer is None and f"no folder at {folder}" in str(caught.value)
+
+
+def _save(history, name, zone="a"):
+    w, repo, write = history
+    folder = repo.parent / name
+    w.request_folder(repo, zone, name, folder, ("a",))
+    write(folder, "a/file", name)
+    answer = w.save(folder, ("a/file",), "save " + name)
+    assert answer["saved"] == [{"path": "a/file", "change": "modified"}]
+    return folder
+
+
+def land_approved(history):
+    w, repo, _ = history
+    assert w.squash(repo, "a")["outcome"] == Refusal.NOTHING_TO_SQUASH
+    joined = w.join(_save(history, "r1"))
+    assert joined["outcome"] == "joined"
+    squash = w.squash(repo, "a", "--subject")
+    assert squash["source"] == joined["to"]
+    tip = squash["commit"]
+    assert w.rereview(repo, tip, tip)["same_patch"]
+    assert w.would_merge(repo, tip)["outcome"] == "merges"
+    assert _refusal(Refusal.EVIDENCE_MISSING, w.land, repo, tip)["missing"] == ["approval"]
+    assert w.add_evidence(repo, "approval", tip)["record"]["actor"] == "codeteam-land"
+    return w.land(repo, tip)["integration"], tip
+
+
+def test_publication(approved):
+    """The installed CLI checks evidence across join, backout and local publication in a new repository."""
+    (w, repo, _), (landed, tip) = approved
+    assert w.back_out(repo)["integration"] != landed
+    landed = w.land(repo, tip)["integration"]
+    assert _refusal(Refusal.EVIDENCE_MISSING, w.publish, repo, push=False)["commit"] == landed
+    assert w.add_evidence(repo, "g7-passed", landed)["record"]["commit"] == landed
+    published = w.publish(repo, push=False)
+    assert published["origin"] == landed and not published["pushed"]
+    assert set(w.after_publish(repo, "a", ("b",))["moved"]) == {"a", "b"}
+
+
+def test_conflict(configured):
+    """Two real request folders must diverge before the installed CLI can pause and resolve a join."""
+    w, _, write = configured
+    first, second = _save(configured, "r1"), _save(configured, "r2")
+    w.join(first)
+    conflict = _refusal(Refusal.CONFLICTED, w.join, second)
+    assert conflict["files"] == ["a/file"] and conflict["exit"] == 1
+    paused = w.status(second)
+    assert paused["outcome"] == "paused" and paused["paused_commit"] == conflict["commit"]
+    assert _refusal(Refusal.FILES_WRITTEN, w.resolve, second)["files"] == conflict["files"]
+    _refusal(Refusal.STILL_MARKED, w.resolve, second)
+    write(second, "a/file", "fixed")
+    assert w.resolve(second)["outcome"] == "rebased"
+    assert w.join(second)["outcome"] == "joined"
+
+
+def test_origin_moved(approved, advance_origin):
+    """The CLI needs an approved integration commit and a separately advanced local origin."""
+    (w, repo, _), (landed, _) = approved
+    w.add_evidence(repo, "g7-passed", landed)
+    advance_origin()
+    answer = _refusal(Refusal.ORIGIN_MOVED, w.publish, repo, push=False)
+    assert answer["exit"] == 3 and not answer["pushed"]
+    assert answer["found"] == answer["integration"] != landed
+
+
+def test_partners(configured):
+    """The CLI creates two zone worktrees and a partnered request before refreshing the merge."""
+    w, repo, write = configured
+    zone = repo.parent / "zone"
+    w.zone_folder(repo, "b", zone)
+    write(zone, "b/file", "partner")
+    tip = w.commit_files(zone, ("b/file",), "partner")["commit"]
+    folder = repo.parent / "partnered"
+    w.request_folder(repo, "a", "r", folder, ("a",), partners=("b",))
+    expected = [{"zone": "b", "tip": tip}]
+    assert w.status(folder)["partners"] == expected
+    assert w.release(folder)["outcome"] == "released"
+    assert not w.status(folder)["partners"]
+    own = repo.parent / "own"
+    w.zone_folder(repo, "a", own)
+    answer = w.refresh(own, ("b",))
+    assert answer["merge"] and answer["partners"] == expected
+
+
+def test_merge_conflict(approved):
+    """Two independently approved tips in a private repository exercise both CLI conflict checks."""
+    configured, _ = approved
+    w, repo, _ = configured
+    w.join(_save(configured, "other", "b"))
+    tip = w.squash(repo, "b")["commit"]
+    w.add_evidence(repo, "approval", tip)
+    for action in (w.would_merge, w.land):
+        assert _refusal(Refusal.CONFLICT, action, repo, tip)["files"] == ["a/file"]
+
+
+def test_busy(configured, hold_land):
+    """The CLI verifies both outcomes against a real repository lock."""
+    w, repo, _ = configured
+    busy = _refusal(Refusal.BUSY, w.after_publish, repo, None, ("a",))
+    assert busy["exit"] == 4
+    hold_land()
+    assert w.after_publish(repo, None, ("a",))["ok"]
+
+
+def test_fold(configured):
+    """The CLI joins two separate worktrees and folds their commits into one review."""
+    w, repo, _ = configured
+    first = _save(configured, "first")
+    w.join(first)
+    w.remove(repo, first)
+    original = w.squash(repo, "a", "review")
+    w.join(_save(configured, "fix"))
+    updated = w.squash(repo, "a", fix="fix")
+    assert updated["change_id"] == original["change_id"]
+    assert updated["commit"] != original["commit"]
+    assert not w.rereview(repo, original["commit"], updated["commit"])["same_patch"]
+
+
+def test_transport_error(broken_wuji, tmp_path):
+    for w in broken_wuji:
+        with pytest.raises(JjError, match="ccwuji") as caught:
+            w.require_version(tmp_path)
+        assert caught.value.answer is None
+
+
+def test_stale_index(stale_request, capsys):
+    """The CLI creates a real request and checks the empty Git lock with lsof before retrying."""
+    w, folder, lock = stale_request
+    assert w.save(folder, ("a/file",), "edited")["written"]
+    assert not lock.exists()
+    assert capsys.readouterr().err == f"removed stale {lock}: 0 bytes and no process holds it\n"
+
+
+def test_nonempty_index(stale_request):
+    """A real request and Git save exercise refusal with a nonempty index lock on disk."""
+    w, folder, lock = stale_request
+    lock.write_bytes(b"content")
+    with pytest.raises(JjError, match="index.lock"):
+        w.save(folder, ("a/file",), "edited")
+    assert lock.read_bytes() == b"content"
+
+
+def test_paused_zone(configured):
+    """The CLI must publish a conflicting tip before the same zone can be resumed and squashed."""
+    w, repo, write = configured
+    w.join(_save(configured, "other", "b"))
+    zone = repo.parent / "zone"
+    w.zone_folder(repo, "b", zone)
+    w.widen(zone, ("a",))
+    landed, _ = land_approved(configured)
+    w.add_evidence(repo, "ccjin-proven", landed)
+    w.publish(repo, push=False)
+    conflict = w.after_publish(repo, "a", ("b",))
+    assert conflict["moved"] == ["a"] and conflict["conflicted"] == ["b"]
+    assert "a/file" in conflict["lines"]
+    paused = w.status(zone)["paused"]
+    assert paused["files"] == ["a/file"] and paused["onto"] == landed
+    assert conflict["paused"][0]["commit"] == paused["commit"]
+    refused = _refusal(Refusal.ZONE_PAUSED, w.squash, repo, "b")
+    assert refused["paused_folder"] == str(zone)
+    _refusal(Refusal.FILES_WRITTEN, w.resolve, zone, zone=True)
+    write(zone, "a/file", "resolved")
+    assert w.resolve(zone, zone=True)["ok"]
+    assert w.squash(repo, "b")["commit"]
+
+
+def test_lock_notice(busy_folder, capsys):
+    w, folder, holder = busy_folder
+    _refusal(Refusal.BUSY, w.widen, folder, ("docs",), wait=False)
+    assert capsys.readouterr().err == ""
+    assert w.widen(folder, ("docs",))["ok"]
+    assert capsys.readouterr().err == f"ccwuji folder widen: waiting for a held lock: {holder}\n"
+
+
+def test_prechecked_request(configured):
+    """A private Git repository and a real request verify the prechecked CLI path."""
+    w, repo, _ = configured
+    folder = repo.parent / "prechecked"
+    assert w.require_version(repo) >= MIN_VERSION
+    made = w.request_folder(repo, "a", "prechecked", folder, ("a",), version_checked=True)
+    assert made["kind"] == "request" and made["request"] == "prechecked"
+    assert w.status(folder)["base"] == made["base"]
+
+
+def test_squash_without(configured):
+    """The CLI joins two requests before reconstructing the first patch without the second."""
+    w, repo, write = configured
+    w.join(_save(configured, "first"))
+    original = w.squash(repo, "a", "original")
+    folder = repo.parent / "next"
+    w.request_folder(repo, "a", "next", folder, ("a",))
+    write(folder, "a/extra", "later")
+    w.save(folder, ("a/extra",), "later")
+    w.join(folder)
+    revised = w.squash(repo, "a", "original", without=("next",))
+    assert revised["change_id"] == original["change_id"]
+    assert w.rereview(repo, original["commit"], revised["commit"])["same_patch"]
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+def test_guard_setup(guard_repo, foreign):
+    """The installed CLI inspects real hook files in a private Git repository."""
+    import json
+
+    wuji, repo, files = guard_repo
+    hooks = repo / ".git/hooks"
+    files.ensure_folder(hooks)
+    before = set(files.walk_files(hooks))
+    if foreign:
+        for name in ("pre-push", "reference-transaction"):
+            files.write_text(hooks / name, "#!/bin/sh\nexit 0\n", mode=0o755)
+    assert wuji.initialize(repo, "main", "integration", {"a": ["a"]})["outcome"] == "written"
+    config = json.loads(files.read_text(repo / ".git/wuji/config.json"))
+    assert config["evidence"] == {"land": ["approval"],
+                                  "publish": ["ccjin-proven|g7-passed|comments-only|g7-no-new-failure"],
+                                  "hotfix": ["hotfix-tested"]}
+    if foreign:
+        with pytest.raises(WujiRefused) as caught:
+            wuji.install_guard(repo)
+        assert any(name in str(caught.value) for name in ("pre-push", "reference-transaction"))
+        assert caught.value.answer is not None
+    else:
+        wuji.install_guard(repo)
+        assert any(files.executable(path) for path in set(files.walk_files(hooks)) - before)

@@ -7,12 +7,15 @@ the tables stay in this file with that test.
 import copy
 from pathlib import Path
 
+import pytest
+
 from dan.testing.deck import (
     BUDGET_WIDTHS, KEY_LINE, NOW, WARM, a_session, a_team, box_bodies, broken_boxes, case, chain, find_box,
     hhmm, render_empty_queue, render_messages, render_session, render_snapshot, row_text, set_flags, set_mail,
     set_session, set_team, set_volume, tall_snapshot
 )
 from deck_support import RenderCase
+from dan.deck.render.render import render
 from dan.deck.render.sparkline import sparkline
 
 
@@ -312,27 +315,7 @@ def fitting_screens():
             yield "moot", broadcast_snapshot, width, {"cursor": cursor}, {"boxes", "ring"}
 
 
-class RenderTests(RenderCase):
-    """render(): the screen tables, every screen's width, the golden file, the key line, sparkline."""
-
-    def test_each_screen_row_shows_its_facts_and_colours(self):
-        self.check_cases(header_cases() + fleet_cases() + team_cases() + halted_cases() + focus_cases()
-                         + log_cases() + disk_and_alert_cases() + builds_screen_cases() + broadcast_cases())
-
-    def test_every_screen_fits_its_width(self):
-        for label, snap, width, view, checks in fitting_screens():
-            with self.subTest(snap=label, width=width, view=view):
-                rows = self.r.render(snap(), width, **view)
-                self.assertIsInstance(rows, list)
-                texts = [row_text(row) for row in rows]
-                self.assertEqual([t for t in texts if len(t) > width], [])
-                if "boxes" in checks:
-                    self.assertEqual(broken_boxes(texts), [])
-                if "fleet" in checks:
-                    find_box(texts, "FLEET")
-                    find_box(texts, "ALERTS")
-                if "ring" in checks:
-                    self.assertIn("◎287", "\n".join(box_bodies(texts, "FLEET")))
+class RenderDetailTests(RenderCase):
 
     def test_a_failed_source_shows_a_question_mark(self):
         healthy = copy.deepcopy(self.snap)
@@ -358,11 +341,6 @@ class RenderTests(RenderCase):
         self.assertEqual(sparkline(["x", None, 3]), "··█")
         self.assertEqual(sparkline([1, 5, 9])[-1], "█")
 
-    def test_the_render_at_120_matches_the_golden_file(self):
-        self.assertTrue(GOLDEN.exists(), f"{GOLDEN} is missing: the coder writes it from the finished render")
-        got = "\n".join(row_text(row) for row in self.r.render(render_snapshot(), 120)) + "\n"
-        self.assertEqual(got, GOLDEN.read_text(encoding="utf-8"))
-
     def test_the_key_line_is_the_last_row_centred(self):
         last = self.texts()[-1]
         self.assertEqual(last.strip(), KEY_LINE)
@@ -387,3 +365,35 @@ def broadcast_snapshot():
     snap = render_snapshot()
     broadcasts(snap)
     return snap
+
+
+@pytest.mark.parametrize("row", (header_cases() + fleet_cases() + team_cases() + halted_cases() + focus_cases()
+                                 + log_cases() + disk_and_alert_cases() + builds_screen_cases() + broadcast_cases()), ids=lambda row: row["name"])
+def test_each_screen_row_shows_its_facts_and_colours(row):
+    screen = RenderCase()
+    screen.setUp()
+    screen.check_case(row)
+
+
+class RenderTests:
+    """Whole-screen checks for the documented render promises."""
+
+    __test__ = True
+
+    def test_the_render_at_120_matches_the_golden_file(self):
+        got = "\n".join(row_text(row) for row in render(render_snapshot(), 120)) + "\n"
+        assert got == GOLDEN.read_text(encoding="utf-8")
+
+    @pytest.mark.parametrize("label,snap,width,view,checks", list(fitting_screens()))
+    def test_every_screen_fits_its_width(self, label, snap, width, view, checks):
+        rows = render(snap(), width, **view)
+        assert isinstance(rows, list)
+        texts = [row_text(row) for row in rows]
+        assert all(len(t) <= width for t in texts)
+        if "boxes" in checks:
+            assert broken_boxes(texts) == []
+        if "fleet" in checks:
+            find_box(texts, "FLEET")
+            find_box(texts, "ALERTS")
+        if "ring" in checks:
+            assert "◎287" in "\n".join(box_bodies(texts, "FLEET"))

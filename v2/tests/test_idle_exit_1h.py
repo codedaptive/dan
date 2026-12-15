@@ -8,7 +8,7 @@ from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.team import team_inputs
 
-from conftest import ExitDialogPane, FakeHerdr, FakeStore, FakeTeam, make_runtime, owned
+from loop_support import ExitDialogPane, FakeHerdr, FakeStore, FakeTeam, make_runtime, owned
 
 
 @pytest.mark.parametrize("setting, expected", [("", 60.0), ("idle_exit_h = 3\n", 180.0)], ids=["default", "override"])

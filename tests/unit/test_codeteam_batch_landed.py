@@ -4,7 +4,7 @@ from unittest.mock import Mock, call
 
 import pytest
 
-from codeteam_batch_landed import batch_landed
+from dan.integration.batch_landed import batch_landed
 
 ENTRY = {"review": "land", "tips": [["a", "ta"]]}
 
@@ -50,9 +50,9 @@ def test_refused_entry(fake_land, queued_entry, tmp_path, after_refusal, expecte
         if path_ != first:
             return 0
         if after_refusal == "held":
-            first.write_text(json.dumps({**ENTRY, "hold": True}))
+            land.files.write_text(first, json.dumps({**ENTRY, "hold": True}))
         elif after_refusal == "removed":
-            first.unlink()
+            land.files.remove(first)
         return 5
 
     land = fake_land(land_entry)

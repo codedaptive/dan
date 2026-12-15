@@ -1,76 +1,93 @@
 ## clock
 
-- Fresh session IDs are distinct version 4 UUIDs — lib/dan/contracts/clock.py::test_session_ids
-- Both clocks supply elapsed and wall readings — lib/dan/contracts/clock.py::test_sleep
+- Fresh session IDs are distinct version 4 UUIDs — lib/dan/contracts/test_clock.py::test_session_ids
+- Both clocks supply elapsed and wall readings — lib/dan/contracts/test_clock.py::test_sleep
+
+## Tool commands
+
+- Preserve the working directory, arguments, nonzero status and both text streams — lib/dan/contracts/test_tool_command.py::test_tool_output
+- Report a missing executable as an OS error — lib/dan/contracts/test_tool_command.py::test_missing_command
+- Reject an undecodable stream — lib/dan/contracts/test_tool_command.py::test_bad_text
+
+## Index snapshots
+
+- The snapshot fixtures exercise an in-memory image and an open WAL database — lib/dan/contracts/test_index_backup.py::test_committed_snapshot
+- Missing and corrupt sources raise an OS error — lib/dan/contracts/test_index_backup.py::test_unusable_source
 
 ## files
 
-- Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/files.py::test_resolve_and_stream_records
-- Home expansion preserves shell spelling or normalizes strict paths — lib/dan/contracts/files.py::test_expanduser
-- Writing a script retains its inode and sets permissions only when requested — lib/dan/contracts/files.py::test_script_write
-- The link fixture creates matching relative symlinks on disk and in memory — lib/dan/contracts/files.py::test_script_through_link
-- Scheduled handoff uses the corresponding clock — lib/dan/contracts/files.py::test_timed_handoff
+- Nanosecond timestamp updates preserve bytes and never follow the final link — lib/dan/contracts/test_files.py::test_set_times_ns
+- Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/test_files.py::test_resolve_and_stream_records
+- Home expansion preserves shell spelling or normalizes strict paths — lib/dan/contracts/test_files.py::test_expanduser
+- Writing a script retains its inode and sets permissions only when requested — lib/dan/contracts/test_files.py::test_script_write
+- The link fixture creates matching relative symlinks on disk and in memory — lib/dan/contracts/test_files.py::test_script_through_link
+- Scheduled handoff uses the corresponding clock — lib/dan/contracts/test_files.py::test_timed_handoff
 
 ## team
 
-- Launch flags and exports preserve manifest precedence, ordering and the v5.5 unset — lib/dan/contracts/team.py::test_launch_order
-- Seat reads follow team.json changes and retain pre-v5.5 JJ_CONFIG — lib/dan/contracts/team.py::test_pre_v55_and_live_lanes
-- A missing team.json gives the initialization diagnostic — lib/dan/contracts/team.py::test_missing_team_json
-- Model overrides select the context window and blank flags are omitted — lib/dan/contracts/team.py::test_model_override_and_empty_flags
-- The seat source supplies managed staff, launch targets, transcripts and lane paths — lib/dan/contracts/team.py::test_session_inputs
-- Team settings retain their opening limit, trust path and installer result — lib/dan/contracts/team.py::test_session_machine
-- Rendering writes the orchestrator role under the team home — lib/dan/contracts/team.py::test_session_roles
-- Each session warning is delivered once with its text intact — lib/dan/contracts/team.py::test_session_warning
+- Launch flags and exports preserve manifest precedence, ordering and the v5.5 unset — lib/dan/contracts/test_team.py::test_launch_order
+- Seat reads follow team.json changes and retain pre-v5.5 JJ_CONFIG — lib/dan/contracts/test_team.py::test_pre_v55_and_live_lanes
+- A missing team.json gives the initialization diagnostic — lib/dan/contracts/test_team.py::test_missing_team_json
+- Model overrides select the context window and blank flags are omitted — lib/dan/contracts/test_team.py::test_model_override_and_empty_flags
+- The seat source supplies managed staff, launch targets, transcripts and lane paths — lib/dan/contracts/test_team.py::test_session_inputs
+- Team settings retain their opening limit, trust path and installer result — lib/dan/contracts/test_team.py::test_session_machine
+- Rendering writes the orchestrator role under the team home — lib/dan/contracts/test_team.py::test_session_roles
+- Each session warning is delivered once with its text intact — lib/dan/contracts/test_team.py::test_session_warning
 
 ## patrol
 
-- Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/patrol.py::test_lead_tree_search_order
-- Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups — lib/dan/contracts/patrol.py::test_lane_evidence
-- A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/patrol.py::test_lane_states_follow_transcript
-- Occupancy includes descendants and refreshes at each round boundary — lib/dan/contracts/patrol.py::test_occupancy_is_sampled_once_each_round
+- Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/test_patrol.py::test_lead_tree_search_order
+- Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups — lib/dan/contracts/test_patrol.py::test_lane_evidence
+- A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
+- Occupancy includes descendants and refreshes at each round boundary — lib/dan/contracts/test_patrol.py::test_occupancy_is_sampled_once_each_round
 
 ## proc
 
-- Both process tables run literal argument and binary I/O examples — lib/dan/contracts/proc.py::test_run
+- Both process tables run literal argument and binary I/O examples — lib/dan/contracts/test_proc.py::test_run
 
 ## git
 
-- Patrol asks Git for a one-sided count and just the tip timestamp — lib/dan/contracts/git.py::test_patrol_history_reads
-- The one-sided commit count and tip timestamp agree with the full history — lib/dan/contracts/git.py::test_history
-- Both repositories isolate linked worktrees — lib/dan/contracts/git.py::test_worktrees
+- Patrol asks Git for a one-sided count and just the tip timestamp — lib/dan/contracts/test_git.py::test_patrol_history_reads
+- The one-sided commit count and tip timestamp agree with the full history — lib/dan/contracts/test_git.py::test_history
+- Both repositories isolate linked worktrees — lib/dan/contracts/test_git.py::test_worktrees
 
 ## wuji
 
-- Wuji contract repositories use private Git state and can simulate a concurrent origin move — lib/dan/contracts/wuji.py::test_origin_moved
+- A nonempty Git index lock is preserved on refusal — lib/dan/contracts/test_wuji.py::test_nonempty_index
+- Wuji contract repositories use private Git state and can simulate a concurrent origin move — lib/dan/contracts/test_wuji.py::test_origin_moved
 
 ## ccjin
 
-- Private Jin stores separate recording from read-only proof queries — lib/dan/contracts/ccjin.py::test_unrecorded
-- Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/ccjin.py::test_batches
-- Legacy prove refuses implicit selection without running checks — lib/dan/contracts/ccjin.py::test_legacy_selection_required
+- Private Jin stores separate recording from read-only proof queries — lib/dan/contracts/test_ccjin.py::test_unrecorded
+- Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/test_ccjin.py::test_batches
+- Legacy prove refuses implicit selection without running checks — lib/dan/contracts/test_ccjin.py::test_legacy_selection_required
 
 ## panes
 
-- Live window listings preserve pipes in names and exclude dead panes — lib/dan/contracts/panes.py::test_live_tabs
-- A cold session starts once under its own launchd label — lib/dan/contracts/panes.py::test_start_server
-- Herdr runs in a unique session with a disposable home when its binary and Unix sockets are available — lib/dan/contracts/panes.py::test_layout
-- Agent input requires a detected foreground agent in that isolated session — lib/dan/contracts/panes.py::test_agent_input
-- Tmux uses a separate socket with Terminal disabled when tmux and Unix sockets are available — lib/dan/contracts/panes.py::test_tmux_windows
+- The foreground leader determines agent identity even when argv is unavailable — lib/dan/contracts/test_panes.py::test_foreground_agent
+- Live window listings preserve pipes in names and exclude dead panes — lib/dan/contracts/test_panes.py::test_live_tabs
+- A cold session starts once under its own launchd label — lib/dan/contracts/test_panes.py::test_start_server
+- Herdr runs in a unique session with a disposable home when its binary and Unix sockets are available — lib/dan/contracts/test_panes.py::test_layout
+- Agent input requires a detected foreground agent in that isolated session — lib/dan/contracts/test_panes.py::test_agent_input
+- Tmux uses a separate socket with Terminal disabled when tmux and Unix sockets are available — lib/dan/contracts/test_panes.py::test_tmux_windows
 
 ## mailstore
 
-- The mailbox uses a temporary SQLite file or isolated in-memory rows — lib/dan/contracts/mailstore.py::test_queue_and_log
+- Only queued legacy broadcasts acquire the no-wake flag — lib/dan/contracts/test_mailstore.py::test_migrate_broadcast
+- The mailbox uses a temporary SQLite file or isolated in-memory rows — lib/dan/contracts/test_mailstore.py::test_queue_and_log
 
 ## launchd
 
-- A bootout that outlasts the deadline returns false while the job is still visible — lib/dan/contracts/launchd.py::test_bootout_deadline
-- Real service tests require launchctl and a GUI domain, with an independent bootstrap probe for installation cases — lib/dan/contracts/launchd.py::test_job_lifecycle
+- A failed bootstrap retries once and reports the final diagnostic — lib/dan/contracts/test_launchd.py::test_bootstrap_retry
+- A bootout that outlasts the deadline returns false while the job is still visible — lib/dan/contracts/test_launchd.py::test_bootout_deadline
+- Real service tests require launchctl and a GUI domain, with an independent bootstrap probe for installation cases — lib/dan/contracts/test_launchd.py::test_job_lifecycle
 
 ## net
 
-- The HTTP fixture serves only loopback and skips real exchanges when listener creation is denied — lib/dan/contracts/net.py::test_moot_post_and_get
+- The HTTP fixture serves only loopback and skips real exchanges when listener creation is denied — lib/dan/contracts/test_net.py::test_moot_post_and_get
 
 ## Zone rules
 
-- Jobs in a common package take turns on disk and in memory — lib/dan/contracts/zone.py::test_queue_packages
-- Hang decisions, build times and test counts use supplied samples and output — lib/dan/contracts/zone.py::test_watch_and_counts
+- Jobs in a common package take turns on disk and in memory — lib/dan/contracts/test_zone.py::test_queue_packages
+- Hang decisions, build times and test counts use supplied samples and output — lib/dan/contracts/test_zone.py::test_watch_and_counts
+- Group selection starts the checkout’s pytest entry and keeps the project import path — lib/dan/contracts/test_zone.py::test_kind_entry

@@ -123,7 +123,7 @@ def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str
     without ccjin receipts (jin_team), else ccjin run with the outermost segment's words. Limit: only the literal
     words typed are judged; a command its inputs or the shell supply at run time (`$(...)` or `$X` as the command
     word, parallel's inputs, `{}` in a launcher's target, `env {}`, `sh -c {}`) is not."""
-    from dan.hooks.zone_guard.check_command import check_command
+    check_command = ctx.check_command
     outer = _outer[0] if _outer else words
     cmd = os.path.basename(words[0])
     if cmd == "parallel":

@@ -3,6 +3,7 @@ import tomllib
 from tomllib import TOMLDecodeError
 from typing import cast
 
+from dan.manifest.landing import jin2
 from dan.model.errors import JjError, ManifestDepthError, ManifestError, TextError
 from dan.model.files import record_text
 from dan.model.team import Team
@@ -18,7 +19,18 @@ def uses_jin(team: Team, *, strict: bool = False) -> bool:
     """A team opts in by listing jin.toml in its landing root files."""
     # The guard propagates a malformed non-empty table. The queue and zone tool treat it as absent.
     land = team.get("land") or {}
-    return (strict or isinstance(land, dict)) and "jin.toml" in (land.get("root_files") or [])
+    return (strict or isinstance(land, dict)) and _jin_marker(land.get("root_files"))
+
+
+def _jin_marker(roots) -> bool:
+    return "jin.toml" in (roots or [])
+
+
+def runs_ccjin(team) -> bool:
+    """Read root files through the landing team's settings or the session team's manifest."""
+    if hasattr(team, "c"):
+        return jin2(team.m) or _jin_marker(team.c("root_files", []))
+    return uses_jin(team.m, strict=True)
 
 
 def landing_root(team: Team, stem: str) -> str:

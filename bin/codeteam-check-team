@@ -6,31 +6,43 @@ INFO / PASS version report on each tool a team manifest names under `tools`. It 
 product repo. Written 2026-11-05 after tessera's setup missed the build settings, a clean target, the whole-zone test
 rows and more; run it before unhalting a new team, and after any change to the harness.
 """
-import importlib.util
-import json
 import os
-import re
-import subprocess
 import sys
-import tomllib
-from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 HOME = Path.home()
-# The checkout this tool runs from (<CT>/bin/codeteam-check-team); check() reads its teams/ and zone/zone.mk.
-CT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(CT / "lib"))
-from dan.manifest import reader  # Bound for land_v55. W8 retires its remaining team reads through tomllib.
+# A split installation keeps configuration here and runs the linked checkout's code.
+_checkout = Path(__file__).resolve().parents[1]
+CT = Path(sys._xoptions.get("dan-root", _checkout))
+if "dan-root" not in sys._xoptions and not (_checkout / "bin/dan").is_dir() and (_checkout / "lib").is_symlink():
+    entry = (_checkout / "lib").resolve().parent / "bin" / Path(__file__).name
+    os.execv(sys.executable, [sys.executable, "-X", f"dan-root={CT}", str(entry), *sys.argv[1:]])
+
+CATALOG = HOME / "dev_docs/simple-machines-docs/shared/agent_catalog/v4"
+from dan.ports.session import CheckPorts
+from dan.program.session import runtime_ports
+from dan.runtime.check_team import setup, versions
+from dan.runtime.check_team.setup import runner_checks
+from dan.runtime.packages import Packages
+
 bad = 0
 
 
-# The checks, one per file, bound here by land_v55/session/_tool_load.py. Path(__file__).resolve(): the tool is
-# run through symlinks and from PATH.
-_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
-_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
-_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
-_tool._tool_load(globals(), _SESSION / "check_team", "check_team",
-      ("say", "git", "has_file", "runner_checks", "check", "tool_versions"))
+def failed():
+    global bad
+    bad += 1
+
+
+_runtime = runtime_ports(checkout=CT)
+_ports = CheckPorts(stdout=_runtime.stdout, root=CT, catalog=CATALOG, home=HOME, env=os.environ, uid=os.getuid(),
+                    files=_runtime.files, proc=_runtime.proc, find_tool=_runtime.find_tool, failure=failed,
+                    package_checks=Packages(_runtime).package_checks, record_ignore_checks=Packages.record_ignore_checks)
+say = partial(setup.say, _ports)
+git = partial(setup.git, _ports)
+has_file = partial(setup.has_file, _ports)
+check = partial(setup.check, _ports)
+tool_versions = partial(versions.tool_versions, _ports)
 
 
 if __name__ == "__main__":

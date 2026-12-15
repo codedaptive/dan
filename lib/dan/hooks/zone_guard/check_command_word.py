@@ -1,8 +1,11 @@
 from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.words.deny import deny
-from dan.hooks.zone_guard.inner_git import INPUT
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
+
+# The words a runner the guard does not know may fill in or append at run time (parallel's `{}` and `:::` words, a
+# loop's item): one word holding `$`, which zone_ref and the subcommand checks take as unknown.
+INPUT = "$RUNNER_INPUT"
 
 
 def check_command_word(ctx, word):

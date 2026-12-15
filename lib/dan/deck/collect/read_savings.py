@@ -10,6 +10,7 @@ import os.path
 from pathlib import Path
 
 from dan.timefmt.utc import utc_epoch
+from ._int import _int
 
 # (label the panel prints, the tool's folder under the state root), in the panel's order.
 TOOLS = (("ts", "tessera"), ("cctao", "cctao"), ("ccwuji", "ccwuji"))
@@ -39,11 +40,6 @@ def _default_root(ports, folder):
     return ports.home / ".local" / "state"
 
 
-def _tokens(value):
-    """value when it is a JSON integer, else None: a float (1500.0 too) or a bool is not a token count."""
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
 def _parse(line):
     """One line's {"time", "folder", "saving"}, or None when the line is bad; folder must be an absolute path and
     session a non-empty string."""
@@ -54,7 +50,7 @@ def _parse(line):
     if not isinstance(obj, dict):
         return None
     at, folder = utc_epoch(obj.get("time")), obj.get("folder")
-    output, baseline = _tokens(obj.get("output_tokens")), _tokens(obj.get("baseline_tokens"))
+    output, baseline = _int(obj.get("output_tokens")), _int(obj.get("baseline_tokens"))
     if at is None or not isinstance(folder, str) or not os.path.isabs(folder) or output is None or baseline is None:
         return None
     if not isinstance(obj.get("session"), str) or not obj["session"]:

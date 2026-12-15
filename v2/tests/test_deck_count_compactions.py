@@ -1,5 +1,5 @@
 """Tests for collect/count_compactions.py: the compactions in a transcript's tail, followed across appends."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import json
 
 from deck_support import BOUNDARY, USER_TURN, CollectReaderCase, append_text

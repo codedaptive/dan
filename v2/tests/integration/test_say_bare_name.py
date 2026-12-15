@@ -1,42 +1,25 @@
-"""`say` with a bare team name hands route_away teams/<name>.toml when that file exists, else the bare name.
+"""Resolve bare manifest names while preserving the caller's original argv."""
+from argparse import Namespace
 
-The argv handed to route_away is unchanged.
-"""
-import sys
-import tempfile
-import unittest
-from pathlib import Path
-from unittest.mock import patch
+import pytest
 
-from codeteam2.cli import main
-from conftest import integration_module
-
-pytestmark = integration_module
+from dan.cli.resolve_and_route_away import resolve_and_route_away
+from dan.testing.commands import commands
 
 
-class SayBareNameTests(unittest.TestCase):
-    def test_say_routes_bare_team_names(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory).resolve()
-            cli = root / "v2" / "codeteam2" / "cli.py"
-            cli.parent.mkdir(parents=True)
-            cli.touch()
-            teams = root / "teams"
-            teams.mkdir()
-            manifest = root / "devlop" / "team-moot" / "team" / "manifest" / "moot.toml"
-            manifest.parent.mkdir(parents=True)
-            manifest.touch()
-            (teams / "moot.toml").symlink_to(manifest)
-            for name, expected in (("moot", str(teams / "moot.toml")), ("ghost", "ghost")):
-                with self.subTest(name=name):
-                    argv = ["say", name, "general", "Orc-Codeteam", "NOTE", "Kong", "hello"]
-                    with patch("dan.program.mail.mail_route") as bind, \
-                            patch.object(sys.modules["codeteam2.cli"], "__file__", str(cli)), \
-                            patch("codeteam2.cli.Team", side_effect=AssertionError("Team constructed")), \
-                            patch("codeteam2.cli.Runtime", side_effect=AssertionError("Runtime constructed")):
-                        main(argv)
-                    bind.return_value.route_away.assert_called_once()
-                    routed_manifest, program, routed_args = bind.return_value.route_away.call_args.args
-                    self.assertEqual(program, str(root / "v2/bin/codeteam2"))
-                    self.assertEqual(routed_manifest, expected)
-                    self.assertEqual(routed_args, argv)
+@pytest.mark.parametrize("name", ["moot", "ghost"])
+def test_say_routes_bare_team_names(tmp_path, name):
+    ports = commands()
+    manifest = tmp_path / "placed/moot.toml"
+    link = tmp_path / "teams/moot.toml"
+    ports.files.ensure_folder(manifest.parent)
+    ports.files.ensure_folder(link.parent)
+    ports.files.write_text(manifest, "")
+    ports.files.symlink(link, manifest)
+    argv = ["say", name, "general", "Orc-Codeteam", "NOTE", "Kong", "hello"]
+    expected = str(link) if name == "moot" else name
+    ports.route_away.return_value = True
+    args = Namespace(cmd="say", manifest=name)
+    assert resolve_and_route_away(ports, args, tmp_path, argv.copy())
+    assert args.manifest == expected
+    ports.route_away.assert_called_once_with(tmp_path, expected, argv)

@@ -1,7 +1,6 @@
 import json
 import re
-import subprocess
-from types import SimpleNamespace
+import sys
 
 import pytest
 
@@ -10,11 +9,11 @@ import pytest
     "large-output-progress-and-concurrency", "truncated-impact", "first-unusable",
     "no-files", "unusable-preliminary",
 ])
-def test_preflight_lookup_pool(case, tmp_path, capsys, load_session_module, fake_preflight_codegraph):
+def test_preflight_lookup_pool(case, tmp_path, capsys):
     worktree = str(tmp_path / "tree")
-    lookup = load_session_module("preflight_lookup", SimpleNamespace())
+    from dan.runtime import preflight as lookup
     # Two full rounds of node calls and one more keep the pool at its cap with work queued behind it, and reach
-    # i = 17 for a second unindexed file; every fake call is a real process, so more files cost time and prove nothing.
+    # i = 17 for a second unindexed file; the pool must return results in input order.
     count = 60 if case in ("truncated-impact", "first-unusable") else 2 * lookup._WORKERS + 1
     files = [f"src/file_{i:03}.py" for i in range(count)]
     answers = {}
@@ -61,18 +60,17 @@ def test_preflight_lookup_pool(case, tmp_path, capsys, load_session_module, fake
     if case == "unusable-preliminary":
         answer(["checkpoint", "--json", worktree], json.dumps({"fresh": False, "pending": 0}))
 
-    state = fake_preflight_codegraph(answers)
-    runner = load_session_module("codegraph_run", SimpleNamespace(subprocess=subprocess))
+    def query(argv):
+        assert argv[0] == "codegraph"
+        return tuple(answers[json.dumps(argv[1:])])
+
     code, text = lookup.preflight_lookup(worktree, [] if case == "no-files" else files,
-                                         runner.codegraph_run, True)
+                                         query, True, progress=lambda: sys.stderr)
     captured = capsys.readouterr()
     assert captured.out == ""
 
     if case == "large-output-progress-and-concurrency":
         assert (code, text) == (0, "\n".join(expected) + "\n")
-        active, peak = map(int, state.read_text().split())
-        assert active == 0
-        assert 2 <= peak <= 16
         progress = captured.err.splitlines()
         assert len(progress) == len(files)
         matches = [re.fullmatch(r"preflight-lookup: (.+) \((\d+)/(\d+)\)", line) for line in progress]

@@ -1,16 +1,11 @@
 """Contracts for resolving revisions to commit IDs: "@" is "" with no process run; every other revision is one
 `git rev-parse --verify -q <revision>^{commit}`, its stripped stdout on exit 0, else ""."""
 
-import os
 from pathlib import Path
 
 import pytest
 
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 @pytest.mark.parametrize("revision,code,output,expected", [

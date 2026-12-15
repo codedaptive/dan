@@ -15,7 +15,7 @@ from dan.testing.scheduler import COMPACT
 from dan.testing.scheduler import utc_stamp as stamp
 from dan.testing.team import team_inputs
 
-from conftest import FakeHerdr, FakeTeam, make_runtime, owned
+from loop_support import FakeHerdr, FakeTeam, make_runtime, owned
 
 NOW = 1_800_000_000.0
 TOOL = "mcp__plugin_mootx01_memory__moot_file_memory"

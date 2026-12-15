@@ -1,7 +1,7 @@
 import tomllib
 from pathlib import Path
 
-from dan.buildq.num import num
+from dan.policy.num import num
 from dan.buildq.runner.constants import DEFAULT_BUDGET, SHARES
 from dan.model.queue import Config
 

@@ -72,5 +72,4 @@ class CollectTests(unittest.TestCase):
                         calls.append({"name": block.get("name"), "summary": next(
                             (str(given[k])[:60] for k in keys if given.get(k)), "")})
             for n in (-3, -1, 0, 1, 2, 5, 12, 50):
-                with self.subTest(n=n):
-                    self.assertEqual(recent_tools(records, n), calls[-n:])
+                assert recent_tools(records, n) == calls[-n:], (records, n)

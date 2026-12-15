@@ -82,7 +82,7 @@ def zone_ref_shell(ctx, name, text, folder):
              "generated-write check reads the request's base from it)")
     if name.lower() in _JUDGING:
         return
-    from dan.hooks.zone_guard.check_command import check_command   # here, not at the top: check_command reaches this module
+    check_command = ctx.check_command
     _JUDGING.add(name.lower())
     try:
         check_command(ctx, text.removeprefix("!"), folder)

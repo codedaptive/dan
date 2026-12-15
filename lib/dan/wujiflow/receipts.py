@@ -5,14 +5,7 @@ from dan.model.errors import GitError, JjError
 from dan.model.history import JoinResult, Refusal
 from dan.model.wuji import ACTOR
 from dan.paths.argv import argv_batches
-
-
-def _receipt(path):
-    # ccjin's receipt files: written by every check run and renamed on each one, so two requests that ran the same
-    # check from one base receipt always conflict on it (rename/rename), and the check runs again after a join anyway.
-    # They sit at the repository top, as ccwuji init's --receipts 'validation/jin/**' '.jin/**' names them; a nested
-    # pkg/validation/jin/ is code.
-    return path.startswith(("validation/jin/", ".jin/"))
+from dan.paths.landing import receipt_path
 
 
 def settle_receipts(self, repo, folder, onto, *, actor=None):
@@ -35,11 +28,11 @@ def settle_receipts(self, repo, folder, onto, *, actor=None):
                      for path in self.files.walk_files(Path(folder) / top)
                      if b"<<<<<<<" in self.files.read_bytes(path)]
         if outcome in ("files-written", "still-marked"):
-            if not files or not all(_receipt(f) for f in files):
+            if not files or not all(receipt_path(f) for f in files):
                 return False
             _take_onto(self, repo, folder, onto, files)
         elif outcome == "conflicted":
-            if not all(_receipt(f) for f in files):
+            if not all(receipt_path(f) for f in files):
                 return False
         else:
             return bool(answer.get("ok"))
@@ -91,7 +84,7 @@ def join(self, repo, request_folder, request, zone, *, lock=None, source=None,
             if error.answer is None or error.answer.get("outcome") != Refusal.CONFLICTED:
                 raise
             files = tuple(error.answer["files"])
-            if not (files and all(_receipt(f) for f in files)
+            if not (files and all(receipt_path(f) for f in files)
                     and self.settle_receipts(repo, request_folder, zone)):
                 return JoinResult("conflicted", {error.answer["commit"]: files})
             # Only ccjin receipts conflicted and each took the zone's version: the request was replayed onto the
@@ -182,7 +175,7 @@ def _settle_paused(self, repo, error, folder, wait):
 
 
 def _raise_unless_receipts(error, files):
-    if not all(map(_receipt, files)):
+    if not all(map(receipt_path, files)):
         conflicted = JjError(f"{error}; conflicted files: {', '.join(files)}")
         conflicted.answer = error.answer
         raise conflicted from error

@@ -1,10 +1,8 @@
-"""Shell environment reads account for assignments, heredocs, and scopes."""
-import sys
-from pathlib import Path
+"""Environment and runtime dependency extraction for the interface inventory."""
+import ast
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from interface.env_items import env_items
 
 
@@ -39,3 +37,24 @@ from interface.env_items import env_items
 ])
 def test_env_items(text, expected):
     assert env_items(tree=None, shell_text=text) == expected
+
+
+def test_session_environment_keys():
+    tree = ast.parse("""
+ports.env.get("CT_EXIT_WAIT")
+self.ports.env["BASH_DEFAULT_TIMEOUT_MS"]
+config.env.get("other")
+""")
+    assert env_items(tree, None) == {"CT_EXIT_WAIT", "BASH_DEFAULT_TIMEOUT_MS"}
+
+
+def test_session_landing_dependency():
+    from interface.loaded_modules import loaded_modules
+    from interface.path_load_items import path_load_items
+
+    tree = ast.parse("land = self.ports.land_module()\nland.append_findings()\nland.g1_outside_walls()")
+    entry = "bin/codeteam-land"
+    modules = loaded_modules("lib/dan/runtime/planning.py", tree, {entry})
+    assert path_load_items(tree, modules) == {
+        (entry, "codeteam-land.append_findings"), (entry, "codeteam-land.g1_outside_walls")}
+    assert loaded_modules("other.py", tree, {entry}) == {}

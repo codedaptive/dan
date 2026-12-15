@@ -1,26 +1,17 @@
 """The init CLI explains its arguments without requiring a manifest."""
 
-import os
-from pathlib import Path
 import re
-import subprocess
-import sys
 
 import pytest
 
 
 @pytest.mark.parametrize("flag", ["--help", "-h"])
-def test_v55_init_help(flag):
-    root = Path(__file__).resolve().parents[3]
-    env = os.environ.copy()
-    env.pop("CODETEAM_RIT_SELECTOR", None)
-    env.pop("CODETEAM_TEST_GROUP", None)
-    result = subprocess.run(
-        [sys.executable, str(root / "bin" / "codeteam"), "init", flag],
-        cwd=root, env=env, capture_output=True, text=True,
-    )
-    assert result.returncode == 0
-    before, section, arguments = result.stdout.partition("positional arguments:")
+def test_v55_init_help(runtime_session, capsys, flag):
+    runtime_session.ports.arguments = lambda: ["init", flag]
+    with pytest.raises(SystemExit) as result:
+        runtime_session.main()
+    assert result.value.code == 0
+    before, section, arguments = capsys.readouterr().out.partition("positional arguments:")
     assert section
     paragraphs = re.split(r"\n[ \t]*\n", before.strip())
     assert len(paragraphs) >= 2, "missing description between usage and arguments"

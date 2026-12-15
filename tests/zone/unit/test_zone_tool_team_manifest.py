@@ -1,4 +1,4 @@
-import importlib
+from dan.zone import configured_manifest as module
 
 import pytest
 
@@ -10,8 +10,8 @@ import pytest
     pytest.param("", None, None, None, id="empty"),
     pytest.param("good.toml", 'name = "team"', {"name": "team"}, None, id="good"),
 ])
-def test_team_manifest(zone_ports, tmp_path, capsys, filename, contents, expected, error):
-    module = importlib.reload(importlib.import_module("dan.zone.configured_manifest"))
+def test_team_manifest(monkeypatch, zone_ports, tmp_path, capsys, filename, contents, expected, error):
+    monkeypatch.setattr(module, "_reported", False)
     path = tmp_path / filename if filename else None
     if contents is not None:
         zone_ports.files.write_atomic(path, contents)

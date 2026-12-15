@@ -1,13 +1,11 @@
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import pytest
 
-from conftest import integration_only
+
 from dan.testing.deck import ReadOnlyHerdr
 from deck_support import landing_scenario
 from dan.deck.collect import snapshot as collect
 
-
-@integration_only
 @pytest.mark.parametrize(("case", "want"), [
     pytest.param("records", {"review_waiting": 1, "review_oldest_s": 3600.0, "held": 2,
                              "promoted_age_s": 300.0}, id="review-holds-promote-publish"),
@@ -32,8 +30,6 @@ def test_collect_landing(tmp_path, case, want):
     else:
         assert team["landing"] == want
 
-
-@integration_only
 @pytest.mark.parametrize(("case", "tessa_landing", "alpha_waiting"), [
     pytest.param("team-scope", {"review_waiting": 1, "review_oldest_s": 3600.0,
                                "held": 0, "promoted_age_s": None}, 0,

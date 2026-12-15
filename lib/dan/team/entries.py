@@ -23,10 +23,3 @@ def directory(files: Files, path: Path) -> bool:
         return files.info(path).is_dir
     except OSError:
         return False
-
-
-def regular(files: Files, path: Path) -> bool:
-    try:
-        return files.info(path).is_file
-    except OSError:
-        return False

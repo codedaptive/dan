@@ -1,0 +1,11 @@
+- Prefer the end of the approval chain even if its clock is behind — tests/unit/test_land_review_records.py::test_approval_supersedes_newer_timestamp
+- A missing or invalid fix cannot retain an approval — tests/unit/test_land_review_kept_approval.py::test_missing_or_invalid_fix_record_cannot_keep
+- Record a retained approval at the moved commit — tests/unit/test_land_review_save_kept_approval.py::test_save_kept_approval
+- An unchanged patch retains its approval without reading a fix — tests/unit/test_land_review_kept_approval.py::test_unchanged_own_patch_keeps_approval_without_loading_a_fix
+- Preserve the reviewed commit when recording an approval — tests/unit/test_landing_publish_moves.py::test_save_approval
+- Match a waiting approval by commit — tests/unit/test_landing_publish_moves.py::test_approval_follows_waiting_commit
+- Record withdrawal against the waiting landing — tests/unit/test_landing_publish_moves.py::test_waiting_and_withdrawal
+- Reject a damaged earlier round as a malformed send-back record — tests/unit/test_landing_publish_moves.py::test_damaged_earlier_round_invalidates_record
+- Read review rounds in file order with earlier rounds first — tests/unit/test_landing_publish_moves.py::test_rounds_keep_file_and_review_order
+- Clear the withdrawn squash’s review and zone approvals together — tests/unit/test_landing_publish_moves.py::test_drop_review_clears_zone_and_legacy_records
+- Only a matching approval is eligible for publication — tests/unit/test_landing_review_commands.py::test_publish_only_matching_approval

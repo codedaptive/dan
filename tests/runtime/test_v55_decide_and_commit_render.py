@@ -1,23 +1,27 @@
-from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from dan.runtime.approvals import Approvals
+from dan.runtime.roles_landing import history_words
 
 
-@pytest.mark.parametrize("role,designer,tokens,forbidden", [
-    pytest.param("orchestrator", True, ("Chose: <what and why>",),
-                 ("Only what no document settles goes further", "as a REQUEST on"), id="orc-designer"),
-    pytest.param("orchestrator", False, ("Chose: <what and why>",),
-                 ("Only what no document settles goes further", "as a REQUEST on"), id="orc-no-designer"),
-    pytest.param("zone-v55", True, ("Chose: <what and why>", 'ccwuji save "<sentence> Chose: <what and why>"'),
-                 (), id="zone"),
+@pytest.mark.parametrize("manifest", [{}, {"land": {"history": "ccwuji"}}])
+def test_decide_and_save(manifest):
+    words = history_words(SimpleNamespace(m=manifest))
+    text = " ".join(words.values())
+    assert 'ccwuji save "<sentence> Chose: <what and why>"' in text
+    assert "jj " not in text
+    assert "Only what no document settles goes further" not in text
+
+
+@pytest.mark.parametrize("lane, selector", [
+    ({"path": "lib/app"}, "--level unit lib/app"),
+    ({"jin_checks": {"unit": ["first", "second"]}}, "first second"),
 ])
-def test_render_decide_and_commit(runtime_codeteam, role_team, role, designer, tokens, forbidden):
-    if not designer:
-        role_team.designers = lambda: []
-        role_team.spec_authors = lambda: []
-    template = (Path(__file__).resolve().parents[2] / "roles" / f"{role}.md").read_text()
-    text = runtime_codeteam.render(template, runtime_codeteam.common_values(role_team))
-    for token in tokens:
-        assert token in text
-    for token in forbidden:
-        assert token not in text
+def test_role_checks_use_ids_or_folder(lane, selector):
+    values = Approvals.ccjin_values(lane, "ccjin")
+    assert f"ccjin run {selector}" in values["ccjin_tests"]
+    assert f"ccjin status {selector}" in values["join_rerun"]
+    assert f"ccjin run {selector}" in values["join_rerun"]
+    assert "ccjin status" in values["g2_review"]
+    assert "{{" not in "".join(values.values())

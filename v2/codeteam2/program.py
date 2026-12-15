@@ -1,7 +1,5 @@
 """codeteam v1 loaded as a library. `v1` is made here, once, at import: every module that uses v1 imports this one
 object, so a patch of an attribute on it reaches every caller."""
-import importlib.machinery
-import importlib.util
 import os
 import sys
 from functools import partial
@@ -12,6 +10,7 @@ from dan.adapters.team import LegacySeats
 from dan.model.scheduler import Mirror
 from dan.model.team import TeamSettings
 from dan.ports.team import TeamPorts
+from dan.program.session import open_session, prepare_session_environment, runtime_ports
 from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
 from dan.team.install import install_record
@@ -19,16 +18,8 @@ from dan.team.install import install_record
 from .machine import clock, files, open_panes, proc
 
 
-def load_v1():
-    p = CT_HOME / "bin" / "codeteam"
-    loader = importlib.machinery.SourceFileLoader("codeteam_v1", str(p))
-    spec = importlib.util.spec_from_loader("codeteam_v1", loader)
-    mod = importlib.util.module_from_spec(spec)
-    loader.exec_module(mod)
-    return mod
-
-
-v1 = load_v1()
+prepare_session_environment()
+v1 = open_session(runtime_ports(checkout=CT_HOME), None)
 
 
 class LoopManifest(v1.Team):
@@ -43,10 +34,10 @@ def _warn(message):
     print(message, file=sys.stderr)
 
 
-def open_team(manifest):
+def open_team(manifest, *, session=v1, manifest_type=LoopManifest):
     path = str(Path(manifest).expanduser().resolve())
-    legacy = LoopManifest(path)
-    ports = TeamPorts(files, clock, LegacySeats(v1, legacy), Path.home() / ".claude/tasks", _warn)
+    legacy = manifest_type(path)
+    ports = TeamPorts(files, clock, LegacySeats(session, legacy), Path.home() / ".claude/tasks", _warn)
     try:
         record = install_record(files=files)
     except Exception as error:
@@ -85,7 +76,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     from dan.screen.own_paste import own_paste
     from dan.screen.permission_prompt import QUESTION
 
-    from codeteam2.docs_loader import load_docs_queue
+    from dan.landing.documents.jobs import DocumentationJobs
     from codeteam2.transport import PromptTransport
 
     panes = herdr or open_panes(team.herdr_session)
@@ -93,7 +84,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     ports = SchedulerPorts(
         files=files, clock=clock, git=git, session_git=session_git, proc=proc, ledger=SessionLedger(v1),
         panes=panes, store=mail, transport=transport or PromptTransport(panes),
-        screen=screen, own_paste=own_paste, question=QUESTION, docs_queue=load_docs_queue,
+        screen=screen, own_paste=own_paste, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
         context=os.getenv, child_env=os.environ.copy, mirror_script=PUSH_THEN_SWEEP)

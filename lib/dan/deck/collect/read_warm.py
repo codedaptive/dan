@@ -1,14 +1,14 @@
 """read_warm: a worktree's running warm, from its warm lock."""
 from pathlib import Path
 
-from .git_dir import git_dir
+from dan.paths.git import git_dir
 from .read_holder import read_holder
 
 
 def read_warm(ports, worktree, alive_pids, now):
     """The worktree's warm in progress, "?" or None. None: no lock, a dead holder, or an unreadable holder while the
     live pids are known. "?": a lock exists and the live pids are unknown (ps failed)."""
-    gd = git_dir(ports, worktree)
+    gd = git_dir(ports.files, worktree)
     if not gd:
         return None
     lock = Path(gd) / "codeteam-warm.lock"

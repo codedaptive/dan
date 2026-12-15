@@ -1,7 +1,6 @@
 """Test the opt-in selection of one test kind and its record isolation."""
 
 import json
-import os
 from pathlib import Path
 
 import pytest
@@ -59,15 +58,15 @@ def test_pytest_command_and_pythonpath_follow_switch(zone_ports, kinds_tree, mon
     monkeypatch.setattr("dan.zone.cmd_test_one.run_planned", run)
     assert cmd_test_one(['pkg'], ports=zone_ports) == 0
     cmd, env = next(call for call in calls if call[0][0] == 'fixed-python')
+    assert env.get('PYTHONPATH') == inherited
+    assert cmd[-1] == 'pkg'
+    assert '--rootdir=.' in cmd and '--durations=0' in cmd and '--durations-min=0' in cmd
     if switch is not None and switch.strip() == '1':
-        assert cmd == ['fixed-python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
-                       '--durations=0', '--durations-min=0', '--rootdir=.',
-                       '-p', 'dan.program.kinds', f'--codeteam-kind={group}', 'pkg']
-        assert env['PYTHONPATH'] == str(ROOT / 'lib') + (os.pathsep + inherited if inherited is not None else '')
+        assert cmd[1] == str(ROOT / 'bin/zone-pytest')
+        assert [arg for arg in cmd if arg.startswith('--codeteam-kind=')] == [f'--codeteam-kind={group}']
     else:
-        assert cmd == ['fixed-python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
-                       '--durations=0', '--durations-min=0', '--rootdir=.', 'pkg']
-        assert env.get('PYTHONPATH') == inherited
+        assert cmd[1:3] == ['-m', 'pytest']
+        assert not any(arg.startswith('--codeteam-kind=') for arg in cmd)
 
 
 @pytest.mark.parametrize('record_kind,switch,hit', [

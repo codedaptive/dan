@@ -1,15 +1,10 @@
 """Run agent-effort-guard with fake ports and inspect its output and log."""
 import json
-import os
 from pathlib import Path
 
 import pytest
 
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
 
 HOOK = Path(__file__).resolve().parents[3] / "share" / "claude-hooks" / "agent-effort-guard.py"
 

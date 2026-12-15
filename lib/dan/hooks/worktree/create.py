@@ -69,7 +69,7 @@ def _warm(ctx, dest):
         gd = ctx.ports.git.git_dir(str(dest))
         token = ctx.ports.files.lock(Path(gd) / "codeteam-warm.lock", mode=0o644)
         try:
-            pid = ctx.ports.proc.spawn_detached([ctx.python, str(ctx.root / "lib/dan/program/warm.py"),
+            pid = ctx.ports.proc.spawn_detached([ctx.python, str(ctx.root / "bin/worktree-warm"),
                                            str(dest), str(log)], pass_fds=(ctx.ports.files.lock_descriptor(token),),
                                           env=dict(ctx.env, CODETEAM_WARMING="1"))
             try:

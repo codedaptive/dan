@@ -1,11 +1,1 @@
-#!/usr/bin/env python3
-import os
-import sys
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))), "lib"))
-from dan.program.hooks import session
-from dan.adapters.proc import ProcAdapter
-from dan.hooks.snapshot import run
-
-if __name__ == "__main__":
-    run(ProcAdapter(), session, sys.argv[1])
+../../bin/hook-ccwuji-snapshot-run.py

@@ -1,4 +1,5 @@
 import os
+from dan.model.errors import FalsyMarker
 
 from dan.hooks.zone_guard.redirect_operator import redirect_operator
 from dan.hooks.zone_guard.resolve import resolve
@@ -9,14 +10,9 @@ from dan.hooks.zone_guard.resolve import resolve
 UNREAD = ""
 
 
-class _Piped:
-    def __bool__(self):
-        return False
-
-
 # What a segment has on stdin when a pipe feeds it from anything but `cat FILE...` (judge_segments): a writer reading
 # it is refused, never judged by its folder. Falsy like UNREAD and None, and differs from both.
-PIPED = _Piped()
+PIPED = FalsyMarker()
 
 
 def _descriptor(seg, j):

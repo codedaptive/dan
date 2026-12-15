@@ -5,6 +5,11 @@ from collections import Counter
 from pathlib import Path, PurePosixPath
 
 
+def safe(name: str) -> str:
+    """The stem shared by land's review writer and the deck's review reader."""
+    return re.sub(r"[^A-Za-z0-9._-]", "_", name)
+
+
 def lane_rel_path(path: str, root: Path, *, canonical) -> str:
     """path relative to root when under root or root resolved (macOS's /var is /private/var), else normalised."""
     p = os.path.normpath(path)

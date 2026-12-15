@@ -4,12 +4,9 @@ running it.
 Over 150 lines: resolving a name's `$VAR` from the function that sets it (_literal_echoes and its helpers) is part of
 reading the name, and nothing else uses it, so the whole reader stays in one file."""
 import itertools
-from pathlib import Path
 import re
-import sys
 from typing import NamedTuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from shell_words import shell_words  # noqa: E402
 
 # One word as shell_words.py yields it: its parts, each a tuple whose first item names the kind.

@@ -1,13 +1,10 @@
 """The Backporter provenance exception and its exact session boundary."""
 import json
-import os
 from pathlib import Path
 
 import pytest
 
 
-pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-                                reason="integration group only")
 HOOK = Path(__file__).resolve().parents[2] / "share" / "claude-hooks" / "provenance.py"
 
 

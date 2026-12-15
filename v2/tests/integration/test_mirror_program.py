@@ -5,9 +5,8 @@ import pytest
 from dan.program.mirror import PUSH_THEN_SWEEP
 from dan.team.constants import CT_HOME
 
-from conftest import integration_module
 
-pytestmark = [integration_module, pytest.mark.program]
+pytestmark = pytest.mark.program
 
 
 def fake_tools(tmp_path, push_rc):

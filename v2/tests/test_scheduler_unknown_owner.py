@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from dan.testing import scheduler as loop
 
-from conftest import SCREEN_EMPTY
+from loop_support import SCREEN_EMPTY
 
 
 @pytest.mark.parametrize("case, argv, outcome", [

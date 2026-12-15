@@ -8,7 +8,7 @@ from dan.patrol import findings as patrol
 from dan.scheduler import runtime_patrol
 from dan.testing.patrol import patrol_inputs
 
-from conftest import make_runtime
+from loop_support import make_runtime
 
 NOW = 2_000_000_000.0
 

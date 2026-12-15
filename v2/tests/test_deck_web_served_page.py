@@ -1,53 +1,32 @@
-"""The real web folder served by build_server on 127.0.0.1: the page, every asset and import it links, and no
-external URL. Every case needs a socket and node, so the class is integration (rule 11) and skips without node."""
-import http.client
-import os
+"""Every asset linked from the shipped page resolves through the deck route table."""
 import re
-import tempfile
-import threading
 import unittest
-from pathlib import Path
-from unittest.mock import patch
 
-from conftest import integration_only
+import pytest
 
-from dan.testing.deck import render_snapshot
-from deck_support import WEB, needs_node
-
-
-class FakeCollector:
-    def latest(self, now=None):
-        return render_snapshot(), []
+from dan.deck.server.page_html import page_html
+from dan.deck.server.route import route
+from dan.deck.server.web_files import web_files
+from deck_support import WEB
 
 
-@integration_only
-@needs_node
 class ServedPageTests(unittest.TestCase):
-    """The real web folder through build_server on 127.0.0.1, port 0, motion off."""
-
-    def setUp(self):
-        from codeteam2.deck_build_server import build_server
-
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        env = patch.dict(os.environ, {"CODETEAM_DECK_LOG": str(Path(tmp.name) / "deck.log")})
-        env.start()
-        self.addCleanup(env.stop)
-        self.server = build_server(FakeCollector(), port=0, web_dir=WEB, motion_on=False, interval=2.0)
-        self.addCleanup(self.server.server_close)
-        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        thread.start()
-        self.addCleanup(thread.join)
-        self.addCleanup(self.server.shutdown)
+    @pytest.fixture(autouse=True)
+    def assets(self, shared_files, tmp_path):
+        self.files = shared_files
+        for source in WEB.rglob("*"):
+            if source.is_file() and not source.is_symlink():
+                path = tmp_path / source.relative_to(WEB)
+                shared_files.ensure_folder(path.parent)
+                shared_files.write(path, source.read_bytes())
+        self.names = web_files(shared_files, tmp_path)
 
     def get(self, path):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1])
-        try:
-            conn.request("GET", path)
-            response = conn.getresponse()
-            return response.status, response.read().decode("utf-8")
-        finally:
-            conn.close()
+        status, kind, name = route("GET", path, {"Host": "localhost:8770"}, 8770, self.names)
+        if status != 200:
+            return status, ""
+        text = self.files.read_text(self.names[name])
+        return status, page_html(text, False, 2.0) if kind == "page" else text
 
     def crawl(self):
         """{path: (status, text)} for / and everything it links, followed through every JS import."""

@@ -1,0 +1,8 @@
+"""Land callers keep the completed process, including its argv, status and decoded streams."""
+
+import subprocess
+from pathlib import Path
+
+
+def run_tool(args: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True)

@@ -1,0 +1,3 @@
+"""Landing workflows."""
+
+KIND = "logic"

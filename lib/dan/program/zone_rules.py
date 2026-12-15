@@ -38,7 +38,8 @@ class ZoneRules:
 
     def __init__(self, files):
         self.dir_paths = partial(dir_paths, emit=print)
-        self.child_command = partial(child_command, lib=str(Path(__file__).parents[2]), emit=print)
+        runner = Path(__file__).resolve().parents[3] / "bin/zone-pytest"
+        self.child_command = partial(child_command, kind_runner=str(runner), emit=print)
         self.log_answered = partial(log_answered, files, crlf=False)
         self.lane_rel_path = partial(lane_rel_path, canonical=files.resolve)
         self.lane_tail_paths = partial(lane_tail_paths, canonical=files.resolve)

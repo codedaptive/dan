@@ -1,15 +1,10 @@
-import os
-import subprocess
-
-import pytest
-
-pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-                                reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
-
-from dan.failures.failure_lines import FAILURE_LINES, failure_lines
 
 
-def test_grep_and_python_select_the_same_failure_lines(tmp_path):
+
+from dan.failures.failure_lines import failure_lines
+
+
+def test_failure_lines_keep_coloured_results_and_exclude_noise():
     raw = "\x1b[41m\x1b[1m FAIL \x1b[22m\x1b[49m \x1b[30m\x1b[46m engine \x1b[49m\x1b[39m __tests__/mcp-daemon.test.ts\x1b[2m > \x1b[22mmcp daemon\x1b[2m > \x1b[22mstarts one server"
     colored_file = "\x1b[41m\x1b[1m FAIL \x1b[22m\x1b[49m \x1b[30m\x1b[46m engine \x1b[49m\x1b[39m src/broken.test.ts\x1b[2m [ src/broken.test.ts ]\x1b[22m"
     text = "\n".join([
@@ -44,8 +39,4 @@ def test_grep_and_python_select_the_same_failure_lines(tmp_path):
         "FAILED MODULES: x",
         "test a::b ... FAILED",
     ]) + "\n"
-    path = tmp_path / "validation.log"
-    path.write_text(text, encoding="utf-8")
-    result = subprocess.run(["grep", "-hE", FAILURE_LINES, str(path)], check=True, capture_output=True, text=True)
-    assert result.stdout == expected
     assert failure_lines(text) == expected

@@ -13,7 +13,7 @@ KEPT = {"CODETEAM_HOME": "/ct", "CODETEAM_BUILD_JOBS": "4", "CODETEAM_BUILDQ_TIC
 DROPPED = {"CODETEAM_MANIFEST": "/live/team.toml", "CODETEAM_OWNS": "a", "HERDR_PANE": "p", "MAKEFLAGS": "-j",
            "MFLAGS": "-s", "MAKELEVEL": "1", "MAKEOVERRIDES": "DIR=x", "DIR": "x"}
 PLAIN = ["py3", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-KINDS = [*PLAIN, "-p", "dan.program.kinds", "--codeteam-kind=integration"]
+KINDS = ["py3", "bin/zone-pytest", *PLAIN[3:], "--codeteam-kind=integration"]
 
 
 @pytest.mark.parametrize("environ,group,kinds,expected_command,expected_env,check_unchanged", [
@@ -22,7 +22,7 @@ KINDS = [*PLAIN, "-p", "dan.program.kinds", "--codeteam-kind=integration"]
     pytest.param({"PYTEST_ADDOPTS": "-k 'foo or bar' -x"}, "unit", False,
                  [*PLAIN, "-k", "foo or bar", "-x"], None, False, id="split-addopts"),
     pytest.param({**KEPT, **DROPPED}, "integration", True, KINDS,
-                 {**KEPT, "PYTHONPATH": str(ROOT / "lib")}, False, id="kinds"),
+                 KEPT, False, id="kinds"),
     pytest.param({"PYTEST_ADDOPTS": "-k 'foo or bar' -x"}, "integration", True,
                  [*KINDS, "-k", "foo or bar", "-x"], None, False, id="kinds-addopts-last"),
     pytest.param({**KEPT, **DROPPED, "PYTEST_ADDOPTS": "-k foo"}, "unit", False, None, KEPT, True,
@@ -30,7 +30,7 @@ KINDS = [*PLAIN, "-p", "dan.program.kinds", "--codeteam-kind=integration"]
 ])
 def test_child_command(environ, group, kinds, expected_command, expected_env, check_unchanged, capsys):
     original = dict(environ)
-    command, env = module.child_command(environ, "py3", group, kinds, emit=print, lib=str(ROOT / "lib"))
+    command, env = module.child_command(environ, "py3", group, kinds, emit=print, kind_runner="bin/zone-pytest")
     if expected_command is not None:
         assert command == expected_command
     if expected_env is not None:

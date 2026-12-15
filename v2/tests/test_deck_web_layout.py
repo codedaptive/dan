@@ -3,7 +3,7 @@ focus and BUILDS splits. Layout itself (scrolling columns, track widths) is not 
 stylesheet's declarations is not a test (zone-tests), and the browser runs for both are in v2/RESULTS.md."""
 import pytest
 
-from conftest import integration_only
+
 from deck_support import BASE_UI, Elements, call_js, classes, has_token, needs_node, snapshot, split_parts
 
 
@@ -29,8 +29,6 @@ def children(elements, parent):
         other is not el and other["start"] < el["start"] < other["start"] + len(other["markup"])
         for other in inside)), key=lambda el: el["start"])
 
-
-@integration_only
 @needs_node
 def test_each_agent_has_one_tags_cell_after_elapsed_including_empty():
     elements = render_agents([{"name": "first", "agents": [
@@ -52,8 +50,6 @@ def test_each_agent_has_one_tags_cell_after_elapsed_including_empty():
     assert "stalled " in badge_text
     assert "orphan" in badge_text
 
-
-@integration_only
 @needs_node
 @pytest.mark.parametrize(("sessions", "has_tags", "badge", "colour", "title"), [
     ([{"name": "first", "agents": [{"description": "clean"}, {"description": "flagged", "flags": {flag: value}}]}],
@@ -84,8 +80,6 @@ def test_agents_section_has_tags_when_a_shown_agent_has_a_flag(sessions, has_tag
         tags = next(el for el in elements if "tags" in classes(el))
         assert title in tags["attrs"]["title"]
 
-
-@integration_only
 @needs_node
 def test_all_agents_rows_end_with_owner_after_tags():
     elements = render_agents([
@@ -101,8 +95,6 @@ def test_all_agents_rows_end_with_owner_after_tags():
         assert cells[-1]["text"] == owner
         assert "tags" in classes(cells[-2]), row["markup"]
 
-
-@integration_only
 @needs_node
 @pytest.mark.parametrize(("agents", "shown", "done"), [
     ([{"description": "done late", "started": 10, "last_write": 95, "finished": True},
@@ -131,8 +123,6 @@ def lane_left(row, elements):
     bar = next(el for el in elements if el["tag"] == "i" and lane["start"] < el["start"] < lane["start"] + len(lane["markup"]))
     return float(bar["attrs"]["style"].split("left:")[1].split("%")[0])
 
-
-@integration_only
 @needs_node
 def test_the_time_axis_starts_no_earlier_than_six_hours_ago():
     # An agent resumed after days keeps its first start (moot's 74 h on 11-16): the axis must not stretch back to it.
@@ -146,8 +136,6 @@ def test_the_time_axis_starts_no_earlier_than_six_hours_ago():
     # Six hours of axis: a start one hour ago sits five sixths along, and the older start at the left edge.
     assert lefts == {"resumed": 0.0, "an hour old": 83.33}
 
-
-@integration_only
 @needs_node
 def test_finished_agents_show_for_three_hours_and_running_ones_stay():
     # Bob, 2026-11-16: "I was trying to make the list shorter ... try 3 hours".
@@ -162,8 +150,6 @@ def test_finished_agents_show_for_three_hours_and_running_ones_stay():
     head = next(el for el in elements if "ahead" in classes(el))
     assert has_token(head["text"], "1 running · 2 total")
 
-
-@integration_only
 @needs_node
 @pytest.mark.parametrize(("scope", "cursor", "shown", "owners", "heading"), [
     ("team", 0, [("plan", "orc-a"), ("port", "lane-a")], True, "team alpha"),
@@ -211,8 +197,6 @@ BUILDS_SNAPSHOT = {
     "warms": [{"state": "held", "elapsed_s": 60, "worktree": "wt"}],
 }
 
-
-@integration_only
 @needs_node
 @pytest.mark.parametrize("width", [820, 1000])
 def test_wide_builds_puts_queued_jobs_right_and_the_rest_left(width):
@@ -233,8 +217,6 @@ def test_wide_builds_puts_queued_jobs_right_and_the_rest_left(width):
     # Left: strip, counts, the label, budget, chips, two running, waits, warm (9 rows). Right: the label, then four queued.
     assert split["attrs"].get("data-rows") == "9"
 
-
-@integration_only
 @needs_node
 @pytest.mark.parametrize("width", [500, 819])
 def test_narrow_builds_matches_omitted_width(width):
@@ -255,8 +237,6 @@ def test_narrow_builds_matches_omitted_width(width):
         for fact in ("budget", "waits 24h", "warm held"):
             assert any(fact in text for text in rows), (label, fact)
 
-
-@integration_only
 @needs_node
 @pytest.mark.parametrize(("snap_builds", "width", "panel", "splits", "queued_right"), [
     (None, 1000, "focus", 1, None),

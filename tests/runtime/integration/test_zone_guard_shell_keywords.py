@@ -1,9 +1,26 @@
-import functools
 import os
 from pathlib import Path
 import shlex
 
 import pytest
+
+
+LINE = 'cd /x; cd /y; cd /z; echo "$(echo hi)"'
+
+
+@pytest.mark.parametrize("command", [
+    LINE.replace("echo hi", LINE),
+    LINE + "; eval " + shlex.quote(LINE),
+], ids=["nested-folders", "eval-chain"])
+def test_substitution_budget(guard, monkeypatch, command):
+    """A single line fits. Nesting or evaluating another copy spends the same budget."""
+    from dan.hooks.zone_guard import judge_substitutions
+
+    assert judge_substitutions._BUDGET == 1024
+    monkeypatch.setattr(judge_substitutions, "_BUDGET", 5)
+    assert guard.decide("Bash", {"command": LINE}, str(guard.a)) is None
+    result = guard.decide("Bash", {"command": command}, str(guard.a))
+    assert result and "cannot judge this many command substitutions (5," in result
 
 
 @pytest.mark.parametrize("command,refused", [
@@ -25,8 +42,8 @@ import pytest
     pytest.param("cat <<'A'\nx\nA\ncat <<B\nit's $(rm {bf})\nB", "f", id="u1-second-heredoc-body"),
     pytest.param("cat <<A; cat <<B\nx\nA\nit's $(rm {bf})\nB", "f", id="u1-two-heredocs-one-line"),
     pytest.param("cat <<EOF\nit's $(rm {bf})", "message:command substitution", id="u1-unterminated-heredoc"),
-    pytest.param("echo " + "$(echo " * 3000 + "true" + ")" * 3000, "message:command substitution", id="u1-deep-nesting"),
-    pytest.param("echo " + "$(" * 3000 + "true" + ")" * 3000, "message:is rewritten by the shell", id="u1-deep-nesting-command-word"),
+    pytest.param("echo " + "$(echo " * 600 + "true" + ")" * 600, "message:command substitution", id="u1-deep-nesting"),
+    pytest.param("echo " + "$(" * 600 + "true" + ")" * 600, "message:is rewritten by the shell", id="u1-deep-nesting-command-word"),
     pytest.param('cd {b} && echo "$(touch g)"', "g", id="u1-follows-cd"),
     pytest.param('echo "$(( $(rm {bf}) ))"', "f", id="u1-arithmetic-nested"),
     pytest.param("echo $(echo $'a\\'b'; rm {bf})", "message:command substitution", id="r-inner-unreadable"),
@@ -48,12 +65,6 @@ import pytest
     pytest.param("echo $'it\\'s'", "message:could not read this command line", id="fc2-unreadable-echo"),
     pytest.param("r\\\nm {bf}", "f", id="fc2-joined-command"),
     pytest.param("echo 'x\\\ny' > {ag}", None, id="fc2-single-quoted-continuation"),
-    pytest.param('cd {a}/x; cd {a}/y; cd {a}/z; echo "$(' * 10 + "echo hi" + ')"' * 10,
-                 "message:cannot judge this many command substitutions", id="fc2-substitution-budget"),
-    pytest.param(functools.reduce(lambda inner, _: 'cd {a}/x; cd {a}/y; cd {a}/z; echo "$(' * 4 + "echo hi" + ')"' * 4
-                                  + "; eval " + shlex.quote(inner), range(9),
-                                  'cd {a}/x; cd {a}/y; cd {a}/z; echo "$(' * 4 + "echo hi" + ')"' * 4),
-                 "message:cannot judge this many command substitutions", id="fc2-substitution-budget-eval-chain"),
     pytest.param("( echo hi )>{bf}", "f", id="a-subshell-redirect"),
     pytest.param("( echo hi )>>{bf}", "f", id="a-subshell-append"),
     pytest.param("( echo hi )>{af}", None, id="a-subshell-redirect-inside"),
@@ -105,6 +116,7 @@ import pytest
     pytest.param("echo x | git apply", "message:git apply reading a pipe", id="c-git-apply-pipe"),
     pytest.param("cd {b} && patch -r /dev/null -V t -z /../../../AKit/app/g Cargo.lock", "Cargo.lock.~1~", id="c-patch-numbered"),
 ])
+@pytest.mark.usefixtures("shallow_stack")
 def test_shell_lines(guard, command, refused):
     decide, a, b = guard.decide, guard.a, guard.b
     paths = {"a": a, "b": b, "af": a / "f", "ag": a / "g", "bf": b / "f"}

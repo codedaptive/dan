@@ -1,7 +1,7 @@
 """read_landing: a team's landing summary, read from the record files in land's folder."""
-import re
 from pathlib import Path
 
+from dan.paths.lane import safe
 from dan.transcripts.tail import parse_lines
 
 from .entry_wos import entry_wos
@@ -15,11 +15,6 @@ def _rows(ports, path):
         return parse_lines(ports.files.read_text(Path(path)))
     except OSError:
         return []
-
-
-def _safe(wo):
-    """land's file name for a wo's review record: every character outside [A-Za-z0-9._-] becomes "_"."""
-    return re.sub(r"[^A-Za-z0-9._-]", "_", wo)
 
 
 def read_landing(ports, land_dir, running, now) -> dict | None:
@@ -37,7 +32,7 @@ def read_landing(ports, land_dir, running, now) -> dict | None:
         files = None
     entries = list(filter(None, (read_state(ports, p) for p in files or ())))
     wos = {wo for e in entries for wo in entry_wos(e) or ()}
-    reviews = {wo: rec for wo in wos if (rec := read_state(ports, land / "reviews" / f"{_safe(wo)}.json"))}
+    reviews = {wo: rec for wo in wos if (rec := read_state(ports, land / "reviews" / f"{safe(wo)}.json"))}
     summary = landing_summary(entries, reviews, _rows(ports, land / "landed.log"), _rows(ports, land / "v55-published.jsonl"),
                               running, now)
     if files is None:

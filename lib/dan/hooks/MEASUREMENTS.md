@@ -78,7 +78,7 @@ The initial paired measurements flagged metrics and snapshot. The table uses new
 - The exec-loaded `bin/land_v55/core/queue/outside_walls.py` and the session loader's `bin/land_v55/session/unowned_packages.py` import the package marker rule from `dan.hooks.zone_guard.code_package_folder`. The latter also imports `PACKAGE_MARKERS` there.
 - The CLI's `share/lane_walls.py` and `share/lane_own_owns.py` bind legacy readers to `dan.hooks.zone_guard.ownership`. The ownership rule is in `dan.paths.walls`. The CLI receipt reader supplies its own callbacks to `dan.jin.crossing.passing`.
 - The review hook loads `dan.zone.record_review` on demand. Review tests exercise its record construction with fake storage, locking and time.
-- The detached snapshot runner retains its entry path. The warm worker now runs `lib/dan/program/warm.py` with the inherited descriptor. The shell comparison in `tests/run.sh` loads the packaged guard with the CLI fixture's ownership table.
+- The detached snapshot runner retains its entry path. The warm worker now runs `bin/worktree-warm` with the inherited descriptor. The shell comparison in `tests/run.sh` loads the packaged guard with the CLI fixture's ownership table.
 
 ## Ting inventory
 

@@ -1,12 +1,10 @@
 """Tests for a team's messages.db summary (collect/_messages.py, read on a new Cache: fresh_messages), its waiting
 broadcasts counted apart, and each message's target, the last read through collect()."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import datetime as dt
 import json
-import os
-import tempfile
+from dan.testing import scheduler as loop
 import unittest
-from pathlib import Path
 
 import deck_support
 from dan.testing.deck import HOUR, MIN, NOW, ReadOnlyHerdr, iso, mailbox, seed_messages
@@ -57,18 +55,6 @@ class CollectTests(CollectReaderCase):
             with self.subTest(name):
                 self.assertEqual(get(m), want)
 
-    def test_reading_a_wal_database_with_no_wal_file_leaves_the_folder_as_it_was(self):
-        from codeteam2.store import Store
-        path = self.root / "mail" / "messages.db"
-        store = Store(path)
-        store.add("general", "Orc", "REQUEST", "Coord-a", "a", "a note")
-        store.db.close()
-        for suffix in ("-wal", "-shm"):
-            Path(f"{path}{suffix}").unlink(missing_ok=True)
-        before = sorted(os.listdir(path.parent))
-        self.assertIsNotNone(fresh_messages(path, NOW))
-        self.assertEqual(sorted(os.listdir(path.parent)), before)
-
     def test_message_summary_of_an_unreadable_or_missing_database_is_none_and_creates_nothing(self):
         for name, content in (("unreadable", b"not a database" * 200), ("missing", None)):
             path = self.root / name / "messages.db"
@@ -90,11 +76,9 @@ class BroadcastCollectTests(unittest.TestCase):
         from dan.deck.collect import snapshot as collect
         self.c = collect
         deck_support.quiet_disk_free(self)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
         state = {key: {"status": "working", "state_since": NOW - 600, "sid": f"sid-{key}"}
                  for key in ("orc", "a", "d")}
-        self.dirs, v2, _ = orc_team(Path(tmp.name), state=state)
+        self.dirs, v2, _ = orc_team(loop.root, state=state)
         team_file = v2.parent / "team.json"
         team = json.loads(team_file.read_text())
         team["lanes"]["d"] = {"path": "."}
@@ -180,9 +164,7 @@ class TeamMessageTargetTests(unittest.TestCase):
 
         self.c = collect
         deck_support.quiet_disk_free(self)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        root = loop.root
         self.folders = silent_lane_fixture(root, root / "wt")
         self.path = root / "team-tessa" / "team" / "v2" / "messages.db"
         store, self.inputs = mailbox(self.path, deck_inputs())

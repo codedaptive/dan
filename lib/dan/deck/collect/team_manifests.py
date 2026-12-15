@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from dan.team.constants import CT_HOME
-from dan.team.entries import regular
+from dan.ports.files import is_file
 
 
 def team_manifests(ports, teams_dir=None, *, home=None, devlop=None):
@@ -22,7 +22,7 @@ def team_manifests(ports, teams_dir=None, *, home=None, devlop=None):
         own = root / f"team-{name}"
         places = [own / "team" / "manifest" / f"{name}.toml", teams / f"{name}.toml",
                   *sorted(ports.files.glob(own, f'design/*/teams/{name}.toml'))]
-        found += [p for p in places if regular(ports.files, p)][:1]
+        found += [p for p in places if is_file(ports.files, p)][:1]
     # One row per manifest file: a renamed team keeps a compatibility link (teams/dan.toml -> codeteam-jj.toml,
     # team-tessera -> team-ting, teams/jin-team.toml -> team-jin's), which named it twice (creator 12-11).
     seen, out = set(), []

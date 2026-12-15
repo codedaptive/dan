@@ -9,7 +9,7 @@ import pytest
 from dan.team.constants import CT_HOME
 from dan.testing import scheduler as loop
 
-from conftest import FakeTeam, make_runtime
+from loop_support import FakeTeam, make_runtime
 
 PRODUCTION_MANIFEST = str(CT_HOME / "teams" / "fake.toml")
 HOUR = 3600

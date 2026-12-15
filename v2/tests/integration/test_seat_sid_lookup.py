@@ -3,10 +3,10 @@ import plistlib
 
 import pytest
 
-from conftest import integration_module
+
 from codeteam2.helpers.seat_of_sid import seat_of_sid
 
-pytestmark = integration_module
+
 
 
 @pytest.mark.parametrize(

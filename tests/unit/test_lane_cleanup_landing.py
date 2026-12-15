@@ -1,3 +1,5 @@
+import sys
+from types import SimpleNamespace
 """Atomic cleanup preserves a branch that moved after the landing guard."""
 import io
 from contextlib import redirect_stderr
@@ -7,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from lane_cleanup_landing import lane_cleanup_landing
+from dan.integration.lane_cleanup_landing import lane_cleanup_landing
 
 TIP = "1111111111222222222233333333334444444444"
 HEAD = "aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd"
@@ -25,7 +27,7 @@ def setup(update_code=0, head=TIP, remove_code=0):
 
     def run():
         return lane_cleanup_landing(team, rec, TIP, git=git, branch_head=lambda repo, branch: head,
-                                    session_of=lambda team, zone: f"Coord-{zone}", now=lambda: "NOW")
+                                    session_of=lambda team, zone: f"Coord-{zone}", now=lambda: "NOW", ports=SimpleNamespace(error=lambda msg: print(msg, file=sys.stderr)))
 
     return team, rec, calls, logs, run
 

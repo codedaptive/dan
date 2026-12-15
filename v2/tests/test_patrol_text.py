@@ -5,7 +5,7 @@ import pytest
 from dan.model.patrol import WAKES
 from dan.scheduler import runtime_patrol
 
-from conftest import make_runtime
+from loop_support import make_runtime
 
 LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}]
 

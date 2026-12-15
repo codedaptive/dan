@@ -6,7 +6,22 @@ from contextlib import AbstractContextManager
 from dan.model.process import Capture, Result
 
 
+class TextResult(Protocol):
+    returncode: int
+    stdout: str
+    stderr: str
+
+
 class Proc(Protocol):
+    def checked(self, argv: Sequence[str], *, env: dict[str, str] | None = None) -> None:
+        """Inherit all streams and raise CalledProcessError on a nonzero exit."""
+        ...
+
+    def capture(self, argv: Sequence[str], *, cwd: str | None = None,
+                env: dict[str, str] | None = None) -> TextResult:
+        """Inherit input, decode both outputs as text and retain OS start errors."""
+        ...
+
     def run(self, argv: Sequence[str], *, cwd: str | None = None, env: dict[str, str] | None = None,
             timeout: float | None = None, capture: Capture = "both", stdin: bytes | None = b"",
             new_session: bool = False, log: str | None = None) -> Result:
@@ -30,6 +45,10 @@ class Proc(Protocol):
         ...
 
     def close_output(self, pid: int) -> None: ...
+
+    def read_output(self, pid: int) -> bytes:
+        """Collect the entire merged stream as bytes instead of reading lines. Consume it exactly once."""
+        ...
 
     def read_line(self, pid: int) -> bytes:
         """Read UTF-8 with replacement and universal newlines as bytes, or empty bytes at EOF."""

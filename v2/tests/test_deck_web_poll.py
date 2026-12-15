@@ -1,17 +1,19 @@
 """The deck browser's snapshot polling cycle."""
 import json
 import subprocess
-import unittest
+import pytest
 
-from conftest import integration_only
+
 from deck_support import JS, NODE, needs_node
 
 
-@integration_only
 @needs_node
-class PollTests(unittest.TestCase):
-    def test_poll(self):
-        script = f'import {{ poll }} from {json.dumps((JS / "poll.js").as_uri())};\n' + """
+@pytest.mark.parametrize("case,expected", [
+    ("abort", []), ("ok", [{"at": 123, "teams": ["alpha"]}]), ("never settles", []),
+])
+def test_poll(case, expected):
+    """A fresh Node event loop isolates unresolved fetch promises and abort listeners."""
+    script = f'import {{ poll }} from {json.dumps((JS / "poll.js").as_uri())};\n' + """
 const timers = [], snapshots = [];
 const env = {
   fetch: (url, options) => process.argv[1] === "abort"
@@ -32,11 +34,9 @@ if (process.argv[1] !== "ok") timers.find(timer => timer.ms === 10000).fn();
 await cycle;
 console.log(JSON.stringify({delays: timers.map(timer => timer.ms), snapshots}));
 """
-        for case, expected in (("abort", []), ("ok", [{"at": 123, "teams": ["alpha"]}]), ("never settles", [])):
-            with self.subTest(case=case):
-                done = subprocess.run([NODE, "--input-type=module", "-e", script, case],
-                                      capture_output=True, text=True, timeout=10)
-                self.assertEqual(done.returncode, 0, done.stderr)
-                result = json.loads(done.stdout)
-                self.assertIn(2000, result["delays"])
-                self.assertEqual(result["snapshots"], expected)
+    done = subprocess.run([NODE, "--input-type=module", "-e", script, case],
+                          capture_output=True, text=True, timeout=10)
+    assert done.returncode == 0, done.stderr
+    result = json.loads(done.stdout)
+    assert 2000 in result["delays"]
+    assert result["snapshots"] == expected

@@ -61,3 +61,9 @@ def lane_moved_tips(members: list[tuple[str, str]],
     """(wo, head, queued tip) for each member, in order, whose branch has a head that is not its queued tip; a member
     with no branch head (None or empty) is not counted as moved."""
     return [(wo, head, tip) for wo, tip in members if (head := head_of(wo)) and head != tip]
+
+
+def moved_reason(moved: list[tuple[str, str, str]]) -> str:
+    """The same member order and abbreviated revisions in a hold and its refusal."""
+    return "branches moved past their queued tips: " + ", ".join(
+        f"{wo} {tip[:10]} -> {head[:10]}" for wo, head, tip in moved)

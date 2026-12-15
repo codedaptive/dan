@@ -4,7 +4,17 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-class FakeTeam:
+class SessionList:
+    holds = frozenset()
+
+    def sessions(self):
+        return self._sessions
+
+    def held(self, key):
+        return key in self.holds
+
+
+class FakeTeam(SessionList):
     def __init__(self, d, keys):
         self.home = self.dir = Path(d)
         self.product = "fake"
@@ -29,14 +39,10 @@ class FakeTeam:
     def data(self, value):
         self._data = value
 
-    def sessions(self):
-        return self._sessions
-
     def load_state(self):
         return self.state
 
-    def _read_state(self):
-        return self.state
+    _read_state = load_state
 
     def save_state(self, st, base=None):
         self.state = st
@@ -44,17 +50,13 @@ class FakeTeam:
     def state_lock(self):
         return contextlib.nullcontext()
 
-    def _write_state(self, st):
-        self.state = st
+    _write_state = save_state
 
     def update_state(self, key, fields):
         self.state.setdefault(key, {}).update(fields)
 
     def session(self, name):
         return next((s for s in self._sessions if name in (s.key, s.display, s.agent)), None)
-
-    def held(self, key):
-        return False
 
     launched = None
 

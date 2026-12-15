@@ -1,8 +1,10 @@
 """J7's two gate operations and the additional receipt operations needed until cutover."""
+
 from pathlib import Path
 from typing import Protocol
 
 from dan.model.jin import Proof
+from dan.model.process import Capture, Result
 
 
 class Jin(Protocol):
@@ -17,6 +19,24 @@ class Jin(Protocol):
 
 class ReceiptJin(Jin, Protocol):
     """Legacy JSON and exits. Use run_checks with explicit selectors. Generic prove refuses selection."""
+
+    def start_checks(self, root: Path, selectors: list[str], *, env: dict) -> int:
+        """Start one streaming Jin 1 run on the invocation's process port. Return its job id."""
+        ...
+
+    def capture(
+        self,
+        root: Path,
+        words: list[str],
+        *,
+        env: dict | None = None,
+        capture: Capture = "both",
+        stdin: bytes | None = None,
+        log: str | None = None,
+    ) -> Result:
+        """Preserve raw Jin 1 exits and output, including status 6, flaky 7 and invalid answers."""
+        ...
+
     def answer(self, root: Path, words: list[str], *, env: dict, tail: bool = False) -> tuple[dict | None, str, str]:
         """Legacy response, invalid stdout and captured stderr. Without tail, inherit stderr."""
         ...
@@ -27,8 +47,17 @@ class ReceiptJin(Jin, Protocol):
     def checks(self, root: Path, *, env: dict | None = None) -> dict: ...
     def commit_receipts(self, root: Path, commit: str, *, env: dict | None = None) -> dict: ...
     def receipt(self, root: Path, result_id: str, *, env: dict | None = None) -> dict: ...
-    def status(self, root: Path, selectors: tuple[str, ...] = (), *, level: str | None = None,
-               env: dict | None = None) -> dict: ...
-    def run_checks(self, root: Path, selectors: tuple[str, ...] = (), *, level: str | None = None,
-                   fresh: bool = False, failed: bool = False, command: tuple[str, ...] = (),
-                   env: dict | None = None) -> dict: ...
+    def status(
+        self, root: Path, selectors: tuple[str, ...] = (), *, level: str | None = None, env: dict | None = None
+    ) -> dict: ...
+    def run_checks(
+        self,
+        root: Path,
+        selectors: tuple[str, ...] = (),
+        *,
+        level: str | None = None,
+        fresh: bool = False,
+        failed: bool = False,
+        command: tuple[str, ...] = (),
+        env: dict | None = None,
+    ) -> dict: ...

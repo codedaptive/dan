@@ -1,5 +1,14 @@
+from dan.runtime.init import checks
+from dan.ports.files import HomePaths
+
+
+def ports(files):
+    result = HomePaths()
+    result.files = files
+    result.home = files.home
+    return result
+
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -9,20 +18,19 @@ import pytest
     "case",
     ["default-present", "default-absent", "relative-present"],
 )
-def test_mission_missing(case, tmp_path, load_session_module):
+def test_mission_missing(case, tmp_path, shared_files):
     home = tmp_path / "home"
-    home.mkdir()
+    shared_files.ensure_folder(home)
     manifest_dir = tmp_path / "manifest"
-    manifest_dir.mkdir()
+    shared_files.ensure_folder(manifest_dir)
     team = SimpleNamespace(home=home, manifest=manifest_dir / "team.toml", m={})
     if case == "default-present":
-        (home / "MISSION.md").write_text("A mission\n")
+        shared_files.write_text(home / "MISSION.md", "A mission\n")
     elif case == "relative-present":
         team.m["mission"] = "mission.md"
-        (manifest_dir / "mission.md").write_text("A mission\n")
+        shared_files.write_text(manifest_dir / "mission.md", "A mission\n")
 
-    module = load_session_module("init/mission_missing", SimpleNamespace(Path=Path))
-    result = module.mission_missing(team)
+    result = checks.mission_missing(ports(shared_files), team)
     if case == "default-absent":
         assert result == (
             f"step 1, mission: write {home / 'MISSION.md'} from the mission template "
@@ -36,18 +44,16 @@ def test_mission_missing(case, tmp_path, load_session_module):
     "case",
     ["allowed", "absent", "not-allowed", "asked"],
 )
-def test_claude_settings_missing(case, tmp_path, monkeypatch, load_session_module):
-    monkeypatch.setenv("HOME", str(tmp_path))
+def test_claude_settings_missing(case, tmp_path, shared_files):
     settings = tmp_path / ".claude" / "settings.json"
     if case != "absent":
-        settings.parent.mkdir()
+        shared_files.ensure_folder(settings.parent)
         tool = "mcp__plugin_mootx01_memory__moot_memory_search"
         permissions = {"allow": [tool] if case != "not-allowed" else ["Read"]}
         if case == "asked":
             permissions["ask"] = [tool]
-        settings.write_text(json.dumps({"permissions": permissions}))
-    module = load_session_module("init/claude_settings_missing", SimpleNamespace(Path=Path, json=json))
-    result = module.claude_settings_missing(SimpleNamespace())
+        shared_files.write_text(settings, json.dumps({"permissions": permissions}))
+    result = checks.claude_settings_missing(ports(shared_files), SimpleNamespace())
     if case == "allowed":
         assert result is None
     else:
@@ -65,22 +71,19 @@ def test_claude_settings_missing(case, tmp_path, monkeypatch, load_session_modul
         pytest.param((None, None, "Z"), "Z", ["mission", "repo", "settings"], id="third-missing"),
     ],
 )
-def test_hand_step_missing(results, expected, expected_calls, tmp_path, load_session_module):
+def test_hand_step_missing(results, expected, expected_calls, tmp_path, shared_files, monkeypatch):
     calls = []
     team = SimpleNamespace(sessions_file=tmp_path / "sessions.json")
 
     def check(name, result):
-        def run(actual_team):
+        def run(_ports, actual_team):
             assert actual_team is team
             calls.append(name)
             return result
         return run
 
-    host = SimpleNamespace(
-        mission_missing=check("mission", results[0]),
-        repo_access_missing=check("repo", results[1]),
-        claude_settings_missing=check("settings", results[2]),
-    )
-    module = load_session_module("init/hand_step_missing", host)
-    assert module.hand_step_missing(team) == expected
+    monkeypatch.setattr(checks, "mission_missing", check("mission", results[0]))
+    monkeypatch.setattr(checks, "repo_access_missing", check("repo", results[1]))
+    monkeypatch.setattr(checks, "claude_settings_missing", check("settings", results[2]))
+    assert checks.hand_step_missing(ports(shared_files), team) == expected
     assert calls == expected_calls

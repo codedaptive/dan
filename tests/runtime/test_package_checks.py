@@ -1,17 +1,17 @@
-import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.fakes.session import CommandFailed
+from dan.model.process import Result
 
 
 @pytest.fixture
-def checker(load_session_module, monkeypatch):
-    monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
-    module = load_session_module("package_checks", SimpleNamespace())
-    rule = Mock()
-    monkeypatch.setattr(module, "_rule", lambda: rule)
-    return module.package_checks, rule
+def checker():
+    from dan.runtime.packages import Packages
+    checks = Packages(SimpleNamespace(command_error=CommandFailed))
+    checks.unowned_packages = Mock()
+    return checks.package_checks, checks.unowned_packages
 
 
 def test_unowned_lines_become_failing_rows_in_order(checker, tmp_path):
@@ -42,7 +42,7 @@ def test_no_unowned_packages_is_one_success_row(checker, tmp_path):
 
 def test_called_process_error_is_one_failing_row(checker, tmp_path):
     package_checks, rule = checker
-    rule.side_effect = subprocess.CalledProcessError(1, "git")
+    rule.side_effect = CommandFailed(["git"], Result(1))
     lanes = [{"path": "docs"}]
 
     rows = package_checks(tmp_path, lanes)

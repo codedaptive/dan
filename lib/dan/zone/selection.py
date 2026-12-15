@@ -1,11 +1,10 @@
 """Select shell tests, expand owned paths and prepare the pytest child."""
-import os
 import re
 import shlex
 from collections.abc import Mapping
 from pathlib import Path
 from dan.paths.moves import folder_kind
-from dan.testsel.kinds import KIND_OPTION, PLUGIN
+from dan.testsel.kinds import KIND_OPTION
 
 
 # $NAME or ${NAME...}; \b keeps $GROUPS, $GROUP_ID and $CODETEAM_TEST_GROUPS out.
@@ -50,9 +49,9 @@ KEEP = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODET
 DROP = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR", "PYTEST_ADDOPTS")
 
 
-def child_command(environ: Mapping[str, str], py: str, group: str, kinds: bool, *, lib, emit) -> tuple[list[str], dict[str, str]]:
+def child_command(environ: Mapping[str, str], py: str, group: str, kinds: bool, *, kind_runner, emit) -> tuple[list[str], dict[str, str]]:
     """The pytest command (`-p no:cacheprovider`: no .pytest_cache folder in the worktree) and the children's
-    environment; with `kinds` (CODETEAM_KINDS_BY_NAME=1), after saying so, both as with_kinds makes them for
+    environment; with `kinds` (CODETEAM_KINDS_BY_NAME=1), after saying so, using the checkout’s pytest entry for
     `group`. A PYTEST_ADDOPTS in `environ` is left out of the environment and its words appended to the command, so
     only pytest sees it."""
     env = {k: v for k, v in environ.items()
@@ -61,17 +60,5 @@ def child_command(environ: Mapping[str, str], py: str, group: str, kinds: bool, 
     if kinds:
         emit(f"test-one: kinds by name (CODETEAM_KINDS_BY_NAME=1): this {group} run runs only tests named {group}; "
               "an unnamed test is a ZUT, unit run only")
-        pytest, env = with_kinds(pytest, env, group, lib=lib)
+        pytest = [py, kind_runner, *pytest[3:], f"{KIND_OPTION}={group}"]
     return pytest + shlex.split(environ.get("PYTEST_ADDOPTS", "")), env
-
-
-# zone-tool builds its pytest command with this option last before the path; the plugin's options follow it.
-AFTER = "no:cacheprovider"
-
-
-def with_kinds(cmd: list[str], env: Mapping[str, str], group: str, *, lib: str) -> tuple[list[str], dict[str, str]]:
-    """New copies of cmd, with the plugin options after "-p no:cacheprovider", and env, with LIB first on its
-    PYTHONPATH; neither input is changed."""
-    at = cmd.index(AFTER) + 1
-    return ([*cmd[:at], "-p", PLUGIN, f"{KIND_OPTION}={group}", *cmd[at:]],
-            {**env, "PYTHONPATH": os.pathsep.join(filter(None, [lib, env.get("PYTHONPATH")]))})

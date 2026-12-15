@@ -1,7 +1,7 @@
+from branch_cases import git_program
+
 """Check kept branches and branch leftovers, with git calls faked."""
 
-import sys
-import types
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -35,12 +35,12 @@ LANES = {"lanes": {"cli": {}, "docs": {}, "external": {"ref": "other/main"}}}
     ({"branch_keep": ["stable/1"], "land": {"enabled": False, "landing": "land/main"}}, False,
      {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs"}),
 ], ids=["default-landing", "custom-landing", "lab", "no-land", "disabled-landing"])
-def test_kept_branches(runtime_codeteam, manifest, lab, expected):
-    assert runtime_codeteam.kept_branches(FakeTeam(manifest, lab=lab), LANES) == expected
+def test_kept_branches(runtime_session, manifest, lab, expected):
+    assert runtime_session.kept_branches(FakeTeam(manifest, lab=lab), LANES) == expected
 
 
 @pytest.mark.parametrize("extra_index", [0, 1], ids=["local", "remote"])
-def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_codeteam, monkeypatch, extra_index):
+def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_session, monkeypatch, extra_index):
     team = FakeTeam({"land": {"enabled": True, "landing": "land/main"}})
 
     def fake_run(args, *, capture_output, text):
@@ -58,14 +58,14 @@ def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_codeteam, m
             pytest.fail(f"unexpected git command: {command}")
         return SimpleNamespace(returncode=0, stdout=outputs[command])
 
-    monkeypatch.setattr(runtime_codeteam.subprocess, "run", fake_run)
+    runtime_session.ports.proc.programs["git"] = git_program(fake_run)
 
-    result = runtime_codeteam.branch_leftovers(team, LANES)
+    result = runtime_session.branch_leftovers(team, LANES)
     assert result[extra_index] == ["scratch/x"]
 
 
 @pytest.mark.parametrize("v55", [True, False], ids=["v55", "v54"])
-def test_branch_leftovers_leaves_a_v55_teams_zone_branches_here_and_reports_them_on_github(runtime_codeteam, monkeypatch,
+def test_branch_leftovers_leaves_a_v55_teams_zone_branches_here_and_reports_them_on_github(runtime_session, monkeypatch,
                                                                                            tmp_path, v55):
     # On a v5.5 team (the manifest's flag) a local zone/* is the landing script's: not outside the rule. A kept zone/*
     # backed up to refs/backup/* is mirrored (S-23); its refs/heads copy is outside the rule.
@@ -82,26 +82,25 @@ def test_branch_leftovers_leaves_a_v55_teams_zone_branches_here_and_reports_them
         }
         return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
 
-    monkeypatch.setattr(runtime_codeteam.subprocess, "run", fake_run)
+    runtime_session.ports.proc.programs["git"] = git_program(fake_run)
 
-    here, github, unmirrored, *_ = runtime_codeteam.branch_leftovers(team, LANES)
+    here, github, unmirrored, *_ = runtime_session.branch_leftovers(team, LANES)
     assert here == (["scratch/x"] if v55 else ["scratch/x", "zone/gitio", "zone/orc"])
     assert github == ["zone/gitio"]
     assert "zone/gitio" not in unmirrored and "zone/orc" not in unmirrored
 
 
 
-def test_branch_leftovers_counts_what_detached_wo_branches_gives_as_checked_out(runtime_codeteam, monkeypatch, tmp_path):
+def test_branch_leftovers_counts_what_detached_wo_branches_gives_as_checked_out(runtime_session, monkeypatch, tmp_path):
     # Orc-Tessera #4346, D482: branch_leftovers hands the team's land/wo folder and git's worktree lines to
-    # detached_wo_branches (faked here; share/codeteam_detached_wo_branches.py has its own tests, and
+    # detached_wo_branches (faked here; dan.runtime.detached has its own tests, and
     # tests/integration/test_kept_branches_detached.py runs the two together) and counts what it gives as checked out.
     team = FakeTeam({"land": {"enabled": True}})
     team.root = tmp_path
     porcelain = ["worktree /fake/repo", "branch refs/heads/main", f"worktree {tmp_path}/wo/z/w1", "HEAD aaa", "detached"]
     calls = []
-    fake = types.ModuleType("codeteam_detached_wo_branches")
-    fake.detached_wo_branches = lambda wo_dir, lines: calls.append((wo_dir, list(lines))) or {"wo/z/w1"}
-    monkeypatch.setitem(sys.modules, "codeteam_detached_wo_branches", fake)
+    monkeypatch.setattr("dan.runtime.api_resume.branches.detached_wo_branches",
+                        lambda files, wo_dir, lines: calls.append((wo_dir, list(lines))) or {"wo/z/w1"})
 
     def fake_run(args, *, capture_output, text):
         outputs = {
@@ -112,9 +111,9 @@ def test_branch_leftovers_counts_what_detached_wo_branches_gives_as_checked_out(
         }
         return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
 
-    monkeypatch.setattr(runtime_codeteam.subprocess, "run", fake_run)
+    runtime_session.ports.proc.programs["git"] = git_program(fake_run)
 
-    here, github, unmirrored, *_ = runtime_codeteam.branch_leftovers(team, LANES)
+    here, github, unmirrored, *_ = runtime_session.branch_leftovers(team, LANES)
     assert calls == [(tmp_path / "land" / "wo", porcelain)]
     assert here == ["wo/z/w2"]
     assert github == []

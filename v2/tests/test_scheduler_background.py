@@ -6,7 +6,7 @@ import pytest
 from dan.scheduler.background_tasks import _apply  # noqa: E402
 from dan.testing.scheduler import FakeStore
 
-from conftest import (
+from loop_support import (
     BG_BLOB_CALL,
     BG_BLOB_ERROR,
     BG_CALL,

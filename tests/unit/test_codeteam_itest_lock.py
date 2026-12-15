@@ -1,4 +1,4 @@
-from codeteam_itest_lock import itest_lock
+from dan.integration.itest_lock import itest_lock
 
 
 def test_lock_is_exclusive_until_context_exits(tmp_path, shared_files):

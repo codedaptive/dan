@@ -12,9 +12,9 @@ def team():
 
 
 @pytest.fixture
-def module(load_session_module, runtime_codeteam, monkeypatch):
-    monkeypatch.setattr(runtime_codeteam, "TOOL_DIR", Path("/fixture/tools"))
-    return load_session_module("landing_promotion_v55", runtime_codeteam)
+def module(runtime_session, monkeypatch):
+    monkeypatch.setattr(runtime_session, "TOOL_DIR", Path("/fixture/tools"))
+    return runtime_session
 
 
 # SPEC v5.5 §11 step 7: a manifest with no `[land] history` key means ccwuji.

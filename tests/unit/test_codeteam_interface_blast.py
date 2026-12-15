@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from codeteam_interface_blast import interface_blast
+from dan.integration.interface_blast import interface_blast
 
 
 @pytest.mark.parametrize("base,response,expected,detail,check_command", [

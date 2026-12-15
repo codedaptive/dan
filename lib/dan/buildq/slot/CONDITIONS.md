@@ -24,10 +24,10 @@
 - Job counts respect defaults and explicit arguments — tests/buildq/slot/test_slot_knob_defaults.py::test_jobs
 - Termination reaches a child even when received before launch — tests/buildq/slot/test_forward_signals.py::test_termination
 - A terminal interrupt is forwarded once after the grace period — tests/buildq/slot/test_forward_signals.py::test_interrupt_is_delayed_once
-- The system Python entry can execute a queued tool and return its exit — tests/buildq_program/test_entries.py::test_slot_system_interpreter
-- An unchanged Cargo workspace reuses its first build — tests/buildq_program/test_cargo.py::test_offline_rebuild
+- A slot child preserves the queued tool’s output and exit — tests/program/test_child_entries.py::test_slot_child
+- An unchanged Cargo workspace reuses its first build — tests/buildq/slot/test_cargo_rebuild.py::test_offline_rebuild
 - The cache wrapper selects the intended temporary directory — tests/buildq_program/test_entries.py::test_sccache_tmpdir
-- The system interpreter execs informational requests directly, without an interpreter probe — tests/buildq_program/test_slot_startup.py::test_ungated_system_python
-- A deleted working folder does not prevent tool execution — tests/buildq_program/test_slot_startup.py::test_deleted_cwd
-- An ungated Cargo call stays within the pre-move import budget — tests/buildq_program/test_slot_startup.py::test_import_time
+- A version request bypasses the queue — tests/buildq/slot/test_slot_startup.py::test_version_bypasses_queue
+- The slot records the executed tool’s exit — tests/program/test_child_entries.py::test_slot_exec_records_exit
+- Informational requests do not start a process during admission — tests/buildq/slot/test_slot_startup.py::test_version_bypasses_queue
 - A named home in the runner override and plist selects the same queue — tests/buildq/runner/test_slot_start_runner.py::test_named_home_launch_and_plist

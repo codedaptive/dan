@@ -24,7 +24,7 @@ def judge_substitutions(ctx, cmd, pairs, packages_only, envs, process=False):
     by decide() and mode_packages(). Once the top-level command's inner commands, by every path its checks take
     (nested substitutions, eval, bash -c, env -C and -S, sudo -s), would be judged more than _BUDGET times, the line
     is refused, in either mode."""
-    from dan.hooks.zone_guard.check_command import check_command   # here, not at the top: check_command calls this
+    check_command = ctx.check_command
     try:
         inners = substitutions(cmd)
         for inner in inners if not packages_only else ():

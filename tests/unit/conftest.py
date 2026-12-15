@@ -1,13 +1,4 @@
-"""Puts the repo's share/ on sys.path once, so the pytest files here import share modules by name.
-
-It also holds the fixtures the pytest files here share; none of them is autouse.
-
-It holds the `fixture` fixture that test_codeteam_queue_batch.py and test_codeteam_batch_queue_skipped.py use,
-and passes 150 lines because it is this folder's one setup file (small-files rule 4).
-
-The hyphenated scripts here run as `python3 FILE`, never load this file, and set up their own imports; jin.toml
-runs the ones that define test_ functions and have no `__main__` or top-level exit through pytest, which does load it.
-"""
+"""Shared queue and landing fixtures."""
 import contextlib
 import copy
 import json
@@ -18,26 +9,23 @@ from unittest.mock import Mock
 
 import pytest
 
-SHARE = str(Path(__file__).resolve().parents[2] / "share")
-if SHARE not in sys.path:
-    sys.path.insert(0, SHARE)
 
 
 @pytest.fixture
-def fake_land():
+def fake_land(shared_files):
     """Returns a function that builds a fake land module whose land_entry is a Mock with the given side effect."""
     def build(land_entry=None):
-        return SimpleNamespace(Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],
+        return SimpleNamespace(files=shared_files, Lock=lambda team_: contextlib.nullcontext(), entry_members=lambda e: e["tips"],
                                land_entry=Mock(side_effect=land_entry), CONFLICT=2)
     return build
 
 
 @pytest.fixture
-def queued_entry(tmp_path):
+def queued_entry(tmp_path, shared_files):
     """Returns a function that writes an entry as JSON to tmp_path/name and returns that path."""
     def write(name, entry):
         path = tmp_path / name
-        path.write_text(json.dumps(entry))
+        shared_files.write_text(path, json.dumps(entry))
         return path
     return write
 
@@ -93,9 +81,9 @@ def fake_batch_tree(base, entries, merge_one, conflict):
 
 
 @pytest.fixture
-def fixture(tmp_path):
+def fixture(tmp_path, shared_files):
     queue = tmp_path / "queue"
-    queue.mkdir()
+    shared_files.ensure_folder(queue)
     paths = [queue / "01.json", queue / "02.json"]
     entries = [
         {"wo": "a", "wos": ["a", "a2"], "tip": "ta", "tips": [["a", "ta"], ["a2", "ta2"]],
@@ -104,14 +92,14 @@ def fixture(tmp_path):
          "files": ["shared", "src/b"], "integration": "owed", "review": "land"},
     ]
     for path, entry in zip(paths, entries):
-        path.write_text(json.dumps(entry))
+        shared_files.write_text(path, json.dumps(entry))
     records = {wo: {"wo": wo, "zone": zone, "queued": "now", "stage2": []}
                for wo, zone in (("a", "A"), ("a2", "A"), ("b", "B"))}
     saves, landed, runs = [], [], []
     state = {"checkout": None, "fail": None, "conflict": None, "compile_fail": False, "skip": None, "text": "src/b.py:7: AssertionError"}
     tree = tmp_path / "itest"
-    (tree / "src").mkdir(parents=True)
-    (tree / "src/b.py").write_text("line\n" * 7)
+    shared_files.ensure_folder(tree / "src")
+    shared_files.write_text((tree / "src/b.py"), "line\n" * 7)
     team = SimpleNamespace(dir=tmp_path, repo=tmp_path / "repo", landing="landing", integration="integration",
                            manifest=tmp_path / "team.toml", v55=False,
                            wo=lambda wo: records[wo], save_wo=lambda rec: saves.append(copy.deepcopy(rec)),
@@ -161,9 +149,9 @@ def fixture(tmp_path):
                 for row in rows]
 
     def land_entry(team_, path):
-        entry = json.loads(path.read_text())
+        entry = json.loads(shared_files.read_text(path))
         landed.append((entry["wo"], copy.deepcopy(saves)))
-        path.unlink()
+        shared_files.remove(path)
         return 0
 
     def send_back(wos, landing, commit, rows, frames):
@@ -180,6 +168,7 @@ def fixture(tmp_path):
             return run(tree)
 
     land = SimpleNamespace(
+        files=shared_files, error=lambda msg: print(msg, file=sys.stderr),
         Lock=lambda *args: contextlib.nullcontext(), itest_lock=lambda *args: contextlib.nullcontext(),
         itest_checkout=Mock(side_effect=checkout), CheckoutFailed=CheckoutFailed, recheck_at=recheck_at,
         recheck_steps=Mock(side_effect=steps), step_results=Mock(side_effect=results),
@@ -205,3 +194,12 @@ def fixture(tmp_path):
 def worktree_history(shared_files):
     from dan.testing.worktrees import WorktreeHistory
     return WorktreeHistory(shared_files)
+
+
+@pytest.fixture
+def landing_case():
+    from dan.fakes.team import RequestTeam
+    from dan.testing.landing_folders import folder_case
+
+    ports = folder_case()
+    return ports, RequestTeam(ports)

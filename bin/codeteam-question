@@ -21,23 +21,22 @@ Exit codes: 0 done; 1 check found lines that are not questions; 2 refused.
 import argparse
 import datetime as dt
 import fcntl
-import importlib.util
 import os
 import re
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from dan.manifest import reader
 
 FORM = re.compile(r"^- ([A-Za-z0-9._-]+) \| ")
 
-# The functions other than main, one per file in land_v55/session/question/, bound here by
-# land_v55/session/_tool_load.py (not named in the docstring: it is --help's text). Path(__file__).resolve(): the
-# tool is run through symlinks and from PATH.
-_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
-_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
-_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
-_tool._tool_load(globals(), _SESSION / "question", "question", ("die", "one_line", "ask_line"))
+from dan.program.session import runtime_ports
+from dan.runtime.question import Question
+
+_commands = Question(runtime_ports())
+ask_line = _commands.ask_line
+die = _commands.die
+LIMITS = _commands.LIMITS
+one_line = _commands.one_line
 
 
 def main(argv):

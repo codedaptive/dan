@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from dan.testing import scheduler as loop
 
-from conftest import NOW, ExitDialogPane, KilledStartSetup, owned
+from loop_support import NOW, ExitDialogPane, KilledStartSetup, owned
 
 
 class CommandStartTests(KilledStartSetup, unittest.TestCase):

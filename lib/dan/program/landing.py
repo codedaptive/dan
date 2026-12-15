@@ -1,0 +1,297 @@
+"""Compose a private command table, history and landing services for each invocation."""
+import os
+import platform
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
+from functools import partial
+from itertools import count
+from pathlib import Path
+
+from dan.landing.documents.jobs import DocumentationJobs
+from dan.adapters.backup import mark
+from dan.adapters.ccjin import Ccjin, Cjin
+from dan.adapters.clock import SystemClock
+from dan.adapters.files import LocalFiles
+from dan.adapters.index_backup import SQLiteBackup
+from dan.adapters.launchd import Launchctl
+from dan.adapters.proc import ProcAdapter
+from dan.adapters.term_handlers import term_handlers
+from dan.adapters.tool_command import run_tool
+from dan.buildq.settlement import runner_jobs as _runner_jobs
+from dan.hooks.zone_guard.code_package_folder import code_package_folder
+from dan.integration.carried_check import carried_check
+from dan.integration.diff_plus_lines import diff_plus_lines
+from dan.integration.failing_test_callees import failing_test_callees as _batch_callees
+from dan.integration.host_reservation import HostReservation
+from dan.integration.interface_blast import interface_blast
+from dan.integration.itest_lock import itest_lock
+from dan.integration.keep_stage2_records import keep_stage2_records
+from dan.integration.lane_branch_head import lane_branch_head
+from dan.integration.lane_cleanup_landing import lane_cleanup_landing
+from dan.integration.lane_entry_moved import lane_entry_moved
+from dan.integration.lane_entry_refused import lane_entry_refused
+from dan.integration.lane_hold_moved import lane_hold_moved
+from dan.integration.lane_hold_moved_owed import lane_hold_moved_owed
+from dan.integration.loose_owned import loose_owned_tests
+from dan.integration.merged_base import merged_base
+from dan.integration.merged_landing import merged_landing
+from dan.integration.program_modules import program_modules
+from dan.integration.reach import reaching_tests
+from dan.integration.recheck_at import recheck_at
+from dan.integration.refresh_lanes import refresh_lanes
+from dan.integration.rit_roots import rit_roots
+from dan.integration.seed_zones import seed_zones
+from dan.integration.serial_results import serial_results
+from dan.integration.source_mtimes import source_mtimes
+from dan.integration.unlanded_commits import unlanded_commits
+from dan.integration.unscoped_reach import unscoped_reach
+from dan.integration.warm_itest import warm_itest
+from dan.integration.zone_steps import zone_steps
+from dan.landing.approval.returns import sent_back_open, sent_back_records
+from dan.landing.approval.squash import exit_on_paused
+from dan.landing.approval.storage import save_approval
+from dan.landing.approval.verify import made_after_approval
+from dan.landing.checks.commits import commit_receipts, hold_receipts
+from dan.landing.checks.covers import in_cover
+from dan.landing.checks.integration import ccjin_g7_steps, ccjin_units_proven
+from dan.landing.checks.inventory import ccjin_answer, ccjin_has_checks, own_check_ids
+from dan.landing.checks.receipts import fresh_failed_receipts
+from dan.landing.checks.selection import (
+    ccjin_run_args,
+    own_checks_scope,
+    tree_files,
+    zone_check_ids,
+    zone_integration_tests,
+)
+from dan.landing.checks.slots import check_slot_steps
+from dan.landing.checks.timing import record_row
+from dan.landing.folders.coordinators import (
+    v54_orc_refusal,
+    v55_zones,
+    zone_coordinator,
+)
+from dan.landing.folders.membership import request_partners, zone_set
+from dan.landing.folders.partners import (
+    join_base,
+    not_joined,
+    set_partners,
+    wuji_base,
+    wuji_partner,
+)
+from dan.landing.folders.sets import cut_partners, ensure_zone_branch
+from dan.landing.landing.documentation import (
+    code_read_docs,
+    doc_fix_crew_docs,
+    doc_fix_crew_refusal,
+)
+from dan.landing.landing.holds import (
+    held_squash_rows,
+    hold_squash,
+    hold_stamp,
+    release_squash,
+)
+from dan.landing.landing.membership import docs_seat_squash, landing_members
+from dan.landing.moves.locks import file_lock
+from dan.landing.moves.publish import moves_after_lock
+from dan.landing.moves.retry import retry_gates_open, retry_zone_moves
+from dan.landing.publication.followups import close_published_fixes, commit_header
+from dan.landing.publication.rows import published_row
+from dan.landing.shared.commands import (
+    LAND_TOOL_ENV,
+    tool_path,
+)
+from dan.landing.shared.records import team_type
+from dan.paths.queue import queue_path
+from dan.ports.landing import LandingPorts
+from dan.ports.session import Backup, BackupPorts
+from dan.program import land_queue, landing_review, validation
+from dan.program.landing_commands import commands
+from dan.program.landing_publication import line_buffered_stdout
+from dan.program.tools import checked_git_dir, find_tool, text_command
+from dan.program.walls import load_walls
+from dan.program.wujiflow import workflow
+from dan.program.zone import land_zone as zone_tool
+from dan.program.zone import zone_ports
+from dan.runtime.exclusions import build_dirs, exclude
+from dan.zone.workspace import generated_key as _generated_key
+
+
+@contextmanager
+def manifest_scope(manifest):
+    previous = os.environ.get("CODETEAM_MANIFEST")
+    os.environ["CODETEAM_MANIFEST"] = os.path.abspath(os.path.expanduser(manifest))
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop("CODETEAM_MANIFEST", None)
+        else:
+            os.environ["CODETEAM_MANIFEST"] = previous
+
+
+def landing_ports(here, files, proc, clock):
+    """Compose the landing services shared by the entry, manifest checker and session planner."""
+    backup = BackupPorts(files=files, proc=proc, backup=Backup(platform.system, mark))
+    history = workflow(files=files, proc=proc)
+    ports = LandingPorts(
+        files=files, proc=proc, clock=clock, here=here, zone_tool_path=here / "zone-tool",
+        environment=os.environ.copy, emit=print, stderr=lambda: sys.stderr, python=sys.executable,
+        uid=os.getuid(), launchd=Launchctl(proc, files, clock), manifest_scope=manifest_scope,
+        zone_tool=zone_tool, find_tool=find_tool, which=shutil.which, load_walls=load_walls,
+        commit_files=history.commit_files, exclude_build_dirs=lambda path: ports.exclude(ports.build_dirs(path)),
+        graph=os.environ.get("CODETEAM_CODEGRAPH") or "codegraph", ting=os.environ.get("CODETEAM_CCTING") or "ccting",
+    )
+    ports.history = history
+    ports.build_dirs = partial(build_dirs, backup)
+    ports.exclude = partial(exclude, backup)
+    ports.code_package_folder = code_package_folder
+    return ports
+
+
+def open_landing(here):
+    ports = landing_ports(here, LocalFiles(), ProcAdapter(), SystemClock())
+    os.environ["PATH"] = tool_path(ports, os.environ.get("PATH", "/usr/bin:/bin"))
+    _configure_ssh(ports)
+    ports.zone_ports = zone_ports
+    ports.jin = Cjin(ports.proc, ports.find_tool("cjin")[0] or "cjin")
+    ports.receipts = Ccjin(ports.proc, ports.find_tool("ccjin")[0] or "ccjin")
+    ports.generated_key = partial(_generated_key, files=ports.files)
+    ports.runner_jobs = partial(_runner_jobs, files=ports.files)
+    ports.buildq_dir = partial(queue_path, os.environ, os.path.expanduser, lambda: ports.here.parent)
+    history = ports.history
+    ports.env = os.environ
+    ports.pid = os.getpid()
+    ports.workflow = history
+    ports.history_report = ports.history_git = history._git
+    ports.command_error = subprocess.CalledProcessError
+    ports.run_tool = run_tool
+    ports.backup = SQLiteBackup()
+    ports.output = ports.stdout = print
+    ports.error = ports.diagnostic = lambda *args, **kwargs: print(*args, file=sys.stderr, **kwargs)
+    ports.local_load = lambda: os.getloadavg()[0]
+    ports.docs_queue = partial(DocumentationJobs, ports.files, ports.clock)
+    ports.root = ports.here.parent
+    ports.entry = ports.here / "codeteam-land"
+    ports.home = Path.home()
+    ports.land_tool_env = LAND_TOOL_ENV
+    ports.stage_sequence = count()
+    ports.reservation_said = set()
+    ports.capacity_driver = validation.CAPACITY_DRIVER
+    ports.localtime = time.localtime
+    ports.team = team_type(ports)
+    ports.reservations = partial(HostReservation, ports=ports)
+    ports.commit_of = history.commit_of
+    ports.program_modules = partial(program_modules, ports=ports)
+    ports.refresh_lanes = partial(refresh_lanes, ports=ports)
+    ports.bin_dir = ports.here
+    ports.cwd = Path.cwd
+    ports.child_env = landing_review.child_env
+    ports.parallelism = os.cpu_count() or 1
+    ports.runner = landing_review.RUN_ALL
+    ports.timeout_error = subprocess.TimeoutExpired
+    ports.zit_lock = history.zit_lock
+    ports.keep_stage2_records = partial(keep_stage2_records, ports=ports)
+    ports.reaching_tests = partial(reaching_tests, ports=ports)
+    ports.loose_owned_tests = partial(loose_owned_tests, ports=ports)
+    ports.lane_cleanup_landing = partial(lane_cleanup_landing, ports=ports)
+    ports.lane_entry_refused = partial(lane_entry_refused, ports=ports)
+    ports.lane_hold_moved = partial(lane_hold_moved, ports=ports)
+    ports.rit_roots = partial(rit_roots, files=ports.files)
+    ports.zone_steps = partial(zone_steps, find_tool=find_tool)
+    ports.merged_base = partial(merged_base, environment=ports.environment)
+    ports.source_mtimes = partial(source_mtimes, files=ports.files)
+    ports.itest_lock = partial(itest_lock, files=ports.files)
+    ports.unlanded_commits = partial(unlanded_commits, proc=ports.proc)
+    ports.carried_check = partial(carried_check, commits=ports.unlanded_commits)
+    ports.lane_branch_head = partial(lane_branch_head, proc=ports.proc)
+    ports.warm_itest = partial(
+        warm_itest, files=ports.files, git_dir=partial(checked_git_dir, proc=ports.proc), copy=shutil.copy
+    )
+    ports.unscoped_reach = partial(unscoped_reach, ports=ports)
+    ports.interface_blast = partial(interface_blast, run=partial(text_command, proc=ports.proc))
+    _query = partial(text_command, proc=ports.proc, timeout=60)
+    ports.seed_zones = partial(seed_zones, run=lambda argv: _query(argv).stdout)
+    batch_callees = partial(_batch_callees, run=_query, find_tool=find_tool, ports=ports)
+    ports.ccjin_answer = partial(ccjin_answer, ports)
+    ports.ccjin_run_args = ccjin_run_args
+    ports.commit_receipts = partial(commit_receipts, ports)
+    ports.ensure_zone_branch = partial(ensure_zone_branch, ports)
+    ports.exit_on_paused = partial(exit_on_paused, ports)
+    ports.fresh_failed_receipts = partial(fresh_failed_receipts, ports)
+    ports.in_cover = in_cover
+    ports.join_base = partial(join_base, ports)
+    ports.landing_members = landing_members
+    ports.not_joined = partial(not_joined, ports)
+    ports.own_check_ids = partial(own_check_ids, ports)
+    ports.own_checks_scope = partial(own_checks_scope, ports)
+    ports.record_row = record_row
+    ports.request_partners = partial(request_partners, ports)
+    ports.set_partners = partial(set_partners, ports)
+    ports.tree_files = partial(tree_files, ports)
+    ports.try_exclusive = partial(file_lock, ports, wait=False)
+    ports.v55_zones = v55_zones
+    ports.wuji_base = partial(wuji_base, ports)
+    ports.wuji_partner = wuji_partner
+    ports.zone_coordinator = zone_coordinator
+    ports.zone_integration_tests = partial(zone_integration_tests, ports)
+    ports.zone_set = partial(zone_set, ports)
+    ports.close_published_fixes = partial(close_published_fixes, ports)
+    ports.commit_header = partial(commit_header, ports)
+    ports.docs_seat_squash = partial(docs_seat_squash, ports)
+    ports.file_lock = partial(file_lock, ports)
+    ports.made_after_approval = partial(made_after_approval, ports)
+    ports.published_row = partial(published_row, ports)
+    ports.save_approval = partial(save_approval, ports)
+    ports.sent_back_records = partial(sent_back_records, ports)
+    ports.ccjin_has_checks = partial(ccjin_has_checks, ports)
+    ports.hold_receipts = partial(hold_receipts, ports)
+    ports.line_buffered_stdout = line_buffered_stdout
+    ports.ccjin_g7_steps = partial(ccjin_g7_steps, ports)
+    ports.ccjin_units_proven = partial(ccjin_units_proven, ports)
+    ports.check_slot_steps = partial(check_slot_steps, ports)
+    ports.code_read_docs = code_read_docs
+    ports.cut_partners = partial(cut_partners, ports)
+    ports.doc_fix_crew_docs = doc_fix_crew_docs
+    ports.doc_fix_crew_refusal = doc_fix_crew_refusal
+    ports.held_squash_rows = partial(held_squash_rows, ports)
+    ports.hold_squash = partial(hold_squash, ports)
+    ports.hold_stamp = hold_stamp
+    ports.moves_after_lock = partial(moves_after_lock, ports)
+    ports.release_squash = partial(release_squash, ports)
+    ports.retry_gates_open = partial(retry_gates_open, ports)
+    ports.retry_zone_moves = partial(retry_zone_moves, ports)
+    ports.sent_back_open = partial(sent_back_open, ports)
+    ports.v54_orc_refusal = partial(v54_orc_refusal, ports)
+    ports.zone_check_ids = partial(zone_check_ids, ports)
+    ports.diff_plus_lines = diff_plus_lines
+    ports.lane_entry_moved = lane_entry_moved
+    ports.lane_hold_moved_owed = lane_hold_moved_owed
+    ports.merged_landing = merged_landing
+    ports.recheck_at = recheck_at
+    ports.serial_results = serial_results
+    ports.term_handlers = term_handlers
+    land_queue.connect(ports, batch_callees)
+    ports.dispatch = lambda: (ports.team, commands(ports))
+    return ports
+
+
+def _configure_ssh(ports):
+    own = str(ports.here / "codeteam-own")
+    ssh = os.environ.get("GIT_SSH_COMMAND", "")
+    ports.own = own
+    if "BatchMode=yes" not in ssh or "timeout" not in ssh or "codeteam-own" not in ssh:
+        os.environ["GIT_SSH_COMMAND"] = (
+            f"{shlex.quote(own)} /usr/bin/timeout 900 ssh -o ConnectTimeout=20 "
+            "-o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes"
+        )
+    if not os.environ.get("SSH_AUTH_SOCK") or "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
+        try:
+            sock = ports.proc.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], stdin=None).text().strip()
+            if sock:
+                os.environ["SSH_AUTH_SOCK"] = sock
+        except Exception:
+            pass

@@ -1,29 +1,62 @@
+from types import SimpleNamespace
+
 import pytest
 
 
-@pytest.mark.parametrize("case", ["missing", "no-claude"])
-def test_provision_claude(runtime_codeteam, monkeypatch, tmp_path, case):
-    class FakeTeam:
-        repo = tmp_path / "repo"
-        home = tmp_path / "home"
+@pytest.mark.parametrize("present", [False, True])
+def test_provision_claude(runtime_session, shared_files, tmp_path, present):
+    t = SimpleNamespace(repo=tmp_path / "repo", home=tmp_path / "home", m={})
+    launch, memory = tmp_path / "zwt/app", tmp_path / "ledger/memory"
+    shared_files.ensure_folder(t.home / "claude/agents")
+    if present:
+        shared_files.ensure_folder(launch)
+    runtime_session.ports.mkdir = lambda path, **kw: shared_files.ensure_folder(path)
+    assert runtime_session.provision_claude(t, launch, memory) is present
+    assert shared_files.exists(launch) is present
+    if present:
+        folder = launch / ".claude"
+        assert shared_files.read_text(folder / ".gitignore") == "*\n"
+        assert shared_files.resolve(folder / "agents") == t.home / "claude/agents"
+        assert shared_files.resolve(folder / "agent-memory") == memory
 
-    t = FakeTeam()
-    for entry in ("agents", "skills", "hooks", "rules", "commands"):
-        (t.home / "claude" / entry).mkdir(parents=True)
-    (t.home / "claude" / "settings.json").write_text("{}\n")
-    monkeypatch.setattr(runtime_codeteam, "say_line", lambda line: None)
-    launch = tmp_path / "zwt" / "app"
-    memory = tmp_path / "ledger" / "memory"
-    if case != "missing":
-        launch.mkdir(parents=True)
 
-    got = runtime_codeteam.provision_claude(t, launch, memory)
+@pytest.mark.parametrize("ignored", [set(), {"refocus"}, {"refocus", "zone-tests"}],
+                         ids=["all-visible", "mixed", "all-ignored"])
+def test_tracked_team_skills(runtime_session, shared_files, tmp_path, ignored):
+    from dan.model.process import Result
+    from dan.runtime.provision import link_team_skills
 
-    if case == "missing":
-        assert got is False
-        assert not launch.exists()
-    else:
-        assert got is True
-        assert (launch / ".claude" / ".gitignore").read_text() == "*\n"
-        assert (launch / ".claude" / "agents").resolve() == tmp_path / "home" / "claude" / "agents"
-        assert (launch / ".claude" / "agent-memory").resolve() == tmp_path / "ledger" / "memory"
+    repo, home = tmp_path / "repo", tmp_path / "skills"
+    installed = repo / ".claude/skills"
+    exclude = repo / ".git/info/exclude"
+    shared_files.ensure_folder(exclude.parent)
+    shared_files.write_text(exclude, "# fixture\n")
+    shared_files.ensure_folder(installed / "up1")
+    shared_files.write_text(installed / "up1/SKILL.md", "upstream\n")
+    for name in ("up1", "refocus", "zone-tests", ".private"):
+        shared_files.ensure_folder(home / name)
+    shared_files.write_text(home / "not-a-skill", "not a directory")
+
+    def git(call):
+        assert call.argv[:3] == ("git", "-C", str(repo))
+        if call.argv[3:] == ("rev-parse", "--path-format=absolute", "--git-common-dir"):
+            return 0, Result(0, str(repo / ".git").encode())
+        assert call.argv[3:5] == ("check-ignore", "-q")
+        assert shared_files.is_link(repo / call.argv[5])
+        assert "/" + call.argv[5] in shared_files.read_text(exclude).splitlines()
+        return 0, Result(int(call.argv[5].split("/")[-1] not in ignored))
+
+    ports = runtime_session.ports
+    ports.proc.programs["git"] = git
+    candidates = ["refocus", "zone-tests"]
+    linked, refused = sorted(ignored), sorted(set(candidates) - ignored)
+    assert link_team_skills(ports, repo, home) == (linked, refused)
+    assert link_team_skills(ports, repo, home) == ([], refused)
+    assert shared_files.list_folder(installed) == sorted(["up1", *linked])
+    for name in linked:
+        assert shared_files.link_target(installed / name) == str(home / name)
+    assert shared_files.read_text(installed / "up1/SKILL.md") == "upstream\n"
+    assert shared_files.read_text(exclude).splitlines() == [
+        "# fixture", "# codeteam: team skills linked into a tracked .claude/skills",
+        "/.claude/skills/refocus", "/.claude/skills/up1", "/.claude/skills/zone-tests",
+    ]

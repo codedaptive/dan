@@ -1,0 +1,9 @@
+#!/opt/homebrew/bin/python3
+"""Run a detached zone job and settle the ticket even if the client exits."""
+import sys
+
+from dan.program.zone import zone_ports
+from dan.zone.run_here import fallback_child
+
+if __name__ == "__main__":
+    sys.exit(fallback_child(sys.argv[1], sys.argv[2], sys.argv[3:], ports=zone_ports()))

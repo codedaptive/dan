@@ -1,8 +1,8 @@
-"""Resolve the history names used by both exec sections and host-bound sections of land."""
+"""Resolve the history operations read by landing packages and J6."""
 import ast
 
 import pytest
-from child_process import launch  # noqa: F401
+from dan.program.landing import open_landing
 from entry_team import ROOT
 
 
@@ -11,7 +11,7 @@ def _history_names(tree):
 
     def history(node):
         return (isinstance(node, ast.Name) and node.id in aliases
-                or isinstance(node, ast.Attribute) and node.attr == "codeteam_jj")
+                or isinstance(node, ast.Attribute) and node.attr in {"codeteam_jj", "workflow", "history"})
 
     def bind(target, value):
         if isinstance(target, ast.Name) and history(value):
@@ -28,15 +28,13 @@ def _history_names(tree):
 
 
 @pytest.mark.program
-def test_land_history_names(launch):  # noqa: F811
+def test_land_history_names(monkeypatch):  # noqa: F811
     entry = ROOT / "bin/codeteam-land"
-    paths = [entry, *entry.with_name("land_v55").rglob("*.py")]
+    paths = [entry, *(ROOT / "lib/dan/landing").rglob("*.py")]
     names = set().union(*(_history_names(ast.parse(path.read_bytes(), filename=str(path))) for path in paths))
     assert {"_try_exclusive", "save_paths", "uncovered_paths", "JjError", "join"} <= names
-    result = launch("-c", """
-import json, runpy, sys
-flow = runpy.run_path(sys.argv[1])["codeteam_jj"]
-for name in json.load(sys.stdin):
-    getattr(flow, name)
-""", entry, event=sorted(names))
-    assert result.returncode == 0, result.stderr
+    monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/isolated-agent")
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("GIT_SSH_COMMAND", "")
+    flow = open_landing(entry.parent).history
+    assert not names.difference(dir(flow))

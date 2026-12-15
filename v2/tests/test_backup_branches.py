@@ -10,7 +10,7 @@ from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.team import team_inputs
 
-from conftest import FakeTeam, make_runtime
+from loop_support import FakeTeam, make_runtime
 
 
 @pytest.fixture

@@ -8,7 +8,7 @@ import pytest
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 
-from conftest import NOW, loop_screen
+from loop_support import NOW, loop_screen
 
 
 @pytest.mark.parametrize("reason, task, completed, prior, hold, expected", [

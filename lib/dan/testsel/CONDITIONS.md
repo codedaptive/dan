@@ -1,8 +1,8 @@
 - A declared seed limits the roots selected for testing — tests/unit/test_codeteam_declared_seed.py::test_declared_seed
-- Cargo lock changes include affected workspace dependants — tests/unit/lock-reach.py::test_lock_changed_folders
+- Cargo lock changes include affected workspace dependants — tests/unit/test_lock_reach.py::test_lock_changed_folders
 - An incomplete caller or callee answer cannot narrow a test run — tests/unit/test_codeteam_codegraph_complete.py::test_codegraph_complete
 - Only a trimmed value of 1 selects tests by name — tests/unit/test_codeteam_kinds_mode.py::test_only_exactly_one_after_strip_turns_kinds_on
 - Record summaries return unique paths in order — tests/unit/test_codeteam_record_paths.py::test_record_paths
-- A unit refusal names the affected keys and commands — tests/unit/unit-record-refusal.py::test_keys_and_commands_are_actionable
-- Unnamed tests outside the unit collection can run in another group — tests/unit/kinds-switch.py::test_named_and_unnamed_selection
-- A collection probe preserves user arguments and removes its own options — tests/unit/kinds-switch.py::test_probe_preserves_user_options_only
+- A unit refusal names the affected keys and commands — tests/unit/test_unit_record_refusal.py::UnitRecordRefusalTests::test_keys_and_commands_are_actionable
+- Unnamed tests outside the unit collection can run in another group — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_named_and_unnamed_selection
+- A collection probe preserves user arguments and removes its own options — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_probe_preserves_user_options_only

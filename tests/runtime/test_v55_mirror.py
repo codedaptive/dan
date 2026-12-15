@@ -1,12 +1,12 @@
-import fnmatch
 from types import SimpleNamespace
 
 import pytest
+from dan.runtime.worktrees import Worktrees
 
 
 @pytest.fixture
-def module(load_session_module):
-    return load_session_module("v55_mirror", SimpleNamespace(fnmatch=fnmatch))
+def module():
+    return Worktrees
 
 
 @pytest.fixture

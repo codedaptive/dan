@@ -4,7 +4,7 @@ import pytest
 from dan.fakes.clock import FakeClock
 from dan.fakes.proc import FakeProc
 from dan.model.process import Result
-from lane_branch_head import lane_branch_head
+from dan.integration.lane_branch_head import lane_branch_head
 
 
 @pytest.mark.parametrize("branch,answer,expected", [

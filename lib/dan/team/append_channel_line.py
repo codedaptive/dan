@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 
 def append_channel_line(files: Files, clock: Clock, path: Path, sender: str, kind: str, to: str, text: str) -> None:
-    """Append one line in v1's channel log format (bin/land_v55/session/say/post.py) to `path`, making its folder;
+    """Append one line in v1's channel log format (dan.runtime.say) to `path`, making its folder;
     the text's whitespace runs become single spaces."""
     files.ensure_folder(path.parent)
     stamp = dt.datetime.fromtimestamp(clock.now())

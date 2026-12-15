@@ -1,0 +1,4 @@
+- Zone membership follows directory and glob ownership — tests/unit/test_landing_touches_zone.py::test_touches_zone_globs_and_directories
+- An empty file set does not qualify as documents only — tests/unit/test_landing_stages.py::test_stage_decisions
+- A declared dependency reaches direct callers unless the team selects the full chain — tests/unit/test_landing_reach.py::test_declared_dependencies
+- An unknown lock delta runs all zones present in the tree — tests/unit/test_landing_reach.py::test_unscoped_lock_uses_base_and_unknown_answer_runs_present_zones

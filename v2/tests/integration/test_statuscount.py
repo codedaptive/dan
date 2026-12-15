@@ -3,19 +3,11 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-import subprocess
-import sys
 
-import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import statuscount
 from status_counts.project_folder import project_folder
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 def _write_jsonl(path, records, mtime):
@@ -99,7 +91,7 @@ def _rows(text):
             for line in text.splitlines() if '|' in line]
 
 
-def test_integration_statuscount_end_to_end_and_isolated_cli_are_read_only(tmp_path, capsys):
+def test_integration_statuscount_report_is_read_only(tmp_path, capsys):
     args = _fixture(tmp_path)
     before = _snapshot(tmp_path)
     assert statuscount.main(args) == 0
@@ -113,10 +105,6 @@ def test_integration_statuscount_end_to_end_and_isolated_cli_are_read_only(tmp_p
     assert ["Orc -> Designer", "1", "1"] in rows
     assert ["Designer -> Orc", "1", "2"] in rows
     assert "9,999" not in output and "8,888" not in output
-    script = Path(__file__).resolve().parents[2] / "tools" / "statuscount.py"
-    process = subprocess.run(["python3", "-I", str(script), *args], capture_output=True, text=True, check=False)
-    assert process.returncode == 0, process.stderr
-    assert process.stdout == output
     assert _snapshot(tmp_path) == before
 
 

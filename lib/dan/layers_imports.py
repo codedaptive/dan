@@ -38,9 +38,11 @@ def call_target(call, aliases):
 
 
 def imports(tree, package, modules):
-    aliases = {alias.asname: alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+    # Resolve aliases before checking calls, even when a local import occurs later in the file.
+    nodes = [node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom, ast.Call))]
+    aliases = {alias.asname: alias.name for node in nodes if isinstance(node, ast.ImportFrom)
                for alias in node.names if alias.asname}
-    for node in ast.walk(tree):
+    for node in nodes:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 yield node.lineno, alias.name, False

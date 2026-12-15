@@ -1,4 +1,4 @@
-"""share/codeteam_carried_check.py (Orc-Codegraph #4653, D559): Stage 2 refuses a landing set that carries another open
+"""dan.integration.carried_check (Orc-Codegraph #4653, D559): Stage 2 refuses a landing set that carries another open
 work order's unlanded commits, unless that work order is in the set. Unit tests (rule 11): the records and git's
 commit lists are fakes; nothing touches a repo."""
 from pathlib import Path
@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from codeteam_carried_check import carried_check
+from dan.integration.carried_check import carried_check
 
 COMMITS = {"/t/comment": ["c3", "c2", "c1"], "/t/host": ["c2", "c1"], "/t/other": ["c9"]}
 # seed-schemaless-comment was cut after host and moved onto host's tip.

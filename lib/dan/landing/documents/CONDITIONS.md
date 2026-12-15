@@ -1,0 +1,6 @@
+- Reuse the stamp on retry and reserve retired work order numbers — tests/unit/test_land_review_records.py::test_stamp_retry_and_retired_number
+- Count readable review verdicts and identify the squash source from its trailer or parents — tests/unit/test_land_review_records.py::test_docs_verdict_and_source
+- Queue published requests in order and skip the documentation seat’s own changes — tests/unit/test_landing_external_publication.py::test_docs_publish_skips_own_work_and_preserves_request_order
+- Print the next documentation job as JSON or null when the queue is empty — tests/unit/test_landing_external_publication.py::test_docs_next_prints_json_for_job_or_empty_queue
+- Acknowledge a known documentation job and refuse an unknown ID with exit 5 — tests/unit/test_landing_external_publication.py::test_docs_done_refuses_unknown_ids
+- Completing a documentation job advances the queue — tests/unit/test_landing_documentation.py::test_next_and_done

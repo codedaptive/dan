@@ -16,46 +16,46 @@
 
 ## clock
 
-- Bounded durations reject negative sleep, nonfinite and out-of-range values — lib/dan/contracts/clock.py::test_invalid_sleep
+- Bounded durations reject negative sleep, nonfinite and out-of-range values — lib/dan/contracts/test_clock.py::test_invalid_sleep
 
 ## files
 
-- File metadata exposes byte size and nanosecond and second times — lib/dan/contracts/files.py::test_append_and_info, lib/dan/contracts/files.py::test_file_info_wall_seconds
-- Text conversion preserves binary records and distinguishes decoding policies — lib/dan/contracts/files.py::test_text_and_bytes
-- Invalid byte offsets report EINVAL — lib/dan/contracts/files.py::test_byte_window
-- Encoding a malformed record cannot replace a valid one — lib/dan/contracts/files.py::test_failed_write
+- File metadata exposes byte size and nanosecond and second times — lib/dan/contracts/test_files.py::test_append_and_info, lib/dan/contracts/test_files.py::test_file_info_wall_seconds
+- Text conversion preserves binary records and distinguishes decoding policies — lib/dan/contracts/test_files.py::test_text_and_bytes
+- Invalid byte offsets report EINVAL — lib/dan/contracts/test_files.py::test_byte_window
+- Encoding a malformed record cannot replace a valid one — lib/dan/contracts/test_files.py::test_failed_write
 
 ## proc
 
 - Exit fields distinguish codes, signals and an unknown result after adoption — tests/buildq/runner/test_buildq_job_exit.py::test_reconcile_job_exit
-- Process exits retain raw streams and failures distinguish deadlines from start errors — lib/dan/contracts/proc.py::test_run, lib/dan/contracts/proc.py::test_failures
+- Process exits retain raw streams and failures distinguish deadlines from start errors — lib/dan/contracts/test_proc.py::test_run, lib/dan/contracts/test_proc.py::test_failures
 
 ## git
 
-- Git entries, commits, changes and linked checkouts retain their object identities — lib/dan/contracts/git.py::test_objects, lib/dan/contracts/git.py::test_history, lib/dan/contracts/git.py::test_diff, lib/dan/contracts/git.py::test_worktrees
+- Git entries, commits, changes and linked checkouts retain their object identities — lib/dan/contracts/test_git.py::test_objects, lib/dan/contracts/test_git.py::test_history, lib/dan/contracts/test_git.py::test_diff, lib/dan/contracts/test_git.py::test_worktrees
 
 ## wuji
 
-- Wuji refusals retain the parsed answer and its typed outcome — lib/dan/contracts/wuji.py::test_origin_moved
+- Wuji refusals retain the parsed answer and its typed outcome — lib/dan/contracts/test_wuji.py::test_origin_moved
 - The supported Wuji version excludes obsolete and unreadable releases — lib/dan/tests/test_wuji.py::test_version_floor
 
 ## ccjin
 
-- A Jin proof contains per-test outcome, timing, reuse, dispute and result identity — lib/dan/contracts/ccjin.py::test_proof
-- A broken Jin transport is distinct from a returned failing verdict — lib/dan/contracts/ccjin.py::test_transport_error
+- A Jin proof contains per-test outcome, timing, reuse, dispute and result identity — lib/dan/contracts/test_ccjin.py::test_proof
+- A broken Jin transport is distinct from a returned failing verdict — lib/dan/contracts/test_ccjin.py::test_transport_error
 
 ## panes
 
-- A missing terminal target carries a tmux diagnostic — lib/dan/contracts/panes.py::test_tmux_windows
+- A missing terminal target carries a tmux diagnostic — lib/dan/contracts/test_panes.py::test_tmux_windows
 
 ## mailstore
 
-- Drop outcomes distinguish missing, delivered and already dropped messages — lib/dan/contracts/mailstore.py::test_drop
-- Persisted mail flags combine across delivery attempts — lib/dan/contracts/mailstore.py::test_mark_guard
+- Drop outcomes distinguish missing, delivered and already dropped messages — lib/dan/contracts/test_mailstore.py::test_drop
+- Persisted mail flags combine across delivery attempts — lib/dan/contracts/test_mailstore.py::test_mark_guard
 
 ## launchd
 
-- Job labels and programs identify old copies independent of filename — lib/dan/contracts/launchd.py::test_installed_plists
+- Job labels and programs identify old copies independent of filename — lib/dan/contracts/test_launchd.py::test_installed_plists
 - Distinct UTF-8 session names retain distinct job labels — lib/dan/tests/test_jobs.py::test_server_labels
 - A failed service installation reports the label and reason — tests/buildq/watchdog/test_watchdog_install.py::test_launchd_arguments_and_error
 
@@ -67,17 +67,17 @@
 
 ## net
 
-- A network error retains the HTTP status — lib/dan/contracts/net.py::test_http_error
+- A network error retains the HTTP status — lib/dan/contracts/test_net.py::test_http_error
 
 ## team
 
 - A team view supplies report settings and seat list IDs — v2/tests/test_list_reports.py::test_reports
-- Launch configuration groups flags, settings, exports and paths — lib/dan/contracts/team.py::test_session_inputs
-- Seat data separates managed staff and live launch targets — lib/dan/contracts/team.py::test_session_inputs
-- Team settings capture the opening machine values — lib/dan/contracts/team.py::test_session_machine
+- Launch configuration groups flags, settings, exports and paths — lib/dan/contracts/test_team.py::test_session_inputs
+- Seat data separates managed staff and live launch targets — lib/dan/contracts/test_team.py::test_session_inputs
+- Team settings capture the opening machine values — lib/dan/contracts/test_team.py::test_session_machine
 - Patrol instructions and wake tokens agree on which lead findings wake the orchestrator — v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens
 - Waiting stages apply equally to landing and nonlanding teams — v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits
-- A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/patrol.py::test_lane_states_follow_transcript
+- A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
 
 ## Scheduler
 

@@ -1,4 +1,4 @@
 - Routes, asset names, page bytes and snapshot bytes match the pre-W3d tree 3da5dff37 — v2/tests/test_deck_http_golden.py::test_http_contract
-- Each request sees the current asset listing — v2/tests/test_deck_web_server.py::HandlerFileLookupTests::test_listing_is_read_once_per_request_from_web_folder
+- Each request sees the current asset listing — v2/tests/test_deck_web_server.py::test_handler_refreshes_listing
 - A failed refresh logs the error and keeps the previous pair — v2/tests/test_deck_web_server.py::CollectorTests::test_failed_collect_keeps_previous_pair_and_logs
 - A request after idle refreshes the shared snapshot — v2/tests/test_deck_web_server.py::CollectorTests::test_latest_after_idle_returns_fresh_snapshot

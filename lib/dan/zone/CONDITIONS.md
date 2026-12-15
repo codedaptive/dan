@@ -1,35 +1,35 @@
-- Make, the environment and the product Makefile can supply receipt key values — tests/zone/integration/test_ccjin_key_words_receipt.py::test_ccjin_key_words_receipt
-- A narrowed receipt cannot answer a full run — tests/zone/integration/test_ccjin_narrow_receipt.py::test_narrowed_command_receipt_does_not_answer_full_run
-- An empty narrowed folder earns no proof — tests/zone/integration/test_ccjin_narrow_receipt.py::test_narrowed_empty_folder_is_not_proven
-- A Jin run restores sparse paths without recording a permanent need — tests/zone/integration/test_ccjin_widen_ccwuji_real.py::test_ccjin_widen_call
+- Changed test key values invalidate the command receipt — tests/zone/integration/test_ccjin_key_words_receipt.py::test_command_receipt_identity
+- Narrowed pytest arguments produce a separate command receipt — tests/zone/integration/test_ccjin_key_words_receipt.py::test_command_receipt_identity
+- An empty narrowed folder earns no proof — tests/zone/unit/test_narrowed_no_run.py::test_narrowed_no_run
+- A Jin check requests the sparse paths it needs — tests/zone/unit/test_ccjin_widen_call.py::test_ccjin_widen_call
 - The distributed zone specification includes its interface section — tests/zone/integration/test_cmd_init_docs.py::test_shipped_zone_spec
-- Copying a scratch team leaves its Git locks behind — tests/zone/integration/test_team_templates.py::test_team_copy_excludes_git_lock
-- Scratch templates disable automatic Git maintenance — tests/zone/integration/test_team_templates.py::test_team_template_disables_git_maintenance
-- Temporary sparse paths leave the request record valid after narrowing — tests/zone/integration/test_widen_record.py::test_widen_needed_after_narrow
+- Copying a scratch team leaves its Git locks behind — tests/zone/unit/test_receipt_team.py::test_team_copy_excludes_git_lock
+- Scratch templates disable automatic Git maintenance — tests/zone/unit/test_receipt_team.py::test_team_template_disables_git_maintenance
+- The request records which paths need widening — tests/zone/unit/test_widen_request.py::test_ccwuji_widen_record
 - A manifest checker overrides the repository check and retains its diagnostics — tests/zone/integration/test_zone_check_linter.py::test_zone_check
-- A failing linter refuses the run before queue creation — tests/zone/integration/test_zone_check_linter.py::test_zone_test_one_refuses_linter_finding
-- Concurrent review writers preserve each other's rows — tests/zone/integration/test_zone_review_findings.py::test_concurrent_review_writers
-- A missing Git executable raises an error when reading findings — tests/zone/integration/test_zone_review_findings.py::test_review_findings_missing_git
-- Missing folders and ordinary non-repositories have no findings — tests/zone/integration/test_zone_review_findings.py::test_review_findings_without_repo
-- A concurrent review survives guard updates — tests/zone/integration/test_zone_review_findings.py::test_review_recorded_during_check_survives
-- A planted temporary link cannot redirect a review — tests/zone/integration/test_zone_review_findings.py::test_review_writer_avoids_fixed_temp_symlink
-- A lock link cannot create a victim file — tests/zone/integration/test_zone_review_findings.py::test_review_writer_rejects_lock_symlink
-- Each guard publication uses a fresh temporary name — tests/zone/integration/test_zone_review_findings.py::test_review_writer_uses_unique_temps
-- A change to caller_env invalidates the matching receipt — tests/zone/integration/test_zone_tool_ccjin_caller_env.py::test_zone_test_one_ccjin_caller_env
-- A command that invokes Jin runs without another Jin wrapper — tests/zone/integration/test_zone_tool_ccjin_nested.py::test_ccjin_command_is_not_nested
-- Without an override the command finds Jin on PATH — tests/zone/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_test
-- Cross checks cache each target independently of the native check — tests/zone/integration/test_zone_tool_check_cmd.py::test_check_target_cache
-- Different Make commands have independent cached results — tests/zone/integration/test_zone_tool_fallback_cached.py::test_make_cached_records_per_command
-- A waiting fallback can use the record written by its predecessor — tests/zone/integration/test_zone_tool_fallback_cached.py::test_submit_cached_waits_then_fallback_answers_from_record
-- Killing a client group leaves the detached job running — tests/zone/integration/test_zone_tool_fallback_client_kill.py::test_integration_fallback_job_survives_client_process_group_sigterm
-- Failure tails retain the assertion and omit duration rows — tests/zone/integration/test_zone_tool_kind_legs.py::test_failure_tail_keeps_assertion_without_durations
-- Only selected test files contribute durations — tests/zone/integration/test_zone_tool_kind_legs.py::test_kind_legs_and_file_seconds
-- Make uses the integration record for a named integration file — tests/zone/integration/test_zone_tool_kind_legs.py::test_make_named_integration_file_uses_integration_record
-- The innermost named group determines collection — tests/zone/integration/test_zone_tool_kind_legs.py::test_nested_integration_overrides_unit_folder
-- Explicit pytest paths respect groups, deduplication and collection failures — tests/zone/integration/test_zone_tool_kind_legs.py::test_pytest_args_file_narrowing
-- Make's integration group reaches pytest collection — tests/zone/integration/test_zone_tool_no_tests_run.py::test_integration_group_reaches_pytest
-- Test-one cleans the temporary folder on success and failure — tests/zone/integration/test_zone_tool_own_tmpdir.py::test_each_test_one_run_uses_and_removes_its_own_tmpdir
-- Concurrent pytest runs use separate temporary roots — tests/zone/integration/test_zone_tool_own_tmpdir.py::test_parallel_wrapped_test_one_pytests_use_different_basetemp_roots
+- A failing linter refuses the run before queue creation — tests/zone/integration/test_zone_check_linter.py::test_zone_check
+- Interleaved review records are retained in order — tests/zone/integration/test_zone_review_findings.py::test_interleaved_reviews_survive_check
+- The findings reader separates ordinary and security findings — tests/zone/unit/test_review_records.py::test_review_findings
+- A missing folder has no findings — tests/zone/integration/test_zone_review_findings.py::test_missing_folder_has_no_findings
+- A concurrent review survives guard updates — tests/zone/integration/test_zone_review_findings.py::test_interleaved_reviews_survive_check
+- A planted temporary link cannot redirect a review — tests/zone/integration/test_zone_review_findings.py::test_symlink_is_never_a_write_target
+- A lock link cannot create a victim file — tests/zone/integration/test_zone_review_findings.py::test_symlink_is_never_a_write_target
+- Published records are complete after replacement — lib/dan/contracts/test_files.py::test_atomic_publication
+- A changed environment key prevents receipt reuse — tests/zone/integration/test_ccjin_key_words_receipt.py::test_command_receipt_identity
+- A command that invokes Jin runs without another Jin wrapper — tests/zone/integration/test_zone_tool_ccjin_nested.py::test_ccjin_command_position
+- Teams using Jin execute the selected test command — tests/zone/unit/test_receipt_team.py::test_ccjin_team_test
+- Cross checks cache each target independently of the native check — tests/zone/integration/test_zone_tool_check_cmd.py::test_target_check_identity
+- Different Make commands have independent cached results — tests/zone/integration/test_zone_tool_fallback_cached.py::test_cached_command_identity
+- A waiting fallback can use the record written by its predecessor — tests/zone/unit/test_queue_fallback.py::test_cached_wait
+- A detached fallback completes and writes its result — tests/program/test_child_entries.py::test_detached_zone_fallback
+- Recorded test output retains the result — tests/zone/unit/test_record_output.py::test_record_result
+- Durations are summed per file across test legs — tests/zone/unit/test_zone_tool_file_seconds.py::test_file_seconds
+- A cached record must match the selected group — tests/zone/unit/test_zone_tool_kinds.py::test_record_hit_requires_matching_kind_in_both_branches
+- The innermost named group determines collection — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs
+- Explicit pytest paths respect group selection — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs
+- Make's integration group reaches pytest collection — tests/zone/unit/test_zone_tool_no_tests_run.py::test_integration_group_reaches_pytest
+- Finishing one run cleans only its own temporary directory — tests/zone/integration/test_zone_tool_own_tmpdir.py::test_independent_tmpdirs
+- Concurrent pytest runs use separate temporary roots — tests/zone/integration/test_zone_tool_own_tmpdir.py::test_independent_tmpdirs
 - Warming a fresh checkout reports nothing to clone — tests/zone/integration/test_zone_tool_warm_fresh_tree.py::test_warm_fresh_tree_without_cargo_target
 - A missing Jin executable produces a broken answer — tests/zone/unit/test_ccjin_json.py::test_ccjin_json_missing_binary
 - Run logs include only counts Jin supplied — tests/zone/unit/test_ccjin_run_log.py::test_ccjin_run_log
@@ -148,7 +148,7 @@
 - A landing command invoking Jin cannot be narrowed again — tests/zone/unit/test_zone_tool_ccjin_landing.py::test_ccjin_zone_test_landing
 - A Make job selects named checks at the root and a single command for other folders — tests/zone/unit/test_zone_tool_ccjin_make.py::test_zone_test_one_via_jin
 - A receipt bypasses the whole-suite budget without changing it — tests/zone/unit/test_zone_tool_ccjin_receipt_answer.py::test_ccjin_job_submit_ignores_whole_budget
-- Collection honors the innermost group and the selected run — tests/zone/unit/test_zone_tool_conftest_groups.py::test_pytest_collection_modifyitems
+- The integration group collects nested integration tests — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs
 - Jin exceptions and usage failures yield no verdict — tests/zone/unit/test_zone_tool_exit_on_crash.py::test_exit_on_crash
 - Cached failure handling follows the rerun policy — tests/zone/unit/test_zone_tool_fail_rerun.py::test_cached_record_answers_or_runs
 - A reused result is relabelled or restamped in place — tests/zone/unit/test_zone_tool_fail_rerun.py::test_cached_record_group_is_logged_and_relabelled
@@ -170,7 +170,7 @@
 - Job status shows the queue guarantee when present — tests/zone/unit/test_zone_tool_job_line.py::test_job_line
 - A record names the selection mode only when enabled — tests/zone/unit/test_zone_tool_kinds.py::test_cmd_test_records_only_enabled_kind
 - The selected test group and ownership determine the test plan — tests/zone/unit/test_zone_tool_kinds.py::test_plan_by_kind
-- Kind filtering selects the pytest plugin and import path together — tests/zone/unit/test_zone_tool_kinds.py::test_pytest_command_and_pythonpath_follow_switch
+- Kind filtering selects the checkout runner and preserves the inherited project import path — tests/zone/unit/test_zone_tool_kinds.py::test_pytest_command_and_pythonpath_follow_switch
 - Both whole and restamped hits require a matching kind — tests/zone/unit/test_zone_tool_kinds.py::test_record_hit_requires_matching_kind_in_both_branches
 - Ownership resolves a lane's named checks — tests/zone/unit/test_zone_tool_lane_jin_checks.py::test_lane_jin_checks
 - The selected group reaches the pytest child — tests/zone/unit/test_zone_tool_no_tests_run.py::test_integration_group_reaches_pytest
@@ -201,18 +201,19 @@
 - A request widens before a check takes its snapshot — tests/zone/unit/test_zone_tool_widen_request.py::test_check_widens_before_snapshot_and_hash
 - A submitted request widens before consulting records — tests/zone/unit/test_zone_tool_widen_request.py::test_job_submit_widens_before_snapshot_or_record_hit
 - Nested submissions run in place without another widen — tests/zone/unit/test_zone_tool_widen_request.py::test_running_job_goes_directly_to_cmd_test_without_widening
-- A package cover can temporarily include a dependency outside the request — tests/zone/validation/test_ccjin_package_cover_real.py::test_job_submit_package_cover_unproven
-- A Vitest zone integration run produces a record and report — tests/zone/validation/test_land_v55_zit_vitest.py::test_vitest_zit_record_and_report
+- A missing external dependency prevents package proof — tests/zone/validation/test_ccjin_package_cover_real.py::test_unproven_package
+- A failed Vitest zone record reports its summary and failing file — tests/unit/test_land_folders_validation.py::test_vitest_failed_record_prints_plain_summaries_and_failing_file
 - Rebases exclude newer zone files while joined and partner work keeps the recorded boundary — tests/zone/unit/test_widen_request.py::test_own_boundary
-- A real rebased folder lists just the request's edits — zone/tests/integration/test_codeteam_jj_widen_state_real.py::test_widen_state_excludes_rebased_zone_files
+- A request can be widened and narrowed again — zone/tests/test_codeteam_ccwuji_checkouts.py::test_widen_and_narrow
 - Make, rustc, cp and tmutil see expanded team paths — tests/zone/unit/test_zone_tool_home_paths.py::test_child_paths
 - Log and record lines follow universal newlines and separate pytest durations — tests/zone/unit/test_hang.py::test_record_newlines
 - Output arriving after the bounded join cannot change the log or stdout — tests/zone/unit/test_hang.py::test_output_after_join
 - A second run overwrites the existing record in place — tests/zone/unit/test_hang.py::test_run_record_in_place
 - Updating a linked ledger preserves its target and native write errors — tests/zone/unit/test_ledger_folder.py::test_linked_ledger
 - Jin widening appends paths to the same state inode and exposes a missing parent — tests/zone/unit/test_ccjin_widen_call.py::test_record_in_place
-- Cargo package discovery ignores build output and reports duplicate names as ambiguous — tests/integration/cargo-folders.py::test_cargo_package_folders
+- Cargo package discovery ignores build output and reports duplicate names as ambiguous — tests/integration/test_cargo_folders.py::test_cargo_package_folders
 - A root test run expands only the owned paths and refuses empty ownership — tests/unit/test_codeteam_dir_paths.py::test_dir_paths
 - The pytest child receives its selected group and a filtered environment — tests/unit/test_codeteam_child_command.py::test_child_command
 - An unreadable unnamed shell script defaults to the unit group — tests/unit/test_codeteam_shell_kind.py::test_unreadable_unnamed_file_defaults_to_unit
 - Generated paths can be read from a manifest mapping or a file — zone/tests/test_codeteam_generated_key.py::test_generated_key
+- Group selection starts the checkout’s pytest entry and keeps the project import path — lib/dan/contracts/test_zone.py::test_kind_entry

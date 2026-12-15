@@ -9,7 +9,7 @@ from dan.model.git import Worktree
 from dan.program.mirror import PUSH_THEN_SWEEP
 from dan.testing import scheduler as loop
 
-from conftest import make_runtime
+from loop_support import make_runtime
 
 LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}]
 

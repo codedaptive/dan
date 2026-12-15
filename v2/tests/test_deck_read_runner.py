@@ -1,5 +1,5 @@
 """Tests for collect/read_runner.py: the build queue runner's state from queue-runner.json."""
-from conftest import deck_inputs
+from loop_support import deck_inputs
 import json
 import os
 from unittest.mock import patch

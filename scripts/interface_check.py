@@ -6,15 +6,11 @@ Prints `MISSING <lane> <section>: <item>` for each documented item the code no l
 <path>` for a lane with no document, then a summary; exits 1 if it printed either, else 0. New items are not
 reported: rerun scripts/interface_extract.py to add them.
 """
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from interface.cli_inputs import cli_inputs  # noqa: E402  (the package is found through the line above)
-from interface.extract import extract  # noqa: E402
-from interface.missing import missing  # noqa: E402
+from interface.cli_inputs import cli_inputs
+from interface.extract import extract
+from interface.missing import missing
 
 
 def main(argv: list[str] | None = None, files: list[str] | None = None) -> int:

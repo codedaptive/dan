@@ -26,9 +26,11 @@ def receipt_proof(answer, *, running):
                  refusal=reason if exit_code in (3, 4) else None, findings=answer.get("problems", []), feedback=[])
 
 
-def selection_required(base: str | None) -> Proof:
-    """Receipt Jin has no change-based prove operation, even with a base."""
-    reason = "ccjin 1.x requires explicit check or path selectors"
-    if base is not None:
-        reason += f" and cannot select from base {base}"
-    return receipt_proof({"exit": 2, "error": reason}, running=True)
+class ReceiptSelection:
+    """Both receipt clients refuse an implicit selection before running a command."""
+
+    def prove(self, root, *, base=None, env=None) -> Proof:
+        reason = "ccjin 1.x requires explicit check or path selectors"
+        if base is not None:
+            reason += f" and cannot select from base {base}"
+        return receipt_proof({"exit": 2, "error": reason}, running=True)

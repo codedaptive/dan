@@ -1,0 +1,7 @@
+- A lab team uses its base and lists only readable open work orders — tests/unit/test_landing_jobs.py::test_lab_team_and_record_round_trip
+- Cleanup directories come from the zone makefile — tests/unit/test_landing_workspace.py::test_clean_dirs_reads_zone_makefile
+- A held finding is claimed once on publication — tests/unit/test_landing_request_guards.py::test_publication_claims_each_held_finding_once
+- Publish the entire record with one durable write — tests/unit/test_landing_interrupted_work.py::test_record_publishes_one_whole_durable_document
+- Tool lookup preserves first occurrences and explicitly empty path components — tests/unit/test_landing_jobs.py::test_tool_path_preserves_first_occurrence
+- Team and operator notices start without waiting for delivery — tests/unit/test_landing_jobs.py::test_notices_return_while_delivery_is_still_running
+- Each writer supplies a complete record for atomic publication — tests/unit/test_landing_interrupted_work.py::test_two_writers_publish_complete_records_in_completion_order

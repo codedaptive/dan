@@ -3,7 +3,7 @@
 import re
 
 from .constants import PROMPT
-from .plain import plain
+from .plain import bare
 from .typed_text import typed_text
 
 QUESTION = "Do you want to proceed?"
@@ -11,11 +11,6 @@ QUESTION = "Do you want to proceed?"
 # as "unsandboxed"); "Run command" is the fitted title.
 TITLES = ("Bash command", "Run command")
 CHOICE = re.compile(r"(?:❯\s*)?(\d+)\.\s+(.*)")
-
-
-def _bare(line: str) -> str:
-    """The line with its escapes, box borders (│) and surrounding spaces removed."""
-    return plain(line).strip().strip("│").strip()
 
 
 def permission_prompt(screen: str) -> dict | None:
@@ -31,7 +26,7 @@ def permission_prompt(screen: str) -> dict | None:
     the reason, then the question. Below the last title line above the question, the first line with any
     normal-intensity text (typed_text, which drops the faint description) is the command's first line. A dialog
     with no such title (another tool's permission) has command None."""
-    lines = [_bare(t) for t in screen.splitlines()]
+    lines = [bare(t) for t in screen.splitlines()]
     asked = [i for i, t in enumerate(lines) if t == QUESTION]
     if not asked:
         return None

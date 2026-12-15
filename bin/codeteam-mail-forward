@@ -12,16 +12,14 @@ import datetime
 import fcntl
 import json
 import os
-import shlex
 import subprocess
 import sys
-from pathlib import Path
+from dan.team.mail_route import HOSTS, OUTBOX, remote_command
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 HOME = os.path.expanduser("~")
-BOX = os.path.join(HOME, "devlop/.codeteam-mail-outbox")
-HOSTS = os.path.join(HOME, "devlop/.codeteam-hosts.json")
+BOX = os.path.join(HOME, OUTBOX)
+HOSTS_FILE = os.path.join(HOME, HOSTS)
 STATE = os.path.join(HOME, ".local/state/codeteam-mail-forward")
 
 
@@ -29,16 +27,6 @@ def log(text):
     os.makedirs(STATE, exist_ok=True)
     with open(os.path.join(STATE, "forward.log"), "a") as fh:
         fh.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {text}\n")
-
-
-def remote_command(entry):
-    def word(a):
-        if isinstance(a, dict):
-            return '"$HOME"/' + shlex.quote(a["home"])
-        return shlex.quote(a)
-    prog = '"$HOME"/' + shlex.quote(entry["program"])
-    return ("cd ~ && CODETEAM_MAIL_FORWARDED=1 PATH=/opt/homebrew/bin:$HOME/.local/bin:/usr/bin:/bin:$PATH "
-            + prog + " " + " ".join(word(a) for a in entry["args"]))
 
 
 def main():
@@ -51,7 +39,7 @@ def main():
     except OSError:
         return
     try:
-        hosts = json.load(open(HOSTS))
+        hosts = json.load(open(HOSTS_FILE))
     except (OSError, ValueError):
         return
     blocked = set()

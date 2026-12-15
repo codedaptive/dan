@@ -177,11 +177,6 @@ def guard(monkeypatch, request, tmp_path, session_for_guard):
     if root is not None:
         root.mkdir(parents=True, exist_ok=True)
         (root / "package.json").write_text("{}")
-    if scenario == "no-root" and any(
-        (p / marker).exists() for p in (cwd, *cwd.parents)
-        for marker in ("package.json", "pnpm-workspace.yaml")
-    ):
-        pytest.skip("a project marker exists above the no-root fixture")
     paths = {"home": str(home), "wt": str(wt), "a": str(a), "b": str(b),
              "root": str(root), "outside": str(home / "devlop/outside/app")}
     for path, content in request.node.callspec.params["files"]:
@@ -210,4 +205,3 @@ def test_package_manager_project_root(guard, command, scenario, files, refused, 
             assert absent not in result
     else:
         assert result is None
-
