@@ -121,3 +121,13 @@ def test_routing_failure_does_not_requeue_filed_lines(publication, capsys):
     assert capsys.readouterr().err.count("filed but not routed:") == 2
     assert len(json.loads(team.files.read_text(findings))) == 2
     assert not team.files.exists(pending)
+
+
+def test_a_line_whose_path_no_zone_owns_belongs_to_the_squash_zone(publication):
+    publish, team, messages, findings, pending = publication
+    messages["s1"] = ["subject", "", "FIX-FORWARD: rust/src/core/x.rs:4 sev 1: relative to the zone folder.",
+                      "FIX-FORWARD: rust: no path at all.", "FIX-FORWARD: b/file:3 sev 2: owned from the top."]
+    publish(zone="a")
+    rows = json.loads(team.files.read_text(findings))
+    assert [(r["where"], r["zone"]) for r in rows] == [
+        ("rust/src/core/x.rs:4", "a"), ("rust", "a"), ("b/file:3", "b")]

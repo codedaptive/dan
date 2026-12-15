@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from dan.landing.findings.store import append_findings
-from dan.landing.owners.paths import fix_forward_owner
+from dan.landing.owners.paths import fix_forward_owner, path_owner
 from dan.landing.review.findings import FINDING_KINDS, FindingsLock, findings_path
 from dan.landing.review.routing import route_finding
 from dan.landing.shared.commands import now
@@ -29,7 +29,7 @@ def file_squash_fix_forwards(ports: LandingPorts, team: LandingTeam, folder: Pat
     for change, record in sorted(pending.items()):
         try:
             _, lines = ports.commit_header(folder, record["squash"])
-            if _file_lines(ports, team, change, record["commit"], lines):
+            if _file_lines(ports, team, change, record["commit"], lines, record.get("zone")):
                 _update(ports, team, change, None)
         except Exception as error:
             ports.emit(f"squash fix-forwards pending for {change}: {error!r}", file=ports.stderr())
@@ -59,13 +59,13 @@ def _update(ports, team, change, record):
         return pending
 
 
-def _file_lines(ports, team, change, commit, lines):
+def _file_lines(ports, team, change, commit, lines, zone=None):
     complete = True
     for line in lines:
         if not line.startswith("FIX-FORWARD:"):
             continue
         try:
-            filed = _file(ports, team, change, commit, line.removeprefix("FIX-FORWARD:").strip())
+            filed = _file(ports, team, change, commit, line.removeprefix("FIX-FORWARD:").strip(), zone)
         except Exception as error:
             ports.emit(f"{change} not filed: {line}: {error!r}", file=ports.stderr())
             complete = False
@@ -79,7 +79,7 @@ def _file_lines(ports, team, change, commit, lines):
     return complete
 
 
-def _file(ports, team, change, commit, body):
+def _file(ports, team, change, commit, body, zone=None):
     head, separator, what = body.partition(": ")
     what = what.strip() if separator else body
 
@@ -97,7 +97,7 @@ def _file(ports, team, change, commit, body):
         return [{
             "id": f"{change}#{len(items) + 1}", "time": now(ports), "by": AUTHOR, "also": [],
             "feature": change, "change_id": change, "commit": commit, "wos": [],
-            "zone": _owner(ports, team, head, where), "where": where,
+            "zone": _owner(ports, team, head, where, zone), "where": where,
             "severity": int(severity[1]) if severity else 3, "kind": kind, "what": what, "line": body,
             "belongs": None, "state": "open", "fixed_by": None, "closed": None, "reason": None,
         }]
@@ -105,8 +105,16 @@ def _file(ports, team, change, commit, body):
     return append_findings(ports, team, change, build)
 
 
-def _owner(ports, team, head, where):
+def _owner(ports, team, head, where, zone=None):
+    """A (zone) in the line wins; then the zone that owns the line's path from the repository's top. A path no zone
+    owns from the top (one relative to the squash's own zone folder, or none at all) belongs to the squash's zone."""
     for owner in re.findall(r"\(([^()\s]+)\)", head):
         if owner == "orc" or owner in team.zones:
             return owner
-    return fix_forward_owner(ports, team, where.split(":", 1)[0])
+    path = where.split(":", 1)[0]
+    owner = path_owner(ports, team, path)
+    if owner:
+        return owner
+    if zone in team.zones:
+        return zone
+    return fix_forward_owner(ports, team, path)
