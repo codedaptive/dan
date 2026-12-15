@@ -5,6 +5,7 @@ import os
 
 from dan.testing.deck import NOW, iso
 from deck_support import CollectReaderCase, assert_same, write_jsonl
+from dan.deck.collect.cache import Cache
 from dan.deck.collect.read_subagents import read_subagents
 
 
@@ -21,6 +22,7 @@ class CollectTests(CollectReaderCase):
             "usage": {"input_tokens": 10, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 5,
                       "output_tokens": 7}}}
         text = {"type": "assistant", "message": {"content": [{"type": "text", "text": "all green"}]}}
+        interrupt = {"type": "user", "message": {"content": [{"type": "text", "text": "[Request interrupted by user]"}]}}
 
         def agent(name, meta, rows, mtime):
             (sub / f"agent-{name}.meta.json").write_text(json.dumps(meta))
@@ -37,12 +39,16 @@ class CollectTests(CollectReaderCase):
                      "finished": True}, [text], NOW - 100)
         agent("d4", {"agentType": "reviewer", "description": "old", "finished": True}, [text], NOW - 30000)
         agent("e5", {"agentType": "coder", "description": "stale", "finished": False}, [user], NOW - 30000)
+        agent("f6", {"agentType": "coder", "finished": False}, [user, tool, interrupt], NOW - 50)
         return sdir
 
     def test_read_subagents(self):
         """Running agents and recently finished ones (d4 finished and e5 went silent 30000 s ago)."""
-        got = {a["id"]: a for a in read_subagents(deck_inputs(), self._subagents(), NOW)}
-        self.assertEqual(set(got), {"a1", "b2", "c3"})
+        sdir = self._subagents()
+        cache = Cache()
+        read_subagents(deck_inputs(), sdir, NOW, cache)
+        got = {a["id"]: a for a in read_subagents(deck_inputs(), sdir, NOW, cache)}
+        self.assertEqual(set(got), {"a1", "b2", "c3", "f6"})
         rows = [
             ("a running agent's fields", "a1",
              {"type": "coder", "description": "port the parser", "depth": 2, "parent": None, "finished": False,
@@ -50,6 +56,7 @@ class CollectTests(CollectReaderCase):
             ("an ended turn, and depth and parent defaulted", "b2",
              {"last_state": "ended", "depth": 1, "parent": "a1", "worktree": None}),
             ("a finished agent's write time", "c3", {"finished": True, "last_write": NOW - 100}),
+            ("an interrupted agent is finished", "f6", {"finished": True}),
         ]
         for name, agent_id, want in rows:
             with self.subTest(name):

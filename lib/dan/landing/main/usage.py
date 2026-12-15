@@ -52,11 +52,11 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST drain-check [--json]   [land] v55: name what still holds the team from its quiet point (SPEC v5.5 §11 step 2); read only; exit 0 nothing open, 3 something open
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
-                                             paused, or the request or its zone is in a landing set)
-  codeteam-land MANIFEST zit ZONE [--fresh]     [land] v55: the zone's integration tests under its ZIT lock; on a
-                                             pass, remove its joined request folders (exit 2: a landing set holds
-                                             the zone); --fresh: every check whose last receipt is not proven
-                                             runs fresh; a proven receipt answers
+                                             paused, or the request or its zone is in a landing set;
+                                             6: joined, but its folder stayed (folder-remove removes it))
+  codeteam-land MANIFEST zit ZONE [--fresh]     [land] v55: the zone's integration tests under its ZIT lock
+                                             (exit 2: a landing set holds the zone); --fresh: every check whose
+                                             last receipt is not proven runs fresh; a proven receipt answers
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              remake its squash still out from the zone's tip (exit 1: ccwuji
                                              refused it; 2: conflicted, naming its files, or its zone paused,

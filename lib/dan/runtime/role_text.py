@@ -20,7 +20,9 @@ _PROCESS_RULE_TAIL = (
     "Lanes tell {orc}; then carry on with the product."
 )
 PROCESS_RULE = (
-    _PROCESS_RULE_OPENING + _PROCESS_RULE_ROUTE + ': `{say} {orc} REQUEST creator "<text>"`.' + _PROCESS_RULE_TAIL
+    _PROCESS_RULE_OPENING + _PROCESS_RULE_ROUTE + ': `{say} {orc} REQUEST creator "<text>"`. That line names team '
+    "codeteam's manifest and is only for these requests to creator; every other message you send uses your own Send "
+    "line, which names this team's manifest, or it reaches the wrong team." + _PROCESS_RULE_TAIL
 )
 # For a tool checkout that no team in TOOL_DIR/teams has as its repo: no owner manifest carries a say line.
 PROCESS_RULE_NO_OWNER = _PROCESS_RULE_OPENING + _PROCESS_RULE_ROUTE + "." + _PROCESS_RULE_TAIL

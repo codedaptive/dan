@@ -140,38 +140,6 @@ def test_record_publishes_one_whole_durable_document(case, monkeypatch):
     assert team.wo("w") == {"n": 2}
 
 
-@pytest.mark.parametrize("fault", ["vanished", "torn", "denied"])
-def test_cleanup_skips_only_missing_or_torn_records(case, monkeypatch, fault):
-    from dan.landing.folders import cleanup
-
-    team, ports = case
-    first = team.wo_file("a")
-    ports.files.write_text(first, '{"wo":')
-    later = dict(wo="b", zone="app", tree="/missing", joined="now", workspace="rwt-b")
-    team.save_wo(later)
-    read = ports.files.read_text
-
-    def raced(path):
-        if path == first:
-            if fault == "vanished":
-                ports.files.remove(path)
-            elif fault == "denied":
-                raise PermissionError("denied")
-        return read(path)
-
-    monkeypatch.setattr(ports.files, "read_text", raced)
-    monkeypatch.setattr(cleanup, "uncommitted", Mock(return_value=False))
-    finish = Mock()
-    monkeypatch.setattr(cleanup, "finish_joined_folder", finish)
-    if fault == "denied":
-        with pytest.raises(PermissionError):
-            cleanup.remove_joined(ports, team, "app")
-        finish.assert_not_called()
-    else:
-        cleanup.remove_joined(ports, team, "app")
-        finish.assert_called_once_with(ports, team, later, "zit")
-
-
 @pytest.mark.parametrize("is_request", [False, True])
 @pytest.mark.parametrize("fails", [False, True])
 def test_retirement_saves_before_removing_live_record(case, monkeypatch, is_request, fails):

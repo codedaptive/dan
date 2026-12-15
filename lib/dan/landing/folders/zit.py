@@ -7,7 +7,6 @@ from pathlib import Path
 
 from dan.landing.checks.proof import gate, result_ids
 from dan.landing.folders.ccjin import ccjin_zit
-from dan.landing.folders.cleanup import remove_joined
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.receipts import receipt_files, receipts_file_set
@@ -29,15 +28,13 @@ def cmd_zit(ports: LandingPorts, team, a):
     after a call answers busy on ccwuji's folders or op-log lock (SPEC v5.5 §4 step 1), and kept from the successful
     try through the run. The run's own folder calls (refresh, widen_for_run, refresh back, narrow) pass wait False,
     so under WUJI_FOLDERS_WAIT_SECS=0 ccwuji refuses a held folders lock at once (exit 4, busy) and the wait for it,
-    or for a held op-log lock, happens in ccwuji_folder_retry with the ZIT lock released; remove_joined's folder
-    remove and the receipts commit (_carry) still wait inside their calls (codeteam_ccwuji, wait True) with the ZIT
-    lock held.
+    or for a held op-log lock, happens in ccwuji_folder_retry with the ZIT lock released. The receipts commit
+    (_carry) still waits with the ZIT lock held.
     After the run, pass, fail or error, still under the run's ZIT lock: a set zone's folder goes back to its zone alone
     (a plain refresh, _refresh_back); then a ccjin team's receipts and G4 row are written (_carry), the receipts
     committed only once the folder is back, since ccwuji refuses commit-files on the merge. A set run whose folder is
     not back under the run's ZIT lock does not stand: no receipts commit, its G4 row has "receipts": null, one stderr
-    line says zit must run again, and it exits 3. On a pass that stands, the zone's joined request folders whose
-    removal at join failed are removed (remove_joined); then on a ccjin team the folder is narrowed back, so the next
+    line says zit must run again, and it exits 3. On a ccjin team the folder is narrowed back, so the next
     G4 run cannot widen between this run and the narrow and have its covers taken back (SPEC v5.5 §11 step 1). A
     refresh back or a narrow refused as busy is tried again once the lock is released, each
     try under the ZIT lock again (_after_lock, SPEC v5.5 §4 step 1). A team that runs ccjin (runs_ccjin) runs ccjin
@@ -51,11 +48,9 @@ def cmd_zit(ports: LandingPorts, team, a):
     folder = existing_zone_folder(ports, team, "zit", a.zone)
     record = ports.zone_set(team, a.zone)
     partners = [member["zone"] for member in record["members"] if member["zone"] != a.zone] if record else []
-    # The steps still owed after the run, in order, each with its refusal under the run's lock (None: not tried).
     owed = {step: None for step, due in ((_refresh_back, partners), (_narrow_folder, ccjin)) if due}
     passed = False
     try:
-        # jj_failures outside the lock's retry, so a busy refusal reaches ccwuji_folder_retry first.
         with jj_failures(ports, f"zit {a.zone}"):
             lock, merged = _folder_lock(ports, team, folder, a.zone, ccjin, partners)
             with lock:
@@ -99,10 +94,8 @@ def _folder_lock(ports: LandingPorts, team: Team, folder: Path, zone: str, ccjin
 
 
 def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, ccjin: bool, merged: tuple, owed: dict, fresh: bool) -> bool:
-    """Run G4 under the run's ZIT lock and do what follows it there, in order: the refresh back, _carry, remove_joined
-    on a pass, the narrow. Each owed step done leaves owed; a refused one keeps its JjError there for _after_lock.
-    A set run whose refresh back is refused does not stand: _carry commits no receipts, remove_joined is not run, one
-    stderr line says zit must run again, and the result is a fail."""
+    """Run G4, refresh back, carry receipts and narrow under the ZIT lock.
+    A refused step keeps its JjError in owed for _after_lock. A refused refresh back invalidates the run."""
     merge, tips = merged
     g4 = None
     try:
@@ -118,8 +111,6 @@ def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, ccjin: bool,
             print(f"zit {zone}: zone folder not brought back to its zone, so the run does not stand: run zit again",
                   file=sys.stderr)
             return False
-        if passed:
-            remove_joined(ports, team, zone)
         return passed
     finally:
         _settle(ports, owed, _narrow_folder, folder)

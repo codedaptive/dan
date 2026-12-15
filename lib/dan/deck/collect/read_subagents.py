@@ -7,6 +7,8 @@ from ._message import _message
 from ._tail_window import _tail_window
 from .cache import Cache
 
+INTERRUPT = "[Request interrupted by user"
+
 
 def _agent_tail(ports, jsonl, st, cache):
     """(last_state, tokens) from an unfinished agent's incremental transcript tail window."""
@@ -18,6 +20,8 @@ def _agent_tail(ports, jsonl, st, cache):
         turns = [r for r in records if r.get("type") in ("user", "assistant")]
         if not turns:
             state = "?"
+        elif _interrupted(turns[-1]):
+            state = "interrupted"
         elif turns[-1]["type"] == "assistant" and not any(b.get("type") == "tool_use" for b in _blocks(turns[-1])):
             state = "ended"
         else:
@@ -28,6 +32,15 @@ def _agent_tail(ports, jsonl, st, cache):
         tokens = None if usage is None else sum(usage.get(k) or 0 for k in keys)
         hit = cache.subagents[str(jsonl)] = (sig, state, tokens, window)
     return hit[1], hit[2]
+
+
+def _interrupted(rec):
+    """True when rec is a user record whose text starts with the interrupt marker."""
+    if rec.get("type") != "user":
+        return False
+    content = _message(rec).get("content")
+    texts = [content] if isinstance(content, str) else [b.get("text") for b in _blocks(rec) if b.get("type") == "text"]
+    return any(isinstance(t, str) and t.startswith(INTERRUPT) for t in texts)
 
 
 def _read_meta(ports, path, cache):
@@ -42,13 +55,10 @@ def _read_meta(ports, path, cache):
 
 
 def _subagent(ports, folder, name, now, cache, max_age_s):
-    # Plain str paths: this runs for every agent file of every session, and pathlib's objects cost more than the
-    # stat itself.
     agent_id = name[len("agent-"):-len(".meta.json")]
     jsonl = os.path.join(folder, f"agent-{agent_id}.jsonl")
     try:
         st = ports.files.info(jsonl)
-        # An agent past max_age_s is left out before its meta.json is looked at.
         if now - st.mtime > max_age_s:
             return None
         meta = _read_meta(ports, os.path.join(folder, name), cache)
@@ -58,6 +68,8 @@ def _subagent(ports, folder, name, now, cache, max_age_s):
         return None
     finished = bool(meta.get("finished"))
     state, tokens = ("?", None) if finished else _agent_tail(ports, jsonl, st, cache)
+    if state == "interrupted":
+        finished, state, tokens = True, "?", None
     return {"id": agent_id, "type": meta.get("agentType"), "description": meta.get("description"),
             "depth": meta.get("spawnDepth", 1), "parent": meta.get("parentAgentId"), "finished": finished,
             "worktree": meta.get("inheritedWorktreePath"), "started": st.birth,

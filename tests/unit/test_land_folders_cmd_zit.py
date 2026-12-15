@@ -24,7 +24,6 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
     monkeypatch.setattr(zit, "ccjin_zit", Mock(return_value=0))
     monkeypatch.setattr(zit, "receipt_files", Mock(side_effect=[{}, {"validation/jin/new.json": b"new"}]))
     ports.commit_receipts = Mock(return_value="new-tip")
-    monkeypatch.setattr(zit, "remove_joined", Mock())
     ports.history.zit_lock = Mock(return_value=MagicMock())
     ports.history.widen_folder = Mock(return_value=())
     ports.history.widen_for_run = Mock(return_value=())
@@ -104,7 +103,6 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     monkeypatch.setattr(validation, "zit_passes", run)
     monkeypatch.setattr(zit, "ccjin_zit", run)
     monkeypatch.setattr(zit, "receipt_files", Mock(return_value={}))
-    monkeypatch.setattr(zit, "remove_joined", Mock())
     monkeypatch.setattr(ports.clock, "sleep", sleep)
     ports.history.zit_lock = Mock(return_value=lock)
     ports.history.widen_folder = widen
@@ -200,7 +198,6 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, capsys):
     monkeypatch.setattr(zit, "runs_ccjin", lambda _: False)
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(zit, "plain_zit_run", run)
-    monkeypatch.setattr(zit, "remove_joined", lambda *_: events.append("remove"))
     args = SimpleNamespace(zone="app", fresh=False)
     if result == "pass":
         zit.cmd_zit(ports, team, args)
@@ -216,4 +213,4 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, capsys):
         assert failure.value.code == 3
         if result == "restore-refused":
             assert "run zit again" in capsys.readouterr().err
-    assert events == ["lock", "merge", "test", "restore", *(["remove"] if result == "pass" else []), "unlock"]
+    assert events == ["lock", "merge", "test", "restore", "unlock"]

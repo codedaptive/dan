@@ -45,18 +45,6 @@ def test_orc_cut_passes_request_metadata_and_prints_only_path(request_case, monk
     assert capsys.readouterr() == (f"{folder}\n", "")
 
 
-@pytest.mark.parametrize("passed", [False, True])
-def test_only_a_standing_zit_pass_removes_joined_folders(request_case, monkeypatch, passed):
-    team, ports = request_case
-    monkeypatch.setattr(zit, "_run", Mock(return_value=(passed, None)))
-    cleanup = Mock()
-    monkeypatch.setattr(zit, "remove_joined", cleanup)
-    assert zit._gate(ports, team, team.root / "zwt/orc", "orc", False, (None, ()), {}, False) == passed
-    assert cleanup.called == passed
-    if passed:
-        cleanup.assert_called_once_with(ports, team, "orc")
-
-
 @pytest.mark.parametrize("queued", [False, True])
 def test_orc_git_refusal_precedes_any_merge(request_case, monkeypatch, queued, capsys):
     team, ports = request_case

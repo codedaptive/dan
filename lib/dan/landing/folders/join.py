@@ -24,12 +24,12 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 SYNC_FAILED = 4
+KEPT = 6
 
 
 def cmd_join(ports: LandingPorts, team, a):
-    """Join checked work under the zone locks (SPEC v5.5 §5 and §17). Retire a verified join even if sync fails (4).
-    Keep the folder on a non-join (1), conflict or pause (2), or move or gate refusal (3). A partnered request
-    records Wuji's merge base; an unpartnered clean move records the locked zone tip as base."""
+    """Join checked work under the zone locks (SPEC v5.5 §5 and §17).
+    Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed, 6: joined, folder kept."""
     require_v55(ports, "join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -47,8 +47,11 @@ def cmd_join(ports: LandingPorts, team, a):
     team.save_wo(rec)
     if result.status == "joined":
         print(f"joined {a.wo}: {bookmark}")
-        finish_joined_folder(ports, team, rec, "join")
-        if _sync_warning(a.wo, result):
+        removed = finish_joined_folder(ports, team, rec)
+        warned = _sync_warning(a.wo, result)
+        if not removed:
+            sys.exit(KEPT)
+        if warned:
             sys.exit(SYNC_FAILED)
         return
     _sync_warning(a.wo, result)
