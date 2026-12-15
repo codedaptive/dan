@@ -879,6 +879,7 @@ CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 take
 [land]
 docs_model = "gpt-6.1-terra"   # Bob 12-11: Terra writes the docs, Sol 6.1 reviews until Terra is proven
 enabled = true   # switched on at the v5 move-over, 2026-11-08
+jin = 2   # Jin 2.0 (cjin) proves this team's changes (creator 2026-12-15, Dan switch; recorded at 1ba6b02ad)
 check = "/Users/bob/devlop/team-dan/design/dan/bin/codeteam-land /Users/bob/devlop/team-dan/design/dan/teams/codeteam-jj.toml tool-check"   # Python syntax is a Tao rule now (orc cbf7717f); was bin/py-syntax-check
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
