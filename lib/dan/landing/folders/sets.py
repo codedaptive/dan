@@ -10,7 +10,7 @@ from dan.landing.folders.zones import folder_lock_path
 from dan.landing.land_files import (
     SETS_FILE,
 )
-from dan.landing.shared.commands import GATE, die, git, out
+from dan.landing.shared.commands import GATE, die, git
 from dan.landing.shared.records import save_record
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
@@ -27,7 +27,7 @@ def ensure_zone_branch(ports: LandingPorts, team: Team, zone: str) -> str:
 
 
 def cut_partners(ports: LandingPorts, team: Team, zone: str, wo: str, partners: list[str]) -> list[str]:
-    bookmark = ensure_zone_branch(ports, team, zone)
+    ensure_zone_branch(ports, team, zone)
     if record_set := folders_membership.zone_set(ports, team, zone):
         partners = folders_partners.set_partners(ports, team, zone, record_set["members"], partners, joining=False)
     for word in partners:
@@ -38,9 +38,9 @@ def cut_partners(ports: LandingPorts, team: Team, zone: str, wo: str, partners: 
                 "cut without that partner or once that work has joined",
                 GATE,
             )
-    if conflict := partner_merge_conflicts(ports, team, bookmark, partners):
-        word, files = conflict
-        die(ports, f"wo-cut {wo}: partner {word} conflicts in {', '.join(files)}", GATE)
+    # Whether the partners merge is ccwuji's answer (folder request --with): it settles receipts and configured
+    # table unions, and refuses a real conflict naming the partner and files. A raw git merge here refused what
+    # ccwuji merges (aimodel #37236, #37305).
     return partners
 
 
@@ -51,35 +51,6 @@ def partner_side(ports: LandingPorts, team: Team, word: str) -> str:
         if not git(ports, team.repo, "rev-parse", "-q", "--verify", request, check=False).returncode:
             return request
     return f"refs/heads/zone/{partner}"
-
-
-def partner_merge_conflicts(
-    ports: LandingPorts, team: Team, bookmark: str, partners: list[str]
-) -> tuple[str, list[str]] | None:
-    previous = f"refs/heads/{bookmark}"
-    for index, word in enumerate(partners, 1):
-        side = partner_side(ports, team, word)
-        merge = git(
-            ports, team.repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", previous, side, check=False
-        )
-        if merge.returncode == 1:
-            return word, merge.stdout.splitlines()[1:]
-        if merge.returncode:
-            die(ports, f"cannot check merge with partner {word}: {merge.stderr.strip()}", 1)
-        if index < len(partners):
-            previous = out(
-                ports,
-                team.repo,
-                "commit-tree",
-                merge.stdout.strip(),
-                "-p",
-                previous,
-                "-p",
-                side,
-                "-m",
-                f"Check merge with {word}",
-            )
-    return None
 
 
 def end_set(ports: LandingPorts, team: Team, name: str) -> None:
