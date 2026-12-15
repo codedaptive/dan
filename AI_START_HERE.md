@@ -1,58 +1,57 @@
-# AI Start Here: Code Chi Dan
+# Agent guide to Code Chi Dan
 
-You are an AI agent arriving at this repository. Read this page before you change anything.
+Dan coordinates coding agents in a Git repository. A **zone** is the part of the repository a
+coordinator owns. Each request has its own Git worktree. Dan joins completed requests in a zone,
+combines them into one commit for approval and lands approved commits on an integration branch.
+The [README](README.md) walks through setup and publication.
 
-## What it is
+## Protect running teams
 
-Code Chi Dan turns a git repository into a working team of AI coding agents. It sets the team up, gives each agent
-one job, and moves every change from a written task to tested code on the main branch.
+Running teams load code from the live checkout of `main`. A change to a running team's manifest
+also changes that team's behavior. Work in your assigned checkout and use a disposable team for
+experiments. Keep its repository, remote, manifest and working folders separate from live teams.
 
-Its commands still carry their working names: `bin/codeteam` (setup), `v2/bin/codeteam2` (the runtime) and
-`bin/codeteam-land` (landing).
+## Find the contract
 
-## The one rule
+Start with the [branch flow specification](docs/design/SPEC-branch-flow-v5.5.md) for the rules
+that move work between branches. [Architecture decision records](docs/adr/) explain the choices.
+The [interface guides](docs/interfaces/) describe what each part provides to the others.
 
-**`main` is live for every team.** Every running team's loop, hooks and scripts run from the checkout of `main`, so
-each change that reaches it reaches every team at once.
+Read the affected package's `CONDITIONS.md` before editing it. Each entry pairs a behavior with
+the test that exercises it. Start at the command below and follow the imports into [lib/dan/](lib/dan/).
 
-- Never edit a live checkout. Work in your own folder.
-- Never test against a live team. Use a throwaway team or a scratch session, and remove it after.
-- A running team's manifest is live: a change to it is a change to that team.
+| Task | Entry point | Packages under `lib/dan/` |
+|---|---|---|
+| Read a manifest, create a team or render roles | [codeteam](bin/codeteam) | [manifest](lib/dan/manifest/), [runtime](lib/dan/runtime/), [team](lib/dan/team/) |
+| Start sessions and deliver messages | [codeteam2](v2/bin/codeteam2) | [cli](lib/dan/cli/), [scheduler](lib/dan/scheduler/), [patrol](lib/dan/patrol/) |
+| Manage worktrees, joins, approvals and publication | [codeteam-land](bin/codeteam-land) | [landing](lib/dan/landing/), [wujiflow](lib/dan/wujiflow/), [integration](lib/dan/integration/) |
+| Run zone checks and schedule builds | [zone-tool](bin/zone-tool), [codeteam-buildq](bin/codeteam-buildq) | [zone](lib/dan/zone/), [buildq](lib/dan/buildq/), [jin](lib/dan/jin/) |
+| Enforce file ownership and record reviews | [Claude Code hooks](share/claude-hooks/) | [hooks](lib/dan/hooks/), [program](lib/dan/program/) |
 
-## Where things live
+## Follow the dependencies
 
-| What | Where |
-|---|---|
-| The spec: how work flows | `docs/design/SPEC-branch-flow-v5.5.md`, and the other specs in `docs/design/`. They are in the team's development repository and are not published |
-| ADRs | `docs/adr/`: the record of why and when the spec changed. Build from the spec, not from an ADR. Not published either |
-| Interfaces between the parts | [`docs/interfaces/`](docs/interfaces/) |
-| Setting up a new team | [`docs/new-team.md`](docs/new-team.md) |
-| The runtime's runbook | [`v2/README.md`](v2/README.md) |
-| The charter and the team rules | Not in this repository. Each session loads them from its team folder's `team/claude/rules/` (`charter.md`, `global.md`, `product.md`, `crew.md`), generated from the agent catalog |
+A **port** is an interface for something outside the program, such as Git, a clock or a file.
+The [ports](lib/dan/ports/) declare these interfaces. [Adapters](lib/dan/adapters/) call real
+tools, and [fakes](lib/dan/fakes/) provide controlled substitutes in tests.
+[Program modules](lib/dan/program/) connect them to the code that makes decisions.
 
-## Where the code lives
+For example, follow a join from the [landing parser](lib/dan/landing/main/cli.py) to the
+[join operation](lib/dan/landing/folders/join.py) and the [Jin check](lib/dan/landing/checks/proof.py).
+The [publication check](lib/dan/landing/publication/gate.py) verifies the exact integration commit
+before Wuji moves the base. The [layer rules](lib/dan/layers.py) define which packages may
+import one another.
 
-| Path | What |
-|---|---|
-| `bin/codeteam` | The first command-line tool: setup, roles, status |
-| `v2/` | `codeteam2`, the loop on herdr that starts agents and delivers their mail |
-| `bin/codeteam-land`, `bin/land_v55/` | Landing: work orders, zone squashes, approval, landing, publishing |
-| `zone/`, `share/` | Zone build and test targets, hooks, compile slots |
+## Check your work
 
-To find code, its callers and what a change reaches, search with `rg` and read the files. Code Chi Ting will answer
-those questions as a code index; it is not wired into Dan yet.
+From the changed worktree, use Jin 2.0 to inspect the selection, run the affected tests and read
+the results.
 
-## Run the tests
+```sh
+cjin prove --plan
+cjin prove
+cjin show
+```
 
-| Purpose | Command |
-|---|---|
-| Run the tests your change reaches | `ccjin prove` |
-| See which tests would run and why, without running them | `ccjin prove --plan` |
-| `bin/codeteam` still parses | `python3 -m py_compile bin/codeteam` |
-
-## Code Chi
-
-Dan is part of [Code Chi](https://code-chi.ai), a family of small command-line tools for people and AI coding agents
-who work in one repository. Works with [MOOT](https://github.com/codedaptive/mootx01-ce).
-
-[`README.md`](README.md) is the same ground for a person; [`llms.txt`](llms.txt) is the index.
+If Jin cannot select tests, address the cause it reports before continuing. For changes to a
+landing decision, follow [Checking a landing rule](docs/gate-change.md). See
+[Contributing](CONTRIBUTING.md) for test placement and pull requests.

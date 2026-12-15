@@ -39,15 +39,15 @@ def test_jin2_role_proves_without_selectors(team, lane, roots):
     values = Approvals.ccjin_values(team, lane, "ccjin")
     assert "a request's checks" in values["ccjin_tests"]
     for field in ("ccjin_tests", "g1_tests", "join_rerun"):
-        assert "`ccjin prove`" in values[field] and "until it no longer exits 5" in values[field]
-    assert "`ccjin prove --plan`" in values["join_rerun"]
+        assert "`cjin prove`" in values[field] and "until it no longer exits 5" in values[field]
+    assert "`cjin prove --plan`" in values["join_rerun"]
     for field in ("g2_review", "lead_review"):
-        assert "`ccjin prove --plan` and `ccjin show`" in values[field]
-        assert "nothing" in values[field] and "`ccjin prove`" not in values[field]
-    assert values["lead_ccjin"] == ", `ccjin prove`, `ccjin show`"
+        assert "`cjin prove --plan` and `cjin show`" in values[field]
+        assert "nothing" in values[field] and "`cjin prove`" not in values[field]
+    assert values["lead_ccjin"] == ", `cjin prove`, `cjin show`"
     text = "".join(values.values())
     for verb in ("run", "status", "checks", "learn", "reproduce", "clean"):
-        assert f"ccjin {verb}" not in text
+        assert f"jin {verb}" not in text
     for token in ("unit checks", "app-unit", "lib/app", "--level", "--fresh", "--failed", "--only", "--reach", "{{"):
         assert token not in text
 

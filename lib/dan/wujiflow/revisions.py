@@ -2,6 +2,7 @@
 import re
 
 from dan.model.errors import JjError
+from dan.paths.landing import receipt_path
 
 _CHANGE_ID = re.compile(r"[k-z]+")
 
@@ -69,16 +70,32 @@ def fix_diff(self, cwd, reviewed, fix) -> str:
 
 
 def show(self, cwd, change_id, *, approved=None) -> str:
-    """Return the change's diff, or with approved only what changed since that commit (SPEC v5.5 §7.4).
+    """Show a commit, or list and diff every path changed since approval on the same base.
 
-    The change's commit comes from resolve_revision: its diff is `git show <commit>`, and what changed since approved
-    is the range-diff lines of `ccwuji rereview <approved> <commit>`, one per line."""
+    Across a move, compare the patches so unrelated changes on the new base stay out of the review.
+    """
     if not change_id:
         raise ValueError("a change ID is required")
     commit = self.resolve_revision(cwd, change_id)[1]
     if approved is None:
         return self.git.show_commit(cwd, commit)
-    return "\n".join(self.wuji.rereview(cwd, approved, commit)["lines"])
+    parent, approved_parent = self.git.parent_and_base(cwd, commit, f"{approved}^")
+    if parent != approved_parent:
+        return "\n".join(self.wuji.rereview(cwd, approved, commit)["lines"])
+
+    # Range-diff can omit paths. Read both sides of renames independently of the patch format.
+    work, receipts = [], []
+    for path in self.git.changed_paths(cwd, approved, commit):
+        group = receipts if receipt_path(path) else work
+        group.append("  " + (path if path.isprintable() else repr(path)))
+    listing = []
+    for heading, paths in (("Changed files:", work), ("Receipts:", receipts)):
+        if paths:
+            listing.extend([heading, *paths])
+    if not listing:
+        return ""
+    patch = self.git.patch(cwd, approved, commit).decode(errors="replace")
+    return "\n".join(listing) + "\n\n" + patch
 
 
 def unchanged_since(self, cwd, change_id, approved) -> bool:

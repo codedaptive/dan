@@ -19,7 +19,7 @@ def rule_text(ctx):
                 f". A change one of them needs goes to {ctx.ORC} as a NOTE naming the file and what it needs; "
                 "the lane that owns it makes it. A guard refuses edits there.")
     own = ", ".join(f"`{x}`" for x in [ctx.ZONE, *lane_rule(ctx).owns])
-    route = "ccjin prove" if prove_only(ctx) else "ccjin run" if jin_team(ctx) else None
+    route = "cjin prove" if prove_only(ctx) else "ccjin run" if jin_team(ctx) else None
     if not ctx.MOOT:
         return (f"You work for the {ctx.LANE} lane, in zone {own}, and nowhere else. Edit, build and test "
                 "only what is there" + _DOC_EXCEPTION + ". When other code needs a change, say so in your report (the lane sends "

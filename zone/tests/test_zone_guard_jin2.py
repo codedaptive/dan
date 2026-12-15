@@ -37,7 +37,7 @@ def test_prove_only(session, command, staff):
     session.state.AGENT_ID = "subagent"
     with pytest.raises(Denied) as denied:
         judge(session, command, staff)
-    assert str(denied.value) == "PKG:Run tests only through ccjin prove."
+    assert str(denied.value) == "PKG:Run tests only through cjin prove."
 
 
 @pytest.mark.parametrize("command", [
@@ -65,4 +65,4 @@ def test_legacy_advice(session, setting, advice):
 def test_notice(session, moot):
     session.MOOT = moot
     notice = rule_text(session)
-    assert "ccjin prove" in notice and "ccjin run" not in notice
+    assert "cjin prove" in notice and "ccjin" not in notice and "jin run" not in notice

@@ -4,6 +4,12 @@
 - A quoted zone key names one file in the Git common directory — zone/tests/test_codeteam_jj.py::test_zone_file_worktree_squash
 - Setup installs the guard and writes the exclude entry once — zone/tests/test_codeteam_ccwuji.py::test_setup_repo
 - Resolve unique change and commit prefixes, treating @- as HEAD — zone/tests/test_codeteam_jj_revisions.py::test_resolve_revision
+- Show the full commit on first review — zone/tests/test_codeteam_ccwuji_history.py::test_show
+- Compare patches across a change of base — zone/tests/test_codeteam_ccwuji_history.py::test_show_after_move
+- List both rename paths and deletions between same-base squashes — zone/tests/test_codeteam_jj_revisions.py::test_show_since_approval_lists_both_rename_paths_and_deletion
+- Include every changed path and group only root receipts — zone/tests/test_codeteam_jj_revisions.py::test_show_since_approval_groups_all_eighteen_paths
+- Keep each receipt on one line even in a receipt-only review — zone/tests/test_codeteam_jj_revisions.py::test_show_since_approval_receipts_only
+- Show no changes for identical trees on the same base — zone/tests/test_codeteam_jj_revisions.py::test_show_since_approval_unchanged_tree
 - Tree reads preserve Git ordering and reject filesets — zone/tests/test_codeteam_jj_file_list.py::test_file_list_revision
 - Refuse a bad revision or existing fix folder before creating a request — zone/tests/test_codeteam_jj_fix_folder.py::test_fix_folder_refused_before_add
 - Collapse a whole directory only when the request covers every tracked descendant — zone/tests/test_codeteam_ccwuji_folders.py::test_add_request_folder_collapse

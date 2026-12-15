@@ -55,7 +55,7 @@ def wait_for_verdict(ports: LandingPorts, team: Team, change: str | None, rec: d
         for member in cheap:
             member["no_build"] = label
     if jin2(team.m):
-        ports.emit(f"G7: run ccjin prove in {folder} with g7-run")
+        ports.emit(f"G7: run cjin prove in {folder} with g7-run")
     else:
         checks_owners.g7_steps(ports, team, folder, rec)
     save_record(ports, waiting, rec)

@@ -18,4 +18,4 @@ def prove_only(ctx) -> bool:
 
 def refuse_direct_run(ctx):
     if prove_only(ctx):
-        deny(PKG_ROUTE + "Run tests only through ccjin prove.")
+        deny(PKG_ROUTE + "Run tests only through cjin prove.")

@@ -62,7 +62,7 @@ def gate(
         left = proof["remaining"]
         work = (f"{left} tests in {(left + 59) // 60} batches, or " if left else "") + "discovery or builds"
         ports.emit(
-            f"Work remains in {folder} ({work}). Run ccjin prove there until it no longer exits 5, then land again.",
+            f"Work remains in {folder} ({work}). Run cjin prove there until it no longer exits 5, then land again.",
             file=ports.stderr(),
         )
     elif code:

@@ -112,18 +112,17 @@ def test_unchanged_since(history, tmp_path, reviewed, rework, expected):
     assert history.unchanged_since(tmp_path, reviewed["change_id"], reviewed["commit"]) is expected
 
 
-@pytest.mark.parametrize("with_approval", [False, True])
-def test_show(history, tmp_path, reviewed, with_approval):
-    wuji = history.wuji
-    if with_approval:
-        joined_request(wuji, tmp_path, "r2", "a/extra", "more work\n")
-        tip = wuji.squash(tmp_path, "a", "review updated")["commit"]
-        answer = wuji.rereview(tmp_path, reviewed["commit"], tip)
-        assert history.show(tmp_path, reviewed["change_id"], approved=reviewed["commit"]) == "\n".join(answer["lines"])
-    else:
-        text = history.show(tmp_path, reviewed["change_id"])
-        assert "a/file" in text
-        assert "+request work" in text
+def test_show(history, tmp_path, reviewed):
+    text = history.show(tmp_path, reviewed["change_id"])
+    assert "a/file" in text
+    assert "+request work" in text
+
+
+def test_show_after_move(history, tmp_path, reviewed):
+    joined_request(history.wuji, tmp_path, "r2", "a/extra", "more work\n")
+    history.wuji.advance_origin()
+    history.wuji.squash(tmp_path, "a", "review updated")
+    assert history.show(tmp_path, reviewed["change_id"], approved=reviewed["commit"]) == "a/extra"
 
 
 def test_fix_folder(history, tmp_path, reviewed):

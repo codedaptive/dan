@@ -1,75 +1,56 @@
 # Contributing to Code Chi Dan
 
-Thank you for your interest in Dan. This document explains how to contribute.
+Open an issue to describe a problem or discuss a design change. For a fix, open a pull request
+with the change and the tests that exercise it. Dan uses the [MIT license](LICENSE).
 
-The short version: open an issue to report a problem or propose an idea, or open a pull request with a change and
-its tests.
+## Report a problem
 
-> **License:** Dan is MIT licensed ([`LICENSE`](LICENSE)).
+Include the Dan commit you used, the command you ran, the output and what you expected.
+For setup or landing problems, include a small manifest that reproduces the behavior. Start
+with the [two-zone example](docs/examples/two-zone.toml) and remove private paths, tokens and
+account details. For a documentation error, link the page and identify the step that differs
+from the program.
 
----
+Report security issues privately through GitHub's
+[Report a vulnerability](https://github.com/codedaptive/dan/security/advisories/new) form
+or email <security@codedaptive.com>. Agents can run commands with the privileges of the
+person who starts them.
 
-## Issues: tell us what you know
+## Work in an isolated checkout
 
-If setup made something it should not have, an agent was started or stopped when it should not have been, or a
-landing moved a branch it should not have, open an issue and tell us. You do not need a fix in hand.
+Follow the [installation instructions](README.md#install). Dan runs from source.
+Use your own checkout and a disposable repository for changes that move branches, start
+sessions or install hooks. The [first run](README.md#first-run) shows how to preview setup.
+Keep running teams and their manifests out of experiments.
 
-A good issue has:
+## Choose where the change belongs
 
-- the commit of Dan you ran;
-- the smallest manifest that shows it ([`docs/examples/two-zone.toml`](docs/examples/two-zone.toml) is a place to
-  start);
-- the command you ran and what it printed;
-- what you expected.
+- Put Python packages under [lib/dan/](lib/dan/). Keep command and hook entry points in
+  [bin/](bin/) and [share/claude-hooks/](share/claude-hooks/). The [agent guide](AI_START_HERE.md)
+  maps commands to packages.
+- Declare each package's `KIND` in its `__init__.py`. Follow the
+  [import rules](lib/dan/layers.py). Put decisions in the logic packages and connect them
+  to external tools in [program](lib/dan/program/).
+- Update the package's `CONDITIONS.md` with the behavior and the test that checks it.
+  Describe what the code does and why the behavior matters.
+- Use [fakes](lib/dan/fakes/) for unit tests that need a clock, a file system or a process.
+  Use [contract tests](lib/dan/contracts/) to check that real and fake implementations agree.
+  Exercise command-line behavior in [program tests](tests/program/).
 
-A document that disagrees with the program is a bug too. Say which page and which command.
+## Check and submit
 
-Do not put a security problem in a public issue. See [Reporting security issues](#reporting-security-issues).
+Use Jin 2.0 from the root of your worktree. The repository's [Jin configuration](jin.toml)
+defines the test runner and the directories it searches.
 
----
-
-## Pull requests
-
-Keep a change focused, include its tests, and say what it does and why. For a large change, open an issue first to
-check the direction.
-
-### Build and test
-
-You need macOS, git, Python 3.11 or later, and Claude Code. There is nothing to build: the scripts run from the
-clone.
-
-| Purpose | Command |
+| Command | Purpose |
 |---|---|
-| Run the tests your change reaches | `ccjin prove` |
-| See which tests would run and why, without running them | `ccjin prove --plan` |
-| `bin/codeteam` still parses | `python3 -m py_compile bin/codeteam` |
+| `cjin prove --plan` | Preview which tests the change affects and why. |
+| `cjin prove` | Run the selected tests. |
+| `cjin show` | Inspect the results. |
 
-Never test against a team that is running. Use a throwaway team, like the one in the README's
-[First run](README.md#first-run), and remove it after.
+If the change affects a rule that allows work to advance, exercise it through
+[the landing commands](docs/gate-change.md) on a disposable team. Include a case the rule
+should refuse and one it should accept.
 
-### What a change is held to
-
-- **In `bin/land_v55/`, one public symbol per file,** named for it.
-- **Comments say what the code does now** and why, not what it used to do.
-- **A unit test uses no network, real service or timing.** A test that needs one of those is not a unit test.
-
-[`AI_START_HERE.md`](AI_START_HERE.md) says where each part of the code lives.
-
----
-
-## Reporting security issues
-
-**Do not report security-sensitive issues in public.**
-
-Dan starts agents that edit files and run commands with the privileges of the person who starts it. A security
-problem disclosed in a public issue is disclosed to everyone before it can be fixed.
-
-> **Security contact:** report privately through GitHub's
-> [Report a vulnerability](https://github.com/codedaptive/dan/security/advisories/new) form, or email
-> <security@codedaptive.com>.
-
----
-
-## A note on conduct
-
-Engage in good faith, assume good faith in others, and keep discussion focused on the work. That covers it.
+In the pull request, describe the behavior, explain the change and say how you checked it.
+Keep the discussion focused on the work and treat other contributors with respect.

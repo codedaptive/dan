@@ -1,4 +1,6 @@
 CCJIN = "ccjin"
+# Jin 2.0 is installed as cjin beside Jin 1 (ccjin) until every team has switched; a Jin 2 team's roles name cjin.
+JIN2_CLI = "cjin"
 
 _PROCESS_RULE_OPENING = (
     "## Your work, and what is not yours\n\n"

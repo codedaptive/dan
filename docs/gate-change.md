@@ -1,145 +1,116 @@
-# Proving a gate change
+# Checking a landing rule
 
-A gate change is proven by a real `codeteam push-up` through the new gate on a throwaway team, never by running the
-gate line by hand (R-6, S-10). The push-up's output is the proof, quoted where the change is asked for.
+A **gate** is a decision that lets a change advance or sends it back for work. Check a
+gate through the Dan command that makes the decision. Running a checker by itself misses
+the working directory, environment, Git state and saved results Dan uses.
 
-## When this applies
+Use this procedure when you change the team's coding rules, test selection, approval
+policy, publication checks or the environment a tool receives.
 
-- a change to a team's `gate` line in its manifest;
-- a change to the PATH or environment bin/codeteam gives the gate (the `os.environ["PATH"]` line near the top of
-  bin/codeteam, and the environment it sets for its subprocesses);
-- a change to a tool the gate runs.
+## Prepare a disposable team
 
-This includes Orc's merge gate and the lane tests (S-10).
+Use a separate [team setup](new-team.md) with a disposable Git repository and remote.
+Keep the agents halted while you drive the commands yourself. Choose a zone with a
+small code change and a test that exercises it. The example uses an `app` zone and
+a work order named `empty-input`. A work order records the goal and the condition
+that tells the lead when the request is done.
 
-Do not run the line by hand. A by-hand run uses your shell's PATH, not the one bin/codeteam gives the gate. The
-by-hand runs of 02:57 and 04:08 on 2026-11-02 missed the PATH line in bin/codeteam (S-9, withdrawn bullet), and the gate then refused every
-push-up for 41 minutes (R-6).
+Run the examples in one shell from the Dan checkout that contains your change.
+Set `manifest` to the absolute path of the disposable team's manifest. Confirm
+that its `repo`, `base`, `worktree_root` and remote all belong to the trial.
+The team should have [Jin 2.0 enabled](new-team.md#10-enable-landing-and-preview-setup)
+and use reviewer approval for this example.
 
-Never try it on a live team (rules/product.md). Every command below uses a scratch folder and a manifest in it.
+```sh
+land="$PWD/bin/codeteam-land"
+request=$(python3 "$land" "$manifest" wo-cut app empty-input \
+  --goal "Reject an empty input file" \
+  --done "The importer reports empty input and creates no records")
+```
 
-## Steps
+The command prints the path of the new request worktree, captured here in `request`.
+Check that the path belongs to the disposable team before editing.
 
-Run these in one shell, in order. The variables carry from one step to the next.
+## Exercise both outcomes
 
-**0. The codeteam under test.** Use the bin/codeteam of the worktree that holds the change, never
-the live checkout of main:
+First make a change that should fail the rule under review. For example, add an empty-input
+test and leave the importer unchanged. Save the work in the request folder and check it.
+Run each command separately and inspect the result before continuing.
 
-    CT=/path/to/your/worktree/bin/codeteam
+```sh
+(cd "$request" && ccwuji save "Check the empty input case")
+(cd "$request" && python3 "$land" "$manifest" tool-check --wo empty-input)
+python3 "$land" "$manifest" join empty-input
+```
 
-Set a git identity, and point codeteam's config files into the scratch folder, as tests/run.sh does, so the live
-ones are never read or written:
+The rule check runs in the request worktree. A join requires a passing rule check for the
+saved tree. Dan asks Jin to check the request against the zone's current commit with
+`cjin prove --base <commit>`. If the request moves onto newer zone work, Dan checks it
+against the new commit before joining it.
 
-    export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-    SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/gate-change.XXXXXX")
-    export GIT_CEILING_DIRECTORIES="$SCRATCH"
-    export CODETEAM_CLAUDE_JSON="$SCRATCH/claude.json"
-    echo '{}' > "$CODETEAM_CLAUDE_JSON"
-    export CODETEAM_WINDOWS="$SCRATCH/no-windows.toml"
+For a request gate, confirm that the expected rule stopped the join, the zone stayed at
+its previous commit and the request folder still contains your work. Fix the cause,
+save the correction with `ccwuji save "Reject empty input"` in that folder and repeat
+`tool-check` and `join`. A successful join can remove the request folder.
 
-**1. The product repos and the base checkout.** Three pieces: `github` is the origin (codeteam backs branches up
-there), the bare clone `repos/gatedemo.git` is the anchor codeteam works in, and the base checkout is a worktree of
-the anchor in `design/`:
+For a later gate, start with a request that passes the earlier steps. Introduce the
+condition you want to check at the relevant step below. Stop at the first unexpected
+result. Use a fresh work order for a correction after a successful join.
 
-    mkdir -p "$SCRATCH/seed/kits/AKit" "$SCRATCH/repos/github" "$SCRATCH/team/design"
-    git init -q -b develop "$SCRATCH/seed"
-    echo a > "$SCRATCH/seed/kits/AKit/a"
-    echo s > "$SCRATCH/seed/README"
-    git -C "$SCRATCH/seed" add -A
-    git -C "$SCRATCH/seed" commit -qm init
-    git init -q --bare -b develop "$SCRATCH/repos/github/gatedemo.git"
-    git -C "$SCRATCH/seed" push -q "$SCRATCH/repos/github/gatedemo.git" develop
-    git clone -q --bare "$SCRATCH/repos/github/gatedemo.git" "$SCRATCH/repos/gatedemo.git"
-    git -C "$SCRATCH/repos/gatedemo.git" worktree add -q "$SCRATCH/team/design/gatedemo-develop" develop
+## Check the zone and review the squash
 
-**2. The throwaway manifest.** Its top-level keys come before the first table, so the `gate` line goes above
-`[[lanes]]`. The team has one lane, `AKit`, the one folder in the seed:
+The coordinator checks the joined work with the zone integration command, `zit`.
+Once it passes, combine the zone's work into one commit, called a **squash**.
 
-    cat > "$SCRATCH/gatedemo.toml" <<EOF
-    product = "gatedemo"
-    repo = "$SCRATCH/team/design/gatedemo-develop"
-    base = "develop"
-    worktree_root = "$SCRATCH/team"
-    gate = "python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'"
+```sh
+python3 "$land" "$manifest" zit app
+python3 "$land" "$manifest" squash app -m "Reject empty input"
+```
 
-    [[lanes]]
-    glob = "kits/*"
-    EOF
+The squash output gives a change ID and a commit ID. Set `change` and `commit` to those
+values. The change ID follows the squash across revisions. The commit ID identifies
+the exact revision the reviewer sees.
 
-Put the gate under test in the `gate` line. Quoting rules for it:
+```sh
+python3 "$land" "$manifest" show "$change"
+python3 "$land" "$manifest" would-merge "$change"
+```
 
-- The value is a TOML basic string in double quotes. Single quotes inside it are fine. A double quote inside it must
-  be written `\"`, and a backslash must be doubled.
-- The gate runs through Python's `str.format` with `target` set to the branch. The only brace it may contain is
-  `{target}`. Any other `{` or `}` makes the push-up fail with a Python error before the gate runs.
-- The gate runs in the lane's worktree with `shell=True`, so `$VAR` and `$(...)` are the shell's. If the gate
-  contains `$`, write the manifest with the gate line in its own quoted heredoc (`<<'EOF'`), not the unquoted one above.
+The second command tries the merge without moving the integration branch. Review the
+diff and check the result. Approve only the revision you reviewed.
 
-**3. Init the team.** Look at the plan first, then build it. `--dry-run` changes nothing:
+```sh
+python3 "$land" "$manifest" approve "$change" "$commit"
+```
 
-    "$CT" init "$SCRATCH/gatedemo.toml" --all-lanes --dry-run
-    "$CT" init "$SCRATCH/gatedemo.toml" --all-lanes
+## Check integration and publication
 
-The plan names one lane, `AKit`. The lane's worktree is `workcrews/AKit/gatedemo-exchange-AKit` under the team
-folder.
+The integrator lands the approved squash on the integration branch. For a code change,
+Dan waits for the integration check, called G7.
 
-**4. One in-zone commit in the lane's worktree.** Find the worktree by its branch, `lane/AKit`:
+```sh
+python3 "$land" "$manifest" land-change "$change"
+python3 "$land" "$manifest" g7-run
+```
 
-    LANE_WT=$(git -C "$SCRATCH/repos/gatedemo.git" worktree list --porcelain | awk '/^worktree /{w=$2} /^branch refs\/heads\/lane\/AKit$/{print w}')
-    echo "$LANE_WT"
-    echo "gate proof" > "$LANE_WT/kits/AKit/gate.txt"
-    git -C "$LANE_WT" add kits/AKit/gate.txt
-    git -C "$LANE_WT" commit -qm "A adds gate.txt"
+Dan runs `cjin prove` in the integration worktree and records the tested commit and
+Jin result IDs. If the check fails, confirm the base stayed put. Use `cjin show` in
+the integration worktree to inspect the results. A refusal to select tests also stops
+the landing. Resolve the cause Jin names before trying again.
 
-The file must sit inside the lane's zone (`kits/AKit`). A path outside the walls is refused before the gate runs
-(R-3), so an out-of-zone commit would test the walls, not the gate.
+**The next command publishes to the trial team's base and can push to its remote.**
+Run it only after the integration check passes.
 
-**5. Push up through the new gate.** Run it under cron's bare PATH, as the live loops run codeteam. bin/codeteam
-adds its own PATH in front of this one, so the gate sees what the loops see. For a PATH change this is the whole
-point of the run:
+```sh
+python3 "$land" "$manifest" land-verdict "$change" pass
+```
 
-    env PATH=/usr/bin:/bin "$CT" push-up "$SCRATCH/gatedemo.toml" AKit -f gate1 -m "gate proof"
+Before moving the base, Dan asks `cjin proven <commit>` about the exact integration
+commit. This lookup starts no tests. If the commit changed or Jin cannot confirm it,
+the base must stay where it was. On success, compare the base with the commit that
+passed the check.
 
-Two outcomes:
-
-- Accepted: `pushed feature gate1 to exchange as <sha>`. Quote this line as the proof.
-- Refused: `gates refused the move to exchange (<gate> exit N):`, then the gate's own output. Nothing moves, and the
-  push-up exits non-zero. Quote this line too: a refusal under the new gate is also evidence.
-
-**6. Read the result.** The feature is on the throwaway exchange:
-
-    git -C "$SCRATCH/repos/gatedemo.git" show exchange:kits/AKit/gate.txt
-
-An accepted push-up also writes the python3 and git versions it ran with into the feature's record, under
-`tool_versions` (R-5). The record is `team/team.json` under the team folder (`$SCRATCH/team`):
-
-    python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['features']['gate1']['tool_versions'][-1])" "$SCRATCH/team/team/team.json"
-
-Each entry holds the exchange commit, and `python3` and `git` as `<first line of --version> (<path>)`, resolved
-on the PATH bin/codeteam gave the gate, then in ~/.local/bin. Quote it with the push-up line: it shows which python3 the gate ran.
-
-**7. Remove the team, then the scratch folder.** `teardown` removes the team's worktrees, sessions and branches. It
-also unregisters the CodeGraph projects `init` pinned for the team's worktrees, and any project CodeGraph registered
-on its own under the team's `workcrews/`. It does that with `codegraph project remove`, which deletes nothing on disk,
-so no manual step is needed. It keeps the base checkout and the product repo, so the scratch folder itself is removed
-by hand:
-
-    "$CT" teardown "$SCRATCH/gatedemo.toml" --dry-run
-    "$CT" teardown "$SCRATCH/gatedemo.toml"
-    rm -rf "$SCRATCH"
-
-Remove only the folder `mktemp` made in step 0.
-
-## The standing example
-
-tests/run.sh's push-up gate check (R-5) is this procedure run as a test. Its throwaway team's gate asserts that
-`command -v python3` is `/opt/homebrew/bin/python3` at Python 3.11 or later. It asserts on the command path and not on
-`sys.executable`: Homebrew's python3 is a symlink, and `sys.executable` reports its versioned target under
-`/opt/homebrew/opt/`, not `/opt/homebrew/bin/python3`, so a prefix test on it fails under the right interpreter.
-
-## Where the rules are
-
-- R-6 (the rules register, not in this repository): a gate change is proven by a real push-up through it on a throwaway team.
-- R-5 (the rules register, not in this repository): bin/codeteam puts Homebrew first on the PATH it gives every tool; the gate proof runs
-  under cron's bare PATH.
-- S-10 (the settled list, not in this repository): what a gate change covers, and the rule's reasons.
+In the pull request, include the input that triggered the refusal, the reason Dan
+gave, the corrected input and which branches moved. The
+[landing tests](../tests/unit/test_landing_proof.py) show how to exercise a moved
+commit, a refused request and an incomplete run in isolation.

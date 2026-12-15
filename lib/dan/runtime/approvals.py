@@ -1,4 +1,5 @@
 from __future__ import annotations
+from dan.runtime import role_text
 
 from dan.manifest.reader import runs_ccjin
 from dan.runtime.policy import approval_mode, review_mode, role_jin_version
@@ -136,6 +137,8 @@ class Approvals(Resources):
         version = role_jin_version(t)
         if version is None:
             return {}
+        if version == 2:
+            ccjin = role_text.JIN2_CLI
         show = f"`{ccjin} show`"
         if version == 2:
             run = f"`{ccjin} prove`"

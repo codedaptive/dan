@@ -1,144 +1,187 @@
-# Starting a new codeteam team
+# Starting a team
 
-How to bootstrap a team so it builds fast and works on its product from day one. Written 2026-11-05 from what
-went wrong on earlier teams: a lane layout that did not match the code's
-dependencies, a build that recompiled the whole crate on every edit, release builds in daily work, vendored code
-rebuilt in every worktree, tests leaking temp files, agent files and MCP servers left from other teams, and an
-orchestrator doing lane work. Each step below says what to check and what it costs to skip.
+A team works on one Git repository. Its **manifest** is a TOML file that assigns files to
+agents and tells Dan where to build, check and publish changes. Start with the
+[two-zone example](examples/two-zone.toml) and the [installation instructions](../README.md#install).
 
-The team does not start until every step is done: `team/HALTED` stays in place until the last one.
+Run the commands from the Dan checkout. Set `manifest` to the absolute path of your own
+manifest under a `teams` directory. Use a unique filename that matches the product name in
+your agent catalog. For a new product named `hello`, make a working copy as follows.
 
-## 1. The mission (the owner writes; the designer refines)
+```sh
+manifest="$PWD/teams/hello.toml"
+cp -i docs/examples/two-zone.toml "$manifest"
+```
 
-A mission says what to build and what it must match. Besides that, it answers four questions before any lane
-exists:
+If the file already exists, decline the overwrite and choose a new name. Edit the copy
+to match your repository before running setup.
 
-1. **Layout.** The packages or crates, and which depends on which. Lanes follow this graph (step 3).
-2. **Build and test.** The commands for a quick check, one zone's tests, and the full suite; how long each should
-   take; what never runs in daily work (release, benchmarks, live services).
-3. **Fixed inputs.** Vendored or pinned code that never changes here (a parser kernel, a pinned SDK, shared kits):
-   it is built once, not per worktree (step 5).
-4. **Done.** The acceptance test that says the product is finished, and who runs it.
+## 1. Write the mission
 
-## 2. The repo
+Describe the product, the packages it contains, the checks each package needs and the
+outcome that counts as done. Give the team a concrete acceptance case. For example, a
+command that imports a file should say what happens when the file is empty.
 
-- Created with `gh repo create codedaptive/<name> --private`; every remote is
-  `https://github.com/<owner>/<repo>.git` (gh's token; never an ssh address).
-- The base checkout at `~/<repo>` (or under `.repos/`), linked as `team-<name>/design/<name>-<base>`.
-- `.gitignore` covers the build output (`cargo-target/`, `target/`, `.build/`, `node_modules/`, `.codegraph/`).
+Set the top-level `mission` key to the file you wrote. Relative paths start at the manifest's
+directory. With no setting, Dan reads `team/MISSION.md` under `worktree_root`.
 
-## 3. Lanes from the dependency graph
+## 2. Choose the repository and remotes
 
-- **One lane per package or crate where possible.** A lane that owns a module inside one big crate pays for every
-  other lane's edits: each edit anywhere rebuilds the whole crate (one team: one crate, seven lanes, 39 of 69
-  job-hours a day spent compiling).
-- **Draw the dependency graph first** (which package uses which, in production code). Lanes at the bottom (used by
-  others, using few) split cleanly; a cycle between would-be lanes is either one lane or a refactor to do first.
-- **A single-crate repo that must stay one product is still a workspace:** one crate per lane, one binary crate
-  on top. The product ships the same.
-- Each lane owns its package folder and its tests (`path` lanes where the package is a folder; `owns` only where a
-  lane's code is scattered). The orchestrator owns the workspace root (`Cargo.toml`, `Package.swift`, the
-  Makefile) and whatever no lane owns. Any lane may also edit the paths the manifest's `lane_shared` lists
-  (`Cargo.toml` on a Rust team; SPEC-branch-flow-v5.5 §20).
+Set `product`, `repo`, `base` and `worktree_root` above the first TOML table. Use a dedicated
+team folder for `worktree_root`. Point `repo` at a checkout of `base` with an initial commit.
+The usual layout is a checkout named after the repository and branch under the team's
+`design` directory. Set `repo_name` if the checkout's name differs from the repository name.
 
-## 4. Build setup (the manifest's [env]; proven settings)
+Setup checks that the Git remote `origin` is reachable and that the GitHub CLI is signed in.
+Use an HTTPS remote for GitHub. Check the account with `gh auth status`.
 
-Set all of these in the new team's manifest before the first session starts, and check them with one build:
+Decide separately where published work and backups go.
 
-| Setting | Why |
+| Operation | Setting |
 |---|---|
-| `CODETEAM_CARGO_TARGET = "1"` | builds go to `<worktree>/cargo-target`, which warm clones and the sweep cleans |
-| `CODETEAM_WARM = "1"` | every new request worktree starts as a copy-on-write clone of its lane's build |
-| `RUSTC_WRAPPER = ".../bin/sccache-wt/sccache"`, `SCCACHE_CACHE_SIZE = "200G"` | compiled dependencies shared machine-wide |
-| `CARGO_INCREMENTAL = "1"` | a small edit recompiles only what changed (sccache-wt sends these compiles straight to rustc); the landing tool's own builds run with 0 |
-| `CARGO_PROFILE_DEV_DEBUG = "line-tables-only"`, same for TEST | smaller build folders, backtraces keep file:line |
-| `CARGO_PROFILE_RELEASE_LTO = "false"`, `..._CODEGEN_UNITS = "16"` | a stray `--release` costs minutes, not an hour |
-| Swift: `MOOT_SWIFT_XCODE = "1"` (or the product's equivalent) | Swift through Xcode's compile cache |
+| Publish the integration commit | Wuji advances `base` and normally pushes it to `origin`. To move only the local base, run `git config --local codeteam.publishPush false` in the product checkout. |
+| Back up working branches | The scheduler mirrors them under `refs/backup/` on `origin` by default. Set the top-level `mirror_remote` to another remote or to `""` to turn off the mirror. |
+| Keep a practice team isolated | Use a disposable remote, set `local_only = true` to disable branch backups and set the Git publication option above. |
 
-Then check: two request worktrees in a row, the second's first build should take seconds, not minutes.
+## 3. Assign zones
 
-## 5. Fixed inputs are built once
+A **zone** is a set of files with one owner. Each `[[lanes]]` table names a zone, its
+coordinator's job and the files it owns. Match zones to package boundaries and keep a
+package's tests with its code. Assign every code package to a zone.
 
-Vendored code that never changes (a parsing kernel, generated grammars, C sources) goes in its own package, and the
-product depends on it through a fixed path: a `[[pins]]` checkout codeteam keeps at `team-<name>/<pin>/current`.
-Every worktree then sees the same path and reuses the compiled result. Built from a path inside each worktree, it
-recompiles in every worktree (one team rebuilt five C grammars in every request).
+- Use `path` for a single directory. For scattered files, use `path = "."` and list paths or
+  patterns in `owns`. For a zone using `owns` or a root path, supply the repository's unit
+  check identifiers in `jin_checks.unit` so Dan can render its role.
+- List other zones the code needs in `deps`. Dan includes those dependencies in working
+  folders without giving the agent ownership of them.
+- Use top-level `orchestrator_owns` for files the orchestrator maintains and `lane_shared`
+  for files that any zone may edit. Keep shared paths narrow.
 
-## 5a. A CodeGraph index in every worktree
+## 4. Configure builds
 
-`codeteam init` pins each standing worktree in CodeGraph and seeds its index from a sibling that has one
-(`codeteam-seed-index`, about a second); the worktree hook does the same for request worktrees. A worktree with no
-index sends its agents back to grep (one team, 2026-11-06: 28 of 41 lane worktrees had none). The first index in a new
-repo is built once, by the first query in its base checkout.
+Put environment variables that agents need under `[env]`. Keep build output out of Git.
+For Rust, [the compiler wrapper](../bin/sccache-wt/sccache) shares cached work across
+checkouts. For Swift, [the Xcode runner](../bin/swift-test-xcode) uses Xcode's build cache.
+The [setup checker](../lib/dan/runtime/check_team/setup.py) lists the settings for each.
 
-## 6. Make targets the agents use
+## 5. Make dependencies available
 
-The product's Makefile (or codeteam's zone.mk defaults) must have, before lanes start:
-- `make check`: a type-check, the push gate, in seconds.
-- `make zone-test-one DIR=<package>`: one package's tests, through the build queue, with a record. One call per
-  port for a whole zone; a filter only for a handful.
-- `make zone-test`: the zone's whole suite (its `ZONE_TEST`), through the build queue at the `full` class by default.
-- `make warm`: what codeteam's worktree hook runs.
-- `make zone-clean`: removes the worktree's build output (codeteam's zone.mk gives it to every team; a product
-  Makefile may add its own `clean`).
+List files each request needs at the repository root in `[land] root_files`. Include the
+project's build configuration, test configuration and rule files. A request folder can
+contain only a subset of the repository, so check that a fresh folder can load its inputs.
 
-Write the exact commands, per port, in the product notes' "Test calls" table, including a **whole zone** row.
+## 6. Configure checks
 
-## 7. Tests
+Dan checks coding rules with [Tao](https://github.com/codedaptive/tao) using `tao.toml`
+by default. Set `check_rules` in `[land]` for another rules file. A team with its own
+compatible checker can set `check_command` in the same table.
 
-- No test leaves files behind: temp folders are dropped at the end (one team's tests left 1,714 repos).
-- A test over 5 seconds alone is fixed or carries `// slow: <reason>`.
-- Nothing in daily work reaches a live service, a model or the network.
-- `--release`, benchmarks and performance runs only when the owner says (a ruling in the mission).
+[Jin](https://github.com/codedaptive/jin) selects tests by the files they compile or load.
+Configure the product's runner in `jin.toml`. Dan's own [runner configuration](../jin.toml)
+shows how to name the program and its test directories.
 
-## 8. Agents
+## 7. Record the tests
 
-- Build the team's agents from the catalog: a product in `agent_catalog/v4/products/<name>/` (`product.toml`,
-  `rules/product.md`, `rules/team-layout.md`), then `generate.py <name> --install ~/team-<name>`. Never hand
-  copies: they drift and miss fixes (stale references to old servers, missing hooks).
-- `rules/product.md` says what the product is, its ports, its test calls (step 6) and its layout (step 3), and is
-  checked against the repo before the team starts: a wrong command there costs every lane.
-- Every standing role gets `refocus`; the `zone-tests` skill is preloaded where anyone builds.
-- The team's `claude/hooks` has `capture-metrics.sh` (the status line) and settings link codeteam's hooks.
+In the product checkout, run `cjin prove --record` to record which files the tests use.
+Finish recording on the machine that will run the team and resolve any oversized units
+Jin reports. Use `cjin prove --plan` to inspect the selection for a change. Enable Jin 2.0
+for this team in step 10 once recording is complete.
 
-## 9. MCP and permissions
+## 8. Prepare the agents
 
-- `codeteam/mcp.json` gives every team codegraph; team-only servers go in the manifest's `[v2] mcp_extra`.
-- No `.mcp.json` in the repo unless the product needs one (a stray one can shadow codegraph and carry
-  servers from another team).
-- The global settings allow the memory tools agents use daily; nothing an agent needs every day is "ask".
+The agent catalog is a collection of agent definitions, rules, skills and commands.
+Prepare an entry for the product named by the manifest filename before setup. The
+[setup code](../lib/dan/runtime/init/provision.py) shows where Dan looks for the catalog
+generator and how it installs the product's files.
+Dan uses [role templates](../roles/) to turn the manifest into instructions for each session.
 
-## 10. Staff and rules
+The designer maintains the plan, the orchestrator assigns work and each coordinator manages
+one zone. Give each assistant a unique `name`, an `agent` from the catalog and either a
+working area (`tier`) or a dedicated folder (`home`). For example, add these entries for
+the designer and the integrator who combines approved changes.
 
-- Orchestrator routes and merges; it starts no leads for lane work. Work that crosses lanes but is one job
-  (upstream PRs, a release) is its own lane, not the orchestrator's.
-- A designer from day one: it holds the discussions with the owner and the plan; the orchestrator keeps the queue.
-- The harness rule is in every role file (codeteam adds it); the owner's specs are fixed (clarify, never change).
-- Models from the roster (the manifest's `orc_model`, `lane_model` and the product's `[models]`).
+```toml
+[[assistants]]
+name = "Designer"
+role = "designer"
+agent = "repo-designer"
+tier = "design"
 
-## 10a. Branch flow v5: every team lands (2026-11-06)
+[[assistants]]
+name = "Integrator"
+agent = "integration-builder"
+tier = "integration"
+```
 
-A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as built: `SPEC-branch-flow-v5.1.md`), never on exchange and push-up:
+A new landing team also gets a documentation agent if the manifest omits one.
 
-- The manifest has `[land] enabled = true` and the zones. Stage 6's validation tier defaults to a local `validate-suite`
-  in `<worktree_root>/land/validate`; `[land.validate]` (`local = true`, `path`, `suite`) sets a team's own local tier.
-- `codeteam-land <manifest> install-hook` writes the union merge attributes (the append-only logs merge by union,
-  v5.1 §5) and unsets `hook.codeteam-land.event` and `.command`. Wuji's own guard
-  (`.git/hooks/reference-transaction`, from `ccwuji guard install`, which the landing script's setup runs) is the one
-  guard (SPEC v5.5 §11 step 4), and `codeteam-check-team` reports the config hook as a FIX if it is set.
-  Then `alpha-install` (the validation clone), `service install` (the queue, recheck and validation runners:
-  `queue-run`, `recheck-run`, `validate-run`).
-- No standing lane worktrees: coordinators work in `workcrews/<lane>`; every lead's tree is cut from integration.
-- The orchestrator's and designer's own edits land as `orc` work orders.
+## 9. Review permissions and tools
 
-## 11. Before unhalting
+Agents run under your Claude Code account. Review the [hooks](../share/claude-hooks/) and
+the folders the team can edit. Put `trust = false` above the first table to skip marking
+launch folders as trusted in `~/.claude.json`.
 
-Run `codeteam-check-team <name>`: it checks every step above that a machine can check (build settings, ignores,
-make targets, the catalog install, skills, hooks, MCP, a designer, the plugin, the v5 hook, queue, recheck and
-validation runners and the validation tier) and lists what to fix. A team that ships a CLI tool lists it in its
-manifest as a tools list (`tools = ["<tool>", ...]`), and the check reports each listed tool's version against that
-manifest's repository. Then one work order end to end on a throwaway change:
-a lead in its own tree cut from integration, warm in seconds, units green (Stage 1), `codeteam-land land` (Stage 2
-integration check in the tree), the landing runner's merge (Stage 3), review after landing, Stage 6's `validate-run`
-passing on the new tip (its row in `land/validation-results.jsonl`), and Stage 7 promoting it. Then remove `team/HALTED` and
-run `v2/bin/codeteam2 up teams/<team>.toml`.
+The Model Context Protocol (MCP) lets an agent call tools supplied by other programs.
+Dan passes [mcp.json](../mcp.json) to Claude Code. Its server list is empty by default.
+To add servers for one team, set `mcp_extra` under `[v2]` to a configuration file or a list
+of files. Use absolute paths. The [CodeGraph example](../share/mcp-codegraph.json)
+shows how to expose code navigation tools such as `codegraph_explore` for source and
+`codegraph_callers` for call sites.
+
+For a new team, setup checks the global Claude Code permissions in `~/.claude/settings.json`.
+It looks for the MOOT memory search tool, `moot_memory_search`, in `permissions.allow` and
+checks that `permissions.ask` has no MOOT entries. Review those permissions before granting
+the team access to a memory service.
+
+## 10. Enable landing and preview setup
+
+Update the existing `[land]` table. The following example assumes the product uses the
+default Tao rules file. Keep any other root files the project needs.
+
+```toml
+[land]
+enabled = true
+v55 = true
+history = "ccwuji"
+jin = 2
+root_files = ["jin.toml", "tao.toml"]
+```
+
+Wuji manages Git history. The integer `jin = 2` selects Jin 2.0 for this team.
+Listing `jin.toml` makes the file available in request folders. A coordinator combines
+finished work into a single commit called a squash. Add a review assistant for squashes
+or set `approval = "scripted"` in this table for automated approval.
+
+```sh
+python3 bin/codeteam init "$manifest" --all-lanes --dry-run
+```
+
+Check the team folder, zones and proposed actions. Resolve any `would stop` line and
+preview again. When the plan matches your intended setup, run it.
+
+```sh
+python3 bin/codeteam init "$manifest" --all-lanes
+```
+
+Setup installs the agents, renders roles, configures Wuji's branch guard and merge
+attributes, sets up landing services and registers the team with herdr. It leaves a new
+team halted while you check the configuration.
+
+## 11. Check and start the team
+
+```sh
+python3 bin/codeteam-check-team "$manifest"
+```
+
+Read each `FIX` line, correct the setting and repeat the check. Complete any actions
+that setup printed under `still to run`. Exercise [one disposable work order](gate-change.md)
+before starting the team. Keep that trial separate from your production repository.
+
+```sh
+python3 v2/bin/codeteam2 unhalt "$manifest"
+python3 v2/bin/codeteam2 status "$manifest"
+```
+
+The first command clears the halt and starts the scheduler and standing agents.
+The second shows sessions and waiting messages. See [Run a team](../README.md#run-a-team)
+for sending work, following messages and stopping the team.
