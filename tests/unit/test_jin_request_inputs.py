@@ -159,3 +159,12 @@ def test_checkout_recovers_omitted_nested_declaration(request_inputs, monkeypatc
     monkeypatch.setattr(inputs, "git_stdout", read_blob)
     (key, _, selected), = covering_checks(ports, team.repo, ["src/main"], {"tools/release/jin.toml"})
     assert key == "nested" and selected == ["src", "tools/release", "tools/release/jin.toml"]
+
+
+def test_join_leaves_another_zones_covering_check_to_the_landing_run(request_inputs, monkeypatch):
+    ports, team, _, base = request_inputs
+    fake_tree(ports.files, team.repo, FILES)
+    monkeypatch.setattr(checks, "own_diff_paths", lambda *args: ["src/tools/build.py"])
+    monkeypatch.setattr(checks, "_own_check_ids", lambda *args: {"some-other-check"})
+    rec = dict(tree=str(team.repo), wo="w", base=base, zone="lib")
+    checks.require_check_inputs(ports, team, rec, {PAYLOAD: "unproven"})

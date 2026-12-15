@@ -7,6 +7,7 @@ from pathlib import Path
 
 from dan.landing.checks.context import tool_check_base
 from dan.landing.checks.inputs import covering_checks
+from dan.landing.checks.selection import zone_check_ids
 from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash, own_diff_paths
 from dan.landing.folders.paths import SparseTree
 from dan.manifest.reader import runs_ccjin
@@ -94,6 +95,11 @@ def require_check_inputs(ports: LandingPorts, team: Team, rec: dict, verdicts: d
             return
         tree = SparseTree(ports.history.file_list(folder, "HEAD"))
         checks = covering_checks(ports, folder, changed, tree.files, strict=True)
+        # Only the joining zone's own checks gate its join. A covering check of another zone, which this lane's
+        # walls do not let it run, is left to the landing run, as before (moot #72480).
+        own = _own_check_ids(ports, team, folder, rec.get("zone"))
+        if own is not None:
+            checks = [(key, level, inputs) for key, level, inputs in checks if key in own]
         present = set()
         for key, level, inputs in checks:
             for path in tree.input_files(inputs):
@@ -106,3 +112,15 @@ def require_check_inputs(ports: LandingPorts, team: Team, rec: dict, verdicts: d
                 raise ValueError(f"{key} is {verdicts.get(key) or 'unrun'}; run the check before joining")
     except (OSError, RuntimeError, ValueError) as error:
         die(ports, f"join {rec['wo']}: {error}", GATE)
+
+
+def _own_check_ids(ports: LandingPorts, team: Team, folder: Path, zone: str | None) -> set[str] | None:
+    """The check ids the joining zone owns at any level, or None when the zone is unknown or its ids cannot be read
+    (then every covering check stays in scope, the stricter answer)."""
+    if not zone:
+        return None
+    try:
+        return {key for level in ("unit", "zone", "integration")
+                for key in zone_check_ids(ports, team, folder, zone, level)}
+    except (OSError, ValueError, KeyError):
+        return None
