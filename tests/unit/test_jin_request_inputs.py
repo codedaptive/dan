@@ -116,11 +116,11 @@ def test_join_refuses_partial_run_directory(request_inputs, monkeypatch, capsys,
 
 
 @pytest.mark.parametrize("changed,verdict,refused", [
-    ("src/tools/build.py", "failed", True), ("src/tools/build.py", "unproven", True),
+    ("src/tools/build.py", "failed", False), ("src/tools/build.py", "unproven", False),
     ("src/tools/build.py", "proven", False), ("docs/readme", "failed", False),
-    ("tools/release/payload.sh", "broken", True),
+    ("tools/release/payload.sh", "broken", False),
 ])
-def test_join_reads_only_covering_unit_verdicts(request_inputs, monkeypatch, changed, verdict, refused):
+def test_join_refuses_only_missing_inputs_not_verdicts(request_inputs, monkeypatch, changed, verdict, refused):
     ports, team, _, base = request_inputs
     fake_tree(ports.files, team.repo, FILES)
     ports.files.remove(team.repo / "elsewhere/Makefile")

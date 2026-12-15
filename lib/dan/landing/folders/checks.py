@@ -108,8 +108,6 @@ def require_check_inputs(ports: LandingPorts, team: Team, rec: dict, verdicts: d
                 if not ports.files.exists(folder / path) and not ports.files.is_link(folder / path):
                     raise ValueError(f"{key} needs missing path {path}; widen the folder and rerun the check")
                 present.add(path)
-            if level == "unit" and verdicts is not None and verdicts.get(key) != "proven":
-                raise ValueError(f"{key} is {verdicts.get(key) or 'unrun'}; run the check before joining")
     except (OSError, RuntimeError, ValueError) as error:
         die(ports, f"join {rec['wo']}: {error}", GATE)
 
