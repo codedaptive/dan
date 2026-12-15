@@ -1,7 +1,5 @@
 """File squash message findings on the published change, including retries after a later publish."""
 
-import errno
-import json
 import re
 from pathlib import Path
 
@@ -10,12 +8,13 @@ from dan.landing.owners.paths import fix_forward_owner, path_owner
 from dan.landing.review.findings import FINDING_KINDS, FindingsLock, findings_path
 from dan.landing.review.routing import route_finding
 from dan.landing.shared.commands import now
-from dan.landing.shared.records import save_record
-from dan.model.errors import FileError
+from dan.landing.shared.records import read_record, save_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam
 
 AUTHOR = "squash-fix-forward"
+_SEVERITY = re.compile(r"\bsev\s*([1-3])\b")
+_ITEM = re.compile(r"^(?:\d+[.)]|\(\d+\)|[-*])(?:\s+|$)")
 
 
 def file_squash_fix_forwards(ports: LandingPorts, team: LandingTeam, folder: Path, rec: dict, row: dict) -> None:
@@ -35,19 +34,10 @@ def file_squash_fix_forwards(ports: LandingPorts, team: LandingTeam, folder: Pat
             ports.emit(f"squash fix-forwards pending for {change}: {error!r}", file=ports.stderr())
 
 
-def _read(files, path, missing):
-    try:
-        return json.loads(files.read_text(path))
-    except FileError as error:
-        if error.errno != errno.ENOENT:
-            raise
-        return missing
-
-
 def _update(ports, team, change, record):
     path = team.dir / "squash-fix-forwards.json"
     with FindingsLock(team, ports=ports):
-        pending = _read(ports.files, path, {})
+        pending = read_record(ports.files, path, {})
         if record is None:
             pending.pop(change, None)
         else:
@@ -59,15 +49,46 @@ def _update(ports, team, change, record):
         return pending
 
 
+def _items(lines):
+    """Read inline findings and lists. An empty header or marker still has a diagnostic line."""
+    header = None
+    in_block = False
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        marked = line.startswith("FIX-FORWARD:")
+        if not marked and not in_block:
+            continue
+        body = line.removeprefix("FIX-FORWARD:").strip()
+        marker = _ITEM.match(body)
+        if marker:
+            body = body[marker.end():]
+        if marked:
+            if header is not None:
+                yield header, ""
+            if not body and not marker:
+                header, in_block = number, True
+                continue
+            in_block = bool(marker)
+        elif re.match(r"rwt-\S+:\s", body) or not (
+            marker or re.match(r"\S+:\d", body) or _SEVERITY.search(body.partition(": ")[0])
+        ):
+            # Joined request summaries and Wuji trailers belong to the squash, not the list.
+            in_block = False
+            continue
+        header = None
+        yield number, body
+    if header is not None:
+        yield header, ""
+
+
 def _file_lines(ports, team, change, commit, lines, zone=None):
     complete = True
-    for line in lines:
-        if not line.startswith("FIX-FORWARD:"):
-            continue
+    for number, body in _items(lines):
         try:
-            filed = _file(ports, team, change, commit, line.removeprefix("FIX-FORWARD:").strip(), zone)
+            filed = _file(ports, team, change, commit, body, zone)
         except Exception as error:
-            ports.emit(f"{change} not filed: {line}: {error!r}", file=ports.stderr())
+            ports.emit(f"{change} not filed: FIX-FORWARD: {body} (line {number}): {error!r}", file=ports.stderr())
             complete = False
             continue
         # Routing can take the same lock. It runs after append and only for newly saved rows.
@@ -81,18 +102,21 @@ def _file_lines(ports, team, change, commit, lines, zone=None):
 
 def _file(ports, team, change, commit, body, zone=None):
     head, separator, what = body.partition(": ")
+    words = head.split()
+    if not words or not (where := words[0].rstrip(",")):
+        raise ValueError("missing finding location")
     what = what.strip() if separator else body
+    if not what or (not separator and head.endswith(":")):
+        raise ValueError("missing finding description")
 
     def build(items):
         # load_findings treats damaged records as empty. Check again under the append lock before writing.
-        if not items and _read(ports.files, findings_path(team, change), []) != []:
+        if not items and read_record(ports.files, findings_path(team, change), []) != []:
             raise ValueError("expected an empty findings list")
-        words = head.split()
-        where = words[0].rstrip(",")
         if any(item.get("line") == body or (item.get("where") == where and item.get("what") in (body, what))
                for item in items):
             return []
-        severity = re.search(r"\bsev\s*([1-3])\b", head)
+        severity = _SEVERITY.search(head)
         kind = next((word for word in words[1:] if word in FINDING_KINDS), "other")
         return [{
             "id": f"{change}#{len(items) + 1}", "time": now(ports), "by": AUTHOR, "also": [],

@@ -9,3 +9,4 @@
 - Retry only other published changes using their latest rows — tests/unit/test_landing_transitions.py::test_close_leftovers_only_after_publish
 - Recover a retry's own squash from its landed merge — tests/unit/test_landing_published_fixes.py::test_retry_uses_member_squash_from_landed_merge
 - Match a commit-only retry to its published change and skip unpublished squashes — tests/unit/test_landing_published_fixes.py::test_commit_only_retry_requires_a_published_change
+- End a set only after its last member publishes — tests/unit/test_landing_transitions.py::test_set_ends_after_last_publication

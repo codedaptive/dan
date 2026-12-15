@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import dan.landing.folders.membership as folders_membership
@@ -11,7 +10,7 @@ from dan.landing.land_files import (
     SETS_FILE,
 )
 from dan.landing.shared.commands import GATE, die, git
-from dan.landing.shared.records import save_record
+from dan.landing.shared.records import read_record, save_record
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -53,14 +52,33 @@ def partner_side(ports: LandingPorts, team: Team, word: str) -> str:
     return f"refs/heads/zone/{partner}"
 
 
-def end_set(ports: LandingPorts, team: Team, name: str) -> None:
-    """End the landing set NAME: remove its entry from SETS_FILE and print `set NAME: ended`. The caller has checked
-    that the set exists."""
+def member_zones(members: list[dict]) -> set[str]:
+    """The zones of a set's members."""
+    return {member["zone"] for member in members}
+
+
+def end_set(ports: LandingPorts, team: Team, name: str, record: dict | None = None) -> list[dict]:
+    """Release live requests, then remove only this set. A publish and --end can finish the same set."""
     path = team.dir / SETS_FILE
-    sets = json.loads(ports.files.read_text(path))
-    del sets[name]
-    save_record(ports, path, sets)
-    ports.emit(f"set {name}: ended")
+    if record is None:
+        record = read_record(ports.files, path, {}).get(name)
+    kept = []
+    current = None
+    if record is not None:
+        records = folders_membership.set_live_records(ports, team, member_zones(record["members"]), held=True)
+        kept = release_set_folders(ports, team, name, records)
+        # Publication can finish the set while the folders are being released.
+        sets = read_record(ports.files, path, {})
+        current = sets.get(name)
+    if current is None:
+        ports.emit(f"set {name}: already ended")
+    elif any(current.get(key) != record.get(key) for key in ("named", "members")):
+        ports.emit(f"set {name}: replaced during release, kept the new set")
+    else:
+        del sets[name]
+        save_record(ports, path, sets)
+        ports.emit(f"set {name}: ended")
+    return kept
 
 
 def release_set_folders(ports: LandingPorts, team: Team, name: str, records: list[dict]) -> list[dict]:

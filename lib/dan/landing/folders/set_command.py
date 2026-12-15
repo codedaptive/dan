@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.folders.membership as folders_membership
 import dan.landing.folders.sets as folders_sets
@@ -10,7 +8,7 @@ from dan.landing.land_files import (
     SETS_FILE,
 )
 from dan.landing.shared.commands import CONFLICT, die, now
-from dan.landing.shared.records import save_record
+from dan.landing.shared.records import read_record, save_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -21,32 +19,25 @@ def cmd_set(ports: LandingPorts, team, a):
     {}}}, where "squashed" holds each member zone's last squash at naming (its S-2 record, out or already in base;
     a zone with none is left out); naming NAME again replaces it, and --end ends it (end_set). At least two members,
     as ZONE:WO, in distinct v5.5 zones, each in no other set, since a zone is in one set at a time; exit 2 (CONFLICT)
-    otherwise, SETS_FILE untouched. Naming moves
-    no folder: a member's request gets its partners at its cut (wo-cut --with). --end takes no members and exits 2 for
-    a set SETS_FILE does not name. Ending the set, or naming it again without some of its zones, takes those zones'
+    otherwise, SETS_FILE untouched. Naming moves no folder: a member's request gets its partners at its cut
+    (wo-cut --with). --end takes no members and succeeds if the set has already ended.
+    Ending the set, or naming it again without some of its zones, takes those zones'
     live request records off their partners, held ones too, before SETS_FILE changes (release_set_folders); when a
     release conflicts, that request keeps its partners, the set is still ended or named, and the command exits 3
     naming the requests (§17 step 8)."""
     require_v55(ports, "set", team)
-    path = team.dir / SETS_FILE
-    sets = json.loads(ports.files.read_text(path)) if ports.files.exists(path) else {}
     if a.end:
         if a.members:
             die(ports, f"set {a.name} --end takes no members", CONFLICT)
-        if a.name not in sets:
-            die(ports, f"set {a.name}: no such set", CONFLICT)
-        kept = folders_sets.release_set_folders(
-            ports,
-            team,
-            a.name,
-            folders_membership.set_live_records(ports, team, _zones(sets[a.name]["members"]), held=True),
-        )
-        folders_sets.end_set(ports, team, a.name)
+        kept = folders_sets.end_set(ports, team, a.name)
         _exit_on_kept(ports, a.name, kept)
         return
+    path = team.dir / SETS_FILE
+    sets = read_record(ports.files, path, {})
     members = [_member(ports, arg) for arg in a.members]
     _check_zones(ports, team, a.name, [member["zone"] for member in members], sets)
-    departed = _zones(sets[a.name]["members"]) - _zones(members) if a.name in sets else set()
+    previous = sets.get(a.name, {}).get("members", [])
+    departed = folders_sets.member_zones(previous) - folders_sets.member_zones(members)
     kept = folders_sets.release_set_folders(
         ports, team, a.name, folders_membership.set_live_records(ports, team, departed, held=True)
     )
@@ -65,11 +56,6 @@ def _exit_on_kept(ports: LandingPorts, name: str, kept: list[dict]) -> None:
             "their release conflicts; resolve it in their folders",
             3,
         )
-
-
-def _zones(members: list[dict]) -> set[str]:
-    """The zones of a set's members."""
-    return {member["zone"] for member in members}
 
 
 def _squashed(ports: LandingPorts, team: Team, members: list[dict]) -> dict[str, str]:
@@ -100,6 +86,6 @@ def _check_zones(ports: LandingPorts, team: Team, name: str, zones: list[str], s
     if unknown:
         die(ports, f"set {name}: not a zone of this team: {', '.join(unknown)}", CONFLICT)
     for other, record in sets.items():
-        taken = sorted(set(zones) & {member["zone"] for member in record["members"]})
+        taken = sorted(set(zones) & folders_sets.member_zones(record["members"]))
         if other != name and taken:
             die(ports, f"set {name}: {', '.join(taken)} already in set {other}; end it first", CONFLICT)

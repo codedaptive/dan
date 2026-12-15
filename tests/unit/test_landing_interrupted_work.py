@@ -9,7 +9,8 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.queue import commands, merge, submit
-from dan.landing.shared.records import save_record
+from dan.landing.shared.records import read_record, save_record
+from dan.model.errors import FileError
 from dan.testing.landing_folders import folder_case
 
 
@@ -228,3 +229,16 @@ def test_two_writers_publish_complete_records_in_completion_order(case, monkeypa
         publish(target, text, durable=True)
         assert team.wo("shared") == dict(old, writer=writer, payload=[writer] * 500)
         assert list(ports.files.glob(path.parent, "*.json")) == [path]
+
+
+def test_missing_record_default_does_not_hide_damage(landing_case):
+    ports, team = landing_case
+    path = team.wo_file("gone")
+    assert read_record(ports.files, path, {}) == {}
+    team.save_record(path, {"members": []})
+    assert read_record(ports.files, path, {}) == {"members": []}
+    ports.files.write_text(path, "{")
+    with pytest.raises(json.JSONDecodeError):
+        read_record(ports.files, path, {})
+    with pytest.raises(FileError):
+        read_record(ports.files, team.dir, {})

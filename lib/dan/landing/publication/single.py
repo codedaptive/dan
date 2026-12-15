@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import dan.landing.approval.storage as approval_storage
 import dan.landing.checks.commits as checks_commits
 import dan.landing.checks.owed as checks_owed
 import dan.landing.folders.coordinators as folders_coordinators
-import dan.landing.folders.membership as folders_membership
 import dan.landing.folders.sets as folders_sets
 import dan.landing.publication.followups as publication_followups
 import dan.landing.publication.journal as publication_journal
@@ -27,6 +25,7 @@ from dan.landing.records.evidence import integration_proven
 from dan.landing.review.publications import ask_review
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.findings import file_held_findings
+from dan.landing.shared.records import read_record
 from dan.landing.validation.checkout import move_live_checkout
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
@@ -174,15 +173,11 @@ def _end_published_set(ports: LandingPorts, team: Team, zone: str) -> None:
     joined ones, none of another zone) are taken off their partners (release_set_folders, which prints a line for each
     whose release conflicts; that request keeps its partners), then the set ends (end_set), conflicts or not; the
     publish does not exit for them."""
-    path = team.dir / SETS_FILE
-    sets = json.loads(ports.files.read_text(path)) if ports.files.exists(path) else {}
+    sets = read_record(ports.files, team.dir / SETS_FILE, {})
     for name, landing_set in sets.items():
-        zones = {member["zone"] for member in landing_set["members"]}
+        zones = folders_sets.member_zones(landing_set["members"])
         if zone in zones and publication_journal.set_published(ports, team, landing_set):
-            folders_sets.release_set_folders(
-                ports, team, name, folders_membership.set_live_records(ports, team, zones, held=True)
-            )
-            folders_sets.end_set(ports, team, name)
+            folders_sets.end_set(ports, team, name, landing_set)
 
 
 def notify_dependents(ports: LandingPorts, team: Team, folder: Path, rec: dict, base: str, target: str) -> None:

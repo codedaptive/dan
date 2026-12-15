@@ -34,7 +34,7 @@ def ccjin_unit_status(ports: LandingPorts, team: Team, tree: str) -> dict[str, s
 
 def g1_stands(ports: LandingPorts, team: Team, rec: dict, result, touched: list[str] | None = None,
               before: dict[str, str] | None = None) -> bool:
-    """A clean solo move owes only checks covering the overlap. G1 owns the original verdicts."""
+    """A clean solo move owes checks covering shared files or tests they reach. G1 owns the original verdicts."""
     if not (runs_ccjin(team) and result.status == "moved" and not result.conflicts):
         return False
     before = before or {}
@@ -61,14 +61,21 @@ def _untouched(ports: LandingPorts, tree: str, touched: list[str]) -> set[str]:
     if not ccjin:
         return set()
     checks = ports.ccjin_answer(ccjin, ["checks", "--json"], Path(tree), dict(ports.env))
+    ting = ports.find_tool("ccting")[0]
+    try:
+        if not ting:
+            raise ValueError("ccting not found")
+        paths = sorted(_reach(ports, ting, tree, touched))
+    except ValueError as error:
+        ports.emit(f"rebase checks from changed files only: {error}")
+        paths = touched
     return {check["id"] for check in checks or []
             if isinstance(check, dict) and check.get("id") and isinstance(check.get("covers"), list)
-            and not ports.in_cover(check["covers"], touched)}
+            and not ports.in_cover(check["covers"], paths)}
 
 
 def rebase_touch(ports: LandingPorts, tree: str, zone_tip: str) -> list[str]:
-    """Intersect both sides' work and affected tests (the changed files alone when Ting cannot answer). An empty
-    side proves no overlap without Ting."""
+    """Rule 19 counts only files both sides changed since their common base, excluding Jin output."""
     bases = ports.git_history.merge_bases(tree, "HEAD", zone_tip, first=True)
     if not bases:
         raise ValueError(f"no common base for HEAD and {zone_tip}")
@@ -79,18 +86,7 @@ def rebase_touch(ports: LandingPorts, tree: str, zone_tip: str) -> list[str]:
     if not zone:
         return []
     request = work_changes(ports, tree, old, "HEAD")
-    if not request:
-        return []
-    ting = ports.find_tool("ccting")[0]
-    try:
-        if not ting:
-            raise ValueError("ccting not found")
-        return sorted(_reach(ports, ting, tree, zone) & _reach(ports, ting, tree, request))
-    except ValueError as error:
-        # Rule 19 is the files both sides changed; Ting's reach only widens it. A folder Ting has not indexed
-        # (request folders usually) still gets rule 19, never a rerun of every check.
-        print(f"rebase checks from changed files only: {error}")
-        return sorted(set(zone) & set(request))
+    return sorted(set(zone).intersection(request))
 
 
 def _reach(ports: LandingPorts, ting: str, tree: str, files: list[str]) -> set[str]:
@@ -102,7 +98,10 @@ def _reach(ports: LandingPorts, ting: str, tree: str, files: list[str]) -> set[s
         raise ValueError(f"ccting affected failed in {tree}: {error}") from error
     if run.returncode or not isinstance(answer, dict) or not isinstance(answer.get("affectedTests"), list):
         raise ValueError(f"ccting affected gave no usable answer in {tree} (exit {run.returncode})")
-    reasons = (answer.get("completeness") or {}).get("reasons") or []
+    completeness = answer.get("completeness") or {}
+    if not isinstance(completeness, dict) or not isinstance(completeness.get("reasons", []), list):
+        raise ValueError(f"invalid completeness from ccting in {tree}")
+    reasons = completeness.get("reasons", [])
     for reason in reasons:
         if isinstance(reason, dict) and reason.get("kind") == "incomplete-index":
             raise ValueError(f"Ting must complete its index in {tree}")
@@ -112,7 +111,7 @@ def _reach(ports: LandingPorts, ting: str, tree: str, files: list[str]) -> set[s
     for entry in answer["affectedTests"]:
         if isinstance(entry, dict):
             entry = entry.get("file") or entry.get("path")
-        if not isinstance(entry, str):
+        if not isinstance(entry, str) or not entry.strip():
             raise ValueError(f"invalid affected test from ccting in {tree}")
         paths.add(entry)
     return paths

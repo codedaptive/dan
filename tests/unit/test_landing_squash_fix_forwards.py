@@ -141,3 +141,45 @@ def test_severity_reads_with_or_without_a_space(publication):
     rows = json.loads(team.files.read_text(findings))
     assert [(r["where"], r["severity"], r["kind"]) for r in rows] == [
         ("a/x.py:1", 2, "boundary"), ("a/y.py:2", 1, "other"), ("a/z.py:3", 3, "other")]
+
+
+def test_numbered_block_files_items_once_across_blank_lines_and_crlf(publication, capsys):
+    publish, team, messages, findings, pending = publication
+    messages["s1"] = [
+        "subject\r", "", "FIX-FORWARD:\r", "   \r", f"  1. {LINES[0]}\r", "\r", f"  2) {LINES[1]}\r",
+        "Wuji-Change-Id: first\r", "1. unrelated prose", f"FIX-FORWARD: {LINES[0]}",
+    ]
+    publish()
+    assert [row["line"] for row in json.loads(team.files.read_text(findings))] == LINES
+    assert len(team.notifications) == 2
+    assert not team.files.exists(pending)
+    assert not capsys.readouterr().err
+
+
+def test_malformed_items_report_message_lines_and_leave_valid_neighbors(publication, capsys):
+    publish, team, messages, findings, pending = publication
+    messages["s1"] = [
+        "subject", "", f"FIX-FORWARD: 1) {LINES[0]}", "  2)  \r", "  3. : missing location",
+        f"  4. {LINES[1]}", "FIX-FORWARD: a/path:4 sev 2:", "FIX-FORWARD:", "",
+    ]
+    publish()
+    errors = capsys.readouterr().err.splitlines()
+    assert len(errors) == 4
+    for number, error in zip((4, 5, 7, 8), errors, strict=True):
+        assert f"line {number}" in error and "IndexError" not in error
+    assert [row["line"] for row in json.loads(team.files.read_text(findings))] == LINES
+    assert team.files.exists(pending)
+    publish()
+    assert len(team.notifications) == 2
+
+
+@pytest.mark.parametrize("prefix", ["- ", "", "* "])
+def test_block_stops_before_joined_requests(publication, prefix, capsys):
+    publish, team, messages, findings, pending = publication
+    items = [LINES[0], "a/file _builder sev 2: named symbol", LINES[1]]
+    messages["s1"] = ["subject", "", "FIX-FORWARD:", *(prefix + line for line in items),
+                      "", "- rwt-joined: request summary", "Wuji-Change-Id: first"]
+    publish()
+    assert [row["line"] for row in json.loads(team.files.read_text(findings))] == items
+    assert not team.files.exists(pending)
+    assert not capsys.readouterr().err

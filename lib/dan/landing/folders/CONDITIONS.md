@@ -13,8 +13,8 @@
 - An orchestrator may add a batch only before G7 starts — tests/unit/test_land_folders_effects.py::test_orchestrator_batch_requires_pending_g7
 - Join locks the partner zones in order and checks membership again under lock — tests/unit/test_land_folders_ccwuji_join.py::test_join_lock_order
 - A join requires a passing check on the work tree — tests/unit/test_land_folders_require_tool_check.py::test_require_tool_check
-- Rebase overlap excludes root Jin output on both sides and counts shared files and affected tests — tests/unit/test_land_folders_effects.py::test_rebase_touch_excludes_receipts_and_intersects_tests
-- Incomplete Ting reach refuses selection instead of requesting every unproven check — tests/unit/test_land_folders_effects.py::test_incomplete_reach_cannot_pick_rebase_checks
+- Rebase overlap contains only files both sides changed, excluding root Jin output — tests/unit/test_land_folders_effects.py::test_rebase_touch_intersects_only_changed_work_files
+- Reject incomplete or unresolved Ting results before selecting checks — tests/unit/test_land_folders_effects.py::test_incomplete_reach_cannot_pick_rebase_checks
 - Receipts replay creates, changes and deletes files idempotently — tests/unit/test_land_folders_effects.py::test_receipts_replay_twice
 - Zone refresh retries release the run lock before waiting — tests/unit/test_land_folders_cmd_zit.py::test_zit_folder_refresh_waits_outside_lock
 - A ZIT records its tested tip, left-out paths and receipts — tests/unit/test_land_folders_cmd_zit.py::test_zit_ccwuji_commits_receipts
@@ -31,7 +31,7 @@
 - A broken index symlink still selects the folder — tests/unit/test_landing_publication_inputs.py::test_index_symlink_selects_folder_even_if_broken
 - Expand only tracked check covers — tests/unit/test_landing_publication_inputs.py::test_only_tracked_check_covers_expand_paths
 - A zone carries only its most recent passing and untouched evidence — tests/unit/test_land_folders_standing.py::test_only_latest_untouched_zone_pass_stands
-- Only stale checks covering the overlap run again — tests/unit/test_land_folders_standing.py::test_rebased_checks_report_each_standing_receipt_and_rerun
+- Only stale checks covering the overlap or its affected tests run again — tests/unit/test_land_folders_standing.py::test_rebased_checks_report_each_standing_receipt_and_rerun
 - A clean move with no overlap carries G1 without a repository-wide pass — tests/unit/test_land_folders_standing.py::test_no_overlap_does_not_require_a_repository_wide_pass
 - Failed Vitest records name the failing file without terminal escapes — tests/unit/test_land_folders_validation.py::test_vitest_failed_record_prints_plain_summaries_and_failing_file
 - G4 checks freshness before running the selected checks — tests/unit/test_land_folders_g4.py::test_check_selection_and_freshness_precede_run
@@ -72,3 +72,7 @@
 - Join refuses a partially checked out run directory even on a retry — tests/unit/test_jin_request_inputs.py::test_join_refuses_partial_run_directory
 - Only unit verdicts covering the request change gate the initial join — tests/unit/test_jin_request_inputs.py::test_join_reads_only_covering_unit_verdicts
 - Unreadable Jin inventory cannot authorize join — tests/unit/test_jin_request_inputs.py::test_join_cannot_mistake_unreadable_inventory_for_no_checks
+- Ask Ting only about overlap files and fall back to their covers on unusable answers — tests/unit/test_land_folders_standing.py::test_rebase_checks_add_only_tests_reached_from_overlap
+- Report each release once and succeed when publication or a prior command already ended the set — tests/unit/test_land_folders_end_set.py::test_end_reports_each_release_and_is_repeatable
+- Ending an absent set creates no file and still rejects members — tests/unit/test_land_folders_end_set.py::test_end_without_set_file_does_not_create_one
+- Keep a replacement set when a release finishes under the same name — tests/unit/test_land_folders_end_set.py::test_end_keeps_replacement_with_same_name

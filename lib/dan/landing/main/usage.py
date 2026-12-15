@@ -27,9 +27,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              two members in distinct zones, each in no other set; exit 2
                                              otherwise); members get their partners at their cut (wo-cut --with);
                                              --end ends it, releasing its zones' requests, held ones too, from
-                                             their partners (exit 2: members given or no such set; exit 3 when a
-                                             release conflicts: that request keeps its partners, the set still
-                                             ends)
+                                             their partners (already ended is a success; exit 2: members given;
+                                             exit 3 when a release conflicts: that request keeps its partners,
+                                             the set still ends)
   codeteam-land MANIFEST folder-remove WO [--force] [--drop --reason TEXT]   [land] v55: remove a request folder
                                              and retire its record; --drop removes a folder whose work never
                                              joined, keeping its tip under refs/wuji/dropped; --force without

@@ -13,3 +13,6 @@
 - An unreadable squash remains pending while other publications continue — tests/unit/test_landing_squash_fix_forwards.py::test_unreadable_squash_does_not_block_other_changes
 - An unreadable pending queue survives publication — tests/unit/test_landing_squash_fix_forwards.py::test_damaged_queue_is_preserved
 - Failed notification leaves the saved finding complete — tests/unit/test_landing_squash_fix_forwards.py::test_routing_failure_does_not_requeue_filed_lines
+- File numbered block items across blank lines and CRLF once — tests/unit/test_landing_squash_fix_forwards.py::test_numbered_block_files_items_once_across_blank_lines_and_crlf
+- Report malformed items and empty headers by message line while filing valid neighbors — tests/unit/test_landing_squash_fix_forwards.py::test_malformed_items_report_message_lines_and_leave_valid_neighbors
+- Read bulleted and bare file locations without filing joined request summaries — tests/unit/test_landing_squash_fix_forwards.py::test_block_stops_before_joined_requests

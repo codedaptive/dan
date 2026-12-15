@@ -1,5 +1,6 @@
 """Decision points between approval, the integration check and publication."""
 
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -12,6 +13,7 @@ from dan.landing.landing import backout, documentation, waiting
 from dan.landing.moves import locks, report, review, save
 from dan.landing.publication import batch, followups, single
 from dan.model.history import ZoneMove
+from dan.paths.landing import PUBLISHED_FILE
 
 
 @pytest.mark.parametrize("retained", [True, False])
@@ -162,16 +164,17 @@ def test_published_batch_moves_once(landing_case, monkeypatch, failed):
 
 
 @pytest.mark.parametrize("complete", [False, True])
-def test_set_ends_after_last_publication(landing_case, monkeypatch, complete):
+def test_set_ends_after_last_publication(landing_case, complete):
     ports, team = landing_case
-    team.save_record(team.dir / SETS_FILE, {"pair": {"members": [{"zone": "app"}, {"zone": "web"}]}})
-    monkeypatch.setattr(single.publication_journal, "set_published", lambda *a: complete)
-    monkeypatch.setattr(single.folders_membership, "set_live_records", lambda *a, **kw: [])
-    calls = []
-    monkeypatch.setattr(single.folders_sets, "release_set_folders", lambda *a: calls.append("release"))
-    monkeypatch.setattr(single.folders_sets, "end_set", lambda *a: calls.append("end"))
+    path = team.dir / SETS_FILE
+    members = [{"zone": zone, "wo": zone.upper()} for zone in ("app", "web")]
+    record = {"pair": {"named": "2026-12-15", "members": members}}
+    team.save_record(path, record)
+    for member in members if complete else members[:1]:
+        row = dict(time="2026-12-15", zone=member["zone"], wos=[member["wo"]])
+        ports.files.append(team.dir / PUBLISHED_FILE, json.dumps(row) + "\n")
     single._end_published_set(ports, team, "app")
-    assert calls == (["release", "end"] if complete else [])
+    assert json.loads(ports.files.read_text(path)) == ({} if complete else record)
 
 
 def test_paused_move_notifies_once(landing_case, monkeypatch):

@@ -8,6 +8,7 @@ from pathlib import Path
 from dan.landing.shared.commands import die, spawn
 from dan.manifest import reader
 from dan.model.errors import FileError, TextError
+from dan.ports.files import Files
 from dan.ports.landing import LandingPorts
 
 
@@ -23,6 +24,16 @@ def request_names(body: str) -> list[str]:
         if line.startswith("Wuji-Request:")
     ]
     return trailers or [token.rstrip(_TRAILING) for token in re.findall(r"Request:[ \t]*(\S+)", body)]
+
+
+def read_record(files: Files, path: Path, missing):
+    """Read a JSON record, using the default only when the file is absent."""
+    try:
+        return json.loads(files.read_text(path))
+    except FileError as error:
+        if error.errno != errno.ENOENT:
+            raise
+        return missing
 
 
 def save_record(ports: LandingPorts, path: Path, record: dict | list) -> None:
