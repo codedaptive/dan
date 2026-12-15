@@ -131,3 +131,13 @@ def test_a_line_whose_path_no_zone_owns_belongs_to_the_squash_zone(publication):
     rows = json.loads(team.files.read_text(findings))
     assert [(r["where"], r["zone"]) for r in rows] == [
         ("rust/src/core/x.rs:4", "a"), ("rust", "a"), ("b/file:3", "b")]
+
+
+def test_severity_reads_with_or_without_a_space(publication):
+    publish, team, messages, findings, pending = publication
+    messages["s1"] = ["subject", "", "FIX-FORWARD: a/x.py:1 sev2 boundary: no space.",
+                      "FIX-FORWARD: a/y.py:2 sev 1: with a space.", "FIX-FORWARD: a/z.py:3: no severity."]
+    publish(zone="a")
+    rows = json.loads(team.files.read_text(findings))
+    assert [(r["where"], r["severity"], r["kind"]) for r in rows] == [
+        ("a/x.py:1", 2, "boundary"), ("a/y.py:2", 1, "other"), ("a/z.py:3", 3, "other")]

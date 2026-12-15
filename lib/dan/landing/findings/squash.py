@@ -92,7 +92,7 @@ def _file(ports, team, change, commit, body, zone=None):
         if any(item.get("line") == body or (item.get("where") == where and item.get("what") in (body, what))
                for item in items):
             return []
-        severity = re.search(r"\bsev\s+([1-3])\b", head)
+        severity = re.search(r"\bsev\s*([1-3])\b", head)
         kind = next((word for word in words[1:] if word in FINDING_KINDS), "other")
         return [{
             "id": f"{change}#{len(items) + 1}", "time": now(ports), "by": AUTHOR, "also": [],
