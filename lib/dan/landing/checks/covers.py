@@ -4,8 +4,9 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import dan.landing.checks.inventory as checks_inventory
+from dan.landing.checks.receipts import work_changes
 from dan.landing.landing.workspace import team_env
-from dan.landing.shared.commands import git
+from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -30,9 +31,9 @@ def cover_members(ports: LandingPorts, team: Team, folder: Path, rec: dict, chec
     """The change IDs, in batch order (landing_members), of the landing's members that lie in the cover of at least
     one of checks (SPEC v5.5 §8 step 3, "On a team that tests through ccjin", rule 3): the set ccjin hashes for the
     check's receipts. A member's files are its own commit's diff, `git diff --name-only --no-renames <commit>^ <commit>`
-    in team.repo, not the record's "changed" (which also lists CodeGraph dependents); without renames a file the
-    member moves counts by its old path and its new one, so a move out of a covered folder is in cover by its old
-    path. A check takes the member in when
+    in team.repo, excluding Jin receipts even for a whole-repository check. The record's "changed" also lists
+    CodeGraph dependents. Both sides of a move count, including the old path when a file leaves a covered
+    folder. A check takes the member in when
     `<ccjin> status --level integration <its files that are files in folder> --json`, run in folder with the
     integration environment, lists the check (ccjin's own selection: covers, also, the run file, pin files), when
     `<ccjin> checks --json` gives the check covers [] (the whole repository), or when one of its files that is not a
@@ -42,10 +43,10 @@ def cover_members(ports: LandingPorts, team: Team, folder: Path, rec: dict, chec
     cannot be read."""
     members = ports.landing_members(rec)
     ccjin = ports.find_tool("ccjin")[0]
-    if None in checks or not ccjin:
-        return [member["change_id"] for member in members]
-    env = team_env(ports, team, "integration")
-    listed = checks_inventory.ccjin_answer(ports, ccjin, ["checks", "--json"], folder, env)
+    env, listed = {}, None
+    if ccjin and None not in checks:
+        env = team_env(ports, team, "integration")
+        listed = checks_inventory.ccjin_answer(ports, ccjin, ["checks", "--json"], folder, env)
     known = None if listed is None else {check.get("id"): check for check in listed}
     return [
         member["change_id"]
@@ -58,14 +59,19 @@ def _takes_in(
     ports: LandingPorts,
     team: Team,
     folder: Path,
-    ccjin: str,
+    ccjin: str | None,
     env: dict,
     known: dict | None,
-    checks: list[str],
+    checks: list[str | None],
     commit: str,
 ) -> bool:
-    files = _files(ports, team, commit)
-    if files is None or known is None or any(check not in known for check in checks):
+    try:
+        files = work_changes(ports, team, f"{commit}^", commit)
+    except (GitError, OSError):
+        return True
+    if not files:
+        return False
+    if known is None or any(check not in known for check in checks):
         return True
     deleted = [path for path in files if not is_file(folder / path, ports=ports)]
     if any(in_cover(known[check].get("covers") or [], deleted) for check in checks):
@@ -77,12 +83,3 @@ def _takes_in(
         ports, ccjin, ["status", "--level", "integration", *present, "--json"], folder, env
     )
     return status is None or any(check.get("id") in checks for check in status)
-
-
-def _files(ports: LandingPorts, team: Team, commit: str) -> list[str] | None:
-    """The files the commit's own diff touches, or None when the diff cannot be read."""
-    try:
-        diff = git(ports, team.repo, "diff", "--name-only", "--no-renames", f"{commit}^", commit, check=False)
-    except OSError:
-        return None
-    return [path for path in diff.stdout.splitlines() if path] if diff.returncode == 0 else None

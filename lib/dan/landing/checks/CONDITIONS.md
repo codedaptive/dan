@@ -21,3 +21,10 @@
 - A nested cover intersects a sparse zone folder even on a narrower cut — tests/unit/test_jin_request_inputs.py::test_sparse_inputs_follow_the_checked_revision
 - Named checks retain their declared inputs when the inventory is unavailable — tests/unit/test_jin_request_inputs.py::test_lane_ids_and_toml_work_without_inventory
 - A missing nested check file is read from the checked commit — tests/unit/test_jin_request_inputs.py::test_checkout_recovers_omitted_nested_declaration
+- Restore only the integration tip’s tracked and untracked Jin output — tests/unit/test_g7_attribution.py::test_restore_only_root_receipts
+- Each trial starts and ends with its committed receipts even on interruption — tests/unit/test_g7_attribution.py::test_trial_restores_its_own_tip_even_on_interruption
+- The base comparison leaves a clean tree for the next landing — tests/unit/test_g7_attribution.py::test_base_run_cleans_before_the_batch_is_reassembled
+- A receipt written by one trial cannot block later remove-one comparisons — tests/unit/test_g7_attribution.py::test_one_out_reports_every_squash_after_jin_writes
+- A receipt-only remainder is backed out without a G7 trial — tests/unit/test_g7_attribution.py::test_receipt_only_remainder_is_backed_out_without_a_trial
+- Root receipts alone never select a squash for attribution — tests/unit/test_g7_attribution.py::test_receipts_never_put_a_squash_in_cover
+- A relanding must match member order and all files outside the receipt directories — tests/unit/test_g7_attribution.py::test_reland_compares_work_only

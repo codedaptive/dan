@@ -7,8 +7,32 @@ from pathlib import Path
 from dan.failures.integration import step_failed
 from dan.landing.landing.workspace import team_env
 from dan.model.errors import ProcessError
+from dan.paths.landing import RECEIPT_DIRS, RECEIPT_GLOBS, WITHOUT_RECEIPTS
+
+# Only the tracked receipt folder is restored or cleaned; .jin/ stays excluded from comparisons but is never touched.
+RECEIPTS_TO_RESTORE = (RECEIPT_DIRS[0], RECEIPT_GLOBS[0])
+from dan.ports.git import GitIndex
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+
+
+def work_changes(ports: LandingPorts, team: Team, base: str, tip: str) -> list[str]:
+    """Direct changes for G7 attribution, counting both sides of a move and excluding Jin output."""
+    return ports.git_history.changed_paths(str(team.repo), base, tip, paths=WITHOUT_RECEIPTS)
+
+
+def restore_receipts(git: GitIndex, folder: Path) -> None:
+    """Restore the current integration commit's receipts under validation/jin/: tracked ones to their committed
+    content, untracked ones removed. Never .jin/: that is Jin 1's own working state (its index, locks and logs,
+    ignored by git, gigabytes on a team's integration tree), not receipts; deleting it would break a running ccjin
+    and force a rebuild of its index. Ignored files are never removed."""
+    repo = str(folder)
+    root, glob = RECEIPTS_TO_RESTORE
+    # Restore only when there are tracked changes. Git rejects a pathspec that has never been tracked.
+    changed = git.status(repo, untracked="no")
+    if any(p.startswith(root) for p in changed):
+        git.restore(repo, [glob])
+    git.clean(repo, (glob,), include_ignored=False)
 
 
 def fresh_failed_receipts(

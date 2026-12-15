@@ -6,7 +6,7 @@ from pathlib import Path
 
 import dan.landing.landing.membership as landing_membership
 from dan.landing.folders.index import index_root
-from dan.landing.shared.commands import out
+from dan.paths.landing import WITHOUT_RECEIPTS
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.testsel.graph import CODEGRAPH_LIMIT, codegraph_complete
@@ -49,11 +49,17 @@ def removed_name_members(ports: LandingPorts, team: Team, rec: dict, name: str) 
     ]
 
 
+def _squash_diff(ports: LandingPorts, team: Team, commit: str) -> list[str]:
+    """A generated receipt can name a failing symbol or file without changing its source."""
+    patch = ports.git_history.patch(str(team.repo), f"{commit}^", commit, paths=WITHOUT_RECEIPTS, context=0)
+    return patch.decode(errors="surrogateescape").splitlines()
+
+
 def _removed_lines(ports: LandingPorts, team: Team, commit: str) -> list[str]:
     """The lines the commit removes, without their `-`. A file's `--- a/` or `--- /dev/null` header comes before its
     first hunk, so only lines inside a hunk are read: a removed line that reads like a header is still taken."""
     removed, in_hunk = [], False
-    for text in out(ports, team.repo, "diff", "-U0", f"{commit}^", commit).splitlines():
+    for text in _squash_diff(ports, team, commit):
         if text.startswith("diff --git "):
             in_hunk = False
         elif text.startswith("@@"):
@@ -139,7 +145,7 @@ def squash_hunks(ports: LandingPorts, team: Team, commit: str) -> dict[str, list
     that reads like one is not taken for it."""
     hunks: dict[str, list[tuple[int, int]]] = {}
     path, header = None, False
-    for text in out(ports, team.repo, "diff", "-U0", f"{commit}^", commit).splitlines():
+    for text in _squash_diff(ports, team, commit):
         if text.startswith("diff --git "):
             header = True
         elif header and text.startswith(("--- a/", "+++ b/")):

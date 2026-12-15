@@ -91,6 +91,7 @@
 - Unknown revisions fail without moving HEAD or registering a checkout — lib/dan/contracts/test_git.py::test_bad_revisions[adapter]
 - Merge previews combine independent edits to the same file — lib/dan/contracts/test_git.py::test_disjoint_edits[adapter]
 - The index, tracked changes, untracked names and working contents remain distinct — lib/dan/contracts/test_git.py::test_index[adapter]
+- Scoped cleanup removes ignored output only when requested and preserves tracked files — lib/dan/contracts/test_git.py::test_clean_generated_files[adapter]
 - Local settings, ignore rules, attributes and sparse paths follow repository state — lib/dan/contracts/test_git.py::test_settings[adapter]
 - Linked worktrees share refs, isolate files and protect dirty checkouts — lib/dan/contracts/test_git.py::test_worktrees[adapter]
 - Previewing a merge preserves HEAD and records both parents on a successful merge — lib/dan/contracts/test_git.py::test_merge[adapter]

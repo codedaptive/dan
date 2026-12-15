@@ -13,10 +13,21 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.publication.reset as publication_reset
-from dan.manifest.reader import runs_ccjin
+from dan.landing.checks.receipts import restore_receipts, work_changes
 from dan.landing.records.evidence import ccjin_proven
+from dan.manifest.reader import runs_ccjin
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+
+
+def _rerun(ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict]) -> list[dict]:
+    """Compare the named failures on this tip. Keep Jin's output until its failure evidence has been read."""
+    restore_receipts(ports.git_history, folder)
+    try:
+        run = checks_failures.rerun_g7_steps(ports, team, folder, rec, entries)
+        return checks_failures.failing_entries(entries, run)
+    finally:
+        restore_receipts(ports.git_history, folder)
 
 
 def base_run(ports: LandingPorts, team: Team, rec: dict, folder: Path) -> tuple[list[dict], bool]:
@@ -43,7 +54,7 @@ def base_run(ports: LandingPorts, team: Team, rec: dict, folder: Path) -> tuple[
     if not asked:
         return entries, False
     publication_reset.reset_landing(ports, team, rec, folder)
-    again = checks_failures.failing_entries(asked, checks_failures.rerun_g7_steps(ports, team, folder, rec, asked))
+    again = _rerun(ports, team, folder, rec, asked)
     return [entry for entry in entries if entry not in again], True
 
 
@@ -67,6 +78,8 @@ def off_path_failure(
     group qualifies: no one-out runs): the landing stays backed out, each member is held (hold_squash), what is owed
     is filed as in case 2, and orc gets one REQUEST naming the failures, each one-out run's result and each of
     placeless; nothing publishes. Cases 2 and 3 file none of unowned."""
+    # The original G7 can leave output even when proven base receipts let us skip the base run.
+    restore_receipts(ports.git_history, folder)
     covers = {
         check: checks_covers.cover_members(ports, team, folder, rec, [check])
         for check in dict.fromkeys(entry["check"] for entry in rec["g7_failures"])
@@ -88,7 +101,7 @@ def off_path_failure(
         if "batch" in rec
         else []
     )
-    runs = _one_out(ports, team, rec, step, passing, groups, cover)
+    runs = _one_out(ports, team, rec, folder, step, passing, groups, cover)
     if runs is None:
         return
     kind = "batch" if "batch" in rec else "landing"
@@ -117,6 +130,7 @@ def _one_out(
     ports: LandingPorts,
     team: Team,
     rec: dict,
+    folder: Path,
     step: str,
     passing: list[dict],
     groups: list[list[dict]],
@@ -132,15 +146,17 @@ def _one_out(
     for group in groups:
         out = [member["change_id"] for member in group]
         rest = [member for member in members if member["change_id"] not in out]
+        # G6 checks for a dirty integration folder before it will merge even the first member.
+        restore_receipts(ports.git_history, folder)
         where, landed = landing_assemble.land_batch(
             ports, team, [m["change_id"] for m in rest], zones={m["change_id"]: m["zone"] for m in rest}
         )
-        if landed is None:
+        if landed is None or not work_changes(ports, team, landed["base"], landed["position"]):
+            if landed is not None:
+                publication_reset.reset_landing(ports, team, landed, where)
             runs.append(f"without {', '.join(out)}: nothing landed")
             continue
-        again = checks_failures.failing_entries(
-            passing, checks_failures.rerun_g7_steps(ports, team, where, rec, passing)
-        )
+        again = _rerun(ports, team, where, rec, passing)
         if not again:
             _send_back(ports, team, group, passing, cover)
             landing_waiting.wait_for_verdict(

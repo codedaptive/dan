@@ -7,7 +7,6 @@ from dan.landing.checks.covers import in_cover
 from dan.landing.landing.attribution import function_ranges, missing_name, squash_hunks
 from dan.landing.landing.membership import landing_members
 from dan.landing.moves.publish import folderless_failures
-from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 
 
@@ -181,29 +180,19 @@ def test_innermost_symbol(rows, line, expected):
     assert function_ranges(ports, team, team.repo, "absent", line) is None
 
 
-def test_new_side_hunks_include_deletions():
-    ports = folder_case()
-    team = RequestTeam(ports)
-    diff = """diff --git a/app/a.py b/app/a.py
---- a/app/a.py
-+++ b/app/a.py
-@@ -2,0 +3,2 @@
-+one
-+two
-@@ -8 +10 @@
--old
-+new
-diff --git a/lib/b.py b/lib/b.py
---- a/lib/b.py
-+++ b/lib/b.py
-@@ -4,2 +3,0 @@
--gone
--gone too
-"""
-
-    def git(request):
-        assert request.argv[-4:] == ("diff", "-U0", "COMMIT^", "COMMIT")
-        return 0, Result(0, diff.encode())
-
-    ports.proc.programs["git"] = git
-    assert squash_hunks(ports, team, "COMMIT") == {"app/a.py": [(3, 4), (10, 10)], "lib/b.py": [(3, 3)]}
+def test_new_side_hunks_include_deletions(landing_case):
+    ports, team = landing_case
+    git, repo = ports.git_history, str(team.repo)
+    git.init(repo)
+    files = git.working(repo).files
+    files["app/a.py"] = b"1\n2\n3\n4\n5\n6\n7\nold\n"
+    files["lib/b.py"] = b"1\n2\n3\ngone\ngone too\n"
+    files[".jin/status"] = files["validation/jin/run.json"] = b"gone too\n"
+    git.stage(repo)
+    git.commit(repo, "base")
+    files["app/a.py"] = b"1\n2\none\ntwo\n3\n4\n5\n6\n7\nnew\n"
+    files["lib/b.py"] = b"1\n2\n3\n"
+    del files[".jin/status"], files["validation/jin/run.json"]
+    git.stage(repo)
+    tip = git.commit(repo, "squash")
+    assert squash_hunks(ports, team, tip) == {"app/a.py": [(3, 4), (10, 10)], "lib/b.py": [(3, 3)]}

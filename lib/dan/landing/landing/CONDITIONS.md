@@ -17,3 +17,4 @@
 - Distinguish a reworked approval from an already published one — tests/unit/test_landing_publish_moves.py::test_unapproved_members
 - Conflicting batch arguments stop the request — tests/unit/test_landing_batch_decisions.py::test_conflicting_batch_arguments
 - A move during admission restores the prior landing record — tests/unit/test_landing_transitions.py::test_move_during_admission_restores_record
+- Names removed from generated receipts cannot implicate a squash — tests/unit/test_g7_attribution.py::test_removed_name_in_a_receipt_is_not_a_source_removal

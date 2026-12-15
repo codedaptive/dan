@@ -331,10 +331,15 @@ class FakeGit:
     def tracks_top(self, repo, top):
         return any(p.split("/")[0].casefold() == top.casefold() for p in self.files(repo))
 
-    def files(self, repo, *, untracked=False, paths=()):
+    def _untracked(self, repo, paths, *, include_ignored=False):
         w = self.working(repo)
-        names = (p for p in w.files if p not in w.index and not self.ignored(repo, p)) if untracked else w.index
-        return sorted(p for p in names if selected(p, paths))
+        return [p for p in w.files if p not in w.index and selected(p, paths)
+                and (include_ignored or not self.ignored(repo, p))]
+
+    def files(self, repo, *, untracked=False, paths=()):
+        if untracked:
+            return sorted(self._untracked(repo, paths))
+        return sorted(p for p in self.working(repo).index if selected(p, paths))
 
     def status(self, repo, *, untracked="all"):
         w = self.working(repo)
@@ -465,10 +470,11 @@ class FakeGit:
                 if not index_only:
                     w.files.pop(path, None)
 
-    def clean(self, repo, paths):
+    def clean(self, repo, paths, *, include_ignored=False):
         if paths:
-            for p in self.files(repo, untracked=True, paths=paths):
-                del self.working(repo).files[p]
+            w = self.working(repo)
+            for path in self._untracked(repo, paths, include_ignored=include_ignored):
+                del w.files[path]
 
     def snapshot_tree(self, repo, *, tracked_only=False, keep_head=()):
         w = self.working(repo)

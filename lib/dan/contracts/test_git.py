@@ -181,6 +181,25 @@ def test_index(repository):
         g.read_tree(r, "missing")
 
 
+def test_clean_generated_files(repository):
+    g, r = repository.git, repository.repo
+    repository.write(".gitignore", b".jin/\nkeep/\n")
+    repository.write(".jin/run/cache", b"ignored")
+    repository.write("keep/file", b"outside")
+    repository.write("dir/output", b"untracked")
+    repository.write("only/new", b"staged")
+    g.stage(r, ("only/new",))
+    g.remove_files(r, ("dir/file",))
+    g.restore(r, ("dir/**", "only/**"))
+    g.clean(r, ("dir/**", ".jin/**"))
+    repository.write(".gitignore", b"")
+    assert g.files(r, untracked=True) == [".gitignore", ".jin/run/cache", "keep/file"]
+    repository.write(".gitignore", b".jin/\nkeep/\n")
+    g.clean(r, ("dir/**", ".jin/**"), include_ignored=True)
+    repository.write(".gitignore", b"")
+    assert g.status(r) == {".gitignore": "??", "keep/file": "??"}
+
+
 def test_settings(repository):
     """The adapter uses a private Git repository and separate Git commands to read back the repository configuration."""
     g, r = repository.git, repository.repo
