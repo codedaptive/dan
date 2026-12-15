@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
@@ -11,6 +10,7 @@ from dan.landing.land_files import (
 )
 from dan.landing.review.closure import close_fixes
 from dan.landing.review.findings import FindingsLock
+from dan.landing.review.fixes import commit_only_changes, read_fixes
 from dan.landing.review.publications import published_rows
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -25,20 +25,22 @@ def queue_zone_moves(ports: LandingPorts, team: Team, zone: str, change: str, st
         queued.append((zone, change, step))
 
 
-def close_published_fixes(ports: LandingPorts, team: Team, change_id: str, target: str) -> None:
-    """Close the findings and slow-tests follow-ups change_id fixes, then retry each leftover: every other entry in
-    FIXES_FILE whose change is published, in the file's order. Each ID closed is printed; a close that fails is one
+def close_published_fixes(
+    ports: LandingPorts, team: Team, change_id: str, target: str, squash: str
+) -> None:
+    """Close each member's fixes using its own squash. The batch shares only the target.
+    Retry every other published change in FIXES_FILE order. Each ID closed is printed; a close that fails is one
     stderr line, whatever the exception, and the next goes on, so the publish, which has happened, never stops here.
     Entries of unpublished changes are left."""
-    _close_one(ports, team, change_id, target)
-    for leftover in _leftovers(ports, team, change_id):
-        _close_one(ports, team, leftover, target)
+    _close_one(ports, team, change_id, target, squash)
+    for row in _leftovers(ports, team, change_id):
+        _close_one(ports, team, row["change_id"], target, published_squash(ports, team.repo, row))
 
 
-def _close_one(ports: LandingPorts, team: Team, change_id: str, target: str) -> None:
+def _close_one(ports: LandingPorts, team: Team, change_id: str, target: str, squash: str | None) -> None:
     """close_fixes for change_id, printing each ID closed; any exception is one stderr line."""
     try:
-        closed = close_fixes(ports, team, change_id, target)
+        closed = close_fixes(ports, team, change_id, target, squash)
     except Exception as e:
         ports.emit(f"findings fixed by {change_id} not closed: {e}", file=ports.stderr())
         return
@@ -46,8 +48,8 @@ def _close_one(ports: LandingPorts, team: Team, change_id: str, target: str) -> 
         ports.emit(f"closed {fid} (fixed by {change_id})")
 
 
-def _leftovers(ports: LandingPorts, team: Team, change_id: str) -> list[str]:
-    """The FIXES_FILE keys other than change_id that a PUBLISHED_FILE row names, in the file's order. The map is read
+def _leftovers(ports: LandingPorts, team: Team, change_id: str) -> list[dict]:
+    """The latest published row for each other change with fixes, in fixes file order. The map is read
     under FindingsLock, released before any close; no map: [] and no lock, since FindingsLock's constructor makes the
     findings folder. A map or published log that cannot be read is one stderr line and []: any exception while
     reading or filtering them, such as a file that fails to open, text that is not JSON, a map that is not a JSON
@@ -57,9 +59,11 @@ def _leftovers(ports: LandingPorts, team: Team, change_id: str) -> list[str]:
         return []
     try:
         with FindingsLock(team, ports=ports):
-            fixes = json.loads(ports.files.read_text(path) or "{}")
-        published = {row.get("change_id") for row in published_rows(ports, team)}
-        return [cid for cid in fixes.keys() if cid != change_id and cid in published]
+            fixes = read_fixes(ports.files, path)
+        published = {row.get("change_id"): row for row in published_rows(ports, team)}
+        aliases = commit_only_changes(ports, team, fixes)
+        changes = dict.fromkeys(aliases.get(key, key) for key in fixes)
+        return [published[cid] for cid in changes if cid != change_id and cid in published]
     except Exception as e:
         ports.emit(f"published changes' findings not retried: {e}", file=ports.stderr())
         return []
@@ -69,6 +73,26 @@ def commit_header(ports: LandingPorts, folder: Path, rev: str) -> tuple[list[str
     """rev's parents, and the lines of its message as git gives them (unstripped), read in folder."""
     first, *message = ports.history_git(["log", "-1", "--format=%P%n%B", rev], folder).stdout.splitlines()
     return first.split(), message
+
+
+def published_squash(ports: LandingPorts, repo: Path, row: dict) -> str | None:
+    """The squash of the row: landed, or the first of landed's later parents, whose message has the row's
+    Wuji-Change-Id line; None when none has it, the row has no landed, or git cannot read them."""
+    mark = f"Wuji-Change-Id: {row.get('change_id')}"
+    try:
+        parents, message = commit_header(ports, repo, row["landed"])
+        if mark in map(str.strip, message):
+            return row["landed"]
+        return next(
+            (
+                parent
+                for parent in parents[1:]
+                if mark in map(str.strip, commit_header(ports, repo, parent)[1])
+            ),
+            None,
+        )
+    except Exception:
+        return None
 
 
 # The punctuation that may follow a `Request: <wo>` token in prose, stripped from it.

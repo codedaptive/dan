@@ -37,7 +37,7 @@ def accepted_publications(
         published.add(rec["change_id"])
         append_row(ports.files, team.dir / PUBLISHED_FILE, ports.published_row(rec, target, team.repo))
         ports.output(f"published {rec['change_id']} to {base} at {target} (accept-positions)")
-        ports.close_published_fixes(team, rec["change_id"], target)
+        ports.close_published_fixes(team, rec["change_id"], target, rec["commit"])
 
 
 def _first_parent_line(ports: LandingPorts, repo: Path, old: str, target: str) -> list[str]:

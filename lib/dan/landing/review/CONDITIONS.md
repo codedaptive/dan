@@ -54,3 +54,7 @@
 - A batch starts once and identifies both findings — tests/unit/test_landing_finding_routes.py::test_batch_starts_once_and_names_both_findings
 - Withdrawal selects exact findings and sends each message ID once — tests/unit/test_landing_finding_routes.py::test_withdrawal_uses_exact_findings_and_deduplicates_message_ids
 - Run the current folder through Jin 2 for validate-suite — tests/unit/test_landing_proof.py::test_validation_suite_uses_folder_proof
+- Close both batch members under their own change IDs without discarding a pending commit-only entry — tests/unit/test_landing_published_fixes.py::test_batch_members_close_their_own_fixes
+- Close a re-approved squash once with either or both fix keys — tests/unit/test_landing_published_fixes.py::test_published_squash_closes_once_by_change
+- Match an old commit-only entry to its moved squash by the change trailer — tests/unit/test_landing_published_fixes.py::test_moved_commit_only_uses_original_change_trailer
+- Keep fixes added by a later rework open through retries of the first publish — tests/unit/test_landing_published_fixes.py::test_unpublished_rework_stays_open_on_retry

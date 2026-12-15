@@ -154,7 +154,8 @@ def test_published_batch_moves_once(landing_case, monkeypatch, failed):
     else:
         assert not failed
     assert [call.args[2] for call in publish.call_args_list] == ["APP", "WEB"]
-    for call in publish.call_args_list:
+    for call, member in zip(publish.call_args_list, members, strict=True):
+        assert call.args[3]["commit"] == member["commit"]
         assert call.kwargs == dict(recheck=False, published="tip", moves=False)
         assert call.args[3]["result_ids"] == ["proof"]
     moves.assert_called_once_with(ports, team, "app", "APP", "land-verdict")
@@ -222,14 +223,16 @@ def test_g7_receipts_win_over_held(landing_case, monkeypatch):
     assert rec["g7_receipts"] == {"commit": "recorded", "held": ["other", path]}
 
 
-def test_close_leftovers_only_after_publish(landing_case, monkeypatch):
-    from contextlib import nullcontext
+def test_close_leftovers_only_after_publish(landing_case):
+    from dan.paths.landing import PUBLISHED_FILE
 
     ports, team = landing_case
     team.save_record(team.dir / followups.FIXES_FILE, {"open": [], "old": [], "current": []})
-    monkeypatch.setattr(followups, "FindingsLock", lambda *a, **kw: nullcontext())
-    monkeypatch.setattr(followups, "published_rows", lambda *a: [{"change_id": "old"}, {"change_id": "current"}])
-    assert followups._leftovers(ports, team, "current") == ["old"]
+    ports.files.write_text(
+        team.dir / PUBLISHED_FILE,
+        '{"change_id":"old","landed":"first"}\n{"change_id":"current"}\n{"change_id":"old","landed":"last"}\n',
+    )
+    assert followups._leftovers(ports, team, "current") == [{"change_id": "old", "landed": "last"}]
 
 
 @pytest.mark.parametrize("work_orders,bound", [(None, True), ([], False), (["other"], False), (["wanted"], True)])

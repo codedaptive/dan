@@ -33,7 +33,7 @@ def test_accept_closes_only_newly_published_changes(monkeypatch, publish):
         return
     assert [json.loads(line) for line in ports.files.read_text(path).splitlines()] == [row]
     ports.published_row.assert_called_once_with(rec, "landed", team.repo)
-    ports.close_published_fixes.assert_called_once_with(team, "change", "landed")
+    ports.close_published_fixes.assert_called_once_with(team, "change", "landed", "squash")
     ports.output.assert_called_once_with("published change to main at landed (accept-positions)")
 
 

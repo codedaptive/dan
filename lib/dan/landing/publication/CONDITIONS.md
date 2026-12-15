@@ -5,3 +5,7 @@
 - Resume publication without duplicating completed rows — tests/unit/test_landing_publish_moves.py::test_resumed_publication_is_idempotent
 - Carry the verified tip's result IDs into unfinished publication rows — tests/unit/test_landing_publish_moves.py::test_unfinished_member_keeps_exact_proof
 - Recover work orders from squash trailers or the second parent — tests/unit/test_landing_publish_moves.py::test_squash_wos
+- Publish each member with its own squash and the common tested tip — tests/unit/test_landing_transitions.py::test_published_batch_moves_once
+- Retry only other published changes using their latest rows — tests/unit/test_landing_transitions.py::test_close_leftovers_only_after_publish
+- Recover a retry's own squash from its landed merge — tests/unit/test_landing_published_fixes.py::test_retry_uses_member_squash_from_landed_merge
+- Match a commit-only retry to its published change and skip unpublished squashes — tests/unit/test_landing_published_fixes.py::test_commit_only_retry_requires_a_published_change

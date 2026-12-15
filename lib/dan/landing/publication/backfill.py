@@ -61,7 +61,7 @@ def _filled(
         row = json.loads(line) if line.strip() else {}
         if "wos" in row or (t := aware_time(row.get("time"))) is None or t < since:
             continue
-        squash = _squash(ports, team.repo, row)
+        squash = publication_followups.published_squash(ports, team.repo, row)
         wos = None if squash is None else publication_followups.squash_wos(ports, team.repo, squash)
         if wos is None:
             ports.emit(
@@ -73,26 +73,6 @@ def _filled(
         lines[number - 1] = json.dumps(row) + "\n"
         filled.append((number, row))
     return lines, filled
-
-
-def _squash(ports: LandingPorts, repo: Path, row: dict) -> str | None:
-    """The squash of the row: landed, or the first of landed's later parents, whose message has the row's
-    Wuji-Change-Id line; None when none has it, the row has no landed, or git cannot read them."""
-    mark = f"Wuji-Change-Id: {row.get('change_id')}"
-    try:
-        parents, message = publication_followups.commit_header(ports, repo, row["landed"])
-        if mark in map(str.strip, message):
-            return row["landed"]
-        return next(
-            (
-                parent
-                for parent in parents[1:]
-                if mark in map(str.strip, publication_followups.commit_header(ports, repo, parent)[1])
-            ),
-            None,
-        )
-    except Exception:
-        return None
 
 
 def _with_wos(row: dict, wos: list[str]) -> dict:

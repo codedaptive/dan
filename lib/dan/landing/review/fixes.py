@@ -11,6 +11,7 @@ from dan.landing.queue.followups import load_slow_tests, slow_tests_path
 from dan.landing.review.findings import FindingsLock, find_finding
 from dan.landing.shared.commands import die
 from dan.landing.shared.records import save_record
+from dan.model.errors import JjError
 from dan.ports.files import Files
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -20,6 +21,27 @@ from dan.zone.storage import is_file
 def read_fixes(files: Files, path: Path) -> dict[str, list[str]]:
     """Only an empty file means an empty record. A read or parse failure must stop the update."""
     return json.loads(files.read_text(path) or "{}")
+
+
+def commit_fix_ids(record: dict[str, list[str]]) -> set[str]:
+    """IDs with a per-commit record, as distinct from older change-only fixes."""
+    return {fid for key, ids in record.items() if key.startswith("commit/") for fid in ids}
+
+
+def commit_only_changes(ports: LandingPorts, team: Team, record: dict[str, list[str]]) -> dict[str, str]:
+    """Recover missing change keys from the squash trailers, outside the findings lock.
+    A withdrawn squash's IDs still belong to its zone until the next squash takes them."""
+    indexed = {fid for key, ids in record.items() if not key.startswith("commit/") for fid in ids}
+    changes = {}
+    for key, ids in record.items():
+        if not key.startswith("commit/") or indexed.issuperset(ids):
+            continue
+        try:
+            change, _ = ports.history.current_commit(team.repo, key.removeprefix("commit/"))
+        except (JjError, ValueError):
+            continue
+        changes[key] = change
+    return changes
 
 
 def record_fixes(ports: LandingPorts, team: Team, change_id: str, fixes: list[str], zone: str, commit: str) -> None:
@@ -42,7 +64,7 @@ def record_fixes(ports: LandingPorts, team: Team, change_id: str, fixes: list[st
         named = record.setdefault(change_id, [])
         named += [fid for fid in dict.fromkeys(held + fixes) if fid not in named]
         adds = set(held + fixes)
-        kept = {fid for key, ids in record.items() if key.startswith("commit/") for fid in ids}
+        kept = commit_fix_ids(record)
         record[f"commit/{commit}"] = [fid for fid in named if fid in adds or fid in kept]
         save_record(ports, path, record)
 

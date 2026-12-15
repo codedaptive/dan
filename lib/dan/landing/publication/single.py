@@ -158,7 +158,7 @@ def publish_landing(
     ports.files.remove(team.dir / LANDING_FILE)
     ports.emit(f"published {rec['change_id']} to {base} at {target}")
     _end_published_set(ports, team, rec["zone"])
-    publication_followups.close_published_fixes(ports, team, rec["change_id"], target)
+    publication_followups.close_published_fixes(ports, team, rec["change_id"], target, rec["commit"])
     file_held_findings(ports, team, rec["zone"], row)
     file_squash_fix_forwards(ports, team, folder, rec, row)
     notify_dependents(ports, team, folder, rec, base, target)
