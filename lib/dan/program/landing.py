@@ -138,7 +138,7 @@ def landing_ports(here, files, proc, clock):
     backup = BackupPorts(files=files, proc=proc, backup=Backup(platform.system, mark))
     history = workflow(files=files, proc=proc)
     ports = LandingPorts(
-        files=files, proc=proc, clock=clock, here=here, zone_tool_path=here / "zone-tool",
+        files=files, proc=proc, clock=clock, git_index=history.checkout, here=here, zone_tool_path=here / "zone-tool",
         environment=os.environ.copy, emit=print, stderr=lambda: sys.stderr, python=sys.executable,
         uid=os.getuid(), launchd=Launchctl(proc, files, clock), manifest_scope=manifest_scope,
         zone_tool=zone_tool, find_tool=find_tool, which=shutil.which, load_walls=load_walls,

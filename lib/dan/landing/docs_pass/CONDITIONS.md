@@ -7,3 +7,8 @@
 - Paired documents share the API bump and preserve hand-set versions — tests/unit/test_landing_document_ownership.py::test_spec_and_interface_share_bump_and_keep_hand_versions
 - The stamp commits only its own files and records the publications covered — tests/unit/test_landing_publish_stamp.py::test_commit_stages_only_stamp_paths_and_records_coverage
 - A retry does not stamp a publication twice — tests/unit/test_landing_publish_stamp.py::test_retry_never_stamps_a_committed_change_twice
+- Published folders come from the stamped tree and only tracked static files publish at the docs root — tests/unit/test_landing_stamp_entries.py::test_projection_uses_tracked_top_level_files
+- Subject entries cite private docs by name and keep public and unrelated paths — tests/unit/test_landing_stamp_entries.py::test_subject_cites_only_private_docs_by_name
+- A repository without a docs projection keeps its commit subjects verbatim — tests/unit/test_landing_stamp_entries.py::test_without_projection_subject_is_verbatim
+- A stamp leaves existing entries and handwritten ledger text intact — tests/unit/test_landing_stamp_entries.py::test_stamp_preserves_history_and_ledger_text
+- A refusal identifies the ledger file or first commit subject for each new entry — tests/unit/test_landing_stamp_entries.py::test_sources_identify_each_entry

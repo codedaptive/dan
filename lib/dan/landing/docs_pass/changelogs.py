@@ -2,8 +2,9 @@ import os
 import re
 from pathlib import Path
 
+from dan.landing.docs_pass.citations import PublicDocs, public_docs
 from dan.landing.docs_pass.versions import document_version, set_front_matter
-from dan.landing.review.verdicts import guard_ledger
+from dan.landing.review.verdicts import guard_ledger, ledger_entry
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.ports import local_time
@@ -50,15 +51,19 @@ def take_changelog_section(text):
     return before + ("\n" + "".join(lines[end:]) if nxt is not None else ""), "".join(lines[start + 1 : end]).strip()
 
 
-def stamp_entry(ports: LandingPorts, ledger: str | None, row: dict) -> str:
-    path = Path(ports.files.expanduser(ledger), "changelog", f"{row['wo']}.md") if ledger else None
-    text = ports.files.read_text(path).strip() if path and ports.files.exists(path) else row["entry"]
+def stamp_entry(ports: LandingPorts, ledger: str | None, row: dict, docs: PublicDocs | None) -> str:
+    path = ledger_entry(ports, ledger, row["wo"])
+    if path:
+        text = ports.files.read_text(path).strip()
+    else:
+        text = docs.cite(row["entry"]) if docs else row["entry"]
     return text if text.startswith("- ") else f"- {row['wo']}: {text}"
 
 
 def write_stamp_changelogs(ports: LandingPorts, team: Team, tree: Path, logs: dict) -> None:
     today = local_time(ports.clock).date().isoformat()
     ledger = guard_ledger(team, ports=ports)
+    docs = public_docs(ports, tree)
     for file, log in logs.items():
         path = tree / file
         text = (
@@ -69,10 +74,11 @@ def write_stamp_changelogs(ports: LandingPorts, team: Team, tree: Path, logs: di
         )
         for doc, section in log["moved"]:
             text = text.rstrip("\n") + f"\n\n## Earlier entries, moved from {Path(doc).name} on {today}\n\n{section}\n"
+        rows = sorted(log["wos"], key=lambda row: row["time"])
         text = (
             text.rstrip("\n")
             + f"\n\n## {'.'.join(map(str, log['version']))} -- {today}\n\n"
-            + "\n".join(stamp_entry(ports, ledger, row) for row in sorted(log["wos"], key=lambda row: row["time"]))
+            + "\n".join(stamp_entry(ports, ledger, row, docs) for row in rows)
             + "\n"
         )
         ports.files.write_text(path, text)

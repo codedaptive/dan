@@ -2,7 +2,7 @@ from pathlib import Path
 
 from dan.landing.docs_pass.versions import LEVELS, bump_version, document_version
 from dan.landing.landing.workspace import team_env
-from dan.landing.review.verdicts import guard_ledger
+from dan.landing.review.verdicts import guard_ledger, ledger_entry
 from dan.landing.shared.commands import command_text, git
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -73,8 +73,8 @@ def stamp_sources(ports: LandingPorts, team: Team, logs: dict) -> str:
     for file, log in sorted(logs.items()):
         src = []
         for row in sorted(log["wos"], key=lambda row: row["time"]):
-            path = Path(ports.files.expanduser(ledger), "changelog", f"{row['wo']}.md") if ledger else None
-            src.append(f"{row['wo']} ({path if path and ports.files.exists(path) else 'its first commit subject'})")
+            path = ledger_entry(ports, ledger, row["wo"])
+            src.append(f"{row['wo']} ({path or 'its first commit subject'})")
         src += [f"the changelog section moved from {doc}" for doc, _ in log["moved"]]
         if src:
             parts.append(f"{file} takes {', '.join(src)}")

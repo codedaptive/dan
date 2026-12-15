@@ -110,13 +110,20 @@ def guard_ledger(team, *, ports: LandingPorts) -> str | None:
         (str(d) for d in (team.root / "exchange" / guard / "ledger", team.root / "design" / guard / "ledger") if ports.files.exists(d)), None)
 
 
+def ledger_entry(ports: LandingPorts, ledger: str | None, wo: str) -> Path | None:
+    if not ledger:
+        return None
+    path = Path(ports.files.expanduser(ledger), "changelog", f"{wo}.md")
+    return path if ports.files.exists(path) else None
+
+
 def review_entry_notice(team, wo: str, *, ports: LandingPorts) -> str:
     if team.lab:
         return "a lab has no promotion, so no document stamp uses a changelog line: write none (D468)"
     ledger = guard_ledger(team, ports=ports)
     if not ledger:
         return "no guard ledger found"
-    if ports.files.exists(Path(ports.files.expanduser(ledger), "changelog", f"{wo}.md")):
+    if ledger_entry(ports, ledger, wo):
         # The line is published with the documents, so the team's after step judges it (moot #3980: a line naming
         # `docs/_public` failed `make public-docs` and held every stamp).
         after = (team.cfg.get("docs") or {}).get("after")
