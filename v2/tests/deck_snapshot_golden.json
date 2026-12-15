@@ -1,6 +1,6 @@
 {
   "alerts": [],
-  "at": 1793653200.0,
+  "at": 1793631600.0,
   "builds": {
     "procs": {
       "<root>/team-tessa/workcrews/a/tessa-exchange-a": [],
@@ -28,8 +28,8 @@
             "broadcasts": 0,
             "delivered_today": 0,
             "held": 0,
-            "oldest_mail_ts": "2026-11-02T14:59:00-06:00",
-            "oldest_waiting_ts": "2026-11-02T14:59:00-06:00",
+            "oldest_mail_ts": "2026-11-02T14:59:00+00:00",
+            "oldest_waiting_ts": "2026-11-02T14:59:00+00:00",
             "waiting": 1
           }
         },
@@ -69,7 +69,7 @@
             "sender": "Orc-Tessa",
             "target": "a",
             "text": "check the dialog",
-            "ts": "2026-11-02T14:59:00-06:00"
+            "ts": "2026-11-02T14:59:00+00:00"
           }
         ],
         "last_hour": 1,
@@ -110,7 +110,7 @@
               },
               "id": "s1",
               "last_state": "in-turn",
-              "last_write": 1793653180.0,
+              "last_write": 1793631580.0,
               "parent": null,
               "started": null,
               "tokens": null,
@@ -150,7 +150,7 @@
             "waiting_on_finished_child": false
           },
           "herdr": {
-            "since": 1793652600.0,
+            "since": 1793631000.0,
             "status": "working"
           },
           "idle_exit_in_s": null,
@@ -174,7 +174,7 @@
                 "kind": "REQUEST",
                 "peer": "Orc-Tessa",
                 "text": "check the dialog",
-                "ts": "2026-11-02T14:59:00-06:00"
+                "ts": "2026-11-02T14:59:00+00:00"
               }
             ],
             "tools": [],
@@ -183,7 +183,7 @@
           "role": "lane",
           "sid": "sid-a",
           "team": "tessa",
-          "transcript_mtime": 1793653190.0,
+          "transcript_mtime": 1793631590.0,
           "transcript_state": "in-turn",
           "turns": [],
           "turns_left": null,

@@ -2,7 +2,13 @@
 import json
 import os
 import sys
+import time
 from pathlib import Path
+
+# Every v2 test runs in UTC, the zone Jin runs every test in, so a fixture's local clock (dan.testing.deck's NOW is
+# 15:00 local) and the goldens rendered from it are one instant on every host. Set before any test module imports it.
+os.environ["TZ"] = "UTC"
+time.tzset()
 from types import SimpleNamespace
 
 import pytest
