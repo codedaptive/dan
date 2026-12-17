@@ -1,7 +1,7 @@
 # codeteam-jj (Bob, 2026-11-10): builds branch flow v5.5 with jj, in isolation. Its repo is this clone; its only remote
 # is its own private fork, github.com/codedaptive/codeteam-jj. Production ~/devlop/codeteam is locked and is never touched.
 # Not started until Bob says so.
-product = "dan"   # Dan 2.x (herdr-core), team dan-2x   # team codeteam-jj renamed dan (Bob 2026-12-10)
+product = "dan-2x"   # Dan 2.x (herdr-core): its own team name, herdr workspace and mail (two teams sharing "dan" collided, 12-17)
 orc_name = "Orc-Dan2x"
 repo = "/Users/bob/devlop/dan-2x"   # its own clone (Bob 12-16)
 base = "develop-2.x"   # the next major line (herdr-core): develop-2.x is promoted to candidate (Bob 12-16)
