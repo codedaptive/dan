@@ -54,11 +54,16 @@ def repo_access_missing(ports: RuntimePorts, t) -> str | None:
     return None
 
 
+# The moot memory tools agents call in ordinary work; none of them may wait on a permission prompt.
+DAILY_MOOT = ("__moot_memory_search", "__moot_file_memory", "__moot_fact_search", "__moot_file_fact", "__moot_memory_get")
+
+
 def claude_settings_missing(ports: RuntimePorts, t) -> str | None:
     """new-team.md step 9: the global settings allow the moot memory tools agents use daily and ask for none.
 
     Reads ~/.claude/settings.json at call time. It is in place when it parses as JSON, an entry of
-    permissions.allow contains "moot_memory_search", and no entry of permissions.ask contains "moot_".
+    permissions.allow contains "moot_memory_search", and permissions.ask holds none of the daily tools (DAILY_MOOT);
+    asking for the rare heavy ones (reindex, dream, migrations, vault moves) is Bob's choice and stays.
     The file is Bob's, so init only names what it must hold.
     """
     settings = ports.expand("~") / ".claude" / "settings.json"
@@ -67,7 +72,7 @@ def claude_settings_missing(ports: RuntimePorts, t) -> str | None:
     except (OSError, ValueError):
         permissions = {}
     allowed = any("moot_memory_search" in entry for entry in permissions.get("allow") or [])
-    asked = any("moot_" in entry for entry in permissions.get("ask") or [])
+    asked = any(entry.endswith(tool) for entry in permissions.get("ask") or [] for tool in DAILY_MOOT)
     if allowed and not asked:
         return None
     return ("step 9, settings: ~/.claude/settings.json (Bob's) must allow the moot memory tools agents use daily "
