@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from dan.landing.checks.proof import failures, proven, result_ids
+from dan.landing.checks.proof import failures, prove_commit, result_ids
 from dan.landing.land_files import (
     BISECT_FILE,
     UNFINISHED,
@@ -34,7 +34,7 @@ def bisect_probe(ports: LandingPorts, team: Team, a: dict, c: str) -> tuple[dict
     failure is not a failing name, and a run whose every failure is one answers "pass". Returns the last run's result
     and its failing test names."""
     if jin2(team.m):
-        answer = proven(ports, team, team.repo, c)
+        answer = prove_commit(ports, team, c)
         names = failures(answer)
         result = "pass" if answer["exit"] == 0 else "fail" if names and not answer["remaining"] else "unproven"
         return {"result": result, "result_ids": result_ids(answer)}, names

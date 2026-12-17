@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/_tail_window.py: a first read drops the line the window cuts and an unreadable tail is empty,
 and a transcript's tail window read through short reads gives the transcript's state, tools and trace. Both read real
 files, so both are in the integration group."""

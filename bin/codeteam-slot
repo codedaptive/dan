@@ -18,13 +18,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 from buildq.slot.wiring import LocalSlot
 from dan.buildq.slot.client import command
-from dan.model.errors import ToolNotFound
+from dan.model.errors import QueueUnavailable, ToolNotFound
 
 if __name__ == "__main__":
     name, args = sys.argv[1], sys.argv[2:]
     ports = LocalSlot(ROOT)
     try:
         argv = command(ports, name, args)
-    except ToolNotFound as error:
+    except (ToolNotFound, QueueUnavailable) as error:
         sys.exit(str(error))
     os.execve(argv[0], argv, ports.env)

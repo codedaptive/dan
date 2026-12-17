@@ -3,16 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from dan.manifest.landing import jin2
-from dan.manifest.reader import runs_ccjin
 from dan.ports.session import RuntimePorts
-
-
-def role_jin_version(t) -> int | None:
-    """Jin 2 selects its own tests even without the Jin 1 root file marker."""
-    if jin2(t.m):
-        return 2
-    return 1 if runs_ccjin(t) else None
 
 
 def approval_mode(t) -> str:

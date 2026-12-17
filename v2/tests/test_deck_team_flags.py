@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/team_flags.py: a team's state and heartbeat age from its folder."""
 
 from loop_support import deck_inputs

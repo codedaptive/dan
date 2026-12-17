@@ -1,3 +1,4 @@
+# codechi:test zit
 """An idle child is hung only when a whole window also passed without output."""
 import json
 

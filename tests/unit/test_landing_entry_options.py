@@ -1,3 +1,4 @@
+# codechi:test zit
 """The packaged parser and manifest reader own argument and default handling."""
 from types import SimpleNamespace
 from contextlib import nullcontext

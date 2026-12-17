@@ -193,7 +193,7 @@ Python 3.15.2 from the worktree root with an empty `CODETEAM_MANIFEST`. The two 
 
 ### Import depth
 
-`cjin` 2.0.4 declined `prove --plan` because the repository uses Jin 1 check tables. The W3b/W3c approximation traced runtime imports, source-loader execution and pytest fixture dependencies, collapsed strongly connected components and counted edges from the test file. The maximum was seven links before and seven after, also measured in fresh interpreters per file for 23 retained baseline files and 30 current files. Deleted modules were excluded. This is an estimate without Jin registration data.
+`ccjin` 2.0.4 declined `prove --plan` because the repository uses Jin 1 check tables. The W3b/W3c approximation traced runtime imports, source-loader execution and pytest fixture dependencies, collapsed strongly connected components and counted edges from the test file. The maximum was seven links before and seven after, also measured in fresh interpreters per file for 23 retained baseline files and 30 current files. Deleted modules were excluded. This is an estimate without Jin registration data.
 
 - Before, `test_codeteam_ccwuji.py` reached `test_codeteam_jj.py`, `codeteam_jj`, `codeteam_jj_load_with_host`, `codeteam_jj_history`, `manifest.reader`, `model.files` and `model.errors`.
 - After, the same test reached `conftest`, `program.wujiflow`, `adapters.proc`, `model.process`, `model.files`, `model.errors` and `model.history`. The lock-holder test alone fell from seven links to six.

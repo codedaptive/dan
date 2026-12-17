@@ -18,20 +18,6 @@ class Lanes(Resources):
         return landing(t) and not rec.get("ref")
 
     def discover_lanes(self, t: Team, base_ref: str) -> dict:
-        """Lane name -> lane record.
-
-        Lane kinds in the manifest:
-          glob = "packages/kits/*"           one directory lane per match
-          path = "benchmark-ee"              one directory lane
-          name = "training", path = "."      a function lane: whole repo, walls = its job
-          name = "tooling", path = ".", owns = ["tools", "Makefile"]   whole repo, walls = these paths
-          name = "harness", repo = "...", ref = "..."   pinned to another repo's ref
-        Optional on any: role (default "owner"), job, guide (default <path>/AGENTS.md),
-        workdir (a folder outside the repo where the session starts, such as a data
-        folder; code changes still go through the lane's worktree), jin_checks (a ccjin
-        team's check ids by level, e.g. { unit = ["typecheck"] }; the record carries it
-        only when the entry has it).
-        """
         lanes = {}
 
         def add(name, rec):
@@ -51,7 +37,6 @@ class Lanes(Resources):
                 "workdir": spec.get("workdir", ""),
                 "owns": spec.get("owns", []),
                 "test": spec.get("test", ""),
-                **({"jin_checks": spec["jin_checks"]} if "jin_checks" in spec else {}),
             }
 
         for spec in t.lane_specs:
@@ -171,25 +156,7 @@ class Lanes(Resources):
             return None
         return zone, t.lane_dir(name)
 
-    @staticmethod
-    def _nameless_jin_checks(t):
-        """Exit naming the first manifest [[lanes]] entry that carries jin_checks without a `name`: zonetool's reader
-        (lib/dan/zone/lane_jin_checks.py) returns a lane's checks with its entry's name, and finds a lane that owns
-        nothing by that name alone."""
-        for spec in t.m.get("lanes") or []:
-            if "jin_checks" in spec and "name" not in spec:
-                where = ", ".join(spec.get("owns") or [spec.get("path") or spec.get("glob") or "."])
-                sys.exit(f"lane entry {where}: an entry with jin_checks needs a `name` in the manifest")
-
     def sync_lanes(self, t, team):
-        """team.json's lanes follow the manifest (problem 2, 2026-11-08: tessera's team.json kept src/ and tests/ after its
-        manifest moved to crates/, and the guard, which reads team.json, refused every lane). Every render: each lane
-        already in team.json gets the manifest's path, owns, job, test, role, guide and jin_checks (dropped when the
-        manifest has none, never written as null); lanes are never added or removed here (init chooses them). Written
-        under the team lock, and only when something changed. On a ccjin team it first exits, before writing anything,
-        on a manifest [[lanes]] entry that carries jin_checks without a `name`."""
-        if self.runs_ccjin(t):  # before the try below, which swallows discover_lanes' exits
-            self._nameless_jin_checks(t)
         try:
             found = self.discover_lanes(t, t.base)
         except SystemExit:
@@ -201,7 +168,6 @@ class Lanes(Resources):
             if n in found
             and (
                 any((r.get(k) or None) != (found[n].get(k) or None) for k in keys)
-                or ("jin_checks" in r, r.get("jin_checks")) != ("jin_checks" in found[n], found[n].get("jin_checks"))
             )
         ]
         if not changed:
@@ -212,9 +178,6 @@ class Lanes(Resources):
             for n in changed:
                 for lane in (disk["lanes"][n], team["lanes"][n]):
                     lane.update({k: found[n].get(k) for k in keys})
-                    if "jin_checks" in found[n]:
-                        lane["jin_checks"] = found[n]["jin_checks"]
-                    else:
-                        lane.pop("jin_checks", None)
+                    lane.pop("jin_checks", None)
             self.save_json(t.team_file, disk)
         self.say_line("lanes: team.json follows the manifest for " + ", ".join(changed))

@@ -1,3 +1,4 @@
+# codechi:test zit
 """ZUT for codeteam-buildq's idle exit (D506): `release_when_idle` lets go of Q/.runner.lock first, then lists the
 queue once more, so a job whose client saw the lock held just before the exit is never left queued with no runner.
 The queue and its locks share the same FakeFiles."""

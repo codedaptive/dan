@@ -1,3 +1,4 @@
+# codechi:test zut
 """Hook decisions. tests/program/test_service_entries.py exercises the real script."""
 import json
 

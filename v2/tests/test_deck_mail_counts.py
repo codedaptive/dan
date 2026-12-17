@@ -1,3 +1,4 @@
+# codechi:test rit
 """A snapshot without broadcast fields shows no ring at any cursor position."""
 import pytest
 

@@ -1,3 +1,4 @@
+# codechi:test rit
 """Patrol-adjacent filesystem rules on a private in-memory team."""
 import json
 from pathlib import Path

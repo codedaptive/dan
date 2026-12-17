@@ -1,3 +1,4 @@
+# codechi:test zit
 """History command, common directory and record contracts."""
 import os
 from functools import partial

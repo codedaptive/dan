@@ -1,3 +1,4 @@
+# codechi:test zit
 """Request folder preparation happens only after its add succeeds."""
 from pathlib import Path
 from types import SimpleNamespace
@@ -68,7 +69,6 @@ def test_prepare_failure_propagates_and_keeps_record(setup):
     assert exc.value.code == 1
     assert setup.ports.files.exists(setup.record)
     assert setup.team.wo("w")["tree"] == "root/wo/app/w"
-    assert cut.zone_folder_paths.call_args.kwargs["checks_folder"] == setup.team.root / "zone"
     setup.remove.assert_not_called()
     assert "exclude" not in setup.events
 

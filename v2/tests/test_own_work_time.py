@@ -1,3 +1,4 @@
+# codechi:test rit
 """own_work_time: when a work order's tree last moved, by its own commits (D580's extraction from
 patrol.stalled_work_orders). Unit tests: observe the history reads on a fake repository."""
 from pathlib import Path

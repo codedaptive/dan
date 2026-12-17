@@ -1,3 +1,4 @@
+# codechi:test rit
 """Unit tests for stalled-wait detection (dan.policy.stalled_waits); its patrol adapter's are in
 test_patrol_stalled_waits.py and test_patrol_stalled_waits_inputs.py."""
 from unittest import mock

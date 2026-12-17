@@ -1,3 +1,4 @@
+# codechi:test rit
 """Receipt writes through the real zone guard hook."""
 import json
 import os

@@ -1,3 +1,4 @@
+# codechi:test zit
 """The capabilities used by each session entry."""
 
 import os

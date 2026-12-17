@@ -79,9 +79,3 @@ def runner(zone_ports):
     p.proc.programs["false"] = lambda call: (0, Result(1))
     p.proc.programs["tmutil"] = lambda call: pytest.fail("queue invoked tmutil")
     return QueueRunner(Checkout(p, {"pkg/Package.swift": "", "NOTES.md": "a"}))
-
-
-@pytest.fixture
-def fake_team_template(zone_ports):
-    from dan.testing.receipt_team import ReceiptTeam
-    return ReceiptTeam(zone_ports)

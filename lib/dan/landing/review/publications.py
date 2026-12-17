@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from dan.manifest.reader import runs_ccjin
 from dan.landing.land_files import REVIEWED_FILE
 from dan.paths.landing import PUBLISHED_FILE
-from dan.manifest.landing import jin2
 from dan.landing.records.lines import append_row, read_rows
 from dan.landing.review.features import owners, ra
 from dan.landing.shared.commands import die, now
@@ -51,12 +49,11 @@ def ask_review(ports: LandingPorts, team: Team, rec: dict, base: str, target: st
             return
         m = f"codeteam-land {team.manifest}"
         rc = rec.get("review_commit", target)
-        receipt = " [--receipt <id>|none]" if not jin2(team.m) and runs_ccjin(team) else ""
         text = (
             f"REVIEW {change} | zone {rec['zone']} | on {base} at {target}. Read it: "
             f"git -C {team.repo} diff {rc}^ {rc}; {m} layers --change {change}; {m} findings {change}. "
             f"File each finding: {m} finding {change} --zone {rec['zone']} --where <file:line> --severity 1|2|3 "
-            f"--kind <kind> --what <text> [--belongs <where>]{receipt}, or agree with one already filed: "
+            f"--kind <kind> --what <text> [--belongs <where>], or agree with one already filed: "
             f"{m} finding {change} --same-as <fid>. Done: {m} reviewed {change}. Nothing waits for this review."
         )
         for owner in owners(team):

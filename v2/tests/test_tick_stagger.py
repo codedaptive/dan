@@ -1,3 +1,4 @@
+# codechi:test rit
 """Runtime.tick's starts (work order start-agent-check): one start at a time until its first turn shows or
 START_STAGGER_S passes; a start resumes per start_resumes; check_agents runs once per tick while the team is up.
 Unit tests: the real tick over shared in-memory fakes (team, herdr, store), a settable clock, and Runtime.start

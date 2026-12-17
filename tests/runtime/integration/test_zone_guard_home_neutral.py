@@ -1,3 +1,4 @@
+# codechi:test zit
 """Hooks resolve configured paths against the session's home."""
 import json
 import os

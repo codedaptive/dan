@@ -1,3 +1,4 @@
+# codechi:test zit
 """Tests for generated_key (the `[land] generated` table)."""
 import pytest
 

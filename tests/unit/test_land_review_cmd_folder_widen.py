@@ -1,3 +1,4 @@
+# codechi:test zit
 """Unit contracts for the folder-widen command."""
 
 from pathlib import PurePosixPath

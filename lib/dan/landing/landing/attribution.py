@@ -6,7 +6,6 @@ from pathlib import Path
 
 import dan.landing.landing.membership as landing_membership
 from dan.landing.folders.index import index_root
-from dan.paths.landing import WITHOUT_RECEIPTS
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.testsel.graph import CODEGRAPH_LIMIT, codegraph_complete
@@ -50,8 +49,7 @@ def removed_name_members(ports: LandingPorts, team: Team, rec: dict, name: str) 
 
 
 def _squash_diff(ports: LandingPorts, team: Team, commit: str) -> list[str]:
-    """A generated receipt can name a failing symbol or file without changing its source."""
-    patch = ports.git_history.patch(str(team.repo), f"{commit}^", commit, paths=WITHOUT_RECEIPTS, context=0)
+    patch = ports.git_history.patch(str(team.repo), f"{commit}^", commit, context=0)
     return patch.decode(errors="surrogateescape").splitlines()
 
 

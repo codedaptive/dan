@@ -1,3 +1,4 @@
+# codechi:test rit
 """Permission holds and refusal across real loop ticks (SPEC-permission-prompt-2026-11-30 §1)."""
 
 import pytest

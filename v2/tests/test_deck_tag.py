@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for render/_tag.py: the `~` tags render(motion=True) puts on animated segments (SPEC-deck-motion, plan
 deck-motion "The contract between units (tags)"), draw ignoring them, and every row fitting the width with motion
 off and on. Fixtures come from deck_support; nothing here reads a file, a team or a terminal.

@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 
-import dan.landing.checks.commits as checks_commits
 import dan.landing.checks.timing as checks_timing
 import dan.landing.landing.failure as landing_failure
 import dan.landing.landing.integration as landing_integration
@@ -25,21 +24,14 @@ from dan.zone.storage import is_file
 
 
 def cmd_land_verdict(ports: LandingPorts, team, a):
-    """G7: Nagatha's verdict on the waiting landing. fail, when the squash owns a failure inside the failing check's cover (failing_members), puts
+    """G7: Nagatha's verdict on the waiting landing. fail, when the squash owns a failure (failing_members), puts
     integration back on base, drops the squash's approval and sends the squash back to its zone, else leaves it to
     the base run (fail_landing, off_path_failure); the verdict's placeless failures are owed in OWED_FILE first and
     filed to orc once by the next filing (file_placeless): when the landing, or a batch's rest that lands again
     (reland_rest), publishes, else with the send-back, the hold or the refusal; pass publishes (G8) and runs §9.
     Either verdict first flags G7 tests that ran over the slow-tests limit (g7_slow_tests), which never holds the
-    verdict. A ccjin team's landing (its record has "g7_no_checks", which wait_for_verdict and g7-run write only on
-    such a team) first commits G7's receipts, with any G9 set held, on integration (commit_g7_receipts), so G8
-    publishes that commit when there is one, and the receipts ride in a publish the base run allows after a fail; a
-    fail that sends a squash back backs them out with the batch.
-    A pass on a landing Wuji already published (wuji_published: base equals integration) finishes it instead:
-    publish_batch or publish_landing with published=, which record no evidence and publish nothing again; the
-    slow-tests flag and the G7 receipts commit, already done by the pass that published, do not run again. It
-    refuses (exit 3, the record left waiting) when G7's receipts commit, or origin's base when read, is not
-    integration's.
+    verdict. A Jin team publishes only the tip proved at G7. When Wuji already published the
+    landing, only the remaining bookkeeping runs.
     Exit 0 done, 2 a fail without failures, or a fail on a record whose "g7_failures" is missing or empty, refused
     before anything moves (SPEC v5.5 §11 "A fail that names no failure"), 3 publish refused (base moved, or a member
     sent back, withdrawn or reworked after it landed) or the finish of a published landing refused (above), 5
@@ -104,8 +96,6 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
                 return
             if not jin2(team.m):
                 checks_timing.g7_slow_tests(ports, team, folder, rec)
-            if not jin2(team.m) and "g7_no_checks" in rec:
-                checks_commits.commit_g7_receipts(ports, team, rec, folder)
             if "batch" in rec:
                 if a.verdict == "fail":
                     landing_failure.fail_batch(ports, team, rec, folder, a.failure)

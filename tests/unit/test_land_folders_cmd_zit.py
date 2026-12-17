@@ -1,3 +1,4 @@
+# codechi:test zit
 """Unit tests for the zone integration test command."""
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,41 +12,7 @@ from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
 
-def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
-    folder = Path("zone-folder")
-    ports = folder_case(now=lambda: "now", zone_set=lambda team, zone: None)
-    team = RequestTeam(ports)
-    team.zones = {"z": ["app"]}
-    team.m = {"land":{"root_files":["jin.toml"]}}
-    team.log = Mock()
-    monkeypatch.setattr(zit, "runs_ccjin", Mock(return_value=True))
-    monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
-    monkeypatch.setattr(zit, "zone_folder_paths", Mock(return_value=["app"]))
-    monkeypatch.setattr(zit, "ccjin_zit", Mock(return_value=0))
-    monkeypatch.setattr(zit, "receipt_files", Mock(side_effect=[{}, {"validation/jin/new.json": b"new"}]))
-    ports.commit_receipts = Mock(return_value="new-tip")
-    ports.history.zit_lock = Mock(return_value=MagicMock())
-    ports.history.widen_folder = Mock(return_value=())
-    ports.history.widen_for_run = Mock(return_value=())
-    ports.history.narrow_folder = Mock(return_value=())
-    ports.history_report = Mock(side_effect=lambda args, *a, **kw: SimpleNamespace(
-        stdout=" M app/file\n" if args[0] == "status" else "old-tip\n"))
-
-
-    exit_code = None
-    try:
-        zit.cmd_zit(ports, team, SimpleNamespace(zone="z", fresh=False))
-    except SystemExit as error:
-        exit_code = error.code
-    assert exit_code is None
-    ports.commit_receipts.assert_called_once_with(folder, "G4", {"validation/jin/new.json": b"new"})
-    row = team.log.call_args.args[0]
-    assert {key: row[key] for key in ("zit", "commit", "ccjin", "left_out", "receipts")} == {
-        "zit": "zone/z", "commit": "old-tip", "ccjin": 0, "left_out": ["app/file"], "receipts": "new-tip"}
-    assert "zit z: PASS" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize("failure", ["widen-busy", "widen-other", "widen_for_run-busy", "narrow-busy"])
+@pytest.mark.parametrize("failure", ["widen-busy", "widen-other"])
 def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     ports = folder_case(now=lambda: "now", zone_set=lambda team, zone: None)
     team = RequestTeam(ports)
@@ -91,18 +58,14 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
         return ()
 
     put = Mock()
-    ports.commit_receipts = Mock(return_value=None)
     monkeypatch.setattr(validation, "standing_zit_pass", Mock(return_value=None))
 
     sleep = Mock(side_effect=lambda *_: events.append("sleep"))
     ccjin = failure in ("widen_for_run-busy", "narrow-busy")
     run = Mock(side_effect=lambda *args: events.append("run") or (0 if ccjin else True))
-    monkeypatch.setattr(zit, "runs_ccjin", Mock(return_value=ccjin))
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(zit, "zone_folder_paths", Mock(return_value=["app"]))
     monkeypatch.setattr(validation, "zit_passes", run)
-    monkeypatch.setattr(zit, "ccjin_zit", run)
-    monkeypatch.setattr(zit, "receipt_files", Mock(return_value={}))
     monkeypatch.setattr(ports.clock, "sleep", sleep)
     ports.history.zit_lock = Mock(return_value=lock)
     ports.history.widen_folder = widen
@@ -195,7 +158,6 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, capsys):
 
     ports.history.zit_lock = lock
     ports.history.refresh_with = refresh
-    monkeypatch.setattr(zit, "runs_ccjin", lambda _: False)
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(zit, "plain_zit_run", run)
     args = SimpleNamespace(zone="app", fresh=False)

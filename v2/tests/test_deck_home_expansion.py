@@ -1,3 +1,4 @@
+# codechi:test zit
 """queue_dirs reads a leading ~ in a given or $CODETEAM_QUEUE_DIR folder as the user's home: HOME is a tmp folder
 here, so Path.home() is that folder. The per-site rows that read real files are integration/test_deck_home_neutral."""
 from loop_support import deck_inputs

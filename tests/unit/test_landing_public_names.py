@@ -1,3 +1,4 @@
+# codechi:test zit
 """Public names stay stable on retry and generated messages omit commit IDs."""
 import json
 import re

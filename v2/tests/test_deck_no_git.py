@@ -1,3 +1,4 @@
+# codechi:test rit
 """The deck reads origin from a clone or linked checkout without calling Git."""
 import pytest
 

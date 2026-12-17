@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for worktree build processes and their effect on stalled agents via model/agent_flags.py."""
 import unittest
 

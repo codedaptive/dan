@@ -1,3 +1,4 @@
+# codechi:test zut
 """Manifest lookup at a git ref."""
 
 from pathlib import Path

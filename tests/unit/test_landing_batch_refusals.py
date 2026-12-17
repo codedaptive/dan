@@ -1,3 +1,4 @@
+# codechi:test zit
 """A broken check is one refusal, even if several zones report it."""
 import pytest
 from dan.landing.recheck.findings import apply_recheck_findings

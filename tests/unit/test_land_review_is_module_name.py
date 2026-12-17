@@ -1,3 +1,4 @@
+# codechi:test rit
 """is_module_name: whether a validation test's name is a dotted Python module name (Orc ruling #6998)."""
 
 import dan.landing.owners.tests_map as subject

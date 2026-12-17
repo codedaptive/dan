@@ -1,3 +1,4 @@
+# codechi:test zit
 """Harness hook stdin/JSON interface: each row is a command, its cwd and the expected decision."""
 from dan.hooks.session import Session
 from dan.testing.hooks import hook_inputs

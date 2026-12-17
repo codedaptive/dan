@@ -1,3 +1,4 @@
+# codechi:test zit
 """Git root detection from file and directory markers."""
 import pytest
 

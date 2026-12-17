@@ -1,3 +1,4 @@
+# codechi:test rit
 from dan.testing.commands import SayStore as FakeStore, SayTeam as FakeTeam, commands
 from dan.cli.cmd_say import cmd_say
 from dan.model.process import Result

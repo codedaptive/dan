@@ -1,3 +1,4 @@
+# codechi:test zit
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -173,17 +174,3 @@ def test_zone_folders(runtime_session, shared_files, tmp_path, with_zwt, land_v5
     runtime_session.lane_wt = lambda t, name, rec: t.root / "standing" / rec["folder"] / name
     lanes = {"beta": {"folder": "two"}, "alpha": {"folder": "one"}}
     assert runtime_session.zone_folders(team, lanes) == [tmp_path / path for path in expected]
-
-
-@pytest.mark.parametrize("lane,identifier", [({"path": ".", "owns": ["bin/x"]}, "bin/x"),
-                                              ({"path": "crates/gitio"}, "crates/gitio")])
-def test_sync_refuses_nameless_checks_before_writing(runtime_session, shared_files, tmp_path, lane, identifier):
-    manifest = {"land": {"root_files": ["jin.toml"]}, "lanes": [dict(lane, jin_checks={"unit": ["u"]})]}
-    team = SimpleNamespace(team_file=tmp_path / "team.json", m=manifest, base="main")
-    record = {"lanes": {"app": {"owns": ["old"]}}}
-    runtime_session.save_json(team.team_file, record)
-    before = shared_files.read_bytes(team.team_file)
-    with pytest.raises(SystemExit) as exc:
-        runtime_session.sync_lanes(team, record)
-    assert identifier in str(exc.value) and "name" in str(exc.value)
-    assert shared_files.read_bytes(team.team_file) == before

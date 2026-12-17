@@ -1,3 +1,4 @@
+# codechi:test rit
 """Deck web program reports its actual port or an actionable bind failure."""
 import errno
 from types import SimpleNamespace

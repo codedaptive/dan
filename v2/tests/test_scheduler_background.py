@@ -1,3 +1,4 @@
+# codechi:test rit
 """codeteam v2 unit tests: background work, cancelled exits and starved lanes."""
 import unittest
 from types import SimpleNamespace

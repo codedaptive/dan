@@ -1,4 +1,4 @@
-from dan.hooks.zone_guard.jin_team import jin_team, prove_only
+from dan.hooks.zone_guard.jin_team import PROVE, jin_team
 from dan.hooks.zone_guard.lane_rule import lane_rule
 from dan.hooks.zone_guard.walls import walls
 
@@ -12,14 +12,15 @@ _DOC_EXCEPTION = (", plus your zone's own SPEC and INTERFACE in `docs/reference`
 
 
 def rule_text(ctx):
+    route = PROVE if jin_team(ctx) else None
     if walls(ctx):
         return (f"You work for the {ctx.LANE} lane. You may run and build anything in the repo, but these "
                 "belong to other lanes and you never edit them: "
                 + ", ".join(f"`{x}` ({n})" for n, x in _other_owned(ctx)) +
                 f". A change one of them needs goes to {ctx.ORC} as a NOTE naming the file and what it needs; "
-                "the lane that owns it makes it. A guard refuses edits there.")
+                "the lane that owns it makes it. A guard refuses edits there."
+                + (f" Run tests through {route}." if route else ""))
     own = ", ".join(f"`{x}`" for x in [ctx.ZONE, *lane_rule(ctx).owns])
-    route = "cjin prove" if prove_only(ctx) else "ccjin run" if jin_team(ctx) else None
     if not ctx.MOOT:
         return (f"You work for the {ctx.LANE} lane, in zone {own}, and nowhere else. Edit, build and test "
                 "only what is there" + _DOC_EXCEPTION + ". When other code needs a change, say so in your report (the lane sends "

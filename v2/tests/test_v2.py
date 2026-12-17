@@ -1,3 +1,4 @@
+# codechi:test rit
 """codeteam v2 unit tests of screen and patrol, which have no test file of their own."""
 import unittest
 from pathlib import Path

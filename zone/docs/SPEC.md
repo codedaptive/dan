@@ -1266,7 +1266,7 @@ order that runs this checkout's `bin/codeteam-buildq` on the queue (`share/codet
 `buildq_labels`).
 
 **`queue.toml`** (all keys optional; unknown keys such as `load_max` are ignored): `budget` (6; else `CODETEAM_BUILD_BUDGET`),
-`swap_max` (0.9), `retention_hours` (24), `slot_cost` (1), `land_jobs` (6: a `land` job's least
+`swap_max` (0.9), `retention_hours` (24), `slot_cost` (1), `ccjin_slots` (2 concurrent Jin runs across all teams), `land_jobs` (6: a `land` job's least
 `CODETEAM_BUILD_JOBS`, whatever the budget gives), and per class `[classes.<c>] guaranteed`, `ceiling` (0 means no ceiling):
 `full` 1/1, `post` 1/2, `pre` 1/2, `dev` 1/0. Each key is read on its own: a value of the wrong type or not finite
 (`budget = "x"`, `classes = 3`), a whole number too big for a float (a 400-digit integer), or bad TOML, gives that key its

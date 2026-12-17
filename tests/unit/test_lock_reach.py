@@ -1,3 +1,4 @@
+# codechi:test zut
 """D486: changed Cargo.lock packages and their workspace dependants."""
 
 from dan.testsel.cargo import lock_changed_folders  # noqa: E402

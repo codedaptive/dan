@@ -1,3 +1,4 @@
+# codechi:test zut
 """Run agent-effort-guard with fake ports and inspect its output and log."""
 import json
 from pathlib import Path

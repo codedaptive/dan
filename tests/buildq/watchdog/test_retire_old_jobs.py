@@ -1,3 +1,4 @@
+# codechi:test zit
 """retire_old_jobs: the old-prefix job of the label first, then each found label once, stopping at the first still
 loaded; every found plist of a label tried is removed, retired or not. Shared's retire_old_label runs for real against
 a fake launchctl."""

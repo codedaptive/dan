@@ -1,6 +1,4 @@
 CCJIN = "ccjin"
-# Jin 2.0 is installed as cjin beside Jin 1 (ccjin) until every team has switched; a Jin 2 team's roles name cjin.
-JIN2_CLI = "cjin"
 
 _PROCESS_RULE_OPENING = (
     "## Your work, and what is not yours\n\n"
@@ -81,7 +79,7 @@ LAND_ORC_APPROVAL_V55 = {
     ),
     "scripted": (
         "the landing tool approves itself once it would merge onto integration cleanly and, on a ccjin team, "
-        f"`{CCJIN} proven` passes on it (G5); no seat reviews a squash before it lands. A security finding "
+        f"`{CCJIN} prove --level zit` passes on it (G5); no seat reviews a squash before it lands. A security finding "
         "never holds that approval or a landing: the checks after each publish file it in the owning zone "
         "with its severity and file:line, where it becomes a FIX-FORWARD request, and Kong raises it to you."
     ),

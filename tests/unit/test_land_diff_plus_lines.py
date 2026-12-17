@@ -1,3 +1,4 @@
+# codechi:test zut
 """Unit contract for new-side added line numbers in a two-dot diff."""
 from types import SimpleNamespace
 

@@ -1,3 +1,4 @@
+# codechi:test rit
 """R-1 checks for a lane's scratchpad clone through the pretool hook."""
 import json
 import os

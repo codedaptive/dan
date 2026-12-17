@@ -1,3 +1,4 @@
+# codechi:test zit
 """Test API-error stalls and git's PATH."""
 from functools import partial
 from pathlib import Path

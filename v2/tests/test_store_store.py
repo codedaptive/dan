@@ -1,3 +1,4 @@
+# codechi:test rit
 """codeteam v2 unit tests: the message store's pure helpers (real_mail)."""
 import unittest
 

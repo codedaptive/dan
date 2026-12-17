@@ -1,3 +1,4 @@
+# codechi:test rit
 """Contracts for the pure findings counter."""
 
 import dan.landing.findings.counts as subject

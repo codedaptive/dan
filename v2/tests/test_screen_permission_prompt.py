@@ -1,3 +1,4 @@
+# codechi:test rit
 """Permission-question recognition (SPEC-permission-prompt-2026-11-30 §1)."""
 import pytest
 

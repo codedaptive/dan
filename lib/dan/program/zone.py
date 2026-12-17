@@ -30,12 +30,7 @@ class LocalZone(LocalGit, ZoneContext):
     @cached_property
     def jin(self):
         from dan.adapters.ccjin import Ccjin
-        return Ccjin(self.proc, self.env.get("ZONE_CCJIN", "").strip() or "ccjin")
-
-    @cached_property
-    def cjin(self):
-        from dan.adapters.ccjin import Cjin
-        return Cjin(self.proc, self.env.get("ZONE_CCJIN", "").strip() or "cjin")
+        return Ccjin(self.proc, str(ROOT / "bin/ccjin"))
 
     @cached_property
     def wuji(self):

@@ -1,3 +1,4 @@
+# codechi:test zut
 """The init CLI explains its arguments without requiring a manifest."""
 
 import re

@@ -1,3 +1,4 @@
+# codechi:test zut
 """The deck page's keys (web/js/keys.js): handleKey under node over the golden fixture. Every case needs node, so
 the class is integration (rule 11) and skips without node."""
 import unittest

@@ -1,3 +1,4 @@
+# codechi:test zit
 """A program owns its state and wires every verb in the public parser."""
 from argparse import _SubParsersAction
 from dataclasses import fields
@@ -16,7 +17,7 @@ def test_land_namespace(monkeypatch, tmp_path):
     monkeypatch.setenv("PATH", "")
     monkeypatch.setenv("GIT_SSH_COMMAND", "")
     first, second = (open_landing(ROOT / "bin") for _ in range(2))
-    for name in ("team", "merged_bases", "stage_sequence", "reservation_said", "jin", "receipts"):
+    for name in ("team", "merged_bases", "stage_sequence", "reservation_said", "jin"):
         assert getattr(first, name) is not getattr(second, name)
     for entry in (first, second):
         assert not [f.name for f in fields(entry) if not hasattr(entry, f.name)]
@@ -47,5 +48,5 @@ def test_read_only_opens_no_process_services(verb, monkeypatch, tmp_path):
     manifest.write_text(f'repo = "{tmp_path}"\nworktree_root = "{tmp_path}"\n')
     ports = open_landing(ROOT / "bin")
     main(lambda: ports, [str(manifest), verb])
-    assert not {"proc", "launchd", "history", "jin", "receipts"}.intersection(vars(ports))
+    assert not {"proc", "launchd", "history", "jin"}.intersection(vars(ports))
     assert calls(tmp_path, "launchctl") == []

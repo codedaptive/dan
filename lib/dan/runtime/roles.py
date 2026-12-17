@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from dan.manifest.landing import land_v55, landing
-from dan.runtime.policy import approval_mode, review_mode, role_jin_version
+from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
 
 from .resources import Resources
@@ -135,31 +135,8 @@ class Roles(Resources):
             template = template.replace("{{" + k + "}}", str(v))
         return template
 
-    @staticmethod
-    def _jin_checks_refusal(n, r, *, version=1):
-        """Keep the owns-lane manifest requirement even when Jin 2 selects tests itself.
-        Pinned lanes own no zone. Their check IDs are optional but must be valid when supplied.
-        """
-        checks = r.get("jin_checks")
-        if checks:
-            unit = checks.get("unit") if isinstance(checks, dict) else None
-            if not (isinstance(unit, list) and unit and all(isinstance(x, str) for x in unit)):
-                return f"lane '{n}': jin_checks.unit must be a non-empty list of check ids"
-        elif (r.get("owns") or r["path"] == ".") and not r.get("ref"):
-            reason = "a folder path cannot name one owns zone" if version == 2 else (
-                "`ccjin run <path>` cannot select one owns zone (SPEC-tatertot-stage5 §1)"
-            )
-            return (
-                f"lane '{n}': a ccjin team's owns lane needs `jin_checks` with its unit check ids in the manifest "
-                f"(jin_checks = {{ unit = [...] }}); {reason}"
-            )
-        return None
-
     def _lane_template(self, t, n, r):
         """Resolve the lane template or refuse a missing template or invalid Jin configuration."""
-        version = role_jin_version(t)
-        if version and (refusal := self._jin_checks_refusal(n, r, version=version)):
-            sys.exit(refusal)
         if landing(t) and not r.get("ref"):
             # every landing lane, zone or owner, lands the same way: zone-v55.md, which only [land] v55 selects.
             # zone.md is the push-up role, so a landing lane never falls back to it.

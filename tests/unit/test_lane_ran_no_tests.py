@@ -1,3 +1,4 @@
+# codechi:test zut
 """Whole-output no-tests classification."""
 
 import pytest

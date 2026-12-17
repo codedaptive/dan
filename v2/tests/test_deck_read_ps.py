@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/read_ps.py: a ps listing read into pids, elapsed seconds and arguments."""
 import unittest
 

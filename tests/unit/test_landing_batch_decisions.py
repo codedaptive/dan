@@ -1,3 +1,4 @@
+# codechi:test rit
 """Admission, failure routing and recovery of single and grouped landings."""
 
 import json
@@ -199,9 +200,8 @@ def test_frame_fallback(landing_case, monkeypatch, ranges, expected):
     assert placement.unowned_failure(ports, team, team.repo, rec, "test.py:1 a.py:8") == expected
 
 
-def test_failure_set_cover():
+def test_failure_includes_set_partners():
     members = [dict(change_id="A", v55_set="s"), dict(change_id="B", v55_set="s"), dict(change_id="C")]
-    assert failure._kept(members, ["C", "B"], ["A"]) == ["B"]
     owned = {"A": ["a.py:1"]}
     failure._add_partners(members, owned)
     assert owned == {"A": ["a.py:1"], "B": []}
@@ -312,13 +312,6 @@ def test_move_notifications_reset(landing_case):
     ]
 
 
-@pytest.mark.parametrize(
-    "paths,quiet", [((), False), ((".jin/a", "validation/jin/b"), True), ((".jin/a", "src/a"), False)]
-)
-def test_receipt_conflicts(paths, quiet):
-    assert report._receipts_only({"commit": paths}) is quiet
-
-
 def test_backfill_order():
     row = {"zone": "app", "landed": "tip", "time": "then"}
     filled = backfill._with_wos(row, ["one", "two"])
@@ -339,7 +332,6 @@ def test_zit_kind_selection(landing_case, monkeypatch, enabled, loose):
     ports, team = landing_case
     team.m["env"] = {"CODETEAM_KINDS_BY_NAME": str(int(enabled))}
     ports.loose_owned_tests = Mock(return_value=loose)
-    monkeypatch.setattr(validation, "runs_ccjin", lambda t: False)
     monkeypatch.setattr(validation, "lane_rec", lambda *a: {})
     monkeypatch.setattr(validation, "zone_tests", lambda *a, **kw: [("zone", "z")])
     monkeypatch.setattr(validation, "test_folders", lambda *a: [])

@@ -1,3 +1,4 @@
+# codechi:test zit
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -75,14 +76,6 @@ def test_approval_tokens(runtime_session, team, mode, approver):
     team.m["land"]["approval"] = "other"
     with pytest.raises(SystemExit, match="approval"):
         runtime_session.approval_role_values(team)
-
-
-@pytest.mark.parametrize("entry,ok", [({"path": "."}, False), ({"path": "pkg"}, True),
-    ({"path": "pkg", "owns": ["x"]}, False), ({"path": ".", "ref": "main"}, True),
-    ({"path": ".", "ref": "main", "jin_checks": {"zone": ["z"]}}, False),
-    ({"path": ".", "jin_checks": {"unit": ["check"]}}, True), ({"path": ".", "jin_checks": {"unit": []}}, False)])
-def test_jin_lane_selection(entry, ok):
-    assert (Roles._jin_checks_refusal("cli", entry) is None) is ok
 
 
 @pytest.mark.parametrize("case", ["absent", "unknown", "version"])

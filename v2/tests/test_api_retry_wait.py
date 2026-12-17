@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tick-level retry, stalled-turn and helper recovery; the scenarios share one external-herdr setup.
 
 Over 150 lines because the complete recovery contract is exercised through the same loop interface.

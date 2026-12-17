@@ -1,3 +1,4 @@
+# codechi:test zit
 """Request decisions before folder creation, removal and publication."""
 import json
 from types import SimpleNamespace
@@ -200,7 +201,6 @@ def test_join_protects_sparse_changes_and_jin_records(request_case, monkeypatch,
     team.save_wo(rec)
     observer = Mock(return_value=changed)
     monkeypatch.setattr(join, "uncommitted", observer)
-    monkeypatch.setattr(join, "carry_receipts", Mock())
     with pytest.raises(SystemExit) as refused:
         join.cmd_join(ports, team, SimpleNamespace(wo="w"))
     assert refused.value.code == 5 and team.wo("w") == rec

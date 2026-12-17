@@ -1,3 +1,4 @@
+# codechi:test rit
 """The CLI queues a tracked pair and never types directly into a pane."""
 from types import SimpleNamespace
 

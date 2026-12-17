@@ -1,3 +1,4 @@
+# codechi:test rit
 """v5.5 launch environment and script compatibility."""
 from dan.team.constants import CT_HOME, V2_DIR
 from dan.team.team import Team

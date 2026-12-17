@@ -1,3 +1,4 @@
+# codechi:test zit
 """checked_members refuses a landing set with carried_check's text before it checks any member (Orc-Codegraph #4653,
 D559). A zone unit test of codeteam-land: the check, the records and the member checks are fakes; nothing touches a
 repo."""

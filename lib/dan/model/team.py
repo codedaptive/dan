@@ -14,7 +14,6 @@ class Zone(TypedDict, total=False):
     test: str
     owns: list[str]
     deps: list[str]
-    jin_checks: dict
 
 
 class TeamJson(TypedDict):
@@ -40,7 +39,6 @@ class Team(TypedDict, total=False):
     session_cache_ttl: str
     env: dict[str, str]
     orchestrator_owns: list[str]
-    orchestrator_jin_checks: dict
 
 
 class RuntimeSettings(TypedDict):

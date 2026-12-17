@@ -1,3 +1,4 @@
+# codechi:test rit
 """team_idle over in-memory land records, among them wo and queue records
 that are not JSON objects or not decodable (a wo record counts as open work, a queue entry as no hold)."""
 from pathlib import Path

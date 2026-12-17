@@ -1,3 +1,4 @@
+# codechi:test zit
 """Test-one's children keep the home path and RIT selector and drop session variables."""
 from dan.model.process import Result
 from dan.zone.cmd_test_one import cmd_test_one

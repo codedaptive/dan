@@ -1,3 +1,4 @@
+# codechi:test rit
 """The two argument forms record a wait or display pending messages."""
 from types import SimpleNamespace
 

@@ -6,7 +6,6 @@ from pathlib import Path
 
 import dan.timefmt.build_seconds as codeteam_step_timing
 from dan.failures.integration import step_failed
-from dan.landing.checks.receipts import run_selectors
 from dan.landing.landing.outcomes import (
     queued_seconds,
     step_lines,
@@ -42,8 +41,6 @@ def step_results(
         return []
 
     def start(command):
-        if (selectors := run_selectors(command)) is not None:
-            return ports.receipts.start_checks(Path(tree), selectors, env=env)
         return ports.proc.start_job(["/bin/sh", "-c", command], cwd=tree, env=env, new_session=True)
 
     procs = ((name, ports.clock.now(), start(cmd)) for name, cmd in steps)

@@ -1,3 +1,4 @@
+# codechi:test rit
 """clear_wake (work order staff-agent-resume): a cancelled resume's wake is cleared in the state file, a later wake
 is kept. Unit tests: a fake team whose state is a dict and whose lock records that it was held."""
 from contextlib import contextmanager

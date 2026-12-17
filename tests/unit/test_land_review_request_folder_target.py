@@ -1,4 +1,4 @@
-from pathlib import Path
+# codechi:test zut
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -27,7 +27,7 @@ def test_request_folder_target(ports, monkeypatch):
     monkeypatch.setattr(subject, "generated_targets", Mock(return_value=["generated.py"]))
     assert subject.request_folder_target(ports, team, rec) == ["app", "app/a.py", ".", "lib/", "generated.py"]
     ports.zone_folder_paths.assert_called_once_with(
-        team, "app", ["app"], at="request-sha", checks_folder=Path(rec["tree"])
+        team, "app", ["app"], at="request-sha"
     )
     file_list.assert_called_once_with("repo", "request-sha")
 

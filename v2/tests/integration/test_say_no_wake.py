@@ -1,3 +1,4 @@
+# codechi:test rit
 """Scheduler delivery policy for existing messages, including redelivery after a refusal."""
 import pytest
 

@@ -1,3 +1,4 @@
+# codechi:test zit
 """Detached Jin 2 jobs use one batch log range per process."""
 import json
 
@@ -13,33 +14,34 @@ from dan.testing.buildq import locked
 def queued(world, ports):
     manifest = world.q.parent / "job.toml"
     ports.files.write_text(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
-    ports.jin.batch_size = 1
+    ports.jin.pending = 0
     return world.put("T", env={"CODETEAM_MANIFEST": str(manifest), "PATH": "/team"},
                      test_flags=["--scope", "ignored"], command=["pytest"])
 
 
 @pytest.mark.parametrize("count,passes,code,verdict", [
     (0, True, 0, "PASS"), (1, True, 0, "PASS"), (1, False, 1, "FAIL"),
-    (2, True, 0, "PASS"), (2, False, 1, "FAIL"), (3, True, 5, None),
+    (2, True, 0, "PASS"), (2, False, 1, "FAIL"), (3, True, 0, "PASS"),
 ])
 def test_proof_job(queued, world, runner, ports, count, passes, code, verdict):
     ports.jin.tests = {f"case{i}": Check((), lambda files: passes) for i in range(count)}
+    ports.jin.pending = max(0, count - 1)
     world.write(queued["record"], {"result": "FAIL", "exit": 42})
     runner.start(queued)
     first = world.read("T")
     assert first["record_mtime"] is None and first["log_offset"] == 0
     call = ports.proc.processes[first["pid"]].invocation
-    assert call.argv == ("cjin", "prove", "--json") and call.cwd == queued["worktree"]
+    assert call.argv == ("ccjin", "prove", "--level", "zut", "--json") and call.cwd == queued["worktree"]
     assert call.new_session and call.env["CODETEAM_BUILDQ_TICKET"] == "T"
     assert call.env["PATH"] == "/team" and call.env["CODETEAM_SLOT_HELD"] == "1"
     runner.reconcile_run(first, {})
-    if count > 1:
+    for _ in range(count - 1):
         second = world.read("T")
         assert second["repeated"] and second["log_offset"] > 0 and second["pid"] != first["pid"]
         runner.reconcile_run(second, {})
     job = world.read("T")
     assert job["exit"] == code and not job["env"] and not runner.children and not runner.exits
-    assert len(ports.jin.calls) == (2 if count > 1 else 1)
+    assert len(ports.jin.calls) == max(count, 1)
     assert not ports.files.exists(world.history)
     if verdict:
         assert (job["state"], job["result"]) == ("done", verdict)
@@ -50,8 +52,8 @@ def test_proof_job(queued, world, runner, ports, count, passes, code, verdict):
 
 @pytest.mark.parametrize("code,refusal,reason", [
     (3, {"message": "record first", "files": ["a", "b"]}, "record first (files: a, b)"),
-    (4, "tracer unavailable", "tracer unavailable"), (3, {}, "cjin prove refused"),
-    (4, None, "cjin prove reported an error"), (8, None, "exit 8"), (-9, None, "exit -9"),
+    (4, "tracer unavailable", "tracer unavailable"), (3, {}, "ccjin prove refused"),
+    (4, None, "ccjin prove reported an error"), (8, None, "exit 8"), (-9, None, "exit -9"),
     ("unknown", None, "exit unknown"),
 ])
 def test_broken_reasons(ports, tmp_path, code, refusal, reason):
@@ -80,7 +82,9 @@ def test_invalid_or_previous_report(ports, tmp_path, body, code):
 def test_full_report_before_diagnostic(ports, tmp_path):
     log = tmp_path / "job.log"
     ids = [str(i) for i in range(4000)]
-    report = dict(answered=0, ran=len(ids), tests=[dict(result_id=i) for i in ids])
+    report = dict(exit=0, inventory=len(ids), answered=0, ran=len(ids), remaining=0,
+                  tests=[dict(test=i, result_id=i, outcome="pass", answered=False, disputed=False, seconds=0)
+                         for i in ids], refusal=None, findings=[], feedback=[])
     ports.files.write_text(log, "starting\n" + json.dumps(report) + "\nlast warning\n")
     assert proof_fields(ports.files, log, {}, 0)["result_ids"] == ids
 
@@ -97,6 +101,7 @@ def test_log_stat_failure(ports, tmp_path):
 def test_offset_lock_stall(queued, world, runner, ports, retry):
     ports.env["CODETEAM_BUILDQ_LOCK_WAIT"] = "0"
     ports.jin.tests = dict.fromkeys(("first", "next"), Check((), lambda files: True))
+    ports.jin.pending = 1
     if retry:
         runner.start(queued)
     else:

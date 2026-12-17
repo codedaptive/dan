@@ -45,7 +45,7 @@ JUnit seconds include setup and teardown. Concurrent workers share machine resou
 | Seconds | Case |
 | ---: | --- |
 | 21.713 | `tests/program/test_child_entries.py::test_detached_zone_fallback` |
-| 21.233 | `lib/dan/contracts/test_ccjin.py::test_proof[cjin]` |
+| 21.233 | `lib/dan/contracts/test_ccjin.py::test_proof[ccjin]` |
 | 19.810 | `lib/dan/contracts/test_wuji.py::test_paused_zone[ccwuji]` |
 | 14.051 | `tests/program/test_service_entries.py::test_review_record_loads_zone_tool` |
 | 13.763 | `lib/dan/contracts/test_wuji.py::test_conflict[ccwuji]` |

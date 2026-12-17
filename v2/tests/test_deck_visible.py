@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for render/visible.py: a halted team's sessions stay out of the cursor, its box and the agents list.
 """
 import copy

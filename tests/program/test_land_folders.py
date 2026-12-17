@@ -1,3 +1,4 @@
+# codechi:test rit
 """Landing program wiring and the real and in-memory work-order contract."""
 import json
 import shlex
@@ -20,14 +21,6 @@ def entry(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", "")
     monkeypatch.setenv("GIT_SSH_COMMAND", "")
     return open_landing(ROOT / "bin")
-
-
-def test_g4_replay_and_commit(entry, tmp_path):
-    entry.history.commit_files = Mock(return_value="committed")
-    path = "validation/jin/new.json"
-    assert entry.commit_receipts(tmp_path, "G4", {path: b"new"}) == "committed"
-    assert (tmp_path / path).read_bytes() == b"new"
-    entry.history.commit_files.assert_called_once_with(tmp_path, [path], "receipts: G4")
 
 
 def test_join_paused_output(entry, capsys):

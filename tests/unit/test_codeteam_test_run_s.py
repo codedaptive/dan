@@ -1,3 +1,4 @@
+# codechi:test rit
 import pytest
 
 from dan.timefmt.intervals import test_run_s as measure

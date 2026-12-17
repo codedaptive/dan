@@ -1,3 +1,4 @@
+# codechi:test zit
 """Commit-record outcomes of squash, rework and withdraw with ccwuji, with every command faked."""
 
 import json

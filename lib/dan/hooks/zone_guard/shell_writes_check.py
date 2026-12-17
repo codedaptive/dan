@@ -14,8 +14,7 @@ committed is named as still in HEAD. The answer blocks with one sentence per pat
 Cost: git_changes twice per Bash call in a lane's request folder (here and in shell_writes_record), plus one
 request_base and one `git merge-base --is-ancestor` here, and hashing the paths the request has changed; for a path
 outside the walls, the walls' own reads (lane_rule) and, on a team with a generated table, generated_write's
-git_changes, and one `ccjin status` when a receipt-shaped path is among them, plus one `git cat-file` for each
-removed one.
+git_changes.
 
 Named limits: an out-of-cone skip-worktree file in a sparse folder is not in git's answer, so a write to one is not
 seen; a write into another worktree (`cd /other`, `make -C`, an absolute path) is not seen, since only the call's own

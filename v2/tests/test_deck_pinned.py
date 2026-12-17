@@ -1,3 +1,4 @@
+# codechi:test zut
 """At a fixed height, ALERTS shows six alerts and counts the rest."""
 
 from dan.testing.deck import NOW

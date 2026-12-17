@@ -1,3 +1,4 @@
+# codechi:test zit
 import pytest
 from dan.buildq.slot.client import command
 

@@ -6,7 +6,6 @@ from pathlib import Path
 
 from dan.failures.failing_test_names import failing_test_names
 from dan.failures.integration import step_failed
-from dan.manifest.reader import runs_ccjin
 from dan.landing.checks.proof import failures, live_tests, gate, result_ids
 from dan.landing.landing.checks import TEST_TEMPLATE, zone_tests
 from dan.landing.landing.roots import lane_rec, test_folders
@@ -51,7 +50,7 @@ def recheck_steps(team, tree: Path, zones: Iterable[str], files: Iterable[str]=(
     if jin2(team.m):
         # queue_batch calls this while holding the integration checkout lock.
         commit = out(ports, tree, "rev-parse", "HEAD")
-        answer = gate(ports, team, tree)
+        answer = gate(ports, team, tree, level="rit")
         row = {"time": now(ports), "M": commit, "result_ids": result_ids(answer)}
         ports.files.append(team.dir / "integration-results.jsonl", json.dumps(row) + "\n")
         if answer["exit"] or out(ports, tree, "rev-parse", "HEAD") != commit:
@@ -59,8 +58,6 @@ def recheck_steps(team, tree: Path, zones: Iterable[str], files: Iterable[str]=(
         return [], []
     zones = list(zones)
     compile = [step for step in compile_steps(team, tree, zones, ports=ports) if step[0] != "repo gates"]
-    if runs_ccjin(team):
-        return compile, ports.ccjin_g7_steps(team, tree, zones, list(files))[0]
     by_command = {}
 
     def noted(team, tree, zone, *args, **kwargs):
@@ -126,7 +123,7 @@ def recheck_result(team, tree: Path, row: dict, *, ports: LandingPorts) -> dict:
     tree is a git checkout of M, so its files are git's. On a team that runs ccjin, its step's exit stands as the
     tests' result and no step is judged."""
     if jin2(team.m):
-        answer = gate(ports, team, tree)
+        answer = gate(ports, team, tree, level="rit")
         result = integration_result(row, [], now(ports))
         result["result_ids"] = result_ids(answer)
         names = failures(answer)
@@ -140,7 +137,7 @@ def recheck_result(team, tree: Path, row: dict, *, ports: LandingPorts) -> dict:
     env = team_env(ports, team, "integration")
     results = step_results(ports, tree, compile, env, concurrent=False, keep_text=True, group="compile")
     if not any(step_failed(result["outcome"]) for result in results):
-        judge = None if runs_ccjin(team) else no_check_judge(ports,
+        judge = no_check_judge(ports,
             team, step_zones.get, lambda: [f for f in git(ports, tree, "ls-files", "-z").stdout.split("\0") if f])
         results.extend(step_results(ports, tree, tests, env, keep_text=True, group="integration", on_result=judge))
     keep_recheck_logs(team, row["M"], results, ports=ports)

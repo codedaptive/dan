@@ -1,3 +1,4 @@
+# codechi:test zit
 """The configured checker receives the selected path and reports its diagnostic."""
 import pytest
 from dan.model.process import Result

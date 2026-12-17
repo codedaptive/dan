@@ -1,3 +1,4 @@
+# codechi:test zit
 """Paired Bash events use a linked Git checkout, receipt store, and clock in memory."""
 import json
 import stat
@@ -11,8 +12,6 @@ import pytest
     pytest.param("inside-new", id="inside-new"),
     pytest.param("inside-tracked", id="inside-tracked"),
     pytest.param("generated", id="generated"),
-    pytest.param("receipt", id="ccjin-receipt"),
-    pytest.param("receipt-removed", id="receipt-removed"),
     pytest.param("dirty-before", id="dirty-before"),
     pytest.param("subagent", id="subagent"),
     pytest.param("unwalled", id="unwalled"),
@@ -44,26 +43,15 @@ def test_shell_writes(request_tree, case):
             files.remove(request / name, missing_ok=True)
             files.special_modes[request / name] = stat.S_IFIFO | 0o600
         git.working(tree.work).files.pop("other/tracked.txt")
-    if case in {"receipt", "receipt-removed"}:
-        command = "ccjin run a-check --json"
-        path = request / "validation/jin/a-check"
-        if case == "receipt-removed":
-            path = tree.receipt()
-            boundary = tree.commit(tree.work, "receipt base")
-            git.update_ref(tree.repo, "refs/heads/zone/zone", boundary)
-            data = json.loads(files.read_text(tree.record))
-            files.write(tree.record, json.dumps(dict(data, base=boundary)))
-            command = f"python3 /home/replace_receipt.py && {command}"
-    else:
-        rel = {"tracked-outside": "other/tracked.txt", "inside-new": "zone/new.txt",
-               "inside-tracked": "zone/schema.json", "generated": "other/Generated.swift",
-               "dirty-before": "other/tracked.txt", "fifo": "zone/new.txt",
-               "owns-inside": "zone/new.txt", "unowned": "unowned/new.txt",
-               "no-worktree": "new.txt"}.get(case, "other/new.txt")
-        path = request / rel
-        if case == "dirty-before":
-            tree.change(rel, "previous work\n")
-        command = "python3 /home/write.py"
+    rel = {"tracked-outside": "other/tracked.txt", "inside-new": "zone/new.txt",
+           "inside-tracked": "zone/schema.json", "generated": "other/Generated.swift",
+           "dirty-before": "other/tracked.txt", "fifo": "zone/new.txt",
+           "owns-inside": "zone/new.txt", "unowned": "unowned/new.txt",
+           "no-worktree": "new.txt"}.get(case, "other/new.txt")
+    path = request / rel
+    if case == "dirty-before":
+        tree.change(rel, "previous work\n")
+    command = "python3 /home/write.py"
     payload = {"tool_name": "Bash", "tool_input": {"command": command},
                "cwd": str(request), "tool_use_id": "call-1"}
     if case == "subagent":
@@ -81,19 +69,7 @@ def test_shell_writes(request_tree, case):
         pre = tree.event("pretool", payload)
         assert (pre.returncode, pre.stdout, pre.stderr) == (0, "", "")
     recorded = files.exists(record) and files.info(record).is_file
-    if case in {"receipt", "receipt-removed"}:
-        if case == "receipt-removed":
-            files.remove(path)
-            del git.working(tree.work).files[str(path.relative_to(request))]
-            tree.change("zone/schema.json", "changed\n")
-        replacement = tree.receipt()
-        if case == "receipt-removed":
-            assert not files.exists(path)
-            assert files.glob("*.json", root_dir=path.parent) == [replacement.name]
-            assert replacement != path
-            status = tree.jin.status(request)
-            assert next(row for row in status["checks"] if row["id"] == "a-check")["receipt"] == replacement.stem
-    elif case == "no-worktree":
+    if case == "no-worktree":
         tree.put(path, "call changed\n")
     else:
         if case == "generated":
@@ -109,19 +85,12 @@ def test_shell_writes(request_tree, case):
     result = tree.event("context", payload)
     assert result.returncode == 0
     assert result.stderr == ""
-    if case in {"inside-new", "inside-tracked", "generated", "receipt", "receipt-removed", "unwalled", "no-record",
+    if case in {"inside-new", "inside-tracked", "generated", "unwalled", "no-record",
                 "fifo", "no-worktree", "owns-inside"}:
         assert result.stdout == ""
         if case == "no-worktree":
             assert not files.exists(record.parent)
-        if case == "receipt":
-            assert files.glob("*.json", root_dir=path)
-            assert files.glob("tests-*.txt", root_dir=path)
-        elif case == "receipt-removed":
-            assert not files.exists(path)
-            assert files.info(replacement).is_file
-        else:
-            assert files.read_text(path) == "call changed\n"
+        assert files.read_text(path) == "call changed\n"
         if case == "generated":
             assert files.read_text(request / "zone/schema.json") == "input changed\n"
         if case not in {"unwalled", "no-record", "no-worktree"}:

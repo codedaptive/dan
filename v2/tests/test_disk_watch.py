@@ -1,3 +1,4 @@
+# codechi:test rit
 """The loop logs low disk space once per level, re-arms after recovery, and tells nobody."""
 import unittest
 from pathlib import Path

@@ -1,3 +1,4 @@
+# codechi:test rit
 """`unknown_names` lists the names in a `say` that would reach no one (D496). A unit test (rule 11): the team is a fake
 with the three methods it reads."""
 from types import SimpleNamespace

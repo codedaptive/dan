@@ -1,3 +1,4 @@
+# codechi:test rit
 """Rework preserves caller text when remaking a squash."""
 import contextlib
 import json

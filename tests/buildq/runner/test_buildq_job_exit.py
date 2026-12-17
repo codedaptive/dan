@@ -1,3 +1,4 @@
+# codechi:test zit
 import json
 
 import pytest
@@ -16,16 +17,6 @@ from dan.testing.buildq import child
         pytest.param("run", None, None, False, "broken", "unknown", "adopted", id="adopted-no-record"),
         pytest.param("slot", None, None, True, "done", 0, None, id="slot-already-settled"),
     ]] + [
-        pytest.param("run", 0, None, False, "done", 0, None, ["jin.toml"], "PASS", None, None, id="ccjin-pass"),
-        pytest.param("run", 0, {"result": "FAIL", "exit": 3, "cpu_seconds": 1, "seconds": 1}, False,
-                     "done", 0, None, ["jin.toml"], "PASS", None, None, id="ccjin-record-disagrees"),
-        pytest.param("run", 1, None, False, "done", 1, None, ["jin.toml"], "FAIL", None, None, id="ccjin-fail"),
-        pytest.param("run", 2, None, False, "broken", 2, None, ["jin.toml"], None,
-                     runner_reconcile.CCJIN_NO_VERDICT, None, id="ccjin-no-verdict"),
-        pytest.param("run", -9, None, False, "broken", -9, "killed by SIGKILL", ["jin.toml"], None,
-                     runner_reconcile.CCJIN_NO_VERDICT, None, id="ccjin-signal"),
-        pytest.param("run", None, None, False, "broken", "unknown", "adopted", ["jin.toml"], None,
-                     runner_reconcile.CCJIN_NO_VERDICT, None, id="ccjin-adopted"),
         pytest.param("run", 0, None, False, "broken", 0, None, ["jin.toml"], None,
                      "hung: silent idle run", 20, id="ccjin-hung"),
         pytest.param("run", 0, None, False, "broken", 0, None, ["other.toml"], None, None, None,

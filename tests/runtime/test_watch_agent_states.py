@@ -1,3 +1,4 @@
+# codechi:test zut
 """States of a helper, read from its transcript and session records."""
 
 import pytest

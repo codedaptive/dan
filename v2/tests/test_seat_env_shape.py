@@ -1,3 +1,4 @@
+# codechi:test rit
 """A seat keeps the shared flags and settings, with the loop's model choice."""
 import json
 import tomllib

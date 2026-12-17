@@ -1,3 +1,4 @@
+# codechi:test zit
 import json
 from types import SimpleNamespace
 
@@ -16,7 +17,7 @@ from dan.testing.landing_jobs import isolate
     pytest.param([{"tree": "T1", "exit": 0}], False, {"tree": "T1", "exit": 0}, id="passing"),
     pytest.param([{"tree": "T1", "exit": 1}, {"tree": "T1", "exit": 0}], False,
                  {"tree": "T1", "exit": 0}, id="newest-passes"),
-    pytest.param([{"tree": "T0", "exit": 0}], True, {"tree": "T0", "exit": 0}, id="receipts-apart"),
+    pytest.param([{"tree": "T0", "exit": 0}], True, None, id="receipts-apart"),
     pytest.param([{"tree": "T0", "exit": 0}], False, None, id="receipts-apart-no-ccjin"),
 ])
 def test_require_tool_check(tmp_path, monkeypatch, capsys, rows, ccjin, expected):

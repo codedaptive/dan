@@ -91,7 +91,7 @@ def _join_fix(ports: LandingPorts, team: Team, folder: str, fix: str, key: str, 
     base = json.loads(ports.files.read_text(record)).get("base") if ports.files.exists(record) else None
 
     def require_fix_proof():
-        if jin2(team.m) and gate(ports, team, Path(folder), base=zone_before)["exit"]:
+        if jin2(team.m) and gate(ports, team, Path(folder), level="zut", base=zone_before)["exit"]:
             die(ports, f"{what}: Jin did not prove {fix}", GATE)
 
     require_fix_proof()

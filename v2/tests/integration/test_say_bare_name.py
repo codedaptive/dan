@@ -1,3 +1,4 @@
+# codechi:test rit
 """Resolve bare manifest names while preserving the caller's original argv."""
 from argparse import Namespace
 

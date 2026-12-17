@@ -1,3 +1,4 @@
+# codechi:test zit
 """Tests for collect/_session_sources.py through collect(): which status-line log gives a session's context and cost."""
 
 from dan.testing.deck import NOW, iso

@@ -1,3 +1,4 @@
+# codechi:test zut
 """Narrow roots by their dependency scopes."""
 
 from dan.testsel.scope import doc_entries, reached_roots

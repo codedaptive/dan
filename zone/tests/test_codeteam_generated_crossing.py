@@ -1,3 +1,4 @@
+# codechi:test zit
 """Tests for generated_crossing (which paths outside the walls may cross)."""
 import tomllib
 

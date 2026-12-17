@@ -1,3 +1,4 @@
+# codechi:test rit
 """Landing launchd service contracts; install runs shared's real reinstall with launchctl and sleep faked.
 The integration tests join real launchd adapters and plist files with isolated OS callbacks.
 This file exceeds 150 lines because the install and status/remove tables share LaunchctlCommands.

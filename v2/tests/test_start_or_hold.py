@@ -1,3 +1,4 @@
+# codechi:test rit
 """start_or_hold (work order start-agent-check): a planned start is made, resuming per start_resumes, unless another
 session's start holds it. Unit tests: a fake runtime records starts and logs."""
 from types import SimpleNamespace

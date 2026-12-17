@@ -1,3 +1,4 @@
+# codechi:test rit
 """Every asset linked from the shipped page resolves through the deck route table."""
 import re
 import unittest

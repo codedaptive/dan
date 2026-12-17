@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/git_dir.py: a worktree's git folder."""
 from loop_support import deck_inputs
 from pathlib import Path

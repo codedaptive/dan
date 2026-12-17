@@ -1,3 +1,4 @@
+# codechi:test zit
 """Sparse files, partner edits, worktree registration and withdrawal in fake checkouts."""
 import pytest
 from dan.model.errors import JjError

@@ -1,3 +1,4 @@
+# codechi:test zit
 """Replay competing receipt renames. Edits outside receipts and dirty folders must survive refusal."""
 import json
 

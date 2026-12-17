@@ -1,8 +1,7 @@
 from __future__ import annotations
-from dan.runtime import role_text
 
 from dan.manifest.reader import runs_ccjin
-from dan.runtime.policy import approval_mode, review_mode, role_jin_version
+from dan.runtime.policy import approval_mode, review_mode
 
 from .resources import Resources
 
@@ -111,9 +110,8 @@ class Approvals(Resources):
         if approval_mode(t) != "scripted":
             return _KONG
         ccjin = ""
-        if version := role_jin_version(t):
-            target = "its commit" if version == 2 else "it for the zone's unit and zone checks"
-            ccjin = f" and, on this ccjin team, `{self.CCJIN} proven` passes on {target}"
+        if runs_ccjin(t):
+            ccjin = f" and `{self.CCJIN} prove --level zit` passes"
         return {
             **_SCRIPTED,
             "zone_kong_review": (
@@ -134,31 +132,17 @@ class Approvals(Resources):
     @staticmethod
     def ccjin_values(t, lane, ccjin) -> dict[str, str]:
         """Override zone-v55's G1–G3 instructions only for teams using Jin."""
-        version = role_jin_version(t)
-        if version is None:
+        if not runs_ccjin(t):
             return {}
-        if version == 2:
-            ccjin = role_text.JIN2_CLI
-        show = f"`{ccjin} show`"
-        if version == 2:
-            run = f"`{ccjin} prove`"
-            plan = f"`{ccjin} prove --plan`"
-            read = f"{plan} and {show}"
-            batches = f"{run} until it no longer exits 5"
-            checks = f"a request's checks. Its lead runs {batches}"
-            g1 = f"the lead runs {batches} and reads its short report"
-            join = f"{plan} names what the move left unproven. Run G1 again with {batches}"
-            allowed = f"{run}, {show}"
-        else:
-            selector = (
-                " ".join(lane["jin_checks"]["unit"]) if lane.get("jin_checks") else f"--level unit {lane['path']}"
-            )
-            run = f"`{ccjin} run {selector}`"
-            read = f"`{ccjin} status` and {show}"
-            checks = f"a request's unit checks: its lead runs them as {run}"
-            g1 = f"the lead runs {run} itself and reads its short report (no test runner is started)"
-            join = f"`{ccjin} status {selector}` names what the move left unproven; run G1 again as {run}"
-            allowed = f"`{ccjin} run`, `{ccjin} status`, {show}"
+        run = f"`{ccjin} prove --level zut`"
+        plan = f"`{ccjin} prove --level zut --plan`"
+        read = f"{plan} and `{ccjin} show`"
+        batches = f"{run} until it no longer exits 5"
+        checks = (f"a request's checks. Its lead runs {batches}. In a zone folder use "
+                  f"`{ccjin} prove --level zit`. At landing use `{ccjin} prove --level rit`")
+        g1 = f"the lead runs {batches} and reads its short report"
+        join = f"{plan} names what the move left unproven. Run G1 again with {batches}"
+        allowed = f"{run}, `{ccjin} show`"
         return {
             "ccjin_tests": f" The one exception is {checks}.",
             "g1_tests": g1,

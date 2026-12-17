@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/_session_row.py through collect(): a session row keeps its fields and carries the tool trace,
 the turns and turns left (SPEC-deck-motion B3-B5, DECISIONS 207-209)."""
 from loop_support import deck_inputs

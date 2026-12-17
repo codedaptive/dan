@@ -1,3 +1,4 @@
+# codechi:test rit
 """Stop-hook/transcript/detached-command interaction, including a late reply."""
 import pytest
 

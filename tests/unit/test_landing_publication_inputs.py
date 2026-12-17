@@ -1,3 +1,4 @@
+# codechi:test zit
 """Committed manifests, sparse folders and the local declaration fallback."""
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -5,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.api_delta import declarations
-from dan.landing.folders import index, paths
+from dan.landing.folders import index
 from dan.landing.review import change_layers
 from dan.testing.landing_folders import folder_case
 
@@ -42,19 +43,6 @@ def test_index_symlink_selects_folder_even_if_broken(case, broken):
         ports.files.ensure_folder(target)
     ports.files.symlink(team.root / ".codegraph", target)
     assert index.index_root(ports, team, team.root) == team.root
-
-
-@pytest.mark.parametrize("checks", [True, False])
-def test_only_tracked_check_covers_expand_paths(case, monkeypatch, checks):
-    team, ports = case
-    team.zones = {"app": ["tests/unit/x.py"]}
-    team.m = {"lanes": [{"name": "app", "path": "app"}]}
-    ports.history.file_list = Mock(return_value=["scripts/interface/i.sh", "tests/unit/x.py", "zone/zone.mk"])
-    monkeypatch.setattr(paths, "runs_ccjin", Mock(return_value=True))
-    monkeypatch.setattr(paths, "cover_paths", Mock(return_value=["scripts/interface", "tests/unit", "zone/zone*", "gone"]))
-    selected = paths.zone_folder_paths(ports, team, "app", ["tests/unit/x.py"], at="HEAD",
-                                       checks_folder=team.repo if checks else None)
-    assert selected == ["tests/unit/x.py"] + (["scripts/interface", "tests/unit", "zone/zone.mk"] if checks else [])
 
 
 @pytest.mark.parametrize("missing", [True, False])

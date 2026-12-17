@@ -1,3 +1,4 @@
+# codechi:test rit
 """codeteam v2 unit tests: `codeteam2 status`."""
 from dan.testing.commands import commands
 from dan.testing import scheduler as loop

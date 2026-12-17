@@ -1,3 +1,4 @@
+# codechi:test rit
 """Planned test runs preserve commands, results, and output."""
 from pathlib import Path
 from types import SimpleNamespace

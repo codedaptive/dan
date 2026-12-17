@@ -1,3 +1,4 @@
+# codechi:test zit
 """bin/codeteam tmux_add alone (D524): it opens a window in a session that exists, otherwise it asks
 dan.runtime.terminal_start to have Terminal start the server, and it starts the server detached when that
 answers None. tmux and Terminal are isolated from the host.

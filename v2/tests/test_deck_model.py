@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for the dan.deck.model package: the flags and alerts derived from plain session, team and snapshot
 dicts, and the alert log. The flags between_turns, blocked, held, stalled, orphan and waiting_on_finished_child each
 have a row that raises them and one that does not; superseded_by has rows that name a successor and rows that do not.

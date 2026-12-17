@@ -12,7 +12,7 @@ JUnit seconds include setup, call and teardown. The first proof includes 25.50 s
 
 | Seconds | Case |
 | ---: | --- |
-| 34.994 | `lib/dan/contracts/test_ccjin.py::test_proof[cjin]` |
+| 34.994 | `lib/dan/contracts/test_ccjin.py::test_proof[ccjin]` |
 | 27.155 | `tests/program/test_child_entries.py::test_detached_zone_fallback` |
 | 20.459 | `tests/program/test_child_entries.py::test_slot_exec_records_exit` |
 | 15.587 | `lib/dan/contracts/test_wuji.py::test_paused_zone[ccwuji]` |
@@ -21,7 +21,7 @@ JUnit seconds include setup, call and teardown. The first proof includes 25.50 s
 | 11.498 | `tests/unit/test_dan_layers.py::test_dan_layers` |
 | 11.260 | `lib/dan/contracts/test_wuji.py::test_conflict[ccwuji]` |
 | 10.260 | `lib/dan/contracts/test_wuji.py::test_publication[ccwuji]` |
-| 10.016 | `lib/dan/contracts/test_ccjin.py::test_failed_check[cjin]` |
+| 10.016 | `lib/dan/contracts/test_ccjin.py::test_failed_check[ccjin]` |
 
 ### What changed
 
@@ -98,8 +98,8 @@ JUnit case totals include setup, call and teardown. These timings predate the fo
 | 30.163 | `tests.program.test_child_entries::test_detached_zone_fallback` |
 | 26.177 | `v2.tests.test_deck_fit.RenderBudgetTests::test_the_focus_caption_keeps_the_state_word_and_age_for_every_cursor` |
 | 24.818 | `lib.dan.contracts.test_wuji::test_paused_zone[ccwuji]` |
-| 22.214 | `lib.dan.contracts.test_ccjin::test_failed_check[cjin]` |
-| 21.633 | `lib.dan.contracts.test_ccjin::test_proof[cjin]` |
+| 22.214 | `lib.dan.contracts.test_ccjin::test_failed_check[ccjin]` |
+| 21.633 | `lib.dan.contracts.test_ccjin::test_proof[ccjin]` |
 | 20.557 | `v2.tests.test_deck_collect_messages.CollectTests::test_incremental_messages_cache_memory` |
 | 17.517 | `lib.dan.contracts.test_wuji::test_merge_conflict[ccwuji]` |
 | 17.473 | `lib.dan.contracts.test_wuji::test_conflict[ccwuji]` |

@@ -1,3 +1,4 @@
+# codechi:test zit
 import json
 
 import pytest
@@ -148,3 +149,20 @@ def test_heartbeat_contains_literal_team_counts_and_existing_fields(ports, setup
     assert isinstance(beat["beat"], (int, float))
     assert {k: beat[k] for k in ("budget", "used", "swap", "swap_max", "swap_hold")} == {
         "budget": 8, "used": 1, "swap": 0.0, "swap_max": 0.9, "swap_hold": False}
+
+
+@pytest.mark.parametrize("setting,limit", [("", 2), ("ccjin_slots = 1", 1), ("ccjin_slots = 0", 2)])
+def test_jin_slots_shared_by_proofs_and_slot_clients(setup_runner, ports, tmp_path, setting, limit):
+    from dan.buildq.runner.load_config import load_config
+
+    manifest = tmp_path / "jin-team.toml"
+    ports.files.write_text(manifest, "[land]\njin = 2")
+    jobs = [job("running", state="running", jin2=True),
+            job("slot", "team-a", kind="slot", tool="ccjin"),
+            job("proof", "team-b", env={"CODETEAM_MANIFEST": str(manifest)}),
+            job("other", "team-c")]
+    runner, _, guard, starts = setup_runner(jobs)
+    ports.files.write_text(runner.conf, setting)
+    runner.start_jobs(load_config(ports, runner.conf), guard)
+    assert sum(j["state"] == "running" for t, j in runner.jobs.items() if t != "other") == limit
+    assert runner.jobs["other"]["state"] == "running"

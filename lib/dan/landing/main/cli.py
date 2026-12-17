@@ -163,11 +163,6 @@ def parser():
     p.add_argument("wo")
     p = sp.add_parser("zit")
     p.add_argument("zone")
-    p.add_argument(
-        "--fresh",
-        action="store_true",
-        help="every check whose last receipt is not proven runs fresh (`ccjin run --fresh`); a proven receipt answers",
-    )
     p = sp.add_parser("squash")
     p.add_argument("zone")
     p.add_argument(

@@ -8,7 +8,6 @@ from pathlib import Path
 
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.roots import missing_root_files
-from dan.manifest.reader import runs_ccjin
 from dan.landing.folders.timings import zit_log_lines, zit_slow_tests
 from dan.landing.landing.checks import zone_tests
 from dan.landing.landing.roots import lane_rec, test_folder, test_folders
@@ -220,9 +219,7 @@ def zone_zit_steps(ports: LandingPorts, team: Team, folder: Path, zone: str) -> 
     so zone-tool runs each owned test in the integration group, integration_module markers included. A loose file
     counts when zone-tool's integration plan lists a run for it and its folder kind (folder_kind) is not unit or
     validation: those are no ZITs, while an unnamed pytest file is left to the run's probe. Otherwise zone_tests'
-    integration steps. On a team that runs ccjin, zone_tests' ccjin step over the lane's jin_checks.zone ids alone."""
-    if runs_ccjin(team):
-        return zone_tests(ports, team, folder, zone, "post", group="integration")
+    integration steps."""
     if not kinds_by_name(getattr(team, "m", {}).get("env", {})) or lane_rec(team, zone).get("test"):
         return zone_tests(ports, team, folder, zone, "post", group="integration")
     plan = unit_plan("integration", ports=ports)

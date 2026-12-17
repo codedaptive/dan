@@ -5,7 +5,7 @@ import re
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from dan.landing.checks.proof import proven
+from dan.landing.checks.proof import prove_commit
 from dan.landing.docs_pass.promotion import stamp_docs
 from dan.landing.docs_pass.targets import StampFailed
 from dan.landing.landing.workspace import Lock, integration_holders
@@ -106,7 +106,7 @@ def check_promotion(ports: LandingPorts, team: Team, C: str) -> None:
     if C in set_inner_commits(team, ports=ports):
         raise PromotionRefused(f"{C[:10]} is inside a --with set's landing; only the set's last commit holds all of it")
     if jin2(team.m):
-        if proven(ports, team, team.repo, C)["exit"]:
+        if prove_commit(ports, team, C)["exit"]:
             raise PromotionRefused(f"{C} is not proven by Jin")
     elif not stage6_passed(stage_rows(team, validation_rows(ports, team), T), C):
         raise PromotionRefused(f"{C} has no passing Stage 6 validation; every test must pass")
@@ -180,7 +180,7 @@ def promotion_target(ports: LandingPorts, team: Team) -> str | None:
     findings, landed, inner = list(all_findings(team, ports=ports)), landed_hashes(ports, team), set_inner_commits(team, ports=ports)
     return next((row["commit"] for row in reversed(rows)
                  if row["commit"] not in inner and (T is None or row["commit"] == T or is_ancestor(T, row["commit"]))
-                 and (proven(ports, team, team.repo, row["commit"])["exit"] == 0 if jin2(team.m) else stage6_passed(rows, row["commit"])) and is_ancestor(row["commit"], team.landing)
+                 and (prove_commit(ports, team, row["commit"])["exit"] == 0 if jin2(team.m) else stage6_passed(rows, row["commit"])) and is_ancestor(row["commit"], team.landing)
                  and not unfixed_failures(row["commit"], findings, landed, is_ancestor)), None)
 
 

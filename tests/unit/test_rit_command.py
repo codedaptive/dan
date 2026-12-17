@@ -1,3 +1,4 @@
+# codechi:test zut
 """RIT-only command selection and quoting; the selector is exported to the whole command (D525)."""
 
 from dan.testsel.kinds import rit_command

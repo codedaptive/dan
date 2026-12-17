@@ -89,7 +89,7 @@ The eight deck server methods in `test_deck_web_live.py` and `test_deck_web_serv
 
 ### Import depth
 
-`cjin prove --plan` refused this checkout's Jin 1 `[[check]]` configuration because Jin 2 requires `[[runner]]`. As in W3b, a temporary pytest hook traced imports between checkout files, collapsed strongly connected components and counted edges from the test file. These counts approximate Jin without its registration data.
+`ccjin prove --plan` refused this checkout's Jin 1 `[[check]]` configuration because Jin 2 requires `[[runner]]`. As in W3b, a temporary pytest hook traced imports between checkout files, collapsed strongly connected components and counted edges from the test file. These counts approximate Jin without its registration data.
 
 - The deepest scheduler example, `test_scheduler_unknown_owner.py`, fell from 12 links to 9. Its former chain reached the CLI, scheduler initializer, helper readers and v1 program. Its current path is the test → conftest → runtime → runtime_patrol → findings → lane_lines → lead_state → helper_state → _helper_end → record_text.
 - Across the comparable files including W3d, the longest path went from 12 to 11 in `test_deck_cache.py`. In fresh interpreters the deck test measured 11, the scheduler test 9 and the new program binding test 9. Tracing all tests in one process also produced a 14-link path by combining deck's import of the program with the separate disk probe's call to the runtime factory. The deck test alone never made that call.

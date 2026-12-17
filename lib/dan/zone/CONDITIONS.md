@@ -226,7 +226,7 @@
 - An empty inventory, refusal and failure have distinct exits — tests/zone/unit/test_jin2.py::test_proof_exit
 - Both commit readers query the exact revision and distinguish failure from missing proof — tests/zone/unit/test_jin2.py::test_commit_proof
 - Coverage uses current registrations on tracked zone files — tests/zone/unit/test_jin2.py::test_registered_coverage
-- Submission requires cjin on the job PATH and leaves queued proofs with the runner — tests/zone/unit/test_jin2.py::test_submit_never_claims_queued_proof
+- Submission requires ccjin on the job PATH and leaves queued proofs with the runner — tests/zone/unit/test_jin2.py::test_submit_never_claims_queued_proof
 - A missing child waits for the proof runner unless it is hung — tests/zone/unit/test_jin2.py::test_gone_proof_waits_for_runner
 - Job status and completed output preserve proof result IDs — tests/zone/unit/test_jin2.py::test_result_ids
 - Only a Jin run marks its child environment and the parent stays unchanged — tests/zone/unit/test_ccjin_nested.py::test_only_run_marks_its_child

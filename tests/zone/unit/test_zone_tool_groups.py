@@ -1,3 +1,4 @@
+# codechi:test rit
 """A run's test group: CODETEAM_TEST_GROUP, else make's GROUP (Orc-Moot #3982), else unit."""
 import dan.zone.run_group as run_group
 import pytest

@@ -1,3 +1,4 @@
+# codechi:test rit
 """The v2 launch script keeps its original bytes when sharing launch configuration."""
 import json
 import shlex

@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 
 from dan.buildq.slot.worktree import build_worktree
+from dan.buildq.read_json import read_json
+from dan.paths.queue import queue_path
 from dan.model.errors import ToolNotFound
 
 
@@ -11,6 +13,7 @@ def jobs_per_slot(env):
 
 
 GATED = {
+    "ccjin": {"prove", "tests-for"},
     "swift": {"build", "test", "run"},
     # check/c/clippy run straight away, never queued behind builds and tests (Bob, 2026-12-01, creator hotfix).
     "cargo": {"build", "b", "test", "t", "run", "r", "bench"},
@@ -102,8 +105,21 @@ def with_jobs(ports, name, args):
     return args
 
 
+def _admitted_proof(ports):
+    """An async proof already owns its runner slot. Other nested tools still need admission."""
+    ticket = ports.env.get("CODETEAM_BUILDQ_TICKET")
+    if not ticket or Path(ticket).name != ticket:
+        return False
+    q = queue_path(ports.env, ports.expand, lambda: ports.root)
+    job = read_json(ports.files, q / f"{ticket}.json") or {}
+    return (job.get("state") == "running" and job.get("jin2") is True
+            and job.get("pid") in (None, ports.pid))
+
+
 def command(ports, name, args):
-    tool = real_tool(ports, name)
+    tool = ports.env.get("ZONE_CCJIN") if name == "ccjin" else None
+    if not tool or not os.path.isabs(tool) or is_slot_wrapper(ports, Path(tool)):
+        tool = real_tool(ports, name)
     if gated(name, args):
         args = with_jobs(ports, name, args)
     if name == "cargo":
@@ -114,7 +130,8 @@ def command(ports, name, args):
     watch = name == "xcodebuild" and gated(name, args)
     if watch:
         argv = [ports.python, str((ports.root / "bin") / "buildq" / "slot" / "xcodebuild_watch.py"), *argv]
-    if ports.env.get("CODETEAM_SLOT_HELD") or ports.env.get("CODETEAM_BUILDQ_TICKET") or not gated(name, args):
+    held = ports.env.get("CODETEAM_SLOT_HELD") or ports.env.get("CODETEAM_BUILDQ_TICKET")
+    if not gated(name, args) or (held and (name != "ccjin" or _admitted_proof(ports))):
         return argv
     from dan.buildq.slot.admission import wait_for_turn
     jf = wait_for_turn(ports, name, args)

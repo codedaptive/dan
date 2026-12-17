@@ -1,3 +1,4 @@
+# codechi:test zit
 """The agent-effort guard's restart refusal, run in process at the hook's interface (SPEC v5.5 §9 step 9)."""
 from dan.hooks.session import Session
 from dan.testing.hooks import tree_inputs

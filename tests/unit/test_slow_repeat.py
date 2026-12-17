@@ -1,3 +1,4 @@
+# codechi:test zut
 """reported_repeat picks the follow-up whose landed report already covers a new slow-tests flag (R-26, D499; Orc-Moot
 #4409: AriaMcpKit's slow#5, #6 and #7 were one cause). A unit test: plain lists and ISO times."""
 import unittest

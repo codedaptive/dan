@@ -1,3 +1,4 @@
+# codechi:test rit
 from pathlib import Path
 import shlex
 
@@ -12,11 +13,8 @@ fallback = [("rits cli (a/tests)",
 
 
 @pytest.mark.parametrize("row", [
-    ("prove", {"jin_checks": {"integration": ["ignored"]}}, True,
-     [("rits cli (cjin)", ["cjin", "prove", "--json"])],
+    ("prove", {}, False, [],
      {"manifest": {"land": {"jin": 2}}, "roots": ("a/tests", "b/tests")}),
-    ("ccjin", {"jin_checks": {"integration": ["r-one", "r-two"]}}, True,
-     [("rits cli (ccjin)", ["ccjin", "run", "r-one", "r-two"])]),
     ("per-root", {}, False, fallback),
     ("ignores-lane-test", {"test": "A"}, False, fallback),
     ("unnarrowable", {}, "name-only", ["rits cli (no integration checks)"],
@@ -44,7 +42,7 @@ def test_unnarrowable_command():
     assert len(words) == 3
     script = words[2]
     assert "zone cli " in script
-    assert "jin_checks.integration" in script
+    assert "integration test command" in script
     exit_words = script.split(";")[-1].split()
     assert exit_words[0] == "exit"
     assert int(exit_words[1]) != 0

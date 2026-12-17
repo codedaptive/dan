@@ -1,3 +1,4 @@
+# codechi:test zut
 """shell_text.code_only blanks text the shell does not run while preserving offsets (D557)."""
 
 import pytest

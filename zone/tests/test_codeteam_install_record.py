@@ -1,3 +1,4 @@
+# codechi:test zit
 """codeteam_install_record.install_record: the installer's record read with defaults filled in, and ValueError on a bad file."""
 
 import pytest

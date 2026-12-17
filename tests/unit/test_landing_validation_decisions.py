@@ -1,3 +1,4 @@
+# codechi:test zit
 """Validation evidence stays tied to the tested commit, tier and migration boundary."""
 import json
 from pathlib import Path
@@ -8,7 +9,7 @@ import pytest
 from dan.landing.bisect import probes, search
 from dan.landing.positions import guard
 from dan.landing.shared.migration import stage_rows
-from dan.landing.validation import ccjin, history, promotion, reservations, runner, target, validate
+from dan.landing.validation import history, promotion, reservations, runner, target, validate
 from dan.testing.validation import validation_inputs
 
 
@@ -23,36 +24,11 @@ def team(ports):
                            integration="integration", landing="landing", lab=False, notify=Mock(), c=lambda k, d: d)
 
 
-@pytest.mark.parametrize("code,status,want", [
-    (0, [], "pass"), (1, [], "fail"), (2, [], "broken"), (6, [], "broken"),
-    (6, ["check"], "unproven"), (0, ["check"], "unproven"), (0, "unreadable", "error"),
-])
-def test_jin_exit_and_status_both_matter(team, ports, monkeypatch, code, status, want):
-    read = Mock(return_value=status)
-    monkeypatch.setattr(ccjin, "_ccjin_unproven", read)
-    runs = {"integration": code, "validation": "no checks"}
-    row = ccjin._ccjin_verdict(ports, team, {}, "ccjin", runs, {"result": "pass"})
-    assert row["result"] == want and row["ccjin"] == runs
-    assert read.called == (code in (0, 6))
-    if want == "unproven":
-        assert "check" in row["detail"]
-
-
-def test_remote_jin_uses_tier_suite_without_local_receipts(team, ports, monkeypatch):
-    tier = {"host": "remote", "path": "/clone", "suite": "test"}
-    check = Mock(return_value={"result": "pass"})
-    monkeypatch.setattr(ccjin, "check_at", check)
-    assert ccjin.ccjin_validate(ports, team, tier, "C") == {"result": "pass"}
-    assert check.call_args.args[:5] == (ports, team, tier, "C", "validation")
-    assert check.call_args.args[5].func is ccjin.disk_check
-
-
 @pytest.mark.parametrize("first,last", [("broken", "broken"), ("unproven", "unproven"),
                                          ("unproven", "pass"), ("broken", "fail")])
 def test_unfinished_run_retries_once_and_keeps_final_verdict(team, ports, monkeypatch, first, last):
     run = Mock(side_effect=[dict(result=r, time="now", detail="why") for r in (first, last)])
-    monkeypatch.setattr(validate, "runs_ccjin", Mock(return_value=True))
-    monkeypatch.setattr(validate, "ccjin_validate", run)
+    monkeypatch.setattr(validate, "check_at", run)
     monkeypatch.setattr(validate, "validation_test_rows", Mock(return_value=[]))
     result = validate._validate_one_row(ports, team, {"local": True}, "C")
     assert run.call_count == 2 and result["result"] == last and result["v54"] is True

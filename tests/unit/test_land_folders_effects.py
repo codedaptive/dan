@@ -1,3 +1,4 @@
+# codechi:test zit
 """Effects that must survive retries and interrupted folder removal."""
 import json
 from contextlib import nullcontext
@@ -7,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.fakes.team import RequestTeam
-from dan.landing.folders import changes, cut, guards, rebase, receipts, reviews
+from dan.landing.folders import changes, cut, guards, reviews
 from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
@@ -83,19 +84,6 @@ def test_cwd_ignores_self_and_sibling_prefix():
     assert changes.live_cwd_pid(ports, Path("/work")) == 13
 
 
-def test_receipts_replay_twice():
-    ports = folder_case("/work")
-    folder = Path("/work")
-    before = {"validation/jin/a": b"before", "validation/jin/b": b"removed"}
-    after = {"validation/jin/a": b"after", "validation/jin/sub/c": b""}
-    receipts.replay_receipts(ports, folder, before)
-    delta = receipts.receipts_file_set(receipts.receipt_files(ports, folder), after)
-    assert delta == {**after, "validation/jin/b": None}
-    for _ in range(2):
-        receipts.replay_receipts(ports, folder, delta)
-        assert receipts.receipt_files(ports, folder) == after
-
-
 def test_orchestrator_batch_requires_pending_g7():
     ports = folder_case(zone_coordinator=lambda team, zone: "orc")
     team = RequestTeam(ports)
@@ -106,54 +94,6 @@ def test_orchestrator_batch_requires_pending_g7():
     with pytest.raises(SystemExit) as exc:
         guards.require_seat(ports, team, "land-change", batch=True)
     assert exc.value.code == 5
-
-
-@pytest.mark.parametrize("zone,own,expected", [
-    ([], ["train.py"], []),
-    (["train.py"], [], []),
-    (["train.py"], ["train.py"], ["train.py"]),
-    (["other.py"], ["train.py"], []),
-    (["lab/left"], ["shared/right"], []),
-    (["z", "only-zone", "a"], ["only-request", "a", "z"], ["a", "z"]),
-    (["pkg/validation/jin/code"], ["pkg/validation/jin/code"], ["pkg/validation/jin/code"]),
-], ids=["zone-receipts", "request-receipts", "shared-input", "disjoint", "shared-reach", "sorted-overlap", "nested-code"])
-def test_rebase_touch_intersects_only_changed_work_files(landing_case, zone, own, expected):
-    ports, team = landing_case
-    git, tree = ports.git_history, str(team.repo)
-    git.init(tree)
-    base = git.commit(tree, "cut", allow_empty=True)
-
-    def commit(side, paths):
-        files = git.working(tree).files
-        for path in [*paths, "validation/jin/check/result.json", ".jin/state"]:
-            files[path] = side.encode()
-        git.stage(tree)
-        return git.commit(tree, side)
-
-    tip = commit("zone", zone)
-    git.checkout(tree, base, detached=True)
-    commit("request", own)
-
-    # Even if both sides reach the same test, overlap is decided without consulting Ting.
-    assert rebase.rebase_touch(ports, tree, tip) == expected
-    assert not ports.proc.processes
-
-
-@pytest.mark.parametrize("reason,detail", [
-    ("incomplete-index", "Ting must complete its index"),
-    ("unresolved", "owning lane.*train.py"),
-])
-def test_incomplete_reach_cannot_pick_rebase_checks(landing_case, reason, detail):
-    ports, team = landing_case
-
-    def affected(call):
-        issue = {"kind": reason, "file": call.argv[-1]}
-        answer = {"affectedTests": [], "completeness": {"reasons": [issue]}}
-        return 0, Result(0, json.dumps(answer).encode())
-
-    ports.proc.programs["ccting"] = affected
-    with pytest.raises(ValueError, match=detail):
-        rebase._reach(ports, "ccting", str(team.repo), ["train.py"])
 
 
 @pytest.fixture(autouse=True)

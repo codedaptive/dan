@@ -6,20 +6,14 @@ from pathlib import Path
 
 from dan.landing.checks.proof import request_gate
 from dan.landing.folders.changes import uncommitted
-from dan.landing.folders.checks import carry_tool_check, require_check_inputs, require_tool_check
+from dan.landing.folders.checks import carry_tool_check, require_tool_check
 from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.guards import jj_failures, require_v55
-from dan.landing.folders.rebase import (
-    ccjin_unit_status,
-    g1_stands,
-    pass_stands,
-    rebase_touch,
-)
-from dan.landing.folders.receipts import carry_receipts
+from dan.landing.folders.rebase import pass_stands
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
 from dan.manifest.landing import jin2
-from dan.model.errors import GitError, JjError
+from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -34,9 +28,6 @@ def cmd_join(ports: LandingPorts, team, a):
     rec = team.wo(a.wo)
     if "workspace" not in rec:
         die(ports, f"{a.wo} is not a request folder")
-    with jj_failures(ports, f"join {a.wo}"):
-        if not jin2(team.m):
-            carry_receipts(ports, team, rec)
     if dirty := uncommitted(ports, rec, except_records=not runs_ccjin(team)):
         die(ports, f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (ccwuji save) first\n{dirty[:800]}")
     row = require_tool_check(ports, team, rec)
@@ -66,7 +57,7 @@ def cmd_join(ports: LandingPorts, team, a):
 def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
     """Recheck the set under sorted ZIT locks and verify each join, including the one retry after carrying G1.
     A non-join saves the record without a joined marker and exits 1 before any folder removal. Every move,
-    conflicts included, counts in rec["rebases"]; a solo ccjin join reads unit status and rebase_touch first."""
+    conflicts included, counts in rec["rebases"]; Jin proves each new request tree against the locked zone tip."""
     wo, bookmark = rec["wo"], rec["bookmark"]
     seen = _join_view(ports, team, rec)
     with jj_failures(ports, f"join {wo}"), ExitStack() as locks:
@@ -82,19 +73,8 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
         if current:
             request_gate(ports, team, rec, zone_before)
         before = _partner_status(ports, rec["tree"]) if partners and not current else None
-        touched = before_g1 = None
-        legacy = not current and runs_ccjin(team)
-        if legacy:
-            before_g1 = ccjin_unit_status(ports, team, rec["tree"])
-            if not partners:
-                try:
-                    touched = rebase_touch(ports, rec["tree"], zone_before)
-                except (GitError, OSError, ValueError) as error:
-                    die(ports, f"join {wo}: cannot select rebase checks: {error}", GATE)
 
-        def join(*, standing=False):
-            if legacy:
-                require_check_inputs(ports, team, rec, None if standing else before_g1)
+        def join():
             tree = rec["tree"]
             tip = git(ports, tree, "rev-parse", "HEAD").stdout.strip()
             try:
@@ -130,12 +110,11 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
                         break
                     result = join()
                 return result
-            if not (pass_stands(ports, team, rec, before, result)
-                    or g1_stands(ports, team, rec, result, touched, before_g1)):
+            if not pass_stands(ports, team, rec, before, result):
                 return result
             team.save_wo(rec)
             if carry_tool_check(ports, team, rec, row):
-                return join(standing=True)
+                return join()
             _sync_warning(wo, result)
             print(f"moved {wo}: rebased onto {bookmark}; tool-check not carried (own diff changed, or the line naming "
                   "it says why); run tool-check and the request's tests again, then join again")

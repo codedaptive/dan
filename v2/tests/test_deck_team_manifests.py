@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for dan.deck.collect's team_manifests over a fixture home and devlop folder."""
 from dan.testing.deck import fake_deck
 from dan.testing import scheduler as loop

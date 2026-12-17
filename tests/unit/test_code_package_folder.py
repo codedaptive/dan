@@ -1,3 +1,4 @@
+# codechi:test zit
 """D587: identify code package folders below a repository root."""
 from dan.testing.hooks import hook_inputs
 

@@ -1,3 +1,4 @@
+# codechi:test zit
 """Manifest and test-map ownership of validation failures."""
 import json
 from types import SimpleNamespace

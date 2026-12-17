@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/turn_stats.py: the per-turn output tokens over transcript records (SPEC-deck-motion B4,
 DECISIONS 208). A turn from turn_stats is {"output": tokens, "context": tokens}; a compaction is
 {"compacted": True}."""

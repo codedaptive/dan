@@ -1,3 +1,4 @@
+# codechi:test rit
 """Ride-along mail does not make a session's CLI waiting count nonzero."""
 import pytest
 from types import SimpleNamespace

@@ -1,3 +1,4 @@
+# codechi:test rit
 """Decision points between approval, the integration check and publication."""
 
 import json
@@ -7,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from dan.landing.approval import verify
-from dan.landing.checks import commits, comparison, plan, timing
+from dan.landing.checks import comparison, plan, timing
 from dan.landing.land_files import LANDING_FILE, SETS_FILE
 from dan.landing.landing import backout, documentation, waiting
 from dan.landing.moves import locks, report, review, save
@@ -105,7 +106,6 @@ def test_printed_integration_block(landing_case, monkeypatch, capsys, command):
     ports.rit_roots = Mock()
     monkeypatch.setattr(plan.checks_owners, "g7_owner_zones", lambda *a: ["app"])
     monkeypatch.setattr(plan, "_check_steps", lambda *a: [])
-    monkeypatch.setattr(plan, "runs_ccjin", lambda *a: False)
     steps = plan.g7_commands(ports, team, team.repo, "base", ["a.py"])
     block = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; " + command + "\n)"
     assert steps == [{"step": "app", "command": block}]
@@ -208,22 +208,6 @@ def test_moved_review_names(landing_case, monkeypatch, before, after, words):
     review.ask_moved_review(ports, team, "zone/app", "A", "main", "old", "tip")
     ((to, kind, text),) = team.notifications
     assert (to, kind) == ("Kong", "REQUEST") and words in text and "show A --since-approval" in text
-
-
-def test_g7_receipts_win_over_held(landing_case, monkeypatch):
-    ports, team = landing_case
-    rec = {"change_id": "A"}
-    path = "validation/jin/one.json"
-    ports.files.ensure_folder(team.repo / "validation/jin")
-    ports.files.write(team.repo / path, b"new")
-    monkeypatch.setattr(commits, "_changed", lambda *a: ([path], ["src/a"]))
-    monkeypatch.setattr(commits, "held_receipts", lambda *a: {path: b"old", "other": b"held"})
-    commit = Mock(return_value="recorded")
-    monkeypatch.setattr(commits, "commit_receipts", commit)
-    monkeypatch.setattr(commits, "record_positions", Mock())
-    commits.commit_g7_receipts(ports, team, rec, team.repo)
-    commit.assert_called_once_with(ports, team.repo, "G7", {path: b"new", "other": b"held"})
-    assert rec["g7_receipts"] == {"commit": "recorded", "held": ["other", path]}
 
 
 def test_close_leftovers_only_after_publish(landing_case):

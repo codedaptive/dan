@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/seat_cost_today.py: today's seat cost from a growing status-line log."""
 from dan.testing.deck import fake_deck
 import json

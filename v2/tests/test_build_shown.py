@@ -1,3 +1,4 @@
+# codechi:test rit
 """build_shown (work order teamslot, decision 7): whether the deck's BUILDS box shows. Unit tests: the pure
 function only."""
 import unittest

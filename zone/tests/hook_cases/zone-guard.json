@@ -1045,7 +1045,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Test guard (AKit lane): `cargo bench` runs tests with no record and no cache; run the package's tests through Jin, unfiltered: `ccjin run -- cargo test --manifest-path <package>/Cargo.toml`. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing).\n"
       }
     ]
   },
@@ -1165,7 +1165,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Test guard (AKit lane): `swift-test-xcode` runs tests with no record and no cache; run the package's tests through Jin, unfiltered: `ccjin run -- swift test --package-path <package>`. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing).\n"
       }
     ]
   },
@@ -1285,7 +1285,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Test guard (AKit lane): `moot-test-xcode.py` runs tests with no record and no cache; run the package's tests through Jin, unfiltered: `ccjin run -- swift test --package-path <package>`. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing).\n"
       }
     ]
   },
@@ -1405,7 +1405,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Test guard (AKit lane): `moot-test` runs tests with no record and no cache; run the package's tests through Jin, unfiltered: `make zone-test-one DIR=<package>`. Never re-run a test to be sure: a record that matches is the answer (`make zone-test-status`).\n"
+        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing).\n"
       }
     ]
   }

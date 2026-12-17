@@ -1,3 +1,4 @@
+# codechi:test zut
 """The deck page's milestones panel (web/js/milestonesPanel.js) and where renderDeck puts it: one box with a block
 per team that carries milestones or task-list lines, whether the team is up, down with no sessions, or HALTED."""
 import unittest

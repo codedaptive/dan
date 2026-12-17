@@ -1,3 +1,4 @@
+# codechi:test rit
 """The context hook's handoff instructions follow the team's idle mode."""
 import json
 import os

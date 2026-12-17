@@ -1,3 +1,4 @@
+# codechi:test zit
 import json
 
 import pytest
@@ -6,6 +7,10 @@ from dan.buildq.runner.constants import JOB_RAISES
 from dan.buildq.runner.runner import Runner
 from dan.model.errors import LockStall
 from dan.testing.buildq import child, locked
+
+
+EMPTY_PROOF = json.dumps(dict(exit=0, inventory=0, answered=0, ran=0, remaining=0,
+                              tests=[], refusal=None, findings=[], feedback=[]))
 
 
 @pytest.mark.parametrize(
@@ -27,6 +32,7 @@ def test_tick_settles_stalled_write(ports, tmp_path, monkeypatch, capsys, state,
            "tool": "tool", "env": {}, "record": None, "pid": 999999,
            "cost": None if state == "queued" else 1, "position": position}
     if ccjin:
+        ports.files.write_atomic(q / f"{job['ticket']}.log", EMPTY_PROOF)
         manifest = tmp_path / "team.toml"
         ports.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
         job["env"] = {"CODETEAM_MANIFEST": str(manifest)}
@@ -268,6 +274,7 @@ def test_tick_keeps_raising_child_until_it_exits(ports, tmp_path, monkeypatch, c
            "key": "one pkg", "command": [], "submitted": 1, "started": 1,
            "cost": 1, "tool": "tool", "env": {}, "record": None, "pid": 4242}
     if ccjin:
+        ports.files.write_atomic(q / f"{job['ticket']}.log", EMPTY_PROOF)
         manifest = tmp_path / "team.toml"
         ports.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
         job.update(started="bad", env={"CODETEAM_MANIFEST": str(manifest)})

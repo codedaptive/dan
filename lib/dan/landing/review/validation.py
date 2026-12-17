@@ -87,7 +87,7 @@ def cmd_validate_suite(team, a, *, ports: LandingPorts) -> None:
     rerun_alone; SPEC v5.5 Stage 7 step 5, creator #7311); exit 1 before running anything when a name matches no
     step."""
     if jin2(team.m):
-        raise SystemExit(1 if gate(ports, team, ports.cwd())["exit"] else 0)
+        raise SystemExit(1 if gate(ports, team, ports.cwd(), level="rit")["exit"] else 0)
     tree = ports.cwd()
     integration = team.c("integration_tests", "tests/integration")
     validation = team.c("validation_tests", "tests/validation")

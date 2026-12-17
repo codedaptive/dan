@@ -1,3 +1,4 @@
+# codechi:test zit
 """Failed-run guards exercised through zone-tool job submit."""
 import hashlib
 import json

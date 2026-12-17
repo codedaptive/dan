@@ -1,3 +1,4 @@
+# codechi:test zit
 import pytest
 from dan.fakes.session import CommandFailed
 from dan.hooks.zone_guard.code_package_folder import PACKAGE_MARKERS, code_package_folder

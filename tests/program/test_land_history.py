@@ -1,3 +1,4 @@
+# codechi:test zut
 """Resolve the history operations read by landing packages and J6."""
 import ast
 
@@ -32,7 +33,7 @@ def test_land_history_names(monkeypatch):  # noqa: F811
     entry = ROOT / "bin/codeteam-land"
     paths = [entry, *(ROOT / "lib/dan/landing").rglob("*.py")]
     names = set().union(*(_history_names(ast.parse(path.read_bytes(), filename=str(path))) for path in paths))
-    assert {"_try_exclusive", "save_paths", "uncovered_paths", "JjError", "join"} <= names
+    assert {"_try_exclusive", "uncovered_paths", "JjError", "join"} <= names
     monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/isolated-agent")
     monkeypatch.setenv("PATH", "")
     monkeypatch.setenv("GIT_SSH_COMMAND", "")

@@ -2,16 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dan.landing.checks.inputs import covering_checks
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-
-
-def cover_paths(ports: LandingPorts, folder: Path, paths: list[str], *, tracked: set[str] | None = None,
-                ids: set[str] | None = None) -> list[str]:
-    """Each selected check's sparse inputs once, in Jin order, before expansion against the commit."""
-    checks = covering_checks(ports, folder, paths, tracked or set(), ids=ids)
-    return list(dict.fromkeys(path for _, _, inputs in checks for path in inputs))
 
 
 def root_file_paths(ports: LandingPorts, team: Team) -> list[str]:

@@ -1,3 +1,4 @@
+# codechi:test zit
 """The prepare digest, temporary environment and landing lock use the same file and process contracts."""
 
 from pathlib import Path

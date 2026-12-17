@@ -1,3 +1,4 @@
+# codechi:test rit
 """Runtime.refresh_idle: when an idle session is refreshed, the four commands queue in order, and a missing
 command queues none and is logged once."""
 import json

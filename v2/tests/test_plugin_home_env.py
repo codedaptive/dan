@@ -1,3 +1,4 @@
+# codechi:test rit
 """Plugin paths expand relative to the current home."""
 import json
 

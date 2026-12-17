@@ -4,8 +4,8 @@ import json
 import math
 from pathlib import Path
 
-from dan.model.exit_fields import ADOPTED, CCJIN_NO_VERDICT, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
-from dan.zone.jin_team import jin_version
+from dan.model.exit_fields import ADOPTED, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
+from dan.zone.jin_team import jin_team
 from dan.zone.print_done import print_done
 
 
@@ -23,33 +23,31 @@ def _fresh_record(job, *, ports):
     return record if isinstance(record, dict) and mtime > (job.get("record_mtime") or -math.inf) else None
 
 
-def _reason(job, stopped, ccjin):
+def _reason(job, stopped):
     """Choose the shared break reason in the same order as the runner."""
     if job.get("pid") is None:      # reconcile_run settles a null pid before it looks at anything else
         return RUNNER_STOPPED
     if stopped:
         return job.get("reason")
-    if ccjin:
-        return CCJIN_NO_VERDICT
     return NO_FRESH_RECORD
 
 
 def answer_gone_job(q, job, *, ports, hung=False):
     """Read a gone job without changing it. Only the runner settles a Jin 2 proof.
-    Other jobs with no pid, a hang stop, Jin 1 receipts or no fresh record are broken.
+    Other jobs with no pid, a hang stop, no fresh record are broken.
     A fresh record supplies the result and, when present, the process exit."""
     stopped = job.get("stopped") is not None
-    ccjin = jin_version(job.get("env") or {}, ports=ports)
-    if job.get("jin2") or ccjin == 2:
+    ccjin = jin_team(job.get("env") or {}, ports=ports)
+    if job.get("jin2") or ccjin:
         if hung:
             print("BROKEN: the runner is not responding and the job's process is gone (exit unknown)")
             return 3, job
         print("WAITING: the job's process is gone; buildq's runner settles it")
         print(f"WAITING: zone-tool job wait {job['ticket']}")
         return 4, job
-    record = None if job.get("pid") is None or stopped or ccjin else _fresh_record(job, ports=ports)
+    record = None if job.get("pid") is None or stopped else _fresh_record(job, ports=ports)
     if record is None:
-        print(f"BROKEN: {_reason(job, stopped, ccjin)} (exit unknown, {ADOPTED})")
+        print(f"BROKEN: {_reason(job, stopped)} (exit unknown, {ADOPTED})")
         return 3, job
     done = {**job, "state": "done", "result": record.get("result"), "finished": ports.clock.now(),
             **exit_fields(record.get("exit"), ADOPTED)}

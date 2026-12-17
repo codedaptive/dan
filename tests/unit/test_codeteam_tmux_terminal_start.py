@@ -1,3 +1,4 @@
+# codechi:test zit
 """dan.runtime.terminal_start alone (D505; D524): with no tmux server on macOS, Terminal starts one and the
 session is waited for; otherwise, or when Terminal cannot be scripted, None tells tmux_add to start it detached.
 tmux, osascript, warn and sleep are fakes; nothing starts. tmux_add with it: tests/integration/test_tmux_add_terminal.py.

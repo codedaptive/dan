@@ -1,3 +1,4 @@
+# codechi:test zit
 """A dev job returns the runner's status. A timeout leaves the ticket queued."""
 import pytest
 from dan.zone.cmd_job_submit import cmd_job_submit

@@ -1,3 +1,4 @@
+# codechi:test zit
 """Shell loops and the exact decision for Claude Code."""
 import json
 import pytest

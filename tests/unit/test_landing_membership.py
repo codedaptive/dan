@@ -1,9 +1,9 @@
+# codechi:test zit
 """Landing membership, missing symbols, covers and deferred moves."""
 
 import pytest
 from dan.fakes.index_backup import MemoryBackup
 from dan.fakes.team import RequestTeam
-from dan.landing.checks.covers import in_cover
 from dan.landing.landing.attribution import function_ranges, missing_name, squash_hunks
 from dan.landing.landing.membership import landing_members
 from dan.landing.moves.publish import folderless_failures
@@ -123,25 +123,6 @@ def test_snapshot_excludes_unlisted_folder():
 
 
 @pytest.mark.parametrize(
-    "covers, paths, expected",
-    [
-        pytest.param([], [], True, id="whole-repository"),
-        pytest.param(["src"], ["src/deep/d.py"], True, id="directory-prefix"),
-        pytest.param(["src/"], ["src/deep/d.py"], True, id="trailing-slash"),
-        pytest.param(["*.py"], ["top.py"], True, id="top-level-glob"),
-        pytest.param(["*.py"], ["src/a.py"], False, id="glob-does-not-cross-slash"),
-        pytest.param(["src/*.py"], ["src/a.py"], True, id="component-glob"),
-        pytest.param(["src/a.py/deep"], ["src/a.py"], False, id="cover-longer-than-path"),
-        pytest.param(["Src"], ["src/a.py"], False, id="case-sensitive"),
-        pytest.param(["lib", "src"], ["doc/a", "src/deleted.py"], True, id="any-cover-any-path"),
-        pytest.param(["src"], ["src2/a.py"], False, id="component-boundary"),
-    ],
-)
-def test_in_cover(covers, paths, expected):
-    assert in_cover(covers, paths) is expected
-
-
-@pytest.mark.parametrize(
     ("rows", "line", "expected"),
     [
         pytest.param([("function", "run", 2, 7)], 1, [], id="before"),
@@ -195,4 +176,7 @@ def test_new_side_hunks_include_deletions(landing_case):
     del files[".jin/status"], files["validation/jin/run.json"]
     git.stage(repo)
     tip = git.commit(repo, "squash")
-    assert squash_hunks(ports, team, tip) == {"app/a.py": [(3, 4), (10, 10)], "lib/b.py": [(3, 3)]}
+    assert squash_hunks(ports, team, tip) == {
+        "app/a.py": [(3, 4), (10, 10)], "lib/b.py": [(3, 3)],
+        ".jin/status": [(0, 0)], "validation/jin/run.json": [(0, 0)],
+    }

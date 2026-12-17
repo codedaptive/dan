@@ -1,3 +1,4 @@
+# codechi:test zit
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -123,16 +124,7 @@ def test_scripted_proof_target(runtime_session, land, expected):
     if expected is None:
         assert "ccjin" not in review
     else:
-        assert f"`ccjin proven` passes on {expected}" in review
-        assert ("unit and zone checks" in review) == (expected != "its commit")
-
-
-@pytest.mark.parametrize("land,legacy", [({"jin": 2}, False), ({"root_files": ["jin.toml"]}, True)])
-def test_owns_lane_still_requires_checks(runtime_session, land, legacy):
-    t = SimpleNamespace(m={"land": land})
-    with pytest.raises(SystemExit, match="owns lane needs `jin_checks`") as error:
-        runtime_session._lane_template(t, "cli", {"path": ".", "owns": ["lib/cli"]})
-    assert ("ccjin run" in str(error.value)) == legacy
+        assert "`ccjin prove --level zit` passes" in review
 
 
 def test_kong_files_only_own_findings(lab_roles):

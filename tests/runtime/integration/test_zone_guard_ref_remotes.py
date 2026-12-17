@@ -1,3 +1,4 @@
+# codechi:test rit
 """Remote refspecs through the zone guard's pretool interface."""
 # Over 150 lines: the case table and the module-scoped repo fixture stay with the cases they serve (small-files 3).
 import json

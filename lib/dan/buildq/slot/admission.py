@@ -175,6 +175,17 @@ def wait_for_turn(ports, name, args):
         wait_in_queue(ports, q, jf, ensure_runner(ports, q))
     except Exception as e:
         why = str(e) if isinstance(e, QueueUnavailable) else f"{type(e).__name__}: {e}"
+        if name == "ccjin":
+            # A fallback launch would bypass the machine limit.
+            if jf:
+                with queue_lock(ports, q):
+                    job = json.loads(ports.files.read_text(jf))
+                    if job["state"] == "running":
+                        return jf
+                    if job["state"] == "queued":
+                        job.update(state="broken", finished=ports.clock.now(), reason=why)
+                        store_job(ports, q, job["ticket"], job)
+            raise QueueUnavailable(why) from e
         granted = False
         if jf:
             try:

@@ -1,3 +1,4 @@
+# codechi:test zit
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -11,7 +12,7 @@ from dan.testing.landing_jobs import isolate
     (None, ["src/*"], ["src/main.py"], ["src/main.py", "src/__pycache__/x.pyc"], ["src/main.py"], None, [], [], []),
     ("request-sha", ["src/*"], ["src/main.py"], ["src/main.py", "src/__pycache__/x.pyc"], ["src/main.py"], None, [], [], []),
     (None, ["src/main.py"], ["src/main.py"], ["app/jin.toml"], ["src/main.py"], None, [], [], []),
-    (None, ["src/main.py"], ["src/main.py", "app/jin.toml"], [], ["src/main.py", "app/jin.toml"], None, [], [], []),
+    (None, ["src/main.py"], ["src/main.py", "app/jin.toml"], [], ["src/main.py"], None, [], [], []),
     (None, ["src/main.py"], ["src/main.py", "src/conftest.py"], [], ["src/main.py", "src/conftest.py"], None, [], [], []),
     (None, None, ["src/main.py"], [], ["src"], {"app": ["src", "gone.py"]}, [], [], ["gone.py"]),
     ("request-sha", ["src", "gone.py"], ["src/main.py"], [], ["src"], {"app": ["src", "gone.py"]}, [], [], ["gone.py"]),
@@ -41,7 +42,6 @@ def test_zone_folder_paths(tmp_path, monkeypatch, capsys, at, own, tracked, disk
         return tracked
     ports.history.file_list = file_list
     ports.git = Mock(return_value=SimpleNamespace(returncode=0, stdout="zone-sha\n"))
-    monkeypatch.setattr(sparse, "runs_ccjin", lambda team: True)
 
     if expected is None:
         with pytest.raises(SystemExit):
@@ -63,19 +63,6 @@ def test_zone_folder_paths(tmp_path, monkeypatch, capsys, at, own, tracked, disk
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, sparse, 'git')
-
-
-def test_covered_paths_are_expanded_once_on_the_request_commit(tmp_path, monkeypatch):
-    ports = folder_case(tmp_path)
-    team = SimpleNamespace(repo=tmp_path, zones={"app": ["app"]}, m={"lanes": []}, c=lambda key, default: default)
-    ports.history.file_list = Mock(return_value=["app/source", "scripts/interface/i.sh", "tests/test_app.py"])
-    covers = Mock(return_value=["scripts/interface/", "tests/test*.py", "gone", "app"])
-    monkeypatch.setattr(sparse, "cover_paths", covers)
-    monkeypatch.setattr(sparse, "runs_ccjin", lambda _: True)
-    assert sparse.zone_folder_paths(ports, team, "app", ["app"], at="tip", checks_folder=tmp_path) == [
-        "app", "scripts/interface", "tests/test_app.py"]
-    ports.history.file_list.assert_called_once_with(tmp_path, "tip")
-    assert covers.call_count == 1 and covers.call_args.args[:2] == (ports, tmp_path)
 
 
 @pytest.mark.parametrize("explicit", [None, ["app/Cargo.toml", "app/src"]])

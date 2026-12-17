@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import dan.landing.approval.storage as approval_storage
-import dan.landing.checks.commits as checks_commits
 import dan.landing.checks.owed as checks_owed
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.membership as landing_membership
@@ -19,11 +18,9 @@ from dan.landing.land_files import (
 )
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.publication import gate
-from dan.landing.records.evidence import integration_proven
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.records import save_record
 from dan.landing.validation.checkout import move_live_checkout
-from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -39,10 +36,7 @@ def publish_batch(
     no_new_failure: bool = False,
     published: str | None = None,
 ) -> None:
-    """G8 for a batch record (SPEC v5.5 §8 step 4; its callers hold the landing lock). First, on a team that runs
-    ccjin, G8 asks once for the batch (integration_proven), outside the approvals lock, and its "g8" goes to each
-    member's record; integration's tip then gets its evidence once (record_publish_evidence: refused, exit 3, base
-    unmoved). Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after
+    """G8 for a batch record (SPEC v5.5 §8 step 4; its callers hold the landing lock). After G7, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after
     base has moved), the review is read again and, when no member left it, base moves once, to integration, only if
     it is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn
     or reworked after it landed (unapproved_members), base does not move; once the lock is released that member and
@@ -53,8 +47,7 @@ def publish_batch(
     as published, the placeless failures rec carries in "g7_placeless" move to OWED_FILE (off_path_fix_forward with
     owe_only, uncaught, before any member overwrites LANDING_FILE) and are filed to orc (file_placeless; members'
     records never carry them; a failed filing is one stderr line, the publish stands, and it and the rest stay in
-    OWED_FILE for the next filing, a member's included), the held G9 set is dropped if
-    the batch's G7 receipts commit took it (drop_taken_receipts), and, when
+    OWED_FILE for the next filing, a member's included), and, when
     base moved from its recorded position, the team's live checkout moves onto base and, once it has moved, its loops
     restart, its landing runners are asked to restart and, in codeteam's own checkout, the build queue's restart is
     requested (move_live_checkout) if the diff from the recorded base touches their code (or there is no recorded base,
@@ -62,8 +55,7 @@ def publish_batch(
     published (mark_approval_published). Refused: once the lock is released, integration goes back to the base where it
     is now (reset_landing) and the batch lands again from G6 after accept-positions (exit 3).
     After base moves, pack_refs runs `git pack-refs --all`; a failure prints one stderr line.
-    The tested tip saved before the move follows each member into LANDING_FILE, with the batch's G7 receipts commit
-    if any, but not its held set. Each goes to publish_landing with recheck=False, the new base (published=) and
+    The tested tip saved before the move follows each member into LANDING_FILE Each goes to publish_landing with recheck=False, the new base (published=) and
     moves=False, so it publishes nothing again: it writes the member's PUBLISHED_FILE row, removes LANDING_FILE,
     prints `published <id> ...` and runs §9 for the member. After all rows, queue_zone_moves runs one pass for the
     batch using the first member's zone and change, or queues it until the landing lock is released. A member's
@@ -96,8 +88,6 @@ def publish_batch(
             comments=comments_only,
             no_new_failure=no_new_failure,
         )
-    elif not jin2(team.m):
-        integration_proven(ports, team, rec, folder)
     if published is not None:
         expected = rec["base"]
     if left:
@@ -117,8 +107,6 @@ def publish_batch(
     moves_records.mark_published_moves(ports, team, [member["zone"] for member in members])
     checks_owed.off_path_fix_forward(ports, team, rec, [], owe_only=True)
     checks_owed.file_placeless(ports, team, rec)
-    if not jin2(team.m):
-        checks_commits.drop_taken_receipts(ports, team, rec)
     if target != expected:
         move_live_checkout(ports, team, expected, target)
         publication_journal.pack_refs(ports, team)
@@ -134,10 +122,8 @@ def _publish_members(
     shared = {
         "base": rec["base"],
         "time": rec["time"],
-        **{k: rec[k] for k in rec.keys() & {"g8", "g7_tested", "result_ids"}},
+        **{k: rec[k] for k in rec.keys() & {"g7_tested", "result_ids"}},
     }
-    if "g7_receipts" in rec:
-        shared["g7_receipts"] = {"commit": rec["g7_receipts"]["commit"]}
     exit_code = None
     for i, member in enumerate(members):
         record = {**member, **shared, "review_commit": member["commit"]}

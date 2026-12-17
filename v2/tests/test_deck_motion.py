@@ -1,3 +1,4 @@
+# codechi:test rit
 """Motion engine tests over tagged render rows (SPEC-deck-motion §A)."""
 import importlib
 import math

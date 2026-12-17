@@ -1,3 +1,4 @@
+# codechi:test rit
 """Required fields stay whole and optional fields appear whole or disappear."""
 import math
 import re

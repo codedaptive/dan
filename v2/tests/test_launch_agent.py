@@ -1,3 +1,4 @@
+# codechi:test rit
 """launch_agent (work order start-agent-check): the agent a session is launched as. A manifest that sets agent to
 an empty value launches lanes and the orchestrator with none; assistants keep theirs. Unit tests: the pure function."""
 

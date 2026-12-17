@@ -1,3 +1,4 @@
+# codechi:test zut
 """The selector export must precede the entire compound command."""
 from dan.testsel.kinds import rit_command
 

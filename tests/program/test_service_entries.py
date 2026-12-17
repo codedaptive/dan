@@ -1,3 +1,4 @@
+# codechi:test rit
 """Background commands and hooks run in their own interpreter, including deferred imports."""
 import json
 

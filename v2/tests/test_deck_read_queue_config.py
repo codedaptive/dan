@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/read_queue_config.py: queue.toml read as the build queue runner reads it."""
 from loop_support import deck_inputs
 import copy

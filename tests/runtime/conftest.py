@@ -284,7 +284,6 @@ def request_tree():
     tree = Request()
     tree.ports.generated_key = partial(generated_key, files=tree.ports.files)
     tree.ports.generated_crossing = generated_crossing
-    tree.ports.jin = tree.jin
 
     def event(mode, payload):
         inputs = hook_inputs(tree.env, json.dumps(payload), cwd=payload.get("cwd", tree.work))

@@ -1,3 +1,4 @@
+# codechi:test zit
 """A single command segment on a team's hook session."""
 import shlex
 
@@ -28,7 +29,7 @@ def judge(ctx, command, staff=False):
 
 @pytest.mark.parametrize("staff", [False, True])
 @pytest.mark.parametrize("command", [
-    "ccjin run old", "/bin/ccjin --verbose run --level unit", "ccjin run -- echo ok", "cjin run",
+    "ccjin run old", "/bin/ccjin --verbose run --level unit", "ccjin run -- echo ok", "ccjin run",
     "python3 -m pytest", "cargo test", "go test ./...", "swift test", "npm test", "gmake test-one",
     "parallel pytest ::: x", "uv run pytest", "cargo bench", "swift-test-xcode", "python3 moot-test-xcode.py",
     "moot-test", "make zone-test", "cargo --manifest-path pkg/Cargo.toml bench",
@@ -37,32 +38,20 @@ def test_prove_only(session, command, staff):
     session.state.AGENT_ID = "subagent"
     with pytest.raises(Denied) as denied:
         judge(session, command, staff)
-    assert str(denied.value) == "PKG:Run tests only through cjin prove."
+    assert str(denied.value) .startswith("PKG:Run tests only through ccjin prove --level")
 
 
 @pytest.mark.parametrize("command", [
-    "ccjin prove", "ccjin prove --plan", "ccjin proven HEAD", "ccjin tests-for a", "ccjin show",
-    "ccjin stats", "cjin prove --base zone/x --json", "ccjin show run", "pytest --help",
+    "ccjin prove --level zut", "ccjin prove --level zit --plan", "ccjin prove --level rit", "ccjin tests-for a", "ccjin show",
+    "ccjin prove --level zut --base zone/x --json", "ccjin show run", "pytest --help",
     "make -n test-one", "make zone-test-one DIR=cli",
 ])
 def test_read_or_prove(session, command):
     judge(session, command, staff=True)
 
 
-@pytest.mark.parametrize("setting,advice", [
-    ('root_files = ["jin.toml"]', "ccjin run -- pytest"), ('jin = "2"', "make zone-test-one"),
-    ("jin = 1", "make zone-test-one"),
-])
-def test_legacy_advice(session, setting, advice):
-    session.ports.files.write_text(session.manifest, "[land]\n" + setting)
-    judge(session, "ccjin run -- pytest", staff=True)
-    with pytest.raises(Denied) as denied:
-        judge(session, "pytest", staff=True)
-    assert advice in str(denied.value)
-
-
 @pytest.mark.parametrize("moot", [False, True])
 def test_notice(session, moot):
     session.MOOT = moot
     notice = rule_text(session)
-    assert "cjin prove" in notice and "ccjin" not in notice and "jin run" not in notice
+    assert "ccjin prove --level" in notice and "jin run" not in notice

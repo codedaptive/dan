@@ -1,3 +1,4 @@
+# codechi:test zit
 import pytest
 from dan.zone.cmd_check import cmd_check
 from dan.zone.cmd_job_submit import cmd_job_submit
@@ -46,31 +47,4 @@ def test_running_job_goes_directly_to_cmd_test_without_widening(zone_ports, call
     patch_zt("cmd_test", lambda args: forwarded.append(args) or 17)
     assert cmd_job_submit(["--", "test-command"], ports=zone_ports) == 17
     assert forwarded == [["--", "test-command"]]
-    assert calls == []
-
-
-@pytest.mark.parametrize("scope", [
-    pytest.param("pkg", id="folder-with-no-own-checks-at-level"),
-    pytest.param("pkg/test_one.py", id="existing-file"),
-    pytest.param("pkg/tests", id="existing-non-zone-folder"),
-])
-def test_ccjin_all_proven_empty_folder_or_file(zone_ports, scope, tmp_path, monkeypatch):
-    import importlib
-
-    module = importlib.import_module("dan.zone.ccjin_all_proven")
-    manifest = tmp_path / "team.toml"
-    zone_ports.files.write_atomic(manifest, '[[lanes]]\nname = "pkg"\npath = "pkg"\n')
-    zone_ports.files.ensure_folder(tmp_path / "pkg" / "tests")
-    zone_ports.files.write_atomic(tmp_path / "pkg" / "test_one.py", "")
-    zone_ports.files.write_atomic(tmp_path / "pkg" / "jin.toml", '[[check]]\nid = "pkg-zone"\nlevel = "zone"\n')
-    zone_ports.env["CODETEAM_MANIFEST"] = str(manifest)
-    zone_ports.env["CODETEAM_TEST_GROUP"] = "unit"
-    calls = []
-
-    def call(root, words, **kwargs):
-        calls.append((root, words))
-        return {"exit": 0}
-
-    monkeypatch.setattr(module, "ccjin_json", call)
-    assert module.ccjin_all_proven(tmp_path, scope, ports=zone_ports) is False
     assert calls == []

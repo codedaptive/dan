@@ -1,3 +1,4 @@
+# codechi:test rit
 """Team.render_roles preserves the owner's role."""
 from dan.team.team import Team
 

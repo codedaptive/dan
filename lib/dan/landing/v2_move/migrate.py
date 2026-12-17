@@ -2,7 +2,7 @@ import json
 import re
 from pathlib import Path
 
-from dan.landing.checks.proof import proven, result_ids
+from dan.landing.checks.proof import prove_commit, result_ids
 from dan.landing.documents.names import reland_name
 from dan.landing.landing.workspace import Lock
 from dan.landing.positions.guard import record_positions
@@ -76,7 +76,7 @@ def cmd_migrate(ports: LandingPorts, team, a):
             ports.emit(f"\nleft alone ({len(kinds['other'])}): " + ", ".join(w["path"] for w in kinds["other"][:8]))
         return
     if jin2(team.m) and a.step in ("check", "adopt"):
-        answer = proven(ports, team, team.repo, ex_tip)
+        answer = prove_commit(ports, team, ex_tip)
         if a.step == "check":
             ports.emit(json.dumps({"commit": ex_tip, "result_ids": result_ids(answer)}))
             raise SystemExit(1 if answer["exit"] else 0)

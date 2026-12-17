@@ -1,3 +1,4 @@
+# codechi:test zut
 """Tool-check needs text on both streams, even from a failed command."""
 
 import pytest

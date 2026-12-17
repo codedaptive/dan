@@ -13,7 +13,7 @@ from dan.buildq.runner.ccjin_run import job_jin
 from dan.buildq.runner.proof import proof_fields
 from dan.buildq.runner.record_mtime import record_mtime
 from dan.buildq.runner.runner_settle_over import RunnerSettleOver
-from dan.model.exit_fields import ADOPTED, CCJIN_NO_VERDICT, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
+from dan.model.exit_fields import ADOPTED, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
 
 if TYPE_CHECKING:
     from dan.model.queue import Config
@@ -72,7 +72,7 @@ class RunnerReconcile(RunnerSettleOver):
             return
         over, rc = self.ended(job)
         if over:
-            if rc == 5 and job.get("stopped") is None and not job.get("repeated") and job_jin(self.ports, job) == 2:
+            if rc == 5 and job.get("stopped") is None and job_jin(self.ports, job):
                 self.start_child(job | {"jin2": True}, repeat=True)
                 return
             self.finish_run(job, rc)
@@ -113,21 +113,12 @@ class RunnerReconcile(RunnerSettleOver):
 
     def finish_run(self, job: dict, rc: int | None, gone_reason: str = NO_FRESH_RECORD,
                    expect: str | None = None) -> dict | None:
-        """A stop overrides all evidence. Jin 2 requires the final batch report and its exit,
-        Jin 1 uses the process exit alone. Neither contributes to timing history. Other jobs
-        need a fresh record or a cached answer. Only a successful new settlement appends
-        history. An adopted job may have no exit even when a record survives."""
         ran = exit_fields(rc, ADOPTED)
         if job.get("stopped") is not None:
             return self.settle(job, "broken", expect, reason=job["reason"], **ran)
-        version = job_jin(self.ports, job)
-        if version == 2:
+        if job_jin(self.ports, job):
             fields = proof_fields(self.ports.files, self.q / f"{job['ticket']}.log", job, ran["exit"])
             return self.settle(job, expect=expect, **fields, **ran)
-        if version == 1:
-            if rc in (0, 1):
-                return self.settle(job, "done", expect, result=("PASS", "FAIL")[rc], **ran)
-            return self.settle(job, "broken", expect, reason=CCJIN_NO_VERDICT, **ran)
         record = read_json(self.ports.files, Path(job["record"])) if job.get("record") else None
         recorded = isinstance(record, dict) and record.get("exit") is not None
         ended = exit_fields(record["exit"], ADOPTED) if recorded else ran

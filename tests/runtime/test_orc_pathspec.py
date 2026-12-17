@@ -1,3 +1,4 @@
+# codechi:test zit
 """Git pathspecs under the coordinator contract for R-41 item 2."""
 from dan.hooks.session import Session
 from dan.testing.hooks import tree_inputs

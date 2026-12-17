@@ -1,3 +1,4 @@
+# codechi:test rit
 """Restart intent is atomic and idempotent and does not enqueue mail."""
 from types import SimpleNamespace
 

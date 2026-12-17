@@ -1,3 +1,4 @@
+# codechi:test rit
 """A killed start leaves its claim in the state file and keeps the old sid for a retry."""
 import copy
 import unittest

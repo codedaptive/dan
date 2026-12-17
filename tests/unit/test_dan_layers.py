@@ -1,3 +1,4 @@
+# codechi:test zit
 """Check every Dan source file, including imports inside functions."""
 from pathlib import Path
 

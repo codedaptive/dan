@@ -1,3 +1,4 @@
+# codechi:test zit
 """Comment-only work orders (D412, creator #4152, Bob 2026-11-13): code_text takes the comments out of a file by its
 language, and two versions with the same result differ only in comments. What a tool reads stays code: Rust doc
 comments that hold a code block, Swift doc comments with a compiled snippet (D529), Python docstrings and directive

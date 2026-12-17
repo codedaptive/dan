@@ -1,3 +1,4 @@
+# codechi:test zit
 """Initialize each missing document from its source, preserving edits."""
 import pytest
 from dan.testing.zone import fake_tree

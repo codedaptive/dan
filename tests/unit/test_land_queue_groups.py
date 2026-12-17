@@ -1,3 +1,4 @@
+# codechi:test zit
 """Stage 2 and recheck rows identify their batch without changing other fields."""
 from pathlib import Path
 from types import SimpleNamespace

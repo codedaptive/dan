@@ -1,3 +1,4 @@
+# codechi:test rit
 """`say` refuses a FROM that is not the sending session (CODETEAM_SESSION) and records each message once
 (2026-11-12: a message for the creator was recorded twice, once as the creator's mail and again as mail for no session,
 so general.log showed it twice). The store, herdr and the team are fakes."""

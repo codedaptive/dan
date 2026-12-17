@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/_transcript_info.py: the warm transcript window's trace, turns and turns left match the same
 deciders over a plain read of the file's tail (last_records) through appends, compaction, truncation and
 replacement."""

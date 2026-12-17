@@ -1,3 +1,4 @@
+# codechi:test zit
 """Home-relative paths in commands, receipts and queued environments."""
 import json
 from pathlib import Path
@@ -11,14 +12,14 @@ from dan.zone.cmd_warm import cmd_warm
 from dan.zone.ports import zone_environment
 
 
-def test_manifest_from_home(fake_team_template, tmp_path):
-    repo = fake_team_template(lane="")
+def test_manifest_from_home(checkout, tmp_path):
+    repo = checkout
     home = tmp_path / "home"
     fake_tree(repo.files, home, {"team.toml": '[land]\nroot_files = ["jin.toml"]\n'})
     p = repo.ports
     p.env.update(HOME=str(home), CODETEAM_MANIFEST="~/team.toml")
     result = repo.run(cmd_test, "--key", "one pkg", "--scope", "pkg", "--", "true")
-    assert "ccjin run -- env CODETEAM_CCJIN_INNER=1 PYTHONDONTWRITEBYTECODE=1 true" in result.stdout, result.stderr
+    assert "ccjin prove --level zut" in result.stdout, result.stderr
     assert result.returncode == 0
     assert not repo.files.exists(repo.root / "~")
 

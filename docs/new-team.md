@@ -80,12 +80,12 @@ compatible checker can set `check_command` in the same table.
 Configure the product's runner in `jin.toml`. Dan's own [runner configuration](../jin.toml)
 shows how to name the program and its test directories.
 
-## 7. Record the tests
+## 7. Declare the tests
 
-In the product checkout, run `cjin prove --record` to record which files the tests use.
-Finish recording on the machine that will run the team and resolve any oversized units
-Jin reports. Use `cjin prove --plan` to inspect the selection for a change. Enable Jin 2.0
-for this team in step 10 once recording is complete.
+Set `levels = ["zut", "zit", "rit"]` in `jin.toml`. Declare each test file with a
+`codechi:test <level>` comment before its code. Check the plan with
+`ccjin prove --level zut --plan`. Use `zut` in requests, `zit` in zones and `rit`
+at landing. Repeat the same proof while it exits 5.
 
 ## 8. Prepare the agents
 

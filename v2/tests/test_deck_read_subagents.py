@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/read_subagents.py: a session's running and recently finished subagents."""
 from loop_support import deck_inputs
 import json

@@ -1,3 +1,4 @@
+# codechi:test zit
 """Index snapshots work for both committed images and a live database."""
 
 import pytest

@@ -1,3 +1,4 @@
+# codechi:test rit
 """Unit tests for shell command word parsing."""
 import pytest
 

@@ -1,3 +1,4 @@
+# codechi:test zit
 """Compatibility with main 272e58ae986b0b11805725ad88d9ff97d01f35d2.
 
 The fixture was written by that revision's codeteam-slot write_job, queue_lock and

@@ -1,3 +1,4 @@
+# codechi:test zut
 """Index root selection without touching a filesystem."""
 
 from pathlib import Path

@@ -1,3 +1,4 @@
+# codechi:test zit
 from dan.runtime.init import checks
 from dan.ports.files import HomePaths
 

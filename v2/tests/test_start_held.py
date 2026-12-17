@@ -1,3 +1,4 @@
+# codechi:test rit
 """start_held (work order start-agent-check): the next start waits while another session's start has not shown its
 first turn, for at most START_STAGGER_S. Unit tests: the pure function only."""
 

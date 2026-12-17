@@ -13,7 +13,7 @@ class TestResult(TypedDict):
 
 class Proof(TypedDict):
     exit: int
-    inventory: int
+    inventory: int | None
     answered: int
     ran: int
     remaining: int

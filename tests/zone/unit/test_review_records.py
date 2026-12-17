@@ -1,3 +1,4 @@
+# codechi:test zit
 """Review records and damaged guard files with the Git and files fakes."""
 import pytest
 from dan.zone.cmd_check import cmd_check

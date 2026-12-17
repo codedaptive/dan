@@ -1,9 +1,4 @@
-"""zone-tool test: run a test command under the hang watch and keep its record, or on a ccjin team ask ccjin
-(cmd_test)."""
-# Named apart from its symbol: a test_*.py or *_test.py file is collected by pytest and read as a test by
-# scripts/interface/is_test_file.py.
-# Over 150 lines: one run's whole life (lock, record hit, run under the hang watch, record; a ccjin team's branch
-# hands off to ccjin_zone_test); the nested output and run_result share the process and the log.
+"""Prove a Jin worktree or run a test command under the hang watch."""
 import re as _re
 import sys
 from pathlib import Path
@@ -15,14 +10,12 @@ from dan.zone._test_options import _test_options
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
 from dan.zone.cargo_filtered_none import cargo_filtered_none
-from dan.zone.ccjin_nested import inside_run
-from dan.zone.ccjin_zone_run import ccjin_zone_test
 from dan.zone.commit_state import commit_state
 from dan.zone.empty_legs import ran_no_test
 from dan.zone.group_ran_none import group_ran_none
 from dan.zone.hang_sample import hang_sample
 from dan.zone.hang_wait import hang_wait
-from dan.zone.jin_team import jin_version
+from dan.zone.jin_team import jin_team
 from dan.zone.load_span import LoadSpan
 from dan.zone.placeholder_only import placeholder_only
 from dan.zone.proof import prove
@@ -55,61 +48,6 @@ FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAUL
 
 
 def cmd_test(args, *, ports):
-    """zone-tool test [--cached] [--single] [--timeout SECONDS] [--key TEXT] [--salt TEXT] [--scope DIR] -- <test command>
-
-    --key      record this run under its own name (a package, a filter) instead of
-               the zone suite's record; `make zone-test-one` uses it.
-    --salt     what else the test set depends on besides the code (a lane's CODETEAM_OWNS,
-               in a repo with no Makefile); kept in the record, and a record answers
-               --cached or --single only when its salt is this one too. The code hash
-               stays the code's alone, so test-status and covered need no salt.
-
-    --cached   a record for exactly this code (or, with --scope, for the same scope with nothing
-               in it changed), the same salt, the same test command and the same kinds mode answers
-               without running (2026-10-22: 63% of suite runs repeated an unchanged tree within the
-               hour; D386: a changed command runs). With CODETEAM_KINDS_BY_NAME=1 (exactly 1 after
-               strip) the record says "kinds": "by-name" and answers only runs with it; without it the
-               record has no "kinds" and answers only runs without it. A run with it on is recorded
-               by-name whatever its command, including landing's direct runs of a repo test folder,
-               where the folder already names the kind.
-    --single   one run at a time per worktree and key; a second caller waits for the first,
-               then is answered only by a matching PASS or FAIL record with the same salt and command (a FAIL of a DIR
-               answers as record_hit says).
-    --timeout  accepted as --timeout SECONDS or --timeout=SECONDS and ignored; no effect since v5.2.
-               CODETEAM_HANG_WINDOW (default 600 s) and CODETEAM_HANG_CPU_PCT (default 1) govern
-               HUNG: no output and tree CPU below the threshold over a whole window. There is
-               no absolute runtime limit. A nonzero run matching an OUT_OF_SPACE, package-resolution or build-database phrase is BROKEN unless
-               it is HUNG; neither HUNG nor BROKEN answers --cached or --single.
-               Any other nonzero run whose test-one output holds 'ran no test' legs and no other failed test-one leg
-               (ran_no_test) is FAIL with exit 1 and that reason; any other nonzero run is FAIL with its own exit. A run that exits
-               0 is FAIL with exit 1 when its group is integration
-               or validation, its --scope DIR's Package.swift (the worktree's own when no package lies between) declares a test target of that group and its whole
-               output counts no test (group_ran_none); FAIL with exit 1 when its whole output shows no test ran
-               and, in a unit run, its cargo test-result lines filtered out more than 0 tests, or, in an integration
-               or validation run whose output holds a cargo test-result line, its --scope DIR's package (the worktree
-               when none, or with no --scope) holds .rs files that are test files by path (is_test_file, with the
-               team's test_globs) under a folder of that group (cargo_group_tests), whatever the filtered count
-               (cargo_filtered_none), unless CODETEAM_RIT_SELECTOR is set to a non-blank value; else NO TESTS when its whole output says no test
-               ran (lane_ran_no_tests), else PASS. A --scope DIR that placeholder_only accepts is NO TESTS
-               without running the command: `test-one: DIR: no tests` goes to stdout and the log. NO TESTS
-               keeps exit 0 and answers neither --cached nor --single, so it runs again.
-    --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
-               not until anything in the worktree changes; `make zone-test-one` passes its DIR.
-               A hit through the scope alone restamps the record with the current whole-tree
-               hash, and still needs the same salt. A DIR holding only placeholder files, with no
-               package at or above it (placeholder_only), runs nothing and records NO TESTS.
-    pytest's durations lines and their header go to the log only, not to stdout or the record's tail; the record's
-    file_seconds gives the seconds per test file read from the whole log (_file_seconds; {} when none).
-    A request folder's non-unit-group run of a folder or the lane's whole set (whole_set_refused, on the --scope DIR,
-    else the lane's zone) is refused before any record answers or the command runs: its REFUSED line, exit 5, no lock,
-    no record, the command not run.
-    Jin 2 proves the tree after that refusal check. On a Jin 1 team, ccjin answers instead (ccjin_zone_test): no lock, no record
-    answers and nothing is written under .test-record* or zone-test-commits.jsonl. The given command runs only as
-    one ccjin command check, for a --scope folder that is no zone or a run a narrowing variable narrows. The exit is
-    ccjin_zone_test's: 0 all proven, 1 a check failed, NO_CHECKS no check at the run's level, NO_VERDICT any other
-    end.
-    A child in the same Jin 1 worktree runs the given command directly and returns its exit.
-    With no options: run, record, return the exit code."""
     opts, cmd = _test_options(args)
     if not cmd:
         sys.exit("usage: zone-tool test [--cached] [--single] [--timeout SECONDS] [--key TEXT] [--salt TEXT] [--scope DIR] -- <test command>")
@@ -118,14 +56,8 @@ def cmd_test(args, *, ports):
     root = Path(ports.git.root(str(ports.cwd)))
     if whole_set_refused(root, scope_arg or _zone_dir(ports=ports), ports=ports):
         return REFUSED
-    version = jin_version(ports.env, ports=ports)
-    if version == 2:
+    if jin_team(ports.env, ports=ports):
         return prove(root, ports=ports)
-    if inside_run(root, ports=ports):
-        # Re-selecting the lane here could invoke the parent check again under its widen lock.
-        return ports.proc.run(cmd, cwd=str(root), env=ports.env, capture="inherit", stdin=None).returncode
-    if version == 1:
-        return ccjin_zone_test(root, scope_arg, cmd, ports=ports)
     lock = None
     if single:
         path = Path(ports.git.git_dir(str(root))) / (f"zone-test-{record_path(root, key).stem[13:]}.lock" if key else "zone-test.lock")

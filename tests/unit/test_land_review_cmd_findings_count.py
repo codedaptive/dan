@@ -1,3 +1,4 @@
+# codechi:test rit
 """Contracts for the findings-count command without the CLI parser."""
 
 from types import SimpleNamespace

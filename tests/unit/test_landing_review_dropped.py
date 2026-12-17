@@ -1,3 +1,4 @@
+# codechi:test zut
 """Stage 3: a work order whose reviewer findings were all dropped lands with no new commit; one with a finding
 still open is refused until something is committed (Orc-Tessera #3816, Orc-Aimodel #3813). Git and findings are
 faked; nothing touches a repo."""

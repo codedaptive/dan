@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for render/_focus.py (and its gauges, _bar and _ctx_colour, SPEC-deck-motion §B): the focus box's
 flags, held mail, expanded detail, heat colours, eighth-block bars, tool trace, turns sparkline and turns left. The
 facts one gauge row shows are the rows of gauge_cases(), each a deck_support.case reported on its own.

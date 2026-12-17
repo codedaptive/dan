@@ -6,7 +6,7 @@ from dan.hooks.zone_guard.check_ccwuji_landing import check_ccwuji_landing
 from dan.hooks.zone_guard.check_disk_space import check_disk_space
 from dan.hooks.zone_guard.check_package_manager import check_package_manager
 from dan.hooks.zone_guard.check_test_route import check_test_route
-from dan.hooks.zone_guard.jin_team import prove_only
+from dan.hooks.zone_guard.jin_team import jin_team
 from dan.hooks.zone_guard.check_tool import check_tool
 from dan.hooks.zone_guard.check_workshop_command import check_workshop_command
 from dan.hooks.words.config import PACKAGE_MANAGERS
@@ -25,7 +25,7 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
         check_ccwuji_landing(ctx, args)
     if ctx.LANE:
         tests_via_jin_refusal(ctx, words, cwd, shell_vars, packages_only)
-    if (active(ctx) and not packages_only) or (ctx.LANE and prove_only(ctx)):
+    if (active(ctx) and not packages_only) or (ctx.LANE and jin_team(ctx)):
         check_test_route(ctx, words)
     if cmd in PACKAGE_MANAGERS:
         check_package_manager(ctx, words, cwd, envs)

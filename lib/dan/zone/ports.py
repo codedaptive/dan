@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Protocol
 
 from dan.paths.queue import queue_path
-from dan.ports.ccjin import ProofJin, ReceiptJin
+from dan.ports.ccjin import Jin
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.git import GitHistory, GitIndex, GitRefs, GitWorktrees
@@ -51,8 +51,7 @@ class Ports(ZoneContext):
     proc: Proc
     git: Git
     wuji_git: Git
-    jin: ReceiptJin
-    cjin: ProofJin
+    jin: Jin
     wuji: Wuji
     launchd: Launchd
     tree_cpu: Callable[[int], dict[int, float] | None]

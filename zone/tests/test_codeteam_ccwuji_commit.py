@@ -1,3 +1,4 @@
+# codechi:test zit
 import pytest
 from dan.model.errors import JjError
 from dan.paths.wuji import GIT

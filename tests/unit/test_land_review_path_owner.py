@@ -1,3 +1,4 @@
+# codechi:test rit
 """Unit contracts for validation path ownership."""
 
 from types import SimpleNamespace

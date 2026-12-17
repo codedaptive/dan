@@ -1,3 +1,4 @@
+# codechi:test zit
 """Informational requests bypass admission and execute the real tool unchanged."""
 import pytest
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import dan.landing.approval.storage as approval_storage
-import dan.landing.checks.commits as checks_commits
 import dan.landing.checks.owed as checks_owed
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.folders.sets as folders_sets
@@ -21,13 +20,11 @@ from dan.landing.land_files import (
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.publication import gate
 from dan.landing.reach.dependencies import reach
-from dan.landing.records.evidence import integration_proven
 from dan.landing.review.publications import ask_review
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.findings import file_held_findings
 from dan.landing.shared.records import read_record
 from dan.landing.validation.checkout import move_live_checkout
-from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -46,8 +43,7 @@ def publish_landing(
     published: str | None = None,
     moves: bool = True,
 ) -> None:
-    """G8 (callers hold the landing lock): on a ccjin team rec first gets "g8" (integration_proven), outside the
-    approvals lock; integration's tip then gets its evidence (record_publish_evidence: refused, exit 3, base unmoved).
+    """G8 (callers hold the landing lock): a Jin landing must still be at its tested tip.
     Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after base has
     moved), with recheck the review is read again and, when it stands, base moves to integration only if it is still
     where this tool recorded it; nothing else runs under the lock. A change sent back, withdrawn, or reworked and
@@ -62,8 +58,7 @@ def publish_landing(
     that fails any other way (a JjError or ValueError, exit 1 through jj_failures) leaves the landing waiting in
     LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the read-back
     after the move failed. The tested tip is saved before base moves. `land-verdict <change> pass` retries the publish
-    or finishes a matching move without duplicating the change's row at that commit. Published, the held G9 set
-    goes if G7's commit took it (drop_taken_receipts), and when this publish moved base from its recorded position (a
+    or finishes a matching move without duplicating the change's row at that commit. When this publish moved base from its recorded position (a
     batch member's does not) the live checkout moves onto base and, once it has moved, its loops restart, its landing
     runners are asked to restart and, in codeteam's own checkout, the build queue's restart is requested
     (move_live_checkout) if the diff from the recorded
@@ -111,8 +106,6 @@ def publish_landing(
             comments=comments_only,
             no_new_failure=no_new_failure,
         )
-    elif not jin2(team.m):
-        integration_proven(ports, team, rec, folder)
     if published is not None and recheck:
         expected = rec["base"]
     if left:
@@ -144,8 +137,6 @@ def publish_landing(
             GATE,
         )
     record_positions(ports, team, {base_ref: target}, "publish")
-    if not jin2(team.m):
-        checks_commits.drop_taken_receipts(ports, team, rec)
     if target != expected:
         move_live_checkout(ports, team, expected, target)
         publication_journal.pack_refs(ports, team)

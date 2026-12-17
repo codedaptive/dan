@@ -14,7 +14,7 @@ from pathlib import Path
 
 from dan.landing.documents.jobs import DocumentationJobs
 from dan.adapters.backup import mark
-from dan.adapters.ccjin import Ccjin, Cjin
+from dan.adapters.ccjin import Ccjin
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
 from dan.adapters.git import GitAdapter
@@ -55,16 +55,8 @@ from dan.landing.approval.returns import sent_back_open, sent_back_records
 from dan.landing.approval.squash import exit_on_paused
 from dan.landing.approval.storage import save_approval
 from dan.landing.approval.verify import made_after_approval
-from dan.landing.checks.commits import commit_receipts, hold_receipts
-from dan.landing.checks.covers import in_cover
-from dan.landing.checks.integration import ccjin_g7_steps, ccjin_units_proven
-from dan.landing.checks.inventory import ccjin_answer, ccjin_has_checks, own_check_ids
-from dan.landing.checks.receipts import fresh_failed_receipts
 from dan.landing.checks.selection import (
-    ccjin_run_args,
-    own_checks_scope,
     tree_files,
-    zone_check_ids,
     zone_integration_tests,
 )
 from dan.landing.checks.slots import check_slot_steps
@@ -151,8 +143,7 @@ class LocalLanding(LocalServices, LandingPorts):
     history_report = cached_property(attrgetter("history._git"))
     history_git = cached_property(attrgetter("history_report"))
     backup = cached_property(lambda self: SQLiteBackup())
-    jin = cached_property(lambda self: Cjin(self.proc, self.find_tool("cjin")[0] or "cjin"))
-    receipts = cached_property(lambda self: Ccjin(self.proc, self.find_tool("ccjin")[0] or "ccjin"))
+    jin = cached_property(lambda self: Ccjin(self.proc, str(self.here / "ccjin")))
 
     @cached_property
     def _exclusions(self):
@@ -245,18 +236,11 @@ def open_landing(here):
     ports.itest_lock = partial(itest_lock, files=ports.files)
     ports.unscoped_reach = partial(unscoped_reach, ports=ports)
     ports.seed_zones = partial(seed_zones, run=lambda argv: text_command(argv, proc=ports.proc, timeout=60).stdout)
-    ports.ccjin_answer = partial(ccjin_answer, ports)
-    ports.ccjin_run_args = ccjin_run_args
-    ports.commit_receipts = partial(commit_receipts, ports)
     ports.ensure_zone_branch = partial(ensure_zone_branch, ports)
     ports.exit_on_paused = partial(exit_on_paused, ports)
-    ports.fresh_failed_receipts = partial(fresh_failed_receipts, ports)
-    ports.in_cover = in_cover
     ports.join_base = partial(join_base, ports)
     ports.landing_members = landing_members
     ports.not_joined = partial(not_joined, ports)
-    ports.own_check_ids = partial(own_check_ids, ports)
-    ports.own_checks_scope = partial(own_checks_scope, ports)
     ports.record_row = record_row
     ports.request_partners = partial(request_partners, ports)
     ports.set_partners = partial(set_partners, ports)
@@ -276,11 +260,7 @@ def open_landing(here):
     ports.published_row = partial(published_row, ports)
     ports.save_approval = partial(save_approval, ports)
     ports.sent_back_records = partial(sent_back_records, ports)
-    ports.ccjin_has_checks = partial(ccjin_has_checks, ports)
-    ports.hold_receipts = partial(hold_receipts, ports)
     ports.line_buffered_stdout = line_buffered_stdout
-    ports.ccjin_g7_steps = partial(ccjin_g7_steps, ports)
-    ports.ccjin_units_proven = partial(ccjin_units_proven, ports)
     ports.check_slot_steps = partial(check_slot_steps, ports)
     ports.code_read_docs = code_read_docs
     ports.cut_partners = partial(cut_partners, ports)
@@ -295,7 +275,6 @@ def open_landing(here):
     ports.retry_zone_moves = partial(retry_zone_moves, ports)
     ports.sent_back_open = partial(sent_back_open, ports)
     ports.v54_orc_refusal = partial(v54_orc_refusal, ports)
-    ports.zone_check_ids = partial(zone_check_ids, ports)
     ports.diff_plus_lines = diff_plus_lines
     ports.lane_entry_moved = lane_entry_moved
     ports.lane_hold_moved_owed = lane_hold_moved_owed

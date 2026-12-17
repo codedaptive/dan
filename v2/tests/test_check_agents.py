@@ -1,3 +1,4 @@
+# codechi:test rit
 """check_agents (work order start-agent-check): after a start's first turn, the agents its transcript listed are
 compared with its agent file's Agent(...) allow-list. A missing request-lead gets up to three resumes; other
 missing agents get one. After the last, one NOTE and one notice. Unit tests: a fake runtime, and the module's file

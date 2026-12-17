@@ -1,3 +1,4 @@
+# codechi:test rit
 """Byte and route fixtures captured from the pre-W3d tree 3da5dff37, without binding a socket."""
 import json
 from pathlib import Path

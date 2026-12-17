@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/read_holder.py: a build lock's holder, read without changing the file."""
 from loop_support import deck_inputs
 import json

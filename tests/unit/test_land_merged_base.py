@@ -1,3 +1,4 @@
+# codechi:test zut
 """Unit contract for constructing a merged base from independent bases."""
 from types import SimpleNamespace
 

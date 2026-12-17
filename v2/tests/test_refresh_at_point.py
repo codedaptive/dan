@@ -1,3 +1,4 @@
+# codechi:test rit
 """A context warning or compact-now takes the next turn ahead of mail."""
 import json
 from types import SimpleNamespace

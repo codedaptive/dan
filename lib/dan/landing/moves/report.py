@@ -5,9 +5,7 @@ from pathlib import Path
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.moves.review as moves_review
 from dan.buildq.read_json import read_json
-from dan.paths.landing import receipt_path
 from dan.landing.shared.records import save_record
-from dan.manifest.landing import jin2
 from dan.model.errors import JjError
 from dan.model.history import ZoneMove
 from dan.ports.landing import LandingPorts
@@ -26,10 +24,7 @@ def report_moved_zone(
     move (status "conflicted", the zone left in place) names the conflicts to resolve before it moves onto base at
     the next pass, and, when the zone folder holds a paused replay (read for every conflicted move with no squash
     commit, whether it paused in this pass or before), "its replay of <commit> onto <onto> is paused in <zone
-    folder>", so its coordinator can resume it there. When every conflicted file is a receipt (ones the replay left
-    paused), it says these are receipts, not work, each taking base's version, or removed where base has none,
-    through `ccwuji resolve --actor <name>` in the zone folder (SPEC v5.5 §11, "A conflict only on receipt files":
-    where ccwuji pauses the step, the script settles through `ccwuji resolve`). It is sent once per set of
+    folder>", so its coordinator can resume it there. It is sent once per set of
     conflicted commits, not at every pass (SPEC v5.5 §9 step 3, the message), against the set last sent for the zone
     in team.dir's v55-fold-sent.json, which a move clears. A zone that moved with conflicts (in its commits, or its
     squash out conflicted) names them at every pass. Either names the squash commit when no conflict is listed, and
@@ -49,13 +44,7 @@ def report_moved_zone(
     coordinator = folders_coordinators.zone_coordinator(team, key.removeprefix("zone/"))
     if move.status == "conflicted":
         if _record_sent(ports, team, key, sorted(conflicts)):
-            what = (
-                f"conflicts in receipt files only{where}; these are receipts, not work: each takes {base}'s "
-                f"version, or is removed where {base} has none, through ccwuji resolve --actor <name> in the "
-                "zone folder"
-                if not jin2(team.m) and _receipts_only(conflicts)
-                else f"conflicts to resolve{where}"
-            )
+            what = f"conflicts to resolve{where}"
             team.notify(
                 coordinator,
                 "REQUEST",
@@ -85,13 +74,6 @@ def _paused_replay(ports: LandingPorts, team: Team, key: str) -> tuple[Path, dic
     if not paused.get("commit") or not paused.get("onto"):
         return folder, None
     return folder, {**paused, "files": list(paused.get("files") or [])}
-
-
-def _receipts_only(conflicts: dict[str, tuple[str, ...]]) -> bool:
-    # SPEC v5.5 §11 "A conflict only on receipt files": every conflicted file (at least one) is a receipt, under
-    # validation/jin/ or .jin/ at the repo root (receipt_path), the same rule as drain_items._receipts_only.
-    paths = [path for paths in conflicts.values() for path in paths]
-    return bool(paths) and all(receipt_path(p) for p in paths)
 
 
 def _record_sent(ports: LandingPorts, team: Team, key: str, commits: list[str] | None) -> bool:

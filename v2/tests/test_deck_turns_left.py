@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/turns_left.py: the turns-left estimate over turn_stats' turns (SPEC-deck-motion B5,
 DECISIONS 209)."""
 import unittest

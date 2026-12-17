@@ -1,3 +1,4 @@
+# codechi:test rit
 """Stage 7 skips, load-failure sorting, and rerun inputs."""
 import json
 from pathlib import Path

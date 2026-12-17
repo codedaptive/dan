@@ -1,3 +1,4 @@
+# codechi:test zit
 """Read local branch heads. Missing names skip Git and unresolved refs return None."""
 import pytest
 

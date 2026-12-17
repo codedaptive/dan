@@ -1,3 +1,4 @@
+# codechi:test zut
 import pytest
 from dan.paths.sparse import git_noise
 

@@ -1,3 +1,4 @@
+# codechi:test zit
 """Session transactions and terminal pacing with in-memory time, processes and files."""
 
 from pathlib import Path

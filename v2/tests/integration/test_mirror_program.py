@@ -1,3 +1,4 @@
+# codechi:test rit
 """Process-level contract of the detached backup program against a private git and sweep executable."""
 import subprocess
 

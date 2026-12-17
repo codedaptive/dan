@@ -19,8 +19,7 @@ def ensure_ccwuji_repo(ports: LandingPorts, team: Team) -> bool:
     team runs ccjin (runs_ccjin), which picks the evidence a publish may prove itself with (ccjin-proven, else
     g7-passed); the integration team; the root files as root_file_paths gives them (a glob as its matches); each
     zone's folder paths, read at the base, less those (only listed paths are removed: a zone's "scripts/x" stays when
-    "scripts" is a root file; orc's is ".", any other zone's is built from its own paths, so on a ccjin team it also
-    holds its lane's <path>/jin.toml when the zone's base tree tracks it); and the build-output folders that exist in
+    "scripts" is a root file; orc's is ".", any other zone's is built from its own paths); and the build-output folders that exist in
     the repository, relative to it, since ccwuji stores each verbatim and every ccwuji folder is its own worktree.
     Once setup_repo returns, the setup unsets codeteam's config hook (hook.codeteam-land.event and .command) so
     Wuji's guard is the one guard (SPEC v5.5 §11 step 4), leaving the guard script file; an unset key (git exits 5)

@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for render/palette.py and render/_placements.py: the colour palettes and where draw puts each segment.
 """
 

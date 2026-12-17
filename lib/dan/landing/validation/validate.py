@@ -4,8 +4,7 @@ import json
 from functools import partial
 
 from dan.landing.bisect.search import bisect_blame
-from dan.manifest.reader import runs_ccjin
-from dan.landing.checks.proof import failures, live_tests, proven, result_ids
+from dan.landing.checks.proof import failures, live_tests, prove_commit, result_ids
 from dan.landing.review.reports import tell_bob
 from dan.landing.shared.commands import now
 from dan.landing.validation.reruns import sort_failures
@@ -13,7 +12,6 @@ from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
-from .ccjin import ccjin_validate
 from .check import check_at
 from .disk import disk_check
 from .findings import apply_validation_findings
@@ -34,7 +32,7 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     row is written on every run; the broken or unproven NOTE, and the could-not-run NOTE and tell_bob, go out only when the last
     row for C differs in result or detail, so a repeat of that row is recorded without them."""
     if jin2(team.m):
-        answer = proven(ports, team, team.repo, C)
+        answer = prove_commit(ports, team, C)
         names = failures(answer)
         row = {"time": now(ports), "commit": C, "result_ids": result_ids(answer)}
         if not team.lab:
@@ -74,12 +72,8 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
 
 
 def _validate_one_row(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
-    """C's validation row, unwritten: the run, and a rerun when the first ended "broken" or "unproven". A ccjin
-    team (runs_ccjin) validates through ccjin_validate; on a local tier its ccjin runs, which the row carries under
-    "ccjin" (SPEC-tatertot-stage5 §2 G9), and on a remote tier the tier's own suite, with no "ccjin" key."""
     def run() -> tuple[dict, list[dict], bool]:
-        res = (ccjin_validate(ports, team, a, C) if runs_ccjin(team)
-               else check_at(ports, team, a, C, "validation", partial(disk_check, ports) if not a.get("local") else None))
+        res = check_at(ports, team, a, C, "validation", partial(disk_check, ports) if not a.get("local") else None)
         tests = validation_test_rows(ports, team, a, C, res)
         broken = res["result"] == "broken"
         return res, tests, broken
@@ -93,7 +87,7 @@ def _validate_one_row(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
         except Exception as ex:  # A survey must not lose the validation result.
             res["slow_report_error"] = f"{type(ex).__name__}: {ex}"
     row = {"time": res["time"], "commit": C, "result": res["result"], "seconds": res.get("seconds"), "tests": tests}
-    row.update({key: res[key] for key in ("detail", "disk", "slow_report_error", "ccjin") if key in res})
+    row.update({key: res[key] for key in ("detail", "disk", "slow_report_error") if key in res})
     if broken:
         detail = res.get("detail", "the run ended broken")
         row |= {"result": "broken", "detail": detail}

@@ -1,3 +1,4 @@
+# codechi:test zit
 """Tests for the watchdog's launchd install, seen through a fake launchctl: the old-prefix job retired first, a refusal
 that writes no plist while that job stays loaded, then its plist and its exit, with no plist left, on a reason from
 shared's reinstall. Shared's own steps are proved in zone/tests/test_launchd.py."""

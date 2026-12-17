@@ -1,3 +1,4 @@
+# codechi:test rit
 """codeteam v2 unit tests: Runtime.run's pacing and the real tick against fakes."""
 import unittest
 from types import SimpleNamespace

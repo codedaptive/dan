@@ -1,3 +1,4 @@
+# codechi:test zit
 """Exercise wire data and failure modes without contacting a running moot."""
 import pytest
 

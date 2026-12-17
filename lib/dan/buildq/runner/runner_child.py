@@ -1,10 +1,11 @@
-"""Start a run or its one allowed proof repeat on the same queue ticket."""
+"""Start a run or its proof continuation on the same queue ticket."""
 import math
 from pathlib import Path
 
 from dan.buildq.runner.constants import CLASS_NICE
 from dan.buildq.runner.load_config import load_config
 from dan.buildq.runner.proof import log_offset
+from dan.jin.argv import proof_level
 from dan.model.errors import LockStall, ProcessError
 
 
@@ -56,7 +57,8 @@ class RunnerChild:
 
         log = self.q / f"{job['ticket']}.log"
         if job.get("jin2"):
-            return self.ports.jin.start_prove(Path(job["worktree"]), env=env, log=str(log), nice=nice)
+            return self.ports.jin.start_prove(Path(job["worktree"]), level=proof_level(job["worktree"], env),
+                                              env=env, log=str(log), nice=nice)
         return self.ports.proc.start_job([job["tool"], "test", *flags, "--", *job["command"]],
                                          cwd=job.get("worktree"), env=env, new_session=True,
                                          stream=False, log=str(log), nice=nice)

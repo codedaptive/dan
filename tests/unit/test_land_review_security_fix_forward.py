@@ -1,3 +1,4 @@
+# codechi:test rit
 """Rule 12 notification examples for the shared security router."""
 
 from types import SimpleNamespace

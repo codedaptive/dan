@@ -1,3 +1,4 @@
+# codechi:test zit
 """Fix-list record contracts."""
 
 import json

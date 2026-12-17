@@ -1,3 +1,4 @@
+# codechi:test rit
 """cmd_up's starts (work order up-stagger): up starts its staff one at a time, each waiting for the one before to show
 its first turn or for START_STAGGER_S, and resumes per start_resumes with --resume standing in for the manifest's
 resume. Unit tests: a fake team, runtime, clock and sleep; the log goes to an in-memory sink."""

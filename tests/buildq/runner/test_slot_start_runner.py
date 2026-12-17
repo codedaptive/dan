@@ -1,3 +1,4 @@
+# codechi:test zit
 """codeteam-slot's start_runner picks the launchd label from the installed plists and reports when none serves the queue."""
 import plistlib
 

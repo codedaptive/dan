@@ -1,3 +1,4 @@
+# codechi:test rit
 """Unit tests for stalled-wait detection's patrol adapter (dan.patrol.patrol_stalled_waits): its glue, commit times
 and guards. Its reading of lane ledgers and review sets is in test_patrol_stalled_waits_inputs.py."""
 import datetime as dt

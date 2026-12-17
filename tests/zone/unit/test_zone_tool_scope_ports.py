@@ -1,3 +1,4 @@
+# codechi:test zit
 from dan.zone.scope_dirs import scope_dirs
 
 """scope_dirs (D509, Orc-Moot #4458): a kit whose Swift never names rust/ gets the scope `<kit>!rust` (D491), at a

@@ -1,4 +1,4 @@
-"""Jin 2 gates. Only the owner of a worktree may continue past the second batch."""
+"""Jin gates and result IDs."""
 
 from pathlib import Path
 
@@ -16,7 +16,7 @@ def result_ids(proof: Proof) -> list[str]:
 
 
 def failures(proof: Proof) -> set[str]:
-    return {row["test"] for row in proof["tests"] if row["disputed"] or row["outcome"] == "fail"}
+    return {row["test"] for row in proof["tests"] if row["disputed"] or row["outcome"] in ("fail", "error")}
 
 
 def live_tests(proof: Proof, failed: set[str]) -> list[dict]:
@@ -32,55 +32,44 @@ def gate(
     team: LandingTeam,
     folder: Path,
     *,
+    level: str,
     base: str | None = None,
     timing: tuple[str, str, str] | None = None,
 ) -> Proof:
-    """Ask Jin to prove the worktree, continuing a partial batch exactly once."""
-    env = team_env(ports, team, None)
-    tests = {}
     try:
-        for _ in range(2):
-            proof = ports.jin.prove(folder, base=base, env=env)
-            for row in proof["tests"]:
-                if not row["answered"]:
-                    tests[row["result_id"]] = row
-            if proof["exit"] != 5:
-                break
+        proof = ports.jin.prove(folder, level=level, base=base, env=team_env(ports, team, None))
     except JinError as exc:
         _cannot_run(ports, team, str(exc))
     code = proof["exit"]
     if code == 4:
         _cannot_run(ports, team, proof["refusal"] or str(proof["findings"]))
+    tests = [row for row in proof["tests"] if not row["answered"] and row["result_id"]]
     if timing and tests:
         try:
-            report_proof_time(ports, team, tests.values(), *timing)
+            report_proof_time(ports, team, tests, *timing)
         except Exception as error:
             ports.emit(f"Jin slow-test report failed: {error}", file=ports.stderr())
     if code == 3:
         ports.emit(f"Jin refused: {proof['refusal']}. Send this refusal to the lead with its fix.", file=ports.stderr())
-    elif code == 5:
-        left = proof["remaining"]
-        work = (f"{left} tests in {(left + 59) // 60} batches, or " if left else "") + "discovery or builds"
-        ports.emit(
-            f"Work remains in {folder} ({work}). Run cjin prove there until it no longer exits 5, then land again.",
-            file=ports.stderr(),
-        )
     elif code:
         for row in proof["tests"]:
-            if row["outcome"] == "fail" or row["disputed"]:
+            if row["outcome"] in ("fail", "error") or row["disputed"]:
                 ports.emit(f"{row['test']}: result {row['result_id']}", file=ports.stderr())
     return proof
 
 
-def proven(ports: LandingPorts, team: LandingTeam, folder: Path, commit: str) -> Proof:
-    """A store lookup never starts a batch, including on a cold clone."""
+def prove_commit(ports: LandingPorts, team: LandingTeam, commit: str) -> Proof:
+    """Historical gates must prove the requested revision, independent of the live checkout."""
+    scratch = Path(ports.files.temporary_folder(prefix="dan-proof-"))
+    tree = scratch / "tree"
     try:
-        proof = ports.jin.proven(folder, commit, env=team_env(ports, team, None))
-    except JinError as exc:
-        _cannot_run(ports, team, str(exc))
-    if proof["exit"] == 4:
-        _cannot_run(ports, team, proof["refusal"] or f"cannot read proof for {commit}")
-    return proof
+        ports.git_history.add_worktree(str(team.repo), str(tree), commit, detached=True)
+        try:
+            return gate(ports, team, tree, level="rit", base=commit + "^")
+        finally:
+            ports.git_history.remove_worktree(str(team.repo), str(tree), force=1)
+    finally:
+        ports.files.discard_folder(scratch)
 
 
 def _cannot_run(ports, team, detail):
@@ -90,7 +79,7 @@ def _cannot_run(ports, team, detail):
 
 
 def request_gate(ports: LandingPorts, team: LandingTeam, rec: dict, zone_tip: str) -> None:
-    answer = gate(ports, team, Path(rec["tree"]), base=zone_tip)
+    answer = gate(ports, team, Path(rec["tree"]), level="zut", base=zone_tip)
     rec["result_ids"] = result_ids(answer)
     if answer["exit"]:
         team.save_wo(rec)

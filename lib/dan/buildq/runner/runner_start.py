@@ -65,7 +65,13 @@ class RunnerStart(RunnerChild):
         running = [j for j in jobs if j.get("state") == "running"]
         warm = partial(warm_held, self.ports.files)
         port = partial(self.ports.rules.job_port, files=self.ports.files)
-        startable = lambda j: self.ports.rules.startable(j, jobs, guard.hold, warm, port)  # noqa: E731
+        full = sum(job_jin(self.ports, job) for job in running) >= cfg.ccjin_slots
+
+        def startable(job):
+            if full and job_jin(self.ports, job):
+                return False
+            return self.ports.rules.startable(job, jobs, guard.hold, warm, port)
+
         ok = lambda j: self.guarded(j, startable, False)  # noqa: E731
         if (job := self.ports.rules.team_slot(jobs, CLASSES, ok)) is not None:
             return job, "team"
@@ -98,7 +104,7 @@ class RunnerStart(RunnerChild):
             # the waiting codeteam-slot execs run_tool.py, which runs its tool
             self.write(ticket, marked, expect="queued")
             return
-        prove = job_jin(self.ports, job) == 2
+        prove = job_jin(self.ports, job)
         marked.update(pid=None, record_mtime=None if prove else record_mtime(self.ports.files, job.get("record")))
         if prove or "jin2" in job:
             marked["jin2"] = prove

@@ -1,4 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
+# codechi:test zit
 """Remote validation passes the landing environment to land-check over ssh."""
 import shlex
 import unittest

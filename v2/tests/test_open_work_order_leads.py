@@ -1,3 +1,4 @@
+# codechi:test rit
 """Select active leads from session evidence, normalized worktree paths and activity."""
 from pathlib import Path
 from unittest.mock import patch

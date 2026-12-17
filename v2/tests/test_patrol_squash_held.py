@@ -1,3 +1,4 @@
+# codechi:test rit
 """Unit tests for the patrol's held-squash check."""
 from pathlib import Path
 from types import SimpleNamespace

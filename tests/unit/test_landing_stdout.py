@@ -1,3 +1,4 @@
+# codechi:test zut
 """line_buffered_stdout line-buffers a stdout that can be reconfigured and leaves one that cannot alone."""
 
 import io

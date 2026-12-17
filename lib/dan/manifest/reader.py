@@ -19,17 +19,13 @@ def uses_jin(team: Team, *, strict: bool = False) -> bool:
     """A team opts in by listing jin.toml in its landing root files."""
     # The guard propagates a malformed non-empty table. The queue and zone tool treat it as absent.
     land = team.get("land") or {}
-    return (strict or isinstance(land, dict)) and _jin_marker(land.get("root_files"))
-
-
-def _jin_marker(roots) -> bool:
-    return "jin.toml" in (roots or [])
+    return (strict or isinstance(land, dict)) and jin2(team)
 
 
 def runs_ccjin(team) -> bool:
     """Read root files through the landing team's settings or the session team's manifest."""
     if hasattr(team, "c"):
-        return jin2(team.m) or _jin_marker(team.c("root_files", []))
+        return jin2(team.m) or "jin.toml" in (team.c("root_files", []) or [])
     return uses_jin(team.m, strict=True)
 
 

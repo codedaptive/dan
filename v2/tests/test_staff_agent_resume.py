@@ -1,3 +1,4 @@
+# codechi:test rit
 """A staff session stopped by the missing-agent check is started again once, resuming, with no mail waiting (work
 order staff-agent-resume). Unit tests: the real check_agents, plan and start_or_hold over a fake runtime whose stop
 and start write only the record fields check_agents, plan and start_or_hold read (plus stop_reason, which

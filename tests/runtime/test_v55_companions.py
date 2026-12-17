@@ -1,3 +1,4 @@
+# codechi:test zit
 """Companion commands use the session's fake process, files and time."""
 from types import SimpleNamespace
 from unittest.mock import Mock

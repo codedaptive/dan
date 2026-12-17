@@ -1,3 +1,4 @@
+# codechi:test zut
 """Receipt settlement through the history facade."""
 import json
 from types import SimpleNamespace

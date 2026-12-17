@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, TextIO
 
-from dan.ports.ccjin import Jin, ReceiptJin
+from dan.ports.ccjin import Jin
 from dan.ports.clock import Clock
 from dan.ports.git import GitIndex, HistoryGit
 from dan.ports.launchd import Launchd
@@ -55,20 +55,12 @@ class LandingPorts(WorktreePorts):
     build_dirs: Callable = field(init=False)
     exclude: Callable = field(init=False)
     jin: Jin = field(init=False)
-    receipts: ReceiptJin = field(init=False)
-    ccjin_answer: Callable = field(init=False)
-    ccjin_run_args: Callable = field(init=False)
-    commit_receipts: Callable = field(init=False)
     ensure_zone_branch: Callable = field(init=False)
     exit_on_paused: Callable = field(init=False)
-    fresh_failed_receipts: Callable = field(init=False)
-    in_cover: Callable = field(init=False)
     join_base: Callable = field(init=False)
     landing_members: Callable = field(init=False)
     loose_owned_tests: Callable = field(init=False)
     not_joined: Callable = field(init=False)
-    own_check_ids: Callable = field(init=False)
-    own_checks_scope: Callable = field(init=False)
     record_row: Callable = field(init=False)
     request_partners: Callable = field(init=False)
     set_partners: Callable = field(init=False)
@@ -115,8 +107,6 @@ class LandingPorts(WorktreePorts):
     program_modules: Callable = field(init=False)
     refresh_lanes: Callable = field(init=False)
     buildq_dir: Callable = field(init=False)
-    ccjin_has_checks: Callable = field(init=False)
-    hold_receipts: Callable = field(init=False)
     line_buffered_stdout: Callable = field(init=False)
     runner_jobs: Callable = field(init=False)
     bin_dir: Path = field(init=False)
@@ -131,8 +121,6 @@ class LandingPorts(WorktreePorts):
     diagnostic: Callable = field(init=False)
 
     carried_check: Callable = field(init=False)
-    ccjin_g7_steps: Callable = field(init=False)
-    ccjin_units_proven: Callable = field(init=False)
     check_slot_steps: Callable = field(init=False)
     code_package_folder: Callable = field(init=False)
     code_read_docs: Callable = field(init=False)
@@ -170,7 +158,6 @@ class LandingPorts(WorktreePorts):
     unscoped_reach: Callable = field(init=False)
     v54_orc_refusal: Callable = field(init=False)
     warm_itest: Callable = field(init=False)
-    zone_check_ids: Callable = field(init=False)
     zone_steps: Callable = field(init=False)
 
     @property

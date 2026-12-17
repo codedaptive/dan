@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/read_queue.py: the build queue's classes, jobs, waits and runner from its folder."""
 from loop_support import deck_inputs
 import json

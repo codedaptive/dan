@@ -1,3 +1,4 @@
+# codechi:test rit
 """Idle mode exercises the scheduler, transcripts, store and launch together.
 
 Over 150 lines because idle, hook-triggered, and transcript-following cases share one runtime scenario.

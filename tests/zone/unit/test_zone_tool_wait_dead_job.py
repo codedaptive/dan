@@ -1,3 +1,4 @@
+# codechi:test zit
 """Child exits and runner heartbeats on the same deterministic clock."""
 import json
 import signal
@@ -96,7 +97,7 @@ def test_waiting_cli_reports_dead_job(queued, verb, death, runner, max_wait, gra
     stdout, stderr = process.stdout, process.stderr
     lines = stdout.splitlines()
     assert p.files.read_bytes(job_path) == before
-    if death == "null" and runner == "beating":
+    if (death == "null" or record_case == "ccjin") and runner == "beating":
         assert process.returncode == 4, (stdout, stderr)
         assert lines[-1] == f"WAITING: zone-tool job wait {TICKET}"
         assert not any(line.startswith("BROKEN:") for line in lines), stdout

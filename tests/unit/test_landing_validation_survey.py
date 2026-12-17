@@ -1,4 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
+# codechi:test zit
 """The slow-compile survey names as new only what is new to the code: a site in a file changed since the last survey
 that was not over the line then, or one over the line in two surveys running, reported once (Orc-Moot #3929,
 2026-11-12: sites in untouched files crossed 100 ms on alternate runs and came back as 'new' each time)."""

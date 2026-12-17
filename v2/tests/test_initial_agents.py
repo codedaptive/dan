@@ -1,3 +1,4 @@
+# codechi:test rit
 """initial_agents: replay a transcript's agent listings, including deltas written after a resume.
 A resumed session writes no first listing, only change lines (none when its list is unchanged), to the same
 transcript. Unit tests use in-memory transcript records."""

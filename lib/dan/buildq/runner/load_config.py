@@ -18,7 +18,9 @@ def load_config(ports, path: Path) -> Config:
     shares = {name: (int(num(entries[name].get("guaranteed"), guaranteed)),
                      int(num(entries[name].get("ceiling"), ceiling)))
               for name, (guaranteed, ceiling) in SHARES.items()}
-    return Config(budget=num(data.get("budget"), num(ports.env.get("CODETEAM_BUILD_BUDGET"), DEFAULT_BUDGET)),
+    slots = data.get("ccjin_slots")
+    return Config(ccjin_slots=slots if type(slots) is int and slots > 0 else Config.ccjin_slots,
+                  budget=num(data.get("budget"), num(ports.env.get("CODETEAM_BUILD_BUDGET"), DEFAULT_BUDGET)),
                   swap_max=num(data.get("swap_max"), 0.9),
                   retention_hours=num(data.get("retention_hours"), 24),
                   slot_cost=num(data.get("slot_cost"), 1),

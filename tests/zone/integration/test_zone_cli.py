@@ -1,3 +1,4 @@
+# codechi:test zit
 """Owned glob expansion limits the child command to matching paths."""
 import pytest
 from dan.model.process import Result

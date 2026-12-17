@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import dan.landing.checks.inventory as checks_inventory
 from dan.landing.landing.roots import lane_rec
 from dan.landing.reach.paths import in_scope
 from dan.paths.testfile_rules import is_test_file
@@ -11,31 +10,9 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def ccjin_run_args(team: Team, zone: str, level: str) -> list[str]:
-    """ccjin's arguments for a zone named by ids (own_checks_scope None; SPEC-tatertot-stage5 §1, §2 G4), for G4
-    (level zone): `run <id>...` with the lane's jin_checks.<level> ids, as zone-tool's ccjin_selector does, or for orc,
-    which has no lane, the manifest's orchestrator_jin_checks.<level> ids (§1 "The orc zone"). With no ids it is `run`
-    alone: the zone selects no check at the level, and ccjin_zit runs no ccjin on it, since ccjin would select every
-    check."""
-    return ["run", *(named_checks(team, zone).get(level) or [])]
-
-
-def named_checks(team: Team, zone: str) -> dict[str, list[str]]:
-    """The explicit check ids by level, including the orchestrator's root lane."""
-    return team.m.get("orchestrator_jin_checks", {}) if zone == "orc" else lane_rec(team, zone).get("jin_checks", {})
-
-
 def own_checks_scope(ports: LandingPorts, team: Team, zone: str) -> tuple[str, list[str]] | None:
-    """Where a folder zone's own checks are (SPEC-tatertot-stage5 §1 "A folder zone's own checks", §2 G4): (the zone's
-    path, the other zones' folders inside the repo to leave out, nested_zone_folders), or None for a zone named by
-    ids. A lane with jin_checks is named by its ids whatever its path, and so is orc, which has no lane record: its ids
-    are the manifest's orchestrator_jin_checks (§1 "The orc zone"). The zone's path is its lane's path; a glob zone
-    (no lane record) takes its folder from team.zones, as guard_walls does. A zone at "." is a folder zone only when it
-    has no lane record and every lane has its own folder (a glob, or a path other than "."): then the top jin.toml and
-    those outside every zone's folder hold the root's checks. Any other zone at "." owns parts of the root by owns
-    entries and has no folder of its own to walk."""
     lane = lane_rec(team, zone)
-    if "jin_checks" in lane or zone == "orc":
+    if lane.get("owns") or zone == "orc":
         return None
     # A glob lane's record names no folder of its own; its zones take theirs from team.zones.
     lane = {} if "glob" in lane else lane
@@ -97,13 +74,3 @@ def zone_integration_tests(ports: LandingPorts, team: Team, zone: str, files: li
 def tree_files(ports: LandingPorts, team: Team, tree: Path) -> list[str]:
     """The paths the tested tree's revision (@) holds."""
     return ports.history.file_list(tree, "@")
-
-
-def zone_check_ids(ports: LandingPorts, team: Team, tree: Path, zone: str, level: str) -> list[str]:
-    """The ccjin check ids of zone at level (SPEC-tatertot-stage5 §2 G1, G4): the lane's jin_checks (orc's
-    orchestrator_jin_checks) for a zone named by ids, else a folder zone's own checks in the jin.toml files at or
-    under its path in tree (own_check_ids, which raises ValueError for a check file it cannot read)."""
-    scope = own_checks_scope(ports, team, zone)
-    if scope is None:
-        return ccjin_run_args(team, zone, level)[1:]
-    return checks_inventory.own_check_ids(ports, Path(tree), *scope, level)

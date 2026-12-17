@@ -45,7 +45,7 @@ python3 "$land" "$manifest" join empty-input
 
 The rule check runs in the request worktree. A join requires a passing rule check for the
 saved tree. Dan asks Jin to check the request against the zone's current commit with
-`cjin prove --base <commit>`. If the request moves onto newer zone work, Dan checks it
+`ccjin prove --level zut --base <commit>`. If the request moves onto newer zone work, Dan checks it
 against the new commit before joining it.
 
 For a request gate, confirm that the expected rule stopped the join, the zone stayed at
@@ -93,8 +93,8 @@ python3 "$land" "$manifest" land-change "$change"
 python3 "$land" "$manifest" g7-run
 ```
 
-Dan runs `cjin prove` in the integration worktree and records the tested commit and
-Jin result IDs. If the check fails, confirm the base stayed put. Use `cjin show` in
+Dan runs `ccjin prove --level rit` in the integration worktree and records the tested commit and
+Jin result IDs. If the check fails, confirm the base stayed put. Use `ccjin show` in
 the integration worktree to inspect the results. A refusal to select tests also stops
 the landing. Resolve the cause Jin names before trying again.
 
@@ -105,9 +105,8 @@ Run it only after the integration check passes.
 python3 "$land" "$manifest" land-verdict "$change" pass
 ```
 
-Before moving the base, Dan asks `cjin proven <commit>` about the exact integration
-commit. This lookup starts no tests. If the commit changed or Jin cannot confirm it,
-the base must stay where it was. On success, compare the base with the commit that
+Before moving the base, Dan verifies that integration still points to the commit
+that passed G7. If the tip changed, publication stops. On success, compare the base with the commit that
 passed the check.
 
 In the pull request, include the input that triggered the refusal, the reason Dan

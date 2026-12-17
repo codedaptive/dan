@@ -1,3 +1,4 @@
+# codechi:test rit
 """Ownership outcomes through the public checker; both original manifests are retained."""
 import pytest
 

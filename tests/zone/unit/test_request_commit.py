@@ -1,3 +1,4 @@
+# codechi:test zit
 """Commit and cleanliness in a sparse request with saved or private edits."""
 import pytest
 from dan.zone.commit_state import commit_state

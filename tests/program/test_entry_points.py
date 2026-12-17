@@ -1,3 +1,4 @@
+# codechi:test rit
 """Run the actual entry files in a disposable team with no inherited session or queue."""
 from contextlib import ExitStack
 import fcntl

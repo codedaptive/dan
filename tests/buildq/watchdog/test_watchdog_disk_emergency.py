@@ -1,3 +1,4 @@
+# codechi:test zit
 """Unit tests for the watchdog's disk emergency (D420; Bob, 2026-11-13, creator #4178: below 20 GB free, delete Time
 Machine's local snapshots, the compile cache's generations other than the newest, and sccache's entries beyond its
 cap, and log each action). Every path is a temp folder and every command a fake: nothing here touches

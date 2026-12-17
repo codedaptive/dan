@@ -1,3 +1,4 @@
+# codechi:test zut
 """Owned entries retain paths or collapse crowded folders with their manifest."""
 from pathlib import Path
 

@@ -1,3 +1,4 @@
+# codechi:test rit
 """Wrapper and dynamic-command checks through the real pretool hook."""
 import json
 import os

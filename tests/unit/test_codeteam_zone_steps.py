@@ -1,3 +1,4 @@
+# codechi:test rit
 """dan.integration.zone_steps alone (D545): the reached zones' integration steps run each distinct command once.
 The step builders are fakes (rit_steps is real in the owner-tie test); reached_zone_steps is used as it is (a one-line
 choice between them)."""
@@ -45,22 +46,19 @@ def test_repo_integration_steps_follow_and_a_repeated_one_runs_once():
     pytest.param({"X": ["pkg"], "A": ["pkg"], "B": ["pkg"]},
                  ["zit A", "zit B"], id="three-tie"),
     pytest.param({"A": ["."], "B": ["other"]},
-                 ["zit A", "rits B (ccjin)"], id="single-dot-owner"),
+                 ["zit A"], id="single-dot-owner"),
     pytest.param({"A": ["."], "B": ["pkg"]},
-                 ["rits A (ccjin)", "zit B"], id="longest-owner"),
+                 ["zit B"], id="longest-owner"),
     pytest.param({"A": ["."], "B": ["."]},
                  ["zit A", "zit B"], id="dot-tie"),
 ])
-@pytest.mark.parametrize("version", [1, 2])
-def test_zone_steps_changed_owner_ties(zones, expected, version):
-    if version == 2:
-        expected = [name.replace("(ccjin)", "(cjin)") for name in expected]
-    team = SimpleNamespace(m={"land": {"jin": version}}, c=lambda key, default: "rit" if key == "rit_selector" else default, zones=zones)
+def test_zone_steps_changed_owner_ties(zones, expected):
+    team = SimpleNamespace(m={"land": {"jin": 2}}, c=lambda key, default: "rit" if key == "rit_selector" else default, zones=zones)
     result = module.zone_steps(
         team, "/tree", ["A", "B"], ["pkg/x.py"],
         find_tool=lambda name: (name, []), in_scope=lambda path, entry: entry in (".", "") or path == entry or path.startswith(entry + "/"),
         zone_tests=lambda team, tree, zone, cls, group, files: [(f"zit {zone}", f"zit-command-{zone}")],
         test_folders=lambda *args: [], rit_roots=lambda *args: [],
-        lane_rec=lambda team, zone: {"jin_checks": {"integration": ["r"]}}, lane_test_key=lambda zone, group: zone,
+        lane_rec=lambda team, zone: {}, lane_test_key=lambda zone, group: zone,
         repo_integration_steps=lambda *args, **kwargs: [], zone_tool="zone-tool", test_template="")
     assert [name for name, command in result] == expected

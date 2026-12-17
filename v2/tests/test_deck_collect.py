@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect() (collect/snapshot.py) end to end over fixture folders: the build queue in the snapshot, the
 team rows, and a silent subagent's stalled flag. Every path is a tempdir fixture, herdr is a fake and ps is text: no
 live team, no herdr, no git, no network. Each reader has its own test file (test_deck_<reader>.py).

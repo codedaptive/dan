@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/recent_trace.py: the tool trace over transcript records (SPEC-deck-motion B3, DECISIONS 207)."""
 import unittest
 

@@ -1,3 +1,4 @@
+# codechi:test zit
 """move_zones: the ZIT locks, the one ccwuji after-publish, and the re-squash of a stale squash out."""
 
 import contextlib

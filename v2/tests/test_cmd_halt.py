@@ -1,3 +1,4 @@
+# codechi:test rit
 """Halt cleans only the halted team's disposable zone folders."""
 
 from types import SimpleNamespace

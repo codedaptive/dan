@@ -1,3 +1,4 @@
+# codechi:test zit
 import pytest
 from dan.buildq.slot.admission import warm_lock
 from dan.buildq.slot.worktree import build_worktree

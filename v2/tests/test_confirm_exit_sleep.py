@@ -1,3 +1,4 @@
+# codechi:test rit
 """Detect live exit dialogs with either choice selected, but not quoted dialogs or a closed dialog.
 
 confirm_exit presses Stay and holds the exit for pending non-forced stops while background work runs. With no

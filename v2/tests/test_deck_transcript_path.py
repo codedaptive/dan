@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/transcript_path.py: where a session's transcript is."""
 from loop_support import deck_inputs
 from pathlib import Path

@@ -4,7 +4,6 @@ from pathlib import Path
 
 import dan.landing.approval.storage as approval_storage
 import dan.landing.checks.comparison as checks_comparison
-import dan.landing.checks.covers as checks_covers
 import dan.landing.checks.owed as checks_owed
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.attribution as landing_attribution
@@ -26,7 +25,7 @@ def fail_batch(ports: LandingPorts, team: Team, rec: dict, folder: Path, failure
     failing_members. The placeless ones rec does not already carry in "g7_placeless" (fresh), and those it carries,
     are owed in OWED_FILE first (off_path_fix_forward with owe_only, uncaught), so a raise in anything after leaves
     them owed; they get no base run, and the next filing files them to orc once each ("A failure that names no place,
-    beside a send-back"). When no member fails (none owns a failure inside the cover of its checks, itself or
+    beside a send-back"). When no member fails (none owns a failure, itself or
     through a member of its landing set), the base run decides what happens to the batch, given the failures no
     member matched and fresh (off_path_failure: SPEC v5.5 §11, "A G7 failure traced to no squash"), and nothing more
     happens here. Otherwise integration goes back on base (reset_landing), each member with failures of its own
@@ -96,28 +95,14 @@ def failing_members(
     `<path>:<line> ...` goes to the member whose zone is its path's specific owner (specific_owner); when the path has
     none or that zone has no squash in the landing, to the members whose changed lines lie on its path
     (unowned_failure).
-    Whichever route picks them, only the members in the cover of the failure's checks keep it (cover_members, rule 3
-    of "On a team that tests through ccjin"), and a landing set's member keeps it when any member with its "v55_set"
-    is in that cover (the set is blamed when any member's diff touches it, SPEC v5.5 §8 step 3). A failure's checks
-    are those of the rec["g7_failures"] entries one of whose tests it names, else every entry's check; a record with
-    no entries names no check, which rules out no member. A failure no member keeps goes to the second list: traced
-    to no squash, off_path_failure runs it on the base (file_placeless files it when it fails there too, with the
-    publish or when no member lands again).
     A member with failures of its own brings each batch member with the same "v55_set" (its landing set, §17: the set
     goes back whole) into the first list with an empty failure list."""
     members = landing_membership.landing_members(rec)
     by_zone = {member["zone"]: member["change_id"] for member in members}
-    entries = rec.get("g7_failures") or []
-    covers: dict[tuple, list[str]] = {}
     owned: dict[str, list[str]] = {}
     unmatched = []
     for failure in failures:
         change_ids = _routed(ports, team, folder, rec, by_zone, failure)
-        if change_ids and not jin2(team.m):
-            checks = _checks(entries, failure)
-            if checks not in covers:
-                covers[checks] = checks_covers.cover_members(ports, team, folder, rec, list(checks))
-            change_ids = _kept(members, change_ids, covers[checks])
         if not change_ids:
             unmatched.append(failure)
         for change_id in change_ids:
@@ -127,13 +112,6 @@ def failing_members(
         {member["change_id"]: owned[member["change_id"]] for member in members if member["change_id"] in owned},
         unmatched,
     )
-
-
-def _kept(members: list[dict], change_ids: list[str], covered: list[str]) -> list[str]:
-    """The routed change_ids in the cover, or whose landing set ("v55_set") has a member in it."""
-    sets = {member["v55_set"] for member in members if member["change_id"] in covered and "v55_set" in member}
-    in_set = {member["change_id"] for member in members if member.get("v55_set") in sets}
-    return [change_id for change_id in change_ids if change_id in covered or change_id in in_set]
 
 
 def _add_partners(members: list[dict], owned: dict[str, list[str]]) -> None:
@@ -156,11 +134,6 @@ def _routed(
     return (
         [by_zone[owner]] if owner in by_zone else landing_placement.unowned_failure(ports, team, folder, rec, failure)
     )
-
-
-def _checks(entries: list[dict], failure: str) -> tuple[str | None, ...]:
-    named = [entry["check"] for entry in entries if any(test in failure for test in entry["tests"])]
-    return tuple(dict.fromkeys(named or [entry["check"] for entry in entries] or [None]))
 
 
 def g7_fix_forward(ports: LandingPorts, team: Team, rec: dict, where: str | None, failure: str) -> str:
@@ -250,7 +223,7 @@ def fail_landing(ports: LandingPorts, team: Team, rec: dict, folder: Path, failu
     and those it carries, are owed in OWED_FILE first (off_path_fix_forward with owe_only, uncaught), so a raise in
     anything after leaves them owed; the next filing files them to orc once each ("A failure that names no place,
     beside a send-back"). When the squash owns no failure (its zone is no failure's path's specific owner and its
-    changed lines lie on no such failure's path, or it lies outside the cover of the failure's checks), or no failure names a place, the base run decides, given the
+    changed lines lie on no such failure's path), or no failure names a place, the base run decides, given the
     failures no member matched and fresh (off_path_failure: SPEC v5.5 §11, "A G7 failure traced to no squash").
     Otherwise integration goes back on base (reset_landing), the squash's approval is dropped (drop_approval of its
     zone, at its landed commit for an old-form record) so land-change --all never lands it again unchanged, and it

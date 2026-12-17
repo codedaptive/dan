@@ -1,3 +1,4 @@
+# codechi:test zit
 """Check cache identity, group selection, and could-not-run refusals."""
 import json
 import shlex

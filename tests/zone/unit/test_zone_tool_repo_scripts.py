@@ -1,3 +1,4 @@
+# codechi:test zit
 from dan.zone.plan import plan_tests
 
 """zone-tool test-one plans the scripts in tests/unit, tests/integration and tests/validation as the landing tool runs

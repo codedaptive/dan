@@ -1,3 +1,4 @@
+# codechi:test zit
 """Direct checks of the bounded transcript reader at the file boundary."""
 import pytest
 from dan.fakes.clock import FakeClock

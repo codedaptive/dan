@@ -1,3 +1,4 @@
+# codechi:test zut
 """The stamp moves a document's `## Changelog` section to its changelog file: the real heading, never an example inside
 a fenced code block (moot #3890, 2026-11-11: VERSIONING.md 4.1's example was taken, with the 4.2 heading after it)."""
 

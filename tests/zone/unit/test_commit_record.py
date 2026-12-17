@@ -1,3 +1,4 @@
+# codechi:test zit
 """zone-tool test's commit log and commit-record's answer in git and sparse-checkout repositories."""
 import json
 

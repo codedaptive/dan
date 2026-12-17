@@ -1,3 +1,4 @@
+# codechi:test rit
 """codeteam v2 unit tests: which tab a session's pane goes in (Runtime.tab_of)."""
 import unittest
 from types import SimpleNamespace

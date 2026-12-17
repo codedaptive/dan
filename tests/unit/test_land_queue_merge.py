@@ -1,3 +1,4 @@
+# codechi:test zit
 """merge_checked_base reruns a zone's unit tests after a base merge only when the merge brought in a file of that zone
 that is not a document (Orc-Moot #4378, D490): a merge whose zone files are all documents (a promote's docs stamp
 rewriting AGENTS.md inside a package) runs nothing, as a docs-only landing runs nothing. git and test_units are

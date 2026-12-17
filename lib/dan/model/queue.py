@@ -13,6 +13,7 @@ class Config:
     slot_cost: float
     shares: dict
     land_jobs: float = 6
+    ccjin_slots: int = 2
 
 
 @dataclass(frozen=True)

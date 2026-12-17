@@ -1,7 +1,7 @@
 from pathlib import PurePath
 
 from dan.hooks.words.config import PKG_ROUTE
-from dan.hooks.zone_guard.jin_team import jin_team
+from dan.hooks.zone_guard.jin_team import PROVE, jin_team
 from dan.hooks.zone_guard.repo_rel import repo_rel
 from dan.hooks.zone_guard.resolve import resolve
 
@@ -17,4 +17,4 @@ def jin_write(ctx, path, cwd, how) -> str | None:
     rel = repo_rel(ctx, p)
     if rel is None or [part.casefold() for part in PurePath(rel).parts[:2]] != ["validation", "jin"] or not jin_team(ctx):
         return None
-    return f"{PKG_ROUTE}{how} `{p}` refused: only ccjin writes under validation/jin/; run ccjin instead."
+    return f"{PKG_ROUTE}{how} `{p}` refused: Jin keeps results outside the checkout. Run {PROVE}."

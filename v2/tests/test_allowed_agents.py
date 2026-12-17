@@ -1,3 +1,4 @@
+# codechi:test rit
 """allowed_agents (work order start-agent-check): the names in an agent file's Agent(...) allow-list, read from the
 tools line of its front matter. Unit tests: the pure function only, over texts written here."""
 

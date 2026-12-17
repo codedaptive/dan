@@ -161,7 +161,7 @@ The second pass ran the layer suite and Files, Git and Ledger contracts together
 
 ### Import depth
 
-The checkout’s `ccjin` 0.5.8 validated all 68 check declarations. The separate `cjin` 2.0.3 depth tool refused the Jin 1 `[[check]]` configuration in `prove --plan`. A temporary pytest hook traced runtime imports between checkout Python files, collapsed each strongly connected component and counted links from the test file. This approximates the Jin measure without its registration data. Across the 48-file run, the longest path fell from 13 to 11 links. Separate per-file runs verified the following examples.
+The checkout’s `ccjin` 0.5.8 validated all 68 check declarations. The separate `ccjin` 2.0.3 depth tool refused the Jin 1 `[[check]]` configuration in `prove --plan`. A temporary pytest hook traced runtime imports between checkout Python files, collapsed each strongly connected component and counted links from the test file. This approximates the Jin measure without its registration data. Across the 48-file run, the longest path fell from 13 to 11 links. Separate per-file runs verified the following examples.
 
 - `test_patrol_queue_refusals_findings.py` fell from 13 to 7. Its old path went through scheduler, the patrol hub, judged rows and the v1 loader. Its current path is the test → testing/patrol → ports/patrol → ports/proc → model/process → model/files → model/errors → model/history.
 - `test_patrol_review_requests.py` fell from 12 to 11. The remaining path is the test → v2 conftest → scheduler → _dead_helpers → waiting_helpers → program → adapters/git → ports/proc → model/process → model/files → model/errors → model/history. This reaches the scheduler wiring that W3c owns.

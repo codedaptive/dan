@@ -1,3 +1,4 @@
+# codechi:test zut
 """Accepting an external publish and handing off its subsequent documentation work."""
 import json
 from types import SimpleNamespace

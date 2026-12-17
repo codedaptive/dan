@@ -1,3 +1,4 @@
+# codechi:test zut
 """Published change lookup contracts."""
 
 from types import SimpleNamespace

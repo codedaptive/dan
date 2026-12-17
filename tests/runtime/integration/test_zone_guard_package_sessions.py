@@ -1,3 +1,4 @@
+# codechi:test rit
 """Packages-only sessions through the real zone guard hook."""
 import json
 import os

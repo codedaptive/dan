@@ -1,3 +1,4 @@
+# codechi:test rit
 """Command and loop interleavings on the same team's state."""
 from dan.testing.commands import commands
 from dan.cli.cmd_drop import cmd_drop

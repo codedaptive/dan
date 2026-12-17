@@ -1,3 +1,4 @@
+# codechi:test rit
 """job_strip (work order teamslot, decision 7): the BUILDS box's one cell per job. Unit tests: the pure function
 only."""
 import unittest

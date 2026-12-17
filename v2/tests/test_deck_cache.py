@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/cache.py: several collect() calls over one Cache, each source changed on disk between them.
 CacheRefreshCase (deck_support) holds the fixture team and the refresh helpers. Each expected value is a literal or
 comes from a plain read of the files (last_records, the scheduler's transcript_state), never from a second refresh.

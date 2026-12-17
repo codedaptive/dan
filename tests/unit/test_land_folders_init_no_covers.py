@@ -1,3 +1,4 @@
+# codechi:test zit
 """Repository setup keeps zone paths narrow: init is given no check covers."""
 from types import SimpleNamespace
 from unittest.mock import Mock

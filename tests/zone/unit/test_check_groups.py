@@ -1,3 +1,4 @@
+# codechi:test zit
 """Group selection at the check command boundary, with the checker's actual invocation recorded."""
 import pytest
 from dan.model.process import Result

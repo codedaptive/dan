@@ -1,3 +1,4 @@
+# codechi:test zut
 """The deck page's visible rows (web/js/visible.js) under node, against render.visible over the same fixture.
 Every case needs node, so the class is integration (rule 11) and skips without node."""
 import unittest

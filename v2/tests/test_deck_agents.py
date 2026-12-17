@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for render/_agents.py: the agents list's header, rows, lanes, badges, expanded detail and its cut.
 """
 import copy

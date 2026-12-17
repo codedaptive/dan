@@ -13,7 +13,6 @@ import dan.landing.landing.merge as landing_merge
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.moves.publish as moves_publish
 from dan.landing.folders.guards import jj_failures, require_seat, require_v55
-from dan.manifest.reader import runs_ccjin
 from dan.landing.land_files import (
     LANDING_FILE,
     POSITIONS_FILE,
@@ -24,9 +23,7 @@ from dan.landing.positions.guard import (
     record_positions,
     recorded_positions,
 )
-from dan.landing.records.evidence import ccjin_proven
 from dan.landing.shared.commands import CONFLICT, GATE, die, now
-from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -147,7 +144,6 @@ def _set_queue(ports: LandingPorts, team: Team, what: str, held: dict) -> dict[s
 
 def _land_one(ports: LandingPorts, team: Team, change: str) -> None:
     """Land one named change and leave it waiting for its verdict, or published when it is comment-only. On a team
-    that runs ccjin its record carries "g6", ccjin's proven answer for the squash commit landed (ccjin_proven,
     SPEC-tatertot-stage5 §5.4). A change whose zone is in a landing set (landing_set, §17) lands its whole set as one
     batch, in set order (_set_queue, _land_queue), once its zone's squash out (zone_squash) is read again and is
     still that change; a different one refuses it, exit 5, before anything lands."""
@@ -183,6 +179,4 @@ def _land_one(ports: LandingPorts, team: Team, change: str) -> None:
         "changed": landing_membership.landing_list(ports, team, folder, base, landing.position),
         "time": now(ports),
     }
-    if not jin2(team.m) and runs_ccjin(team):
-        rec["g6"] = ccjin_proven(ports, team, current, folder)
     landing_waiting.wait_for_verdict(ports, team, change, rec, folder, "land-change")

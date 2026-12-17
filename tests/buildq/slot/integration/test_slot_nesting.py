@@ -1,3 +1,4 @@
+# codechi:test zit
 import pytest
 from dan.buildq.slot.client import command
 
@@ -34,3 +35,20 @@ def test_nested_builds_use_parent_slot(ports, tmp_path, marker, value, tool, cal
         assert all(argv[:2] == [ports.python, str(ports.root / "bin/buildq/slot/xcodebuild_watch.py")] for argv in commands)
     else:
         assert all(argv[0] == str(fake) for argv in commands)
+
+
+@pytest.mark.parametrize("admitted", [True, False])
+def test_ccjin_uses_only_its_own_runner_ticket(ports, tmp_path, monkeypatch, admitted):
+    import json
+    from dan.buildq.slot import admission
+
+    ticket = "ticket-1"
+    queue = tmp_path / "queue"
+    ports.files.ensure_folder(queue)
+    ports.files.write_text(queue / f"{ticket}.json", json.dumps(dict(state="running", jin2=admitted, pid=ports.pid)))
+    ports.env.update(ZONE_CCJIN="/tools/ccjin", CODETEAM_QUEUE_DIR=str(queue), CODETEAM_BUILDQ_TICKET=ticket)
+    calls = []
+    monkeypatch.setattr(admission, "wait_for_turn", lambda p, name, args: calls.append(name))
+    args = ["prove", "--level", "zut"]
+    assert command(ports, "ccjin", args) == ["/tools/ccjin", *args]
+    assert calls == ([] if admitted else ["ccjin"])

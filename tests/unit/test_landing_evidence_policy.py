@@ -1,3 +1,4 @@
+# codechi:test zit
 """Read unit evidence, guard live work, and keep pending rechecks ordered."""
 import json
 from pathlib import Path

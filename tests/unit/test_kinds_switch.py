@@ -1,3 +1,4 @@
+# codechi:test zut
 """Manifest switch accepts only a stripped representation of one."""
 import unittest
 

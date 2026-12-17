@@ -1,3 +1,4 @@
+# codechi:test rit
 # Both command tables and their shared hook setup stay together to cover the ref-move contract.
 import json
 import os

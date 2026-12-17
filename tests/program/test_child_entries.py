@@ -1,3 +1,4 @@
+# codechi:test rit
 """Fresh interpreter paths beyond the public argv and output cases in test_entry_points."""
 import json
 import shutil

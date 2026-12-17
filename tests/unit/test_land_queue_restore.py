@@ -1,3 +1,4 @@
+# codechi:test zut
 """Lock inputs exclude manifest edits that leave the generated lock unchanged."""
 from dan.landing.queue.restore import lock_inputs
 

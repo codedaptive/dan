@@ -2,7 +2,6 @@
 import json
 from pathlib import Path
 
-from dan.fakes.ccjin import Check, FakeReceiptJin
 from dan.testing.hooks import hook_inputs
 
 
@@ -20,8 +19,6 @@ class Request:
         self.ports = hook_inputs(self.env)["ports"]
         self.files = self.ports.files
         self.git = self.ports.git
-        self.jin = FakeReceiptJin(self.ports.clock, {
-            "a-check": Check(("zone",), lambda inputs: "zone/schema.json" in inputs)})
         self.git.init(self.repo)
         self.git.working(self.repo).branch = "refs/heads/zone/zone"
         self.git.working(self.repo).files.update({
@@ -56,12 +53,3 @@ class Request:
     def commit(self, repo, message):
         self.git.stage(repo)
         return self.git.commit(repo, message)
-
-    def receipt(self):
-        self.jin.files = self.git.working(self.work).files.copy()
-        row, = self.jin.run_checks(self.root, ("a-check",))["checks"]
-        stem = row["receipt"]
-        folder = "validation/jin/a-check/"
-        self.change(folder + stem + ".json", json.dumps({"tests": {"list": stem}}))
-        self.change(folder + f"tests-{stem}.txt", "a-check\n")
-        return self.root / folder / (stem + ".json")

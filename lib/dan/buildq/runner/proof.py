@@ -2,6 +2,9 @@
 import errno
 import json
 
+from dan.jin.proof import read_proof
+from dan.model.errors import JinError
+
 
 def log_offset(files, log):
     try:
@@ -29,19 +32,18 @@ def _last_object(files, log, offset):
 
 
 def _ids(report, code):
-    rows = report.get("tests")
-    counts = [report.get(key) for key in ("answered", "ran")]
-    if (not isinstance(rows, list) or any(type(n) is not int or n < 0 for n in counts)
-            or len(rows) != sum(counts) or type(report.get("exit", code)) is not int or report.get("exit", code) != code):
+    try:
+        proof = read_proof(report)
+    except JinError:
         return None
-    if any(not isinstance(row, dict) or not isinstance(row.get("result_id"), str) for row in rows):
+    if proof["exit"] != code:
         return None
-    return [row["result_id"] for row in rows]
+    return [row["result_id"] for row in proof["tests"] if row["result_id"] is not None]
 
 
 def _reason(code, report, tree):
     if code in (0, 1):
-        return (f"cjin prove exited {code} with no readable report: no --json line whose "
+        return (f"ccjin prove exited {code} with no readable report: no --json line whose "
                 "tests each carry a result_id.")
     if code in (3, 4):
         refusal = report.get("refusal")
@@ -53,11 +55,11 @@ def _reason(code, report, tree):
                 if isinstance(files, list) and files and all(isinstance(p, str) for p in files):
                     return f"{message} (files: {', '.join(files)})"
                 return message
-        return "cjin prove refused the run." if code == 3 else "cjin prove reported an error."
+        return "ccjin prove refused the run." if code == 3 else "ccjin prove reported an error."
     if code == 5:
-        return (f"Work remains in {tree}. Run cjin prove there until it no longer exits 5, "
+        return (f"Work remains in {tree}. Run ccjin prove --level <level> there until it no longer exits 5, "
                 "then submit again.")
-    return f"cjin prove gave no exit of its own (exit {code})."
+    return f"ccjin prove gave no exit of its own (exit {code})."
 
 
 def proof_fields(files, log, job, code):

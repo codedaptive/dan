@@ -1,3 +1,4 @@
+# codechi:test zit
 """Unit tests for the watchdog's queue sweep (sweep_queue): a zone-tool that fails to cancel a dead queued job is
 logged with its exit code and the last line of its stderr, and the sweep goes on to cancel the next job. The queue is a
 temp folder and zone-tool a fake: nothing here touches a real queue."""

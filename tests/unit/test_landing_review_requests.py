@@ -1,3 +1,4 @@
+# codechi:test zit
 """A --with set's Stage 3 request tells the reviewer which members land with each one, and their tips, so a docs member
 describing a code member is judged at the set's tip, not at landing (Orc-Tessera #3927, 2026-11-12: tessera's
 docs-r24-vcs-sync bounced twice because its claims about sync's code were false at landing)."""

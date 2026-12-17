@@ -1,3 +1,4 @@
+# codechi:test zit
 """Exercise the public protocol only. The program fixtures own the external state."""
 import pytest
 

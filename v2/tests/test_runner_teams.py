@@ -1,3 +1,4 @@
+# codechi:test rit
 """runner_teams (work order teamslot, decision 7): the per-team job counts the deck takes from queue-runner.json's
 "teams" object. Unit tests: the pure function only."""
 import unittest

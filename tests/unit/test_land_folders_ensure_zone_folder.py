@@ -1,3 +1,4 @@
+# codechi:test zit
 """Unit contracts for zone-folder widening and seeding."""
 from contextlib import contextmanager
 from pathlib import Path

@@ -1,3 +1,4 @@
+# codechi:test zit
 """Manifest input is supplied by the caller, including manifests read from Git."""
 import tomllib
 

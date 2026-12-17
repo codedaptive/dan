@@ -1,3 +1,4 @@
+# codechi:test rit
 """Unit tests for the deck web server; all collector dependencies are fakes."""
 import pytest
 from dan.testing.deck import fake_deck

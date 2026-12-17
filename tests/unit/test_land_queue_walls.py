@@ -1,3 +1,4 @@
+# codechi:test zit
 """G1's walls readings, with the walls a fake standing in for dan.paths.walls. check_work_order lets a
 zone's work order carry a lock file the zone guard lets every lane edit, and still refuses one the manifest's
 orchestrator_owns names (R-3; Orc-Moot #4568, D540: a Rust work order that adds a dependency edge must commit the root
@@ -6,7 +7,6 @@ guard does (SPEC v5.5 §18 step 3, "Three readings of the walls"): orchestrator_
 reference docs, and a code package folder refused to orc. g1_outside_walls lets a receipt removal cross only when the
 request's commit holds the receipt, and an accepted receipt's earlier tests list crosses. Git is never run:
 the git ls-tree response is patched."""
-import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,8 +18,6 @@ from dan.landing.queue.changes import check_work_order
 from dan.landing.queue.walls import (
     g1_outside_walls,
 )
-from dan.model.process import Result
-from dan.fakes.ccjin import Check, FakeReceiptJin
 from dan.landing.queue import changes as queue_changes
 from dan.landing.queue import walls as queue_walls
 from dan.testing.landing_jobs import isolate
@@ -119,59 +117,10 @@ def test_check_work_order_lockfiles(files, walls, zone_path, expected):
     assert check(files, walls, zone_path) == expected
 
 
-@pytest.mark.parametrize("zone,zone_path,files,committed,root_files,expected", [
-    pytest.param("mootx01", "src", ["validation/jin/check/fedcba9876543210.json"], False, ["jin.toml"],
-                 ["validation/jin/check/fedcba9876543210.json"], id="replacement-uncommitted"),
-    pytest.param("mootx01", "src", ["validation/jin/check/fedcba9876543210.json"], True, ["jin.toml"], [],
-                 id="replacement-committed"),
-    pytest.param("orc", "src", [".jin/x.json", "validation/jin/check/notes.txt",
-                                 "validation/jin/check/0123456789abcdef.json"], False, ["jin.toml"],
-                 [".jin/x.json", "validation/jin/check/notes.txt"], id="orc-receipts"),
-    pytest.param("mootx01", ".", [".jin/x.json", "validation/jin/check/notes.txt",
-                                   "validation/jin/check/0123456789abcdef.json"], False, ["jin.toml"],
-                 [".jin/x.json", "validation/jin/check/notes.txt"], id="whole-repo-receipts"),
-    pytest.param("mootx01", "src", ["validation/jin/check/0123456789abcdef.json"], False, [],
-                 ["validation/jin/check/0123456789abcdef.json"], id="non-ccjin-team"),
-    pytest.param("mootx01", "src", ["validation/jin/check/tests-aaaaaaaaaaaaaaaa.txt"], False, ["jin.toml"], [],
-                 id="accepted-receipt-earlier-list"),
-])
-def test_g1_outside_walls_receipt_removal(zone, zone_path, files, committed, root_files, expected):
-    receipt = "validation/jin/check/0123456789abcdef.json"
-    tmp_path = Path("/request")
-    ports = queue_ports((tmp_path / receipt).parent)
-    ports.files.write_text(tmp_path / receipt, "{}")
-    if files == ["validation/jin/check/tests-aaaaaaaaaaaaaaaa.txt"]:
-        ports.files.write_text(tmp_path / receipt, json.dumps({"tests": {"list": "bbbbbbbbbbbbbbbb", "earlier_list": "aaaaaaaaaaaaaaaa"}}))
-        ports.files.write_text(tmp_path / files[0], "test_one\n")
-    manifest = tmp_path / "team.toml"
-    ports.files.write_text(manifest, "")
-    team = SimpleNamespace(m={}, zones={zone: [zone_path]}, manifest=manifest,
-                           c=lambda key, default: root_files if key == "root_files" else default)
-    ports.receipts = FakeReceiptJin(ports.clock, {"check": Check((), bool)})
-    ports.receipts.run_checks(tmp_path)
-    accepted = ports.receipts.latest["check"]
-    ports.receipts.latest["check"] = "0123456789abcdef"
-    ports.receipts.results["0123456789abcdef"] = ports.receipts.results.pop(accepted)
-    git = Mock(return_value=SimpleNamespace(stdout=f"100644 blob {'a' * 40}\t{receipt}\n" if committed else ""))
-    ports.find_tool = lambda _: ("ccjin", None)
-    ports.git = git
-    walls = FakeWalls()
-    ports.guard_walls = lambda *_: walls
-    assert g1_outside_walls(team, {'zone': zone, 'tree': str(tmp_path)}, files, ports=ports) == expected
-    if root_files:
-        assert ports.receipts.invocations == [(str(tmp_path), ["status", "--json"], None, None)]
-    else:
-        assert not ports.receipts.calls
-    if files == ["validation/jin/check/fedcba9876543210.json"]:
-        git.assert_called_once_with(str(tmp_path), "ls-tree", "HEAD", "validation/jin/check/", check=False)
-    else:
-        git.assert_not_called()
-
-
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, queue_changes, 'declares_doc_level', 'die', 'out', 'work_order_files')
-    isolate(monkeypatch, queue_walls, 'git', 'guard_walls', 'stamp_cut_paths')
+    isolate(monkeypatch, queue_walls, 'guard_walls', 'stamp_cut_paths')
 
 
 @pytest.mark.parametrize("wo,maker,messages,allowed", [
@@ -214,25 +163,3 @@ def test_generated_output_requires_input_and_respects_owner(inputs, owner, expec
     ports.guard_walls = Mock(return_value=Walls("app", "src", (), {}, {}, owner, ("Cargo.toml",)))
     paths = [*inputs, "dist/output.json", "other/file.py", "Cargo.toml"]
     assert g1_outside_walls(team, dict(zone="app", tree="/tree"), paths, ports=ports) == expected
-
-
-@pytest.mark.parametrize("status", ["accepted", "stale", "invalid", "unreadable", "store-only"])
-def test_receipt_crossing_uses_only_the_accepted_record_and_named_lists(status):
-    root = Path("/tree")
-    prefix = "validation/jin/a-check/"
-    ports = queue_ports(root / prefix)
-    stem = "0123456789abcdef"
-    names = [f"{stem}.json", "tests-current.txt", "tests-earlier.txt", "tests-other.txt", "notes.txt",
-             "fedcba9876543210.json"]
-    paths = [prefix + name for name in names]
-    for path in paths:
-        ports.files.write_text(root / path, "{}")
-    ports.files.write_text(root / paths[0], json.dumps({"tests": {"list": "current", "earlier_list": "earlier"}}))
-    record = dict(id="A-Check", receipt=None if status == "invalid" else stem, in_store_only=status == "store-only",
-                  verdict=status)
-    response = b"unreadable" if status == "unreadable" else json.dumps({"checks": [record]}).encode()
-    ports.find_tool = Mock(return_value=("ccjin", None))
-    ports.receipts = FakeReceiptJin(ports.clock)
-    ports.receipts.capture_error = Result(0, response)
-    expected = set(paths[:3]) if status in ("accepted", "stale") else set()
-    assert queue_walls.jin_receipts_passing(str(root), paths, ports=ports) == expected

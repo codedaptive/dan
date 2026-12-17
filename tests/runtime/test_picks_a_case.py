@@ -1,3 +1,4 @@
+# codechi:test rit
 """Case-name selection ignores shell syntax and preserves unknown names."""
 import pytest
 from picks_a_case import picks_a_case

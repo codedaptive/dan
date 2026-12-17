@@ -1,3 +1,4 @@
+# codechi:test zit
 import json
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -5,37 +6,11 @@ from unittest.mock import Mock
 
 import pytest
 from dan.fakes.team import RequestTeam
-from dan.landing.folders import cleanup, receipts
+from dan.landing.folders import cleanup
 from dan.landing.folders import join as joining
 from dan.model.errors import JjError
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
-
-
-@pytest.mark.parametrize("root_files,status,paths", [
-    ([], "", None),
-    (["jin.toml"], " M validation/jin/modified.json\n?? validation/jin/new.json\n"
-     " D validation/jin/deleted.json\n",
-     ["validation/jin/modified.json", "validation/jin/new.json", "validation/jin/deleted.json"]),
-    (["jin.toml"], " M validation/jin/modified.json\n M app/file\n", []),
-    (["jin.toml"], " M app/file\n", []),
-], ids=["no-ccjin", "receipt-changes", "receipts-and-other-work", "no-receipt-changes"])
-def test_carry_receipts_ccwuji(tmp_path, monkeypatch, root_files, status, paths):
-    git = Mock(return_value=SimpleNamespace(stdout=status))
-    save = Mock()
-    ports = folder_case(history_report=git)
-    team = RequestTeam(ports, tmp_path)
-    team.m = {"land": {"root_files": root_files}}
-    ports.history.save_paths = save
-    receipts.carry_receipts(ports, team, {"tree": str(tmp_path)})
-    if paths is None:
-        git.assert_not_called()
-    else:
-        git.assert_called_once_with(["status", "--porcelain", "-uall", "--no-renames"], tmp_path)
-    if paths:
-        save.assert_called_once_with(tmp_path, paths, "receipts")
-    else:
-        save.assert_not_called()
 
 
 @pytest.mark.parametrize(

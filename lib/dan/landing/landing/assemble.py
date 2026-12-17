@@ -11,16 +11,13 @@ import dan.landing.landing.merge as landing_merge
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.publication.reset as publication_reset
 from dan.landing.folders.guards import jj_failures
-from dan.manifest.reader import runs_ccjin
 from dan.landing.land_files import (
     LANDING_FILE,
     POSITIONS_FILE,
 )
 from dan.landing.positions.guard import record_positions, recorded_positions
-from dan.landing.records.evidence import ccjin_proven
 from dan.landing.shared.commands import CONFLICT, GATE, die, now, out
 from dan.landing.shared.records import save_record
-from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -126,9 +123,7 @@ def _member_zone(ports: LandingPorts, team: Team, change_id: str, zones: dict[st
 def _land_member(
     ports: LandingPorts, team: Team, change_id: str, zone: str, name: str | None, conflicted: list[str] | None
 ) -> tuple[Path, dict] | str:
-    """Land one member and print what happened; its folder and member entry ({change_id, commit, zone, position,
-    changed: its own commit's files}, "v55_set": `name` for a set member, and on a team that runs ccjin "g6", ccjin's
-    proven answer for the squash commit landed, ccjin_proven), or "skipped" or "conflicted"."""
+    """Land one member and return its position and changed files."""
     try:
         folder, current, landing = landing_merge.land_under_zit_lock(ports, team, change_id, change_id, zone)
     except SystemExit:
@@ -152,8 +147,6 @@ def _land_member(
         "changed": changed,
         **({} if name is None else {"v55_set": name}),
     }
-    if not jin2(team.m) and runs_ccjin(team):
-        member["g6"] = ccjin_proven(ports, team, current, folder)
     return folder, member
 
 

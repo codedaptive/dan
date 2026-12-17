@@ -3,7 +3,6 @@
 PUBLISHED_FILE = "v55-published.jsonl"
 RECEIPT_DIRS = ("validation/jin/", ".jin/")
 RECEIPT_GLOBS = tuple(root + "**" for root in RECEIPT_DIRS)
-WITHOUT_RECEIPTS = tuple(f":(exclude){glob}" for glob in RECEIPT_GLOBS)
 
 
 def receipt_path(path: str) -> bool:

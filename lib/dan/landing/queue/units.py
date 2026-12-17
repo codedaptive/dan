@@ -2,9 +2,8 @@ import shlex
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from dan.landing.checks.proof import proven
+from dan.landing.checks.proof import gate
 from dan.landing.comment_only.entries import units_pass
-from dan.manifest.reader import runs_ccjin
 from dan.landing.landing.roots import lane_rec, test_folders
 from dan.landing.landing.workspace import team_env
 from dan.landing.shared.commands import out
@@ -51,11 +50,6 @@ def unit_folders(team, tree: Path, zone: str, files: Iterable[str]=(), *, ports:
 def unit_step_keys(team, tree: Path, zone: str, files: Iterable[str]=(), *, ports: LandingPorts) -> list[str] | None:
     if jin2(team.m):
         return None
-    if runs_ccjin(team):
-        try:
-            return ports.zone_check_ids(team, tree, zone, "unit") or None
-        except ValueError:
-            return None
     if lane_rec(team, zone).get("test"):
         return [lane_test_key(zone, "unit")]
     keys = []
@@ -104,8 +98,6 @@ def unit_record_steps(team, tree: Path, zone: str, files: Iterable[str], cls: st
     from dan.landing.landing.checks import zone_tests
 
     files = list(files)
-    if runs_ccjin(team):
-        return zone_tests(ports, team, tree, zone, cls, files=files)
     if not lane_rec(team, zone).get("test") and unit_folders(team, tree, zone, files, ports=ports) == ["."]:
         return [root_run_step(team, zone, cls, ports=ports)]
     owns = shlex.quote(lane_owns_join(team, zone, ports=ports))
@@ -121,9 +113,7 @@ def commit_record(tree: str | Path, commit: str, key: str, *, ports: LandingPort
 
 def current_units(team, tree: Path, zone: str, files: Iterable[str]=(), *, ports: LandingPorts) -> bool:
     if jin2(team.m):
-        return proven(ports, team, tree, "HEAD")["exit"] == 0
-    if runs_ccjin(team):
-        return ports.ccjin_units_proven(team, tree, zone)
+        return gate(ports, team, tree, level="zut")["exit"] == 0
     keys = unit_step_keys(team, tree, zone, files, ports=ports)
     if keys is None:
         return False

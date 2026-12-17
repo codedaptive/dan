@@ -1,3 +1,4 @@
+# codechi:test zit
 """Guard updates preserve independent writers and refuse lock indirection."""
 import pytest
 from dan.model.process import Result

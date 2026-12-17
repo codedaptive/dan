@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/read_metrics.py: a session's last status-line record."""
 
 from loop_support import deck_inputs

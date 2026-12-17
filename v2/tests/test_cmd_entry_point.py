@@ -1,3 +1,4 @@
+# codechi:test rit
 """Plugin startup reports failures from autostart teams."""
 from dan.model.process import Result
 from dan.testing.commands import plugin_inputs

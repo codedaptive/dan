@@ -1,4 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
+# codechi:test zit
 """Stage 6 names failing zones and tests from the kept log, locally or on the validation machine.
 ssh, findings and the kept log are faked; no process starts. The cases that run the remote grep and tail in a real
 /bin/sh are in tests/integration/land-failing-tests.py."""

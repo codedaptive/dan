@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for render/_left.py: the team boxes' masonry at 180 columns and the halted, milestones and savings boxes
 under them.
 """

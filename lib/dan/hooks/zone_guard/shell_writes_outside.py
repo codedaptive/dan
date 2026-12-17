@@ -2,8 +2,6 @@
 (SPEC v5.5 §18.3), so shell_writes_check keeps what G1 would land and undoes the rest."""
 from pathlib import Path
 
-from dan.model.errors import GitError, JinError
-from dan.jin.crossing import passing
 
 from dan.paths.walls import refused_by                                # the ownership rule, shared with push-up and G1
 from dan.hooks.zone_guard.generated_write import generated_write
@@ -24,28 +22,4 @@ def _walls_keep(ctx, root: Path, rel: str) -> bool:
 
 
 def shell_writes_outside(ctx, root: Path, rels: list[str]) -> list[str]:
-    """Of rels (repo-relative paths in worktree root), in order, those G1 would refuse: not kept by _walls_keep and not
-    a ccjin receipt or tests list G1's receipt rule lets cross (dan.jin.crossing.passing; a
-    removed receipt or tests list crosses only when the commit at HEAD holds the folder's accepted receipt)."""
-    outside = [rel for rel in rels if not _walls_keep(ctx, root, rel)]
-
-    def status(folder):
-        try:
-            return ctx.ports.jin.status(folder) if ctx.ports.jin else {}
-        except JinError:
-            return {}
-
-    def matches(parent, pattern):
-        return [parent / name for name in ctx.ports.files.glob(pattern, root_dir=parent)
-                if ctx.isfile(parent / name)]
-
-    def head_blobs(tree, prefix):
-        try:
-            entries = ctx.ports.git.tree(str(tree), "HEAD", paths=(prefix,))
-        except GitError:
-            return ()
-        return (path for path, entry in entries.items() if entry.kind == "blob")
-
-    receipts = passing(root, outside, status=status, exists=ctx.ports.files.exists,
-                       read_text=ctx.ports.files.read_text, matches=matches, head_blobs=head_blobs)
-    return [rel for rel in outside if rel not in receipts]
+    return [rel for rel in rels if not _walls_keep(ctx, root, rel)]

@@ -1,3 +1,4 @@
+# codechi:test rit
 """Contracts for resolving revisions to commit IDs: "@" is "" with no process run; every other revision is one
 `git rev-parse --verify -q <revision>^{commit}`, its stripped stdout on exit 0, else ""."""
 

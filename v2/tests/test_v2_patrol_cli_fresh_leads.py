@@ -1,3 +1,4 @@
+# codechi:test rit
 """A new patrol sees both departures and arrivals after the previous occupancy sample."""
 from pathlib import Path
 from types import SimpleNamespace

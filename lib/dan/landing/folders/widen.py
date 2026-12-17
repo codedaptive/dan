@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 
 from dan.landing.docs_pass.assessment import guard_walls
 from dan.landing.folders.paths import zone_folder_paths
@@ -41,9 +41,8 @@ def widen_request_folder(ports: LandingPorts, team: Team, rec: dict) -> tuple[st
 def request_folder_target(ports: LandingPorts, team: Team, rec: dict) -> list[str]:
     """The paths a v5.5 request folder should hold for the record's own paths, in order, each once. The own paths are
     the record's cut_paths (the zone's owns when it is None; orc has none) and its paths; a record without cut_paths
-    gives its paths alone. zone_folder_paths adds to them its zone's owned test paths, its deps' paths, the root files
-    the conftest.py files above them and, on a ccjin team, the covers of the checks those paths fall under (read from
-    ccjin in the request folder, whose HEAD that commit is), with globs expanded, so a file matching them that joined
+    gives its paths alone. zone_folder_paths adds to them its zone's owned test paths, its deps' paths, the root files and
+    the conftest.py files above them, with globs expanded, so a file matching them that joined
     since the cut is in the list; an orc whole-tree folder stays whole. It reads at the folder's HEAD commit, and only
     the paths that commit has are kept: "." and its files and their parent folders. Then come the generated files its
     changed inputs give (generated_targets)."""
@@ -52,7 +51,7 @@ def request_folder_target(ports: LandingPorts, team: Team, rec: dict) -> list[st
         cut = team.zones.get(rec["zone"], []) if rec["cut_paths"] is None else rec["cut_paths"]
         own = list(dict.fromkeys([*cut, *own]))
     at = git(ports, rec["tree"], "rev-parse", "HEAD").stdout.strip()
-    paths = zone_folder_paths(ports, team, rec["zone"], own, at=at, checks_folder=Path(rec["tree"]))
+    paths = zone_folder_paths(ports, team, rec["zone"], own, at=at)
     return list(dict.fromkeys([*_in_commit(ports, team, paths, at), *generated_targets(ports, team, rec)]))
 
 

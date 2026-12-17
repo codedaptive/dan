@@ -1,3 +1,4 @@
+# codechi:test rit
 """The loop's hourly mirror job sweeps whether or not it pushes.
 
 With mirror off, a missing remote or mirror_min 0 the job still starts with nothing to push.

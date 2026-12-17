@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dan.landing.bisect.probes import bisect_base, bisect_step, failing_names
-from dan.landing.checks.proof import proven
+from dan.landing.checks.proof import prove_commit
 from dan.landing.review.findings import all_findings
 from dan.landing.review.publications import published_rows
 from dan.landing.validation.history import stage6_passed, validation_rows
@@ -99,7 +99,7 @@ def _last_pass(ports: LandingPorts, team: Team, C: str) -> str | None:
     rows = validation_rows(ports, team)
     if jin2(team.m):
         for row in reversed(rows):
-            if row["commit"] != C and proven(ports, team, team.repo, row["commit"])["exit"] == 0:
+            if row["commit"] != C and prove_commit(ports, team, row["commit"])["exit"] == 0:
                 return row["commit"]
         return None
     return next(

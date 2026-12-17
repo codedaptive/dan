@@ -1,3 +1,4 @@
+# codechi:test zit
 """Cross checks go through the slot wrapper and carry toolchain identity."""
 import shlex
 import pytest

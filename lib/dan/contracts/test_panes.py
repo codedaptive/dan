@@ -1,3 +1,4 @@
+# codechi:test rit
 """Check observable session state through the same operations used by Dan."""
 import pytest
 

@@ -1,3 +1,4 @@
+# codechi:test rit
 """The deck on another Mac: HOME is a tmp folder and every path the deck is given (a collect argument, an
 environment variable, a team_manifests argument, the log's variable, the manifest's repo and worktree_root) uses ~.
 The team's paths in the snapshot and the log land under that home, and the snapshot names no /Users/bob path

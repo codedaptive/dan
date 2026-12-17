@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/count_compactions.py: the compactions in a transcript's tail, followed across appends."""
 from loop_support import deck_inputs
 import json

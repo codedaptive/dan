@@ -1,3 +1,4 @@
+# codechi:test rit
 """Check the distributed template independently of the copier."""
 
 

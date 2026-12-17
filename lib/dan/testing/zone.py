@@ -2,7 +2,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from dan.fakes.ccjin import FakeJin, FakeReceiptJin
+from dan.fakes.ccjin import FakeJin
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
@@ -35,8 +35,7 @@ def fake_ports(folder, env, rules, bundle, *, shared=None):
         return str(Path(ports.env["HOME"]) / path[2:]) if str(path).startswith("~/") else path
 
     ports = bundle(
-        files=files, clock=clock, proc=proc, git=git, wuji_git=git, jin=FakeReceiptJin(clock),
-        cjin=FakeJin(clock, {}, proc=proc), wuji=FakeWuji(clock),
+        files=files, clock=clock, proc=proc, git=git, wuji_git=git, jin=FakeJin(clock, {}, proc=proc), wuji=FakeWuji(clock),
         launchd=shared.launchd if shared is not None else FakeLaunchctl(clock),
         rules=rules(files), tree_cpu=tree_cpu, env=env, cwd=folder, root=folder, home=folder,
         uid=501, pid=42, cpu_count=4, system="Darwin", load=lambda: 1,

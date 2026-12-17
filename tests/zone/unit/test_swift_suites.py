@@ -1,3 +1,4 @@
+# codechi:test zit
 """Swift suite selection is read-only. Only the runner starts a child."""
 import re
 
@@ -68,12 +69,12 @@ def test_run_swift(zone_ports, tmp_path, capsys, suite, code):
 
 def test_swift_empty_plan(zone_ports, tmp_path, capsys):
     fake_tree(zone_ports.files, tmp_path, {
-        "team.toml": '[land]\nroot_files = ["jin.toml"]',
+        "team.toml": '[land]\nroot_files = []',
         "Kit/Package.swift": '.testTarget(name: "KitTests")',
         "Kit/tests/test_unrelated.py": "def test_other(): pass",
         "Kit/tests/check.sh": "exit 0",
     })
-    zone_ports.env.update(SWIFT_TEST_ARGS="--filter Missing", CODETEAM_CCJIN_INNER="1",
+    zone_ports.env.update(SWIFT_TEST_ARGS="--filter Missing",
                           CODETEAM_MANIFEST=str(tmp_path / "team.toml"))
     assert cmd_test_one(["Kit"], ports=zone_ports) == 6
     assert capsys.readouterr().out == "test-one: Kit: the filter selected no test\n"

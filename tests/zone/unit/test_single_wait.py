@@ -1,3 +1,4 @@
+# codechi:test zut
 from dan.zone.wait_for_lock import wait_for_lock
 
 SINGLE_WAIT = "zone-test: a run is already going in this worktree; waiting for its result"

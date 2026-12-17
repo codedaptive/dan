@@ -1,3 +1,4 @@
+# codechi:test rit
 """busiest_teams (work order teamslot, decision 7): the deck's order of teams by build queue counts. Unit tests:
 the pure function only."""
 import unittest

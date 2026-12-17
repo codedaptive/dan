@@ -1,3 +1,4 @@
+# codechi:test zut
 from dan.zone import configured_manifest as module
 
 import pytest

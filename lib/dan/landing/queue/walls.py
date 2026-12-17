@@ -1,19 +1,13 @@
-import json
-import re
 from pathlib import Path
 
-from dan.landing.checks.proof import proven
 from dan.landing.docs_pass.assessment import guard_walls
 from dan.paths.landing import receipt_path
-from dan.manifest.reader import runs_ccjin
 from dan.landing.reach.paths import in_zone
 from dan.landing.review.history import own_commits
 from dan.landing.review.requests import tool_made_reason
-from dan.landing.shared.commands import git, out
-from dan.manifest.landing import jin2
+from dan.landing.shared.commands import out
 from dan.paths.walls import generated_crossing
 from dan.ports.landing import LandingPorts
-from dan.zone.storage import is_file
 from dan.zone.workspace import generated_key
 
 
@@ -41,8 +35,7 @@ def outside_walls(team, rec: dict, files: list[str], *, ports: LandingPorts) -> 
     in the zone, or is the zone's reference doc in the guard's reference folders, a lock file or a lane_shared path.
     For a walled whole-repo lane, a file the guard's own refused_by gives to another owner is outside first (another
     lane's area or reference doc, or no lane's). With the walls unreadable, only a file in the zone is inside.
-    Generated files cross in g1_outside_walls, and accepted receipts too on a team that tests through ccjin
-    (runs_ccjin, jin_receipts_passing; nothing under .jin/)."""
+    Generated files cross in g1_outside_walls."""
     if rec["zone"] == "orc":
         own = stamp_cut_paths(team, rec, ports=ports)
         return [f for f in files if receipt_path(f) or (f not in own and _in_code_package(rec["tree"], f, ports=ports))]
@@ -77,55 +70,12 @@ def crossing_files(paths: list[str], walls, generated: dict) -> set[str]:
     return {f for f in generated_crossing(paths, walls, generated)[0] if not walls.orchestrator_owned(f)}
 
 
-def jin_receipts_passing(tree: str, files: list[str], *, ports: LandingPorts) -> set[str]:
-    """Of files, those G1's walls let cross as ccjin receipts (SPEC v5.5 §18 step 3, "Check receipts"). Only a path
-    validation/jin/<folder>/<name> is considered, for a folder holding an accepted receipt (_accepted): a <stem>.json
-    in the tree passes when stem is that receipt; a tests-<h>.txt in the tree passes when that receipt's file names h as
-    its tests list or its earlier list (the list a rerun whose test names changed replaced); a <stem>.json or
-    tests-<stem>.txt the request removes passes when stem is 16 lowercase hex digits and the commit at the tree's HEAD
-    holds any receipt of the same check in that folder, even under a different name. Any other name,
-    a deeper path and everything under .jin/ never pass. ccjin is not called when no file has the form
-    validation/jin/<folder>/<name>; ccjin not found, or an answer without a checks list, lets nothing pass."""
-    from dan.jin.crossing import passing
-
-    def status(root):
-        ccjin, _ = ports.find_tool("ccjin")
-        if ccjin is None:
-            return {}
-        try:
-            return json.loads(ports.receipts.capture(str(root), ["status", "--json"], stdin=None).stdout)
-        except ValueError:
-            return {}
-
-    def head_blobs(root, prefix):
-        listing = git(ports, root, "ls-tree", "HEAD", prefix, check=False).stdout
-        return (path for meta, _, path in (line.partition("\t") for line in listing.splitlines())
-                if meta.split()[1:2] == ["blob"])
-
-    return passing(tree, files, status=status, exists=ports.files.exists, read_text=ports.files.read_text,
-                   matches=lambda parent, pattern: [p for p in ports.files.glob(parent, pattern) if is_file(p, ports=ports)],
-                   head_blobs=head_blobs)
-
-
 def g1_outside_walls(team, rec: dict, files: list[str], *, ports: LandingPorts) -> list[str]:
-    """G1's walls verdict (SPEC v5.5 §18 step 3): outside_walls, less each generated file whose input the same change
-    edits (the manifest's [land] generated table), unless orchestrator_owns names it, less each ccjin receipt and
-    tests list the receipt rule lets cross (jin_receipts_passing, read in rec's tree) on a team that tests through
-    ccjin (runs_ccjin); on any other team no receipt crosses. The receipt rule applies whether or not the zone has
-    walls or the manifest a generated table."""
     outside = outside_walls(team, rec, files, ports=ports)
     if not outside:
         return outside
     walls = guard_walls(ports, team, rec["zone"])
     generated = generated_key(team.manifest, files=ports.files) if walls is not None else None
     crossing = crossing_files(files, walls, generated) if generated else set()
-    if jin2(team.m):
-        tree = Path(rec["tree"])
-        crossing = {p for p in crossing if not receipt_path(p)}
-        removed = {p for p in outside if re.fullmatch(r"validation/jin/[^/]+/(?:[a-f0-9]{16}\.json|tests-[a-f0-9]{16}\.txt)", p)
-                   and not ports.files.exists(tree / p) and not ports.files.is_link(tree / p)}
-        if removed and proven(ports, team, tree, "HEAD")["exit"] == 0:
-            crossing |= removed
-    elif runs_ccjin(team):
-        crossing |= jin_receipts_passing(rec["tree"], [f for f in outside if f not in crossing], ports=ports)
+    crossing = {p for p in crossing if not receipt_path(p)}
     return [f for f in outside if f not in crossing]

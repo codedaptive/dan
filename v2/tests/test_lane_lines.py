@@ -1,3 +1,4 @@
+# codechi:test rit
 """Exact lane findings from in-memory session, worktree and ledger evidence."""
 import unittest
 from pathlib import Path

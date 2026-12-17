@@ -6,7 +6,6 @@ import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.integration as landing_integration
 import dan.landing.landing.membership as landing_membership
 from dan.landing.folders.guards import require_v55
-from dan.paths.landing import receipt_path
 from dan.landing.land_files import (
     DRAIN_CHECK,
     LANDING_FILE,
@@ -14,7 +13,6 @@ from dan.landing.land_files import (
 )
 from dan.landing.shared.commands import GATE, git
 from dan.landing.shared.records import open_records
-from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -80,28 +78,13 @@ def _commit(ports: LandingPorts, team, branch):
     return read.stdout.strip() if read.returncode == 0 else ""
 
 
-def _receipts_only(ports: LandingPorts, team, base, commit):
-    # True when commit descends from base and the net diff base..commit changes only receipt files (validation/jin/
-    # and .jin/ at the repo root, receipt_path's rule): such a zone holds nothing to publish. A diff git could not
-    # read is not quiet.
-    if git(ports, team.repo, "merge-base", "--is-ancestor", base, commit, check=False).returncode != 0:
-        return False
-    # --no-renames: a rename lists its source too, so code moved into a receipt folder still counts as code.
-    diff = git(ports, team.repo, "diff", "--name-only", "--no-renames", base, commit, check=False)
-    if diff.returncode != 0:
-        return False
-    return all(receipt_path(n) for n in diff.stdout.split())
-
-
 def _zones(ports: LandingPorts, team):
-    # A zone is at the base when its commit is the base's commit, or descends from it with only receipt files
-    # changed; a zone with no branch holds nothing.
     base = _commit(ports, team, team.m.get("base", "main"))
     commits = [(zone, _commit(ports, team, f"zone/{zone}")) for zone in folders_coordinators.v55_zones(team)]
     return [
         _item("zone", zone, zone)
         for zone, commit in commits
-        if commit and commit != base and not (base and not jin2(team.m) and _receipts_only(ports, team, base, commit))
+        if commit and commit != base
     ]
 
 

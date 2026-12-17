@@ -49,7 +49,6 @@ orchestrator_owns = [".gitattributes", "AI_START_HERE.md", "CONTRIBUTING.md", "L
 
 # The orchestrator zone's zone check (creator 12-07, Orc-Codeteam-jj #25409(2), ADR 0086): with the zero-check fix a
 # zone that holds tests but names no zone check fails G4.
-orchestrator_jin_checks = { zone = ["tests-integration"] }
 
 workshop_files = ["docs/design/", "docs/adr/"]   # SPEC v5.5 §23.1: the workshop-files guard (hooks 83b95029; creator 12-11)
 
@@ -89,7 +88,6 @@ owns = [
         "tests/unit/test_land_repo_tests.py",
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
-jin_checks = { unit = ["tests-unit-land", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest"], zone = ["zone-tool-check-land", "zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land"], integration = ["zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land", "zone-tests-integration-land-slow"] }
 job = "Landing: bin/codeteam-land and lib/dan/landing (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
 
 [[lanes]]
@@ -248,10 +246,8 @@ owns = [
         "zone/tests/statusline.sh",
         ]
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
-jin_checks = { unit = ["tests-unit-land", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "tests-runtime", "tests-runtime-tests-unit", "zone-tests"], zone = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime", "tests-runtime-tests-integration"], integration = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime"] }
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
 # The group is CODETEAM_TEST_GROUP, else GROUP, else unit, an empty or blank value counting as unset, as zone-tool's test_group() (lib/dan/zone/run_group.py) reads it.
-test = 'if [ "`(printenv CODETEAM_TEST_GROUP; printenv GROUP; echo unit) | tr -d " \t" | grep -m 1 .`" = unit ]; then ccjin run tests-runtime tests-runtime-tests-unit; else ccjin run tests-runtime tests-runtime-tests-unit tests-runtime-integration-runtime-run-sh; fi'   # through ccjin only (Bob 12-11, rule 16; Orc-Dan #31571)
 job = "Runtime: bin/codeteam (launch, tiers, role rendering, push-up, sweeps) with dan.runtime, the role templates in roles/, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all, codeteam-check-manifests, codeteam-seed-index, codeteam-mail-forward, codeteam-stop, codeteam-move, codeteam-start), and their tests."
 
 [[lanes]]
@@ -310,7 +306,6 @@ owns = [
         "lib/dan/zone/guard_*",
         "lib/dan/zone/guards_*",
         "lib/dan/zone/hang_*",
-        "lib/dan/zone/invokes_ccjin.py",
         "lib/dan/zone/is_*",
         "lib/dan/zone/jin_team.py",
         "lib/dan/zone/job_*",
@@ -319,11 +314,9 @@ owns = [
         "lib/dan/zone/latest_commit_records.py",
         "lib/dan/zone/ledger_root.py",
         "lib/dan/zone/load_span.py",
-        "lib/dan/zone/nameless_lane.py",
         "lib/dan/zone/names_lane_path.py",
         "lib/dan/zone/narrowed_*",
         "lib/dan/zone/new_job.py",
-        "lib/dan/zone/no_checks_line.py",
         "lib/dan/zone/package_of.py",
         "lib/dan/zone/parse_submit.py",
         "lib/dan/zone/pause_until.py",
@@ -338,10 +331,8 @@ owns = [
         "lib/dan/zone/runner_held.py",
         "lib/dan/zone/rust_reads.py",
         "lib/dan/zone/scope_dirs.py",
-        "lib/dan/zone/session_lane.py",
         "lib/dan/zone/settle_ccjin.py",
         "lib/dan/zone/skeleton",
-        "lib/dan/zone/skipped_line.py",
         "lib/dan/zone/snapshot.py",
         "lib/dan/zone/storage.py",
         "lib/dan/zone/submit_exit.py",
@@ -355,11 +346,9 @@ owns = [
         "lib/dan/zone/zone_python.py",
         "lib/dan/program/zone.py",
         "lib/dan/testing/zone.py",
-        "lib/dan/testing/receipt_team.py",
         "tests/zone"
         ]
 deps = ["shared", "runtime", "buildq", "land", "hooks"]
-jin_checks = { unit = ["zone-tool-tests-unit", "zone-tests"], zone = ["zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration", "zone-tests-integration-zonetool"], integration = ["zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration"] }
 job = "Zone tool: bin/zone-tool (test runs and their records), zone/zone.mk and its targets, the type-check bin/py-syntax-check, the zone docs, and their tests."
 
 [[lanes]]
@@ -376,6 +365,7 @@ owns = [
         "bin/swift",
         "bin/swift-test-xcode",
         "bin/cargo",
+        "bin/ccjin",
         "bin/xcodebuild",
         "bin/sccache-wt",
         "bin/codeteam-watchdog",
@@ -412,7 +402,6 @@ owns = [
         "zone/tests/fake-launchctl"
         ]
 deps = ["shared", "runtime", "land", "zonetool"]
-jin_checks = { unit = ["buildq-runner-tests", "buildq-slot-tests", "buildq-xcode-tests", "buildq-watchdog-tests", "zone-tests"], zone = ["buildq-runner-tests-integration", "buildq-slot-tests-integration", "buildq-watchdog-tests-integration", "zone-tests-integration-buildq"], integration = ["buildq-runner-tests-integration", "buildq-slot-tests-integration", "buildq-watchdog-tests-integration"] }
 job = "Build queue: codeteam-buildq and codeteam-slot, the throttle, the swift, cargo and xcodebuild wrappers, swift-test-xcode, sccache-wt, codeteam-watchdog and the queue's launchd job, and their tests."
 
 [[lanes]]
@@ -557,7 +546,6 @@ owns = [
         "v2/tests/test_team_merge_*"
         ]
 deps = ["deck", "runtime", "land", "buildq", "zonetool", "hooks", "shared"]
-jin_checks = { unit = ["v2-tests"], zone = ["v2-tests-zone", "v2-tests-integration"], integration = ["v2-tests-integration"] }
 job = "Loop: codeteam2, the herdr loop (scheduler, store, delivery, patrol, backup) except its deck, its plugin, tools and team files, and their tests; v2/DECISIONS.md and v2/RESULTS.md."
 
 [[lanes]]
@@ -586,7 +574,6 @@ owns = [
         "v2/tests/test_teams_chips.py"
         ]
 deps = ["loop", "runtime", "buildq"]
-jin_checks = { unit = ["v2-tests"], zone = ["v2-tests-zone", "v2-tests-integration"] }
 job = "Deck: lib/dan/deck, the loop's status deck (collect, panels, web view), and its tests and goldens."
 
 [[lanes]]
@@ -633,7 +620,6 @@ owns = [
         "zone/tests/validation/test_hook_*.py"
         ]
 deps = ["shared", "buildq", "runtime", "land", "zonetool", "loop"]
-jin_checks = { unit = ["tests-unit-land", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "tests-runtime", "tests-runtime-tests", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration-hooks", "zone-tests-zone", "zone-tests-integration-hooks"], integration = ["tests-runtime-integration-hooks", "zone-tests-integration-hooks"] }
 job = "Hooks: lib/dan/hooks and share/claude-hooks, the session hooks (zone-guard, harness-guard, agent-effort and the rest), and their tests."
 
 [[lanes]]
@@ -800,7 +786,6 @@ owns = [
         "zone/tests/integration/conftest.py"
         ]
 deps = ["land", "buildq", "zonetool", "runtime"]
-jin_checks = { unit = ["tests-unit-land", "tests-unit-land-zonetool", "tests-unit-hooks", "tests-unit-session", "tests-unit-runtime", "tests-unit-scripts", "tests-unit-share", "tests-unit-rest", "zone-tests"], zone = ["zone-tests-integration-shared-jj", "zone-tests-integration-shared"], integration = ["zone-tests-integration-shared-jj", "zone-tests-integration-shared"] }
 job = "Shared: the shared Dan packages, checkout policies, jj library and remaining share helpers, and their tests."
 
 # Assistants.
@@ -879,7 +864,7 @@ CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 take
 [land]
 docs_model = "gpt-6.1-terra"   # Bob 12-11: Terra writes the docs, Sol 6.1 reviews until Terra is proven
 enabled = true   # switched on at the v5 move-over, 2026-11-08
-jin = 2   # Jin 2.0 (cjin) proves this team's changes (creator 2026-12-15, Dan switch; recorded at 1ba6b02ad)
+jin = 2   # Jin 2.0 (ccjin) proves this team's changes (creator 2026-12-15, Dan switch; recorded at 1ba6b02ad)
 check = "/Users/bob/devlop/team-dan/design/dan/bin/codeteam-land /Users/bob/devlop/team-dan/design/dan/teams/codeteam-jj.toml tool-check"   # Python syntax is a Tao rule now (orc cbf7717f); was bin/py-syntax-check
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
@@ -897,15 +882,6 @@ v55 = true
 history = "ccwuji"   # the move from jj (SPEC v5.5 §11 step 3; Bob 12-08: switch now), creator 12-08
 # The root conftest loads dan.testing even in a sparse folder built without check covers.
 root_files = ["pyproject.toml", "conftest.py", "lib", "tao.toml", "tao", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles"]   # + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08)
-
-# Branch flow v5.5 G9 on a ccjin team (SPEC-tatertot-stage5 G9; creator #23475): the validation clone runs ccjin at
-# the validation level; the landing tool adds the checks ccjin proven calls unproven or disputed, in the
-# team's land/validate clone.
-[land.validate]
-local = true
-path = "~/devlop/team-codeteam-jj/land/validate"
-suite = "ccjin run --level validation"
-toolchain = ["python3 --version", "ccjin --version"]
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]

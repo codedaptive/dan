@@ -1,3 +1,4 @@
+# codechi:test rit
 """A completed turn takes a delivered batch even when herdr stays working."""
 import pytest
 from dan.testing import scheduler as loop

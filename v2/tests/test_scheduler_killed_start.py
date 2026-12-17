@@ -1,3 +1,4 @@
+# codechi:test rit
 """codeteam v2 tests: a start killed part way leaves records the loop recovers from."""
 import unittest
 

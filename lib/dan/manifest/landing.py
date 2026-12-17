@@ -2,8 +2,10 @@
 
 
 def jin2(manifest) -> bool:
-    jin = (manifest.get("land") or {}).get("jin")
-    return type(jin) is int and jin == 2
+    land = manifest.get("land") or {}
+    jin = land.get("jin")
+    roots = land.get("root_files")
+    return (type(jin) is int and jin == 2) or (isinstance(roots, (list, tuple)) and "jin.toml" in roots)
 
 
 def landing(t):

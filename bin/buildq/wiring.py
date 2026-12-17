@@ -7,7 +7,7 @@ from pathlib import Path
 from dan.program.interpreter import require_python
 require_python(sys.argv[0], f"{Path(sys.argv[0]).name} needs Python 3.11+, and none was found")
 
-from dan.adapters.ccjin import Cjin
+from dan.adapters.ccjin import Ccjin
 from dan.adapters.cpu import rusage_cpu
 from dan.buildq.rules import queue_rules
 from buildq.slot.wiring import LocalSlot
@@ -36,7 +36,7 @@ class LocalQueue(LocalSlot):
 
     @cached_property
     def jin(self):
-        return Cjin(self.proc, "cjin")
+        return Ccjin(self.proc, "ccjin")
 
     @cached_property
     def panes(self):

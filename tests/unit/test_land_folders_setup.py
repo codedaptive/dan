@@ -1,3 +1,4 @@
+# codechi:test zit
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -38,10 +39,10 @@ from dan.testing.landing_jobs import isolate
      {"base": "trunk", "integration": "integration-team",
       "zones": {"app": [], "lib": ["lib"], "orc": ["."]}, "root_files": ["only/a.txt"],
       "build_dirs": ["app/target", "target"], "runs_ccjin": False}, [], True),
-    (False, ["jin.toml", "scripts"], ["app/jin.toml"],  # the lane jin.toml is kept only when present
+    (False, ["jin.toml", "scripts"], ["app/jin.toml"],  # only the root jin.toml configures Jin
      {"app": ["app", "scripts", "scripts/x"], "lib": ["lib"]},
      {"base": "trunk", "integration": "integration-team",
-      "zones": {"app": ["app", "scripts/x", "app/jin.toml"], "lib": ["lib"], "orc": ["."]},
+      "zones": {"app": ["app", "scripts/x"], "lib": ["lib"], "orc": ["."]},
       "root_files": ["jin.toml", "scripts"], "build_dirs": ["app/target", "target"], "runs_ccjin": True},
      [{"name": "app", "path": "app"}, {"name": "lib", "path": "."}], True),
     (False, ["jin.toml", "scripts"], [],

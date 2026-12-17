@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for render/_build_box.py and render/_build_rows.py: the BUILDS box. _build_rows with no width
 bound (math.inf) gives the body rows (no border); each row of the builds_*_cases tables is a deck_support.case
 reported on its own.

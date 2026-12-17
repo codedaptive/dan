@@ -1,3 +1,4 @@
+# codechi:test rit
 """resume_cancelled (work order start-agent-check): the missing-agent check's resume for this start was cancelled by
 confirm_exit to keep background work. Unit tests: the pure function only."""
 

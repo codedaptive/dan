@@ -1,3 +1,4 @@
+# codechi:test zit
 """Cached test outcomes exercised through zone-tool in a scratch repository."""
 import hashlib
 import json

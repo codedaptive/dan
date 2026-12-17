@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/read_job.py: one build queue job file read into the fields the deck shows."""
 from loop_support import deck_inputs
 import json

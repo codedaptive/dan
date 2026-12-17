@@ -1,3 +1,4 @@
+# codechi:test zut
 import pytest
 
 from dan.buildq.admission import team_slot

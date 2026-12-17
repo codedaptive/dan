@@ -1,3 +1,4 @@
+# codechi:test zit
 """Unit contracts for G4 slow-test reporting's failures."""
 from pathlib import Path
 from types import SimpleNamespace

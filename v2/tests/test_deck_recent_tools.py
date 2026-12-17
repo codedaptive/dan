@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/recent_tools.py: the last tool uses in transcript records."""
 import random
 import unittest

@@ -1,3 +1,4 @@
+# codechi:test rit
 """Plan exit confirmation and discard stale stop state at start."""
 import copy
 from contextlib import nullcontext

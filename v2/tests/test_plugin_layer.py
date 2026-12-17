@@ -1,3 +1,4 @@
+# codechi:test rit
 """codeteam v2 unit tests: the herdr plugin layer."""
 from pathlib import Path
 import unittest

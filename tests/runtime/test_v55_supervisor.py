@@ -1,3 +1,4 @@
+# codechi:test zit
 """Mail and tick decisions over the session's in-memory registry."""
 import json
 from types import SimpleNamespace

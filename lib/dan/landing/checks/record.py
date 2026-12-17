@@ -9,10 +9,8 @@ from pathlib import Path
 from dan.buildq.read_json import read_json
 from dan.landing.checks.context import tool_check_base, tool_check_key
 from dan.landing.folders.changes import uncommitted
-from dan.manifest.reader import runs_ccjin
 from dan.landing.records.lines import append_row
 from dan.landing.shared.commands import git, now
-from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -23,8 +21,7 @@ def record_tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None
     tool_check_key(team, top, wo). A path-limited check counts only if its paths cover every non-deleted file in
     the request's own diff. Nothing is recorded when the key names no work order record (team.wo_file; a zone folder
     or the integration folder), or when the folder holds an uncommitted change inside the record's paths (uncommitted,
-    the zone tool's root test records aside; on a team that runs ccjin, a change under validation/jin/ aside too,
-    since ccjin writes receipts there after the check). A row that cannot be written prints one stderr line; the
+    the zone tool's root test records aside). A row that cannot be written prints one stderr line; the
     check's exit stands either way."""
     try:
         key = tool_check_key(ports, team, top, wo)
@@ -50,10 +47,6 @@ def record_tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None
 def _dirty(ports: LandingPorts, team: Team, top: Path, rec: dict) -> bool:
     """Whether top holds an uncommitted change that keeps the run from being recorded."""
     lines = uncommitted(ports, {"tree": str(top), "paths": rec.get("paths")}, except_records=True).splitlines()
-    if not jin2(team.m) and runs_ccjin(team):
-        lines = [
-            line for line in lines if not all(path.startswith("validation/jin/") for path in line[3:].split(" -> "))
-        ]
     return bool(lines)
 
 
@@ -75,8 +68,6 @@ def own_commit_files(ports: LandingPorts, team: Team, top: Path, base: str, path
             ports, top, "log", "-z", "--no-merges", "--name-only", "--format=", "HEAD", "--not", base, *sides
         )
         files = sorted({*paths, *(f":(literal){name}" for name in own.split("\0") if name)})
-    if not jin2(team.m) and runs_ccjin(team):
-        files.append(":(exclude)validation/jin")
     return files
 
 
@@ -87,8 +78,7 @@ def own_diff_hash(ports: LandingPorts, team: Team, top: Path, base: str, paths: 
     merge: a partner request's folder sits on a merge with the partner zones' sides, so the pathspec is its paths
     plus every file its own commits touch (the non-merge commits above base that no partner side, a merge's second
     or later parent, reaches; below or above the merge), which keeps the partner's other files out of the
-    fingerprint and the request's own lines past its paths in. A linear folder's whole diff is its own. On a team
-    that runs ccjin (runs_ccjin) the pathspec also leaves out validation/jin/, the receipts that ride the commits.
+    fingerprint and the request's own lines past its paths in. A linear folder's whole diff is its own.
     Raises RuntimeError when git fails (git_stdout)."""
     diff = git_stdout(
         ports,

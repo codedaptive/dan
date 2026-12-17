@@ -1,3 +1,4 @@
+# codechi:test rit
 """Interface extraction and its public check command against real source/config files.
 
 Over 150 lines to retain the full extraction snapshot and all 18 public-command mutation rows,

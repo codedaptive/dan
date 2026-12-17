@@ -1,3 +1,4 @@
+# codechi:test rit
 """Wake's detached launch, its no-focus notice and sleep's unlimited wait, with no real processes."""
 import sys
 from types import SimpleNamespace

@@ -1,3 +1,4 @@
+# codechi:test zit
 """The manifest checker and zone guard must grant exactly the same lane access."""
 import json
 from pathlib import Path

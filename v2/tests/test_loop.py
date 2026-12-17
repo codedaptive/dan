@@ -1,3 +1,4 @@
+# codechi:test rit
 """Scheduler ticks, sleep and exit dialogs with scripted panes and in-memory mail and state."""
 import unittest
 from types import SimpleNamespace

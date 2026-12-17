@@ -1,3 +1,4 @@
+# codechi:test zit
 """Seat data and launch rules required of both implementations."""
 from dataclasses import replace
 import json

@@ -1,3 +1,4 @@
+# codechi:test rit
 """The web builds panel with jobs from two labelled queues."""
 import pytest
 

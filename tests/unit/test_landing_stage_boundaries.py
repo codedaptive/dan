@@ -1,3 +1,4 @@
+# codechi:test zit
 """Stage 2 restores only build changes. Stage 3 serializes each feature decision."""
 import json
 from types import SimpleNamespace

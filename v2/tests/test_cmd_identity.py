@@ -1,3 +1,4 @@
+# codechi:test rit
 """CLI halt and down must respect the running session identity."""
 from dan.testing.commands import commands
 from dataclasses import replace

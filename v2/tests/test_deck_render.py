@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for dan.deck.render's render: the screen drawn from a fixture snapshot, every screen's facts and
 colours (the screen tables, the *_cases functions: each row a deck_support.case, checked and reported on its own),
 every width, a failed source, FLEET's wrap, sparkline, the golden screen at 120 columns (deck_golden_120.txt) and

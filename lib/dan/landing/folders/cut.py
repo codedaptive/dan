@@ -22,8 +22,7 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     its mtimes, so, where the zone folder's build is current, the cloned build output is no longer older than them
     (slow#31 cause 2); other causes can still rebuild crates. No index at creation (the index is seeded lazily:
     SPEC §3); the manifest's [land] prepare runs in it. The record also keeps cut_paths, the paths as given (None: the
-    whole zone), beside its expanded paths (zone_folder_paths', which on a ccjin team also hold the covers of the
-    checks they fall under, read from ccjin in the zone folder), so a widen re-expands them; the folder is added with
+    whole zone), beside its expanded paths, so a widen re-expands them; the folder is added with
     them. With partners (ZONE or ZONE/REQUEST words, SPEC v5.5 §17 step 2) the folder sits on a merge of the zone's tip
     with each partner's side, and the record keeps the words under "partners", a landing set's member zones resolved
     to the set's own members (set_partners); a partner ccwuji refuses for a conflict raises JjError and makes no
@@ -44,7 +43,7 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     root_links(ports, team, path)
     base = out(ports, team.repo, "rev-parse", bookmark)
     rec = {"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
-           "bookmark": bookmark, "paths": zone_folder_paths(ports, team, zone, paths, checks_folder=zone_folder),
+           "bookmark": bookmark, "paths": zone_folder_paths(ports, team, zone, paths),
            "cut_paths": paths,
            "cut": now(ports), "base": base, "zone_boundary": base, "v55": True}
     if partners:

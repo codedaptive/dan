@@ -1,3 +1,4 @@
+# codechi:test rit
 """Launch export, resume and home isolation rules with in-memory sessions."""
 import os
 import re

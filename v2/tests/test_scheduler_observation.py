@@ -1,3 +1,4 @@
+# codechi:test rit
 """codeteam v2 tests: how fresh the loop's observation of herdr is, against in-memory panes and mail."""
 import unittest
 

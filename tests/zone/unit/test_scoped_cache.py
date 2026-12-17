@@ -1,3 +1,4 @@
+# codechi:test zit
 """A command runs again only when the code within its recorded scope changes."""
 import pytest
 

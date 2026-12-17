@@ -1,3 +1,4 @@
+# codechi:test rit
 """The standalone sccache shell entry chooses a private temporary directory."""
 import subprocess
 from pathlib import Path

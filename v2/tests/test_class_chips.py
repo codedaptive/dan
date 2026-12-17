@@ -1,3 +1,4 @@
+# codechi:test rit
 """class_chips (work order teamslot, decision 7): the BUILDS box's class chips. Unit tests: the pure function, with
 the renderer's dictionary filter and a stand-in number formatter."""
 import unittest

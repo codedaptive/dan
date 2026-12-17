@@ -1,3 +1,4 @@
+# codechi:test rit
 """Patrol instructions use the same backup wording for every team."""
 from types import SimpleNamespace
 

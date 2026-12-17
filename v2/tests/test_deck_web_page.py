@@ -1,3 +1,4 @@
+# codechi:test rit
 """The deck's browser page (lib/dan/deck/web): its ES modules pass node's check, and deck.js's renderDeck runs
 under node. These tests require Node. handleKey is
 test_deck_web_keys', visible test_deck_web_visible', and the served page test_deck_web_served_page'. Expected

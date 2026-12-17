@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for team_task_lists (deck/team_task_lists.py) through collect(): a team row's task_lists key."""
 from loop_support import deck_inputs
 from unittest.mock import patch

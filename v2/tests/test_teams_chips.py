@@ -1,3 +1,4 @@
+# codechi:test rit
 """teams_chips (work order teamslot, decision 7): the chips of the BUILDS teams row. Unit tests: the pure function
 only."""
 import unittest

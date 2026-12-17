@@ -1,3 +1,4 @@
+# codechi:test rit
 """Branch selection and detached job arguments over an in-memory checkout."""
 import tomllib
 from pathlib import Path

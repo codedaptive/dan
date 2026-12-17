@@ -1,3 +1,4 @@
+# codechi:test rit
 """live_fields (work order teamslot, decision 7): what the deck takes from a live runner's queue-runner.json. Unit
 tests: the pure function, with a stand-in for collect's finite."""
 import math

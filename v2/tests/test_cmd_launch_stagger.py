@@ -1,3 +1,4 @@
+# codechi:test rit
 """Unit tests for launch's staggered staff starts and its resume rule (up's, start_resumes), using a fake clock and runtime."""
 from dan.testing.commands import commands
 from dan.cli.cmd_launch import cmd_launch

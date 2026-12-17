@@ -2,7 +2,6 @@
 from collections.abc import Callable
 from typing import Protocol
 
-from dan.ports.ccjin import ReceiptJin
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.git import GitHistory, GitIndex, GitRefs, GitRemotes, GitWorktrees
@@ -19,6 +18,5 @@ class HookPorts(Protocol):
     proc: Proc
     git: HookGit
     guarded: HookGit
-    jin: ReceiptJin | None
     generated_key: Callable
     generated_crossing: Callable

@@ -1,3 +1,4 @@
+# codechi:test zit
 import json
 
 import pytest
@@ -24,3 +25,15 @@ def test_wait_in_queue(ports, monkeypatch, tmp_path, name, value):
     job = tmp_path / "job.json"
     ports.files.write_atomic(job, json.dumps({"state": "running"}))
     assert wait_in_queue(ports, tmp_path, job, 0) is None
+
+
+def test_ccjin_never_runs_without_admission(ports, monkeypatch):
+    from dan.buildq.slot import admission
+    from dan.model.errors import QueueUnavailable
+
+    def unavailable(*args):
+        raise QueueUnavailable("queue offline")
+
+    monkeypatch.setattr(admission, "write_job", unavailable)
+    with pytest.raises(QueueUnavailable, match="queue offline"):
+        admission.wait_for_turn(ports, "ccjin", ["prove", "--level", "rit"])

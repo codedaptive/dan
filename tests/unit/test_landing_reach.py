@@ -1,3 +1,4 @@
+# codechi:test zit
 """Landing owns scope selection. Package discovery and lock parsing have their own suites."""
 from pathlib import Path
 from types import SimpleNamespace

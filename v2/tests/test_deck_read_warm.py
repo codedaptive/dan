@@ -1,3 +1,4 @@
+# codechi:test rit
 """Tests for collect/read_warm.py: a worktree's warm lock."""
 from loop_support import deck_inputs
 import json
