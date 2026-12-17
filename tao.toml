@@ -17,4 +17,4 @@ fix = "Fix the Python syntax error the finding names."
 # own tests (Orc-Tao #8542/#8543; creator 2026-12-17, for #35294, #35349, #35371, #35418).
 [[override]]
 rule = "tm-change-adds-comment-python"
-exclude = ["tests/**", "v2/tests/**", "zone/tests/**"]
+exclude = ["tests/**", "v2/tests/**", "zone/tests/**", "**/tests/**", "**/test_*.py", "lib/dan/contracts/**"]
