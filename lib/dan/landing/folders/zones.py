@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from dan.landing.folders.ting_index import index_folder
 from collections.abc import Callable
 from contextlib import ExitStack, nullcontext
 from pathlib import Path
@@ -130,6 +131,7 @@ def ensure_zone_folder(ports: LandingPorts, team: Team, zone: str, *, wait: bool
         # effort, the build output that exists now; the hourly sweep marks what builds make later.
         ports.exclude(ports.build_dirs(folder))
     seed_folder(ports, team, folder, wait=False)
+    index_folder(ports, folder)
     return folder, bookmark
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dan.landing.folders.ting_index import forget_folder
 from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
@@ -93,6 +94,7 @@ def _save_and_discard(ports: LandingPorts, team: Team, tree: Path, rec: dict) ->
 
 def _remove_folder(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, force: bool, drop: bool) -> None:
     """Always try plain removal first unless the caller explicitly requested a drop."""
+    forget_folder(ports, tree)
     if not drop:
         tip = saved = None
         if force and ports.files.is_dir(tree) and own_work_tree(ports, tree):
