@@ -882,7 +882,7 @@ rit_selector = "rit_"
 v55 = true
 history = "ccwuji"   # the move from jj (SPEC v5.5 §11 step 3; Bob 12-08: switch now), creator 12-08
 # The root conftest loads dan.testing even in a sparse folder built without check covers.
-root_files = ["pyproject.toml", "conftest.py", "lib", "tao.toml", "tao", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles"]   # + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08)
+root_files = ["pyproject.toml", "conftest.py", "lib", "tao.toml", "tao", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles", "v2/codeteam2"]   # + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08; v2/codeteam2: bin/codeteam2 links to it and Jin must reach the link, Orc-Dan #35255, creator 12-17)
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]
