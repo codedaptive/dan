@@ -23,3 +23,12 @@ def test_no_ting_does_nothing(tmp_path):
     ports = folder_case()
     ports.find_tool = lambda name: (None, [])
     ting_index.index_folder(ports, tmp_path)
+
+
+def test_index_later_does_not_wait(tmp_path):
+    ports = folder_case()
+    ports.find_tool = lambda name: (name, [])
+    started = []
+    ports.proc.spawn_detached = lambda argv, **kw: started.append(list(argv)) or 1
+    ting_index.index_folder_later(ports, tmp_path)
+    assert started == [["ccting", "init", "-y", str(tmp_path)]]

@@ -14,6 +14,20 @@ def index_folder(ports: LandingPorts, folder: Path) -> None:
     _ting(ports, ["init", "-y", str(folder)], folder)
 
 
+def index_folder_later(ports: LandingPorts, folder: Path) -> None:
+    """`ccting init -y <folder>` started in the background, so a cut never waits on Ting's index queue (Dan2x-Creator
+    #15, 12-17: 45 inits queued behind one builder held every cut for up to 41 minutes). Jin refuses the folder until
+    the index is built, with the same fix, so the lead can start reading while it builds."""
+    find_tool = getattr(ports, "find_tool", None)
+    ccting = find_tool("ccting")[0] if find_tool else None
+    if not ccting:
+        return
+    try:
+        ports.proc.spawn_detached([ccting, "init", "-y", str(folder)], cwd=str(folder))
+    except ProcessError as error:
+        print(f"ccting init {folder}: {error}", file=sys.stderr)
+
+
 def forget_folder(ports: LandingPorts, folder: Path) -> None:
     """`ccting uninit --force <folder>` before the folder goes, so Ting keeps no index of a folder that is gone."""
     if getattr(ports, "files", None) and ports.files.is_dir(folder):

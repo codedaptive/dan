@@ -9,7 +9,7 @@ from dan.landing.folders.zones import ccwuji_folder_retry, ensure_zone_folder
 from dan.landing.landing.workspace import prepare
 from dan.landing.shared.commands import now, out
 from dan.runtime.provision import link_team_skills
-from dan.landing.folders.ting_index import index_folder
+from dan.landing.folders.ting_index import index_folder_later
 from dan.landing.wo_trees.links import root_links
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -73,7 +73,7 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
         team.save_wo(rec)
     clone_build_output(ports, zone_folder, path)
     prepare(ports, team, path)
-    index_folder(ports, path)
+    index_folder_later(ports, path)
     ports.exclude(ports.build_dirs(path))
     _, refused = link_team_skills(ports, path, team.root / "team" / "claude" / "skills")
     if refused:
