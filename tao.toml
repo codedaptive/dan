@@ -11,3 +11,10 @@ check = "syntax"
 config = "tao/mypy-syntax.ini"
 paths = ["**/*.py"]
 fix = "Fix the Python syntax error the finding names."
+
+# Jin 2 needs '# codechi:test <level>' on line 1 of every test file, and standard@2's comment rule reads it as an added
+# comment. Test files are left out of that rule until Tao 1.2.0's standard@3 knows the line, as tao.toml does for its
+# own tests (Orc-Tao #8542/#8543; creator 2026-12-17, for #35294, #35349, #35371, #35418).
+[[override]]
+rule = "tm-change-adds-comment-python"
+exclude = ["tests/**", "v2/tests/**", "zone/tests/**"]
