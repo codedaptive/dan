@@ -34,9 +34,11 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     if jin2(team.m):
         answer = prove_commit(ports, team, C)
         names = failures(answer)
-        row = {"time": now(ports), "commit": C, "result_ids": result_ids(answer)}
+        row = {"time": now(ports), "commit": C, "result_ids": result_ids(answer), "exit": answer["exit"]}
         if not team.lab:
             row["v54"] = True
+        if answer["exit"] not in (0, 1):   # a refusal proved nothing, so it is no validation row (Wuji #15530)
+            return row | {"result": "unproven", "tests": []}
         ports.files.append(team.dir / "validation-results.jsonl", json.dumps(row) + "\n")
         # Only live, complete answers can close findings or admit a promotion.
         if answer["exit"] and (answer["remaining"] or not names):

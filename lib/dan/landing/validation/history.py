@@ -14,7 +14,8 @@ def validation_rows(ports: LandingPorts, team: Team) -> list[dict]:
     path = team.dir / "validation-results.jsonl"
     rows = read_rows(ports.files, path, missing_ok=True)
     if jin2(team.m):
-        return [row for row in rows if "result_ids" in row]
+        # A row with no result ids and no exit is a refusal written before 12-17: it proved nothing (Wuji #15530).
+        return [row for row in rows if "result_ids" in row and (row["result_ids"] or "exit" in row)]
     return rows
 
 
