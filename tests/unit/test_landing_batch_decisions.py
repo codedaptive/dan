@@ -132,15 +132,17 @@ def test_first_zone_and_no_match(landing_case, monkeypatch, lookup, capsys):
 
 def test_integration_folder(landing_case, monkeypatch):
     ports, team = landing_case
-    ensure, seed = Mock(), Mock()
+    ensure, seed, register = Mock(), Mock(), Mock()
     monkeypatch.setattr(integration, "ensure_ccwuji_repo", ensure)
     monkeypatch.setattr(integration, "seed_folder", seed)
+    monkeypatch.setattr(integration, "index_folder_later", register)
     ports.exclude_build_dirs = Mock()
     ports.history.add_zone_folder = Mock(side_effect=lambda repo, path, *args: ports.files.ensure_folder(path))
     folder = integration.integration_folder(ports, team)
     assert integration.integration_folder(ports, team) == folder
     ports.exclude_build_dirs.assert_called_once_with(folder)
     assert ensure.call_count == seed.call_count == 2
+    assert register.call_args_list == [((ports, folder),), ((ports, folder),)]
     assert all(call.kwargs == {"wait": False} for call in seed.call_args_list)
 
 

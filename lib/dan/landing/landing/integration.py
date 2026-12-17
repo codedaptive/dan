@@ -7,6 +7,7 @@ import dan.landing.moves.worktree as moves_worktree
 from dan.landing.documents.squash import request_squash_ref
 from dan.landing.folders.index import seed_folder
 from dan.landing.folders.setup import ensure_ccwuji_repo
+from dan.landing.folders.ting_index import index_folder_later
 from dan.landing.land_files import (
     INTEGRATION_FOLDER,
 )
@@ -27,9 +28,8 @@ def integration_folder(ports: LandingPorts, team: Team) -> Path:
         # Q-58, S-11: marks, best effort, the build output that exists now;
         # the hourly sweep marks what builds make later.
         ports.exclude_build_dirs(folder)
-    # All three callers hold the landing lock: land_under_zit_lock (under cmd_land_change's), cmd_land_verdict and
-    # cmd_back_out, so the seed is started and never waited for here.
     seed_folder(ports, team, folder, wait=False)
+    index_folder_later(ports, folder)
     return folder
 
 
