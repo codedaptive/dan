@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from dan.landing.folders.ting_index import forget_folder, index_folder
 from dan.landing.landing.workspace import team_env
 from dan.landing.queue.followups import report_proof_time
 from dan.landing.shared.commands import GATE, die
@@ -65,8 +66,10 @@ def prove_commit(ports: LandingPorts, team: LandingTeam, commit: str) -> Proof:
     try:
         ports.git_history.add_worktree(str(team.repo), str(tree), commit, detached=True)
         try:
+            index_folder(ports, tree)   # Jin refuses a folder Ting has not indexed (Wuji #15485)
             return gate(ports, team, tree, level="rit", base=commit + "^")
         finally:
+            forget_folder(ports, tree)
             ports.git_history.remove_worktree(str(team.repo), str(tree), force=1)
     finally:
         ports.files.discard_folder(scratch)
