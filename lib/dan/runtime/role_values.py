@@ -171,16 +171,20 @@ class RoleValues(Resources):
     def _is_tool_dir(self, repo) -> bool:
         return self.ports.files.resolve(self.expand(Path(repo))) == self.ports.files.resolve(self.expand(self.TOOL_DIR))
 
+    def _owns_tool(self, t):
+        return bool(t.m.get("tool_owner")) or self._is_tool_dir(t.repo)
+
     def process_owner(self, t):
-        """`t` when its repo is TOOL_DIR, else the first team over TOOL_DIR/teams/*.toml whose repo is, else None. Runs at
-        every launch, so a manifest that does not load is skipped rather than raised."""
-        if self._is_tool_dir(t.repo):
+        """`t` when it owns the tool (its repo is TOOL_DIR, or its manifest says `tool_owner = true`: a team that works
+        in a clone of its own while the live tool runs from TOOL_DIR), else the first such team over
+        TOOL_DIR/teams/*.toml, else None. Runs at every launch, so a manifest that does not load is skipped."""
+        if self._owns_tool(t):
             return t
         for m in sorted(self.ports.files.glob(self.TOOL_DIR / "teams", "*.toml")):
             try:
                 o = self.Team(m)
             except (SystemExit, Exception):
                 continue
-            if self._is_tool_dir(o.repo):
+            if self._owns_tool(o):
                 return o
         return None

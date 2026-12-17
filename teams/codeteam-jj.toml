@@ -3,8 +3,9 @@
 # Not started until Bob says so.
 product = "dan"   # team codeteam-jj renamed dan (Bob 2026-12-10)
 orc_name = "Orc-Dan"
-repo = "/Users/bob/devlop/team-dan/design/dan"
-base = "main"
+tool_owner = true   # process requests from every team go to this team's creator line (its repo is a clone, not the live tool)
+repo = "/Users/bob/devlop/dan-1x"   # its own clone; the live tool checkout stays on main (Bob 12-16)
+base = "develop-1.x"   # the production line: develop-1.x is promoted to main (Bob 12-16)
 exchange = "exchange"
 integration = "integration"
 lane_branch_prefix = "lane/"
