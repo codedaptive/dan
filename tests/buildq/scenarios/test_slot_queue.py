@@ -72,6 +72,7 @@ def test_grant(ports, world, cargo, case, capsys):
     path = Path(argv[2])
     row = world.read(path.stem)
     assert row["kind"] == "slot" and row["class"] == "dev" and row["pid"] == ports.pid
+    assert row["binary"] == cargo
     assert row["command"] == ["cargo", "build"] and row["tool"] == "cargo" and row["key"] == "slot cargo"
     assert row["worktree"] == (None if case == "outside" else str(ports.cwd))
     assert row["team"] == (None if case == "outside" else "team-x")
@@ -92,14 +93,18 @@ def test_grant(ports, world, cargo, case, capsys):
     assert sum(p.invocation.argv[0] == cargo for p in ports.proc.processes.values()) == 1
 
 
-@pytest.mark.parametrize("args,env", [
-    (["build"], {"CODETEAM_SLOT_HELD":"1"}), (["build"], {"CODETEAM_BUILDQ_TICKET":"x"}),
-    (["clippy", "--version"], {}), (["build", "--help"], {}), (["check", "-V"], {})])
-def test_direct(ports, cargo, args, env):
+@pytest.mark.parametrize("name,args,env", [
+    ("cargo", ["build"], {"CODETEAM_SLOT_HELD":"1"}), ("cargo", ["build"], {"CODETEAM_BUILDQ_TICKET":"x"}),
+    ("cargo", ["clippy", "--version"], {}), ("cargo", ["build", "--help"], {}), ("cargo", ["check", "-V"], {}),
+    ("ccjin", ["prove"], {"CODETEAM_SLOT_HELD":"1"})])
+def test_direct(ports, cargo, name, args, env):
+    tool = cargo if name == "cargo" else str(Path(cargo).parent / name)
+    if name == "ccjin":
+        ports.files.write_atomic(Path(tool), "ccjin", mode=0o700)
     ports.env.update(env)
-    assert command(ports, "cargo", args) == [cargo, *args]
+    assert command(ports, name, args) == [tool, *args]
     assert ports.env.items() >= env.items()
-    assert execute(ports, cargo, args, 7) == 7
+    assert execute(ports, tool, args, 7) == 7
     assert not ports.files.glob(ports.root / "run/queue", "*.json")
 
 

@@ -20,8 +20,15 @@ class ForwardSignals:
         self.child: int | None = None
         self.held: list[int] = []
         self.due: dict[int, float] = {}
+        self.waiting = False
+
+    def between(self) -> None:
+        """The child has ended and this process waits before starting another: a signal now ends this process."""
+        self.child, self.held, self.due, self.waiting = None, [], {}, True
 
     def receive(self, n: int, _frame: object) -> None:
+        if self.waiting:
+            raise SystemExit(128 + n)
         if n in (signal.SIGINT, signal.SIGQUIT):
             self.due.setdefault(n, self.ports.clock.monotonic() + PASS_ON_AFTER)
         elif self.child:
@@ -38,7 +45,7 @@ class ForwardSignals:
 
     def started(self, child: int) -> None:
         """The child exists: what was held goes to it now, and later signals go straight to it."""
-        self.child = child
+        self.child, self.waiting = child, False
         for n in self.held:
             self._send(n)
 

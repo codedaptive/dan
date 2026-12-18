@@ -38,8 +38,7 @@ class RunnerStart(RunnerChild):
                 self.guarded(job, lambda j: self.write(j["ticket"], {"cost": self.cost_of(j, cfg)}, expect="queued"))
 
     def class_order(self, cls: str, jobs: list[dict]) -> list[dict]:
-        """The class's queued jobs in start order (round_robin over each team's last start). A job whose reading
-        raises, or that raised earlier in this decision, is left out (RunnerJobRaise.guarded)."""
+        """Oldest front jobs first, then round-robin by team, skipping jobs that raised this decision."""
         last: dict = {}
 
         def note(j: dict) -> None:
@@ -47,8 +46,11 @@ class RunnerStart(RunnerChild):
         for j in jobs:
             if j.get("class") == cls and j.get("started") is not None:
                 self.guarded(j, note)
-        return round_robin([j for j in jobs if j.get("class") == cls and j.get("state") == "queued"
-                            and j["ticket"] not in self.raised], last)
+        front, regular = [], []
+        for j in jobs:
+            if j.get("class") == cls and j.get("state") == "queued" and j["ticket"] not in self.raised:
+                (front if j.get("front") else regular).append(j)
+        return sorted(front, key=lambda j: j["submitted"]) + round_robin(regular, last)
 
     def head(self, cls: str, jobs: list[dict], startable: Callable[[dict], bool]) -> dict | None:
         """The class's next job: the first in its start order that is startable; a job whose test raises is not."""
@@ -73,7 +75,9 @@ class RunnerStart(RunnerChild):
             return self.ports.rules.startable(job, jobs, guard.hold, warm, port)
 
         ok = lambda j: self.guarded(j, startable, False)  # noqa: E731
-        if (job := self.ports.rules.team_slot(jobs, CLASSES, ok)) is not None:
+        front = [j for j in jobs if j.get("state") == "running" or j.get("front")]
+        team = self.ports.rules.team_slot
+        if (job := team(front, CLASSES, ok) or team(jobs, CLASSES, ok)) is not None:
             return job, "team"
         if sum(1 for j in running if j.get("guarantee") == "quick") < QUICK_MAX:
             quick = [j for j in jobs if j.get("state") == "queued" and ok(j)

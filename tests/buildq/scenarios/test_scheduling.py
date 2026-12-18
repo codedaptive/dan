@@ -32,9 +32,17 @@ def test_run_lifecycle(world, runner, ports):
     assert all(world.files.info(p).mode == 0o600 for p in world.files.glob(world.q, "*"))
 
 
-@pytest.mark.parametrize("budget", [1, 2])
-def test_class_order(world, runner, ports, budget):
+@pytest.mark.parametrize("budget,front", [
+    (1, False), (2, False), pytest.param(1, True, id="front-before-older"),
+])
+def test_class_order(world, runner, ports, budget, front):
     ports.env["CODETEAM_BUILD_BUDGET"] = str(budget)
+    if front:
+        world.put("older", submitted=1000)
+        world.put("retry", submitted=1001, front=True)
+        runner.tick()
+        assert (world.read("retry")["state"], world.read("older")["state"]) == ("running", "queued")
+        return
     world.put("D1")
     if budget == 2:
         world.put("D2")

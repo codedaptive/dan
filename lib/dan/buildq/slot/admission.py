@@ -6,6 +6,8 @@ from pathlib import Path
 from dan.buildq.launch import start_runner
 from dan.buildq.pid_started import pid_started
 from dan.buildq.queue import queue_lock, store_job
+from dan.buildq.slot.queued_twin import queued_twin
+from dan.buildq.slot.served import Served
 from dan.buildq.slot.worktree import build_worktree
 from dan.model.errors import QueueUnavailable
 from dan.paths.queue import queue_path
@@ -40,7 +42,7 @@ def slot_class(ports):
     return "dev"
 
 
-def write_job(ports, q, name, args, *, format_stamp=stamp):
+def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=stamp, front=False) -> Path:
     worktree = build_worktree(ports)
     ticket = format_stamp(ports.clock.now(), Stamp.TICKET) + "-" + ports.ticket_suffix()
     job = {"ticket": ticket, "kind": "slot", "class": slot_class(ports), "key": f"slot {name}", "command": [name, *args],
@@ -50,8 +52,14 @@ def write_job(ports, q, name, args, *, format_stamp=stamp):
            "record": None, "cost": None, "estimated_start": None, "warm_lock": warm_lock(ports), "test_flags": [],
            "tool": name, "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
            "position": None}
+    if binary:
+        job["binary"] = binary
+    if front:
+        job["front"] = True
     ports.files.ensure_folder(q, private=not ports.files.exists(q))
     with queue_lock(ports, q):
+        if twin := queued_twin(ports, q, job):
+            return twin
         store_job(ports, q, ticket, job)
     return q / f"{ticket}.json"
 
@@ -123,7 +131,10 @@ def claim_fallback(ports, q, jf, why):
         job = json.loads(ports.files.read_text(jf))
         before = job["state"]
         if before == "queued":
-            job.update(state="running", started=ports.clock.now(), fallback=True, reason=f"fallback: {why}", position=None)
+            if job.get("tool") == "ccjin":
+                job.update(state="broken", finished=ports.clock.now(), reason=why)
+            else:
+                job.update(state="running", started=ports.clock.now(), fallback=True, reason=f"fallback: {why}", position=None)
             store_job(ports, q, job["ticket"], job)
         return before
 
@@ -146,10 +157,11 @@ def same_build_running(ports, q, name, args):
             j = json.loads(ports.files.read_text(f))
         except (OSError, ValueError):
             continue
-        if j.get("kind") == "slot" and j.get("state") in ("queued", "running") and j.get("worktree") == worktree \
-                and j.get("command") == cmd and j.get("pid") and j["pid"] != ports.pid:
-            if ports.proc.pid_alive(j["pid"], started=pid_started(j)):
-                return j
+        if (j.get("kind"), j.get("state"), j.get("worktree"), j.get("command")) != ("slot", "running", worktree, cmd):
+            continue
+        pid = j.get("pid")
+        if pid and pid != ports.pid and ports.proc.pid_alive(pid, started=pid_started(j)):
+            return j
     return None
 
 
@@ -164,34 +176,29 @@ def wait_for_same_build(ports, q, name, args):
         ports.clock.sleep(5)
 
 
-def wait_for_turn(ports, name, args):
-    """Waits for this build's turn, or falls back to running it now. Returns the job file, or None when none could be
-    written."""
+def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False) -> Path | None:
+    """Return our job file or a direct fallback, or raise Served for a completed twin."""
     q = queue_path(ports.env, ports.expand, lambda: ports.root)
     jf = None
     try:
-        wait_for_same_build(ports, q, name, args)
-        jf = write_job(ports, q, name, args)
+        while True:
+            wait_for_same_build(ports, q, name, args)
+            path = write_job(ports, q, name, args, binary=binary, front=front)
+            if not Served.wait_if_joined(ports, path, name):
+                jf = path
+                break
         wait_in_queue(ports, q, jf, ensure_runner(ports, q))
+    except Served:
+        raise
     except Exception as e:
         why = str(e) if isinstance(e, QueueUnavailable) else f"{type(e).__name__}: {e}"
-        if name == "ccjin":
-            # A fallback launch would bypass the machine limit.
-            if jf:
-                with queue_lock(ports, q):
-                    job = json.loads(ports.files.read_text(jf))
-                    if job["state"] == "running":
-                        return jf
-                    if job["state"] == "queued":
-                        job.update(state="broken", finished=ports.clock.now(), reason=why)
-                        store_job(ports, q, job["ticket"], job)
-            raise QueueUnavailable(why) from e
-        granted = False
         if jf:
             try:
-                granted = claim_fallback(ports, q, jf, why) == "running"
+                if claim_fallback(ports, q, jf, why) == "running":
+                    return jf
             except Exception:
                 pass
-        if not granted:
-            ports.report(f"codeteam-slot: build queue unavailable ({why}); running the build now")
+        if name == "ccjin":
+            raise QueueUnavailable(why) from e
+        ports.report(f"codeteam-slot: build queue unavailable ({why}); running the build now")
     return jf

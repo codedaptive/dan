@@ -56,26 +56,36 @@ class RunnerReconcile(RunnerSettleOver):
             self.guarded(job, lambda j: self.reconcile_job(j, table))
 
     def reconcile_job(self, job: dict, table: dict[int, tuple[int, float]]) -> None:
-        state, slot = job.get("state"), job.get("kind") == "slot"
-        if state == "queued" and slot and not self.ports.proc.pid_alive(job.get("pid"), started=pid_started(job)):
-            self.settle(job, "broken", reason="submitter gone before start")
-        elif state == "running" and slot:
+        state, kind = job.get("state"), job.get("kind")
+        if state == "queued":
+            if kind == "slot":
+                pid, stamp = job.get("pid"), pid_started(job)
+            elif kind == "run" and job.get("submitter") is not None:
+                pid, stamp = job["submitter"], job.get("submitted")
+            else:
+                return
+            if not self.ports.proc.pid_alive(pid, started=stamp):
+                self.settle(job, "broken", reason="submitter gone before start")
+        elif state == "running" and kind == "slot":
             self.reconcile_slot(job)
         elif state == "running":
             self.reconcile_run(job, table)
 
     def reconcile_run(self, job: dict, table: dict[int, tuple[int, float]]) -> None:
-        """A running run job: one with no pid is given its child's (child_pid); one whose process is over settles
-        (finish_run), and its child is forgotten only once that settle returns, so a settle that raises keeps the
-        child's exit for the next decision and for RunnerJobRaise; a live one is watched for a hang."""
+        """Watch a live child or repeat, requeue or settle an ended run before forgetting its exit."""
         if job.get("pid") is None and (job := self.child_pid(job)) is None:
             return
         over, rc = self.ended(job)
         if over:
-            if rc == 5 and job.get("stopped") is None and job_jin(self.ports, job):
-                self.start_child(job | {"jin2": True}, repeat=True)
-                return
-            self.finish_run(job, rc)
+            if rc in (4, 5) and job.get("stopped") is None and job_jin(self.ports, job):
+                if rc == 5:
+                    self.start_child(job | {"jin2": True}, repeat=True)
+                    return
+                self.write(job["ticket"], {"state": "queued", "front": True, "pid": None, "started": None,
+                                           "position": None, "hold": None, "record_mtime": None, "guarantee": None,
+                                           "submitter": None}, expect="running")
+            else:
+                self.finish_run(job, rc)
             self.forget_child(job["ticket"])
             return
         cpu = self.ports.rules.tree_cpu(job["pid"], table, exclude=(self.ports.pid,),

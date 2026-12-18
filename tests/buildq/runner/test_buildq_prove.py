@@ -22,8 +22,13 @@ def queued(world, ports):
 @pytest.mark.parametrize("count,passes,code,verdict", [
     (0, True, 0, "PASS"), (1, True, 0, "PASS"), (1, False, 1, "FAIL"),
     (2, True, 0, "PASS"), (2, False, 1, "FAIL"), (3, True, 0, "PASS"),
+    pytest.param(0, True, 4, "REQUEUE", id="exit-4-requeues-front"),
 ])
-def test_proof_job(queued, world, runner, ports, count, passes, code, verdict):
+def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict):
+    if code == 4:
+        ports.env["CODETEAM_BUILD_BUDGET"] = "1"
+        runner.start(world.put("B", cost=1))
+        monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4})
     ports.jin.tests = {f"case{i}": Check((), lambda files: passes) for i in range(count)}
     ports.jin.pending = max(0, count - 1)
     world.write(queued["record"], {"result": "FAIL", "exit": 42})
@@ -34,6 +39,11 @@ def test_proof_job(queued, world, runner, ports, count, passes, code, verdict):
     assert call.argv == ("ccjin", "prove", "--level", "zut", "--json") and call.cwd == queued["worktree"]
     assert call.new_session and call.env["CODETEAM_BUILDQ_TICKET"] == "T"
     assert call.env["PATH"] == "/team" and call.env["CODETEAM_SLOT_HELD"] == "1"
+    if code == 4:
+        runner.tick()
+        job = world.read("T")
+        assert (job["state"], job["pid"], job["started"], job.get("front")) == ("queued", None, None, True)
+        return
     runner.reconcile_run(first, {})
     for _ in range(count - 1):
         second = world.read("T")
