@@ -826,6 +826,15 @@ home = "/Users/bob/devlop/team-dan/design/Designer-Dan"
 permission_mode = "bypassPermissions"
 
 [[assistants]]
+name = "Director-Dan"
+agent = "director"
+model = "gpt-6.3-astra(medium)"   # Bob 2026-12-18: Directors for every team, started pilot-style by creator until Dan's director-seat change lands
+effort = "medium"
+job = "Director: watches the orchestrator and designer against the playbook and tracks delivery (only green integration counts); one NOTE for a stall, then Bob through codeteam-question; hands-on asks to creator; one STATUS line to Bob and the moot fact 'director status dan' every check; never code, builds, work orders or design rulings"
+home = "/Users/bob/devlop/team-dan/design/Director-Dan"
+permission_mode = "bypassPermissions"
+
+[[assistants]]
 name = "Kong"
 agent = "spec-guard"
 model = "claude-haiku-5-5"   # spec-guard haiku-5.5-high, fallback sol-6.1-high (Bob, 2026-11-10: Kong replay bench, 28 cases)
