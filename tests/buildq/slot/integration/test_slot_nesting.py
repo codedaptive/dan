@@ -48,7 +48,7 @@ def test_ccjin_uses_only_its_own_runner_ticket(ports, tmp_path, monkeypatch, adm
     ports.files.write_text(queue / f"{ticket}.json", json.dumps(dict(state="running", jin2=admitted, pid=ports.pid)))
     ports.env.update(ZONE_CCJIN="/tools/ccjin", CODETEAM_QUEUE_DIR=str(queue), CODETEAM_BUILDQ_TICKET=ticket)
     calls = []
-    monkeypatch.setattr(admission, "wait_for_turn", lambda p, name, args: calls.append(name))
+    monkeypatch.setattr(admission, "wait_for_turn", lambda p, name, args, **kwargs: calls.append(name))
     args = ["prove", "--level", "zut"]
     assert command(ports, "ccjin", args) == ["/tools/ccjin", *args]
     assert calls == ([] if admitted else ["ccjin"])

@@ -70,6 +70,8 @@ class RunnerStart(RunnerChild):
         full = sum(job_jin(self.ports, job) for job in running) >= cfg.ccjin_slots
 
         def startable(job):
+            if job.get("ting_wait"):
+                return False
             if full and job_jin(self.ports, job):
                 return False
             return self.ports.rules.startable(job, jobs, guard.hold, warm, port)

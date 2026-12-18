@@ -138,6 +138,14 @@ def test_estimate_refreshed(world, runner, ports):
     assert world.read("E2")["estimated_start"] == pytest.approx(world.read("E1")["started"] + 5, abs=.5)
 
 
+@pytest.mark.parametrize("ting_wait,expected", [(True, "queued"), (False, "running")], ids=["index-wait", "ready"])
+def test_index_wait_scheduling(world, runner, ting_wait, expected):
+    fields = {"ting_wait": True} if ting_wait else {}
+    world.put("T1", kind="slot", tool="ccjin", command=["ccjin", "prove"], front=True, **fields)
+    runner.tick()
+    assert world.read("T1")["state"] == expected
+
+
 @pytest.mark.parametrize("hold", ["swap", "warm"])
 def test_transient_hold(world, runner, ports, hold):
     load, lock = world.q / ".load", world.q / ".warm"

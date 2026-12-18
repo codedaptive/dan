@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-from buildq.slot.wiring import LocalSlot
+from buildq.slot.wiring import LocalSlot, exit_like_tool
 from dan.buildq.slot.client import command
 from dan.buildq.slot.served import Served
 from dan.model.errors import QueueUnavailable, ToolNotFound
@@ -28,7 +28,7 @@ if __name__ == "__main__":
     try:
         argv = command(ports, name, args)
     except Served as error:
-        sys.exit(error.code)
+        exit_like_tool(ports, error.code)
     except (ToolNotFound, QueueUnavailable) as error:
         sys.exit(str(error))
     os.execve(argv[0], argv, ports.env)

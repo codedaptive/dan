@@ -1,5 +1,4 @@
 # codechi:test zit
-import json
 from pathlib import Path
 
 import pytest
@@ -9,7 +8,7 @@ from dan.model.process import Result
 
 
 @pytest.mark.parametrize("name,args,first,expected,retry", [
-    pytest.param("ccjin", ["prove", "--level", "zut"], 4, 7, True, id="prove-requeues"),
+    pytest.param("ccjin", ["prove", "--level", "zut"], 4, 0, True, id="prove-requeues"),
     pytest.param("ccjin", ["prove"], 0, 0, False, id="prove-success"),
     pytest.param("cargo", ["build"], 4, 4, False, id="cargo-exit-four"),
 ])
@@ -31,20 +30,26 @@ def test_run_slot_job(ports, world, name, args, first, expected, retry):
 
     def run(call):
         calls.append(list(call.argv))
-        return 0, Result(first if len(calls) == 1 else 7)
+        if len(calls) == 2:
+            row = world.read("original")
+            assert row["state"] == "running" and not row.get("ting_wait")
+            assert world.files.glob(world.q, "*.json") == [job_file]
+        return 0, Result(first if len(calls) == 1 else 0)
 
     def grant():
-        paths = [p for p in world.files.glob(world.q, "*.json") if p != job_file]
-        assert len(paths) == 1
-        row = json.loads(world.files.read_text(paths[0]))
+        row = world.read("original")
         observed.append(row.copy())
-        world.write(paths[0], row | {"state": "running"})
+        assert row["state"] == "queued" and not row.get("ting_wait")
+        assert world.files.glob(world.q, "*.json") == [job_file]
+        world.write(job_file, row | {"state": "running", "started": ports.clock.now()})
 
     class Index:
         def ready(self, folder):
             index_calls.append(folder)
-            assert world.read("original")["state"] == "done"
-            assert world.read("original")["exit"] == 4
+            row = world.read("original")
+            assert row["state"] == "queued" and row["front"] is True
+            assert row["started"] is None and row["ting_wait"] is True
+            assert row.get("exit") != 4
             assert world.files.glob(world.q, "*.json") == [job_file]
             if len(index_calls) == 2:
                 ports.clock.call_later(0.1, grant)
@@ -55,18 +60,14 @@ def test_run_slot_job(ports, world, name, args, first, expected, retry):
     ports.proc.programs[tool] = run
     assert run_slot_job(ports, ForwardSignals(ports), job_file, tool, args) == expected
     original = world.read("original")
-    assert (original["state"], original["exit"]) == ("done", first)
+    assert (original["state"], original["exit"]) == ("done", expected)
     assert calls == [[tool, *args]] * (2 if retry else 1)
+    assert world.files.glob(world.q, "*.json") == [job_file]
     if retry:
         assert index_calls == ["/work/team-x/project", "/work/team-x/project"]
         assert len(observed) == 1
-        assert observed[0]["state"] == "queued"
         assert observed[0]["front"] is True
         assert observed[0]["command"] == [name, *args]
         assert observed[0]["worktree"] == "/work/team-x/project"
-        assert len(world.files.glob(world.q, "*.json")) == 2
-        retried = world.read(observed[0]["ticket"])
-        assert (retried["state"], retried["exit"]) == ("done", 7)
     else:
         assert not index_calls
-        assert world.files.glob(world.q, "*.json") == [job_file]
