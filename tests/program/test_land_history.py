@@ -1,4 +1,4 @@
-# codechi:test zut
+# codechi:test rit
 """Resolve the history operations read by landing packages and J6."""
 import ast
 

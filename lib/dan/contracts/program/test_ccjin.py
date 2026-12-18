@@ -1,7 +1,8 @@
-import subprocess
-"""Private Git project for the CLI, and a scripted process for continuation exits."""
 import json
+import os
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -21,7 +22,7 @@ def project(request, git_seed, tmp_path, monkeypatch):
             "test_a": Check((), lambda _: True),
             "test_b": Check((), lambda _: False, level="zit"),
         }), tmp_path
-    binary = executable("ccjin")
+    binary = _real_ccjin()
     root = checkout(git_seed, tmp_path, monkeypatch)
     (root / "jin.toml").write_text(f'''levels = ["zut", "zit", "rit"]
 [[zone]]
@@ -38,7 +39,6 @@ roots = ["tests"]
     for case, level, result in (("a", "zut", True), ("b", "zit", False)):
         (root / f"tests/test_{case}.py").write_text(f"# codechi:test {level}\ndef test_{case}(): assert {result}\n")
     git(root, "add", "tests")
-    # Jin asks Ting for reach and levels. A test's Ting is its own: a private state folder, never the machine's server.
     state = tmp_path / "ting-state"
     monkeypatch.setenv("CCTING_STATE_DIR", str(state))
     subprocess.run([executable("ccting"), "init", "-y", str(root)], check=True, capture_output=True, timeout=120)
@@ -46,9 +46,19 @@ roots = ["tests"]
     return Ccjin(ProcAdapter(), binary), root
 
 
+def _real_ccjin():
+    executable("ccjin")
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        path = Path(folder or ".") / "ccjin"
+        if path.is_file() and os.access(path, os.X_OK):
+            with path.open("rb") as head:
+                if b"codeteam-slot" not in head.read(4096):
+                    return str(path)
+    pytest.fail("only codeteam-slot wrappers of ccjin are on PATH; the contract needs the real ccjin")
+
+
 def _stop_ting(state):
     """End the Ting server and builder this test started under its own state folder, and nothing else."""
-    import os
     import signal
     for name in ("builder.pid", "server.pid"):
         try:
