@@ -4,7 +4,7 @@ import json
 
 import pytest
 from dan.buildq.runner.main import main
-from dan.testing.buildq import locked
+from dan.testing.buildq import child, locked
 
 
 def test_run_lifecycle(world, runner, ports):
@@ -139,9 +139,10 @@ def test_estimate_refreshed(world, runner, ports):
 
 
 @pytest.mark.parametrize("ting_wait,expected", [(True, "queued"), (False, "running")], ids=["index-wait", "ready"])
-def test_index_wait_scheduling(world, runner, ting_wait, expected):
+def test_index_wait_scheduling(world, runner, ports, ting_wait, expected):
     fields = {"ting_wait": True} if ting_wait else {}
-    world.put("T1", kind="slot", tool="ccjin", command=["ccjin", "prove"], front=True, **fields)
+    world.put("T1", kind="slot", tool="ccjin", command=["ccjin", "prove"], front=True,
+              pid=child(ports.proc, 0, 60), **fields)
     runner.tick()
     assert world.read("T1")["state"] == expected
 

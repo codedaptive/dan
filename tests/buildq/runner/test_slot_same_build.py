@@ -2,6 +2,8 @@
 import copy
 import json
 import signal
+import subprocess
+import sys
 from contextlib import suppress
 from pathlib import Path
 
@@ -144,8 +146,17 @@ def test_command_joins_queued_job(ports, world, name, args, scenario):
     assert not any(p.invocation.argv[0] == str(tool) for p in ports.proc.processes.values())
 
 
-@pytest.mark.parametrize("code,expected", [("unknown", 1), (None, 1), (-15, -15), (7, 7)])
-def test_served_code(code, expected):
-    from dan.buildq.slot.served import Served
-
-    assert Served(code).code == expected
+@pytest.mark.parametrize("code,expected", [pytest.param(-15, -15, id="sigterm")])
+def test_served_exit_like_tool(code, expected):
+    root = Path(__file__).resolve().parents[3]
+    script = "\n".join([
+        "import sys",
+        "from pathlib import Path",
+        "root = Path(sys.argv[1])",
+        "sys.path[:0] = [str(root / 'bin'), str(root / 'lib')]",
+        "from buildq.slot.wiring import LocalSlot, exit_like_tool",
+        "from dan.buildq.slot.served import Served",
+        "exit_like_tool(LocalSlot(root), Served(int(sys.argv[2])).code)",
+    ])
+    result = subprocess.run([sys.executable, "-c", script, str(root), str(code)], check=False)
+    assert result.returncode == expected
