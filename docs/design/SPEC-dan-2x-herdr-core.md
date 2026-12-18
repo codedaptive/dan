@@ -1,0 +1,421 @@
+# SPEC: Dan 2.x on herdr-core
+
+- **Status:** accepted for step 1 (the terminals port), step 2 (one seat end to end, §11), step 3 (team memory,
+  §10) and the two items of §12 (seat tabs, timed wakes). The other steps up to 10 are the plan; each is specified in
+  full here before it is ordered.
+- **Date:** 2026-12-17
+- **Who decided:** Bob, 2026-12-17, through creator (dan-2x #4, #14): the Herdr app and helpers in other harnesses are
+  part of 2.0, Dan 2.x has a week or two, and the done list in §8 is good for now. Folded from the draft
+  `~/dev_docs/code-chi.ai/work/DRAFT-SPEC-dan-2x-herdr-core-2026-12-17.md` (ADR 2001). 2.x's ADRs are numbered
+  from 2001, apart from 1.x's, so a 1.x hotfix merged into `develop-2.x` never brings a second file under one number.
+
+## 1. What Dan 2.x is
+
+Dan 2.x is Dan with its agents running in herdr-core (`hc`), not in Herdr TUI and tmux. The process does not change:
+branch flow v5.5, the gates, the seats, Wuji, Jin and Tao stay as they are in 1.x. What changes is how Dan starts an
+agent, learns its state, delivers its mail and stops it.
+
+The purpose (Bob, 2026-12-15): a stable Python Dan that is clean, structured and easy to patch, good enough to stay a
+real option after Duàn exists. herdr-core serves that by retiring Dan code, not by adding features.
+
+2.x is built on `develop-2.x` in `~/devlop/dan-2x` and published to `candidate`. Dan 1.x stays in production on `main`
+and takes hotfixes until 2.x replaces it in one step (§8).
+
+What 2.x does not change: no gate, no Jin call and no Wuji call. A fault found in those is a 1.x fault: it goes to
+creator (Dan-Creator for Dan 1.x), is fixed on 1.x, and comes to 2.x as a merged hotfix.
+
+## 2. What was checked on this Mac (2026-12-17)
+
+- `hc` 0.1.23 is installed beside Herdr TUI 0.9.5. The two share nothing.
+- Claude Code 2.1.328 reports its status to hc: started with `hc run --bg`, `hc get` showed
+  `status: {app: claude-code, state: idle}`.
+- Codex 0.163.0 reports its status too (`app: codex, state: idle`). Codex must be started with `--no-daemon`.
+- The API is a published schema (`hc schema`, OpenRPC, 49 methods) over a local socket, JSON-RPC 2.0, one message per
+  line. `hello` reports the protocol generation (1) and the method list; `server.status` reports the core's version.
+  The project's rule is that the API only grows: a test in its repository fails on any change that would break a
+  client of the last release. It is marked preview, version 0.x.
+- A status record carries `state` (idle, working, done, blocked or error) and, when blocked, `kind` (permission,
+  question or auth) when the program says.
+
+A real turn, seen by hand by Dan2x-Creator at 06:20 on 2026-12-17: Claude Code 2.1.328 under hc 0.1.23, in its own
+`HC_SESSION`, read from hc events (dan-2x #33). This is a one-time observation, not a test: no test Jin proves starts
+a model or reads an API token (dan-2x #30).
+
+- A turn goes status `working`, then status `done`, then a turn event `{turn: n, state: done}`. The status comes
+  before the turn event.
+- While working, a status can carry `msg` (seen: `Creating empty probe file`).
+- An API failure gives status `error` with `msg` (seen: `API Error: 400 unknown provider for model ...`) and a turn
+  event with state `error`.
+- Plain `claude` with no login gives status `blocked` with kind `auth` and msg `Login reached its time limit`. Team
+  seats start through `claude-home`, which has the login.
+- `terminal.send` answered `{started: true, status: done, turn: 1}`.
+
+Not yet seen: `blocked` for a permission prompt (auto mode ran the command); Codex in a real turn; behaviour with a
+team's number of agents; Antigravity.
+
+## 3. What herdr-core gives Dan
+
+| Dan needs | 1.x | 2.x on hc |
+|---|---|---|
+| Start an agent | a herdr workspace, tab and pane, then the launch line typed into it | `terminal.run` with a name, folder, labels and the first task |
+| Know its state | read the screen and the transcript | `status` events: idle, working, done, blocked, error; `turn` events when a turn ends |
+| Know it ended | pane and process checks | `finished` and `lost` events with the exit code |
+| Deliver mail | type into the pane after checking nobody is typing | `terminal.send`, which waits for a person's unfinished draft |
+| Wait for a turn | poll | `terminal.wait` |
+| Stop a turn | send Esc | `terminal.interrupt` |
+| Read output | `agent read` | `terminal.read` |
+| Answer a prompt | send keys | `terminal.keys` |
+| Another machine | `codeteam-stop`, `-move`, `-start` over SSH | `machine.add`, then the same calls with the machine's name |
+| Bob takes over | the TUI | `hc attach <name>`, or the Herdr app |
+
+## 4. What Dan keeps doing itself
+
+- **Restart after a reboot or a core crash.** hc brings back a shell, not the agent. Dan restarts the seat and resumes
+  its conversation, as in 1.x.
+- **Permission prompts.** `blocked` says an agent is waiting. Dan still decides and presses the keys.
+- **Mail.** The mail store, routing, holds and the record of what was delivered are Dan's. hc only carries the text.
+- **Walls for harnesses other than Claude Code.** The zone guard is a Claude Code hook. A Codex or Antigravity
+  agent's diff is checked against the walls at the gate.
+- **Limits.** How many agents and helpers run at once.
+- **Transcript reading** for tokens, models and cost.
+
+## 5. How Dan uses hc
+
+- **One adapter on the socket.** Dan talks to hc through its socket API in one adapter, never by running `hc` once per
+  call: events need a connection that stays open.
+- **One path.** No fallback to the TUI in 2.x. Two runners is the double path that made 1.x hard to patch.
+- **A version floor.** Dan records the hc version it was proven against, 0.1.23, and protocol generation 1. At
+  connect it reads the version from `server.status` and the generation from `hello`, and refuses an older core or
+  another generation, naming the update command.
+- **Labels.** Every terminal Dan starts carries `dan.team`, `dan.zone` and `dan.seat`, so `hc ls` and the Herdr app
+  show who it is. For the Herdr app it also carries `herdr.space` (one per team) and `herdr.tab` (the seat's tab, by
+  the rule in §12.1). The app shows a terminal with those labels in that space and tab, and makes a space or tab for an id it does
+  not know (`~/devlop/3rdParty/herdr-app/defaults/AGENTS.md`, lines 146 to 156). Naming a space is an app command
+  (`herdr-app do space.rename`) and is optional. This is read from the app's guide and not yet seen in a running app;
+  step 6 proves it.
+- **Never the running core.** A test that starts hc uses its own `HC_SESSION` and scratch XDG folders. Nothing in
+  2.x's build or tests stops, restarts or writes to the core already running on the machine.
+
+## 6. Order of work
+
+Each step is ordered on its own, after the one before it lands. Only step 1 is ordered now. The two items of §12 are
+not tied to hc: each is ordered on its own once step 1 has landed, beside step 2.
+
+1. **The terminals port.** Beside the existing panes port, and touching nothing else:
+   - a port `lib/dan/ports/terminals.py` with the calls of §3: run, list and get, label, send, wait, interrupt, read,
+     keys, kill and remove, and a stream of status, turn, finished and lost events;
+   - an adapter `lib/dan/adapters/terminals.py` that speaks hc's socket API (§5), with the version floor;
+   - a fake `lib/dan/fakes/terminals.py`;
+   - one contract suite `lib/dan/contracts/test_terminals.py` that runs against both the fake and a real `hc` started
+     under its own `HC_SESSION` and scratch XDG folders, with one line per contract in `CONDITIONS.md`.
+
+   **Done:** all four are on `develop-2.x`, and the contract suite passes against the fake and against a real hc. On
+   the real hc, a small script that reports its status (OSC 7501) shows every state (idle, working, blocked with its
+   kind, done and error) and the turn events, through the port's events. No test starts a model. No caller moves to
+   the port in step 1. The panes port stays until step 9.
+2. **One seat end to end** (creator, 2026-12-17, dan-2x #275, #278): start one seat through the port, deliver one
+   message, see its turn end from events, stop it, as §11 says. **Done:** §11.6.
+3. **Team memory** (creator, 2026-12-17, dan-2x #203): the port, its two adapters, the fake, the contract suite and
+   the verbs of §10, with §10.5's readers moved onto the port. It comes before the scheduler moves to events because
+   steps 4 and 5 rewrite idle clear and the launch script, which read and write the handoff. With the port in first,
+   they change once. **Done:** §10.7.
+4. **The scheduler on events.** State comes from hc events. Each screen reader is deleted as its last caller goes.
+5. **Start, stop, halt and restart** of a whole team on hc, with Dan's own restart after a reboot.
+6. **Bob's view: the Herdr app** (Bob, 2026-12-17). Dan lays out a space per team, and the tabs of §12.1, through
+   the labels in §5.
+7. **Machines.** omega as an hc machine; a team moved with no scripts.
+8. **Helpers in other harnesses** (Bob, 2026-12-17: inside 2.0). A lead starts a helper in its own terminal with hc,
+   in Claude Code, Codex or another harness, gives it a task and gets its report back as a message. Dan supplies:
+   - the roles as hc templates, generated from the agent catalog;
+   - the walls: a helper outside Claude Code has its diff checked against the zone's walls at the gate;
+   - the limits: how many helpers a lead and a machine may run, counted by Dan;
+   - the cost: each helper's tokens read from its own harness and added to the request's total;
+   - the hand-back: a helper's report is checked for its required parts before the lead acts on it.
+9. **Delete what is left of herdr and tmux.** One path only.
+10. **Docs, then publish to `candidate`.**
+
+## 7. What is retired
+
+Each item is confirmed by its lane before it is deleted, in step 4, 5, 7 or 9. Sizes are from `develop-2.x` at
+`5546ae0f1`.
+
+- `lib/dan/adapters/panes.py` and its port (36 calls over herdr and tmux, 334 lines): replaced by the terminals port.
+- `v2/codeteam2/herdr/` (starting and checking the herdr server).
+- Most of `lib/dan/screen/` (19 files, 375 lines): reading a draft from the input box, the API retry line, the API
+  error line, insert mode, which agent view a pane shows, the task-list focus. The permission prompt reader stays
+  until the blocked state is shown to be enough.
+- In `lib/dan/scheduler/` (100 files, 3,989 lines), the parts that exist only to drive panes: making and finding
+  panes, tabs and workspaces, the typing and identity refusals, the screen holds, own-paste repair, leaving a
+  subagent's view, closing exited panes, and the API retry and stall watchers where status events cover them.
+- The team move scripts (`codeteam-stop`, `codeteam-move`, `codeteam-start`) where hc machines cover them.
+
+About 180 files outside tests mention herdr or tmux. Not all of them go; the lanes sort them.
+
+## 8. Done
+
+Dan 2.0 is done when all of these hold on this Mac (Bob, 2026-12-17: good for now):
+
+1. A team runs on hc from `up` to `down`, and Bob's 30-minute test passes on it: a one-file fix by Dan's own lanes,
+   through the normal path, live in under 30 minutes.
+2. No Dan code reads screen text to learn whether an agent is working, idle or finished.
+3. No Dan code names herdr TUI or tmux.
+4. A Mac reboot brings the team back with one command.
+5. A team runs on omega from this Mac with no move scripts.
+6. Bob can find and take over any agent in the Herdr app, laid out by Dan, and from `hc ls` and `hc attach`.
+7. A lead completes a request using a helper in another harness, inside the walls, limits and cost count of §6
+   step 8.
+8. Every seat reaches decisions, its handoff, the milestone status and questions only through the verbs of §10, and
+   the one contract suite passes on both adapters (creator, 2026-12-17, dan-2x #203).
+
+Then the switch: `main` moves to `candidate`'s tip, each team is stopped on the TUI and started on hc, and 1.x is
+frozen. Teams move one at a time, since an agent cannot be carried from the TUI to hc.
+
+## 9. After 2.0: Jin zones by kit
+
+2.0 keeps the four zones of `jin.toml` as they were: `bin`, `dan`, `share` and `v2` (creator, 2026-12-17, dan-2x
+#84). Zones that follow the kits are the direction after 2.0: one zone per tool interface, per logic kit and per data
+or pure kit, with the composition code and the test helpers in zones of their own (ADR 2002 has the map).
+
+It waits on two changes to Jin, which Jin-Creator has taken on (creator, 2026-12-17, dan-2x #94):
+
+- **Merge advice.** On 2.x, `cjin init` advised 23 merges, and every one rested on a use Ting bound by name only in
+  one direction. Its advice also changed between runs. Both are Jin bugs, fixed after SPEC-jin §6.8.
+- **Shared zones.** SPEC-jin §4.13 counts what a test is built from as inside its zone. For Python, init counts each
+  import of `model` types or `fakes` stand-ins as a use of another zone. Counted that way, about 4 in 10 of Dan's
+  tests would leave their kit's zone and gate only at landing. Creator would not change where tests gate because of
+  how the tool counts use (dan-2x #84). Jin will let a zone be declared shared (data types, interfaces, stand-ins),
+  so a test that uses a shared zone stays in its own zone.
+
+When both have shipped, the map is tried again from the designer's report and Orc-Dan2x's three `cjin init` outputs,
+which are kept as the record.
+
+## 10. Team memory
+
+Bob, 2026-12-17, through creator (dan-2x #174, #194). Bob's part: agents act only through Dan's verbs, never on
+storage; one port with two adapters, moot facts and ledger files, picked in the manifest; a fake; one contract suite
+that both adapters pass; role text names only the verbs. The rest is the designer's (ADR 2004). It is step 3
+of §6 (creator, dan-2x #203).
+
+### 10.1 What it is
+
+A team's memory is what its seats must keep across a compaction or a restart: the questions for Bob, each seat's
+handoff, the decisions, and the milestone status. In 2.x an agent keeps it only through Dan's verbs. It never writes
+those files or calls moot for them itself. Behind the verbs is one port with two adapters, moot or plain files in the
+team's folder, and the manifest picks one.
+
+### 10.2 The verbs
+
+| Verb | What it does | What it replaces |
+|---|---|---|
+| `codeteam-question <manifest> ask`, `answered`, `withdraw`, `list`, `check` | Asks Bob a question. The arguments and rules are today's. | Nothing changes for the caller; its storage moves behind the port. |
+| `codeteam2 handoff <manifest>` | Writes the calling seat's handoff from standard input. `--read [<seat>]` prints a seat's handoff. | Writing `ledger/reports/handoff.md` by hand, and the handoff entry in moot's journal. |
+| `codeteam2 decide <manifest> <subject> <text> [--by <who>]` | Records the decision on a subject. It replaces the decision already on that subject, which is kept as replaced. | The interim moot fact `decision <team> <subject>`. |
+| `codeteam2 decisions <manifest> [<words>] [--replaced]` | Lists the decisions whose subject holds the words, newest first. `--replaced` adds the replaced ones. | Searching moot's facts. |
+| `codeteam2 milestone-status <manifest> [<text>]` | With text, sets the team's milestone status, replacing it. Without text, prints it. | The interim moot fact `milestone status <team>`. |
+
+- Each verb records who called it, from `CODETEAM_SESSION`, as `say` does. A seat writes only its own handoff.
+- `decide` is the name of 1.x's interim verb. If 1.x's verb ships first, 2.x keeps its arguments. It also keeps 1.x's
+  file location and line format for the files adapter, so nothing moves at the switch.
+- When the adapter's store does not answer, the verb fails with the reason and a non-zero exit. It never writes to the
+  other store.
+
+### 10.3 The port
+
+- **The port:** `lib/dan/ports/team_memory.py`, with the reads and writes behind the five verbs. It takes and returns
+  plain records (a question, a handoff, a decision, a milestone status), whose types live in `lib/dan/model/`.
+- **Two adapters:** `lib/dan/adapters/team_memory_files.py` and `lib/dan/adapters/team_memory_moot.py`.
+- **A fake:** `lib/dan/fakes/team_memory.py`.
+- **One contract suite:** `lib/dan/contracts/test_team_memory.py`. It runs against the fake and both adapters, with
+  one line per contract in `CONDITIONS.md`.
+  - The moot run uses a scratch estate, never a team's own.
+  - If moot offers no scratch estate, that is a request to moot's team, made through the designer.
+- **Only the program picks the adapter,** from the manifest. No other Dan code names the files or the moot subjects.
+- **`moot_call`:** the scheduler uses it today (`lib/dan/scheduler/moot_call.py`). If the moot adapter needs it, it
+  moves to the lowest place both can reach. It is never copied.
+
+### 10.4 The two adapters
+
+The manifest chooses: `[memory] backend = "moot"` or `"files"`.
+
+- With no key, the backend is moot when the memory plugin is installed (the test in SPEC-branch-flow-v5.5 §24), and
+  files otherwise.
+- The choice holds for the whole team. Nothing switches backend on its own.
+
+| Record | files | moot |
+|---|---|---|
+| Questions | `<team home>/questions.md` and `questions-closed.md`, as today. The moot adapter uses the same files. | The same files. |
+| A decision | One line in `<team home>/ledger/decisions.md`: `- <subject> \| <date> \| <who> \| <text>`. A replaced line moves to `decisions-replaced.md`, with the date it was replaced. | A fact with the subject `decision <team> <subject>`. A replaced fact is retired, naming what replaced it. |
+| The milestone status | `<team home>/ledger/milestone-status.md`, replaced whole. | A fact with the subject `milestone status <team>`. The old fact is retired. |
+| A seat's handoff | `<team home>/ledger/handoffs/<seat>.md`, replaced whole. | A memory at `seat/<product>/<seat key>/handoff`, the key that idle clear already uses. |
+
+- **Questions stay in the file under both adapters.** The status bar counts them on every refresh and must always
+  show that number (Bob, 2026-11-09). The count must not depend on a network call or on moot being up.
+- **The moot subjects are the interim agent file's.** Facts filed during the interim are read as they are.
+- **A files-adapter write** takes the file's lock and replaces the file whole, as `codeteam-question` does.
+
+### 10.5 What moves behind the port
+
+- `bin/codeteam-question` writes through the port.
+- The status bar (`bin/codeteam-statusline`) and the questions view (`lib/dan/plugin/cmd_questions.py`) read through
+  it.
+- The handoff readers read and write through it: `lib/dan/hooks/zone_guard/mode_start.py`,
+  `lib/dan/team/team_write_launch_script.py`, `lib/dan/runtime/scripts.py` and idle clear
+  (`lib/dan/scheduler/runtime_idle_clear.py`).
+- Role text names only the verbs. The agent catalog is creator's, so the designer asks creator for that change when
+  the verbs land.
+
+### 10.6 Not in this section
+
+- The interim agent file also keeps `current milestone <team>`, `decision needed <team> <id>` and
+  `next review <team>` in moot. Bob's five verbs do not name them, so they stay as the interim file says until he
+  does.
+- Moving a team's records from one adapter to the other.
+
+### 10.7 Done
+
+1. The port, both adapters, the fake and the contract suite are on `develop-2.x`. The suite passes against the fake,
+   the files adapter and a scratch moot estate.
+2. The five verbs work on a team on each adapter.
+3. The readers named in §10.5 go through the port. No Dan code outside the two adapters names the files or the moot
+   subjects.
+
+## 11. One seat end to end (step 2)
+
+Creator asked for this plan on 2026-12-17 (dan-2x #275) and accepted it (#278). It is step 2 of §6. It moves no
+caller of the panes port: the scheduler moves to events in step 4, and a team's start and stop move in step 5.
+
+### 11.1 What it proves
+
+Steps 4 and 5 build on these pieces, so this step shows they work together for one seat first:
+- the seat's own launch script runs in an hc terminal;
+- its first turn ends, and Dan sees that in the events;
+- one delivered message's turn ends, and Dan sees that in the events too;
+- the seat stops when asked.
+
+### 11.2 The seat
+
+- **Which seat:** the orchestrator seat (`orc`) of a throwaway team made for the run, never a live team. Every
+  manifest has one. It is a staff seat, so it needs no lane folder and no zone render, and it starts in the team's
+  repository.
+- **Launch script:** the one `Team.write_launch_script` writes today, unchanged, with the first prompt in it. Step 5
+  rewrites the script.
+
+### 11.3 The four pieces
+
+Each piece takes the terminals port (§6 step 1) as an argument. It lives in the lowest place that both the scheduler
+(step 4) and a team's start and stop (step 5) can reach, and never in the scheduler's pane code.
+
+1. **Start.** `Terminals.run` is called with:
+   - the seat's agent name;
+   - its folder;
+   - `bash <launch script>`, as the pane runs it today;
+   - the labels of §5: `dan.team`, `dan.zone` and `dan.seat`, plus `herdr.space` (the team) and `herdr.tab` (the
+     seat's tab, §12.1) for step 6.
+
+   No `task` is passed, because the first prompt is in the script. Dan keeps the address that `run` returns, and
+   sends to and stops that address, never the name: a later run can reuse a name.
+2. **Turn end, from events.** Dan opens the port's event stream for the seat's labels before it starts or sends, so a
+   quick turn is not lost to a race.
+   - A turn has ended at the first `turn` event for the seat's address after the start or the send.
+   - The event's state (`done` or `error`) is the turn's outcome. The `status` event before it carries the message,
+     if there is one.
+   - A `missed` event means the core dropped events. Dan then reads the terminal with `get` and takes the turn count
+     and the status from there.
+3. **Deliver.** A transport on the terminals port sits beside `PromptTransport`, and the program picks it as it picks
+   that one.
+   - It sends today's `[codeteam]` prompt text (`message_text`) to the seat's address with `Terminals.send`.
+   - A `TerminalError` becomes `Refused`, with hc's kind, as herdr's errors do today.
+   - As today, a message is marked delivered only after the transport returns.
+4. **Stop.** Dan sends `/exit` with `Terminals.send` to the seat's address, then waits for the `finished` event for
+   that address, with its exit code, from the stream. The forced stop, Claude's exit dialogs and a kill after a wait
+   are step 5's.
+
+### 11.4 Tests
+
+- **Unit tests:** one set for each piece, against the fake terminals.
+- **The `Transport` contract suite:** `lib/dan/contracts/test_transport.py`, with one line per contract in
+  `CONDITIONS.md`. It runs against the terminals transport, on the fake terminals and on a real hc, and against any
+  stand-in that the scheduler's tests use for a transport. The herdr transport is not added, because step 9 deletes
+  it.
+- **One end-to-end test at the program** (house rule 7). It runs against a real hc under its own `HC_SESSION` and
+  scratch XDG folders, using step 1's fixture moved to where both suites reach it, never copied.
+  - `CODETEAM_CLAUDE_BIN` points the launch script at a stand-in agent, so no test starts a model (dan-2x #30).
+  - The stand-in grows from step 1's status agent and is not a copy of it. For its first prompt (the script's last
+    argument) and for each line it is sent, it reports `working`, then `done`, and keeps what it received. On `/exit`
+    it exits 0.
+  - The test checks that:
+    1. the seat starts with the five labels;
+    2. its first turn ends;
+    3. one message put in the throwaway team's mail is delivered;
+    4. the stand-in received exactly Dan's prompt text;
+    5. that turn's end comes from the events;
+    6. the message is marked delivered;
+    7. `/exit` ends the seat with a `finished` event and exit code 0.
+  - Each wait has a bound. When a wait passes its bound, the test fails and names the wait.
+
+### 11.5 Seen once, not a test
+
+The step 2 lead makes one observation (creator, 2026-12-17, dan-2x #278). It is not a test that Jin proves.
+- **The run:** one real seat, started through its launch script (`bash`, then `claude-home`) with no
+  `CODETEAM_CLAUDE_BIN`, in a scratch `HC_SESSION`. It takes one short turn, then gets `/exit`.
+- **Already seen (§2):** a `claude-home` turn under hc, and `send`'s answer with its turn number.
+- **Still unseen, which this run shows:**
+  - whether Claude Code reports its status to hc when the launch script's `bash` starts it;
+  - what `/exit` gives: the `finished` event, its exit code, and any dialog.
+- **The record:** the lead hands back the event lines, and the designer records them in §2.
+
+### 11.6 Done
+
+1. The four pieces, their unit tests, the `Transport` contract suite and the end-to-end test are on `develop-2.x`,
+   and Jin proves them.
+2. The observation of §11.5 is recorded in §2.
+3. No caller of the panes port moves in step 2.
+
+## 12. Seat tabs and timed wakes
+
+Bob, 2026-12-18, through creator (dan-2x #320, Orc-Dan2x #321), queued for 2.x. Neither item is tied to hc. Each is
+ordered on its own once step 1 has landed, beside step 2 (§6). The designer's calls are recorded in ADR 2006.
+
+### 12.1 Which tab a seat sits in
+
+| Tab | Seats |
+|---|---|
+| `direct` | The Director (an `[[assistants]]` entry with agent `director`) and the designer (role `designer`). |
+| `Orc-<team>`, the orchestrator's display name (`Orc-Dan2x` on this team) | The orchestrator and the lander (`[seats] lander`, Nagatha). |
+| `staff` | Every other staff seat, as today. |
+| The lane's name | Each lane, as today. |
+
+- **One rule gives a seat's tab.** It is today's `tab_of` (`lib/dan/scheduler/runtime_tab_of.py`), changed in
+  place. It moves to the lowest place that both the herdr panes and step 2's start can reach, and it is never copied.
+- **Who uses it.** The herdr panes use the rule until step 9, and the `herdr.tab` label uses it from step 2.
+- **The first tab.** The workspace's first tab is still the orchestrator's. It is named `Orc-<team>`, where today it
+  is named `orc`.
+- **What does not change.** Nothing in `v2/codeteam2/herdr/` changes. Step 6 shows the tabs in the Herdr app.
+
+### 12.2 A timed wake
+
+- **The setting.** An `[[assistants]]` entry may set `timed_wake_min`. The Director's entry sets 30.
+- **What the loop sends.** Every `timed_wake_min` minutes, the team's loop puts one REQUEST from `codeteam` in that
+  seat's mail, on the seat's own channel: `Timed check (every <n> min): do your full check.` The seat's role says
+  what its check is.
+- **How it is delivered.** From there it is mail like any other. It starts an absent staff seat, and it waits for a
+  turn end.
+- **Never more than one waiting.** No timed wake is added while an earlier one to that seat is still undelivered.
+  The time of the last one sent is kept in the seat's record, so a restarted loop does not send one early.
+- **None while the team is halted, or while the seat is held.**
+- **Left out of team idle.** A seat with a timed wake does not count in `team_idle`
+  (`lib/dan/patrol/team_idle.py`): neither its state nor its last work counts. Its timed turns would otherwise keep a
+  stuck team looking busy, and the TEAM IDLE WITH WORK line would never come.
+- **The pilot's launchd job.** `com.codeteam.director-wake.dan-2x` is setup, which is creator's. It is removed when
+  the team runs on a Dan that has the timed wake, so the Director is never woken twice.
+
+### 12.3 Done
+
+1. The rule of §12.1 is on `develop-2.x` with its unit tests, and both the herdr panes and the `herdr.tab` label use
+   it.
+2. The timed wake and the `team_idle` exclusion of §12.2 are on `develop-2.x`, and Jin proves them. The tests show
+   that a seat with `timed_wake_min`:
+   - gets one REQUEST per period;
+   - never has two waiting;
+   - gets none while the team is halted;
+   - is ignored by `team_idle`.
