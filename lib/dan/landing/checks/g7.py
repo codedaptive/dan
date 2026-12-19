@@ -15,6 +15,7 @@ from dan.landing.landing.workspace import Lock, team_env
 from dan.landing.publication.gate import prove_landing
 from dan.landing.shared.commands import die, now
 from dan.landing.shared.records import save_record
+from dan.landing.shared.without_dead_g7 import without_dead_g7
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -57,6 +58,9 @@ def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
 def _landing(ports: LandingPorts, team: Team) -> dict:
     with Lock(ports, team):
         rec = _read(ports, team)
+        live = without_dead_g7(ports, rec)
+        if "g7_started" in live:
+            die(ports, f"g7-run: G7 started at {live['g7_started']} (g7-run pid {live['g7_pid']}) still runs")
         if jin2(team.m):
             for key in (
                 "g7",
@@ -68,12 +72,12 @@ def _landing(ports: LandingPorts, team: Team) -> dict:
                 "result_ids",
             ):
                 rec.pop(key, None)
-            rec["g7_started"] = now(ports)
-            save_record(ports, team.dir / LANDING_FILE, rec)
+        elif not rec.get("g7"):
             return rec
-        if rec.get("g7"):
-            rec["g7_started"] = now(ports)
-            save_record(ports, team.dir / LANDING_FILE, rec)
+        rec["g7_started"] = now(ports)
+        rec["g7_pid"] = ports.pid
+        rec["g7_birth"] = ports.proc.birth(ports.pid)
+        save_record(ports, team.dir / LANDING_FILE, rec)
     return rec
 
 

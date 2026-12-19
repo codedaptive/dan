@@ -1,3 +1,4 @@
+- A G7 marker whose g7-run is dead, or that names no pid, counts as absent — tests/unit/test_landing_backout.py::test_back_out_refused_only_by_live_g7
 - A lab team uses its base and lists only readable open work orders — tests/unit/test_landing_jobs.py::test_lab_team_and_record_round_trip
 - Cleanup directories come from the zone makefile — tests/unit/test_landing_workspace.py::test_clean_dirs_reads_zone_makefile
 - A held finding is claimed once on publication — tests/unit/test_landing_request_guards.py::test_publication_claims_each_held_finding_once

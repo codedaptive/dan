@@ -1,0 +1,29 @@
+# codechi:test zit
+"""Back out landings with running or abandoned G7 markers."""
+from types import SimpleNamespace
+
+import pytest
+
+from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE, POSITIONS_FILE
+from dan.landing.landing.backout import cmd_back_out
+from dan.testing.g7_marker import g7_marker
+
+
+@pytest.mark.parametrize("state,exit_code", [("live", 5), ("dead", None), ("legacy", None)])
+def test_back_out_refused_only_by_live_g7(landing_case, state, exit_code):
+    ports, team = landing_case
+    team.m["land"] = {"seed_index": False}
+    ports.files.ensure_folder(team.repo / ".git")
+    ports.files.ensure_folder(team.root / INTEGRATION_FOLDER)
+    team.save_record(team.dir / "ccwuji-setup.json", {})
+    team.save_record(team.dir / POSITIONS_FILE, {"refs": {"refs/heads/main": "base"}})
+    ports.history.reset_integration = lambda *args: "base"
+    path = team.dir / LANDING_FILE
+    team.save_record(path, {"batch": [{"change_id": "A"}], "base": "base", **g7_marker(ports, state)})
+    code = None
+    try:
+        cmd_back_out(ports, team, SimpleNamespace(hold=[], because=[]))
+    except SystemExit as exc:
+        code = exc.code
+    assert code == exit_code
+    assert ports.files.exists(path) is (state == "live")

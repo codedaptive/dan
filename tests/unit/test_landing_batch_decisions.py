@@ -26,6 +26,7 @@ from dan.landing.landing import (
 from dan.landing.moves import records, report, retry
 from dan.landing.publication import backfill, reset
 from dan.model.errors import JjError
+from dan.testing.g7_marker import g7_marker
 
 
 @pytest.mark.parametrize("missing,expected", [(None, ["B", "C", "A"]), ("app", ["B"]), ("core", ["B"])])
@@ -62,18 +63,26 @@ def test_conflicting_batch_arguments(landing_case):
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("guard", ["no_build", "g7_started", None])
-def test_add_to_waiting_batch(landing_case, monkeypatch, guard):
+@pytest.mark.parametrize(
+    "guard,cause",
+    [
+        ("no_build", "land-change: A is landed and waits for its verdict"),
+        ("g7_started", "land-change: G7 started at then (g7-run pid {pid})"),
+        (None, None),
+    ],
+)
+def test_add_to_waiting_batch(landing_case, monkeypatch, capsys, guard, cause):
     ports, team = landing_case
     rec = {"change_id": "A"}
     monkeypatch.setattr(batch, "batch_queue", lambda p, t: {"A": "app", "B": "web"})
     add = Mock()
     monkeypatch.setattr(assemble, "_add", add)
     if guard:
-        rec[guard] = True
+        rec.update(g7_marker(ports, "live") if guard == "g7_started" else {guard: True})
         with pytest.raises(SystemExit) as exc:
             assemble.add_to_landed(ports, team, "land-change", None, rec)
         assert exc.value.code == 5
+        assert cause.format(pid=rec.get("g7_pid")) in capsys.readouterr().err
         add.assert_not_called()
     else:
         assemble.add_to_landed(ports, team, "land-change", None, rec)

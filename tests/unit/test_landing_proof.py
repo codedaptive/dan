@@ -14,6 +14,7 @@ from dan.landing.folders import zit
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.publication import gate
 from dan.model.process import Result
+from dan.testing.g7_marker import g7_marker
 from dan.testing.landing_folders import folder_case
 
 
@@ -61,6 +62,8 @@ def test_g4_never_accepts_fresh_or_writes_receipts(case):
 
 def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
     ports, team = case
+    marker = g7_marker(ports, "live")
+    ports.pid = marker["g7_pid"]
     tip = "tip"
     monkeypatch.setattr(gate, "integration_tip", lambda *_: tip)
     path = team.dir / LANDING_FILE
@@ -70,7 +73,8 @@ def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
     assert stop.value.code == 0
     assert [call[:4] for call in ports.jin.calls] == [("prove", team.root / INTEGRATION_FOLDER, "rit", "origin")]
     row = json.loads(ports.files.read_text(path))
-    assert set(row) == {"time", "base", "position", "g7_started", "g7_tested", "result_ids"}
+    assert set(row) == {"time", "base", "position", "g7_started", "g7_pid", "g7_birth", "g7_tested", "result_ids"}
+    assert row["g7_pid"] == ports.pid and row["g7_birth"] == marker["g7_birth"]
     assert row["g7_tested"] == tip and row["result_ids"]
 
 

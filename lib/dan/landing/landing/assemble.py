@@ -17,6 +17,7 @@ from dan.landing.land_files import (
 )
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.shared.commands import CONFLICT, GATE, die, now, out
+from dan.landing.shared.without_dead_g7 import without_dead_g7
 from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -213,21 +214,30 @@ def _record(base: str, members: list[dict], time: str, changed: list[str], level
 def add_to_landed(ports: LandingPorts, team: Team, what: str, change: str | None, rec: dict) -> None:
     """land-change while the landing `rec` waits in LANDING_FILE (SPEC v5.5 §8, "Adding to a landed batch"). The
     batch form (`change` None) adds every squash batch_queue holds that is not one of rec's members, in its order
-    (approval order, a set whole and in set order), while rec has no "g7_started" (its G7 not started) and no
-    "no_build" (published without G7). land_batch lands them after rec's members, which are never merged again; a set
+    (approval order, a set whole and in set order), unless "no_build" (published without G7) or a live g7-run
+    blocks the add. A live run refuses the batch form with "G7 started at <time> (g7-run pid <pid>)", exit 5.
+    A dead or pid-less marker counts as absent; when squashes are added, the batch record drops it with that run's
+    "g7_failed" and "g7_failures". land_batch lands them after rec's members, which are never merged again; a set
     member that is skipped or conflicts puts integration back on rec's position. Any added: the record keeps rec's
     members and fields, with the added members after them and "added" its time, and waits for one verdict over the
     whole batch (wait_for_verdict). None added: rec and integration stay as they were, exit 2 when any conflicted,
-    else 3. A named change, or nothing to add, is refused, exit 5, naming each change that waits."""
-    if change is None and "g7_started" not in rec and "no_build" not in rec:
-        landed = {member["change_id"] for member in landing_membership.landing_members(rec)}
+    else 3. A named change, or nothing to add, is refused, exit 5, naming each change that waits, with the record
+    unchanged."""
+    cleared = without_dead_g7(ports, rec)
+    ids = [member["change_id"] for member in landing_membership.landing_members(cleared)]
+    if change is None and "no_build" not in cleared:
+        if "g7_started" in cleared:
+            die(ports, f"{what}: G7 started at {cleared['g7_started']} (g7-run pid {cleared['g7_pid']})")
         with jj_failures(ports, what):
             queue = landing_batch.batch_queue(ports, team)
+        landed = set(ids)
         added = {change_id: queue[change_id] for change_id in queue if change_id not in landed}
         if added:
-            _add(ports, team, rec, added)
+            if cleared is not rec:
+                cleared.pop("g7_failed", None)
+                cleared.pop("g7_failures", None)
+            _add(ports, team, cleared, added)
             return
-    ids = [member["change_id"] for member in landing_membership.landing_members(rec)]
     if len(ids) == 1:
         die(ports, f"{what}: {ids[0]} is landed and waits for its verdict: land-verdict {ids[0]} pass|fail")
     die(ports, f"{what}: {' '.join(ids)} are landed and wait for one verdict: land-verdict pass|fail")

@@ -59,15 +59,6 @@ def test_back_out_requires_one_reason_per_hold(landing_case, hold, reasons):
     assert exc.value.code == 2
 
 
-def test_started_batch_cannot_back_out(landing_case):
-    ports, team = landing_case
-    path = team.dir / LANDING_FILE
-    team.save_record(path, dict(batch=[dict(change_id="A")], g7_started="then"))
-    with pytest.raises(SystemExit) as exc:
-        backout.cmd_back_out(ports, team, SimpleNamespace(hold=[], because=[]))
-    assert exc.value.code == 5 and ports.files.exists(path)
-
-
 @pytest.mark.parametrize(
     "diff,expected",
     [
