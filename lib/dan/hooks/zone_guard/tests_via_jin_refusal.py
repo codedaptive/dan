@@ -111,7 +111,8 @@ def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str
     if cmd == "parallel":
         lines = parallel_command(words[1:], packages_only)
         if lines is None:
-            deny(PKG_ROUTE + "`parallel` runs tests outside ccjin; run `make zone-test-one DIR=<package>`")
+            _refuse(ctx, "parallel", None, words)
+            return None
         for line in lines:
             check_command(ctx, line, cwd, True, envs)
         return None
