@@ -166,8 +166,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST tool-check [PATH ...] [--wo WO]   the check slot's cctao check, or [land] check_command, at the
                                              git top, its findings recorded under WO (default: the work order whose
                                              tree it is; in the integration folder, the first squash waiting for a
-                                             verdict; else the folder's name) (exit 0: clean or security findings
-                                             only; 1: a quality error; 2: the check could not run). Run with no PATH
+                                             verdict; else the folder's name) (exit 0: clean, or findings that only
+                                             warn: rule, security or covers-nothing; 2: the check could not run; 5:
+                                             cctao's engine failed). Run with no PATH
                                              in a request folder with nothing uncommitted, it records its exit and
                                              the folder's tree in checks/WO.jsonl; join needs a passing record on
                                              the request's last commit's tree (else exit 3)

@@ -59,9 +59,24 @@ def invoke(s):
     return exc.value.code
 
 
-@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (3, 2), (4, 0), (5, 5), (-9, 2)])
-def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
-    report = json.dumps({"exit": code, "findings": []})
+@pytest.mark.parametrize(
+    "code,expected,last",
+    [
+        (0, 0, None),
+        (1, 0, "tool-check: passes; rule findings warn (recorded: W#1)"),
+        (3, 2, None),
+        (4, 0, "tool-check: passes with security findings only (recorded: W#1)"),
+        (5, 5, None),
+        (-9, 2, None),
+    ],
+)
+def test_exit_code_mapping_and_recorder(setup, capsys, code, expected, last):
+    findings = (
+        [{"severity": "error", "path": "app/a.py", "line": 7, "rule": "q1", "what": "bad", "kind": "quality"}]
+        if code == 1
+        else []
+    )
+    report = json.dumps({"exit": code, "findings": findings})
     setup.cctao.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="cctao stderr")
     assert invoke(setup) == expected
     output = capsys.readouterr()
@@ -69,7 +84,7 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     if code in (1, 4):
         setup.key.assert_called_once_with(setup.team, setup.top, None)
         setup.recorder.assert_called_once_with(setup.team, report, "W", rules="tao.toml")
-        assert output.out.splitlines()[-1].startswith("tool-check: REFUSED" if code == 1 else "tool-check: passes")
+        assert output.out.splitlines()[-1] == last
     elif code == 0:
         setup.recorder.assert_not_called()
         assert output.out == "tool-check: clean\n"
@@ -94,6 +109,12 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
         pytest.param(1, '{"exit":true}', id="boolean"),
         pytest.param(1, "[]", id="list"),
         pytest.param(1, "not json", id="invalid-json"),
+        pytest.param(1, '{"exit":1,"findings":[]}', id="one-no-rule-error"),
+        pytest.param(
+            1,
+            '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":3,"rule":"s1","what":"leak","kind":"security"}]}',
+            id="one-security-only",
+        ),
         pytest.param(0, "not json", id="zero-invalid-json"),
         pytest.param(0, "[]", id="zero-list"),
         pytest.param(0, '{"exit": 4}', id="zero-mismatch"),
@@ -422,32 +443,53 @@ def test_exit_six_records_and_prints(setup, capsys, report, ids, expected):
                     ],
                 }
             ),
-            1,
+            0,
             [
                 "app/a.py:7 Reason: q1 bad (quality)",
                 "app/b.py:9 Reason: s1 leak (security)",
-                "tool-check: REFUSED: cctao found a quality error (recorded: W#1)",
+                "tool-check: passes; rule findings warn (recorded: W#1)",
             ],
             id="report-order-errors-only",
         ),
         pytest.param(
             1,
-            '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"q1","what":"bad","kind":"quality"}]}',
+            '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":7,"rule":"tm-change-adds-comment-python","what":"bad","kind":"quality"}]}',
+            0,
+            [
+                "app/a.py:7 Reason: tm-change-adds-comment-python bad (quality)",
+                "tool-check: passes; rule findings warn (recorded: W#1)",
+            ],
+            id="form-only",
+        ),
+        pytest.param(
             1,
+            '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":7,"rule":"tm-change-adds-comment-python","what":"bad","kind":"quality"},{"severity":"error","path":"app/b.py","line":9,"rule":"r","what":"bad","kind":"quality"}]}',
+            0,
+            [
+                "app/a.py:7 Reason: tm-change-adds-comment-python bad (quality)",
+                "app/b.py:9 Reason: r bad (quality)",
+                "tool-check: passes; rule findings warn (recorded: W#1)",
+            ],
+            id="form-plus-code",
+        ),
+        pytest.param(
+            1,
+            '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"q1","what":"bad","kind":"quality"}]}',
+            0,
             [
                 "app/a.py Reason: q1 bad (quality)",
-                "tool-check: REFUSED: cctao found a quality error (recorded: W#1)",
+                "tool-check: passes; rule findings warn (recorded: W#1)",
             ],
             id="quality-null-line",
         ),
         pytest.param(
             1,
             '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":7,"rule":"q1","what":"bad","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}',
-            1,
+            0,
             [
                 "app/a.py:7 Reason: q1 bad (quality)",
                 "tao.toml Reason: empty covers nothing (rule-file)",
-                "tool-check: REFUSED: cctao found a quality error (recorded: W#1)",
+                "tool-check: passes; rule findings warn (recorded: W#1)",
             ],
             id="quality-uncovered",
         ),
