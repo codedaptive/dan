@@ -7,6 +7,7 @@
 ### Turn a git repository into a working team of AI coding agents.
 
 ![platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-blue)
+![license](https://img.shields.io/badge/license-MIT-success)
 
 [code-chi.ai/dan](https://code-chi.ai/dan) · [What it needs and what it touches](#what-it-needs-and-what-it-touches) · [First run](#first-run) · [How a team works](#how-a-team-works) · [When it fails](#when-it-fails) · [How it fits Code Chi](#how-it-fits-code-chi) · [Contributing](#contributing)
 
