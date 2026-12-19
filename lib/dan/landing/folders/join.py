@@ -55,9 +55,6 @@ def cmd_join(ports: LandingPorts, team, a):
 
 
 def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
-    """Recheck the set under sorted ZIT locks and verify each join, including the one retry after carrying G1.
-    A non-join saves the record without a joined marker and exits 1 before any folder removal. Every move,
-    conflicts included, counts in rec["rebases"]; Jin proves each new request tree against the locked zone tip."""
     wo, bookmark = rec["wo"], rec["bookmark"]
     seen = _join_view(ports, team, rec)
     with jj_failures(ports, f"join {wo}"), ExitStack() as locks:
@@ -68,10 +65,14 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
             die(ports, f"join {wo}: the landing set changed during the join; nothing was rewritten; join again",
                      GATE)
         zone_before = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
-        rec["zone_boundary"] = zone_boundary(ports, rec, zone_before)
         current = jin2(team.m)
-        if current:
-            request_gate(ports, team, rec, zone_before)
+        rebase_first = current and git(
+            ports, rec["tree"], "merge-base", "--is-ancestor", zone_before, "HEAD", check=False
+        ).returncode != 0
+        if not rebase_first:
+            rec["zone_boundary"] = zone_boundary(ports, rec, zone_before)
+            if current:
+                request_gate(ports, team, rec, zone_before)
         before = _partner_status(ports, rec["tree"]) if partners and not current else None
 
         def join():
@@ -84,7 +85,9 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
                                             **ports.join_base(rec.get("base")))
             finally:
                 if partners and (base := ports.wuji_base(tree)):
-                    rec["base"] = rec["zone_boundary"] = base
+                    rec["base"] = base
+                    if not rebase_first:
+                        rec["zone_boundary"] = base
             if answer.status in ("moved", "conflicted"):
                 rec["rebases"] = rec.get("rebases", 0) + 1
             if not partners and answer.status == "moved" and not answer.conflicts:
@@ -102,6 +105,9 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
                 for attempt in range(2):
                     if result.status != "moved" or result.conflicts:
                         break
+                    if rebase_first:
+                        rec["zone_boundary"] = zone_before
+                        rebase_first = False
                     team.save_wo(rec)
                     tip = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
                     request_gate(ports, team, rec, tip)

@@ -29,7 +29,17 @@ def test_first_matching_work_order(ports, team, explicit, expected):
         ports.files.write_text(team.dir / f"wo/{index}.json", row if isinstance(row, str) else json.dumps(row))
     assert tool_check_key(ports, team, tree, explicit) == expected
     assert tool_check_key(ports, team, tree / "subfolder", None) == "subfolder"
-    assert tool_check_base(ports, team, tree) == "base"
+
+
+@pytest.mark.parametrize("stored", [{"zone_boundary": "stale"}, {}], ids=["stale-boundary", "no-boundary"])
+def test_work_order_check_base(ports, team, stored):
+    from unittest.mock import Mock
+
+    tree = team.root / "checkout"
+    ports.files.write_text(team.dir / "wo/0.json", json.dumps({"tree": str(tree), "zone": "app", **stored}))
+    ports.run_tool = Mock(return_value=SimpleNamespace(returncode=0, stdout="fork\n", stderr=""))
+    assert tool_check_base(ports, team, tree) == "fork"
+    ports.run_tool.assert_called_once_with(["git", "merge-base", "HEAD", "zone/app"], cwd=tree)
 
 
 @pytest.mark.parametrize("text,expected", [

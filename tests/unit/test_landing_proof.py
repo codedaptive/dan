@@ -186,33 +186,63 @@ def test_queue_requires_proof_before_returning_empty_steps(case, monkeypatch, pa
     assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "rit")]
 
 
-def test_join_proves_each_moved_tree_before_join(case, monkeypatch):
+@pytest.mark.parametrize(
+    "ancestor,conflict,expected_exit,expected_proofs,expected_joins,expected_rebases,expected_boundary",
+    [
+        (True, False, None, ["tip"], [["tip"]], 0, "tip"),
+        (False, False, None, ["tip"], [[], ["tip"]], 1, "tip"),
+        (False, True, 2, [], [[]], 1, "old"),
+    ],
+    ids=["on-tip", "old-base", "old-base-conflict"],
+)
+def test_join_proves_each_moved_tree_before_join(
+    case, monkeypatch, ancestor, conflict, expected_exit, expected_proofs, expected_joins,
+    expected_rebases, expected_boundary,
+):
     from contextlib import nullcontext
     from types import SimpleNamespace
 
     from dan.landing.folders import join
 
     ports, team = case
-    rec = {"wo": "R", "zone": "app", "bookmark": "zone/app", "tree": str(team.repo)}
-    tips = {"zone/app": "base", "HEAD": "request"}
+    team.save_wo({"wo": "R", "zone": "app", "bookmark": "zone/app", "tree": str(team.repo),
+                  "workspace": "R", "zone_boundary": "old"})
     ports.history.zit_lock = lambda *_: nullcontext()
     ports.join_base = lambda base: {}
     ports.not_joined = lambda *_: False
     monkeypatch.setattr(join, "_join_view", lambda *_: ([], ["app"], None))
-    monkeypatch.setattr(join, "git", lambda p, tree, op, ref: SimpleNamespace(stdout=tips[ref]))
+
+    def git(p, tree, op, *args, **kwargs):
+        if op == "merge-base":
+            return SimpleNamespace(returncode=0 if ancestor else 1, stdout="", stderr="")
+        return SimpleNamespace(returncode=0, stdout={"zone/app": "tip", "HEAD": "request"}[args[0]])
+
+    monkeypatch.setattr(join, "git", git)
+    monkeypatch.setattr(join, "uncommitted", lambda *a, **k: "")
+    monkeypatch.setattr(join, "require_tool_check", lambda *_: {})
     monkeypatch.setattr(join, "carry_tool_check", lambda *_: True)
+    monkeypatch.setattr(join, "finish_joined_folder", lambda *_: True)
+    joins = []
 
     def move(*args, **kwargs):
-        assert ports.jin.calls[-1][:4] == ("prove", team.repo, "zut", tips["zone/app"])
-        if tips["zone/app"] == "base":
-            tips["zone/app"] = "next"
-            return SimpleNamespace(status="moved", conflicts={})
+        joins.append([call[3] for call in ports.jin.calls])
+        if not ancestor and len(joins) == 1:
+            return SimpleNamespace(status="conflicted" if conflict else "moved",
+                                   conflicts={"commit": ["app/file"]} if conflict else {})
         return SimpleNamespace(status="joined", conflicts={})
 
     ports.history.join = move
-    assert join._join_under_locks(ports, team, rec, {}).status == "joined"
-    assert [call[3] for call in ports.jin.calls] == ["base", "next"]
-    assert rec["rebases"] == 1
+    exit_code = None
+    try:
+        join.cmd_join(ports, team, SimpleNamespace(wo="R"))
+    except SystemExit as error:
+        exit_code = error.code
+    assert exit_code == expected_exit
+    assert [call[3] for call in ports.jin.calls] == expected_proofs
+    assert joins == expected_joins
+    saved = team.wo("R")
+    assert saved.get("rebases", 0) == expected_rebases
+    assert saved["zone_boundary"] == expected_boundary
 
 
 def test_slow_zone_keeps_only_store_references(case):
@@ -387,34 +417,6 @@ def test_queue_requires_proof_before_returning_empty_steps(case, monkeypatch, pa
     stored = json.loads(ports.files.read_text(team.dir / "integration-results.jsonl"))
     assert stored["M"] == tip and set(stored) == {"time", "M", "result_ids"}
     assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "rit")]
-
-def test_join_proves_each_moved_tree_before_join(case, monkeypatch):
-    from contextlib import nullcontext
-    from types import SimpleNamespace
-
-    from dan.landing.folders import join
-
-    ports, team = case
-    rec = {"wo": "R", "zone": "app", "bookmark": "zone/app", "tree": str(team.repo)}
-    tips = {"zone/app": "base", "HEAD": "request"}
-    ports.history.zit_lock = lambda *_: nullcontext()
-    ports.join_base = lambda base: {}
-    ports.not_joined = lambda *_: False
-    monkeypatch.setattr(join, "_join_view", lambda *_: ([], ["app"], None))
-    monkeypatch.setattr(join, "git", lambda p, tree, op, ref: SimpleNamespace(stdout=tips[ref]))
-    monkeypatch.setattr(join, "carry_tool_check", lambda *_: True)
-
-    def move(*args, **kwargs):
-        assert ports.jin.calls[-1][:4] == ("prove", team.repo, "zut", tips["zone/app"])
-        if tips["zone/app"] == "base":
-            tips["zone/app"] = "next"
-            return SimpleNamespace(status="moved", conflicts={})
-        return SimpleNamespace(status="joined", conflicts={})
-
-    ports.history.join = move
-    assert join._join_under_locks(ports, team, rec, {}).status == "joined"
-    assert [call[3] for call in ports.jin.calls] == ["base", "next"]
-    assert rec["rebases"] == 1
 
 def test_slow_zone_keeps_only_store_references(case):
     ports, team = case
