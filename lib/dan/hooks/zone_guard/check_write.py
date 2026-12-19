@@ -1,15 +1,14 @@
 import os
 
-from dan.hooks.zone_guard.orc_package_refusal import orc_package_refusal              # its writes: code package folders (D587)
+from dan.hooks.zone_guard.orc_package_refusal import orc_package_refusal
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
-from dan.hooks.zone_guard.docs_files_refusal import docs_files_refusal
 from dan.hooks.zone_guard.generated_write import generated_write
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.is_allow_file import is_allow_file
 from dan.hooks.zone_guard.refuses_write import refuses_write
 from dan.hooks.zone_guard.resolve import resolve
-from dan.hooks.zone_guard.workshop_refusal import workshop_refusal
+from dan.hooks.zone_guard.staff_refusal import staff_refusal
 from dan.hooks.zone_guard.write_target import write_target
 
 
@@ -28,7 +27,7 @@ def check_write(ctx, path, cwd, how, literal=False, destructive=False):
     workshop file (the manifest's workshop_files) is refused first, to every session but the designer's and the docs
     seat's, the orchestrator's zone included, whatever else would let it through (workshop_refusal, SPEC v5.5 §23); so
     is a request's SPEC or INTERFACE file, except for the designer and, for SPEC only, the docs seat
-    (docs_files_refusal, SPEC v5.5 §26). A lane (the orchestrator's zone,
+    (docs_files_refusal, SPEC v5.5 §26). Only the orchestrator writes hand-step records. A lane (the orchestrator's zone,
     ORC_ZONE, aside) is refused the team's allow list file wherever a path the guard reads lies, a hard link in a free path or its own zone included (is_allow_file, Orc #14673).
     Otherwise a path refuses_write refuses, except a generated file its v5.5 request may carry (generated_write, SPEC
     v5.5 §18) and a path the team's allow list lists for its writes (guard_allow)."""
@@ -50,7 +49,7 @@ def _check_one(ctx, path, cwd, how, destructive):
         deny(f"{how} `{path}`: a relative path in a folder the guard cannot know (after a cd it cannot read, or under "
              f"sudo -i or sudo -R); write the path out, or make the change with the Edit tool")
     p = resolve(ctx, path, cwd)
-    why = workshop_refusal(ctx, p, destructive) or docs_files_refusal(ctx, p, destructive)
+    why = staff_refusal(ctx, p, destructive)
     if why:
         deny(f"{PKG_ROUTE}{how} {why}")
     if ctx.ORC_ZONE:

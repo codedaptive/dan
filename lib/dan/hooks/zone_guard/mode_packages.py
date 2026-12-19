@@ -1,13 +1,12 @@
 from dan.hooks.zone_guard.check_command import check_command
 from dan.hooks.words.config import CCWUJI_ROUTE, PKG_ROUTE
 from dan.model.errors import Denied
-from dan.hooks.zone_guard.docs_files_refusal import docs_files_refusal
 from dan.hooks.zone_guard.jin_write import jin_write
 from dan.hooks.zone_guard.lead_beat import lead_beat
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.unreadable_input import unreadable_input
-from dan.hooks.zone_guard.workshop_refusal import workshop_refusal
+from dan.hooks.zone_guard.staff_refusal import staff_refusal
 
 
 def _why(ctx, name, inp, cwd):
@@ -18,7 +17,7 @@ def _why(ctx, name, inp, cwd):
         if jin or not path:
             return jin
         p = resolve(ctx, path, cwd)
-        why = workshop_refusal(ctx, p) or docs_files_refusal(ctx, p)
+        why = staff_refusal(ctx, p)
         return f"{how} {why}" if why else None
     if name != "Bash":
         return None
@@ -31,8 +30,7 @@ def _why(ctx, name, inp, cwd):
 
 def mode_packages(ctx, d):
     """Pretool for sessions outside the full lane check. Bash writes (including redirects) and editor writes
-    respect workshop and request docs protections. The designer is exempt; the docs seat is exempt for workshop
-    files and request SPEC files, not request INTERFACE files. Bash also checks package
+    respect workshop, request docs and hand-step record protections. Bash also checks package
     managers, du, df, landing verbs and direct test runners; editors also protect Jin receipts. Beat the lead
     record first and exit 2 with the reason on refusal or unreadable input."""
     lead_beat(ctx, d)

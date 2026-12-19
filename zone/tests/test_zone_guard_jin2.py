@@ -1,11 +1,14 @@
 # codechi:test zit
 """A single command segment on a team's hook session."""
 import shlex
+from datetime import datetime, timezone
 
 import pytest
 
 from dan.hooks.session import Session
 from dan.hooks.zone_guard.check_program import check_program
+from dan.hooks.zone_guard.decide import decide
+from dan.hooks.zone_guard.mode_packages import mode_packages
 from dan.hooks.zone_guard.rule_text import rule_text
 from dan.model.errors import Denied
 from dan.testing.hooks import hook_inputs
@@ -55,3 +58,100 @@ def test_notice(session, moot):
     session.MOOT = moot
     notice = rule_text(session)
     assert "ccjin prove --level" in notice and "jin run" not in notice
+
+
+@pytest.mark.parametrize("record,command,subfolder,jin,expected", [
+    pytest.param("none", "cargo test", False, True, "path", id="R1-no-record"),
+    pytest.param("live", "cargo test", False, True, "allowed", id="R2-cargo-folder"),
+    pytest.param("live", "cargo test", True, True, "allowed", id="R2-cargo-subfolder"),
+    pytest.param("live", "python3 -m pytest", False, True, "allowed", id="R2-pytest-folder"),
+    pytest.param("live", "python3 -m pytest", True, True, "allowed", id="R2-pytest-subfolder"),
+    pytest.param("live", "cargo test --manifest-path {other}/Cargo.toml", False, True, "denied", id="review-cargo-other"),
+    pytest.param("live", "python3 -m pytest {other}/tests", False, True, "denied", id="review-pytest-other"),
+    pytest.param("live", "python3 -m pytest ../other", False, True, "denied", id="review-pytest-relative-other"),
+    pytest.param("live", "python3 -m pytest tests/x.py", False, True, "allowed", id="review-pytest-relative-inside"),
+    pytest.param("live", "parallel ::: 'echo hi'", False, True, "refused", id="review-parallel-unreadable"),
+    pytest.param("other", "cargo test", False, True, "denied", id="R3-other-folder"),
+    pytest.param("expired", "cargo test", False, True, "denied", id="R4-expired"),
+    pytest.param("long", "cargo test", False, True, "denied", id="R5-over-cap"),
+    pytest.param("live", "cargo test", False, False, "non-jin", id="R6-non-jin"),
+])
+def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin, expected):
+    home = tmp_path / "home"
+    folder = tmp_path / "work"
+    records = home / "team" / "hand-steps"
+    session.ports.files.write_text(session.manifest, f'worktree_root = "{home}"\n' + ("[land]\njin = 2\n" if jin else ""))
+    session.ports.clock.wall_ns = int(datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp() * 1_000_000_000)
+    session.ports.files.ensure_folder(records)
+    session.ports.files.ensure_folder(folder / "sub")
+    session.cwd = str(folder / "sub" if subfolder else folder)
+    if record != "none":
+        written = "2026-12-18T09:00:00Z" if record == "long" else "2026-12-18T11:00:00Z"
+        expires = "2026-12-18T12:00:00Z" if record == "expired" else (
+            "2026-12-18T14:00:00Z" if record == "long" else "2026-12-18T13:00:00Z")
+        target = tmp_path / "other" if record == "other" else folder
+        session.ports.files.write_text(records / "x.toml", f'folder = "{target}"\ntool = "ccjin"\n'
+                                      f'reason = "blocked"\nby = "orc"\nwritten = {written}\nexpires = {expires}\n')
+    try:
+        judge(session, command.format(other=shlex.quote(str(tmp_path / "other"))))
+        refusal = None
+    except Denied as error:
+        refusal = str(error)
+    if expected == "allowed":
+        assert refusal is None
+    else:
+        assert refusal is not None
+        if expected in ("path", "denied"):
+            assert str(records) in refusal
+        if expected == "non-jin":
+            assert "runs tests outside ccjin" in refusal
+
+
+@pytest.mark.parametrize("seat,tool", [
+    pytest.param("cli", "Write", id="W1-lane-write"),
+    pytest.param("cli", "touch", id="W1-lane-touch"),
+    pytest.param("cli", "redirect", id="W1-lane-redirect"),
+    pytest.param("orc", "Write", id="W2-orc-write"),
+])
+def test_hand_step_record_write(tmp_path, seat, tool):
+    home = tmp_path / "home"
+    manifest = tmp_path / "team.toml"
+    env = dict(CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION=seat)
+    if seat == "cli":
+        env.update(CODETEAM_ZONE="cli", CODETEAM_SWT=str(tmp_path / "repo"))
+    ctx = Session(**hook_inputs(env, cwd=str(tmp_path)))
+    ctx.ports.files.ensure_folder(tmp_path)
+    ctx.ports.files.write_text(manifest, f'worktree_root = "{home}"\n[land]\njin = 2\n')
+    record = home / "team" / "hand-steps" / "x.toml"
+    inp = {"file_path": str(record)} if tool == "Write" else {
+        "command": f"touch {shlex.quote(str(record))}" if tool == "touch" else f"echo x > {shlex.quote(str(record))}"}
+    refusal = decide(ctx, "Write" if tool == "Write" else "Bash", inp, str(tmp_path))
+    if seat == "orc":
+        assert refusal is None
+    else:
+        assert refusal is not None
+        assert "hand-step record" in refusal
+
+
+@pytest.mark.parametrize("jin,variant,denied", [
+    pytest.param(True, False, True, id="staff-record"),
+    pytest.param(True, True, True, id="review-staff-case-variant"),
+    pytest.param(False, False, False, id="review-staff-non-jin"),
+])
+def test_hand_step_staff_record_write(tmp_path, jin, variant, denied):
+    home = tmp_path / "home"
+    manifest = tmp_path / "team.toml"
+    env = dict(CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION="Kong-X")
+    ctx = Session(**hook_inputs(env, cwd=str(tmp_path)))
+    ctx.ports.files.ensure_folder(tmp_path)
+    ctx.ports.files.write_text(manifest, f'worktree_root = "{home}"\n' + ("[land]\njin = 2\n" if jin else ""))
+    records = home / "team" / "hand-steps"
+    ctx.ports.files.ensure_folder(records)
+    record = home / ("Team" if variant else "team") / ("Hand-Steps" if variant else "hand-steps") / "x.toml"
+    inp = {"tool_name": "Write", "tool_input": {"file_path": str(record)}, "cwd": str(tmp_path)}
+    if denied:
+        with pytest.raises(SystemExit) as stopped:
+            mode_packages(ctx, inp)
+        assert stopped.value.code == 2
+    else:
+        assert mode_packages(ctx, inp) is None
