@@ -103,11 +103,24 @@ def test_submit_never_claims_queued_proof(team, installed, code, capsys):
         assert "ccjin is not on PATH" in output.err and not team.files.exists(team.queue)
 
 
-@pytest.mark.parametrize("hung,code", [(False, 4), (True, 3)])
-def test_gone_proof_waits_for_runner(team, hung, code):
-    job = dict(env=team.env, ticket="T", pid=100)
-    assert answer_gone_job(team.queue, job, ports=team, hung=hung) == (code, job)
-    assert submit_exit(3, {"exit": 8}, team.env, ports=team) == 3
+@pytest.mark.parametrize("hung,runner,pid,code,output", [
+    (False, "held", 100, 4, "WAITING: the job's process is gone; buildq's runner settles it\n"
+                            "WAITING: zone-tool job wait T\n"),
+    (True, "absent", 100, 3, "BROKEN: the runner is not responding and the job's process is gone (exit unknown)\n"),
+    (False, "absent", 100, 3, "BROKEN: no runner holds the queue and the job process is gone (exit unknown)\n"),
+    (False, "absent", None, 3, "BROKEN: no runner holds the queue and the job process is gone (exit unknown)\n"),
+])
+def test_gone_proof_waits_for_runner(team, hung, runner, pid, code, output, capsys):
+    team.files.ensure_folder(team.queue)
+    lock = team.files.lock(team.queue / ".runner.lock") if runner == "held" else None
+    job = dict(env=team.env, ticket="T", pid=pid)
+    try:
+        assert answer_gone_job(team.queue, job, ports=team, hung=hung) == (code, job)
+        assert capsys.readouterr().out == output
+        assert submit_exit(3, {"exit": 8}, team.env, ports=team) == 3
+    finally:
+        if lock is not None:
+            team.files.unlock(lock)
 
 
 def test_result_ids(team, capsys):

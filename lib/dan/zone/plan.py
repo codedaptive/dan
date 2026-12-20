@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.zone._pytest_name import _is_py_test
 from dan.zone._runs_under_pytest import _runs_under_pytest
+from dan.zone.cargo_test_file_command import cargo_test_file_command
 from dan.zone.storage import children, is_dir, is_file, matches, walk
 
 # test-one: the repo-level `make test-one DIR=...` for a repo zone.mk reaches only through
@@ -69,14 +70,21 @@ def _other_kind(path, norm, group, *, ports):
     return None if kind in (None, group) else kind
 
 
-def plan_tests(path, rel, owned, group="unit", kinds=False, *, ports):
-    """The runs for one path as [(kind, rel)], kind "py" (pytest), "script" (python3 FILE) or "sh" (bash), plus the
-    skipped paths as [(rel, why)], why "run.sh" or the group a skipped test file belongs to.
+def _rust_test(path, norm, rust_root, group, *, ports):
+    if rust_root is None or group != "unit" or path.suffix != ".rs":
+        return False
+    return cargo_test_file_command(rust_root, Path(norm), ports=ports) is not None
+
+
+def plan_tests(path, rel, owned, group="unit", kinds=False, *, rust_root: Path | None = None, ports):
+    """The runs for one path as [(kind, rel)], kind "py" (pytest), "script" (python3 FILE), "sh" (bash) or
+    "cargo" (crate/tests/<stem>.rs in the unit group with rust_root set to the repo root), plus the skipped
+    paths as [(rel, why)], why "run.sh" or the group a skipped test file belongs to.
     kinds (CODETEAM_KINDS_BY_NAME=1): every other shell test, found in a tests folder, owned or given as DIR, runs
     only when its shell_test_kind is this group or None (a script that reads the group itself); one of another
     kind is skipped with that kind. A script directly inside a repo test folder keeps that folder's gate below.
-    owned: the path came from CODETEAM_OWNS, where a FILE runs only if it is a test by name
-    (a Python test file, or a .sh in a folder named tests) or a script in a repo test folder;
+    owned: the path came from CODETEAM_OWNS, where a FILE runs only if it is a test by name or path
+    (a Python test file, a .sh in a folder named tests or a cargo test file) or a script in a repo test folder;
     given directly as DIR, any .py or .sh file runs. A repo test folder (REPO_TEST_FOLDERS), or a
     folder holding one, also runs each script directly inside it (the files Stage 2 runs), but only in that
     folder's group; an owned script outside its group is skipped too, while one given as DIR runs.
@@ -105,8 +113,6 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, ports):
             for sh in sorted(matches(shdir, "*.sh", ports=ports)):
                 if is_file(sh, ports=ports):
                     shells.append((str(Path(rel) / sh.relative_to(path)), sh))
-        # The repo test folders at or below the path, then the kind folders of the path's own tests folder (the path
-        # itself when it is named tests) and the path itself when it is one; each folder once.
         own_tests = norm if path.name == "tests" else os.path.join(norm, "tests")
         candidates = [*REPO_TEST_FOLDERS, *(os.path.join(own_tests, k) for k in KIND_FOLDERS), norm]
         for folder in dict.fromkeys(os.path.normpath(c) for c in candidates):
@@ -129,13 +135,14 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, ports):
             runs.append(("py", rel))
         elif path.suffix == ".sh" and (not owned or path.parent.name == "tests"):
             shells.append((rel, path))
+        elif _rust_test(path, norm, rust_root, group, ports=ports):
+            runs.append(("cargo", rel))
     if owned and ("py", rel) in runs and (other := _other_kind(path, norm, group, ports=ports)):
         runs.remove(("py", rel))
         skipped += [(t, other) for t in (_py_tests(path, rel, ports=ports) if is_dir(path, ports=ports) else [rel])]
     for sh, sh_path in shells:
         if Path(sh).name == "run.sh":
             skipped.append((sh, "run.sh"))
-        # sh_path is None for a repo test folder's script, which its folder's gate already placed.
         elif kinds and sh_path and (sh_kind := ports.rules.shell_skip_kind(sh_path, sh, group, files=ports.files)):
             skipped.append((sh, sh_kind))
         else:

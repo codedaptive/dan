@@ -42,6 +42,8 @@ def _job(repo, state, now, pid=None):
     ("wait", "killed", "beating", 0, 1, "stale"),
     ("wait", "killed", "beating", 0, 1, "stopped"),
     ("wait", "killed", "beating", 0, 1, "ccjin"),
+    ("wait", "killed", "absent", 0, 1, "jin2"),
+    ("wait", "null", "absent", 0, 1, "jin2"),
 ])
 def test_waiting_cli_reports_dead_job(queued, verb, death, runner, max_wait, grace, record_case):
     p = queued.ports
@@ -55,7 +57,11 @@ def test_waiting_cli_reports_dead_job(queued, verb, death, runner, max_wait, gra
     job_path = p.queue / f"{TICKET}.json"
     if verb == "wait":
         job = _job(p.cwd, "running", now, pid)
-        if record_case != "none":
+        if record_case == "jin2":
+            manifest = p.cwd / "team.toml"
+            p.files.write_atomic(manifest, "[land]\njin = 2\n")
+            job["env"] = {"CODETEAM_MANIFEST": str(manifest)}
+        elif record_case != "none":
             record = p.cwd / "record.json"
             p.files.write_atomic(record, json.dumps({"result": "PASS", "exit": 0}))
             job.update(record=str(record), record_mtime=now + (1000 if record_case == "stale" else -1000))
@@ -104,6 +110,9 @@ def test_waiting_cli_reports_dead_job(queued, verb, death, runner, max_wait, gra
     elif record_case == "fresh":
         assert process.returncode == 0, (stdout, stderr)
         assert any(line.startswith("zone-test: PASS (exit 0)") for line in lines), stdout
+    elif record_case == "jin2":
+        assert process.returncode == 3, (stdout, stderr)
+        assert lines == ["BROKEN: no runner holds the queue and the job process is gone (exit unknown)"]
     else:
         assert process.returncode == 3, (stdout, stderr)
         if death == "null":

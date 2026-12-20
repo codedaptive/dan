@@ -8,13 +8,13 @@ from dan.zone.run_group import test_group
 from dan.zone.storage import is_dir
 
 
-def whole_set_refused(root: Path, target: str, *, ports) -> bool:
+def whole_set_refused(root: Path, target: str, *, ports, swift_target_ok: bool = False) -> bool:
     """True, after one stderr REFUSED line, when root is a request folder (a `wo` folder in its real path), the run is
     not a landing's (CODETEAM_LANDING is not 1), the group is not unit and target names root itself (is_repo_root) or
-    any existing folder, under root or not (a ~ form too); else False, printing nothing. A file target is allowed."""
-    # Bob, 2026-12-01 (creator hotfix): a request folder runs integration or validation tests only by file, never a
-    # folder or the lane's whole set. A request check runs the changed files' unit tests and the order's own tests;
-    # integration runs at landing.
+    any existing folder, under root or not (a ~ form too); else False, printing nothing. A file target is allowed,
+    and swift_target_ok lifts the refusal for a changed Swift test target."""
+    if swift_target_ok:
+        return False
     if not (os.sep + "wo" + os.sep in str(ports.files.resolve(root)) + os.sep and ports.env.get("CODETEAM_LANDING") != "1"
             and test_group(ports.env) != "unit"
             and (is_repo_root(root, target, ports=ports) or is_dir(os.path.join(root, ports.expand(target)), ports=ports))):
