@@ -76,7 +76,12 @@ class FakeJin:
             return self._refusal(3, "Declare tests with # codechi:test <level>")
         levels = ("zut", "zit", "rit")
         if level not in levels:
-            return self._refusal(3, "unknown level")
+            listed = ", ".join(levels)
+            slower = f"a listed level ({listed}), or the word added to levels in jin.toml"
+            refused = self._refusal(4, f"{level} is not one of the levels in jin.toml (levels: {listed}).\n"
+                                       f"tool fault: unknown-level; slower path: {slower}")
+            refused["fault"] = {"reason": "unknown-level", "slower_path": slower}
+            return refused
         return self._proof(self.files, levels[:levels.index(level) + 1])
 
     def _refusal(self, code, reason):

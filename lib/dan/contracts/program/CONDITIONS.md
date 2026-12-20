@@ -71,6 +71,17 @@
 - Agent input requires a detected foreground agent in that isolated session — lib/dan/contracts/test_panes.py::test_agent_input
 - Tmux uses a separate socket with Terminal disabled when tmux and Unix sockets are available — lib/dan/contracts/test_panes.py::test_tmux_windows
 
+## terminals
+
+- A private hc and a stub core exercise the supported version floor — lib/dan/contracts/test_terminals.py::test_version_floor
+- Both cores preserve run arguments and labels — lib/dan/contracts/test_terminals.py::test_run_labels
+- The scripted agent reports status and turn transitions — lib/dan/contracts/test_terminals.py::test_status_events
+- The scripted agent receives keys and prints its environment — lib/dan/contracts/test_terminals.py::test_send_and_keys
+- Both cores distinguish timeout from completion — lib/dan/contracts/test_terminals.py::test_wait
+- Both cores interrupt a working scripted agent — lib/dan/contracts/test_terminals.py::test_interrupt
+- Both cores expose exit, kill, removal and unknown machine outcomes — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
+- The fake and a private hc with a kept terminal produce signaled loss — lib/dan/contracts/test_terminals.py::test_lost
+
 ## mailstore
 
 - Only queued legacy broadcasts acquire the no-wake flag — lib/dan/contracts/test_mailstore.py::test_migrate_broadcast

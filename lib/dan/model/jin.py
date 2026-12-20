@@ -1,5 +1,5 @@
 """The proof object in SPEC-jin-2.0 §11. Keep JSON dictionaries and opaque result IDs."""
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 
 class TestResult(TypedDict):
@@ -21,3 +21,4 @@ class Proof(TypedDict):
     refusal: str | None
     findings: list
     feedback: list
+    fault: NotRequired[dict]

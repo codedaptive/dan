@@ -16,6 +16,14 @@ class PublishRefused(JjError):
         self.position = position
 
 
+class TerminalError(Exception):
+    def __init__(self, kind: str, message: str = "", hint: str = ""):
+        super().__init__(f"{kind}: {message}")
+        self.kind = kind
+        self.message = message
+        self.hint = hint
+
+
 class HerdrError(Exception):
     def __init__(self, code, message=""):
         super().__init__(f"{code}: {message}")

@@ -15,7 +15,9 @@ def test_prove(project):
 def test_unknown_level(project):
     jin, root = project
     refusal = jin.prove(root, level="unknown")
-    assert refusal["exit"] == 3 and "unknown" in refusal["refusal"]
+    assert refusal["exit"] == 4
+    assert refusal["fault"]["reason"] == "unknown-level"
+    assert "unknown" in refusal["refusal"]
 
 
 def test_continue_until_terminal(scripted_jin, tmp_path):

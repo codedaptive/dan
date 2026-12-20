@@ -103,6 +103,17 @@
 - A stopped session without a launcher reports server_start — lib/dan/contracts/test_panes.py::test_cannot_start
 - Both pane implementations expose the same layout changes — lib/dan/contracts/test_panes.py::test_layout
 
+## terminals
+
+- Core versions and generations meet the supported floor — lib/dan/contracts/test_terminals.py::test_version_floor
+- Terminal creation, task, filtering and label updates preserve the five labels — lib/dan/contracts/test_terminals.py::test_run_labels
+- Scripted statuses and transitions from working produce status and turn events — lib/dan/contracts/test_terminals.py::test_status_events
+- Blocked input is refused while keys and screen output reach the agent — lib/dan/contracts/test_terminals.py::test_send_and_keys
+- Wait distinguishes working timeout from done — lib/dan/contracts/test_terminals.py::test_wait
+- Interrupt leaves working and reports stopped — lib/dan/contracts/test_terminals.py::test_interrupt
+- Exit, kill, removal and unknown machine produce their specified outcomes — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
+- Both cores emit a signaled lost event for the terminal when its kept program is killed — lib/dan/contracts/test_terminals.py::test_lost
+
 ## mailstore
 
 - Only queued legacy broadcasts acquire the no-wake flag — lib/dan/contracts/test_mailstore.py::test_migrate_broadcast
