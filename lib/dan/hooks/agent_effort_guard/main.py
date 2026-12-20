@@ -11,17 +11,11 @@ def main(stdin, session):
     try:
         from dan.hooks.agent_effort_guard import bakeoff
     except Exception:
-        bakeoff = None  # An unavailable rule still permits the plain model/effort drop.
+        bakeoff = None
     from dan.hooks.agent_effort_guard.allow import allow
     from dan.hooks.agent_effort_guard.append_row import append_row
-    from dan.hooks.agent_effort_guard.deny import deny
     from dan.hooks.agent_effort_guard.start_bakeoff import start_bakeoff
-    from dan.hooks.agent_effort_guard.refusal import refusal
 
-    reason = refusal(ctx, d, ctx.env)
-    if reason:
-        deny(ctx, reason)
-        return 0
     inp = d.get("tool_input") or {}
     t = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ctx.ports.clock.now()))
     if bakeoff and bakeoff.is_bakeoff(inp):

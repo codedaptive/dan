@@ -35,6 +35,12 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Designer-Dan", "cat $TMPDIR/missing.diff | patch -p1", True, 0, id="rework-designer-patch-unreadable"),
     pytest.param("Kong", "rm docs/design/x.md", True, 2, id="kong-rm-design"),
     pytest.param("Kong", "rm {team}/wo/Widget/stray.sh", True, 0, id="position-kong-stray"),
+    pytest.param("Kong", "rm -rf {plain}", True, 2, id="kong-rm-plain-dir-workshop"),
+    pytest.param("orc", "rm -rf {plain}", True, 2, id="orc-rm-plain-dir-workshop"),
+    pytest.param("Kong", "rm -rf {plain_empty}", True, 0, id="kong-rm-plain-dir-no-workshop"),
+    pytest.param("Kong", "rm {plain}/notes.txt", True, 0, id="kong-rm-plain-file"),
+    pytest.param("Designer-Dan", "rm -rf {plain}", True, 0, id="designer-rm-plain-dir"),
+    pytest.param("Docs-Dan", "rm -rf {plain}", True, 0, id="docs-rm-plain-dir"),
     pytest.param("Kong", "git restore docs/adr/0001.md", True, 2, id="kong-restore-adr"),
     pytest.param("Kong", "git restore -- docs/{design,adr}/x.md", True, 2, id="kong-restore-braces"),
     pytest.param("Kong", "rm -rf docs/{design,adr}/x.md", True, 2, id="kong-rm-braces"),
@@ -77,6 +83,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Nagatha", "rm docs/design/x.md", True, 2, id="nagatha-rm-design"),
     pytest.param("Designer-Dan", "rm docs/design/x.md", True, 0, id="designer-rm-design"),
     pytest.param("Kong", "rm -rf docs", False, 0, id="kong-rm-no-workshop"),
+    pytest.param("Kong", "patch -p1 <<'EOF'\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-base\n+new\nEOF", False, 2, id="kong-heredoc-non-request"),
 ])
 def test_pretool_workshop_staff(tmp_path, session, command, workshop, expected):
     home = tmp_path.resolve() / "home"
@@ -97,6 +104,7 @@ def test_pretool_workshop_staff(tmp_path, session, command, workshop, expected):
         '[[assistants]]\nname = "Designer-Dan"\nrole = "designer"\nagent = "repo-designer"\n'
         '[[assistants]]\nname = "Kong"\nagent = "spec-guard"\n'
         '[[assistants]]\nname = "Nagatha"\nagent = "integration-builder"\n'
+        '[[assistants]]\nname = "Docs-Dan"\nagent = "docs"\n'
     )
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
@@ -114,6 +122,15 @@ def test_pretool_workshop_staff(tmp_path, session, command, workshop, expected):
         lane.mkdir(parents=True)
         (lane / "stray.sh").touch()
         command = command.replace("{team}", shlex.quote(str(team)))
+    if "{plain}" in command or "{plain_empty}" in command:
+        plain = team / "wo/Widget/plain-dir"
+        plain.mkdir(parents=True)
+        (plain / "notes.txt").touch()
+        if "{plain}" in command:
+            (plain / "docs/design").mkdir(parents=True)
+            (plain / "docs/design/x.md").touch()
+        command = command.replace("{plain}", shlex.quote(str(plain)))
+        command = command.replace("{plain_empty}", shlex.quote(str(plain)))
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
     result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, cwd=repo)
     log = home / ".claude/audit/hook-events.log"

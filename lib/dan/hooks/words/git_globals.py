@@ -3,12 +3,8 @@ harness_guard/git_writes.py and zone_guard/zone_ref_subcommand.py, read_config.p
 zone_ref_for_each_repo.py and refuse_scratch_commit.py use it."""
 import os
 
+from dan.hooks.words.git_options import git_options
 from dan.hooks.words.shell_value import shell_value
-
-# The global options that take the next word as their value (`man git`; git also reads --namespace, --config-env and
-# --attr-source's value from the next word). Any other word starting with `-` is one word: a flag (--no-pager,
-# --bare, --exec-path...) or a long option with its value after `=`.
-_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source"}
 
 
 def git_globals(words, envs):
@@ -23,7 +19,7 @@ def git_globals(words, envs):
     core.worktree value that cannot be known either. The caller expands the variables in `words` and in the values of
     `envs`; a value still holding `$` or a backtick (shell_value) cannot be known, a git directory among them
     included, which makes the core.worktree joined onto it unknown too."""
-    seen, i = _options(words)
+    seen, i = git_options(words)
     trees = [envs[name] for name in ("GIT_DIR", "GIT_WORK_TREE") if name in envs]
     trees += [value for option, value in seen if option in ("--git-dir", "--work-tree")]
     git_dir = next((value for option, value in reversed(seen) if option == "--git-dir"), envs.get("GIT_DIR"))
@@ -31,23 +27,6 @@ def git_globals(words, envs):
     placed, discovered = _core_worktrees(configs, git_dir)
     blind += [path for path in trees + placed + discovered if shell_value(path, {}) is None]
     return [value for option, value in seen if option == "-C"], trees + placed, i, discovered, blind
-
-
-def _options(words):
-    """The global options with a value among `words` as (option, value) pairs in order, and the index of the first
-    word after them."""
-    seen = []
-    i = 1
-    while i < len(words) and words[i].startswith("-"):
-        word = words[i]
-        option, glued, value = word.partition("=") if word.startswith("--") else (word, "", "")
-        if not glued and option in _VALUED and i + 1 < len(words):
-            i += 1
-            glued, value = "=", words[i]
-        if glued:
-            seen.append((option, value))
-        i += 1
-    return seen, i
 
 
 def _configs(seen, envs):

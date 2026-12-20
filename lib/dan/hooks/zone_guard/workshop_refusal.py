@@ -27,7 +27,7 @@ def workshop_refusal(ctx, p: str, destructive: bool = False) -> str | None:
         return None
     raw = manifest_table(ctx).get("workshop_files")
     entries = [e for e in (str(x).strip().strip("/") for x in raw) if e] if isinstance(raw, list) else []
-    repo_root = destructive and rel == "" and ctx.ports.files.exists(Path(p) / '.git')
+    repo_root = destructive and rel == "" and any(ctx.ports.files.exists(Path(p) / e) for e in ['.git', *entries])
     if not any(_matches(rel, e, destructive, repo_root)
                or _matches(rel.casefold(), e.casefold(), destructive, repo_root)
                for e in entries):

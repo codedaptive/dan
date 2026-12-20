@@ -5,12 +5,14 @@ import re
 from dan.hooks.words.joined_line import joined_line
 from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.zone_guard.cd_folder import cd_folder
+from dan.hooks.zone_guard.check_director_segment import check_director_segment
 from dan.hooks.zone_guard.check_program import check_program
 from dan.hooks.zone_guard.check_staff_write import check_staff_write
 from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.handed_prefix import handed_prefix
+from dan.hooks.zone_guard.enclosed_segments import enclosed_segments
 from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.log import log
@@ -34,6 +36,8 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, stdin=None, process=Fals
         (partial(check_staff_write, ctx) if packages_only else partial(check_write, ctx))(r, cwd, "writing")
     own, words = strip_prefix(raw)
     prefix = raw[:len(raw) - len(words)]
+    if packages_only:
+        check_director_segment(ctx, redirs, prefix, words, cwd)
     envs, passed = {**outer, **own}, {**(handed or {}), **handed_prefix(own)}
     if " split" in envs:
         here = _folder(ctx, envs.get(" cwd"), cwd, prefix)
@@ -116,5 +120,5 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed):
         judged.append((here, sin))
         return _check_segment(ctx, seg, here, packages_only, envs or {}, sin, process, handed)
 
-    judge_segments(ctx, toks, cwd, stdin, judge)
+    judge_segments(ctx, toks, cwd, stdin, judge, enclosed_segments(cmd))
     judge_substitutions(ctx, cmd, [*judged, (cwd, stdin)], packages_only, envs, process)

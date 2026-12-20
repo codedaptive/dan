@@ -17,6 +17,7 @@ from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
 from dan.hooks.zone_guard.session_value import session_value
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
 from dan.hooks.zone_guard.workshop_word_paths import workshop_word_paths
+from dan.model.errors import Denied
 
 
 def _targets(ctx, words, cwd):
@@ -49,20 +50,25 @@ def _judge_patch(ctx, path, cwd, how, literal=False, destructive=False):
         deny(f"{PKG_ROUTE}{how} {why}")
 
 
-def _check_diff(ctx, cmd, args, cwd, stdin, process):
+def _check_diff(ctx, cmd, args, cwd, stdin, process, envs):
     if not designer_seat(ctx):
-        reader = partial(check_git_apply, ctx) if cmd == "git" else partial(check_patch, ctx)
+        reader = partial(check_git_apply, ctx, envs=envs) if cmd == "git" else partial(check_patch, ctx)
         expanded = [session_value(ctx, word, ctx.state.TOP_LEVEL_COMMAND) or word for word in args]
-        reader(expanded, cwd, stdin, process, judge=partial(_judge_patch, ctx),
-               strict="workshop_files" in manifest_table(ctx) and not docs_seat(ctx))
+        strict = "workshop_files" in manifest_table(ctx) and not docs_seat(ctx)
+        try:
+            reader(expanded, cwd, stdin, process, judge=partial(_judge_patch, ctx), strict=strict)
+        except Denied as error:
+            if str(error).startswith(PKG_ROUTE):
+                raise
+            deny(f"{PKG_ROUTE}{error}")
     if cmd == "git":
         check_git(ctx, args, cwd, workshop_only=True)
 
 
 def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object = None,
-                           process: bool = False) -> None:
+                           process: bool = False, envs: dict | None = None) -> None:
     if cmd in ("patch", "git"):
-        _check_diff(ctx, cmd, args, cwd, stdin, process)
+        _check_diff(ctx, cmd, args, cwd, stdin, process, envs)
         return
     if cmd in ("sed", "gsed", "perl"):
         for word in sed_perl_inplace_files(cmd, args):

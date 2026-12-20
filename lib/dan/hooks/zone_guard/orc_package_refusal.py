@@ -12,9 +12,8 @@ restore (not --staged alone), checkout or stash push with --pathspec-from-file. 
 the team root (the manifest's worktree_root) and the repo checkout (its `repo`). A folder is
 refused when a code package folder lies inside it (`rm -rf crates`), and a path with glob
 characters in any part is judged by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or
-as written when it matches nothing (a new `crates/cli/src/*.zz` is inside crates/cli). A package
-is judged against its tree top: the nearest .git at or above it, else by position
-<team>/wo/<lane>/<name> or <team>/zwt/<lane>; a marker folder that is its own tree top is no package. Inside the team
+as written when it matches nothing (a new `crates/cli/src/*.zz` is inside crates/cli). A marker
+folder that is its own tree top is no package. Inside the team
 root a path with no tree top is still searched, and a package found there has no lane. The lanes
 and their areas come from lane_walls, read as the orchestrator's walls (lane "orc", zone "."), so
 the owner it names is the lane whose area covers the path; the orc itself is never named.
@@ -40,14 +39,10 @@ from pathlib import Path
 from dan.model.errors import ManifestError
 from dan.paths import walls as lane_walls
 from dan.hooks.zone_guard.code_package_folder import PACKAGE_MARKERS, code_package_folder
+from dan.hooks.zone_guard.tree_top import tree_top
 
 GLOB_CHARS = frozenset("*?[")
-# Folders not walked into when searching for a package below a folder: version control
-# folders and build output, which can be huge (the guard runs before every orc write).
 WALK_SKIP = frozenset({".git", "target", "cargo-target", ".build", "node_modules", "DerivedData"})
-# A tree's top by position below the team root: a work order tree, wo/<lane>/<name> (3 parts),
-# and a lane's zone folder, zwt/<lane> (2).
-TREE_DEPTH = {"wo": 3, "zwt": 2}
 
 
 def _under(ctx, real: str, folder: Path) -> bool:
@@ -59,11 +54,7 @@ def _tree_top(ctx, real: Path, team: Path) -> Path | None:
     """The nearest folder at or above real holding .git, else by position the
     wo/<lane>/<name> or zwt/<lane> folder of the (real) team root that real lies in, else None."""
     repo = next((a for a in [real, *real.parents] if ctx.ports.files.exists(a / '.git')), None)
-    if repo is not None or team not in real.parents:
-        return repo
-    parts = real.relative_to(team).parts
-    n = TREE_DEPTH.get(parts[0], 0)
-    return team.joinpath(*parts[:n]) if n and len(parts) >= n else None
+    return repo or tree_top(real, team)
 
 
 def _package_below(ctx, folder: str, team: Path) -> tuple[Path, Path | None] | None:
