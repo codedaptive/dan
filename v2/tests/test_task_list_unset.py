@@ -14,6 +14,8 @@ from dan.team.task_list_unset import task_list_unset
 ])
 def test_task_list_unset(env, expected, check_unchanged):
     before = env.copy()
-    assert task_list_unset(env) == expected
+    unsets_match = task_list_unset(env) == expected
+    assert unsets_match
     if check_unchanged:
-        assert env == before
+        unchanged = env == before
+        assert unchanged

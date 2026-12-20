@@ -1,11 +1,4 @@
-"""codeteam2 restart-when-safe: mark sessions to be restarted fresh once that is safe.
-
-The command only records `restart_pending` in the team's state; it types nothing and sends no mail. Ending a
-session now could cut off its work in hand, its unread mail or its background agents, so the loop does the
-restart: it ends a marked session once it is idle with no queued mail and no background work, and the session
-starts fresh on its next message. `all` marks every session except the designers, which the user talks to;
-a designer named explicitly is marked.
-"""
+"""Mark sessions for a fresh restart when idle or at the first turn end at least an hour after marking, even if busy."""
 import copy
 
 
@@ -16,11 +9,14 @@ def cmd_restart_when_safe(ports, team, rt, a):
     st = team.load_state()
     base = copy.deepcopy(st)
     for s in targets:
-        st.setdefault(s.key, {})["restart_pending"] = True
-        # A mark is printed, not logged: the logger prints a timestamped line too, so a repeated run would not
-        # print what the first did. The loop logs the restart itself when it ends the session.
-        ports.out(f"{s.display}: restart pending; the loop ends it once it is idle with no queued mail and no "
-              f"background work, and it starts fresh on its next message")
+        rec = st.setdefault(s.key, {})
+        rec["restart_pending"] = True
+        if rec.get("restart_marked_at") is None:
+            rec["restart_marked_at"] = ports.clock.now()
+        ports.out(f"{s.display}: restart pending; the loop ends it once it is idle with no background work, "
+                  "or at its first turn end at least an hour after the mark, even if busy; "
+                  "queued mail does not delay the restart and is delivered afterward; "
+                  "it starts fresh on its next message")
     team.save_state(st, base)
 
 

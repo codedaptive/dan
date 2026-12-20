@@ -59,8 +59,11 @@ def test_team_mirror_min(repo, tmp_path, monkeypatch, setting, expected):
         rt, started = backup_runtime(repo, monkeypatch, None)
         rt.team.mirror_min = team.mirror_min
         rt.backup({}, 10 ** 6)
-        assert len(started) == 1
-        assert "refs/heads/lane/a:refs/backup/lane/a" in started[0].argv
+        count = len(started)
+        assert count == 1
+        argv = list(started[0].argv)
+        pushes_lane = "refs/heads/lane/a:refs/backup/lane/a" in argv
+        assert pushes_lane
         assert started[0].env["CT_REMOTE"] == "origin"
 
 
@@ -89,17 +92,21 @@ def test_backup_job(repo, monkeypatch, branches, manifest, case):
     job = started[0]
     argv, fields, new_session, stdin_devnull = list(job.argv), job.env, job.new_session, job.stdin == b""
     if case == "push-sweep":
-        assert argv == ["/bin/sh", "-c", PUSH_THEN_SWEEP, "backup",
-                        "refs/heads/lane/a:refs/backup/lane/a", "refs/heads/exchange:refs/backup/exchange"]
+        argv_matches = argv == ["/bin/sh", "-c", PUSH_THEN_SWEEP, "backup",
+                                "refs/heads/lane/a:refs/backup/lane/a", "refs/heads/exchange:refs/backup/exchange"]
+        assert argv_matches
         assert fields["CT_REPO"] == str(repo)
         assert fields["CT_MANIFEST"] == PRODUCTION_MANIFEST
         assert fields["CT_REMOTE"] == "origin"
         v1 = fields["CT_V1"]
-        assert Path(v1) == CT_HOME / "bin" / "codeteam"
+        v1_matches = Path(v1) == CT_HOME / "bin" / "codeteam"
+        assert v1_matches
         assert new_session is True
         assert stdin_devnull
     elif case == "empty-sweep":
-        assert argv[4:] == []
+        no_refs = argv[4:] == []
+        assert no_refs
     else:
         assert fields["CT_MANIFEST"] == "/elsewhere/teams/jj.toml"
-        assert argv[4:] == (["refs/heads/lane/a:refs/backup/lane/a"] if case == "outside-push" else [])
+        refs_match = argv[4:] == (["refs/heads/lane/a:refs/backup/lane/a"] if case == "outside-push" else [])
+        assert refs_match

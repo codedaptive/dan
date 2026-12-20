@@ -19,30 +19,42 @@ def test_seat_env_shape(tmp_path, team_inputs, key, kind, display):
         "env": {"BASE_ONLY": "/x/base.toml", "KEEP_ME": "{home}/value"},
         "v2": {"mcp": False, "session_env": {display: {"BASE_ONLY": ""}}}}))
     result = team.seat_env(Session(key, display, kind, key, tmp_path))
-    assert set(result) == {"flags", "exports", "settings"}
+    keys_match = set(result) == {"flags", "exports", "settings"}
+    assert keys_match
     prefix = ["--agent", "test-agent", "--model", "test-model", "--permission-mode", "acceptEdits"]
-    assert result["flags"][:len(prefix)] == prefix
-    assert result["flags"][len(prefix)] == "--settings"
-    assert json.loads(result["flags"][len(prefix) + 1]) == result["settings"]
+    prefix_matches = result["flags"][:len(prefix)] == prefix
+    assert prefix_matches
+    has_settings_flag = result["flags"][len(prefix)] == "--settings"
+    assert has_settings_flag
+    encoded_settings_match = json.loads(result["flags"][len(prefix) + 1]) == result["settings"]
+    assert encoded_settings_match
     folder = "design/Orc-Fixture" if kind == "staff" else "workcrews/alpha"
-    assert result["settings"] == {
+    settings_match = result["settings"] == {
         "autoMemoryDirectory": str(tmp_path / folder / "ledger/memory/auto"),
         "worktree": {"baseRef": "head"},
         "statusLine": {"type": "command", "command":
                        f"'{CT_HOME}/bin/codeteam-statusline' '{tmp_path}/team/questions.md'"},
         "autoCompactWindow": 123456, "promptCacheTtl": "5m",
         "autoMode": {"environment": ["$defaults", *auto_mode_environment(tmp_path, CT_HOME)]}}
+    assert settings_match
     exports = result["exports"]
-    assert isinstance(exports, list) and all(isinstance(row, list) and len(row) == 2 for row in exports)
+    exports_are_pairs = isinstance(exports, list) and all(isinstance(row, list) and len(row) == 2 for row in exports)
+    assert exports_are_pairs
     assert not any(name == "BASE_ONLY" for name, _ in exports)
-    assert ["KEEP_ME", str(tmp_path / "team/value")] in exports
-    assert ["CODETEAM_RUNTIME", "herdr"] in exports
-    assert ["HERDR_AGENT", "claude"] in exports
-    assert ["MAKEFILES", str(CT_HOME / "zone" / "zone.mk")] in exports
+    keeps_value = ["KEEP_ME", str(tmp_path / "team/value")] in exports
+    assert keeps_value
+    uses_herdr = ["CODETEAM_RUNTIME", "herdr"] in exports
+    assert uses_herdr
+    names_agent = ["HERDR_AGENT", "claude"] in exports
+    assert names_agent
+    uses_zone_mk = ["MAKEFILES", str(CT_HOME / "zone" / "zone.mk")] in exports
+    assert uses_zone_mk
     assert any(name == "PATH" and value.endswith(":/opt/homebrew/bin:$HOME/.local/bin:$PATH")
                for name, value in exports)
-    assert ["CLAUDE_CODE_TASK_LIST_ID", None] in exports
-    assert (["CODETEAM_ZONE", "pkg/alpha"] in exports) == (kind == "lane")
+    unsets_task_list = ["CLAUDE_CODE_TASK_LIST_ID", None] in exports
+    assert unsets_task_list
+    zone_matches_kind = (["CODETEAM_ZONE", "pkg/alpha"] in exports) == (kind == "lane")
+    assert zone_matches_kind
     if kind == "staff":
         assert not any(name == "CODETEAM_ZONE" for name, _ in exports)
 
@@ -61,9 +73,12 @@ def test_seat_env_model(tmp_path, team_inputs, docs_model, key, agent, expected)
                              "permission_mode": "acceptEdits", "model": "test-model"}))
     result = team.seat_env(Session(key, key, "staff", key, tmp_path))
     if expected is None:
-        assert "--model" not in result["flags"]
+        omits_model = "--model" not in result["flags"]
+        assert omits_model
     else:
         prefix = ["--agent", agent, "--model", expected, "--permission-mode", "acceptEdits"]
-        assert result["flags"][:len(prefix)] == prefix
+        prefix_matches = result["flags"][:len(prefix)] == prefix
+        assert prefix_matches
     swt = [value for name, value in result["exports"] if name == "CODETEAM_SWT"]
-    assert swt == ([None] if key == "docs" else [])
+    swt_matches_role = swt == ([None] if key == "docs" else [])
+    assert swt_matches_role

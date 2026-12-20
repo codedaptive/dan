@@ -22,8 +22,8 @@ WALK_KEY_CAP = 8             # keys leave_view sends per view episode. With one 
                              # subagent's row adds an up (live-checked for one row up; deeper rows are modelled).
                              # 8 allows that and stops a walk that is going nowhere
 READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
-LEAD_TAB = "orc"             # the orchestrator and designers' tab
-STAFF_TAB = "staff"          # the other standing sessions and the loop
+DIRECT_TAB = "direct"
+STAFF_TAB = "staff"
 
 COMPACT_COMMAND = ("/compact Keep the Refocus report and the handoff above verbatim as the working state. "
                    "Summarize everything before them in a few lines.")

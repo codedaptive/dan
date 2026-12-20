@@ -59,7 +59,7 @@ def _milestones(self, meta, now):
 
 def patrol(self, status, st, now):
     """v1's patrol checks (idle or asleep lanes with queued requests, dead leads (by their own records), blocked, retry-wait, quiet, handed-back and not-found leads, serial leads, branches outside
-    the rule) and v5's (stalled work orders, waiting reviews, a team idle with open work, a landing refusal in the
+    the rule) and v5's (stalled work orders, requests rebased 3 or more times, alive leads started over 4 h ago, waiting reviews, a team idle with open work, a landing refusal in the
     queue runner's log), plus v2's own (absent lanes with mail waiting, requests not taken up), every patrol_min.
     New findings of stopped work wake the orchestrator (patrol_wakes splits them); the rest, waiting reviews among them, ride along with its
     next prompt (decision 44). A reviewer with reviews waiting gets a REQUEST the first time and as the oldest
