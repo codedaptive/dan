@@ -9,6 +9,7 @@ from pathlib import Path
 from dan.fakes.clock import FakeClock
 from dan.model.errors import ProcessError
 from dan.model.process import Result
+from dan.model.signal_interrupt import SignalInterrupt
 from dan.ports.parent_walk import parent_walk
 
 
@@ -164,10 +165,10 @@ class FakeProc:
         finally:
             self.interrupting = previous
 
-    def terminate_self(self):
+    def terminate_self(self, signum):
         if self.interrupting:
-            raise KeyboardInterrupt()
-        raise SystemExit(-signal.SIGTERM)
+            raise SignalInterrupt(signum)
+        raise SystemExit(-signum)
 
     def pump_lines(self, pid, receive):
         child = self.processes[pid]

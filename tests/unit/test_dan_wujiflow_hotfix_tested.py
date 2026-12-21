@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from dan.adapters.hotfix_tested import HotfixTested
+from dan.wujiflow.hotfix_tested import HotfixTested
 from dan.fakes.clock import FakeClock
 from dan.fakes.wuji import FakeWuji
 

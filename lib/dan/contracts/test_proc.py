@@ -154,13 +154,42 @@ def test_background_output(processes):
     assert lines == [processes.folder.encode() + b"\n", b"x\n", b"line\n", b"diagnostic\n"]
 
 
-def test_term_scope(processes):
-    previous = processes.handler()
-    with pytest.raises(KeyboardInterrupt):
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP, signal.SIGINT], ids=["term", "hup", "int"])
+def test_term_scope(processes, signum):
+    signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+    previous = {sig: processes.handler(sig) for sig in signals}
+    with pytest.raises(KeyboardInterrupt) as error:
         with processes.proc.interrupt_on_term():
-            assert processes.handler() != previous
-            processes.terminate()
-    assert processes.handler() == previous
+            assert processes.handler(signum) != previous[signum]
+            processes.terminate(signum)
+    assert error.value.signum == signum
+    assert {sig: processes.handler(sig) for sig in signals} == previous
+
+
+def test_term_scope_install_failure(processes, monkeypatch):
+    if not processes.real:
+        pytest.skip("signal installation is adapter-only")
+    signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+    previous = {sig: signal.getsignal(sig) for sig in signals}
+    install = signal.signal
+    installed = set()
+
+    def fail_second(signum, handler):
+        if installed and signum not in installed:
+            raise OSError("install failed")
+        installed.add(signum)
+        return install(signum, handler)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(signal, "signal", fail_second)
+            with pytest.raises(OSError, match="install failed"):
+                with processes.proc.interrupt_on_term():
+                    pass
+        assert {sig: signal.getsignal(sig) for sig in signals} == previous
+    finally:
+        for sig, handler in previous.items():
+            install(sig, handler)
 
 
 @pytest.mark.parametrize("background", [True, False])

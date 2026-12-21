@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from dan.adapters.gh_run import gh_run
+from dan.ports.gh_run import gh_run
 from dan.ports.proc import Proc
 
 

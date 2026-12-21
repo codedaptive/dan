@@ -55,7 +55,6 @@ class Proc(Protocol):
         ...
 
     def interrupt_on_term(self) -> AbstractContextManager[None]:
-        """Raise KeyboardInterrupt on SIGTERM in this scope, restoring the previous handler on exit."""
         ...
 
     def pump_lines(self, pid: int, receive: Callable[[bytes], None]) -> Callable[[float], None]:
