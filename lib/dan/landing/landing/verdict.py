@@ -10,10 +10,9 @@ import dan.landing.landing.membership as landing_membership
 import dan.landing.moves.publish as moves_publish
 import dan.landing.publication.batch as publication_batch
 import dan.landing.publication.single as publication_single
+from dan.landing.checks.held_failure import held_failure
 from dan.landing.folders.guards import jj_failures, require_seat, require_v55
-from dan.landing.land_files import (
-    LANDING_FILE,
-)
+from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing.workspace import Lock
 from dan.landing.records.evidence import wuji_published
 from dan.landing.shared.commands import CONFLICT, die
@@ -21,6 +20,24 @@ from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
+
+_NO_FAILURE = "fail: G7's record names no failure by test; run g7-run, then give the verdict again"
+
+
+def _check_verdict(ports: LandingPorts, what: str, rec: dict, a, uses_jin: bool) -> None:
+    if a.verdict == "fail":
+        if uses_jin and ("g7_tested" in rec or not rec.get("g7_jin_failed")):
+            die(ports, f"{what} {_NO_FAILURE}", CONFLICT)
+        if not a.failure:
+            die(ports, f'{what} fail: give the failures with --failure "<file:line what>"', CONFLICT)
+        if uses_jin:
+            for failure in a.failure:
+                if not held_failure(rec["g7_jin_failed"], failure):
+                    die(ports, f"{what} fail: {failure} is not a failure G7's record holds; "
+                        "give the failures G7 recorded", CONFLICT)
+    elif not uses_jin:
+        _check_rerun(ports, what, rec)
+        _check_added(ports, what, rec)
 
 
 def cmd_land_verdict(ports: LandingPorts, team, a):
@@ -32,7 +49,7 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
     Either verdict first flags G7 tests that ran over the slow-tests limit (g7_slow_tests), which never holds the
     verdict. A Jin team publishes only the tip proved at G7. When Wuji already published the
     landing, only the remaining bookkeeping runs.
-    Exit 0 done, 2 a fail without failures, or a fail on a record whose "g7_failures" is missing or empty, refused
+    Exit 0 done, 2 a fail without recorded failures or naming a failure Jin did not record, refused
     before anything moves (SPEC v5.5 §11 "A fail that names no failure"), 3 publish refused (base moved, or a member
     sent back, withdrawn or reworked after it landed) or the finish of a published landing refused (above), 5
     refused: among them a pass on a record marked "g7_check_again" unless g7-run ran its steps and none failed
@@ -63,22 +80,12 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
         if not is_file(path, ports=ports):
             die(ports, f"{what}: no landing waits for a verdict")
         rec = json.loads(ports.files.read_text(path))
-        if a.verdict == "fail" and not a.failure:
-            die(ports, f'{what} fail: give the failures with --failure "<file:line what>"', CONFLICT)
-        if a.verdict == "fail" and jin2(team.m) and (not rec.get("result_ids") or "g7_tested" in rec):
-            die(ports, f"{what} fail: no failed G7 for the waiting landing", CONFLICT)
-        if a.verdict == "pass" and not jin2(team.m):
-            _check_rerun(ports, what, rec)
-            _check_added(ports, what, rec)
+        _check_verdict(ports, what, rec, a, jin2(team.m))
         with jj_failures(ports, what):
             if a.change is not None:
                 _check_waits(ports, team, what, a.change, rec)
             if a.verdict == "fail" and not jin2(team.m) and not rec.get("g7_failures"):
-                die(
-                    ports,
-                    f"{what} fail: G7's record names no failure by test; run g7-run, then give the verdict again",
-                    CONFLICT,
-                )
+                die(ports, f"{what} {_NO_FAILURE}", CONFLICT)
             folder = landing_integration.integration_folder(ports, team)
             published = wuji_published(ports, team, rec, what) if a.verdict == "pass" else None
             if published:
@@ -86,12 +93,7 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
                     publication_batch.publish_batch(ports, team, rec, folder, published=published)
                 else:
                     publication_single.publish_landing(
-                        ports,
-                        team,
-                        rec["change_id"] if a.change is None else a.change,
-                        rec,
-                        folder,
-                        published=published,
+                        ports, team, rec["change_id"] if a.change is None else a.change, rec, folder, published=published
                     )
                 return
             if not jin2(team.m):

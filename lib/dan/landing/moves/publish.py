@@ -11,6 +11,7 @@ from dan.landing.land_files import (
     MOVES_FILE,
     PUBLISHED_MARK,
 )
+from dan.landing.moves.locks import moves_run_lock
 from dan.landing.shared.commands import die, git
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
@@ -37,35 +38,36 @@ def move_published_zones(ports: LandingPorts, team: Team, zone: str, change: str
     this failure path does not catch, leaves them for retry_zone_moves. A publish cleans no zone folder's build output
     (SPEC-build-output-clean §2). queue_zone_moves calls it, or moves_after_lock once the landing lock is released and
     before its command returns."""
-    published = None if zone.startswith("docs:") else zone
-    try:
-        moves_advance.move_zones_onto(
-            ports, team, team.m.get("base", "main"), folders_coordinators.v55_zones(team), published=published
-        )
-    except (JjError, ValueError, OSError) as e:
-        zones = folders_coordinators.v55_zones(team)
-        folders = {z: team.root / "zwt" / z for z in zones if ports.files.is_dir(team.root / "zwt" / z)}
-        movers = set(zone_movers(ports, team, zones, folders))
-        path = team.dir / MOVES_FILE
-        previous = moves_records.moves_record(ports, path)
-        marked = {
-            published,
-            *(
-                z
-                for z in moves_records.unmoved_published(previous)
-                if not moves_records.zone_holds_published(ports, team, z)
-            ),
-        }
-        kept = folderless_failures(zones, movers, previous)
-        kept |= {z: (PUBLISHED_MARK if z in marked else "") + "failed-after-publish" for z in movers}
-        moves_records.save_moves_record(ports, path, kept, previous)
-        die(
-            ports,
-            f"{step} {change}: moves after the publish failed: {e}; every zone with a folder or a branch is "
-            "retried at the next queue-run pass that gets past its checks, and a failed zone with neither stays listed "
-            "until one returns",
-            1,
-        )
+    with moves_run_lock(ports, team):
+        published = None if zone.startswith("docs:") else zone
+        try:
+            moves_advance.move_zones_onto(
+                ports, team, team.m.get("base", "main"), folders_coordinators.v55_zones(team), published=published
+            )
+        except (JjError, ValueError, OSError) as e:
+            zones = folders_coordinators.v55_zones(team)
+            folders = {z: team.root / "zwt" / z for z in zones if ports.files.is_dir(team.root / "zwt" / z)}
+            movers = set(zone_movers(ports, team, zones, folders))
+            path = team.dir / MOVES_FILE
+            previous = moves_records.moves_record(ports, path)
+            marked = {
+                published,
+                *(
+                    z
+                    for z in moves_records.unmoved_published(previous)
+                    if not moves_records.zone_holds_published(ports, team, z)
+                ),
+            }
+            kept = folderless_failures(zones, movers, previous)
+            kept |= {z: (PUBLISHED_MARK if z in marked else "") + "failed-after-publish" for z in movers}
+            moves_records.save_moves_record(ports, path, kept, previous)
+            die(
+                ports,
+                f"{step} {change}: moves after the publish failed: {e}; every zone with a folder or a branch is "
+                "retried at the next queue-run pass that gets past its checks, and a failed zone with neither stays "
+                "listed until one returns",
+                1,
+            )
 
 
 @contextmanager

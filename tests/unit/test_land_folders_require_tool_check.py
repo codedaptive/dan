@@ -1,26 +1,37 @@
 # codechi:test zit
 import json
+import os
+import shutil
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from dan.fakes.team import RequestTeam
-from dan.landing.folders import checks
+from dan.landing.checks.command import cmd_tool_check
+from dan.landing.folders import checks, join as joining
+from dan.paths.wuji import ccwuji_binary
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
+from test_landing_sets_held import make_held_set_case
 
 
-@pytest.mark.parametrize("rows,ccjin,expected", [
-    pytest.param([], False, None, id="no-record"),
-    pytest.param([{"tree": "T0", "exit": 0}], False, None, id="other-tree"),
+@pytest.mark.parametrize("rows,ccjin,expected,output", [
+    pytest.param([], False, None, ("T1", "no record for this tree", "no passing tool-check", "tool-check --wo w"),
+                 id="no-record"),
+    pytest.param([{"tree": "T0", "exit": 0, "folder": "/elsewhere/folder"}], False, None,
+                 ("T1", "no record for this tree", "T0", "/elsewhere/folder", "tool-check --wo w"), id="other-tree"),
     pytest.param([{"tree": "T1", "exit": 0}, {"tree": "T1", "exit": 1}], False, None,
-                 id="newest-fails"),
-    pytest.param([{"tree": "T1", "exit": 0}], False, {"tree": "T1", "exit": 0}, id="passing"),
+                 ("T1", "exit 1", "tool-check --wo w"), id="newest-fails"),
+    pytest.param([{"tree": "T1", "exit": 0}], False, {"tree": "T1", "exit": 0}, (), id="passing"),
     pytest.param([{"tree": "T1", "exit": 1}, {"tree": "T1", "exit": 0}], False,
-                 {"tree": "T1", "exit": 0}, id="newest-passes"),
-    pytest.param([{"tree": "T0", "exit": 0}], True, None, id="receipts-apart"),
-    pytest.param([{"tree": "T0", "exit": 0}], False, None, id="receipts-apart-no-ccjin"),
+                 {"tree": "T1", "exit": 0}, (), id="newest-passes"),
+    pytest.param([{"tree": "T0", "exit": 0}], True, None, ("tool-check --wo w",), id="receipts-apart"),
+    pytest.param([{"tree": "T0", "exit": 0}], False, None, ("tool-check --wo w",), id="receipts-apart-no-ccjin"),
+    pytest.param([{"tree": "T1", "exit": 0},
+                  {"tree": "T1", "exit": 5, "mode": "compare", "did_not_build": ["cjin-discovery"]}],
+                 False, None, ("T1", "exit 5", "cjin-discovery", "tool fault"), id="newest-tool-fault"),
 ])
-def test_require_tool_check(tmp_path, monkeypatch, capsys, rows, ccjin, expected):
+def test_require_tool_check(tmp_path, monkeypatch, capsys, rows, ccjin, expected, output):
     ports = folder_case(tmp_path)
     team = RequestTeam(ports, tmp_path)
     team.m = {"land": {"root_files": ["jin.toml"] if ccjin else []}}
@@ -36,9 +47,70 @@ def test_require_tool_check(tmp_path, monkeypatch, capsys, rows, ccjin, expected
         with pytest.raises(SystemExit) as exc:
             checks.require_tool_check(ports, team, {"wo": "w", "tree": str(tmp_path)})
         assert exc.value.code == 3
-        assert "tool-check --wo w" in capsys.readouterr().out
+        text = capsys.readouterr().out
+        assert all(token in text for token in output)
     else:
         assert checks.require_tool_check(ports, team, {"wo": "w", "tree": str(tmp_path)}) == expected
+
+
+def test_join_carries_pass_past_held_partner_move(tmp_path, monkeypatch, capsys):
+    if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
+        pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
+    ports, team, _, _, _, _, _, marker = make_held_set_case(
+        tmp_path, monkeypatch, "held_partner_moved_after_pass", Path(__file__).resolve().parents[2] / "bin")
+    record = team.dir / "checks/APP.jsonl"
+    original = json.loads(record.read_text().splitlines()[0])
+    assert original["exit"] == 0
+    assert marker.exists()
+    marker.unlink()
+    capsys.readouterr()
+
+    joining.cmd_join(ports, team, SimpleNamespace(wo="APP"))
+
+    assert "joined APP" in capsys.readouterr().out
+    rows = [json.loads(line) for line in record.read_text().splitlines()]
+    assert any(row.get("carried_from") == original["tree"] for row in rows[1:])
+    assert not marker.exists()
+
+
+def test_join_refuses_pass_from_before_in_reach_partner_move(tmp_path, monkeypatch, capsys):
+    if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
+        pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
+    ports, team, _, _, _, web, _, _ = make_held_set_case(
+        tmp_path, monkeypatch, "held_partner_moved_in_reach_then_out", Path(__file__).resolve().parents[2] / "bin")
+    record = team.dir / "checks/APP.jsonl"
+    original = json.loads(record.read_text().splitlines()[0])
+    with pytest.raises(SystemExit) as first:
+        joining.cmd_join(ports, team, SimpleNamespace(wo="APP"))
+    assert first.value.code == 3
+    (web / "web/file").write_text("web updated again\n")
+    ports.history.wuji.save(web, ("web/file",), "more web work")
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as second:
+        joining.cmd_join(ports, team, SimpleNamespace(wo="APP"))
+    assert second.value.code == 3
+    output = capsys.readouterr().out
+    assert "tool-check not carried" in output
+    assert "joined APP" not in output
+    assert not any(json.loads(line).get("carried_from") == original["tree"] for line in record.read_text().splitlines())
+
+
+def test_tool_check_refuses_other_request_folder(tmp_path, monkeypatch, capsys):
+    if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
+        pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
+    ports, team, _, _, app, web, _, marker = make_held_set_case(
+        tmp_path, monkeypatch, "held", Path(__file__).resolve().parents[2] / "bin")
+    team.m["land"]["check_command"] = [
+        "sh", "-c", 'touch "$1"; printf \'{"exit":0,"findings":[]}\'', "check", str(marker)]
+    monkeypatch.chdir(web)
+    with pytest.raises(SystemExit) as exc:
+        cmd_tool_check(ports, team, SimpleNamespace(wo="APP", paths=[]))
+    assert exc.value.code == 2
+    output = capsys.readouterr().out
+    assert "tool-check: REFUSED" in output
+    assert str(app) in output
+    assert not marker.exists()
+    assert not (team.dir / "checks/APP.jsonl").exists()
 
 
 @pytest.fixture(autouse=True)

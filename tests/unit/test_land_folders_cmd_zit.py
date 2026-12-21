@@ -1,5 +1,6 @@
 # codechi:test zit
 """Unit tests for the zone integration test command."""
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
@@ -120,6 +121,60 @@ def isolate_jobs(monkeypatch):
     isolate(monkeypatch, zit, 'now')
 
 
+@pytest.mark.parametrize(
+    "answer,restore_fails,expected,stderr_line",
+    [
+        (
+            {"exit": 1, "tests": [
+                {"test": "zeta", "result_id": "1", "outcome": "fail", "answered": True, "disputed": False},
+                {"test": "alpha", "result_id": "2", "outcome": "error", "answered": True, "disputed": False},
+                {"test": "middle", "result_id": "3", "outcome": "pass", "answered": True, "disputed": True},
+            ]},
+            False, "zit app: FAIL: failing: alpha, middle, zeta\n", None,
+        ),
+        ({"exit": 3, "refusal": "missing index"}, False,
+         "zit app: FAIL: Jin refused: missing index\n", None),
+        (
+            {"exit": 1, "remaining": 2, "findings": ["inventory incomplete", "other"],
+             "feedback": ["fallback"], "tests": [
+                 {"test": "pending", "result_id": None, "outcome": "unproven", "answered": False,
+                  "disputed": False},
+             ]},
+            False, "zit app: FAIL: Jin exit 1, 2 remaining: inventory incomplete\n",
+            "Jin exit 1, 2 remaining: inventory incomplete",
+        ),
+        ({"exit": 0}, True, "zit app: FAIL: zone folder not brought back to its zone: E\n", None),
+    ],
+    ids=["failing-tests", "jin-refused", "remaining", "restore-refused"],
+)
+def test_zit_names_failure(monkeypatch, capsys, answer, restore_fails, expected, stderr_line):
+    folder = Path("zone-folder")
+    ports = folder_case(here=Path("/bin"), zone_set=lambda *_: {"members": [{"zone": "app"}, {"zone": "web"}]})
+    team = RequestTeam(ports)
+    team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp"}}
+    ports.jin = SimpleNamespace(prove=Mock(return_value={
+        "exit": 0, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+        "tests": [], "refusal": None, "findings": [], "feedback": [], **answer,
+    }))
+    ports.history.zit_lock = lambda *_: nullcontext()
+
+    def refresh(path, partners, *, wait):
+        if partners:
+            return "merge-tip", (("web", "web-tip"),)
+        if restore_fails:
+            raise JjError("E")
+
+    ports.history.refresh_with = refresh
+    monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
+    with pytest.raises(SystemExit) as failure:
+        zit.cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
+    assert failure.value.code == 3
+    out, err = capsys.readouterr()
+    assert out == expected
+    if stderr_line is not None:
+        assert stderr_line in err.splitlines()
+
+
 @pytest.mark.parametrize("result", ["pass", "fail", "error", "restore-refused"])
 def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, capsys):
     from contextlib import contextmanager
@@ -173,6 +228,9 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, capsys):
         with pytest.raises(SystemExit) as failure:
             zit.cmd_zit(ports, team, args)
         assert failure.value.code == 3
+        out = capsys.readouterr().out
         if result == "restore-refused":
-            assert "run zit again" in capsys.readouterr().err
+            assert out == "zit app: FAIL: zone folder not brought back to its zone: cannot restore\n"
+        else:
+            assert out == "zit app: FAIL: zone integration steps did not pass\n"
     assert events == ["lock", "merge", "test", "restore", "unlock"]

@@ -22,6 +22,7 @@ def ports():
     p = validation_inputs(now=lambda: "now", line_buffered_stdout=Mock())
     p.buildq_dir = lambda: p.root / "run/queue"
     p.proc.programs["land"] = lambda request: (10, Result(0))
+    p.reservations = lambda run: SimpleNamespace(held=lambda host, now: None)
     return p
 
 
@@ -114,6 +115,32 @@ def test_retry_boundary(ports, result):
     assert not validate_due(rows, "tip", ports.clock.now(), 60)
     ports.clock.sleep(1)
     assert validate_due(rows, "tip", ports.clock.now(), 60) == (result in ("error", "toolchain"))
+
+
+@pytest.mark.parametrize("manifest,starts", [
+    pytest.param({"validate": "make validate"}, False, id="top-level-validate"),
+    pytest.param({}, True, id="no-validate"),
+    pytest.param({"land": {"validate": {"host": "remote", "path": "/clone", "suite": "check"}}},
+                 True, id="land-validate-table"),
+])
+def test_validate_run_manifest_switch(ports, manifest, starts):
+    tier = {"host": "remote", "path": "/clone", "suite": "check"}
+    team = SimpleNamespace(dir=ports.root, root=ports.root, repo=ports.root / "repo", v55=True,
+                           lab=True, m=manifest, cfg=manifest.get("land", {"validate": tier}),
+                           c=lambda key, default: default, notify=Mock(), manifest=ports.root / "team.toml")
+    ports.child_env = lambda **kwargs: kwargs
+    ports.proc.programs["/bin/sh"] = lambda request: (0, Result(0))
+    ports.proc.programs["git"] = lambda request: (0, Result(1, stderr=b"push failed")) if "push" in request.argv else (0, Result(0, stdout=b"commit\n"))
+
+    result = cmd_validate_run(ports, team, SimpleNamespace(once=True))
+    if starts:
+        assert result["commit"] == "commit"
+        assert ports.files.exists(team.dir / "validation-results.jsonl")
+    else:
+        assert result is None
+        assert not ports.proc.processes
+        assert not ports.files.exists(team.dir / "validation-results.jsonl")
+        team.notify.assert_not_called()
 
 
 @pytest.fixture(autouse=True)

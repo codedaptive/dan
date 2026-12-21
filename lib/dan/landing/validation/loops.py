@@ -14,8 +14,8 @@ from .services import manifest_team, promote_note
 
 
 def loop_processes(ports: LandingPorts, program: Path) -> dict[Path, list[int]]:
-    """Group the process IDs of the codeteam2 run loops whose program is `program` by resolved manifest path; session
-    processes, shell parents and loops of another checkout's codeteam2 do not match."""
+    """Group codeteam2 run PIDs by resolved manifest path. Only loops whose executable resolves to the supplied
+    program count, not sessions, shell parents or loops running another checkout's codeteam2."""
     processes = {}
     pattern = re.compile(r"\s*(\d+)\s+(?:(?:\S*/)?[Pp]ython[\d.]*(?:\s+-\S+)*\s+)?"
                          r"((?:\S*/)?codeteam2)\s+run\s+(.+?)\s*")
@@ -78,18 +78,21 @@ def restart_loops(ports: LandingPorts, teams: list[Team], tip: str, processes: d
 
 
 def restart_repo_loops(ports: LandingPorts, team: Team, tip: str) -> None:
-    """Restart every codeteam2 loop that runs team.repo's codeteam2, wherever its manifest lives (D544). The base has
-    already moved: a failed process listing is a NOTE, never raised past the promote."""
+    """Restart every codeteam2 loop that runs team.repo's codeteam2, wherever its manifest lives (D544). A NOTE asks
+    for a check by hand when this team's manifest has no loop running the landing install's codeteam2, the program
+    team loops are started with. The base has already moved: a failed process listing is a NOTE, never raised past
+    the promote."""
     program = team.repo / "v2" / "bin" / "codeteam2"
+    live = ports.root / "v2" / "bin" / "codeteam2"
     try:
-        processes = loop_processes(ports, program)
+        running = loop_processes(ports, live)
+        shared = ports.files.resolve(program) == ports.files.resolve(live)
+        processes = running if shared else loop_processes(ports, program)
     except (ProcessError, OSError) as ex:
         promote_note(ports, team, f"codeteam2 loops not restarted at {tip[:10]}: listing the processes with ps failed: {ex}")
         return
-    if not processes:
-        # None found could mean the listing missed running loops; ask for a manual check.
+    if ports.files.resolve(team.manifest) not in running:
         promote_note(ports, team, f"codeteam2 loops not restarted at {tip[:10]}: ps listed no codeteam2 run loop of "
-                           f"{program}; check the loops and restart them by hand")
-        return
+                     f"{team.manifest} from {live}; check the loops and restart them by hand")
     teams = [target for target in (manifest_team(ports, team, manifest, tip) for manifest in sorted(processes)) if target]
     restart_loops(ports, teams, tip, processes, program)

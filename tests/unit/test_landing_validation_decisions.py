@@ -6,10 +6,16 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.fakes.ccjin import Check, FakeJin
+from dan.fakes.team import RequestTeam
 from dan.landing.bisect import probes, search
+from dan.landing.checks.tool_fault import ToolFault
 from dan.landing.positions import guard
 from dan.landing.shared.migration import stage_rows
-from dan.landing.validation import history, promotion, reservations, runner, target, validate
+from dan.landing.validation import history, promotion, reservations, runner, target, tool_fault_notice, validate
+from dan.model.errors import JinError
+from dan.model.process import Result
+from dan.testing.landing_folders import folder_case
 from dan.testing.validation import validation_inputs
 
 
@@ -49,6 +55,55 @@ def test_repeated_incomplete_results_recorded_without_duplicate_notices(team, po
     assert history.last_validated([{"commit": "previous", "result": "pass"}, row]) == "previous"
 
 
+@pytest.mark.parametrize("fault", ["jin-exit-4", "jin-error", "land-check-tail"])
+def test_validate_tool_fault_stays_due(monkeypatch, fault):
+    ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
+    team = RequestTeam(ports)
+    team.lab = False
+    team.notify = Mock()
+    ports.proc.programs["tmutil"] = lambda call: (0, Result(0))
+    if fault.startswith("jin"):
+        team.m = {"land": {"jin": 2}, "env": {}}
+        ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
+        git, repo = ports.git_history, str(team.repo)
+        git.init(repo)
+        git.working(repo).files["src"] = b"ok"
+        git.stage(repo)
+        commit = git.commit(repo, "candidate")
+        answer = {"exit": 4, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+                  "tests": [], "refusal": "ting-not-ready", "findings": [], "feedback": []}
+        prove = Mock(side_effect=JinError("ting-not-ready")) if fault == "jin-error" else Mock(return_value=answer)
+        monkeypatch.setattr(ports.jin, "prove", prove)
+    else:
+        commit = "C"
+        monkeypatch.setattr(validate, "check_at", Mock(return_value={
+            "result": "fail", "time": "2026-12-21T00:00:00+00:00",
+            "tail": "...\nJin cannot run, for creator: ting-not-ready\n", "detail": "",
+        }))
+        monkeypatch.setattr(validate, "validation_test_rows", Mock(return_value=[]))
+    findings = Mock(side_effect=AssertionError("tool fault filed findings"))
+    blame = Mock(side_effect=AssertionError("tool fault started bisect"))
+    monkeypatch.setattr(validate, "apply_validation_findings", findings)
+    monkeypatch.setattr(validate, "bisect_blame", blame)
+    exits = []
+    for _ in range(2):
+        try:
+            validate.validate_one(ports, team, {}, commit)
+        except SystemExit as exc:
+            exits.append(exc.code)
+    assert exits == []
+    path = team.dir / "validation-results.jsonl"
+    assert not ports.files.exists(path) or not any(
+        json.loads(line).get("commit") == commit for line in ports.files.read_text(path).splitlines()
+    )
+    findings.assert_not_called()
+    blame.assert_not_called()
+    team.notify.assert_called_once()
+    assert team.notify.call_args.args[0] == "creator"
+    assert "ting-not-ready" in team.notify.call_args.args[2]
+    assert history.validate_due(history.validation_rows(ports, team), commit, ports.clock.now(), 3600)
+
+
 @pytest.mark.parametrize("result,names,confirm,bad,reason", [
     ("pass", set(), False, False, None), ("fail", {"a", "b"}, False, True, None),
     ("hung", {"a"}, True, True, None), ("fail", {"b"}, False, False, None),
@@ -80,6 +135,58 @@ def test_probe_uses_rerun_log_and_excludes_load_failures(team, ports, monkeypatc
     assert not names and result["result"] == ("pass" if last == "fail" else last)
     assert check.call_count == 2 and check.call_args.kwargs["log"] == read.call_args.args[3] == "B-rerun"
     assert team.notify.called == (last in ("unproven", "broken"))
+
+
+@pytest.mark.parametrize("refusal", ["adapter-base-refusal: listing crosses folders"], ids=["jin-exit-5"])
+def test_bisect_probe_stops_when_jin_cannot_answer(monkeypatch, capsys, refusal):
+    ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
+    team = RequestTeam(ports)
+    team.lab = False
+    team.m = {"land": {"jin": 2}, "env": {}}
+    ports.proc.programs["tmutil"] = lambda call: (0, Result(0))
+    ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
+    git, repo = ports.git_history, str(team.repo)
+    git.init(repo)
+    git.working(repo).files["src"] = b"ok"
+    git.stage(repo)
+    commit = git.commit(repo, "candidate")
+    prove = Mock(return_value={"exit": 5, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+                               "tests": [], "refusal": refusal, "findings": [], "feedback": []})
+    monkeypatch.setattr(ports.jin, "prove", prove)
+    with pytest.raises(SystemExit) as stop:
+        probes.bisect_probe(ports, team, {}, commit)
+    assert stop.value.code == 3
+    assert "Jin could not answer: adapter-base-refusal: listing crosses folders" in capsys.readouterr().err
+    assert prove.call_count == 1
+
+
+def test_bisect_probe_tool_fault_is_unproven(monkeypatch):
+    ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
+    team = RequestTeam(ports)
+    team.lab = False
+    team.m = {"land": {"jin": 2}, "env": {}}
+    team.notify = Mock()
+    ports.proc.programs["tmutil"] = lambda call: (0, Result(0))
+    ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
+    git, repo = ports.git_history, str(team.repo)
+    git.init(repo)
+    git.working(repo).files["src"] = b"ok"
+    git.stage(repo)
+    commit = git.commit(repo, "candidate")
+    prove = Mock(return_value={"exit": 4, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+                               "tests": [], "refusal": "ting-not-ready", "findings": [], "feedback": []})
+    monkeypatch.setattr(ports.jin, "prove", prove)
+    result = None
+    try:
+        result = probes.bisect_probe(ports, team, {}, commit)
+    except SystemExit:
+        pass
+    assert result is not None
+    assert result[0]["result"] == "unproven" and result[1] == set()
+    assert prove.call_count == 1
+    team.notify.assert_called_once()
+    assert team.notify.call_args.args[0] == "creator"
+    assert "ting-not-ready" in team.notify.call_args.args[2]
 
 
 @pytest.mark.parametrize("outcome,expected", [("pass", set()), ("fail", {"x"}), ("unproven", None)])
@@ -125,6 +232,29 @@ def test_blame_skips_existing_failures_and_excludes_base(team, ports, monkeypatc
         assert answer["at_base"]["tests"] == ["x"] and "zone" not in answer
     else:
         assert answer is None
+
+
+def test_bisect_blame_last_pass_tool_fault_is_undecided(team, ports, monkeypatch):
+    team.m = {"land": {"jin": 2, "v55": True}}
+    monkeypatch.setattr(search, "open_validation_tests", Mock(return_value=[]))
+    monkeypatch.setattr(search, "published_rows", Mock(return_value=[dict(commit="C", change_id="one", zone="A")]))
+    monkeypatch.setattr(search, "validation_rows", Mock(return_value=[dict(commit="P", result="pass", tests=[])]))
+    monkeypatch.setattr(search, "prove_commit", Mock(side_effect=ToolFault("ting-not-ready")))
+    row = dict(commit="C", result="fail", tests=[dict(name="x", result="fail")])
+    answer = search.bisect_blame(ports, team, {}, row)
+    assert answer is None
+    team.notify.assert_called_once()
+    assert team.notify.call_args.args[0] == "creator"
+    assert "ting-not-ready" in team.notify.call_args.args[2]
+
+
+def test_tool_fault_notice_deduplicates_each_reason(team, ports):
+    for reason in ("A", "B", "A"):
+        tool_fault_notice.tool_fault_notice(ports, team, "C", reason)
+    assert team.notify.call_count == 2
+    assert [call.args[0] for call in team.notify.call_args_list] == ["creator", "creator"]
+    assert "A" in team.notify.call_args_list[0].args[2]
+    assert "B" in team.notify.call_args_list[1].args[2]
 
 
 @pytest.mark.parametrize("bad", ["{", "null", "[]", '{"refs": []}', '{"refs": {"main": 1}}'])

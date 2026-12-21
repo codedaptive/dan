@@ -62,6 +62,13 @@ def stage6_passed(rows: list[dict], C: str) -> bool:
                                                                 for test in row["tests"])
 
 
+def last_pass(rows: list[dict], C: str) -> str | None:
+    return next(
+        (row["commit"] for row in reversed(rows) if row["commit"] != C and stage6_passed(rows, row["commit"])),
+        None,
+    )
+
+
 def landed_hashes(ports: LandingPorts, team: Team) -> dict[str, str]:
     """Map every member of a landed set to its landing commit."""
     rows = read_landing_rows(team, ports=ports)

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from dan.landing.folders.index_tool import index_tool
 from dan.landing.reach.paths import zone_of_file
 from dan.landing.review.history import own_base
 from dan.landing.shared.commands import git
@@ -8,7 +9,6 @@ from dan.ports.landing import LandingPorts
 from dan.review.changes import own_plus
 from dan.testsel.scope import declared_seed
 
-CCTING_DB = "tessera.db"  # ccting's index file name under .codegraph/
 DECL_KINDS = {
     "function",
     "method",
@@ -30,7 +30,7 @@ DECL_KINDS = {
 
 
 def plus_lines(changed):
-    """{path: set of new-side line numbers added or changed} from codegraph blast's `changed`."""
+    """{path: set of new-side line numbers added or changed} from blast's `changed`."""
     out_ = {}
     for c in changed:
         out_[c["path"]] = {
@@ -57,17 +57,10 @@ def declaration_changed(seed, plus, read):
 
 
 def interface_changes(ports: LandingPorts, team, rec):
-    """{symbol: [zones outside rec's zone that call it]} for symbols whose declaration changed. The tool is ccting when
-    the tree has ccting's index file (.codegraph/tessera.db, `CCTING_DB`) and ccting is installed, else CodeGraph.
-    Best effort: without the tool it is empty and the gate alone decides. An incomplete callers answer keeps the
-    zones it names and says so in rec["interface_error"]."""
+    """Map changed declarations to external caller zones, noting incomplete answers in the record."""
     rec.pop("interface_error", None)
     tree = rec["tree"]
-    tool = (
-        ports.ting
-        if ports.files.exists(Path(tree) / ".codegraph" / CCTING_DB) and ports.which(ports.ting)
-        else ports.graph
-    )
+    tool = index_tool(ports, Path(tree))[0] or ports.graph
     if not team.c("interface", True) or not ports.which(tool):
         rec["interface_error"] = "interface check off" if ports.which(tool) else "no codegraph"
         return {}
@@ -78,7 +71,6 @@ def interface_changes(ports: LandingPorts, team, rec):
         return {}
     plus = plus_lines(blast.get("changed", []))
     if base in ports.merged_bases:
-        # A merged base: blast takes one merge base of it, so its lines may include landed work; keep the own lines.
         plus = own_plus(
             plus, ports.diff_plus_lines(lambda *a, env=None: git(ports, tree, *a, check=False, env=env), base)
         )

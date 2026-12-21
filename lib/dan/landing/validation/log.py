@@ -57,6 +57,17 @@ def load_fix_request(ports: LandingPorts, team: Team, name: str, C: str, when: s
     return True
 
 
+def skip_comment_only(ports: LandingPorts, team: Team, C: str) -> dict:
+    row = {
+        "time": now(ports), "commit": C, "result": "skipped", "skipped": True,
+        "reason": "comments only", "result_ids": [], "exit": 0, "tests": [],
+    }
+    if not getattr(team, "lab", False):
+        row["v54"] = True
+    append_row(ports.files, team.dir / "validation-results.jsonl", row)
+    return row
+
+
 def skip_validation(ports: LandingPorts, team: Team, C: str, P: str) -> dict:
     """Record that C needs no validation run: nothing since the last pass P changed product code or a validation test
     (SPEC v5.5 Stage 7 step 1, creator #7311). The passing row it appends to validation-results.jsonl, tagged v54 as

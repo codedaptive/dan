@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dan.landing.folders.keep_joined_tip import keep_joined_tip
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.retirement import retire_request
 from dan.landing.shared.cache import clean_dirs
@@ -20,7 +21,9 @@ def finish_joined_folder(ports: LandingPorts, team: Team, rec: dict) -> bool:
             for entry in children(tree, ports=ports):
                 if entry.name in names and not ports.files.is_link(entry) and ports.files.is_dir(entry):
                     ports.files.remove_tree(entry)
-        remove_request_tree(ports, team, rec)
+        if ports.files.exists(tree) or ports.files.is_link(tree):
+            keep_joined_tip(ports, team, rec)
+            remove_request_tree(ports, team, rec, drop=True)
     except (JjError, OSError) as e:
         reason = str(e)
     except SystemExit:

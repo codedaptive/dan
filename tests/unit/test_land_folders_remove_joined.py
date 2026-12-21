@@ -46,6 +46,7 @@ class TestJoinRemoval:
         ports.files.ensure_folder("/repo/zone")
         ports.files.write_text("/repo/zone/zone.mk", "CLEAN_DIRS ?= cargo-target target .build DerivedData\n")
         team = RequestTeam(ports)
+        ports.git_history.init(str(team.repo))
         tree = team.root / "wo" / "app" / name
         ports.files.ensure_folder(tree)
         for entry in entries:
@@ -62,13 +63,13 @@ class TestJoinRemoval:
         ports.history.zit_lock = Mock(return_value=nullcontext())
         ports.history.join = Mock(return_value=SimpleNamespace(status=status, conflicts={}, warning=warning))
 
-        def remove_folder(repo, workspace):
-            assert (repo, workspace) == (team.repo, name)
+        def remove_folder(repo, folder, *, drop):
+            assert (repo, folder, drop) == (team.repo, tree, True)
             if refuse or ports.files.entries(tree):
                 raise JjError(ERROR)
             ports.files.remove_tree(tree)
 
-        ports.history.remove_folder = remove_folder
+        ports.history.wuji.remove = remove_folder
         exit_code = None
         try:
             join.cmd_join(ports, team, SimpleNamespace(wo=name))

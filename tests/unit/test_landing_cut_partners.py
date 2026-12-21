@@ -5,14 +5,28 @@ from types import SimpleNamespace
 import pytest
 
 from dan.fakes.team import RequestTeam
-from dan.landing.folders.membership import warn_missing_partners
+from dan.landing.folders.membership import request_partners, warn_missing_partners
+from dan.landing.folders import join as joining, sets
 from dan.landing.wo_trees import cut
 from dan.testing.landing_folders import folder_case
+from test_land_folders_ccwuji_join import real_join_case
+
+
+def test_partner_side_uses_kept_joined_tip(tmp_path, monkeypatch):
+    repo, ports, team, _, request, git = real_join_case(tmp_path, monkeypatch)
+    tip = git(request, "rev-parse", "HEAD")
+    monkeypatch.setattr(ports, "find_tool", lambda name: (None, []))
+    joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
+    assert not request.exists()
+    ref = sets.partner_side(ports, team, "app/R")
+    assert ref.startswith("refs/wuji/dropped/app/rwt-R/")
+    assert ref.endswith("/branch")
+    assert git(repo, "rev-parse", ref) == tip
 
 
 @pytest.fixture
 def zone():
-    ports = folder_case()
+    ports = folder_case(cut_partners=lambda team, zone, wo, partners: partners)
     team = RequestTeam(ports)
     team.zones = {"CorpusKit": [], "ModelRuntimeKit": [], "Storage": []}
     history = ports.git_history
@@ -22,6 +36,22 @@ def zone():
     history.checkout(team.repo, "zone/CorpusKit")
     team.save_wo(dict(wo="old", zone="CorpusKit", joined="then", partners=["Storage"]))
     return team, ports
+
+
+@pytest.mark.parametrize("partners, expected", [
+    pytest.param(["runners/gone"], ["runners"], id="gone"),
+    pytest.param(["store/live"], ["store/live"], id="open"),
+    pytest.param(["edges"], ["edges"], id="zone"),
+])
+def test_request_partners_gone_request_is_its_zone(partners, expected):
+    ports = folder_case()
+    team = RequestTeam(ports)
+    team.save_wo(dict(wo="cli-req", zone="cli", partners=partners))
+    if partners == ["store/live"]:
+        tree = team.root / "wo/store/live"
+        team.save_wo(dict(wo="live", zone="store", tree=str(tree)))
+        ports.files.ensure_folder(tree)
+    assert request_partners(ports, team, "cli", "cli-req") == expected
 
 
 @pytest.mark.parametrize("state", ["live", "retired", "recut"])

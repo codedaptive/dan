@@ -35,7 +35,7 @@ def test_reserved_host_holds_only_a_needed_run(v55, last_pass, expected):
 
 @pytest.mark.parametrize('v55', [False, True])
 def test_skip_precedes_stage_admission_and_promotes(v55):
-    ports = validation_inputs(unchanged_since_pass=lambda *_: 'P')
+    ports = validation_inputs(unchanged_since_pass=lambda *_: 'P', comment_only_squash=lambda *_: False)
     team = RequestTeam(ports)
     team.v55 = v55
     row = {'commit': 'C', 'result': 'pass', 'skipped': True, 'last_pass': 'P', 'tests': []}
@@ -45,6 +45,68 @@ def test_skip_precedes_stage_admission_and_promotes(v55):
             patch.object(runner, 'promote_validated') as promote:
         assert runner.run_validation_tick(ports, team, {'local': True}, 'C') == (row, None)
     promote.assert_called_once_with(ports, team, 'C', row)
+
+
+@pytest.mark.parametrize('has_pass,comment_only', [(True, True), (True, False), (False, True)],
+                         ids=['comments-only', 'normal', 'no-pass'])
+def test_validation_tick_skips_comment_only_proof(has_pass, comment_only):
+    ports = validation_inputs()
+    team = RequestTeam(ports)
+    team.m = {'land': {'jin': 2, 'v55': True}}
+    team.lab = False
+    tier = {'local': True}
+    if has_pass:
+        answer = {'exit': 0, 'inventory': 0, 'answered': 0, 'ran': 0, 'remaining': 0,
+                  'tests': [], 'refusal': None, 'findings': [], 'feedback': []}
+        with patch.object(validate, 'prove_commit', return_value=answer), \
+                patch.object(validate, 'apply_validation_findings'):
+            validate.validate_one(ports, team, tier, 'P')
+    with patch.object(runner, 'comment_only_squash', return_value=comment_only) as check_docs, \
+            patch.object(runner, 'validate_one', return_value={'commit': 'C', 'result': 'pass', 'tests': []}) as run:
+        runner.run_validation_tick(ports, team, tier, 'C')
+    if has_pass:
+        check_docs.assert_called_once_with(ports, team, 'C', base='P')
+    else:
+        check_docs.assert_not_called()
+    if has_pass and comment_only:
+        run.assert_not_called()
+        assert history.validate_due(history.validation_rows(ports, team), 'C', ports.clock.now(), 3600) is False
+    else:
+        run.assert_called_once_with(ports, team, tier, 'C')
+    if has_pass:
+        rows = [json.loads(line) for line in ports.files.read_text(team.dir / 'validation-results.jsonl').splitlines()]
+        assert rows[0]['commit'] == 'P' and rows[0].get('result') == 'pass'
+        if comment_only:
+            assert len(rows) == 2 and rows[1]['commit'] == 'C'
+
+
+@pytest.mark.parametrize('exit_code,refusal,findings,details,remaining,tests', [
+    (3, 'no base', [], ['no base'], 0, []),
+    (2, None, ['inventory unavailable'], ['inventory unavailable'], 0, []),
+    (1, None, [], ['x', 'y'], 2, [
+        {'test': 'x', 'result_id': None, 'outcome': 'unproven', 'answered': False, 'disputed': False, 'seconds': None},
+        {'test': 'y', 'result_id': None, 'outcome': 'unproven', 'answered': False, 'disputed': False, 'seconds': None},
+    ]),
+], ids=['refusal', 'finding', 'pending'])
+def test_validation_records_and_notifies_unproven_once(exit_code, refusal, findings, details, remaining, tests):
+    ports = validation_inputs()
+    team = RequestTeam(ports)
+    team.m = {'land': {'jin': 2, 'v55': True}}
+    team.lab = False
+    answer = {'exit': exit_code, 'inventory': 0, 'answered': 0, 'ran': 0, 'remaining': remaining,
+              'tests': tests, 'refusal': refusal, 'findings': findings, 'feedback': []}
+    with patch.object(validate, 'prove_commit', return_value=answer) as prove:
+        for count in (1, 2):
+            validate.validate_one(ports, team, {'local': True}, 'C')
+            assert prove.call_count == count
+            if count == 1:
+                assert history.validate_due(history.validation_rows(ports, team), 'C', ports.clock.now(), 3600) is False
+    path = team.dir / 'validation-results.jsonl'
+    rows = [json.loads(line) for line in ports.files.read_text(path).splitlines()]
+    assert len(rows) == 2
+    assert all(row['commit'] == 'C' and row.get('result') == 'unproven' and row['exit'] == exit_code
+               and all(detail in row['detail'] for detail in details) for row in rows)
+    assert len(team.notifications) == 1
 
 
 @pytest.mark.parametrize('v55', [False, True])
@@ -133,5 +195,5 @@ def isolate_jobs(monkeypatch):
     isolate(monkeypatch, check, 'git', 'now')
     isolate(monkeypatch, history, 'read_landing_rows')
     isolate(monkeypatch, promotion, 'all_findings', 'git', 'move_tip', 'now', 'out', 'read_landing_rows', 'set_inner_commits')
-    isolate(monkeypatch, runner, 'halted', 'move_tip', 'runner_unmoved', 'skip_validation', 'unchanged_since_pass')
+    isolate(monkeypatch, runner, 'comment_only_squash', 'halted', 'move_tip', 'runner_unmoved', 'skip_validation', 'unchanged_since_pass')
     isolate(monkeypatch, validate, 'bisect_blame', 'sort_failures')

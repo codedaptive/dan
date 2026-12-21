@@ -29,6 +29,7 @@ from landing_cases import memory
      "migrate", "only", ["lane", "exchange"]),
     (["<manifest>", "migrate", "adopt", "--known-failing", "app", "--known-failing", "lib"],
      "migrate", "known_failing", ["app", "lib"]),
+    (["team.toml", "zone-moves"], "zone-moves", "manifest", "team.toml"),
 ])
 def test_main_repeated_flags(argv, cmd, attr, expected):
     ports = memory()

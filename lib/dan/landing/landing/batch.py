@@ -9,40 +9,52 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.integration as landing_integration
 from dan.landing.approval.records import approval_files
 from dan.landing.documents.squash import request_squash_ref
+from dan.landing.landing.left_out import left_out
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
 def batch_queue(ports: LandingPorts, team: Team) -> dict[str, str]:
-    """The approved squashes a batch lands (SPEC v5.5 §8, G6), as {change_id: its zone} in landing order: each zone's
-    squash out (zone_squash), and the request squash of each `docs:<request>` key an approval record names
-    (approval_files), that has an
-    approval (approval_record of the zone or key, at the squash's commit, zone_squash_commit, for an old-form record),
-    ordered by the time of that approval ("approved"), ties by change ID.
-    The approval counts only at its own commit or forward of it (standing_approval): a squash at a commit made before
-    the approval, or one whose order against it cannot be read, does not queue. A zone whose squash does not resolve
-    to one commit (a divergent squash) does not queue, nor does one whose squash's change ID is held (squash_holds,
-    land-hold CHANGE), which counts as unapproved. A zone a landing set holds (landing_set, §17) queues only when every
-    member zone's squash out is approved (so none is held); the set's members then queue together, in set order, at
-    the place the latest of their approvals takes. A set with any member unapproved or held waits whole: none of its
-    members queues. At most one squash of a zone queues, a request squash counting as its ref's zone
-    (request_squash_ref): the earliest-approved queues and the later ones wait, a set whole. The zones go with the
-    queue: land_batch takes each member's zone from it."""
+    """Return {change_id: zone or docs key} in standing approval order, ties by change ID (SPEC v5.5 §8, G6).
+    Sets queue whole in member order at the last approval. The first group takes each real zone, including a
+    docs key's ref zone. Print why each approved squash was left out: held, approval stale, set incomplete
+    (naming missing members), zone taken, no squash out or divergent. A set-zone squash naming none of the
+    set's requests stages alone with a line."""
     approved = _approved(ports, team)
-    places = {}
-    for zone in approved:
-        held = folders_membership.landing_set(ports, team, zone)
-        zones = (zone,) if held is None else tuple(held["zones"])
-        if all(member in approved for member in zones):
-            places[zones] = max(approved[member] for member in zones)
+    places, alone = _places(ports, team, approved)
     queue, taken = {}, set()
     for zones in sorted(places, key=places.__getitem__):
         real = {_real_zone(ports, team, zone) for zone in zones}
-        if real & taken:
+        if overlap := real & taken:
+            reason = f"zone {', '.join(sorted(overlap))} already lands a squash in this batch"
+            for zone in zones:
+                ports.emit(f"left out {approved[zone][1]} ({zone}): {reason}")
             continue
         taken |= real
         queue.update({approved[zone][1]: zone for zone in zones})
+    for change_id, zone in queue.items():
+        if zone in alone and (named := folders_membership.zone_set(ports, team, zone)) is not None:
+            ports.emit(f"{zone} {change_id} staged alone: its squash names none of set {named['name']}'s requests")
     return queue
+
+
+def _places(ports: LandingPorts, team: Team, approved: dict[str, tuple]) -> tuple[dict, set[str]]:
+    places, alone = {}, set()
+    for zone in approved:
+        held = folders_membership.landing_set(ports, team, zone)
+        if held is None:
+            places[(zone,)] = approved[zone]
+            if not zone.startswith("docs:"):
+                alone.add(zone)
+            continue
+        zones = tuple(held["zones"])
+        missing = [member for member in zones if member not in approved]
+        if missing:
+            ports.emit(f"left out {approved[zone][1]} ({zone}): set {held.get('name')} incomplete, "
+                       f"waiting for {', '.join(missing)}")
+            continue
+        places[zones] = max(approved[member] for member in zones)
+    return places, alone
 
 
 def _approved(ports: LandingPorts, team: Team) -> dict[str, tuple]:
@@ -65,6 +77,8 @@ def _approved(ports: LandingPorts, team: Team) -> dict[str, tuple]:
         record = approval_verify.standing_approval(ports, team, zone, commit)
         if record is not None:
             approved[zone] = (dt.datetime.fromisoformat(record["approved"]), change_id)
+        elif line := left_out(ports, team, zone, change_id, commit, holds):
+            ports.emit(line)
     return approved
 
 

@@ -53,8 +53,10 @@ def cmd_land_change(ports: LandingPorts, team, a):
     moves_after_lock; any other move error is raised as itself)
     (wait_for_verdict does this last step).
 
-    With no change, or --all, the batch form (SPEC v5.5 §8): every approved squash out (batch_queue) lands in approval
-    order, a landing set whole at its latest member's approval. None: one line, exit 0. One: as if it were named, but a
+    With no change or --all, batch_queue stages squashes in approval order, a set whole at its last approval
+    (SPEC v5.5 §8). Each approved squash left out gets a line naming why: held, approval stale, set incomplete
+    (listing missing members), zone taken, no squash out or divergent. A set-zone squash naming none of its set's
+    requests stages alone with a line. Empty queue: print nothing to land, exit 0. One: as if named, but a
     request squash (`docs:<request>`) by its key, as one member. Two or more, or that one: land_batch lands each in
     turn (a conflicted or refused member does not stop the rest; a refused one, or a landing set with one, waits
     for the next batch) and the landed ones wait for one verdict (wait_for_verdict); exit 0 when any landed, else 2 when any conflicted, else 3. A change and --all together: exit 2. While a landing

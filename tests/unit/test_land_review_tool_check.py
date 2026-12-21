@@ -62,9 +62,11 @@ def test_tool_check(ports, tmp_path, monkeypatch, check_exit, kind, rule, path, 
         assert [json.loads(line) for line in ports.files.read_text(record).splitlines()] == [
             {
                 "tree": "T1",
+                "folder": str(tmp_path),
                 "commit": "C1",
                 "own_diff": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
                 "exit": expected,
+                "mode": "check_command",
                 "time": "2026-12-10T00:00:00Z",
             }
         ]

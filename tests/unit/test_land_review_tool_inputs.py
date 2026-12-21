@@ -56,12 +56,15 @@ def test_integration_uses_first_waiting_change(ports, team, text, expected):
 
 @pytest.mark.parametrize("tool", ["/tools/cctao", "/home/user/.local/bin/cctao"])
 @pytest.mark.parametrize("paths", [[], ["sub/a.py", "b.py"]])
-def test_tao_receives_relative_paths_and_preserves_failure(ports, team, paths, tool):
+@pytest.mark.parametrize("added_lines", [False, True], ids=["compare", "added-lines"])
+def test_tao_receives_relative_paths_and_preserves_failure(ports, team, paths, tool, added_lines):
     ports.find_tool = lambda name: (tool, [])
     ports.proc.programs[tool] = lambda job: (0, Result(4, b"report", b"error"))
     repo = team.root / "repo"
-    result = cctao_check_run(ports, repo, [str(repo / path) for path in paths], "rules", "tip")
-    assert result.args == [tool, "check", "--json", "--rules", "rules", "--base", "tip", *paths]
+    options = {"added_lines": True} if added_lines else {}
+    result = cctao_check_run(ports, repo, [str(repo / path) for path in paths], "rules", "tip", **options)
+    assert result.args == [tool, "check", "--json", "--rules", "rules", "--base", "tip",
+                           *(["--added-lines"] if added_lines else []), *paths]
     assert (result.returncode, result.stdout, result.stderr) == (4, "report", "error")
     process, = ports.proc.processes.values()
     assert process.invocation.cwd == str(repo)

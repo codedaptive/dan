@@ -16,6 +16,7 @@
 - Skips precede admission and still reach the promotion decision — tests/unit/test_landing_validation_tick.py::test_skip_precedes_stage_admission_and_promotes
 - Only toolchain and execution errors retry at the delay boundary — tests/unit/test_landing_validation_stages.py::test_retry_boundary
 - Validation runners take their lock without blocking — tests/unit/test_landing_validation_stages.py::test_runner_loses_nonblocking_lock_without_starting_a_job
+- A team whose manifest names a top-level validate command starts no validation run, records nothing and notifies no one; without it, or with only the [land.validate] tier table, the run is as before — tests/unit/test_landing_validation_stages.py::test_validate_run_manifest_switch
 - v55 validates the base tip and never promotes it through Stage 7 — tests/unit/test_landing_validation_promote.py::test_v55_validation_targets_base_tip and tests/unit/test_landing_validation_promote.py::test_validation_promotion
 - Unknown ancestry refuses promotion — tests/unit/test_landing_validation_evidence.py::test_ancestry_git_error_refuses_promotion
 - Promotion replays the recorded commit and effects before clearing intent — tests/unit/test_landing_recovery.py::test_replay_uses_recorded_commit_and_retains_failed_intent

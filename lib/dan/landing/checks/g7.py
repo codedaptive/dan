@@ -33,10 +33,11 @@ def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
             waiting = _read(ports, team)
             if any(rec.get(key) != waiting.get(key) for key in ("time", "position", "g7_started")):
                 die(ports, "g7-run: the waiting landing changed; no proof saved", FAILED)
-            waiting.pop("g7_tested", None)
             waiting["result_ids"] = rec["result_ids"]
-            if ok:
-                waiting["g7_tested"] = rec["g7_tested"]
+            for key in ("g7_tested", "g7_jin_failed"):
+                waiting.pop(key, None)
+                if key in rec:
+                    waiting[key] = rec[key]
             save_record(ports, team.dir / LANDING_FILE, waiting)
         ports.emit(f"g7-run: {int(ok)} of 1 steps passed", flush=True)
         raise SystemExit(PASSED if ok else FAILED)
@@ -66,6 +67,7 @@ def _landing(ports: LandingPorts, team: Team) -> dict:
                 "g7",
                 "g7_placeless",
                 "g7_tested",
+                "g7_jin_failed",
                 "g7_failed",
                 "g7_failures",
                 "g7_check_again",

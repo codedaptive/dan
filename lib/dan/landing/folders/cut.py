@@ -25,8 +25,9 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     SPEC §3); the manifest's [land] prepare runs in it. The record also keeps cut_paths, the paths as given (None: the
     whole zone), beside its expanded paths, so a widen re-expands them; the folder is added with
     them. With partners (ZONE or ZONE/REQUEST words, SPEC v5.5 §17 step 2) the folder sits on a merge of the zone's tip
-    with each partner's side, and the record keeps the words under "partners", a landing set's member zones resolved
-    to the set's own members (set_partners); a partner ccwuji refuses for a conflict raises JjError and makes no
+    with each partner's side, and the record keeps the words under "partners"; a landing set member's cut also takes
+    every other member its words do not name, a bare member zone naming that member's open request (set_partners);
+    a partner ccwuji refuses for a conflict raises JjError and makes no
     folder. Any exception from the add that leaves no folder puts the record back
     as it was before the cut, byte for byte and whole (_put_back), or leaves none, and is raised again.
     A goal and a done given are kept, as given, under "goal" and "done" (SPEC v5.5 §4 step 1). A ZONE/REQUEST word

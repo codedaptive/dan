@@ -6,6 +6,7 @@ from pathlib import Path
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.integration as landing_integration
 import dan.landing.publication.followups as publication_followups
+import dan.landing.folders.partner_words as folders_partner_words
 from dan.landing.land_files import (
     SETS_FILE,
 )
@@ -35,26 +36,23 @@ def request_partners(ports: LandingPorts, team: Team, zone: str, wo: str) -> lis
     """The request's --with words (SPEC v5.5 §17 step 2): ZONE/REQUEST for a partner request, ZONE for a partner
     zone. Wuji's own answer comes first: the partners `ccwuji status` names in the record's tree. Wuji names no
     partner whose side adds nothing over the base, so when it names none (or the record has no folder, or ccwuji
-    refuses) the answer is the partners wo-cut --with wrote in land's record. A request with no record has none."""
+    refuses) the answer is the partners wo-cut --with wrote in land's record. A partner request that is not open
+    (partners.open_request) is named by its zone. A request with no record has none."""
     path = team.wo_file(wo)
     if not ports.files.exists(path):
         return []
     record = json.loads(ports.files.read_text(path))
-    return _wuji_partners(ports, record.get("tree")) or record.get("partners") or []
+    return folders_partner_words.partner_words(ports, team, _wuji_partners(ports, record.get("tree")), record.get("partners"))
 
 
-def _wuji_partners(ports: LandingPorts, tree: str | None) -> list[str]:
+def _wuji_partners(ports: LandingPorts, tree: str | None) -> list[dict]:
     if not tree or not ports.files.is_dir(Path(tree)):
         return []
     try:
         answer = ports.history.codeteam_ccwuji(["status"], tree, actor=None)
     except JjError:
         return []
-    # Wuji knows a request by its workspace name, rwt-<wo> (wuji_partner); the word names it by its work order.
-    return [
-        f"{p['zone']}/{p['request'].removeprefix('rwt-')}" if p.get("request") else p["zone"]
-        for p in answer.get("partners", ())
-    ]
+    return list(answer.get("partners", ()))
 
 
 def landing_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:

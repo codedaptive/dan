@@ -55,8 +55,8 @@ def lfs_pointer_kept(ports: LandingPorts, repo: Path, base: str, line: str) -> s
 def move_live_checkout(ports: LandingPorts, team: Team, old: str | None, tip: str) -> None:
     """At a publish, put team.repo's live checkout on the published base, so it shows the published code: `git checkout
     --detach <base>` (SPEC v5.5 §9 step 8). Once it has moved, the restarts the publish's diff
-    from old to tip owes (_owed_restarts) follow: a checkout with a v2/bin/codeteam2 has the codeteam2 loops running from it restarted on
-    that code (restart_repo_loops) when the diff touches loop code; a checkout holding bin/codeteam-land has every
+    from old to tip owes (_owed_restarts) follow: if the checkout holds v2/bin/codeteam2 and the diff touches loop
+    code, restart_repo_loops restarts the codeteam2 loops running from it; a checkout holding bin/codeteam-land has every
     landing, recheck and validation runner whose program it is asked to restart (request_runner_restarts; each restarts
     itself between jobs) when the diff touches the landing tool, and only the runners whose manifest is a
     teams/<team>.toml of the checkout the diff changed when it does not; and codeteam's own checkout (own_checkout) has
@@ -136,8 +136,9 @@ def _move_live_checkout_error(ports: LandingPorts, team: Team, base: str, kept: 
 
 def _owed_restarts(ports: LandingPorts, team: Team, old: str | None, tip: str) -> tuple[bool, list[str] | None, set[Path] | None]:
     """What the publish from old to tip owes, from one diff (changed_since; a rename counts where it was): whether
-    the codeteam2 loops restart (the checkout holds v2/bin/codeteam2 and restart_targets' loops), the changed
-    build-queue files (buildq_restart_files) when the build queue's restart
+    restart_repo_loops should restart the codeteam2 loops running from the checkout (the checkout holds v2/bin/codeteam2
+    and restart_targets reports that the diff touches loop code), the changed build-queue files (buildq_restart_files)
+    when the build queue's restart
     is owed (own_checkout and restart_targets' buildq), else None, and which landing runners are asked to restart:
     None for every one (the checkout holds bin/codeteam-land and restart_targets' runners), else the resolved paths
     of the checkout's teams/<team>.toml files the diff changed, whose runners are asked (empty when it does not hold

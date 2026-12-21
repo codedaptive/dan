@@ -9,28 +9,29 @@ from dan.landing.land_files import (
 )
 from dan.landing.shared.commands import CONFLICT, die, now
 from dan.landing.shared.records import read_record, save_record
+from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
 def cmd_set(ports: LandingPorts, team, a):
-    """Name a landing set, whose members' changes compile only together (SPEC v5.5 §17 step 1), in SETS_FILE:
-    {NAME: {"members": [{"zone", "wo"}, ...] in landing order, "named": <time>, "squashed": {zone: change_id}, "g4":
-    {}}}, where "squashed" holds each member zone's last squash at naming (its S-2 record, out or already in base;
-    a zone with none is left out); naming NAME again replaces it, and --end ends it (end_set). At least two members,
-    as ZONE:WO, in distinct v5.5 zones, each in no other set, since a zone is in one set at a time; exit 2 (CONFLICT)
-    otherwise, SETS_FILE untouched. Naming moves no folder: a member's request gets its partners at its cut
-    (wo-cut --with). --end takes no members and succeeds if the set has already ended.
-    Ending the set, or naming it again without some of its zones, takes those zones'
-    live request records off their partners, held ones too, before SETS_FILE changes (release_set_folders); when a
-    release conflicts, that request keeps its partners, the set is still ended or named, and the command exits 3
-    naming the requests (§17 step 8)."""
     require_v55(ports, "set", team)
     if a.end:
         if a.members:
             die(ports, f"set {a.name} --end takes no members", CONFLICT)
-        kept = folders_sets.end_set(ports, team, a.name)
-        _exit_on_kept(ports, a.name, kept)
+        try:
+            kept = folders_sets.end_set(ports, team, a.name)
+        except JjError:
+            record = read_record(ports.files, team.dir / SETS_FILE, {}).get(a.name, {})
+            zones = folders_sets.member_zones(record.get("members", []))
+            held = "\n".join(
+                f"{rec['wo']} {rec['tree']}"
+                for rec in folders_membership.set_live_records(ports, team, zones, held=True)
+                if folders_membership.request_partners(ports, team, rec["zone"], rec["wo"])
+            )
+            die(ports, f"set {a.name}: release refused; still on partners:\n{held}")
+        else:
+            _exit_on_kept(ports, a.name, kept)
         return
     path = team.dir / SETS_FILE
     sets = read_record(ports.files, path, {})
