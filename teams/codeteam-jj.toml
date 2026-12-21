@@ -77,8 +77,7 @@ owns = [
         "tests/program/test_land_namespace.py",
         "tests/program/test_land_service.py",
         "tests/unit/test_landing_*.py",
-        "tests/integration/test_landing_*.py",
-        "tests/integration/test_land_*.py",
+        "zone/tests/integration/test_land*.py",
         "tests/unit/landing_cases.py",
         "lib/dan/program/land_queue.py",
         "lib/dan/testing/landing_folders.py",
@@ -299,6 +298,7 @@ owns = ["lib/dan/runtime/api_resume/backup_sweep.py", "lib/dan/runtime/backup_re
         "tests/program/integration/test_loop_modules.py",
         "tests/program/integration/test_runtime_bindings.py",
         "zone/tests/integration/test_statusline.py",
+        "tests/runtime/test_orc_pathspec.py",
         ]
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
@@ -992,7 +992,7 @@ rit_selector = "rit_"
 v55 = true
 history = "ccwuji"   # the move from jj (SPEC v5.5 §11 step 3; Bob 12-08: switch now), creator 12-08
 # The root conftest loads dan.testing even in a sparse folder built without check covers.
-root_files = ["pyproject.toml", "conftest.py", "lib", "tao.toml", "tao", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles", "v2/codeteam2", "v2/tools", "scripts/owner_problems.py"]   # v2/tools: pyproject.toml puts it on pythonpath, land tests need it (Coord-land, creator 12-19); + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08; v2/codeteam2: bin/codeteam2 links to it and Jin must reach the link, Orc-Dan #35255, creator 12-17; scripts/owner_problems.py: zone/tests/validation/test_hook_owners.py imports it, until it moves into lib/dan after M1, loop #36268, creator #36280)
+root_files = ["pyproject.toml", "conftest.py", "lib", "tao.toml", "tao", ".gitignore", "jin.toml", ".gitattributes", "teams", "roles", "v2/codeteam2", "v2/tools", "scripts/owner_problems.py"]   # v2/tools: pyproject.toml puts it on pythonpath, land tests need it (Coord-land, creator 12-19); + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08; v2/codeteam2: bin/codeteam2 links to it and Jin must reach the link, Orc-Dan #35255, creator 12-17; scripts/owner_problems.py: zone/tests/validation/test_hook_owners.py imports it, until it moves into lib/dan after M1, loop #36268, creator #36280)
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]
