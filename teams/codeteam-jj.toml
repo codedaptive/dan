@@ -664,7 +664,6 @@ owns = [
         "tests/unit/test_shell_*",
         "tests/runtime/integration/test_orc_*",
         "tests/runtime/integration/test_zone_guard_*",
-        "tests/runtime/test_orc_pathspec.py",
         "tests/runtime/test_provenance_backporter.py",
         "tests/runtime/test_zone_*",
         "tests/runtime/integration/hook_wiring.json",
