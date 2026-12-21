@@ -1,5 +1,13 @@
 #!/opt/homebrew/bin/python3
 """Collect one named group with the checkout’s plugin."""
+import os
+import sys
+
+_lib = os.path.join(os.getcwd(), "lib")
+if os.path.isdir(os.path.join(_lib, "dan")):
+    _here = os.path.dirname(os.path.realpath(__file__))
+    sys.path[:] = [_lib] + [p for p in sys.path if os.path.realpath(p or ".") != _here]
+
 import pytest
 
 from dan.program import kinds
