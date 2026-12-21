@@ -6,6 +6,7 @@ from pathlib import Path
 import dan.landing.landing.attribution as landing_attribution
 import dan.landing.landing.membership as landing_membership
 from dan.landing.folders.index import index_root
+from dan.landing.folders.index_tool import index_tool
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -75,11 +76,16 @@ def _path_ranges(
 
 
 def _why_frames(ports: LandingPorts, team: Team, folder: Path) -> str:
-    """Why _path_ranges gave no ranges, for the fallback's line: the CLI is missing when the root index_root picks
-    has a .codegraph/codegraph.db (a broken symlink counts as one), else no usable index."""
     index = index_root(ports, team, folder) / ".codegraph" / "codegraph.db"
-    if (ports.files.exists(index) or ports.files.is_link(index)) and not ports.which(ports.graph):
-        return "codegraph not installed"
+    if ports.files.exists(index) or ports.files.is_link(index):
+        if not ports.which(ports.graph):
+            return "codegraph not installed"
+    else:
+        _, label, why = index_tool(ports, folder, ting_folder=True)
+        if label == "ccting":
+            return f"Ting index in {folder}: ranges not read"
+        if why == "ccting not installed":
+            return why
     return f"no CodeGraph index in {folder}"
 
 

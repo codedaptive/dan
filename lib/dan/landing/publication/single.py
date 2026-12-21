@@ -12,12 +12,9 @@ import dan.landing.publication.reset as publication_reset
 import dan.landing.publication.rows as publication_rows
 from dan.landing.findings.squash import file_squash_fix_forwards
 from dan.landing.documents.queue import queue_docs_job
-from dan.landing.land_files import (
-    LANDING_FILE,
-    POSITIONS_FILE,
-    SETS_FILE,
-)
-from dan.landing.positions.guard import record_positions, recorded_positions
+from dan.landing.land_files import LANDING_FILE, SETS_FILE
+from dan.landing.positions.guard import record_positions
+from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
 from dan.landing.reach.dependencies import reach
 from dan.landing.review.publications import ask_review
@@ -92,7 +89,7 @@ def publish_landing(
     recorded position, and everything after the move runs as above."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
-    expected = (recorded_positions(ports, team.dir / POSITIONS_FILE) or {}).get(base_ref)
+    expected = recorded_base(ports, team)
     left, refused, target = [], None, published
     if published is None:
         left, refused, target = gate.publish(

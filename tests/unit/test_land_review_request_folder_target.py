@@ -32,6 +32,23 @@ def test_request_folder_target(ports, monkeypatch):
     file_list.assert_called_once_with("repo", "request-sha")
 
 
+def test_request_folder_target_holds_crate_inputs(ports, monkeypatch):
+    tracked = ["Cargo.toml", "Cargo.lock", "crates/a/Cargo.toml", "crates/a/src/lib.rs",
+               "crates/a/tests/t.rs", "crates/a/docs/x.md"]
+    team = SimpleNamespace(repo="repo", zones={"app": ["crates/a/docs", "crates/a/tests"]},
+                           m={"lanes": [{"name": "app", "path": "app"}]}, c=lambda key, default: default)
+    rec = {"zone": "app", "workspace": "rwt-w", "tree": "request-tree", "paths": ["crates/a/docs/x.md"]}
+    monkeypatch.setattr(ports, "git", Mock(return_value=SimpleNamespace(returncode=0, stdout="request-sha\n")),
+                        raising=False)
+    ports.workflow.file_list = Mock(return_value=tracked)
+    monkeypatch.setattr(ports, "history", SimpleNamespace(file_list=Mock(return_value=tracked)), raising=False)
+    monkeypatch.delattr(ports, "zone_folder_paths", raising=False)
+    monkeypatch.setattr(subject, "generated_targets", Mock(return_value=[]))
+    assert subject.request_folder_target(ports, team, rec) == [
+        "crates/a/docs/x.md", "crates/a/tests", "crates/a/src", "crates/a/Cargo.toml", "Cargo.toml", "Cargo.lock",
+    ]
+
+
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, subject, 'git', 'zone_folder_paths')

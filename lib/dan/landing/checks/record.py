@@ -15,9 +15,13 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def record_tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str], code: int) -> None:
-    """Append {"tree": top's HEAD^{tree}, "own_diff": own_diff_hash against tool_check_base, given the record's paths,
-    "exit": code, "commit": HEAD, "time": now()} to the work order's tool-check record (append_tool_check) under
+def record_tool_check(
+    ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str], code: int, mode: str = "compare",
+    *, did_not_build: list[str] | None = None,
+) -> None:
+    """Append {"tree": top's HEAD^{tree}, "folder": str(top),
+    "own_diff": own_diff_hash against tool_check_base, given the record's paths,
+    "exit": code, "mode": mode, "commit": HEAD, "time": now()} to the work order's tool-check record (append_tool_check) under
     tool_check_key(team, top, wo). A path-limited check counts only if its paths cover every non-deleted file in
     the request's own diff. Nothing is recorded when the key names no work order record (team.wo_file; a zone folder
     or the integration folder), or when the folder holds an uncommitted change inside the record's paths (uncommitted,
@@ -34,8 +38,11 @@ def record_tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None
             return
         row = {
             "tree": git_stdout(ports, top, "rev-parse", "HEAD^{tree}"),
+            "folder": str(top),
             "own_diff": own_diff_hash(ports, team, top, base, rec_paths),
             "exit": code,
+            "mode": mode,
+            **({"did_not_build": did_not_build} if did_not_build else {}),
             "commit": git_stdout(ports, top, "rev-parse", "HEAD"),
             "time": now(ports),
         }

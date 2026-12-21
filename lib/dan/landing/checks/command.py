@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from dan.buildq.read_json import read_json
+from dan.landing.checks.base_did_not_build import base_did_not_build
 from dan.landing.checks.context import tool_check_base, tool_check_key
+from dan.landing.checks.did_not_build import did_not_build
+from dan.landing.checks.off_merge import off_merge
 from dan.landing.checks.record import record_tool_check
 from dan.landing.checks.tools import (
     cctao_check_run,
@@ -22,7 +26,8 @@ from dan.ports.team import LandingTeam as Team
 
 def cmd_tool_check(ports: LandingPorts, team: Team, a: object) -> None:
     """Run tool_check at the git top of the current folder on a.paths, its findings and result recorded under a.wo's
-    key (tool_check_key), and exit through sys.exit with its exit. When git rev-parse fails the check could not run:
+    key (tool_check_key), and exit with its result. If a.wo has a recorded folder other than the git top, name it
+    and exit 2 without running or recording the check. When git rev-parse fails the check could not run:
     the last line is "tool-check: REFUSED: the check could not run: <why>" and the exit is 2."""
     try:
         git = ports.run_tool(["git", "rev-parse", "--show-toplevel"])
@@ -32,7 +37,12 @@ def cmd_tool_check(ports: LandingPorts, team: Team, a: object) -> None:
     if why:
         ports.output(f"tool-check: REFUSED: the check could not run: {why}")
         raise SystemExit(COULD_NOT_RUN)
-    raise SystemExit(tool_check(ports, team, Path(git.stdout.strip()), a.wo, a.paths))
+    top = Path(git.stdout.strip())
+    rec = read_json(ports.files, team.wo_file(a.wo)) if a.wo else None
+    if isinstance(rec, dict) and "tree" in rec and ports.files.resolve(Path(rec["tree"])) != ports.files.resolve(top):
+        ports.output(f"tool-check: REFUSED: {a.wo} runs in its own folder {rec['tree']}; run tool-check there")
+        raise SystemExit(COULD_NOT_RUN)
+    raise SystemExit(tool_check(ports, team, top, a.wo, a.paths))
 
 
 # cctao's exit codes (Tao's caller contract, S-15; SPEC-baseline's precedence 1, 5, 3, 4, 6, 0): 0 clean or
@@ -55,7 +65,12 @@ TAIL = 12
 class _CouldNotRun(Exception):
     """The check could not run: why, cctao's stderr and stdout to show the tail of, and the exit code."""
 
+    mode = "compare"
+
     def __init__(self, why: str, stderr: str = "", stdout: str = "", code: int = COULD_NOT_RUN):
+        self.crates = did_not_build(stdout, stderr) if code == ENGINE_FAILED else []
+        if self.crates:
+            why += f"; did not build: {', '.join(self.crates)} (tool fault)"
         super().__init__(why)
         self.why, self.stderr, self.stdout, self.code = why, stderr, stdout, code
 
@@ -85,19 +100,27 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
 
     First the root files top lacks (missing_root_files) print as "tool-check: <top> lacks <files> that the repo has";
     then, under cctao, a missing rule file means the check could not run: "<rules> missing at the repository top".
-    Whatever the exit, record_tool_check then records it for the request folder's join (G1)."""
+    A named member off its landing set's merge (off_merge) could not run on the right tree: the last line is
+    "tool-check: REFUSED: the check could not run: <why>", the exit is 2 and nothing is recorded; a lookup that raises
+    is a check that could not run. When cctao's exit 5 says a rule failed on the base (base_did_not_build), retry cctao
+    once with --added-lines. Otherwise record_tool_check records every exit and the mode that judged the request
+    (compare, own-tree: base did not build, or check_command) for the request folder's join (G1)."""
+    if why := off_merge(ports, team, top, wo):
+        ports.output(f"tool-check: REFUSED: the check could not run: {why}")
+        return COULD_NOT_RUN
+    crates = None
     try:
-        code = _check(ports, team, top, wo, paths)
+        code, mode = _check(ports, team, top, wo, paths)
     except _CouldNotRun as e:
         for line in e.stdout.splitlines()[-TAIL:] + e.stderr.splitlines()[-TAIL:]:
             ports.output(f"  {line}")
         ports.output(f"tool-check: REFUSED: the check could not run: {e.why}")
-        code = e.code
-    record_tool_check(ports, team, top, wo, paths, code)
+        code, mode, crates = e.code, e.mode, e.crates
+    record_tool_check(ports, team, top, wo, paths, code, mode, did_not_build=crates)
     return code
 
 
-def _check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str]) -> int:
+def _check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str]) -> tuple[int, str]:
     """The check itself; raises _CouldNotRun when it could not run."""
     rules = ports.files.expanduser(team.c("check_rules", RULES_FILE))
     command = team.c("check_command", None)
@@ -106,15 +129,33 @@ def _check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: li
         ports.output(f"tool-check: {top} lacks {', '.join(lacks)} that the repo has")
     if command is None and not ports.files.exists((top / rules)):
         raise _CouldNotRun(f"{rules} missing at the repository top")
+    mode = "compare"
     try:
         base = tool_check_base(ports, team, top)
-        r = (
-            cctao_check_run(ports, top, paths, rules, base)
-            if command is None
-            else check_command_run(ports, top, command, base)
-        )
+        if command is not None:
+            mode = "check_command"
+            r = check_command_run(ports, top, command, base)
+        else:
+            r = cctao_check_run(ports, top, paths, rules, base)
+            if r.returncode == ENGINE_FAILED and base_did_not_build(r.stdout):
+                mode = "own-tree: base did not build"
+                ports.output(f"tool-check: the base {base} did not build; judging the request's own lines (--added-lines)")
+                r = cctao_check_run(ports, top, paths, rules, base, added_lines=True)
     except RuntimeError as e:
-        raise _CouldNotRun(str(e)) from e
+        failure = _CouldNotRun(str(e))
+        failure.mode = mode
+        raise failure from e
+    try:
+        return _report(ports, team, top, wo, r, rules, command is None), mode
+    except _CouldNotRun as e:
+        e.mode = mode
+        raise
+
+
+def _report(
+    ports: LandingPorts, team: Team, top: Path, wo: str | None, r: TextResult, rules: str, cctao: bool
+) -> int:
+    """Validate and report the result of the run that judged the request."""
     if r.returncode not in (CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING):
         raise _CouldNotRun(
             f"cctao exited {r.returncode}",
@@ -122,8 +163,11 @@ def _check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: li
             r.stdout,
             ENGINE_FAILED if r.returncode == ENGINE_FAILED else COULD_NOT_RUN,
         )
-    report = _report(r.stdout)
-    if report is None or not _exit_matches(report.get("exit"), r.returncode):
+    try:
+        report = json.loads(r.stdout)
+    except ValueError:
+        report = None
+    if not isinstance(report, dict) or not _exit_matches(report.get("exit"), r.returncode):
         raise _CouldNotRun(f"cctao's report is not a JSON object with exit {r.returncode}", r.stderr, r.stdout)
     if r.returncode == COVERS_NOTHING:
         _check_covers_nothing(report, r)
@@ -132,7 +176,7 @@ def _check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: li
     if r.returncode == CLEAN:
         ports.output("tool-check: clean")
         return PASS
-    report, stdout = report_at_top(report, r.stdout, rules) if command is None else (report, r.stdout)
+    report, stdout = report_at_top(report, r.stdout, rules) if cctao else (report, r.stdout)
     return _record(ports, team, top, wo, r, report, stdout, rules)
 
 
@@ -170,15 +214,6 @@ def _record(
     else:
         ports.output(f"tool-check: passes; rule findings warn (recorded: {recorded})")
     return PASS
-
-
-def _report(stdout: str) -> dict | None:
-    """stdout as a JSON object, or None."""
-    try:
-        data = json.loads(stdout)
-    except ValueError:
-        return None
-    return data if isinstance(data, dict) else None
 
 
 def _exit_matches(value: object, code: int) -> bool:

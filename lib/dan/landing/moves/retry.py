@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from contextlib import ExitStack
+
 import dan.landing.moves.advance as moves_advance
 import dan.landing.moves.records as moves_records
 from dan.landing.land_files import (
     MOVES_FILE,
     POSITIONS_FILE,
 )
+from dan.landing.moves.locks import moves_run_lock
 from dan.landing.positions.guard import current_positions, recorded_positions
 from dan.landing.review.publications import published_rows
 from dan.model.errors import JjError
@@ -46,14 +49,18 @@ def retry_zone_moves(ports: LandingPorts, team: Team) -> None:
     if not team.v55 or not is_file(path, ports=ports):
         return
     try:
-        rows = published_rows(ports, team)
-        moves_advance.move_zones_onto(
-            ports,
-            team,
-            team.m.get("base", "main"),
-            list(moves_records.moves_record(ports, path)),
-            published=rows[-1]["zone"] if rows else None,
-        )
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(moves_run_lock(ports, team, wait=False))
+            except BlockingIOError:
+                return
+            rows = published_rows(ports, team)
+            moves_advance.move_zones_onto(
+                ports,
+                team,
+                team.m.get("base", "main"),
+                list(moves_records.moves_record(ports, path)),
+                published=rows[-1]["zone"] if rows else None,
+            )
     except (JjError, ValueError, OSError) as e:
-        # The runner keeps going; the zones stay listed for the next pass.
         ports.emit(f"v55 zone moves not retried: {e}", file=ports.stderr())

@@ -18,16 +18,20 @@ from dan.landing.land_files import (
     MOVES_FILE,
     PUBLISHED_MARK,
 )
+from dan.landing.moves.move_decision import move_decision
 from dan.landing.review.fixes import carry_fixes
 from dan.model.history import ZoneMove
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str], published: str | None = None) -> None:
+def move_zones_onto(
+    ports: LandingPorts, team: Team, base: str, zones: list[str], published: str | None = None
+) -> dict[str, str]:
     """§9.2-9.3: move each of these zones that has a folder or a zone/<zone> branch (zone_movers; no folder is made for
-    one with none) onto base and act on each result. `published` is the bare name of the zone just published (None when
-    none is known); the main move_zones call names it as "zone/<published>" (None for None). A zone other than
+    one with none) onto base, act on each result and return zone -> decision. `published` is the bare name of the zone
+    just published (None when none is known); the main move_zones call names it as "zone/<published>" (None for None).
+    A zone other than
     `published` that the previous record marks as published and not moved (unmoved_published: a failed publish's moves,
     or mark_published_moves for a batch's member zones) is moved first, alone, in a call that names it as the published
     zone, unless its branch already holds its newest published squash (zone_holds_published: the mark is stale and it
@@ -102,6 +106,7 @@ def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str]
         z for z in moves_records.unmoved_published(previous) if not moves_records.zone_holds_published(ports, team, z)
     ]
     held = moves_records.held_zones(ports, team) & set(movers)
+    decisions = dict.fromkeys(held, "later")
     notes = {}
     try:
         for zone in held:
@@ -122,12 +127,15 @@ def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str]
             and z not in {*unmoved, *held}
             and moves_publish.zone_at_base(ports, team, z, base, folders.get(z), f"zone/{z}" in squashes)
         }
+        decisions.update(dict.fromkeys(at_base, "at base"))
         for zone in (z for z in at_base if previous.get(z) is not None):
             if zone in folders and (
                 value := moves_worktree.refresh_moved_zone(ports, team, notes, zone, folders[zone], previous[zone], "")
             ):
                 kept[zone] = value
+                decisions[zone] = value.removeprefix(PUBLISHED_MARK)
                 continue
+            decisions[zone] = "moved"
             ports.emit(f"zone/{zone}: moved")
             notes.setdefault(f"moved onto {base}", []).append(zone)
         backoff = {
@@ -136,12 +144,15 @@ def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str]
             if z not in held | at_base
             and moves_worktree.backed_off(ports, team, previous.get(z), squashes.get(f"zone/{z}"))
         }
-        kept |= {z: previous[z] for z in backoff}
+        for zone in backoff:
+            kept[zone] = previous[zone]
+            decisions[zone] = "refused: " + previous[zone].removeprefix(PUBLISHED_MARK).partition(": ")[2]
         marked = [z for z in unmoved if z in movers and z != published and z not in held | backoff]
         calls = [({f"zone/{z}": movers[z]}, z) for z in marked]
         rest = {f"zone/{z}": folder for z, folder in movers.items() if z not in {*marked, *held, *backoff, *at_base}}
         if published in backoff:
             _wait(ports, notes, kept, rest, previous, unmoved)
+            decisions |= {key.removeprefix("zone/"): "later" for key in rest}
         elif rest or not held | backoff:
             calls.append((rest, published))
         ours = _save_pending(ports, path, kept, calls, {published, *unmoved}, previous)
@@ -161,6 +172,7 @@ def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str]
                 mark = PUBLISHED_MARK if zone == named else ""
                 report = (base, squashes.get(key), approved.get(key))
                 move = moves_paused.paused_move(ports, team, key, move, folders.get(zone))
+                decisions[zone] = move_decision(move)
                 value = _kept_value(ports, team, notes, key, move, previous.get(zone), mark, report, zone in stopped)
                 if value:
                     kept[zone] = value
@@ -180,11 +192,13 @@ def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str]
                     )
                 ):
                     kept[zone] = stale
+                    decisions[zone] = stale.removeprefix(PUBLISHED_MARK)
                 elif previous.get(zone) is not None:
                     notes.setdefault(f"moved onto {base}", []).append(zone)
         moves_records.save_moves_record(ports, path, kept, previous, ours=ours)
     finally:
         moves_records.send_move_note(team, notes)
+    return decisions
 
 
 def _save_pending(ports: LandingPorts, path: Path, kept: dict, calls: list, marked: set, previous: dict) -> dict:

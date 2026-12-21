@@ -3,6 +3,7 @@ from __future__ import annotations
 from functools import partial
 
 from dan.landing.checks.proof import failures, prove_commit, result_ids
+from dan.landing.checks.tool_fault import ToolFault
 from dan.landing.land_files import (
     BISECT_FILE,
     UNFINISHED,
@@ -12,8 +13,10 @@ from dan.landing.shared.commands import now
 from dan.landing.validation.check import check_at
 from dan.landing.validation.disk import disk_check
 from dan.landing.validation.history import validation_rows
+from dan.landing.validation.land_check_fault import land_check_fault
 from dan.landing.validation.outcomes import validation_test_rows
 from dan.landing.validation.reruns import sort_failures
+from dan.landing.validation.tool_fault_notice import tool_fault_notice
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -25,25 +28,34 @@ def failing_names(tests: list[dict]) -> set[str]:
 
 
 def bisect_probe(ports: LandingPorts, team: Team, a: dict, c: str) -> tuple[dict, set[str]]:
-    """One validation run at c for a bisect, and one more on c when it ends "broken" or "unproven" (SPEC v5.5: a run
-    that did not finish is run once more on the same commit). The rerun writes its own log, <c>-rerun, since
-    land-check truncates <c>.log at the start of each run. The tests are read from the last run's log:
-    validation_test_rows uses its commit argument only to find the log, so it is handed that run's log name. When the
-    rerun ends "broken" or "unproven" too, creator gets one NOTE naming c, the result and both logs. A last run that
-    fails or hangs has its failures sorted at c first, as C's are (sort_failures; SPEC v5.5 Stage 7 step 5): a load
-    failure is not a failing name, and a run whose every failure is one answers "pass". Returns the last run's result
-    and its failing test names."""
-    if jin2(team.m):
-        answer = prove_commit(ports, team, c)
-        names = failures(answer)
-        result = "pass" if answer["exit"] == 0 else "fail" if names and not answer["remaining"] else "unproven"
-        return {"result": result, "result_ids": result_ids(answer)}, names
+    """Return the probe result and failing names, or unproven and no names on a tool fault.
+
+    Jin proves once. Land-check retries an unfinished run in a separate log and sorts
+    load failures out of the final run before returning its failing names.
+    """
+    try:
+        if not jin2(team.m):
+            return _land_probe(ports, team, a, c)
+        answer = prove_commit(ports, team, c, faults=True)
+    except ToolFault as exc:
+        tool_fault_notice(ports, team, c, str(exc))
+        return {"result": "unproven", "detail": str(exc)}, set()
+    names = failures(answer)
+    result = "pass" if answer["exit"] == 0 else "fail" if names and not answer["remaining"] else "unproven"
+    return {"result": result, "result_ids": result_ids(answer)}, names
+
+
+def _land_probe(ports: LandingPorts, team: Team, a: dict, c: str) -> tuple[dict, set[str]]:
     disk = partial(disk_check, ports) if not a.get("local") else None
     res = check_at(ports, team, a, c, "validation", disk)
+    if reason := land_check_fault(res):
+        raise ToolFault(reason)
     log = c
     if res["result"] in UNFINISHED:
         first, log = res["result"], f"{c}-rerun"
         res = check_at(ports, team, a, c, "validation", disk, log=log)
+        if reason := land_check_fault(res):
+            raise ToolFault(reason)
         if res["result"] in UNFINISHED:
             team.notify(
                 "creator",

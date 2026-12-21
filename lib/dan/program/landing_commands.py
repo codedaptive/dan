@@ -32,6 +32,7 @@ from dan.landing.landing.backout import cmd_back_out
 from dan.landing.landing.change import cmd_land_change
 from dan.landing.landing.drain import cmd_drain_check
 from dan.landing.landing.verdict import cmd_land_verdict
+from dan.landing.moves.cmd_zone_moves import cmd_zone_moves
 from dan.landing.positions.guard import cmd_accept_positions
 from dan.landing.positions.sync import cmd_keep_sync
 from dan.landing.publication.backfill import cmd_backfill_wos
@@ -108,6 +109,7 @@ def commands(ports):
         "wo-hold": partial(cmd_wo_hold, ports=ports),
         "folder-remove": partial(native_errors, (FileError, ProcessError), cmd_folder_remove, ports),
         "folder-widen": partial(cmd_folder_widen, ports),
+        "zone-moves": partial(cmd_zone_moves, ports),
         DRAIN_CHECK: partial(cmd_drain_check, ports),
         "set": partial(cmd_set, ports),
         "join": partial(native_errors, (FileError, ProcessError), cmd_join, ports),

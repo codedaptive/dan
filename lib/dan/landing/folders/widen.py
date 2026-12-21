@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from pathlib import PurePosixPath
-
 from dan.landing.docs_pass.assessment import guard_walls
+from dan.landing.folders.in_commit import in_commit
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.zones import ccwuji_folder_retry
 from dan.landing.queue.walls import crossing_files
@@ -52,16 +51,7 @@ def request_folder_target(ports: LandingPorts, team: Team, rec: dict) -> list[st
         own = list(dict.fromkeys([*cut, *own]))
     at = git(ports, rec["tree"], "rev-parse", "HEAD").stdout.strip()
     paths = zone_folder_paths(ports, team, rec["zone"], own, at=at)
-    return list(dict.fromkeys([*_in_commit(ports, team, paths, at), *generated_targets(ports, team, rec)]))
-
-
-def _in_commit(ports: LandingPorts, team: Team, paths: list[str], at: str) -> list[str]:
-    # zone_folder_paths keeps a request's explicit own path (a literal the zone does not own) unchecked, and ccwuji's
-    # need refuses a path the commit lacks, so it is dropped here. The tree lists files only, so a folder is known by
-    # a file under it.
-    files = ports.workflow.file_list(team.repo, at)
-    present = {".", *files, *(str(d) for f in files for d in PurePosixPath(f).parents)}
-    return [p for p in paths if p.rstrip("/") in present]
+    return list(dict.fromkeys([*in_commit(ports, team, paths, at), *generated_targets(ports, team, rec)]))
 
 
 def generated_targets(ports: LandingPorts, team: Team, rec: dict) -> list[str]:

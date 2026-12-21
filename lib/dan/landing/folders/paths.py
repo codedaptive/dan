@@ -29,14 +29,11 @@ def zone_folder_paths(ports: LandingPorts, team: Team, zone: str, own: list[str]
     tree = SparseTree(files)
     if jin2(team.m) and "jin.toml" in tree.files:
         patterns.append("jin.toml")
-    # A pattern the commit lacks is dropped, but for a request's explicit own path: the folder's sparse set takes
-    # paths, and ccwuji refuses a missing one.
     requested = set(own or []) - set(team.zones.get(zone, []))
     paths = [match for p in patterns for match in _pattern_paths(p, tree, zone, commit, requested)]
     if not paths:
         die(ports, f"zone {zone} has no paths for its folder: its owns, deps and root_files are not in commit {commit}")
-    # A test folder's conftest.py sets up its imports (tests/unit/conftest.py puts the folder's own share/ first on
-    # sys.path); without it a test in the folder imports the design checkout's copy instead.
+    paths.extend(_crate_paths(paths, tree))
     conftests = [str(d / "conftest.py") for p in paths for d in reversed(PurePosixPath(p).parents)
                  if str(d / "conftest.py") in tree.files]
     return list(dict.fromkeys([*paths, *conftests]))
@@ -97,6 +94,28 @@ class SparseTree:
         """Use the same expansion at join. Check each selected directory down to its tracked leaves."""
         for path in self.expand(patterns):
             yield from self.under.get(path, [path])
+
+
+def _crate_paths(paths: list[str], tree: SparseTree) -> list[str]:
+    selected = list(map(PurePosixPath, paths))
+    covered = set(selected)
+    if PurePosixPath(".") in covered:
+        return []
+    added = []
+    for path in selected:
+        roots = [d for d in (path, *path.parents) if str(d / "Cargo.toml") in tree.files]
+        if not roots:
+            continue
+        crate, workspace = roots[0], roots[-1]
+        candidates = [crate / "src"] if str(crate / "src") in tree.known else []
+        candidates.extend((crate / "Cargo.toml", workspace / "Cargo.toml"))
+        if str(workspace / "Cargo.lock") in tree.files:
+            candidates.append(workspace / "Cargo.lock")
+        for candidate in candidates:
+            if covered.isdisjoint((candidate, *candidate.parents)):
+                added.append(str(candidate))
+                covered.add(candidate)
+    return added
 
 
 def _glob(pattern: str, tree: SparseTree) -> list[str]:

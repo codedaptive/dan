@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 import dan.landing.approval.storage as approval_storage
@@ -12,6 +13,9 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.publication.reset as publication_reset
+from dan.landing.checks.jin_again import jin_again
+from dan.landing.checks.jin_base_run import jin_base_run
+from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -32,7 +36,12 @@ def off_path_failure(
     ports: LandingPorts, team: Team, rec: dict, folder: Path, step: str, unowned: list[str], placeless: list[str]
 ) -> None:
     """Compare failures on the base, then remove one landing group at a time."""
-    passing, backed = base_run(ports, team, rec, folder)
+    again = None
+    if jin2(team.m):
+        passing, backed = jin_base_run(ports, team, rec, folder, [*unowned, *placeless])
+        again = partial(jin_again, ports, team, rec)
+    else:
+        passing, backed = base_run(ports, team, rec, folder)
     if not passing:
         checks_off_path.off_path_no_new_failure(ports, team, rec, folder, step, backed, unowned)
         return
@@ -44,11 +53,10 @@ def off_path_failure(
         checks_owed.file_placeless(ports, team, rec)
         return
     groups = _groups(members)
-    runs = _one_out(ports, team, rec, folder, step, passing, groups)
+    runs = _one_out(ports, team, rec, folder, step, passing, groups, again=again)
     if runs is None:
         return
-    kind = "batch" if "batch" in rec else "landing"
-    because = f"G7: {_named(passing)} fail with the {kind} and pass on the base"
+    because = f"G7: {_named(passing)} fail with the batch and pass on the base"
     for member in members:
         landing_holds.hold_squash(ports, team, member["change_id"], because)
     checks_owed.file_placeless(ports, team, rec)
@@ -62,11 +70,11 @@ def off_path_failure(
     team.notify(
         folders_coordinators.zone_coordinator(team, "orc"),
         "REQUEST",
-        f"G7 {kind} {ids}: {_named(passing)} fail with the {kind} and pass on the base, and {why}. The {kind} "
+        f"G7 batch {ids}: {_named(passing)} fail with the batch and pass on the base, and {why}. The batch "
         f"stays backed out and each member is held until released: codeteam-land {team.manifest} land-hold "
         f"<change> --release.{named}",
     )
-    ports.emit(f"held {kind} {ids}: {why}; orc told")
+    ports.emit(f"held batch {ids}: {why}; orc told")
 
 
 def _one_out(
@@ -75,19 +83,16 @@ def _one_out(
     rec: dict,
     folder: Path,
     step: str,
-    passing: list[dict],
+    passing: list[dict] | list[str],
     groups: list[list[dict]],
+    *, again=None,
 ) -> list[str] | None:
-    """Case 2 for a batch, backed out already. In landing order, one of groups at a time (a member alone, or a landing
-    set whole at its first member's turn, §17): land the batch less the group, rerun the passing entries' steps
-    there; when none fails again the group goes back (_send_back) and the landed rest waits for a full G7 (None is returned),
-    else it is backed out and the next group is tried. Returns each run's result when no group cleared them."""
+    """Try removing each group in order, stopping when all base passes pass again."""
     members = landing_membership.landing_members(rec)
     runs = []
     for group in groups:
         out = [member["change_id"] for member in group]
         rest = [member for member in members if member["change_id"] not in out]
-        # G6 checks for a dirty integration folder before it will merge even the first member.
         where, landed = landing_assemble.land_batch(
             ports, team, [m["change_id"] for m in rest], zones={m["change_id"]: m["zone"] for m in rest}
         )
@@ -96,15 +101,15 @@ def _one_out(
                 publication_reset.reset_landing(ports, team, landed, where)
             runs.append(f"without {', '.join(out)}: nothing landed")
             continue
-        again = _rerun(ports, team, where, rec, passing)
-        if not again:
+        failed = again(where, passing) if again else _rerun(ports, team, where, rec, passing)
+        if not failed:
             _send_back(ports, team, group, passing)
             landing_waiting.wait_for_verdict(
                 ports, team, None if "batch" in landed else landed["change_id"], landed, where, step
             )
             return None
         publication_reset.reset_landing(ports, team, landed, where)
-        runs.append(f"without {', '.join(out)}: {_named(again)} still fail")
+        runs.append(f"without {', '.join(out)}: {_named(failed)} still fail")
     return runs
 
 
@@ -119,7 +124,7 @@ def _groups(members: list[dict]) -> list[list[dict]]:
     return groups
 
 
-def _send_back(ports: LandingPorts, team: Team, group: list[dict], passing: list[dict]) -> None:
+def _send_back(ports: LandingPorts, team: Team, group: list[dict], passing: list[dict] | list[str]) -> None:
     for member in group:
         coordinator = folders_coordinators.zone_coordinator(team, member["zone"])
         approval_storage.drop_approval(ports, team, member["zone"], member["commit"])
@@ -132,5 +137,8 @@ def _send_back(ports: LandingPorts, team: Team, group: list[dict], passing: list
         ports.emit(f"failed {member['change_id']}: {_named(passing)} pass without it; back to zone/{member['zone']}")
 
 
-def _named(entries: list[dict]) -> str:
-    return "; ".join(", ".join(entry["tests"]) or entry["check"] or entry["step"] for entry in entries)
+def _named(entries: list[dict] | list[str]) -> str:
+    return "; ".join(
+        entry if isinstance(entry, str) else ", ".join(entry["tests"]) or entry["check"] or entry["step"]
+        for entry in entries
+    )

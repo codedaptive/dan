@@ -1,0 +1,145 @@
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from dan.landing.land_files import MOVES_FILE
+from dan.landing.moves import advance as moves_advance, publish, retry
+from dan.model.history import ZoneMove
+from dan.model.process import Result
+from dan.program.landing_commands import commands
+
+
+@pytest.mark.parametrize(
+    "session, app_status, previous, app_line",
+    [
+        ("creator", "moved", None, "zone-moves: zone/app: moved"),
+        ("orc", "moved", None, "zone-moves: zone/app: moved"),
+        ("Orc-Dan", "moved", None, "zone-moves: zone/app: moved"),
+        ("creator", "conflicted", None, "zone-moves: zone/app: paused: b/file"),
+        ("creator", "at base", None, "zone-moves: zone/app: at base"),
+        ("creator", "at base", '{"app": "later"}', "zone-moves: zone/app: moved"),
+        ("creator", "settled", None, "zone-moves: zone/app: later"),
+    ],
+    ids=["creator", "orc", "orchestrator", "paused", "at-base", "at-base-recorded", "settled"],
+)
+def test_zone_moves(landing_case, capsys, session, app_status, previous, app_line):
+    ports, team = landing_case
+    team.m = {"base": "trunk", "land": {"orchestrator": "Orc-Dan"}}
+    team.zones = {"web": [], "app": []}
+    if previous is not None:
+        ports.files.write_text(team.dir / MOVES_FILE, previous)
+    ports.env["CODETEAM_SESSION"] = session
+    ports.session = ports.env.get("CODETEAM_SESSION")
+    ports.output = print
+    ports.history.squash_out = Mock(return_value=None)
+    ports.history.codeteam_ccwuji = Mock(return_value={})
+
+    def git(request):
+        if request.argv[1] == "rev-parse":
+            return 0, Result(0)
+        assert request.argv[1:4] == ("merge-base", "--is-ancestor", "trunk")
+        at_base = request.argv[-1] == "refs/heads/zone/orc" or (
+            app_status == "at base" and request.argv[-1] == "refs/heads/zone/app"
+        )
+        return 0, Result(0 if at_base else 1)
+
+    ports.proc.programs["git"] = git
+    moves = {
+        "zone/app": ZoneMove(
+            app_status, {"commit": ["b/file"]} if app_status == "conflicted" else {}, None, None, None
+        ),
+        "zone/web": ZoneMove("moved", {}, None, None, None),
+    }
+    ports.history.move_zones = Mock(side_effect=lambda repo, base, folders, **kwargs: {k: moves[k] for k in folders})
+
+    commands(ports)["zone-moves"](team, SimpleNamespace())
+
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("zone-moves: ")]
+    assert lines == [app_line, "zone-moves: zone/orc: at base", "zone-moves: zone/web: moved"]
+    args, kwargs = ports.history.move_zones.call_args
+    assert args[:2] == (team.repo, "trunk")
+    assert set(args[2]) == ({"zone/web"} if app_status == "at base" else {"zone/app", "zone/web"})
+    assert kwargs["published"] is None
+    if app_status == "conflicted":
+        assert any(to == "Coord-app" and kind == "REQUEST" and "b/file" in text
+                   for to, kind, text in team.notifications)
+
+
+@pytest.mark.parametrize(
+    "session, held", [("Coord-app", False), ("", False), (None, False), ("Coord-app", True)],
+    ids=["worker", "empty", "unset", "worker-run-held"],
+)
+def test_zone_moves_unauthorized(landing_case, session, held):
+    ports, team = landing_case
+    team.m = {"land": {"orchestrator": "Orc-Dan"}}
+    team.zones = {"app": []}
+    if session is not None:
+        ports.env["CODETEAM_SESSION"] = session
+    ports.session = ports.env.get("CODETEAM_SESSION")
+    ports.output = print
+    ports.history.move_zones = Mock()
+    if held:
+        assert ports.files.lock(team.dir / "zone-moves-run.lock", timeout=0) is not None
+
+    with pytest.raises(SystemExit) as error:
+        commands(ports)["zone-moves"](team, SimpleNamespace())
+    assert error.value.code == 5
+    ports.history.move_zones.assert_not_called()
+
+
+def test_zone_moves_run_held(landing_case, capsys):
+    ports, team = landing_case
+    team.m = {"base": "trunk", "land": {"orchestrator": "Orc-Dan"}}
+    team.zones = {"app": []}
+    ports.session = "creator"
+    ports.output = print
+    ports.files.write_text(team.dir / MOVES_FILE, '{"app": "later"}')
+    ports.history.squash_out = Mock(return_value=None)
+    ports.history.codeteam_ccwuji = Mock(return_value={})
+    ports.history.move_zones = Mock(side_effect=lambda repo, base, folders, **kwargs: {
+        key: ZoneMove("moved", {}, None, None, None) for key in folders
+    })
+    ports.proc.programs["git"] = lambda request: (0, Result(0 if request.argv[1] == "rev-parse" else 1))
+    assert ports.files.lock(team.dir / "zone-moves-run.lock", timeout=0) is not None
+
+    with pytest.raises(SystemExit) as error:
+        commands(ports)["zone-moves"](team, SimpleNamespace())
+    assert error.value.code == 3
+    assert "a run of moves is going" in capsys.readouterr().err
+    ports.history.move_zones.assert_not_called()
+    assert ports.files.read_text(team.dir / MOVES_FILE) == '{"app": "later"}'
+
+
+def test_retry_zone_moves_run_held(landing_case, monkeypatch):
+    ports, team = landing_case
+    team.v55 = True
+    ports.files.write_text(team.dir / MOVES_FILE, '{"app": "later"}')
+    move = Mock(return_value={})
+    monkeypatch.setattr(moves_advance, "move_zones_onto", move)
+    assert ports.files.lock(team.dir / "zone-moves-run.lock", timeout=0) is not None
+
+    retry.retry_zone_moves(ports, team)
+
+    move.assert_not_called()
+    assert ports.files.read_text(team.dir / MOVES_FILE) == '{"app": "later"}'
+
+
+def test_move_published_zones_holds_run_lock(landing_case, monkeypatch):
+    ports, team = landing_case
+    held = []
+
+    def move(*args, **kwargs):
+        token = ports.files.lock(team.dir / "zone-moves-run.lock", timeout=0)
+        held.append(token is None)
+        if token is not None:
+            ports.files.unlock(token)
+        return {}
+
+    monkeypatch.setattr(moves_advance, "move_zones_onto", move)
+    publish.move_published_zones(ports, team, "app", "C1", "land")
+
+    assert held == [True]
+    token = ports.files.lock(team.dir / "zone-moves-run.lock", timeout=0)
+    assert token is not None
+    ports.files.unlock(token)

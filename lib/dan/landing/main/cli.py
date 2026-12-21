@@ -154,6 +154,11 @@ def parser():
         action="store_true",
         help="list the paths the folder lacks; no write to it or its record; exit 1 if any",
     )
+    p.add_argument(
+        "paths", nargs="*",
+        help="paths to add to the request folder with ccwuji need, relative to the repo; none: the record's target",
+    )
+    sp.add_parser("zone-moves")
     sp.add_parser(DRAIN_CHECK).add_argument("--json", action="store_true")
     p = sp.add_parser("set")
     p.add_argument("name")

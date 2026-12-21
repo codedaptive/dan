@@ -16,7 +16,7 @@ from dan.testing.landing_folders import folder_case
 
 @pytest.fixture
 def request_case():
-    ports = folder_case()
+    ports = folder_case(cut_partners=lambda team, zone, wo, partners: partners)
     team = RequestTeam(ports)
     team.zones = {"app": ["app"]}
     ports.files.ensure_folder(team.dir / "queue")

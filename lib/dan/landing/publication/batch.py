@@ -12,11 +12,9 @@ import dan.landing.publication.followups as publication_followups
 import dan.landing.publication.journal as publication_journal
 import dan.landing.publication.reset as publication_reset
 import dan.landing.publication.single as publication_single
-from dan.landing.land_files import (
-    LANDING_FILE,
-    POSITIONS_FILE,
-)
-from dan.landing.positions.guard import record_positions, recorded_positions
+from dan.landing.land_files import LANDING_FILE
+from dan.landing.positions.guard import record_positions
+from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.records import save_record
@@ -74,7 +72,7 @@ def publish_batch(
     publishes nothing either."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
-    expected = (recorded_positions(ports, team.dir / POSITIONS_FILE) or {}).get(base_ref)
+    expected = recorded_base(ports, team)
     left, refused, target = [], None, published
     if published is None:
         left, refused, target = gate.publish(

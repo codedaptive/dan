@@ -12,6 +12,7 @@ from dan.landing.shared.commands import GATE, git, now
 from dan.model.errors import JjError, ProcessError
 from dan.ports.landing import LandingPorts
 
+from .agent_workspace import agent_workspace
 from .idle import git_last_activity
 from .records import tree_record
 
@@ -21,7 +22,8 @@ def finish_ended_folders(team, *, ports: LandingPorts) -> None:
     folder, so a lead has ended when its folder is idle past [land].idle_hours (6), idle running from the later of
     git_last_activity's exact reading and the record's cut time: a folder still at its base is not started, rather
     than ended, until idle_hours past its cut. A folder git cannot read (or that lists more than 5000 changed paths)
-    is left. A folder with a live process whose working directory is inside it is kept, named on one line. A folder
+    is left. The pass names each idle Claude agent worktree on one line and leaves its folder and record untouched.
+    A folder with a live process whose working directory is inside it is kept, named on one line. A folder
     with a commit of its own past its zone and no uncommitted change but the zone tool's test records is joined,
     unless its zone's ZIT lock is held (its ZITs are running): then it waits for the next pass. Before the join
     tool-check runs in the folder (tool_check); a non-zero exit leaves the folder, named on one line, with no join and
@@ -49,7 +51,7 @@ def finish_ended_folders(team, *, ports: LandingPorts) -> None:
             _finish_ended_folders_finish(team, rec, ports=ports)
         except (JjError, OSError, ProcessError, ports.timeout_error) as ex:
             print(f"kept {rec['wo']}: {ex}")
-        except SystemExit as ex:      # die() wrote its reason to stderr
+        except SystemExit as ex:
             print(f"kept {rec['wo']}: exit {ex.code}")
 
 
@@ -76,6 +78,10 @@ def _finish_ended_folders_record(team, f, *, ports: LandingPorts):
 def _finish_ended_folders_finish(team, rec, *, ports: LandingPorts):
     """Join an ended folder's committed work, leave one holding uncommitted changes, and abandon one holding neither;
     a folder an earlier pass's join rebased is left, and so is one a live process works in (live_cwd_pid)."""
+    workspace = rec.get("workspace")
+    if agent_workspace(workspace):
+        print(f"skipped {rec['wo']}: a Claude agent worktree ({workspace}); queue-run neither proves nor removes it")
+        return
     if rec.get("finish_moved"):
         print(f"kept {rec['wo']}: rebased onto its zone; its tests run again before it joins")
         return
@@ -106,23 +112,22 @@ def _finish_ended_folders_own(rec, *, ports: LandingPorts):
 def _finish_ended_folders_join(team, rec, *, ports: LandingPorts):
     """Join the folder onto its zone when the zone's ZIT lock is free and tool-check passes in it (tool_check, which
     records the pass the join's gate reads); a failing tool-check or a join that exits is named on one line, and a join
-    that rebased (GATE) marks the live record "finish_moved"."""
+    that exits with GATE and moved the folder's HEAD marks the live record "finish_moved"."""
     try:
-        # A probe, released before the join: cmd_join takes this lock itself, waiting, and it is not re-entrant. A ZIT
-        # that starts between the probe and the join makes that join wait for it.
         with ports.zit_lock(team.repo, rec["bookmark"], lock=ports.try_exclusive):
             pass
-    except BlockingIOError:      # the zone's ZITs hold the lock: the next pass tries again
+    except BlockingIOError:
         return
     code = tool_check(ports, team, Path(rec["tree"]), rec["wo"], [])
     if code:
         print(f"kept {rec['wo']}: tool-check exit {code}; its coordinator runs it")
         return
+    before = git(ports, rec["tree"], "rev-parse", "HEAD").stdout.strip()
     try:
         cmd_join(ports, team, SimpleNamespace(wo=rec["wo"]))
     except SystemExit as ex:
         print(f"kept {rec['wo']}: join exit {ex.code}")
-        if ex.code == GATE:
-            moved = team.wo(rec["wo"])      # re-read: cmd_join saved the record with its new zone_boundary
+        if ex.code == GATE and git(ports, rec["tree"], "rev-parse", "HEAD").stdout.strip() != before:
+            moved = team.wo(rec["wo"])
             moved["finish_moved"] = now(ports)
             team.save_wo(moved)

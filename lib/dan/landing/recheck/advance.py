@@ -15,6 +15,8 @@ from dan.landing.queue.followups import zone_session
 from dan.landing.review.ended import finish_ended_folders
 from dan.landing.review.features import features_due_locked
 from dan.landing.review.idle import clean_idle
+from dan.landing.review.idle_sweep import sweep_idle_folders
+from dan.landing.review.idle_sweep_due import idle_sweep_due
 from dan.landing.review.merge import land_entry
 from dan.landing.review.reports import halted
 from dan.landing.review.retire import remove_finished_v54_trees
@@ -65,10 +67,13 @@ def queue_maintenance(team, once: bool, last_house: float, last_clean: float, *,
             print(f"features_due: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
     if not once and ports.clock.now() - last_clean > 3600:
         last_clean = ports.clock.now()
-        # Each in its own try, so one failing stops neither the others nor the landings (D497); git's die() exits.
-        for name, step in (("clean_idle", partial(clean_idle, ports=ports)), ("finish_ended_folders", partial(finish_ended_folders, ports=ports)),
-                           ("remove_finished_v54_trees", partial(remove_finished_v54_trees, ports=ports)),
-                           ("sweep_cache_shells", partial(sweep_cache_shells, ports=ports))):
+        steps = [("clean_idle", partial(clean_idle, ports=ports)),
+                 ("finish_ended_folders", partial(finish_ended_folders, ports=ports)),
+                 ("remove_finished_v54_trees", partial(remove_finished_v54_trees, ports=ports)),
+                 ("sweep_cache_shells", partial(sweep_cache_shells, ports=ports))]
+        if idle_sweep_due(team, ports=ports):
+            steps.append(("sweep_idle_folders", partial(sweep_idle_folders, ports=ports)))
+        for name, step in steps:
             try:
                 step(team)
             except (Exception, SystemExit) as ex:
