@@ -1,7 +1,7 @@
 """Compose the port contract suites from statically imported pytest fixtures."""
 # ruff: noqa: F401
 from dan.contracts.program.git_seed import git_seed
-from dan.contracts.program.test_ccjin import project, scripted_jin
+from dan.contracts.program.test_ccjin import project, scripted_jin, unrecorded_project
 from dan.contracts.program.test_clock import clock
 from dan.contracts.program.test_files import (
     files,

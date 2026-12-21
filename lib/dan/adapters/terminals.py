@@ -6,6 +6,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from time import monotonic
 
+from dan.adapters.hc.decode_event import decode_event
+from dan.adapters.hc.decode_terminal import decode_terminal
 from dan.model.errors import TerminalError
 from dan.model.terminal import Terminal
 from dan.model.terminal_core import TerminalCore
@@ -57,18 +59,18 @@ class SocketTerminals(Terminals):
 
     def run(self, name: str, cwd: str, argv: list[str], labels: dict[str, str] | None = None,
             env: dict[str, str] | None = None, task: str | None = None, machine: str | None = None) -> Terminal:
-        return Terminal.from_record(self._call("run", name=name, cwd=cwd, on=machine, env=env,
-                                               argv=argv if task is None else [*argv, task], labels=labels))
+        return decode_terminal(self._call("run", name=name, cwd=cwd, on=machine, env=env,
+                                          argv=argv if task is None else [*argv, task], labels=labels))
 
     def list(self, labels: dict[str, str] | None = None, machine: str | None = None) -> list[Terminal]:
         result = self._call("list", labels=labels, on=machine)
-        return [Terminal.from_record(t) for t in result["terminals"]]
+        return [decode_terminal(t) for t in result["terminals"]]
 
     def get(self, terminal: str, machine: str | None = None) -> Terminal:
-        return Terminal.from_record(self._call("get", terminal, machine))
+        return decode_terminal(self._call("get", terminal, machine))
 
     def label(self, terminal: str, labels: dict[str, str], machine: str | None = None) -> Terminal:
-        return Terminal.from_record(self._call("label", terminal, machine, labels=labels))
+        return decode_terminal(self._call("label", terminal, machine, labels=labels))
 
     def send(self, terminal: str, text: str, force: bool = False, machine: str | None = None) -> TerminalSent:
         result = self._call("send", terminal, machine, text=text, force=force)
@@ -89,7 +91,7 @@ class SocketTerminals(Terminals):
         return self._call("read", terminal, machine, lines=lines)["text"]
 
     def kill(self, terminal: str, machine: str | None = None) -> Terminal:
-        return Terminal.from_record(self._call("kill", terminal, machine))
+        return decode_terminal(self._call("kill", terminal, machine))
 
     def rm(self, terminal: str, machine: str | None = None) -> None:
         self._call("rm", terminal, machine)
@@ -121,7 +123,7 @@ class SocketTerminals(Terminals):
                 message = json.loads(line)
                 if message["method"] not in ("event", "missed"):
                     continue
-                event = TerminalEvent.from_notification(message)
+                event = decode_event(message)
                 if machine and event.terminal and not event.terminal.startswith(f"{machine}/"):
                     continue
                 yield event

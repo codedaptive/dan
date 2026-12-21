@@ -18,9 +18,3 @@ class Terminal:
     exit_code: int | None = None
     reason: str | None = None
     pid: int | None = None
-
-    @classmethod
-    def from_record(cls, record: dict) -> Terminal:
-        return cls(record["address"], record.get("name"), record["cwd"], tuple(record["argv"]),
-                   record["labels"], record["state"], TerminalStatus.effective(record.get("status"), record.get("records")),
-                   record.get("turn", 0), record.get("exit_code"), record.get("reason"), record.get("pid"))

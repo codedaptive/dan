@@ -24,6 +24,7 @@ LOGIC_CHAINS = (
     ({"zone"}, {"hooks"}),
     ({"zone", "buildq"}, {"wujiflow"}, {"runtime"}, {"landing"}),
     ({"zone"}, {"integration"}, {"landing"}),
+    ({"seat"}, {"scheduler", "runtime", "team"}),
 )
 
 

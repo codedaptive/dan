@@ -72,8 +72,6 @@ class FakeJin:
     def prove(self, root, *, level, base=None, within=None, env=None) -> Proof:
         self.calls.append(("prove", root, level, base, within, env))
         self.has_store = True
-        if not self.recorded:
-            return self._refusal(3, "Declare tests with # codechi:test <level>")
         levels = ("zut", "zit", "rit")
         if level not in levels:
             listed = ", ".join(levels)
@@ -82,7 +80,9 @@ class FakeJin:
                                        f"tool fault: unknown-level; slower path: {slower}")
             refused["fault"] = {"reason": "unknown-level", "slower_path": slower}
             return refused
-        return self._proof(self.files, levels[:levels.index(level) + 1])
+        if self.recorded:
+            return self._proof(self.files, levels[:levels.index(level) + 1])
+        return self._proof(self.files, levels)
 
     def _refusal(self, code, reason):
         return Proof(
