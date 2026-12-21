@@ -1,7 +1,6 @@
-import re
+from pathlib import Path
 
-
-from dan.hooks.zone_guard.lane_tree_re import lane_tree_re
+from dan.hooks.zone_guard.tree_top import tree_top
 
 
 def lane_copy(ctx, p):
@@ -15,6 +14,6 @@ def lane_copy(ctx, p):
     lane = str(ctx.LANE_DIR)
     if p == lane or p.startswith(lane + "/"):
         return True
-    if ctx.LANE and ctx.TEAM_ROOT and re.match(lane_tree_re(ctx), p):
+    if ctx.LANE and ctx.TEAM_ROOT and tree_top(Path(p), ctx.TEAM_ROOT, ctx.LANE):
         return True
     return bool(ctx.TEAM_ROOT) and p.startswith(str(ctx.TEAM_ROOT) + "/") and "/.claude/worktrees/" in p

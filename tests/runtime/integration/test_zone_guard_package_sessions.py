@@ -22,8 +22,11 @@ def project_tree(tmp_path_factory):
     repo = team / "workcrews/Widget/repo-Widget"
     inside = repo / "app"
     outside = home / "outside"
+    plain = home / "devlop/codeteam-team/wo/Widget/plain"
     inside.mkdir(parents=True)
     outside.mkdir()
+    plain.mkdir(parents=True)
+    (plain / "package.json").write_text("{}")
     (inside / "package.json").write_text("{}")
     (outside / "package.json").write_text("{}")
     (team / "team").mkdir()
@@ -31,7 +34,7 @@ def project_tree(tmp_path_factory):
     manifest = team / "team.toml"
     manifest.write_text('product = "codeteam"\n\n[[lanes]]\nname = "Widget"\npath = "."\n')
     (repo / ".git").mkdir()
-    yield SimpleNamespace(home=home, repo=repo, inside=inside, outside=outside, manifest=manifest)
+    yield SimpleNamespace(home=home, repo=repo, inside=inside, outside=outside, plain=plain, manifest=manifest)
 
 
 def _env(home, manifest, session, repo):
@@ -49,6 +52,7 @@ def _env(home, manifest, session, repo):
     pytest.param("kong", "Bash", "npm install -g left-pad", "inside", 2, "global", id="kong-global"),
     pytest.param("kong", "Bash", "ls", "inside", 0, "", id="kong-ls"),
     pytest.param("kong", "Bash", "npm install", "inside", 0, "", id="kong-inside-project"),
+    pytest.param("kong", "Bash", "npm install", "plain", 2, "", id="kong-plain-no-git"),
     pytest.param("kong", "Bash", 'npm install --prefix "x\0y"', "inside", 2, "cannot read the", id="kong-prefix-nul"),
     pytest.param("kong", "Bash", "npm install", "outside", 2, "root", id="kong-outside-project"),
     pytest.param("kong", "Bash", "touch {outside}/x", "inside", 0, "", id="kong-touch-outside"),
@@ -75,7 +79,7 @@ def test_integration_package_sessions_pretool(project_tree, session, tool, value
     key = "command" if tool == "Bash" else "file_path"
     replacement = shlex.quote(str(tree.outside)) if tool == "Bash" else str(tree.outside)
     payload = {"tool_name": tool, "tool_input": {key: value.format(outside=replacement)},
-               "cwd": str(tree.inside if location == "inside" else tree.outside)}
+               "cwd": str(getattr(tree, location))}
     result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=_env(tree.home, tree.manifest, session, tree.repo))
     assert result.returncode == exit_code
     if exit_code:

@@ -47,6 +47,9 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Designer-Dan", "Bash", "mv docs old-docs", True, "", 0, "", id="designer-mv-docs"),
     pytest.param("orc", "Bash", "rm -rf docs", False, "", 0, "", id="orc-rm-docs-no-workshop"),
     pytest.param("orc", "Bash", "git restore docs/design/x.md", False, "", 0, "", id="orc-restore-no-workshop"),
+    pytest.param("Widget", "Bash", "rm -rf {team}/wo/Widget/plain-dir", True, "", 2, "", id="position-lane-plain-dir"),
+    pytest.param("Widget", "Bash", "rm -rf {team}/wo/Widget/empty-dir", True, "", 0, "", id="position-lane-empty-dir"),
+    pytest.param("Widget", "Bash", "rm -rf {team}/wo/Widget/stray-dir", True, "", 0, "", id="position-lane-stray-dir"),
     pytest.param("Widget", "Bash", "git checkout HEAD -- docs/adr/0001.md", False, "", 0, "", id="lane-checkout-no-workshop"),
     pytest.param("orc", "Bash", "rm -rf .", False, "", 0, "", id="orc-rm-root-no-workshop"),
 ])
@@ -87,6 +90,14 @@ def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agen
             (lane / "request/.git").write_text(f"gitdir: {repo}/.git/worktrees/request\n")
             (lane / "request/docs/design").mkdir(parents=True)
             (lane / "request/docs/design/x.md").touch()
+        elif command.endswith("/plain-dir"):
+            (lane / "plain-dir/docs/design").mkdir(parents=True)
+            (lane / "plain-dir/docs/design/x.md").touch()
+        elif command.endswith("/empty-dir"):
+            (lane / "empty-dir").mkdir()
+        elif command.endswith("/stray-dir"):
+            (lane / "stray-dir").mkdir()
+            (lane / "stray-dir/x.txt").touch()
         else:
             (lane / "stray.sh").touch()
         command = command.replace("{team}", shlex.quote(str(team)))

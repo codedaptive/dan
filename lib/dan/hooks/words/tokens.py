@@ -37,7 +37,7 @@ def _join_lines(cmd):
     return _PIECE.sub(lambda m: m[0] if m[0][0] in "'$" else _ESCAPED.sub(_unescape_newline, m[0]), cmd)
 
 
-def tokens(cmd):
+def tokens(cmd: str, neutral: bool = False) -> list[str]:
     """The words of the command line `cmd`, quotes removed: heredoc bodies and comments (drop_comments) are dropped,
     then a backslash-newline outside quotes or inside double quotes is removed, joining its lines as the shell does
     (`r\\<newline>m` reads as `rm`; one in '...' or $'...', or after an escaped backslash, stays), and each other
@@ -47,8 +47,9 @@ def tokens(cmd):
     their places. Raises ValueError for a line shlex cannot read: an unclosed quote, or a `$'...'` holding an escaped
     quote, which shlex does not model."""
     cmd = _join_lines(drop_comments(_strip_heredocs(cmd))).replace("\n", " ; ")
+    if neutral:
+        cmd = _PIECE.sub("x", cmd)
     lx = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()")
     lx.whitespace_split = True
     lx.commenters = ""
-    # re.split leaves an empty piece before or after a `)` at an edge of the run; only those pieces are dropped.
     return [p for t in lx for p in ([q for q in re.split(r"(\))", t) if q] if re.fullmatch(r"[;&|<>()]+", t) else [t])]
