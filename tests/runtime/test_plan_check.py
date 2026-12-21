@@ -1,12 +1,15 @@
 # codechi:test zit
 import io
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.adapters.files import LocalFiles
+from dan.adapters.proc import ProcAdapter
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.model.errors import JjError
@@ -16,7 +19,6 @@ from dan.runtime.planning import Planning
 RECORD = "/team/land/wo/job.json"
 PLAN = "/plans/tree.jsonl"
 BASE = "a" * 40
-PICK = "b" * 40
 MISSING = {"kind": "missing-plan", "where": "/tree", "what": "Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}
 X = {"kind": "unplanned-file", "where": "x", "what": "x is unplanned"}
 Y = {"kind": "unplanned-file", "where": "y", "what": "y is unplanned"}
@@ -30,7 +32,7 @@ def env(tmp_path, monkeypatch):
     files.write_text(RECORD, json.dumps({"tree": tree, "zone": "cli", "base": BASE}))
 
     out, err = io.StringIO(), io.StringIO()
-    stdout = {"diff": "x\0"}
+    stdout = {"log": f"{BASE}\0rwt-job\0\n", "show": "x\0"}
     git = Mock(side_effect=lambda ports, tree, verb, *args, check: SimpleNamespace(returncode=0, stdout=stdout[verb], stderr=""))
     rows = Mock(return_value=[])
     existing = []
@@ -39,18 +41,119 @@ def env(tmp_path, monkeypatch):
     land = SimpleNamespace(Team=team, append_findings=append)
     module = Planning(SimpleNamespace(files=files, clock=clock, stdout=lambda: out, stderr=lambda: err))
     module.ports.history = Mock()
-    base = Mock(return_value=PICK)
     monkeypatch.setattr("dan.runtime.planning.git", git)
-    monkeypatch.setattr("dan.runtime.planning.cut_base", base)
     module.plan_record_path = Mock(return_value=PLAN)
     module.plan_findings, module.plan_walls = rows, Mock(return_value=[])
     module.ports.land_module = Mock(return_value=land)
     module.local_now = Mock()
     module.local_now.return_value.astimezone.return_value = datetime.fromisoformat("2026-01-02T03:04:05+00:00")
-    return SimpleNamespace(module=module, git=git, cut_base=base, files=files, stdout=stdout, land=land, existing=existing, out=out,
+    return SimpleNamespace(module=module, git=git, files=files, stdout=stdout, land=land, existing=existing, out=out,
                            err=err, tree=tree,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
                                              m={"land": {"v55": True, "root_files": ["jin.toml"]}}))
+
+
+@pytest.mark.parametrize("case,expected", [
+    pytest.param("partner-commit", ["overlap", "z", "a"], id="partner-commit"),
+    pytest.param("partner-merge", ["overlap", "z", "a"], id="partner-merge"),
+    pytest.param("own-commits", ["overlap", "z", "a"], id="own-commits"),
+])
+def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected):
+    _, git, make = init_git_team
+    make()
+    tree = tmp_path / "repo"
+    git("config", "user.name", "Test User")
+    git("config", "user.email", "test@example.invalid")
+    base = git("rev-parse", "HEAD")
+    git("branch", "zone/cli")
+    if case == "partner-merge":
+        git("checkout", "-b", "partner")
+        (tree / "partner").write_text("partner")
+        git("add", "partner")
+        git("commit", "-m", "partner", "-m", "Wuji-Request: rwt-other")
+        git("checkout", "develop")
+    for files, message in [(("overlap", "z"), "first"), (("overlap", "a"), "second")]:
+        for name in files:
+            (tree / name).write_text(message)
+        git("add", *files)
+        git("commit", "-m", message, "-m", "Wuji-Request: rwt-job")
+    if case == "partner-commit":
+        (tree / "partner").write_text("partner")
+        git("add", "partner")
+        git("commit", "-m", "partner", "-m", "Wuji-Request: rwt-other")
+    elif case == "partner-merge":
+        git("merge", "--no-ff", "partner", "-m", "merge partner")
+    record = tmp_path / "land/wo/job.json"
+    record.parent.mkdir(parents=True)
+    record.write_text(json.dumps({"tree": str(tree), "zone": "cli", "base": base}))
+    ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), env=dict(os.environ), history=Mock(),
+                            stdout=io.StringIO, stderr=io.StringIO)
+    module = Planning(ports)
+    module.plan_findings, module.plan_walls = Mock(return_value=[]), Mock(return_value=[])
+    team = SimpleNamespace(root=tmp_path, product="demo", manifest=tmp_path / "m.toml", m={"land": {"v55": True}})
+    assert module.plan_check(team, "job") == 0
+    assert module.plan_findings.call_args.args[0] == expected
+    assert module.plan_walls.call_args.args[2] == expected
+
+
+@pytest.mark.parametrize("case,exit_code", [
+    pytest.param("partner-only", 2, id="partner-only"),
+    pytest.param("plain-only", 2, id="plain-only"),
+    pytest.param("own-and-merge", 0, id="own-and-merge"),
+    pytest.param("no-commits", 0, id="no-commits"),
+    pytest.param("worktree-only", 0, id="worktree-only"),
+])
+def test_plan_check_untrailered(init_git_team, tmp_path, case, exit_code):
+    _, git, make = init_git_team
+    make()
+    tree = tmp_path / "repo"
+    git("config", "user.name", "Test User")
+    git("config", "user.email", "test@example.invalid")
+    base = git("rev-parse", "HEAD")
+    git("branch", "zone/cli")
+    if case == "own-and-merge":
+        git("checkout", "-b", "partner")
+        (tree / "partner").write_text("partner")
+        git("add", "partner")
+        git("commit", "-m", "partner", "-m", "Wuji-Request: rwt-other")
+        git("checkout", "develop")
+        (tree / "own").write_text("own")
+        git("add", "own")
+        git("commit", "-m", "own", "-m", "Wuji-Request: rwt-job")
+        git("merge", "--no-ff", "partner", "-m", "merge partner")
+    elif case in ("partner-only", "plain-only"):
+        (tree / "other").write_text("other")
+        git("add", "other")
+        if case == "partner-only":
+            git("commit", "-m", "other", "-m", "Wuji-Request: rwt-other")
+        else:
+            git("commit", "-m", "other")
+    elif case == "worktree-only":
+        (tree / "own").write_text("own")
+        git("add", "own")
+        git("commit", "-m", "own", "-m", "Worktree: req/cli/rwt-job")
+    untrailered = [git("rev-parse", "HEAD")[:12]] if exit_code == 2 else []
+    record = tmp_path / "land/wo/job.json"
+    record.parent.mkdir(parents=True)
+    record.write_text(json.dumps({"tree": str(tree), "zone": "cli", "base": base}))
+    out, err = io.StringIO(), io.StringIO()
+    ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), env=dict(os.environ), history=Mock(),
+                            stdout=lambda: out, stderr=lambda: err)
+    module = Planning(ports)
+    module.plan_findings, module.plan_walls = Mock(return_value=[]), Mock(return_value=[])
+    team = SimpleNamespace(root=tmp_path, product="demo", manifest=tmp_path / "m.toml", m={"land": {"v55": True}})
+    assert module.plan_check(team, "job") == exit_code
+    if untrailered:
+        lines = err.getvalue().splitlines()
+        assert len(lines) == 1
+        assert all(commit in lines[0] for commit in untrailered)
+        module.plan_findings.assert_not_called()
+    else:
+        assert err.getvalue() == ""
+        module.plan_findings.assert_called_once()
+        assert module.plan_findings.call_args.args[0] == (["own"] if case in ("own-and-merge", "worktree-only") else [])
+        if case == "no-commits":
+            assert out.getvalue() == "plan-check job: every changed file is in the plan (0 files)\n"
 
 
 @pytest.mark.parametrize(("changed", "ccjin", "sent", "outside"), [
@@ -114,10 +217,10 @@ def test_git_failure_reports_first_stderr_line_without_filing(env):
     env.git.side_effect = lambda ports, tree, verb, *args, check: SimpleNamespace(returncode=7, stdout="",
                                                                                stderr="oops\nmore\n")
     assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == "plan-check: git diff exited 7: oops\n"
-    env.cut_base.assert_called_once_with(env.module.ports, env.tree, "cli", BASE, env.module._git)
-    env.git.assert_called_once_with(env.module.ports, env.tree, "diff", "--name-only", "-z", "--no-renames", "--no-relative",
-                                                  "--no-ext-diff", PICK, "HEAD", check=False)
+    assert env.err.getvalue() == "plan-check: git log exited 7: oops\n"
+    env.git.assert_called_once_with(env.module.ports, env.tree, "log", "--reverse",
+                                    "--format=%H%x00%(trailers:key=Wuji-Request,valueonly,separator=%x1f)%x00%(trailers:key=Worktree,valueonly,separator=%x1f)",
+                                    "HEAD", "--not", "refs/heads/zone/cli", BASE, "--", check=False)
     env.module.plan_findings.assert_not_called()
     env.module.ports.land_module.assert_not_called()
 
@@ -125,7 +228,7 @@ def test_git_failure_reports_first_stderr_line_without_filing(env):
 def test_git_that_cannot_start_exits_2_without_filing(env):
     env.git.side_effect = FileNotFoundError("x")
     assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == f"plan-check: git diff could not run in {env.tree}: x\n"
+    assert env.err.getvalue() == f"plan-check: git log could not run in {env.tree}: x\n"
     env.module.ports.land_module.assert_not_called()
 
 
@@ -165,9 +268,9 @@ def test_rerun_dedupes_but_still_reports(env):
 
 def test_all_planned_reports_count_without_filing(env):
     env.files.write_text(PLAN, '{"files": ["x", "y"]}\n')
-    env.stdout.update({"diff": "x\0y\0"})
+    env.stdout.update({"show": "x\0y\0"})
     assert env.module.plan_check(env.t, "job") == 0
-    assert all(call.args[2] == "diff" for call in env.git.call_args_list)
+    assert [call.args[2] for call in env.git.call_args_list] == ["log", "show"]
     env.module.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree)
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.module.ports.land_module.assert_not_called()

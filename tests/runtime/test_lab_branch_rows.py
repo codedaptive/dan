@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 def team(*, lab, land):
     return SimpleNamespace(base="main", integration="integration", exchange="exchange", lab=lab,
-                           m={"land": {"enabled": True}} if land else {})
+                           m={"land": {"enabled": True, "v55": False}} if land else {})
 
 
 def test_a_lab_that_lands_has_one_branch_and_trees_cut_from_it(runtime_session):

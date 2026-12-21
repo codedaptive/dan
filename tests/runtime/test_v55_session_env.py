@@ -38,7 +38,7 @@ def test_session_env_off_keeps_jj_config(runtime_session, team, manifest):
     }
 
 
-@pytest.mark.parametrize("manifest", [{}, {"land": {"enabled": True}}], ids=["absent", "landing"])
+@pytest.mark.parametrize("manifest", [{}, {"land": {"enabled": True, "v55": False}}], ids=["absent", "landing"])
 def test_launch_off_preserves_path_and_jj_config(runtime_session, team, manifest):
     team.m = manifest
     team.env = {"JJ_CONFIG": "/x/jj.toml"}
@@ -48,7 +48,7 @@ def test_launch_off_preserves_path_and_jj_config(runtime_session, team, manifest
     assert "export JJ_CONFIG='/x/jj.toml'" in script.splitlines()
 
 
-@pytest.mark.parametrize("manifest", [ON, {}, {"land": {"enabled": True}}], ids=["on", "off", "landing"])
+@pytest.mark.parametrize("manifest", [ON, {}, {"land": {"enabled": True, "v55": False}}], ids=["on", "off", "landing"])
 def test_launch_always_includes_homebrew_path(runtime_session, team, manifest):
     team.m = manifest
     assert 'export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"' in script_text(runtime_session, team).splitlines()

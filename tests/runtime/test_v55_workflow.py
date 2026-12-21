@@ -49,7 +49,7 @@ def test_ready_needs_all_deciders_for_the_same_change(runtime_session, team, sha
 
 @pytest.mark.parametrize("case", ["wrong-kind", "unmerged", "dirty", "landed"])
 def test_remove_worktree_preserves_unaccepted_work(runtime_session, team, shared_files, monkeypatch, case):
-    team.repo, team.prefix, team.backup = team.root, "lane/", False
+    team.repo, team.prefix, team.mirror_remote = team.root, "lane/", ""
     tree = team.root / "lead"
     shared_files.ensure_folder(tree)
     shared_files.write_text(team.team_file, '{"lanes":{"a":{}}}')

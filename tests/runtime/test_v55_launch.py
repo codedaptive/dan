@@ -1,4 +1,5 @@
 # codechi:test zit
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -33,14 +34,14 @@ def test_resume_requires_local_transcript(runtime_session, tmp_path, shared_file
     assert ("starting fresh" in capsys.readouterr().out) == (asked and had and not here)
 
 
-@pytest.mark.parametrize("model", ["", "custom"])
-def test_launch_target_docs(runtime_session, team, model):
+@pytest.mark.parametrize("model,expected", [("", "claude-haiku-5-5"), ("custom", "custom")], ids=["default", "custom"])
+def test_launch_target_docs(runtime_session, team, model, expected):
     team.assistants = {"Docs": {"agent": "docs"}}
-    team.m = {"land": {"docs_model": model}}
+    team.m = {"land": {"docs_model": model} if model else {}}
     team.assistant_cwd = lambda name: team.root
     team.lane_permission_mode = "auto"
     target = runtime_session.launch_target(team, {}, "Docs")
-    assert target == (team.root, "Docs", "docs", team.home / "roles/Docs.md", "auto", model or "claude-haiku-4-5")
+    assert target == (team.root, "Docs", "docs", team.home / "roles/Docs.md", "auto", expected)
 
 
 def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team):
@@ -68,7 +69,8 @@ def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team
 
 @pytest.mark.parametrize("mode,approver", [("scripted", "the landing tool"), ("kong", "Kong")])
 def test_approval_tokens(runtime_session, team, mode, approver):
-    team.m = {"land": {"approval": mode, "root_files": ["jin.toml"]}}
+    team.m = {"land": {"approval": mode, "root_files": ["jin.toml"]},
+              "seats": {"reviewer": "Kong", "lander": "Nagatha"}}
     values = runtime_session.approval_role_values(team)
     assert Roles.render("{{approver}}", values) == approver
     if mode == "scripted":
@@ -90,7 +92,8 @@ def test_tool_version(runtime_session, case):
 
 
 @pytest.mark.parametrize("channel,expected", [("general", {"orc","Other"}), ("lane:CLI", {"orc","Other","CLI"}),
-                                               ("assistant:Other", {"orc","Other"})])
+                                               ("assistant:Other", {"orc","Other"})],
+                         ids=["general", "lane-cli", "assistant-other"])
 def test_delivery_deduplicates_and_excludes_sender(runtime_session, team, channel, expected):
     team.inbox = lambda name: name
     team.product, team.assistants, team.orc_name = "demo", {"Other": {}, "Me": {}}, lambda: "Orc-Team"
@@ -156,3 +159,55 @@ RUSTC_WRAPPER="~/bin/wrapper"
     assert team.assistant_cwd("helper") == tmp_path / "helper"
     assert runtime_session.lane_cwd(team, "cli", {"workdir": "~/lane"}) == tmp_path / "lane"
     assert team.expand(team.env["RUSTC_WRAPPER"]) == str(tmp_path / "bin/wrapper")
+
+
+@pytest.mark.parametrize("case", ["makes-home", "dry-run", "approved", "outside-import-clears"])
+def test_cmd_launch_director_home_and_trust(runtime_session, tmp_path, shared_files, capsys, case):
+    shared_files.write_text(tmp_path / "team.toml", '''
+product="p"
+repo="~/devlop/repo"
+repo_name="repo"
+worktree_root="~/devlop/team-p"
+base="main"
+[[assistants]]
+name="Director-Q"
+agent="director"
+home="~/director-home"
+''')
+    team = runtime_session.Team("~/team.toml")
+    home = tmp_path / "director-home"
+    cfg = tmp_path / ".claude.json"
+    outside = tmp_path / "elsewhere/notes.md"
+    runtime_session.ports.env["CODETEAM_CLAUDE_JSON"] = str(cfg)
+    runtime_session.ports.proc.programs["pgrep"] = lambda request: (0, Result(1))
+    runtime_session.render_roles = lambda *args: None
+    shared_files.ensure_folder(team.team_file.parent)
+    shared_files.write_text(team.team_file, json.dumps({"lanes": {}}))
+    if case in ("approved", "outside-import-clears"):
+        shared_files.ensure_folder(home)
+        imported = team.root / "team/claude/rules/global.md" if case == "approved" else outside
+        shared_files.write_text(home / "CLAUDE.md", f"@{imported}\n")
+    if case == "outside-import-clears":
+        shared_files.write_text(cfg, json.dumps({"projects": {str(home): {
+            "hasTrustDialogAccepted": True, "hasClaudeMdExternalIncludesApproved": True,
+            "hasCompletedProjectOnboarding": True}}}))
+    args = SimpleNamespace(targets=["unknown-target"], dry_run=case == "dry-run")
+    with pytest.raises(SystemExit, match="unknown target"):
+        runtime_session.cmd_launch(team, args)
+    output = capsys.readouterr().out
+    if case == "dry-run":
+        assert "would make" in output
+        assert not shared_files.exists(home)
+        assert not shared_files.exists(cfg)
+    else:
+        assert shared_files.is_dir(home)
+        if case == "makes-home":
+            assert shared_files.is_dir(home / "ledger")
+            assert shared_files.is_dir(home / "scratchpad")
+        entry = json.loads(shared_files.read_text(cfg))["projects"][str(home)]
+        assert entry["hasTrustDialogAccepted"] is True
+        if case == "outside-import-clears":
+            assert "hasClaudeMdExternalIncludesApproved" not in entry
+            assert str(outside) in output
+        elif case == "approved":
+            assert entry["hasClaudeMdExternalIncludesApproved"] is True

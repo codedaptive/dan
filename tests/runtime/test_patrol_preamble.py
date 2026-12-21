@@ -21,7 +21,7 @@ V55 = (
     "LEAD NOT FOUND: ask the lane whether that lead still runs; it is not dead. "
     "SERIAL: tell the lane to start a lead for each queued request. "
     "BRANCHES: find whose they are; finished work's branches go "
-    "(here and on GitHub); live work's are copied to refs/backup/* on GitHub, never pushed to its branches. Lines: "
+    "(here and on GitHub); live work's are copied to refs/backup/* on the backup mirror, never pushed to its branches. Lines: "
 )
 
 

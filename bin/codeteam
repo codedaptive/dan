@@ -29,11 +29,17 @@ Features (a name chosen by the orchestrator; it travels with the work)
   codeteam discard   MANIFEST                           undo the last integrate
   codeteam approve   MANIFEST FEATURE                   tell the lanes FEATURE's worktrees can go
   codeteam retire    MANIFEST LANE FEATURE              remove an approved worker worktree
-  codeteam backup    MANIFEST LANE [-f FEATURE]         push a lane or worker branch to origin
+  codeteam backup    MANIFEST LANE [-f FEATURE]         push a lane or worker branch to the private mirror
+  codeteam backup-sweep MANIFEST [--dry-run]            move verified backups from origin to the private mirror
 
 Verifier run copies
   codeteam snapshot  MANIFEST LANE REF [--name NAME]  run copy at REF, on branch snap/<lane>/<name>
   codeteam drop      MANIFEST LANE NAME
+
+Tools
+  codeteam install-tool TOOL BUILD                 install a Code Chi tool build beside the current one on
+                             this Mac and omega, smoke-test it and switch. Roll back on a failed smoke test.
+                             Keep one previous build.
 
 Planning
   codeteam preflight-lookup FILE... [-p WORKTREE]  symbols, callers, impact and covering tests of a planned
@@ -48,12 +54,17 @@ Planning
                              role, rules, skills, commands; restart: agents, settings, mcp, and env,
                              which holds values: its launch flags, exports and --settings; hooks: none)
 
+Memory
+  codeteam decide    MANIFEST SUBJECT TEXT...      file a decision (TEXT ending in ? : a decision needed)
+  codeteam decide    MANIFEST --list SUBJECT       the decisions filed for SUBJECT
+  codeteam milestone MANIFEST TEXT...              file the team's milestone status
+
 Branches: one line. Every tier is cut from the tier above it.
   factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>
   lab      base -> lane/<lane> -> unit/<lane>/<feature>
 Work moves up one tier at a time, squashed and naming its feature. Updates
-come down the same line by merge. Every branch except base is backed up to
-origin when codeteam moves it; the base is pushed by whoever ships it.
+come down the same line by merge. When enabled, backups go to the private
+mirror; the base is pushed by whoever ships it.
 Every worktree is on a branch: codeteam makes no detached checkouts.
 
 Layout (everything under ~/devlop; no dot folders of codeteam's own):
@@ -84,13 +95,17 @@ if sys.version_info < (3, 11):
     require_python(__file__, "codeteam needs Python 3.11+ (tomllib), and none was found")
 
 TOOL_DIR = Path(__file__).resolve().parent.parent
+from dan.adapters.net import HttpNet
 from dan.program.session import open_session, prepare_session_environment, runtime_ports
-
 from dan.runtime.commands import Commands
 
 
 if __name__ == "__main__":
     args = Commands.parse(__doc__, sys.argv[1:])
-    prepare_session_environment(ssh=args.cmd not in {"status", "seat-files", "watch", "preflight-lookup", "plan-check"})
+    prepare_session_environment(
+        ssh=args.cmd not in {"status", "seat-files", "watch", "preflight-lookup", "plan-check", "decide", "milestone"}
+    )
     ports = runtime_ports(checkout=TOOL_DIR)
-    open_session(ports, __doc__).main(args)
+    session = open_session(ports, __doc__)
+    session.net = HttpNet()
+    session.main(args)

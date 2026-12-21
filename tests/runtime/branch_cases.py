@@ -6,7 +6,7 @@ def branch_team(manifest, repo):
     return SimpleNamespace(
         m=manifest, repo=repo, base="main", lab=False, exchange="exchange",
         integration="integration", prefix="lane/", product="codeteam",
-        backup=False, target="exchange",
+        mirror_remote="/mirror", target="exchange",
     )
 
 

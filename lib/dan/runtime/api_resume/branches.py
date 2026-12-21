@@ -14,6 +14,7 @@ from pathlib import Path
 
 from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.runtime.detached import detached_wo_branches
+from dan.runtime.backup_remote import backup_remote
 from dan.runtime.git import git_error_line
 
 _SWEEP_DUE_MIN = 60
@@ -62,13 +63,22 @@ def branch_leftovers(session: Session, t, team):
     extra_local = Backups.local_leftovers(session, t, local, ok)
     allowed = {b for b in local if ok(b)}
     compare = allowed - (checked_out - keep)
+    target, _ = backup_remote(ports, t, create=False)
     if v55:
-        mirror, candidates, behind = Worktrees.v55_mirror(t, remote, local, allow, lines)
+        mirror, candidates, behind = Worktrees.v55_mirror(t, remote, local, allow, lines, target)
         extra_remote, sweep_due = _remote_leftovers(session, t, candidates, team_branches, ok)
         unmirrored, backup_behind = _mirror_status(local, compare, mirror, behind)
     else:
         extra_remote = sorted(b for b in remote if not ok(b))
-        unmirrored = sorted(b for b in compare if remote.get(b) != local[b])
+        if target:
+            backups = {
+                ref.removeprefix("refs/backup/"): sha
+                for sha, ref in (l.split() for l in lines("ls-remote", target, "refs/backup/*"))
+            }
+            unmirrored = sorted(b for b in compare
+                                if b not in {"main", "candidate"} and backups.get(b) != local[b])
+        else:
+            unmirrored = []
         backup_behind, sweep_due = [], []
     return (extra_local, extra_remote, unmirrored, len(local), len(remote), len(allowed),
             backup_behind, sweep_due)

@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from dan.manifest.landing import land_v55, landing
+from dan.runtime.assistant_stem import assistant_stem
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
 
@@ -33,8 +34,8 @@ class Roles(Resources):
 
     @staticmethod
     def docs_model(t) -> str:
-        """The docs seat's model: the manifest's `[land] docs_model`, else claude-haiku-4-5 (SPEC v5.5 §26 step 2)."""
-        return (t.m.get("land") or {}).get("docs_model") or "claude-haiku-4-5"
+        """The docs seat's model: the manifest's `[land] docs_model`, else claude-haiku-5-5 (SPEC v5.5 §26 step 2)."""
+        return (t.m.get("land") or {}).get("docs_model") or "claude-haiku-5-5"
 
     def folders_section(self, t, team, name):
         """The 'Your folders' and 'Housekeeping' sections for one session's role file."""
@@ -71,7 +72,8 @@ class Roles(Resources):
                     t.root / "wo" / name,
                     "Your work order trees, one per work order, cut from "
                     f"`{t.base if self.lab_lands(t) else t.integration}` by codeteam when a lead "
-                    "starts; deleted when it lands.",
+                    "starts; removed when it joins (at the latest at the zone's zit pass), so it holds only the request's code and tests. "
+                    f"Notes, plans and hand-backs go in `{led}/notes/<wo>/`.",
                 )
             )
         else:
@@ -108,12 +110,11 @@ class Roles(Resources):
             f"Empty `{sp}`.",
             "Move finished items in `issues.md` under `## Closed`, with the date, and mark done tasks "
             "completed on your task list.",
-            f"Move reports for {'landed' if self.lab_lands(t) else 'promoted'} work into `{led / 'reports' / 'archive'}`.",
         ]
         steps_txt = "\n".join(f"{i}. {x}" for i, x in enumerate(steps, 1))
         return (
             "\n## Your folders\n\nWork only in these folders.\n\n| Folder | Use |\n|---|---|\n"
-            f"{table}{self.retire_todo_step(led)}\n\n## Housekeeping\n\nAfter each {'landing' if landing(t) else 'push-up'} or finished job, "
+            f"{table}\n\n## Housekeeping\n\nAfter each {'landing' if landing(t) else 'push-up'} or finished job, "
             f"no message about it:\n\n{steps_txt}\n"
         )
 
@@ -197,8 +198,9 @@ class Roles(Resources):
                 (
                     self.LAND_ORC_BULLETS_V55.format(
                         land=self.land_cmd(t),
-                        approval=self.LAND_ORC_APPROVAL_V55[approval_mode(t)],
-                        findings=self.LAND_ORC_FINDINGS_V55[review_mode(t)],
+                        lander=common["lander"],
+                        approval=self.LAND_ORC_APPROVAL_V55[approval_mode(t)].format_map(common),
+                        findings=self.LAND_ORC_FINDINGS_V55[review_mode(t)].format_map(common),
                     )
                     if land_v55(t)
                     else self.land_orc_bullets(t)
@@ -213,7 +215,7 @@ class Roles(Resources):
             )
         self.ports.files.write_text(outd / "orc.md", orc)
         for n, a in t.assistants.items():
-            stem = a.get("role", n).lower()
+            stem = assistant_stem(self.ports.files, self.ROLES_DIR, n, a)
             if a.get("agent") == "docs":
                 tpl = self.ROLES_DIR / "docs.md"
             else:
@@ -319,20 +321,6 @@ class Roles(Resources):
         self.relink_claude(
             t, team
         )  # last: the loop's reload and `codeteam2 up` render through here, so this is where existing session and zone folders get new claude-home entries
-
-    def retire_todo_step(self, led: Path) -> str:
-        """The paragraph, after the folders table, that has the seat move its open todo.md items to its task list and
-        retire the file; "" when the ledger holds no todo.md."""
-        # Role text, not launch code: only the seat can judge whether todo.md's open items are on its task list, so the
-        # seat does the move; roles re-render at every launch (cmd_launch), so the paragraph goes once the file has moved.
-        if not self.ports.files.exists(led / "todo.md"):
-            return ""
-        return (
-            f"\n\nOnce, at this start: put the open items of `{led / 'todo.md'}` on your task list, one task per "
-            f"item with a short subject. Then `mkdir -p {led / 'retired'}` and move the file to "
-            f"`{led / 'retired' / 'todo.md'}` (if that name is taken, pick a name that is free); "
-            "never overwrite a file, never delete one."
-        )
 
     @staticmethod
     def tier_recipient(t):

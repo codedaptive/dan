@@ -16,6 +16,7 @@ from dan.runtime.api_resume.activity import (
     _unit_open,
     _worktrees,
 )
+from dan.runtime.api_resume.is_agent_tree import is_agent_tree
 from dan.runtime.api_resume.settings import (
     BUILD_IDLE_HOURS,
     REQUEST_BUILD_IDLE_HOURS,
@@ -50,14 +51,11 @@ def _unit_candidate(ports: RuntimePorts, team, swt: Path | None, rp: str, branch
 
 
 def _remove_merged_unit(session: Session, t, team, path: Path, rp: str, lane, branch: str, locked: bool, units: bool, cutoff: float, dry_run: bool) -> bool:
-    """Remove a unit worktree that _merged_idle_unit picks (merged into its lane's standing worktree, no tracked
-    changes, idle since cutoff) with its branch, or say it would on a dry run. False when the tree is not such a unit;
-    the caller then clears its idle build output, a zone tree's only while its ZIT lock is free. True otherwise, so the
-    caller moves on: after the dry-run line, or after clearing the unit's build output and asking git to remove it,
-    even when git refuses (the unit then stays, its build output cleared as far as rmtree could clear it, and nothing is
-    said)."""
     ports = session.ports
     if not _merged_idle_unit(session, t, team, path, rp, lane, branch, locked, units, cutoff):
+        return False
+    if is_agent_tree(rp, branch):
+        Output.say_line(session, f"{lane}: left {path.name} (agent worktree)")
         return False
     if dry_run:
         Output.say_line(session, f"{lane}: would remove merged unit worktree {path.name}")

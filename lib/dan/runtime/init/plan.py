@@ -144,11 +144,7 @@ def init_plan(session: Session, t, new: bool) -> list[str]:
 
 
 def land_entries(t) -> list[list[str]]:
-    """The codeteam-land verbs init runs for docs/new-team.md step 10a, in order: none unless [land] enabled = true;
-    then ensure-ccwuji (only under [land] v55 = true), install-hook, alpha-install and service install. alpha-install
-    is listed for every landing team because land itself decides whether the team has a validation tier."""
-    land = t.m.get("land") or {}
-    if not land.get("enabled"):
+    if not landing(t):
         return []
-    return [*([["ensure-ccwuji"]] if land.get("v55") else []), ["install-hook"], ["alpha-install"],
+    return [*([["ensure-ccwuji"]] if land_v55(t) else []), ["install-hook"], ["alpha-install"],
             ["service", "install"]]

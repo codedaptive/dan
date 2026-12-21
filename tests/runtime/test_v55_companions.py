@@ -14,7 +14,8 @@ from dan.runtime.question import Question
 from dan.runtime.type_all import TypeAll
 
 
-@pytest.mark.parametrize("loaded", [(), (PREFIX,), (OLD_PREFIX,), (PREFIX, OLD_PREFIX)])
+@pytest.mark.parametrize("loaded", [(), (PREFIX,), (OLD_PREFIX,), (PREFIX, OLD_PREFIX)],
+                         ids=["none", "prefix", "old-prefix", "both"])
 def test_check_runner_labels(loaded):
     queries = []
     labels = {f"{prefix}.codeteam-land.demo" for prefix in loaded}
@@ -47,7 +48,9 @@ def test_tool_versions(runtime_session, shared_files, tmp_path, capsys, version,
 @pytest.mark.parametrize("argv,ok", [([], False), (["ssh", "peer"], True), (["/usr/bin/ssh"], True),
     (["/usr/bin/timeout", "1.5m", "ssh", "peer"], True), (["timeout", "5", "ssh"], False),
     (["/usr/bin/timeout", "--help", "ssh"], False), (["/usr/bin/timeout", "5"], False),
-    (["/usr/bin/timeout", "1", "sh"], False), (["/tmp/ssh"], False)])
+    (["/usr/bin/timeout", "1", "sh"], False), (["/tmp/ssh"], False)],
+    ids=["empty", "ssh-peer", "system-ssh", "timeout-minutes-ssh-peer", "bare-timeout-ssh",
+         "timeout-help-ssh", "timeout-no-command", "timeout-sh", "tmp-ssh"])
 def test_owned_command_admission(runtime_session, argv, ok):
     own = Own(runtime_session.ports)
     own.SSH = "/usr/bin/ssh"
@@ -59,7 +62,8 @@ def test_owned_command_admission(runtime_session, argv, ok):
 
 
 @pytest.mark.parametrize("rejected", [["/tmp/ssh"], ["/bin/sh", "-c", "x"],
-                                      ["/usr/bin/timeout", "5", "/bin/sh"], ["/usr/bin/timeout"]])
+                                      ["/usr/bin/timeout", "5", "/bin/sh"], ["/usr/bin/timeout"]],
+                         ids=["tmp-ssh", "shell-command", "timeout-shell", "timeout-only"])
 def test_owned_entry(runtime_session, capsys, rejected):
     ports = runtime_session.ports
     own = Own(ports)

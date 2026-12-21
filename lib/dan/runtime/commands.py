@@ -3,13 +3,18 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
+from dan.runtime.api_resume.backup_sweep import cmd_backup_sweep
 from dan.runtime.api_resume.branches import cmd_branch_audit
 from dan.runtime.api_resume.builds import sweep_builds_and_units
 from dan.runtime.api_resume.resume import cmd_compact_now
 from dan.runtime.api_resume.settings import CRON_JOBS
 from dan.runtime.api_resume.sweep import cmd_sweep, cmd_sweep_branches
 from dan.runtime.api_resume.wake import cmd_wake, run_elsewhere
+from dan.runtime.doors.cmd_decide import cmd_decide
+from dan.runtime.doors.cmd_install_tool import cmd_install_tool
+from dan.runtime.doors.cmd_milestone import cmd_milestone
 from dan.runtime.doors.accept import (
     cmd_accept,
     cmd_remove_worktree,
@@ -132,6 +137,7 @@ class Commands(Resources):
         sp.add_argument("--plan", action="store_true", help="print what wake would do, and do nothing")
         p("sweep").add_argument("--dry-run", action="store_true")
         p("sweep-branches").add_argument("--dry-run", action="store_true")
+        p("backup-sweep").add_argument("--dry-run", action="store_true")
         sp = p("procreg")
         sp.add_argument("name")
         sp.add_argument("--parent", type=int, required=True)
@@ -190,10 +196,17 @@ class Commands(Resources):
         sp.add_argument("seats", nargs="*")
         sp = p("plan-check")
         sp.add_argument("wo")
-        # No manifest: it reads one worktree's codegraph index, whatever team the tree belongs to.
+        sp = p("decide")
+        sp.add_argument("subject", nargs="?")
+        sp.add_argument("text", nargs="*")
+        sp.add_argument("--list", action="store_true", help="list decisions filed for SUBJECT")
+        p("milestone").add_argument("text", nargs="+")
         sp = sub.add_parser("preflight-lookup")
         sp.add_argument("files", nargs="*")
         sp.add_argument("-p", "--worktree", default=".")
+        sp = sub.add_parser("install-tool")
+        sp.add_argument("tool", choices=["ccting", "cctao", "ccwuji", "ccjin"])
+        sp.add_argument("build")
 
         return ap.parse_args(argv)
 
@@ -204,6 +217,17 @@ class Commands(Resources):
             a = self.parse(self.usage, self.ports.arguments())
         if a.cmd == "preflight-lookup":
             sys.exit(self.preflight_lookup_cli(a.worktree, a.files))
+        if a.cmd == "install-tool":
+            sys.exit(
+                cmd_install_tool(
+                    self.ports.files,
+                    self.ports.proc,
+                    Path(self.ports.files.expanduser("~")),
+                    a.tool,
+                    Path(a.build),
+                    self.ports.stdout(),
+                )
+            )
         t = self.Team(a.manifest)
         # A team another checkout's tools run, seen through a copy of its manifest here: no cron job of this checkout acts
         # on it, not even a dry run, which would answer by this checkout's rules. Wake runs every minute: silent.
@@ -258,10 +282,12 @@ class Commands(Resources):
             "backup": cmd_backup,
             "branch-audit": cmd_branch_audit,
             "compact-now": cmd_compact_now,
+            "decide": cmd_decide,
             "discard": cmd_discard,
             "init": cmd_init,
             "integrate": cmd_integrate,
             "link-guides": cmd_link_guides,
+            "milestone": cmd_milestone,
             "promote": cmd_promote,
             "pull-down": cmd_pull_down,
             "push-up": cmd_push_up,
@@ -273,6 +299,7 @@ class Commands(Resources):
             "sweep": cmd_sweep,
             "sweep-accepted": cmd_sweep_accepted,
             "sweep-branches": cmd_sweep_branches,
+            "backup-sweep": cmd_backup_sweep,
             "unit": cmd_unit,
             "wake": cmd_wake,
         }.get(a.cmd)

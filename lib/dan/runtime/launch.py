@@ -2,14 +2,25 @@ from __future__ import annotations
 
 import sys
 
+from .director_includes import director_includes
 from .resources import Resources
+from .seat_homes import make_seat_homes
 from .team import Team
+from .trust import Trust
+from .withheld_folders import withheld_folders
 
 
 class Launch(Resources):
     def cmd_launch(self, t: Team, args):
         team = self.load_team(t)
-        # Every launch starts from the current role templates.
+        for line in make_seat_homes(self.ports.files, t.assistants, t.assistant_home, args.dry_run):
+            self.say_line(line)
+        if not args.dry_run and t.m.get("trust", True):
+            folders, approved, lines = director_includes(self.ports.files, t)
+            for line in lines:
+                self.say_line(line)
+            if folders:
+                Trust.trust_folders(self, folders, includes=approved, withheld=withheld_folders(folders, approved))
         self.render_roles(t, team)
         sessions = self.load_json(t.sessions_file, {})
         targets = args.targets or ["all"]
@@ -33,13 +44,10 @@ class Launch(Resources):
             if self.session_live(sid):
                 self.say_line(f"{display}: already running")
                 continue
-            # The registry's recorded process counts too: a session started
-            # fresh carries an id sessions.json may not hold.
             reg_e = self.load_json(self.registry_file(t), {}).get(n, {})
             if reg_e.get("state") == "awake" and self._rt().alive(reg_e.get("pid")):
                 self.say_line(f"{display}: already running (pid {reg_e.get('pid')})")
                 continue
-            # A session started seconds ago may not show as a process yet.
             started = t.home / "launch" / f"{n}.started"
             if (
                 self.ports.files.exists(started)
@@ -53,8 +61,6 @@ class Launch(Resources):
             had = self.transcript_exists(sid)
             resume = self.resume_here(display, cwd, sid, args.resume, had)
             if had and not resume and not args.dry_run:
-                # Fresh by default: a new session reads its role, guide and handoff
-                # instead of reloading a long history.
                 sessions[n].setdefault("previous", []).append(sid)
                 sid = str(self.ports.clock.new_sid())
                 sessions[n]["id"] = sid
@@ -91,7 +97,6 @@ class Launch(Resources):
                 self.say_line(f"{display}: launched ({how}) as a tab in {gname}")
                 continue
             if args.here:
-                # Run in this window (the double-clicked restart file).
                 self.ports.touch(started)
                 if profile:
                     self.osa(

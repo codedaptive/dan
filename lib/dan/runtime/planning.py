@@ -13,6 +13,7 @@ from dan.ports.session import RuntimePorts
 from dan.runtime.git import git
 from dan.runtime.policy import history_problem
 
+from .own_commits import own_commits
 from .resources import Resources
 from .team import Team
 
@@ -35,30 +36,6 @@ def codegraph_run(ports: RuntimePorts, argv: list[str]) -> tuple[int, str, str]:
     except OSError as e:
         return 126, "", f"{argv[0]} could not be run: {e.strerror or e}"
     return done.returncode, done.stdout, done.stderr
-
-
-def cut_base(ports: RuntimePorts, tree: str, zone: str, base: str, git: Callable[..., str | None]) -> str | None:
-    """The commit plan-check reads a ccwuji request's changes from: the newer of tree's merge-base with zone/<zone> and
-    its merge-base with base, the 40-hex commit the request was cut at, the rule share/claude-hooks/zone_guard/
-    git_changes.py's _base follows for a record with a base (for one without, _base takes the zone's merge-base alone;
-    plan-check refuses such a record before this runs). git is plan_check's _git (git verb args' stdout, or None after
-    printing why), so a git failure, such as a base that names no commit, is None with git's line printed. Two
-    merge-bases not one above the other are None after one line saying so, since no base is then safe to diff from."""
-    zone_base = git(tree, "merge-base", f"refs/heads/zone/{zone}", "HEAD")
-    if zone_base is None:
-        return None
-    cut = git(tree, "merge-base", base, "HEAD")
-    if cut is None:
-        return None
-    # --independent drops the older of two commits in line, so one answer is the newer base.
-    heads = git(tree, "merge-base", "--independent", zone_base.strip(), cut.strip())
-    if heads is None:
-        return None
-    if len(heads.split()) != 1:
-        print(f"plan-check: zone/{zone}'s merge-base {zone_base.strip()} and cut base {base}'s {cut.strip()} are not in"
-              " line; nothing checked", file=ports.stderr())
-        return None
-    return heads.split()[0]
 
 
 BY = "plan-check"
@@ -84,16 +61,6 @@ FIX = (
 
 class Planning(Resources):
     def plan_check(self, t: Team, wo: str) -> int:
-        """`codeteam plan-check`: compare the files request wo's folder changed in its saved commits (from cut_base's pick
-        to HEAD, never the working copy; the pick is the newer of its merge-bases with zone/<zone> and with the record's
-        base, by git) with preflight-lookup's plan for it and with the zone's walls (plan_walls), print one line per
-        finding and file each new one in land/findings/<wo>.json as refused. A changed file the plan does not name is a finding, except a path
-        under validation/jin/ or .jin/ at the repository top (receipt_path); a changed file land's G1 walls verdict
-        refuses as outside the zone's walls is a finding too. On ccjin teams only, plan_walls excludes every path
-        under validation/jin/ or .jin/ at the repository top from the walls check.
-        Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when shared's reader refuses [land]
-        history or the manifest names jj there, without a good request record (one with a str tree, a str zone and a
-        40-hex base), when the two merge-bases are not in line, or when git fails or cannot start."""
         if not land_v55(t):
             print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=self.ports.stderr())
             return 2
@@ -106,7 +73,7 @@ class Planning(Resources):
             print(f"plan-check: {record}", file=self.ports.stderr())
             return 2
         tree = record["tree"]
-        changed = self._git_diff(tree, record["zone"], record["base"])
+        changed = self._own_changes(tree, record["zone"], record["base"], wo)
         if changed is None:
             return 2
         walls = self.plan_walls(t, record, changed)
@@ -140,22 +107,31 @@ class Planning(Resources):
             )
         return record
 
-    def _git_diff(self, tree: str, zone: str, base: str) -> list[str] | None:
-        """The files tree's saved commits changed since cut_base's pick, the newer of its merge-bases with zone/<zone> and
-        with base, the commit the request was cut at: git diff --name-only from the pick to HEAD, never the working copy or
-        untracked files, in order and once each; None when cut_base finds no pick or after self._git prints why a git command
-        fails. The list is read with -z, NUL-separated, so a non-ASCII name comes back as written, not quoted. The diff
-        lists a rename as its old and its new path, repo-relative whatever the user's config says, as the zone guard's
-        does."""
-        pick = cut_base(self.ports, tree, zone, base, self._git)
-        if pick is None:
-            return None
-        diff = self._git(
-            tree, "diff", "--name-only", "-z", "--no-renames", "--no-relative", "--no-ext-diff", pick, "HEAD"
+    def _own_changes(self, tree: str, zone: str, base: str, wo: str) -> list[str] | None:
+        log = self._git(
+            tree, "log", "--reverse",
+            "--format=%H%x00%(trailers:key=Wuji-Request,valueonly,separator=%x1f)"
+            "%x00%(trailers:key=Worktree,valueonly,separator=%x1f)",
+            "HEAD", "--not", f"refs/heads/zone/{zone}", base, "--",
         )
-        if diff is None:
+        if log is None:
             return None
-        return list(dict.fromkeys(name for name in diff.split("\0") if name))
+        own, untrailered = own_commits(log, wo, zone)
+        if not own and untrailered:
+            print(
+                f"plan-check {wo}: HEAD has no commit with Wuji-Request: rwt-{wo} or Worktree: req/{zone}/rwt-{wo}; "
+                f"commits without it: {' '.join(commit[:12] for commit in untrailered)}",
+                file=self.ports.stderr(),
+            )
+            return None
+        if not own:
+            return []
+        out = self._git(
+            tree, "show", "-z", "--name-only", "--no-renames", "--no-relative", "--no-ext-diff", "--format=", *own
+        )
+        if out is None:
+            return None
+        return list(dict.fromkeys(name for name in out.split("\0") if name))
 
     def _git(self, tree: str, verb: str, *args: str) -> str | None:
         """git verb args' stdout, run through the package's git (`git -C tree`, with _git_env), or None after printing

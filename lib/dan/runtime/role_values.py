@@ -3,7 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.manifest.seats import seat_name
+from dan.runtime.backup_remote import backup_remote
+from dan.runtime.director_line import director_line
 from dan.runtime.roles_landing import history_words, landing_note
+from dan.runtime.validate_role_values import validate_role_values
 
 from .resources import Resources
 
@@ -55,11 +59,18 @@ class RoleValues(Resources):
 
     def common_values(self, t):
         owner = self.process_owner(t)
+        mirror, refusal = backup_remote(self.ports, t, create=False)
+        mirror = f"`{mirror}`" if mirror else ""
+        if not mirror and not refusal and t.mirror_remote is None:
+            mirror = "this team's private backup mirror (made at its first backup)"
         question = f"{self.TOOL_DIR / 'bin' / 'codeteam-question'} {t.manifest}"
         return {
             "product": t.product,
             "title": t.title,
             "orc": t.orc_name(),
+            "reviewer": seat_name(t.m, "reviewer"),
+            "lander": seat_name(t.m, "lander"),
+            "security_reviewer": seat_name(t.m, "security_reviewer"),
             "manifest": t.manifest,
             "base": t.base,
             "exchange": t.exchange,
@@ -89,6 +100,8 @@ class RoleValues(Resources):
             "snapshot": t.cmd("snapshot"),
             "drop": t.cmd("drop"),
             "status": t.cmd("status"),
+            "decide_cmd": t.cmd("decide"),
+            "milestone_cmd": t.cmd("milestone"),
             "plan_check": t.cmd("plan-check"),
             "builder": t.builder or t.orc_name(),
             "guard": t.guard or t.orc_name(),
@@ -104,6 +117,7 @@ class RoleValues(Resources):
             "deciders": ", ".join(self.deciders(t)),
             "questions": t.home / "questions.md",
             "question": question,
+            "director": director_line(t),
             "open_route": (
                 f" Send the choice to {t.designers()[0]} as one line on `{t.assistant_channel(t.designers()[0])}`, "
                 "so a lasting answer goes into the spec with an ADR."
@@ -127,16 +141,11 @@ class RoleValues(Resources):
                 else f"yours, written only with `{question}` (you enter each question with its `ask`"
             ),
             "design_from": f"the user and {t.designers()[0]}" if t.designers() else "the user",
-            "status_file": t.home / "status.md",
             "target": t.target,
             "branch_rows": self.branch_rows(t),
             "landing_note": landing_note(t),
             "dev_target": landing_branch(t) if landing(t) else t.integration,
             "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
-            # The process rule: the process owner is the team whose repo is TOOL_DIR, found from TOOL_DIR's manifests
-            # (process_owner). Other teams send every process request to creator, by a say line on the owner's general
-            # channel. The owner's own roles get PROCESS_RULE_CODETEAM. With no owner found: PROCESS_RULE_NO_OWNER, with
-            # no say line.
             "harness_rule": (
                 self.PROCESS_RULE_CODETEAM
                 if owner is t
@@ -146,14 +155,11 @@ class RoleValues(Resources):
                 if owner
                 else self.PROCESS_RULE_NO_OWNER.format(orc=t.orc_name())
             ),
-            "backup_note": (
-                "Every branch codeteam moves is pushed to origin as a backup; "
+            "backup_note": refusal or (
+                f"Every branch codeteam moves is pushed to {mirror} as a backup; "
                 f"`{t.base}` is pushed by whoever ships it."
-                if t.backup
-                else "This team keeps its branches local."
+                if mirror else "This team keeps its branches local."
             ),
-            # zone-v55's G1-G3 text for a team that does not run ccjin; render_roles overrides every key but `ccjin` per lane
-            # with ccjin_values on a ccjin team. Constants, so a render from these values alone needs no manifest.
             "ccjin": self.CCJIN,
             "ccjin_tests": "",
             "g1_tests": (
@@ -165,6 +171,7 @@ class RoleValues(Resources):
             "join_rerun": "run G1 again",
             "lead_ccjin": "",
             **self.land_role_values(t),
+            **validate_role_values(t, self.land_cmd(t)),
             **self.history_words(t),
         }
 

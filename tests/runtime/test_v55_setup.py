@@ -6,7 +6,8 @@ from unittest.mock import Mock
 import pytest
 from dan.model.process import Result
 from dan.runtime.init.checks import repo_access_missing
-from dan.runtime.init.provision import add_docs_seat, install_catalog, run_land_entries
+from dan.runtime.init.add_docs_seat import add_docs_seat
+from dan.runtime.init.provision import install_catalog, run_land_entries
 from dan.runtime.lane_sync import sync_lanes_command
 
 
@@ -51,21 +52,39 @@ def test_install_catalog(runtime_session, tmp_path, shared_files, case):
     assert len(ports.proc.processes) == int(case in ("failed", "installed"))
 
 
-@pytest.mark.parametrize("case", ["new", "existing", "configured", "present"])
-def test_add_docs_seat(runtime_session, shared_files, tmp_path, case):
-    manifest = tmp_path / "t.toml"
-    shared_files.write_text(manifest, 'product = "demo"\n')
-    data = {"land": {"v55": True}, "seats": {"docs": "Scribe"} if case == "configured" else {}}
-    assistants = {"Other": {"agent": "docs"}} if case == "present" else {}
-    team = SimpleNamespace(manifest=manifest, m=data, assistants=assistants)
-    add_docs_seat(runtime_session.ports, team, case != "existing")
-    text = shared_files.read_text(manifest)
-    if case in ("present", "existing"):
-        assert text == 'product = "demo"\n'
+@pytest.mark.parametrize("prefix,seats_text,expected_seats,name,new,present", [
+    pytest.param("", "", {"docs": "Docs"}, "Docs", True, False, id="new"),
+    pytest.param("", '[seats]\norchestrator = "Boss"\n', {"orchestrator": "Boss", "docs": "Docs"},
+                 "Docs", True, False, id="seats-without-docs"),
+    pytest.param("", '[seats]  # names\norchestrator = "Boss"\n', {"orchestrator": "Boss", "docs": "Docs"},
+                 "Docs", True, False, id="commented-header"),
+    pytest.param('seats.orchestrator = "Boss"\n', "", {"orchestrator": "Boss", "docs": "Docs"},
+                 "Docs", True, False, id="dotted-keys"),
+    pytest.param('seats = { orchestrator = "Boss" }\n', "", {"orchestrator": "Boss", "docs": "Docs"},
+                 "Docs", True, False, id="inline-table"),
+    pytest.param("", '[seats]\ndocs = "Scribe"\n', {"docs": "Scribe"}, "Scribe", True, False, id="configured"),
+    pytest.param("", "", None, None, False, False, id="existing"),
+    pytest.param("", "", None, None, True, True, id="present"),
+])
+def test_add_docs_seat(runtime_session, shared_files, tmp_path, prefix, seats_text, expected_seats, name, new, present):
+    import tomllib
+
+    path = tmp_path / "t.toml"
+    original = 'product = "demo"\n' + prefix + '[land]\nv55 = true\n' + seats_text
+    shared_files.write_text(path, original)
+    assistants = {"Other": {"agent": "docs"}} if present else {}
+    team = SimpleNamespace(manifest=path, m=tomllib.loads(original), assistants=assistants)
+    add_docs_seat(runtime_session.ports, team, new)
+    text = shared_files.read_text(path)
+    if name is None:
+        assert text == original
     else:
-        name = "Scribe" if case == "configured" else "Docs"
-        assert assistants[name] == {"name": name, "agent": "docs", "tier": "design"}
-        assert f'name = "{name}"\nagent = "docs"\ntier = "design"' in text
+        manifest = tomllib.loads(text)
+        assert "seats" in manifest
+        assert manifest["seats"] == expected_seats
+        assert [a for a in manifest["assistants"] if a["agent"] == "docs"] == [
+            {"name": name, "agent": "docs", "tier": "design"}]
+        assert team.assistants[name] == {"name": name, "agent": "docs", "tier": "design"}
 
 
 @pytest.mark.parametrize("failure", ["unknown", "other", ""])
@@ -87,19 +106,6 @@ def test_land_entry_order(runtime_session, tmp_path, failure):
         pending = run_land_entries(runtime_session, team)
         assert calls == ["ensure-ccwuji", "install-hook", "alpha-install", "service install"]
         assert pending == ([f"/tools/bin/codeteam-land {team.manifest} install-hook"] if failure else [])
-
-
-def test_sync_lanes_preserves_unmatched_and_removes_stale_checks(runtime_session, tmp_path, shared_files):
-    team = SimpleNamespace(team_file=tmp_path / "team.json", m={}, base="main")
-    runtime_session.discover_lanes = lambda t, base: {"app": {"path": "new", "owns": ["A"]}, "extra": {"path": "extra"}}
-    record = {"lanes": {"app": {"path": "old", "owns": ["src/old"], "jin_checks": {"unit": ["old"]}}, "other": {"path": "kept"}}}
-    runtime_session.save_json(team.team_file, record)
-    runtime_session.sync_lanes(team, record)
-    lanes = runtime_session.load_json(team.team_file, {})["lanes"]
-    assert lanes == record["lanes"]
-    assert set(lanes) == {"app", "other"} and lanes["other"] == {"path": "kept"}
-    assert lanes["app"]["owns"] == ["A"]
-    assert lanes["app"]["path"] == "new" and "jin_checks" not in lanes["app"]
 
 
 def test_failed_discovery_names_manifest():

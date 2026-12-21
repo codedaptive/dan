@@ -6,13 +6,14 @@ from pathlib import Path
 
 from dan.ports.session import RuntimePorts, Session
 from dan.runtime.api_resume.activity import _build_dirs
+from dan.runtime.api_resume.is_agent_tree import is_agent_tree
 from dan.runtime.storage import discard, scratch_file
 
 
 def _remove_wt(session: Session, t, rp, why, dry_run, drop_branch=False, branch="") -> int:
-    """drop_branch: work that will never be accepted (failed attempts, gauntlet losers):
-    the worktree goes even with uncommitted files, and so does its branch, unless the branch is a ccwuji req/ branch:
-    ccwuji's folder remove deletes that one together with its snapshot ref, so it is never deleted here."""
+    if is_agent_tree(rp, branch):
+        Output.say_line(session, f"  left {Path(rp).name} (agent worktree; the sweep never removes it)")
+        return 0
     ports = session.ports
     drop = drop_branch and bool(branch) and not branch.startswith("req/")
     if dry_run:

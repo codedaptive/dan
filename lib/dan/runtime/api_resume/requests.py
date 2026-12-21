@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.runtime.backup_remote import backup_remote
 from dan.runtime.backups import Backups
 from dan.runtime.lanes import Lanes
 from dan.runtime.output import Output
@@ -14,11 +15,13 @@ from dan.runtime.api_resume.activity import (
     _someone_inside,
     _worktrees,
 )
+from dan.runtime.api_resume.is_agent_tree import is_agent_tree
 from dan.runtime.api_resume.branch_sweep import delete_github_copies
 from dan.runtime.api_resume.removal import (
     _landed,
     _remove_wt,
 )
+from dan.runtime.mirror_target import mirror_target
 from dan.runtime.git import git
 
 
@@ -39,15 +42,17 @@ def _ledger_rows_for(session: Session, t, team, feature):
 
 
 def _remote_heads(ports: RuntimePorts, t):
-    """origin's branches -> sha, read once per run; {} when backup is off or there is no origin."""
-    key = str(t.repo)
+    """Mirror branches -> sha, read once per repository and target; {} without a mirror."""
+    remote = mirror_target(ports, t)
+    if not remote:
+        return {}
+    key = str(t.repo), remote
     if key not in ports.state.remote_heads:
         heads = {}
-        if t.backup and git(ports, t.repo, "remote", "get-url", "origin", check=False).returncode == 0:
-            r = git(ports, t.repo, "ls-remote", "--heads", "origin", check=False)
-            for l in r.stdout.splitlines():
-                sha, ref = l.split()
-                heads[ref.replace("refs/heads/", "")] = sha
+        r = git(ports, t.repo, "ls-remote", "--heads", remote, check=False)
+        for line in r.stdout.splitlines():
+            sha, ref = line.split()
+            heads[ref.removeprefix("refs/heads/")] = sha
         ports.state.remote_heads[key] = heads
     return ports.state.remote_heads[key]
 
@@ -63,31 +68,27 @@ def _request_branch(w):
 
 
 def drop_request_branches(session: Session, t, ids, why, dry_run) -> int:
-    """Delete the branches of a request's recorded worktrees, here and on GitHub: superseded leads and
-    failed attempts of a request that has landed, or of a feature that is approved (WB1, Bob
-    2026-10-28). A branch still checked out in a worktree is left for that worktree's own sweep. A GitHub
-    copy goes only when this repo holds its commit: unseen work is never deleted.
-    A ccwuji req/<zone>/rwt-<name> branch is never deleted here (ccwuji's folder remove owns it, with its snapshot
-    ref); only its GitHub copy refs/backup/<branch> goes, and only when v55_req_finished says the request is finished
-    (published, no live record, no folder). Returns how many branches or copies it deleted (would, in a dry run)."""
     ports = session.ports
     repo = str(t.repo)
     checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "")
                    for l in git(ports, t.repo, "worktree", "list", "--porcelain", check=False).stdout.splitlines()
                    if l.startswith("branch ")}
     branches = [b for b in map(_request_branch, ids) if b not in checked_out]
+    target = mirror_target(ports, t)
     req = [b for b in branches if b.startswith("req/")]
 
     def drop_req_copies():
-        backups, finished = Backups.sweep_backups(session, t, repo), Published.v55_req_finished(session, t)
+        backup, _ = backup_remote(ports, t, create=False)
+        backups = Backups.sweep_backups(session, t, repo, backup)
+        finished = Published.v55_req_finished(session, t)
         n = 0
         for b in req:
             if b not in backups or not finished(b):
                 continue
             if dry_run:
-                Output.say_line(session, f"  would delete {b} (GitHub backup; {why})"); n += 1; continue
-            if delete_github_copies(session, repo, b, False, True)[1]:
-                Output.say_line(session, f"  deleted {b} (GitHub backup; {why})"); n += 1
+                Output.say_line(session, f"  would delete {b} (backup mirror; {why})"); n += 1; continue
+            if delete_github_copies(session, repo, b, False, True, backup)[1]:
+                Output.say_line(session, f"  deleted {b} (backup mirror; {why})"); n += 1
         return n
 
     remote = _remote_heads(ports, t)
@@ -104,8 +105,8 @@ def drop_request_branches(session: Session, t, ids, why, dry_run) -> int:
             Output.say_line(session, f"  would delete {b} ({where}; {why})"); n += 1; continue
         if here:
             git(ports, t.repo, "branch", "-D", b, check=False)
-        if there:
-            if git(ports, t.repo, "push", "-q", "origin", "--delete", b, check=False).returncode == 0:
+        if there and target:
+            if git(ports, t.repo, "push", "-q", target, "--delete", b, check=False).returncode == 0:
                 remote.pop(b, None)
         Output.say_line(session, f"  deleted {b} ({where}; {why})"); n += 1
     return n
@@ -135,14 +136,6 @@ def drop_approved_request_branches(session: Session, t, team, dry_run, only_lane
 
 
 def sweep_closed_requests(session: Session, t, team, dry_run, only_lane, tiers) -> int:
-    """A closed request that is done: the GitHub backups of its finished ccwuji branches go, and every legacy worktree
-    its ledger row recorded goes too (unless it is the lane's own or someone is inside it), with its branch. These
-    are the failed attempts, superseded leads and gauntlet losers, which will never be accepted. A ccwuji folder
-    (its branch is req/<zone>/rwt-<name>) and its worktree entry are never removed here, in any row, because only
-    the landing tool removes a request folder (SPEC v5.5 §5 step 4). A row whose worktrees are all ccwuji folders is
-    done when v55_req_finished says each folder's branch is finished (ccwuji commits name their request in a
-    `Wuji-Request: rwt-<name>` trailer); any other row is done when its squash (trailer Request: <name>) is accepted
-    on the base, or on integration where one exists. A row that is not done stays in .ledger-closed."""
     ports = session.ports
     repo = str(t.repo); removed = 0
     finished = None
@@ -185,14 +178,12 @@ def sweep_closed_requests(session: Session, t, team, dry_run, only_lane, tiers) 
                 if not tr:
                     continue
                 path = tr.get("worktree", "")
-                if str(ports.files.resolve(Path(path))) == str(ports.files.resolve(swt)) or _someone_inside(ports, Path(path)):
+                branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
+                if is_agent_tree(path, branch):
+                    left = True
+                elif str(ports.files.resolve(Path(path))) == str(ports.files.resolve(swt)) or _someone_inside(ports, Path(path)):
                     left = True; continue
-                removed += _remove_wt(session, t, path, why, dry_run, drop_branch=True,
-                                      branch=str(tr.get("branch", "")).removeprefix("refs/heads/"))
-            # A legacy row's branches go too, here and on GitHub, even where the worktree is already gone. A ccwuji
-            # folder, its worktree entry and its req/ branch stay for the landing tool: only its GitHub backup copy
-            # goes, and only once v55_req_finished says it is finished
-            # (WB1, Bob 2026-10-28: superseded leads' branches were left behind on both sides).
+                removed += _remove_wt(session, t, path, why, dry_run, drop_branch=True, branch=branch)
             removed += drop_request_branches(session, t, wts, why, dry_run)
             if left or dry_run:
                 keep.append(line)
