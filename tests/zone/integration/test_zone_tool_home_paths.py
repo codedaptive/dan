@@ -17,7 +17,7 @@ def test_manifest_from_home(checkout, tmp_path):
     home = tmp_path / "home"
     fake_tree(repo.files, home, {"team.toml": '[land]\nroot_files = ["jin.toml"]\n'})
     p = repo.ports
-    p.env.update(HOME=str(home), CODETEAM_MANIFEST="~/team.toml")
+    p.env.update(HOME=str(home), CODETEAM_MANIFEST="~/team.toml", CODETEAM_ZONE="pkg")
     result = repo.run(cmd_test, "--key", "one pkg", "--scope", "pkg", "--", "true")
     assert "ccjin prove --level zut" in result.stdout, result.stderr
     assert result.returncode == 0

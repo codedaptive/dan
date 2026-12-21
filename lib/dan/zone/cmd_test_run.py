@@ -10,6 +10,7 @@ from dan.zone._test_options import _test_options
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
 from dan.zone.cargo_filtered_none import cargo_filtered_none
+from dan.zone.ccjin_unselected import ccjin_unselected
 from dan.zone.commit_state import commit_state
 from dan.zone.empty_legs import ran_no_test
 from dan.zone.group_ran_none import group_ran_none
@@ -57,6 +58,8 @@ def cmd_test(args, *, ports):
     if whole_set_refused(root, scope_arg or _zone_dir(ports=ports), ports=ports):
         return REFUSED
     if jin_team(ports.env, ports=ports):
+        if ccjin_unselected(root, scope_arg, ports=ports):
+            return REFUSED
         return prove(root, ports=ports)
     lock = None
     if single:
@@ -65,7 +68,6 @@ def cmd_test(args, *, ports):
             nonlocal lock
             lock = ports.files.lock(path, mode=0o666, timeout=0)
             return lock is not None
-        # Waiting is not testing: schedule output eight times per runner backstop window.
         every = ports.rules.hang_settings(ports.env)[0] / 4
         wait_for_lock(try_lock, ports.clock.monotonic, ports.clock.sleep, lambda line: print(line, flush=True),
                       every, min(1.0, every))

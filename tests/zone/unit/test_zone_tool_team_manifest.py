@@ -2,6 +2,12 @@
 from dan.zone import configured_manifest as module
 
 import pytest
+from dan.fakes.ccjin import Check
+from dan.zone.cmd_job_submit import cmd_job_submit
+from dan.zone.cmd_test_one import cmd_test_one
+from dan.zone.cmd_test_run import cmd_test
+from dan.zone.new_job import new_job
+from dan.zone.read_jobs import read_jobs
 
 
 @pytest.mark.parametrize("filename,contents,expected,error", [
@@ -27,3 +33,88 @@ def test_team_manifest(monkeypatch, zone_ports, tmp_path, capsys, filename, cont
         environ = {"CODETEAM_MANIFEST": str(tmp_path / "other-missing.toml")}
     assert module.configured_manifest(environ, ports=zone_ports) == expected
     assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("command,args,code,level", [
+    pytest.param(cmd_test_one, ["."], 0, None, id="test-one-root"),
+    pytest.param(cmd_test_one, ["pkg"], 0, None, id="test-one-zone"),
+    pytest.param(cmd_test_one, ["pkg/rust"], 0, None, id="test-one-rust"),
+    pytest.param(cmd_test_one, ["pkg/tests/test_a.py"], 5, "zit", id="test-one-zit-file"),
+    pytest.param(cmd_test_one, ["pkg/tests/test_b.py"], 5, "zut", id="test-one-zut-file"),
+    pytest.param(cmd_test_one, ["pkg/tests/integration/test_c.py"], 5, "zit", id="test-one-headerless-integration"),
+    pytest.param(cmd_test_one, ["pkg/tests"], 5, "zut", id="test-one-folder"),
+    pytest.param(cmd_job_submit, ["--class", "dev", "--wait", "0", "--scope", "pkg/tests/test_a.py",
+                                "--", "pytest"], 5, "zit", id="submit-scoped-file"),
+    pytest.param(cmd_test, ["--scope", "pkg/tests/test_a.py", "--", "x"], 5, "zit", id="test-scoped-file"),
+])
+def test_jin_team_target(zone_ports, capsys, command, args, code, level):
+    p = zone_ports
+    path = p.cwd / "team.toml"
+    p.files.write_text(path, "[land]\njin = 2\n")
+    p.env.update(CODETEAM_MANIFEST=str(path), CODETEAM_ZONE="pkg", PATH="/job/tools",
+                 CODETEAM_BUILDQ_LAUNCH="absent", CODETEAM_WARMING="1")
+    p.which = lambda name, path: path + "/" + name if path == "/job/tools" and name == "ccjin" else None
+    p.jin.tests["case"] = Check(("pkg",), lambda files: files["pkg/x"] == "ok")
+    p.jin.files["pkg/x"] = "ok"
+    p.files.ensure_folder(p.cwd / "pkg/tests/integration")
+    p.files.write_text(p.cwd / "pkg/tests/integration/test_c.py", "pass\n")
+    p.files.write_text(p.cwd / "pkg/tests/test_a.py", "# codechi:test zit\n")
+    p.files.write_text(p.cwd / "pkg/tests/test_b.py", "# codechi:test zut\n")
+
+    assert command(args, ports=p) == code
+    if level is None:
+        assert p.jin.calls == [("prove", p.cwd, "zut", None, None, p.env)]
+    else:
+        assert not p.jin.calls
+        assert not p.files.exists(p.queue)
+        lines = capsys.readouterr().err.splitlines()
+        assert len(lines) == 1
+        assert f"ccjin prove --level {level}" in lines[0]
+
+
+@pytest.mark.parametrize("case,joins,wait", [
+    pytest.param("queued", True, False, id="queued-same-worktree"),
+    pytest.param("running", True, False, id="running-same-worktree"),
+    pytest.param("other-worktree", False, False, id="other-worktree"),
+    pytest.param("landing", False, False, id="landing-at-non-wo-path"),
+    pytest.param("other-class", False, False, id="other-class"),
+    pytest.param("stopped", False, False, id="stopped"),
+    pytest.param("without-env", True, False, id="existing-without-env"),
+    pytest.param("queued", True, True, id="wait-on-existing-ticket"),
+])
+def test_jin_submit_joins_proof(zone_ports, capsys, case, joins, wait):
+    p = zone_ports
+    path = p.cwd / "team.toml"
+    p.files.write_text(path, "[land]\njin = 2\n")
+    p.env.update(CODETEAM_MANIFEST=str(path), CODETEAM_ZONE="pkg", PATH="/job/tools",
+                 CODETEAM_BUILDQ_LAUNCH="absent", CODETEAM_WARMING="1")
+    p.which = lambda name, path: path + "/" + name if path == "/job/tools" and name == "ccjin" else None
+    ticket = "20200101-000000-123456"
+    options = {"class": "dev", "key": "different", "cmd": ["other"], "flags": []}
+    job = new_job(p.cwd, options, ports=p)
+    job["ticket"] = ticket
+    if case in ("running", "stopped"):
+        job.update(state="running", started=p.clock.now())
+    if case == "other-worktree":
+        job["worktree"] = str(p.cwd / "other")
+    if case == "landing":
+        assert not {"wo", "requests", "zwt", "zone", "zones"}.intersection(p.cwd.parts)
+        assert p.cwd.name != "jj-integration"
+        job["env"]["CODETEAM_LANDING"] = "1"
+    if case == "other-class":
+        job["class"] = "land"
+    if case == "stopped":
+        job["stopped"] = p.clock.now()
+    if case == "without-env":
+        del job["env"]
+    p.files.ensure_folder(p.queue)
+    p.rules.store_job(p, p.queue, ticket, job)
+
+    args = ["--class", "dev", *(["--wait", "5"] if wait else []), "--", "pytest"]
+    assert cmd_job_submit(args, ports=p) == (4 if wait else 0)
+    output = capsys.readouterr().out.strip()
+    assert len(read_jobs(p.queue, ports=p)) == (1 if joins else 2)
+    if wait:
+        assert output.splitlines()[-1] == f"WAITING: zone-tool job wait {ticket}"
+    else:
+        assert (output == ticket) == joins

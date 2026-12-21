@@ -7,7 +7,6 @@ from dan.zone.answer_gone_job import answer_gone_job
 from dan.zone.cmd_commit_record import cmd_commit_record
 from dan.zone.cmd_covered import cmd_covered
 from dan.zone.cmd_job_submit import cmd_job_submit
-from dan.zone.cmd_test_one import cmd_test_one
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.cmd_test_status import cmd_test_status
 from dan.zone.job_line import job_line
@@ -28,8 +27,7 @@ def team(zone_ports):
 
 
 @pytest.mark.parametrize("command,args", [
-    (cmd_test_one, ["src/unknown"]), (cmd_test_one, ["."]), (cmd_test_one, ["file.rs"]),
-    (cmd_test, ["--single", "--cached", "--scope", "pkg", "--", "cargo", "test"]),
+    (cmd_test,["--single", "--cached", "--scope", "pkg", "--", "cargo", "test"]),
 ])
 def test_proves_tree_only(team, command, args, capsys):
     team.env.update(CODETEAM_CCJIN_INNER="1", PYTEST_ARGS="-k missing")
