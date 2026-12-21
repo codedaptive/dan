@@ -10,8 +10,10 @@ from dan.buildq.process_table import process_table
 from dan.buildq.ps_command import ps_command
 from dan.buildq.read_json import read_json
 from dan.buildq.runner.ccjin_run import job_jin
+from dan.buildq.runner.jin_rerun import jin_rerun
 from dan.buildq.runner.proof import proof_fields
 from dan.buildq.runner.record_mtime import record_mtime
+from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.runner.runner_settle_over import RunnerSettleOver
 from dan.model.exit_fields import ADOPTED, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
 
@@ -50,10 +52,10 @@ class RunnerReconcile(RunnerSettleOver):
     def reconcile(self) -> None:
         table = {}
         if any(j.get("state") == "running" and j.get("kind") == "run" for j in self.jobs.values()):
-            # An empty table preserves a failed listing as unknown without retrying ps for each job.
             table = process_table(self.ports.proc)
         for job in list(self.jobs.values()):
             self.guarded(job, lambda j: self.reconcile_job(j, table))
+        self.slot_faults.intersection_update(ticket for ticket, job in self.jobs.items() if job.get("state") == "running")
 
     def reconcile_job(self, job: dict, table: dict[int, tuple[int, float]]) -> None:
         state, kind = job.get("state"), job.get("kind")
@@ -78,13 +80,22 @@ class RunnerReconcile(RunnerSettleOver):
         over, rc = self.ended(job)
         if over:
             if rc in (4, 5) and job.get("stopped") is None and job_jin(self.ports, job):
-                if rc == 5:
-                    self.start_child(job | {"jin2": True}, repeat=True)
+                n = (job.get("repeats") or 0) + 1
+                step = jin_rerun(rc, n - 1)
+                runner_log(self.ports, self.q, f"{step} {job['ticket']} exit {rc} after {n - 1} reruns")
+                if step == "repeat":
+                    self.write(job["ticket"], {"repeats": n}, expect="running")
+                    self.start_child(job | {"jin2": True, "repeats": n}, repeat=True)
                     return
-                self.write(job["ticket"], {"state": "queued", "front": True, "pid": None, "started": None,
-                                           "position": None, "hold": None, "record_mtime": None, "guarantee": None,
-                                           "submitter": None}, expect="running")
+                if step == "requeue":
+                    self.write(job["ticket"], {"state": "queued", "front": True, "pid": None, "started": None,
+                                               "position": None, "hold": None, "record_mtime": None,
+                                               "guarantee": None, "submitter": None, "repeats": n}, expect="running")
+                else:
+                    self.finish_run(job, rc)
             else:
+                if job["ticket"] not in self.children:
+                    runner_log(self.ports, self.q, f"adopt {job['ticket']}: no exit to collect, settled once")
                 self.finish_run(job, rc)
             self.forget_child(job["ticket"])
             return
@@ -146,5 +157,6 @@ class RunnerReconcile(RunnerSettleOver):
         """When the submitter vanishes, preserve any exit the slot already recorded on disk."""
         pid = job.get("pid")
         if self.ports.proc.pid_alive(pid, started=pid_started(job)) and job["tool"] in ps_command(self.ports.proc, pid):
+            self.enforce_slot_deadline(job, self.ports.clock.now())
             return
         self.settle(job, "done", expect="running", **exit_fields(None, SLOT_GONE))

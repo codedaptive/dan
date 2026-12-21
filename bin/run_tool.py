@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 from buildq.slot.wiring import LocalSlot, exit_like_tool, tool_signals
-from dan.buildq.slot.record_exit import record_exit
+from dan.buildq.slot.run_slot import run_slot
 
 if __name__ == "__main__":
     job_file, rest = Path(sys.argv[1]), sys.argv[2:]
@@ -13,8 +13,7 @@ if __name__ == "__main__":
         from buildq.wiring import LocalQueue
         from dan.buildq.slot.watch_build import watch_build
         ports = LocalQueue(ROOT)
-        code = watch_build(ports, tool_signals(ports), tool, args)
-        record_exit(ports, job_file, code)
+        code = run_slot(ports, tool_signals(ports), job_file, watch_build, tool, args)
     else:
         from dan.buildq.slot.run_slot_job import run_slot_job
         ports = LocalSlot(ROOT)

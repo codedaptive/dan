@@ -138,10 +138,17 @@ def test_estimate_refreshed(world, runner, ports):
     assert world.read("E2")["estimated_start"] == pytest.approx(world.read("E1")["started"] + 5, abs=.5)
 
 
-@pytest.mark.parametrize("ting_wait,expected", [(True, "queued"), (False, "running")], ids=["index-wait", "ready"])
-def test_index_wait_scheduling(world, runner, ports, ting_wait, expected):
+@pytest.mark.parametrize("ting_wait,expected,tool,team", [
+    pytest.param(True, "queued", "ccjin", None, id="index-wait"),
+    pytest.param(False, "running", "ccjin", None, id="ready"),
+    pytest.param(True, "queued", "ccjin", "team-a", id="team-index-wait"),
+    pytest.param(False, "running", "ccjin", "team-a", id="team-ready"),
+    pytest.param(True, "queued", "cargo", None, id="quick-index-wait"),
+    pytest.param(False, "running", "cargo", None, id="quick-ready"),
+])
+def test_index_wait_scheduling(world, runner, ports, ting_wait, expected, tool, team):
     fields = {"ting_wait": True} if ting_wait else {}
-    world.put("T1", kind="slot", tool="ccjin", command=["ccjin", "prove"], front=True,
+    world.put("T1", kind="slot", tool=tool, command=[tool, "prove" if tool == "ccjin" else "build"], front=True, team=team,
               pid=child(ports.proc, 0, 60), **fields)
     runner.tick()
     assert world.read("T1")["state"] == expected

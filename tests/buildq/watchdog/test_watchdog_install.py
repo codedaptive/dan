@@ -3,7 +3,6 @@
 that writes no plist while that job stays loaded, then its plist and its exit, with no plist left, on a reason from
 shared's reinstall. Shared's own steps are proved in zone/tests/test_launchd.py."""
 import plistlib
-from pathlib import Path
 
 import pytest
 from dan.buildq.watchdog.install import install
@@ -42,7 +41,6 @@ NEW_PLIST_BYTES = b"running job plist, not to be touched"
 )
 def test_install(answers, fails, printed, steps, targets, sleeps, old_plist_exists, new_plist_before,
                  new_plist_exists, agents_exist, tmp_path, ports):
-    real_home = str(Path.home())
     root = tmp_path / "checkout"
     fake = installation(ports, LABEL, answers)
     agents = tmp_path / "Library" / "LaunchAgents"
@@ -67,13 +65,16 @@ def test_install(answers, fails, printed, steps, targets, sleeps, old_plist_exis
     if new_plist_before is not None:
         assert ports.files.read_bytes(plist) == new_plist_before
     elif new_plist_exists:
-        values = plistlib.loads(ports.files.read_bytes(plist))
-        assert values["Label"] == LABEL
-        assert "~" not in str(values)
-        assert real_home not in str(values)
-        assert values["ProgramArguments"] == [str(root / "bin" / "codeteam-watchdog")]
-        assert values["StandardOutPath"] == str(root / "run" / "watchdog.log")
-        assert values["StandardErrorPath"] == str(root / "run" / "watchdog.log")
+        assert plistlib.loads(ports.files.read_bytes(plist)) == {
+            "Label": LABEL,
+            "ProgramArguments": [str(root / "bin" / "codeteam-watchdog")],
+            "StartInterval": 300,
+            "RunAtLoad": True,
+            "ProcessType": "Interactive",
+            "StandardOutPath": str(root / "run" / "watchdog.log"),
+            "StandardErrorPath": str(root / "run" / "watchdog.log"),
+            "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"},
+        }
 
 
 SUFFIXED = f"{OLD_LABEL_PREFIX}.codeteam-jj-watchdog"

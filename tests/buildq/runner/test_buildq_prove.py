@@ -1,12 +1,18 @@
 # codechi:test zit
 """Detached Jin 2 jobs use one batch log range per process."""
 import json
+from pathlib import Path
 
 import pytest
 
+from dan.adapters.ccjin import Ccjin
+from dan.buildq.runner.job_jin import JobJin
 from dan.buildq.runner.proof import log_offset, proof_fields
 from dan.fakes.ccjin import Check
+from dan.fakes.clock import FakeClock
+from dan.fakes.proc import FakeProc
 from dan.model.errors import LockStall
+from dan.model.process import Result
 from dan.testing.buildq import locked
 
 
@@ -20,17 +26,21 @@ def queued(world, ports):
 
 
 @pytest.mark.parametrize("count,passes,code,verdict", [
-    (0, True, 0, "PASS"), (1, True, 0, "PASS"), (1, False, 1, "FAIL"),
+    pytest.param(0, True, 0, "PASS", id="no-rows-passes"), (1, True, 0, "PASS"), (1, False, 1, "FAIL"),
     (2, True, 0, "PASS"), (2, False, 1, "FAIL"), (3, True, 0, "PASS"),
     pytest.param(0, True, 4, "REQUEUE", id="exit-4-requeues-front"),
+    pytest.param(0, True, 4, "CAP", id="fourth-exit-4-settles-with-refusal"),
+    pytest.param(4, True, 5, None, id="fourth-exit-5-settles"),
 ])
 def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict):
     if code == 4:
         ports.env["CODETEAM_BUILD_BUDGET"] = "1"
         runner.start(world.put("B", cost=1))
-        monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4})
+        monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
+        if verdict == "CAP":
+            world.write(world.q / "T.json", queued := queued | {"repeats": 3})
     ports.jin.tests = {f"case{i}": Check((), lambda files: passes) for i in range(count)}
-    ports.jin.pending = max(0, count - 1)
+    ports.jin.pending = count if code == 5 else max(0, count - 1)
     world.write(queued["record"], {"result": "FAIL", "exit": 42})
     runner.start(queued)
     first = world.read("T")
@@ -42,22 +52,28 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
     if code == 4:
         runner.tick()
         job = world.read("T")
-        assert (job["state"], job["pid"], job["started"], job.get("front")) == ("queued", None, None, True)
+        if verdict == "CAP":
+            assert (job["state"], job["reason"], job["exit"], job["repeats"]) == ("broken", "has no test target", 4, 3)
+            return
+        assert (job["state"], job["pid"], job["started"], job.get("front"), job["repeats"]) == (
+            "queued", None, None, True, 1)
         return
     runner.reconcile_run(first, {})
     for _ in range(count - 1):
         second = world.read("T")
         assert second["repeated"] and second["log_offset"] > 0 and second["pid"] != first["pid"]
+        assert second["state"] == "running"
         runner.reconcile_run(second, {})
     job = world.read("T")
     assert job["exit"] == code and not job["env"] and not runner.children and not runner.exits
+    assert job.get("repeats", 0) == {0: 0, 1: 0, 2: 1, 3: 2, 4: 3}[count]
     assert len(ports.jin.calls) == max(count, 1)
     assert not ports.files.exists(world.history)
     if verdict:
         assert (job["state"], job["result"]) == ("done", verdict)
         assert job["result_ids"] == [row[0] for row in ports.jin.results.values()]
     else:
-        assert job["state"] == "broken" and "Work remains" in job["reason"] and "result_ids" not in job
+        assert job["state"] == "broken" and job["reason"].startswith("Jin could not answer:") and "result_ids" not in job
 
 
 @pytest.mark.parametrize("code,refusal,reason", [
@@ -126,4 +142,26 @@ def test_offset_lock_stall(queued, world, runner, ports, retry):
     saved = world.read("T")
     assert saved["state"] == "broken" and "result_ids" not in saved
     assert len(ports.jin.calls) == int(retry)
-    assert ("Work remains" if retry else "Q/.lock") in saved["reason"]
+    assert ("Jin could not answer:" if retry else "Q/.lock") in saved["reason"]
+
+
+@pytest.mark.parametrize("env,runner_path,expected", [
+    ({"ZONE_CCJIN": "/explicit/ccjin", "PATH": "/job/bin"}, "/runner/bin", "/explicit/ccjin"),
+    ({"PATH": "/slot/bin:/job/bin"}, "/runner/bin", "/job/bin/ccjin"),
+    ({"PATH": "/empty"}, "/runner/bin", "/runner/bin/ccjin"),
+    ({"PATH": "/empty"}, "/missing", "ccjin"),
+])
+def test_job_jin_start_prove(ports, tmp_path, env, runner_path, expected):
+    for binary in ("/explicit/ccjin", "/slot/bin/ccjin", "/job/bin/ccjin", "/runner/bin/ccjin"):
+        ports.files.ensure_folder(Path(binary).parent)
+        body = 'exec "$(dirname "$0")/codeteam-slot" ccjin "$@"' if binary == "/slot/bin/ccjin" else "#!/bin/sh\n"
+        ports.files.write_text(binary, body, mode=0o755)
+    ports.env["PATH"] = runner_path
+    proc = FakeProc(FakeClock())
+    for binary in ("/explicit/ccjin", "/slot/bin/ccjin", "/job/bin/ccjin", "/runner/bin/ccjin", "ccjin"):
+        proc.programs[binary] = lambda invocation: (0, Result(0))
+    pid = JobJin(ports, lambda binary: Ccjin(proc, binary)).start_prove(
+        tmp_path, level="zut", env=env, log=str(tmp_path / "job.log"), nice=5)
+    invocation = proc.processes[pid].invocation
+    assert invocation.argv[0] == expected
+    assert invocation.env["PATH"] == env["PATH"]

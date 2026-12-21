@@ -2,10 +2,9 @@
 import os
 from pathlib import Path
 
+from dan.buildq.slot.declared_levels import declared_levels
 from dan.buildq.slot.worktree import build_worktree
-from dan.buildq.read_json import read_json
-from dan.paths.queue import queue_path
-from dan.model.errors import ToolNotFound
+from dan.buildq.slot.real_tool import real_tool
 
 
 def jobs_per_slot(env):
@@ -13,56 +12,42 @@ def jobs_per_slot(env):
 
 
 GATED = {
-    "ccjin": {"prove", "tests-for"},
+    "ccjin": {"prove"},
     "swift": {"build", "test", "run"},
-    # check/c/clippy run straight away, never queued behind builds and tests (Bob, 2026-12-01, creator hotfix).
     "cargo": {"build", "b", "test", "t", "run", "r", "bench"},
 }
 
 
-def real_tool(ports, name):
-    dirs = ports.env.get("PATH", "").split(os.pathsep) + [str(ports.home / ".cargo" / "bin")]
-    for d in dirs:
-        if not d or ports.files.resolve(d) == (ports.root / "bin"):
-            continue
-        p = Path(d) / name
-        if ports.files.executable(p) and not is_slot_wrapper(ports, p):
-            return str(p)
-    raise ToolNotFound(f"codeteam-slot: no real {name} on PATH outside codeteam-slot wrappers")
-
-
-def is_slot_wrapper(ports, p):
-    """Another checkout's wrapper: execing it would exec this client again, and two wrapper folders on PATH would
-    exec each other forever. Each committed bin/swift, bin/cargo and bin/xcodebuild has the line
-    `exec "$(dirname "$0")/codeteam-slot" <tool> "$@"`, so its text names codeteam-slot and wrappers already
-    deployed from older checkouts are caught with no marker; the real tools checked (Xcode's /usr/bin/swift and
-    xcodebuild, rustup's cargo and rustc) do not contain that text. A file that cannot be read is taken as a real
-    tool, so the wrapper never crashes on it."""
-    resolved = ports.files.resolve(p)
-    if resolved.name == "codeteam-slot":
-        return True
-    try:
-        return b"codeteam-slot" in ports.files.read_bytes(resolved, limit=4096)
-    except OSError:
-        return False
-
-
-# A run that only asks for information builds nothing, so it takes no turn. xcodebuild has no subcommand: a run
-# builds or tests unless it carries one of these (2026-10-28). No cargo run with --version, -V or --help before its
-# `--` builds: a built-in subcommand prints help or rejects the flag, an external one such as clippy answers it. The
-# arguments after `--` go to the built program, so `cargo run -- --version` still builds.
 XCODEBUILD_INFO = {"-list", "-version", "-showsdks", "-showBuildSettings", "-showdestinations", "-showTestPlans",
                    "-resolvePackageDependencies", "-help", "-usage", "-license", "-checkFirstLaunchStatus",
                    "-runFirstLaunch", "-find-executable", "-find-library", "-showBuildTimingSummary"}
 CARGO_INFO = {"--version", "-V", "--help"}
+CCJIN_PROVE_INFO = {"--help", "-h", "--plan"}
 
 
-def gated(name, args):
+def gated(name, args, levels=None):
     if name == "xcodebuild":
         return not any(a in XCODEBUILD_INFO for a in args)
-    if name == "cargo" and any(a in CARGO_INFO for a in (args[:args.index("--")] if "--" in args else args)):
+    flags = args[:args.index("--")] if "--" in args else args
+    if name == "cargo" and any(a in CARGO_INFO for a in flags):
         return False
+    if name == "ccjin" and subcommand(name, args) == "prove":
+        if any(a in CCJIN_PROVE_INFO for a in flags):
+            return False
+        named = _levels(flags)
+        if levels and named and not any(level in levels for level in named):
+            return False
     return subcommand(name, args) in GATED.get(name, set())
+
+
+def _levels(flags):
+    named = []
+    for i, a in enumerate(flags):
+        if a.startswith("--level="):
+            named.append(a[len("--level="):])
+        elif a == "--level" and i + 1 < len(flags):
+            named.append(flags[i + 1])
+    return named
 
 
 def subcommand(name, args):
@@ -105,44 +90,38 @@ def with_jobs(ports, name, args):
     return args
 
 
-def _admitted_proof(ports):
-    """An async proof already owns its runner slot. Other nested tools still need admission."""
-    ticket = ports.env.get("CODETEAM_BUILDQ_TICKET")
-    if not ticket or Path(ticket).name != ticket:
-        return False
-    q = queue_path(ports.env, ports.expand, lambda: ports.root)
-    job = read_json(ports.files, q / f"{ticket}.json") or {}
-    return (job.get("state") == "running" and job.get("jin2") is True
-            and job.get("pid") in (None, ports.pid))
-
-
-def _nested(ports, name: str) -> bool:
+def _holds_turn(ports, name):
     if ports.env.get("CODETEAM_SLOT_HELD"):
         return True
-    return _admitted_proof(ports) if name == "ccjin" else bool(ports.env.get("CODETEAM_BUILDQ_TICKET"))
+    if name == "ccjin":
+        from dan.buildq.slot.held_ticket import held_ticket
+        return held_ticket(ports)
+    return bool(ports.env.get("CODETEAM_BUILDQ_TICKET"))
 
 
 def command(ports, name, args):
-    tool = ports.env.get("ZONE_CCJIN") if name == "ccjin" else None
-    if not tool or not os.path.isabs(tool) or is_slot_wrapper(ports, Path(tool)):
-        tool = real_tool(ports, name)
-    needs_slot = gated(name, args)
-    if needs_slot:
+    tool = real_tool(ports, name)
+    levels = None
+    if name == "ccjin" and subcommand(name, args) == "prove":
+        levels = declared_levels(ports)
+    needs_turn = gated(name, args, levels)
+    if needs_turn:
         args = with_jobs(ports, name, args)
     if name == "cargo":
         cargo_target(ports)
         if request_folder(build_worktree(ports)):
             ports.env["CARGO_INCREMENTAL"] = "0"
     argv = [tool, *args]
-    watch = name == "xcodebuild" and needs_slot
+    watch = name == "xcodebuild" and needs_turn
     if watch:
         argv = [ports.python, str((ports.root / "bin") / "buildq" / "slot" / "xcodebuild_watch.py"), *argv]
-    if not needs_slot or _nested(ports, name):
+    if not needs_turn or _holds_turn(ports, name):
         return argv
     from dan.buildq.slot.admission import wait_for_turn
     jf = wait_for_turn(ports, name, args, binary=tool)
     ports.env["CODETEAM_SLOT_HELD"] = "1"
-    if jf:
+    if jf is not None:
+        ports.env["CODETEAM_SLOT_TICKET"] = jf.stem
         flag = ["--watch"] if watch else []
         argv = [ports.python, str((ports.root / "bin") / "buildq" / "slot" / "run_tool.py"), str(jf), *flag, tool, *args]
     return argv

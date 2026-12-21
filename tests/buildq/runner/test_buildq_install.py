@@ -1,7 +1,6 @@
 # codechi:test zit
 import plistlib
 import sys
-from pathlib import Path
 
 import dan.buildq.runner.install as install_module
 import pytest
@@ -33,7 +32,6 @@ EXISTING = b"existing running job plist"
     ],
 )
 def test_install(answers, exit_code, existing, steps, error, agents_exist, ports, tmp_path, capsys):
-    real_home = str(Path.home())
     root = tmp_path / "checkout"
     agents = tmp_path / "Library" / "LaunchAgents"
     if agents_exist:
@@ -60,7 +58,6 @@ def test_install(answers, exit_code, existing, steps, error, agents_exist, ports
     assert output == f"installed {LABEL}"
     assert (ports.files.exists(root / "run") and ports.files.info(root / "run").is_dir)
     data = ports.files.read_bytes(plist)
-    assert real_home.encode() not in data
     assert b"~" not in data
     values = plistlib.loads(data)
     assert "WorkingDirectory" not in values

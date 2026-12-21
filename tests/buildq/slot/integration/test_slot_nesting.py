@@ -1,4 +1,6 @@
 # codechi:test zit
+from pathlib import Path
+
 import pytest
 from dan.buildq.slot.client import command
 
@@ -37,18 +39,48 @@ def test_nested_builds_use_parent_slot(ports, tmp_path, marker, value, tool, cal
         assert all(argv[0] == str(fake) for argv in commands)
 
 
-@pytest.mark.parametrize("admitted", [True, False])
-def test_ccjin_uses_only_its_own_runner_ticket(ports, tmp_path, monkeypatch, admitted):
-    import json
-    from dan.buildq.slot import admission
+@pytest.mark.parametrize("marker,pid,kind,waits", [
+    pytest.param("CODETEAM_BUILDQ_TICKET", 4242, "run", False, id="runner-ticket-same-process"),
+    pytest.param("CODETEAM_BUILDQ_TICKET", 500, "run", False, id="runner-ticket-grandchild"),
+    pytest.param("CODETEAM_SLOT_TICKET", 500, "slot", False, id="slot-ticket-grandchild"),
+    pytest.param("CODETEAM_BUILDQ_TICKET", 800, "run", True, id="unrelated-pid-waits"),
+])
+def test_ccjin_uses_held_ticket(ports, world, marker, pid, kind, waits):
+    from dan.model.process import Result
 
     ticket = "ticket-1"
+    job = dict(state="running", kind=kind, pid=pid)
+    if kind == "run":
+        job["jin2"] = True
+    world.write(world.q / f"{ticket}.json", job)
+    ports.env.update({"ZONE_CCJIN": "/tools/ccjin", "CODETEAM_QUEUE_DIR": str(world.q), marker: ticket})
+    ports.proc.programs["ps"] = lambda call: (0, Result(0, f"{ports.pid} 700\n700 500\n500 1\n800 1\n1 0\n".encode()))
+    world.files.lock(world.q / ".runner.lock")
+    world.write(world.beat, {"beat": ports.clock.now()})
+
+    def grant():
+        for path in world.files.glob(world.q, "*.json"):
+            row = world.read(path.stem)
+            if row["state"] == "queued":
+                world.write(path, row | {"state": "running", "started": ports.clock.now()})
+
+    ports.clock.call_later(.1, grant)
+    args = ["prove", "--level", "zut"]
+    argv = command(ports, "ccjin", args)
+    new_jobs = [path for path in world.files.glob(world.q, "*.json") if path.stem != ticket]
+    assert len(new_jobs) == int(waits)
+    if waits:
+        assert argv == [ports.python, str(ports.root / "bin/buildq/slot/run_tool.py"), str(new_jobs[0]), "/tools/ccjin", *args]
+    else:
+        assert argv == ["/tools/ccjin", *args]
+
+
+def test_ccjin_prove_of_undeclared_level_runs_ungated(ports, tmp_path):
+    ports.git.init(str(ports.cwd))
+    ports.files.write_text(Path(ports.cwd) / "jin.toml", 'levels = ["zut", "zit", "rit"]\n')
     queue = tmp_path / "queue"
     ports.files.ensure_folder(queue)
-    ports.files.write_text(queue / f"{ticket}.json", json.dumps(dict(state="running", jin2=admitted, pid=ports.pid)))
-    ports.env.update(ZONE_CCJIN="/tools/ccjin", CODETEAM_QUEUE_DIR=str(queue), CODETEAM_BUILDQ_TICKET=ticket)
-    calls = []
-    monkeypatch.setattr(admission, "wait_for_turn", lambda p, name, args, **kwargs: calls.append(name))
-    args = ["prove", "--level", "zut"]
-    assert command(ports, "ccjin", args) == ["/tools/ccjin", *args]
-    assert calls == ([] if admitted else ["ccjin"])
+    ports.env.update({"ZONE_CCJIN": "/tools/ccjin", "CODETEAM_QUEUE_DIR": str(queue)})
+    argv = command(ports, "ccjin", ["prove", "--level", "bogus"])
+    assert argv == ["/tools/ccjin", "prove", "--level", "bogus"]
+    assert ports.files.glob(queue, "*.json") == []
