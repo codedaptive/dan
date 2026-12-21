@@ -122,6 +122,7 @@ herdr_session = "codeteam"
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`. Stage 6 validation runs in a clone on
 # this Mac (`validate-run`), the default tier (spec v5.2).
 [land]
+jin = 0   # Jin OFF (Bob 12-21: every team on the make path)
 enabled = true   # switched on 2026-11-08 at the move-over
 # Branch flow v5.5 (Bob, 2026-11-22: "forge, bench, and fulcrum and codegraph can all be converted to 5.5"; creator).
 # root_files go into every zone and request folder: the build files a zone needs beside its own paths.

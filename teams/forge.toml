@@ -130,6 +130,7 @@ cap = 4
 
 # Branch flow v5 from the start (docs/new-team.md 10a). The gate's type check is `make check`.
 [land]
+jin = 0   # Jin OFF (Bob 12-21: every team on the make path)
 enabled = true
 # Branch flow v5.5 (Bob, 2026-11-22: "forge, bench, and fulcrum and codegraph can all be converted to 5.5"; creator).
 # root_files go into every zone and request folder: the build files a zone needs beside its own paths.
