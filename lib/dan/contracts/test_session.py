@@ -8,6 +8,16 @@ import pytest
 from dan.model.process import Result
 
 
+@pytest.mark.parametrize("tty, expected", [(False, False), (True, True)])
+def test_is_terminal(terminal_input, tty, expected):
+    assert terminal_input("", tty).is_terminal() is expected
+
+
+def test_read_line(terminal_input):
+    source = terminal_input("first\nsecond\r\n\nlast", False)
+    assert [source.read_line() for _ in range(5)] == ["first", "second", "", "last", ""]
+
+
 @pytest.mark.parametrize("text", [True, False])
 def test_session_capture(command, text):
     args = [command.echo, "two words\r\nthree", "3"]

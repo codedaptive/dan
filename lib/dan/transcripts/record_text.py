@@ -23,6 +23,13 @@ def record_text(r: TranscriptRecord) -> str:
     return blocks_text(msg.get("content")) if isinstance(msg, dict) else ""
 
 
+INTERRUPT = "[Request interrupted by user"
+
+
+def interrupted(record: TranscriptRecord | None) -> bool:
+    return bool(record) and record.get("type") == "user" and record_text(record).startswith(INTERRUPT)
+
+
 def blocks(r: TranscriptRecord, kind: str) -> list[dict]:
     """The content blocks of a record's message that are of type `kind`."""
     msg = r.get("message")

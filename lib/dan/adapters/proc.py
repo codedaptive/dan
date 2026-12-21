@@ -14,6 +14,7 @@ from contextlib import contextmanager, nullcontext
 
 from dan.model.errors import ProcessError
 from dan.model.process import Result
+from dan.ports.parent_walk import parent_walk
 
 _STREAMS = {
     "stderr": (2, 2),
@@ -45,12 +46,19 @@ class ProcAdapter:
             options["env"] = env
         return (self._runner or subprocess.run)(argv, capture_output=True, text=True, **options)
 
-    def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False, log=None):
+    def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False,
+            log=None, stdout_log: str | None = None, stderr_log: str | None = None) -> Result:
         try:
-            with open(log, "ab") if log is not None else nullcontext() as stream:
-                out, err = (stream, subprocess.STDOUT) if stream else _STREAMS[capture]
+            if stdout_log is not None:
+                output, err = open(stdout_log, "wb"), subprocess.PIPE
+            elif log is not None:
+                output, err = open(log, "ab"), subprocess.STDOUT
+            else:
+                out, err = _STREAMS[capture]
+                output = nullcontext(out)
+            with output as out, (open(stderr_log, "wb") if stderr_log is not None else nullcontext(err)) as errors:
                 r = (self._runner or subprocess.run)(argv, check=False, cwd=cwd, env=env, timeout=timeout, input=stdin,
-                                   stdout=out, stderr=err, start_new_session=new_session)
+                                   stdout=out, stderr=errors, start_new_session=new_session)
                 return Result(r.returncode, r.stdout or b"", r.stderr or b"")
         except subprocess.TimeoutExpired as e:
             raise ProcessError(str(e), timeout=e.timeout, output=e.output or b"", stderr=e.stderr or b"") from e
@@ -221,22 +229,11 @@ class ProcAdapter:
         me = os.getpid()
         if pid == me:
             return []
-        table = self.run(["ps", "-A", "-o", "pid=,ppid="])
-        if table.returncode:
-            raise ProcessError(table.stderr.decode(errors="replace"))
-        parents = {}
+        parents = _ps_parents(self.run(["ps", "-A", "-o", "pid=,ppid="]))
         children = {}
-        try:
-            for line in table.text().splitlines():
-                child, parent = map(int, line.split())
-                parents[child] = parent
-                children.setdefault(parent, []).append(child)
-        except ValueError as e:
-            raise ProcessError("invalid process table") from e
-        ancestors, p = set(), me
-        while parents.get(p, 0) > 0 and parents[p] not in ancestors:
-            p = parents[p]
-            ancestors.add(p)
+        for child, parent in parents.items():
+            children.setdefault(parent, []).append(child)
+        ancestors = set(parent_walk(parents, me))
         below, stack, seen = [], [pid], {me, pid}
         while stack:
             for child in children.get(stack.pop(), ()):
@@ -246,6 +243,10 @@ class ProcAdapter:
                     if child not in ancestors:
                         below.append(child)
         return below
+
+    def ancestors(self, pid: int) -> list[int]:
+        _positive(pid)
+        return parent_walk(_ps_parents(self.run(["ps", "-A", "-o", "pid=,ppid="])), pid)
 
     def kill_tree(self, pid, sig):
         _positive(pid)
@@ -265,6 +266,19 @@ class ProcAdapter:
     def birth(self, pid):
         proc = _read_proc(pid) if type(pid) is int and pid > 0 else None
         return f"{proc[1]}.{proc[2]:06d}" if proc else None
+
+
+def _ps_parents(table: Result) -> dict[int, int]:
+    if table.returncode:
+        raise ProcessError(table.stderr.decode(errors="replace"))
+    parents = {}
+    try:
+        for line in table.text().splitlines():
+            child, parent = map(int, line.split())
+            parents[child] = parent
+    except ValueError as e:
+        raise ProcessError("invalid process table") from e
+    return parents
 
 
 def _positive(pid):

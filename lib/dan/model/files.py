@@ -38,8 +38,8 @@ def check_range(path: FilePath, offset: int, limit: int | None) -> None:
 
 
 def record_text(data: bytes, errors: Decoding) -> str:
-    """Match text-mode universal newlines, including a lone carriage return."""
     try:
-        return data.decode("utf-8", errors).replace("\r\n", "\n").replace("\r", "\n")
+        text = data.decode("utf-8", errors)
     except UnicodeDecodeError as error:
         raise TextError(str(error)) from error
+    return text.replace("\r\n", "\n").replace("\r", "\n") if "\r" in text else text

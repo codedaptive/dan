@@ -8,10 +8,28 @@ from dan.model.errors import ProcessError
 from dan.model.process import Result
 
 
-def test_run(processes):
+@pytest.mark.parametrize("mode", [pytest.param("capture", id="capture"), pytest.param("stdout", id="stdout-log"),
+                                  pytest.param("stderr", id="stderr-log")])
+def test_run(processes, mode):
     words = [processes.echo, "not $expanded *", "17"]
     env = {"KEY": "set"}
     expected = (processes.folder + "\nset\nnot $expanded *\n").encode()
+    if mode == "stderr":
+        stderr_log = processes.folder + "/stderr.log"
+        result = processes.proc.run(words, cwd=processes.folder, env=env, stdin=b"", stdout_log=processes.log,
+                                    stderr_log=stderr_log)
+        assert result == Result(17)
+        assert processes.read_file(stderr_log) == b"diagnostic\n"
+        assert processes.read_log() == expected
+        return
+    if mode == "stdout":
+        result = processes.proc.run(words, cwd=processes.folder, env=env, stdin=b"\0\xff", stdout_log=processes.log)
+        assert result == Result(17, b"", b"diagnostic\n")
+        assert processes.read_log() == expected + b"\0\xff"
+        result = processes.proc.run(words, cwd=processes.folder, env=env, stdin=b"", stdout_log=processes.log)
+        assert result == Result(17, b"", b"diagnostic\n")
+        assert processes.read_log() == expected
+        return
     result = processes.proc.run(words, cwd=processes.folder, env=env, stdin=b"\0\xff")
     assert result == Result(17, expected + b"\0\xff", b"diagnostic\n")
     assert env == {"KEY": "set"}
@@ -103,6 +121,17 @@ def test_descendants(processes):
     processes.proc.kill_tree(parent, signal.SIGTERM)
     processes.await_exit(child)
     processes.await_exit(parent)
+
+
+def test_ancestors(processes):
+    parent, child = processes.family()
+    result = processes.proc.ancestors(child)
+    assert len(result) > 1 and result == [parent, *processes.proc.ancestors(parent)]
+    for pid in (2**31 - 1, 1):
+        assert processes.proc.ancestors(pid) == []
+    for bad in (0, -1, "1", 1.0):
+        with pytest.raises(ProcessError):
+            processes.proc.ancestors(bad)
 
 
 @pytest.mark.parametrize("logged", [True, False])

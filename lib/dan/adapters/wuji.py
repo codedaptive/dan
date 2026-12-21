@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, JjError, ProcessError, TextError, WujiRefused
 from dan.model.wuji import ACTOR, PUBLISH_EVIDENCE, lock_held, supported_version
+from dan.model.wuji_held_flags import held_flags
 
 if TYPE_CHECKING:
     from dan.ports.clock import Clock
@@ -120,8 +121,16 @@ class Wuji:
     def require_version(self, cwd, *, wait=True):
         return supported_version(self.command(["--version"], cwd, actor=None, wait=wait))
 
-    def initialize(self, repo, base, integration, zones, *, remote="origin", root_files=(), build_dirs=()):
+    def initialize(self, repo, base, integration, zones, *, remote="origin", root_files=(), build_dirs=(),
+                   replace: bool = False) -> dict:
         self.require_version(repo)
+        extra = []
+        if replace:
+            try:
+                config = json.loads(self.files.read_text(repo / ".git" / "wuji" / "config.json"))
+            except FileError:
+                config = {}
+            extra = [*held_flags(config), "--replace"]
         return self.command(
             [
                 "init",
@@ -140,6 +149,7 @@ class Wuji:
                 "|".join(PUBLISH_EVIDENCE),
                 "--require-hotfix",
                 "hotfix-tested",
+                *extra,
             ],
             repo,
         )
@@ -218,6 +228,9 @@ class Wuji:
     def add_evidence(self, repo, name, commit):
         return self.command(["evidence", "add", name, commit], repo)
 
+    def list_evidence(self, repo: Path, commit: str) -> frozenset[str]:
+        return frozenset(record["name"] for record in self.command(["evidence", "list", commit], repo)["records"])
+
     def land(self, repo, commit):
         return self.command(["land", commit], repo)
 
@@ -226,6 +239,9 @@ class Wuji:
 
     def publish(self, repo, *, push=True):
         return self.command(["publish", *(() if push else ("--no-push",))], repo)
+
+    def publish_hotfix(self, repo: Path, commit: str, *, actor: str, push: bool = True) -> dict:
+        return self.command(["publish-hotfix", commit, *(() if push else ("--no-push",))], repo, actor=actor)
 
     def after_publish(self, repo, published, movers):
         return self.command(

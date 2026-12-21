@@ -7,6 +7,7 @@ from typing import Protocol, TextIO
 
 from .clock import Clock
 from .files import BackupMarker, Files, HomePaths
+from .net import Net
 from .proc import Proc
 
 
@@ -107,6 +108,7 @@ class BackupPorts(WorktreePorts):
 @dataclass(kw_only=True)
 class RuntimePorts(BackupPorts, HomePaths):
     proc: Proc = field(init=False)
+    net: Net = field(init=False)
     clock: Clock
     env: Mapping[str, str]
     checkout: Path
@@ -120,6 +122,8 @@ class RuntimePorts(BackupPorts, HomePaths):
     stdout: Callable[[], TextIO]
     stderr: Callable[[], TextIO]
     read_input: Callable[[], str]
+    is_terminal: Callable[[], bool] = field(default=lambda: False)
+    read_line: Callable[[], str] = field(default=lambda: "")
     pid: Callable[[], int]
     parent_pid: Callable[[], int]
     kill: Callable[[int, int], None]

@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test rit
 """Exercise the public protocol only. The program fixtures own the external state."""
 import pytest
 
@@ -88,6 +88,25 @@ def land_approved(history):
     return w.land(repo, tip)["integration"], tip
 
 
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        pytest.param(("hotfix-tested", "approval"), frozenset({"approval", "hotfix-tested"}), id="written"),
+        pytest.param((), frozenset(), id="empty"),
+        pytest.param((), None, id="unknown"),
+    ],
+)
+def test_list_evidence(configured, names, expected):
+    w, repo, _ = configured
+    commit = w.zone_folder(repo, "a", repo.parent / "zone")["base"]
+    for name in names:
+        w.add_evidence(repo, name, commit)
+    if expected is None:
+        _refusal(Refusal.REFUSED, w.list_evidence, repo, "0123456789abcdef0123456789abcdef01234567")
+    else:
+        assert w.list_evidence(repo, commit) == expected
+
+
 def test_publication(approved):
     """The installed CLI checks evidence across join, backout and local publication in a new repository."""
     (w, repo, _), (landed, tip) = approved
@@ -114,6 +133,21 @@ def test_conflict(configured):
     write(second, "a/file", "fixed")
     assert w.resolve(second)["outcome"] == "rebased"
     assert w.join(second)["outcome"] == "joined"
+
+
+@pytest.mark.parametrize("tested", [False, True], ids=["missing-evidence", "published"])
+def test_publish_hotfix(configured, hotfix_commit, tested):
+    w, repo, _ = configured
+    hot = hotfix_commit()
+    if not tested:
+        answer = _refusal(Refusal.EVIDENCE_MISSING, w.publish_hotfix, repo, hot,
+                          actor="codeteam-land", push=False)
+        assert answer["commit"] == hot and answer["missing"] == ["hotfix-tested"]
+    else:
+        w.add_evidence(repo, "hotfix-tested", hot)
+        answer = w.publish_hotfix(repo, hot, actor="codeteam-land", push=False)
+        assert answer["outcome"] == "published" and answer["origin"] == hot
+        assert answer["pushed"] is False and answer["integration_followed"] is True
 
 
 def test_origin_moved(approved, advance_origin):

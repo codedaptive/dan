@@ -167,6 +167,17 @@ def advance_origin(approved):
 
 
 @pytest.fixture
+def hotfix_commit(configured):
+    w, repo, _ = configured
+    if isinstance(w, FakeWuji):
+        return w.hotfix_commit
+
+    def commit_hotfix():
+        return git(repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "hotfix")
+    return commit_hotfix
+
+
+@pytest.fixture
 def broken_wuji(tmp_path):
     return installed_wuji(str(tmp_path / "absent")), installed_wuji(executable("echo"))
 

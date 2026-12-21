@@ -1,6 +1,9 @@
 """Check movement of integration and base refs across land, back-out and publish."""
 from dan.model.errors import JjError, PublishRefused
 from dan.model.history import Landing, MergeCheck, Refusal
+from dan.model.publish_unmoved import PublishUnmoved
+
+from .push_off import push_off
 
 
 def land(self, repo, cwd, integration, squash, message) -> Landing:
@@ -111,8 +114,8 @@ def publish(self, cwd, base, integration, expected) -> str:
     `ccwuji publish --no-push`, which moves the local base only, and the remote base is pushed outside this call;
     otherwise `ccwuji publish` runs, which pushes integration to origin and the base ends on it locally.
     PublishRefused before any write when the base is not at expected; when ccwuji refuses because origin's base
-    moved (outcome "origin-moved"), with the base where ccwuji left it; and after the publish when the base did not
-    end on integration. Any other ccwuji refusal raises its JjError unchanged."""
+    moved (outcome "origin-moved"), at origin's position from ccwuji's answer (its "found"); and after the publish
+    when the base did not end on integration, naming integration's commit. Any other ccwuji refusal raises its JjError unchanged."""
     if not base:
         raise ValueError("a base revision is required")
     if not integration:
@@ -123,24 +126,18 @@ def publish(self, cwd, base, integration, expected) -> str:
     if position != expected:
         raise PublishRefused(base, expected, position)
     try:
-        self.wuji.publish(cwd, push=not _push_off(self, cwd))
+        self.wuji.publish(cwd, push=not push_off(self, cwd))
     except JjError as error:
         if not (isinstance(error.answer, dict) and error.answer.get("outcome") == "origin-moved"):
-            # The public publish contract distinguishes an ordinary refusal by exact type.
             refused = JjError(str(error))
             refused.answer = error.answer
             raise refused from error
-        raise PublishRefused(base, expected, self.git.revision(cwd, base)) from error
+        position = error.answer.get("found") or self.git.revision(cwd, base)
+        raise PublishUnmoved(base, expected, position,
+                             f"ccwuji refused publish (origin-moved): origin's {base} is at {position}") from error
     target = self.git.revision(cwd, integration)
     position = self.git.revision(cwd, base)
     if position != target:
-        raise PublishRefused(base, expected, position)
+        raise PublishUnmoved(base, expected, position,
+                             f"after ccwuji publish, base {base} is at {position}, not on {integration} ({target})")
     return target
-
-
-def _push_off(self, cwd):
-    # git config --get exits 1 for an unset key, which _git raises as JjError: unset reads as push.
-    try:
-        return (self.git.config(cwd, "codeteam.publishPush") or "").strip() == "false"
-    except JjError:
-        return False

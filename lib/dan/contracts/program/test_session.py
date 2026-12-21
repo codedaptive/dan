@@ -6,15 +6,40 @@ import os
 import signal
 import subprocess
 import sys
+from contextlib import ExitStack
 from types import SimpleNamespace
 
 import pytest
 
 from dan.adapters import session
+from dan.adapters.is_terminal import is_terminal
+from dan.adapters.read_line import read_line
 from dan.fakes.clock import FakeClock
 from dan.fakes.proc import FakeProc
 from dan.fakes.session import CommandFailed, FakeCommand, FakeOwnedSpawn
+from dan.fakes.terminal import FakeTerminal
 from dan.model.errors import ProcessError
+
+
+@pytest.fixture(params=["adapter", "fake"])
+def terminal_input(request):
+    with ExitStack() as stack:
+        def make(text, tty):
+            if request.param == "fake":
+                return FakeTerminal(text, tty)
+            if tty:
+                master, read_fd = os.openpty()
+                stack.callback(os.close, master)
+            else:
+                read_fd, write_fd = os.pipe()
+                os.write(write_fd, text.encode())
+                os.close(write_fd)
+            stream = stack.enter_context(os.fdopen(read_fd, "r", newline=""))
+            return SimpleNamespace(
+                is_terminal=lambda: is_terminal(stream),
+                read_line=lambda: read_line(stream),
+            )
+        yield make
 
 
 @pytest.fixture

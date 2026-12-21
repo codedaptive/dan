@@ -2,6 +2,7 @@
 import pytest
 
 from dan.manifest.landing import jin2
+from dan.manifest.reader import runs_ccjin, uses_jin
 
 
 @pytest.mark.parametrize("manifest,expected", [
@@ -15,3 +16,35 @@ from dan.manifest.landing import jin2
 ])
 def test_jin2(manifest, expected):
     assert jin2(manifest) is expected
+
+
+class LandingTeam:
+    def __init__(self, land, roots):
+        self.m = {"land": land}
+        self.roots = roots
+
+    def c(self, key, default=None):
+        return self.roots if key == "root_files" else default
+
+
+@pytest.mark.parametrize("land,roots,expected", [
+    pytest.param({"jin": 0}, ["jin.toml"], False, id="jin-zero-with-jin-toml"),
+    pytest.param({"jin": 1}, ["jin.toml"], True, id="jin-one-with-jin-toml"),
+    pytest.param({"jin": 2}, ["jin.toml"], True, id="jin-two-with-jin-toml"),
+    pytest.param({}, ["jin.toml"], True, id="jin-absent-with-jin-toml"),
+])
+def test_runs_ccjin(land, roots, expected):
+    assert runs_ccjin(LandingTeam(land, roots)) is expected
+
+
+@pytest.mark.parametrize("land,expected", [
+    pytest.param({"jin": 0, "root_files": ["jin.toml"]}, False, id="jin-zero-with-jin-toml"),
+    pytest.param({"jin": 1, "root_files": ["jin.toml"]}, True, id="jin-one-with-jin-toml"),
+    pytest.param({"jin": 2}, True, id="jin-two"),
+    pytest.param({"root_files": ["jin.toml"]}, True, id="jin-absent-with-jin-toml"),
+    pytest.param({}, False, id="jin-absent-no-jin-toml"),
+    pytest.param({"jin": 1}, False, id="jin-one-no-jin-toml"),
+    pytest.param({"jin": 3}, False, id="jin-three-no-jin-toml"),
+])
+def test_uses_jin(land, expected):
+    assert uses_jin({"land": land}) is expected

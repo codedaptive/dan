@@ -21,6 +21,10 @@ class Channels(Protocol):
     def link_channel(self, other: str) -> Path: ...
 
 
+def _this_machine(manifest: str) -> str | None:
+    return None
+
+
 @dataclass(frozen=True)
 class CommandPorts:
     files: Files
@@ -38,3 +42,4 @@ class CommandPorts:
     zone_folders: Callable
     someone_inside: Callable
     route_away: Callable
+    destination: Callable[[str], str | None] = _this_machine
