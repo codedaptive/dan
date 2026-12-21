@@ -3,6 +3,7 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -49,6 +50,39 @@ def _panes(session, directory, launchd=None):
 
 def _herdr_socket(session):
     return Path(os.environ["XDG_CONFIG_HOME"]) / "herdr/sessions" / session / "herdr.sock"
+
+
+def _descendants(pid):
+    rows = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=True).stdout.split()
+    children = {}
+    for child, parent in zip(rows[::2], rows[1::2]):
+        children.setdefault(int(parent), []).append(int(child))
+    found, todo = [], [pid]
+    while todo:
+        for child in children.get(todo.pop(), []):
+            found.append(child)
+            todo.append(child)
+    return found
+
+
+def _end(pids):
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    for _ in range(100):
+        alive = []
+        for pid in pids:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                continue
+            alive.append(pid)
+        if not alive:
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"herdr's children still run after SIGKILL: {alive}")
 
 
 @pytest.fixture(params=["terminal", "memory"])
@@ -107,6 +141,7 @@ def herdr(offline, tmp_path):
             assert terminal.server_running(), (tmp_path / "server.log").read_text()
             yield terminal
         finally:
+            left = _descendants(server.pid) if server.poll() is None else []
             if server.poll() is None:
                 server.terminate()
                 try:
@@ -114,6 +149,7 @@ def herdr(offline, tmp_path):
                 except subprocess.TimeoutExpired:
                     server.kill()
                     server.wait()
+            _end(left)
 
 
 @pytest.fixture

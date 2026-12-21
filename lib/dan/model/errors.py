@@ -10,7 +10,7 @@ class JjError(Exception):
 
 class PublishRefused(JjError):
     def __init__(self, base, expected, position):
-        super().__init__(f"base {base} is at {position}, not {expected}; nothing moved")
+        super().__init__(f"base {base} is at {position}, not {expected}; nothing was published")
         self.base = base
         self.expected = expected
         self.position = position

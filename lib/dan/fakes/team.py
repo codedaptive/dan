@@ -114,7 +114,7 @@ class FakeSeats:
                 if a.get("external"):
                     folder = cwd
             if agent == "docs":
-                model = m.get("land", {}).get("docs_model") or "claude-haiku-4-5"
+                model = m.get("land", {}).get("docs_model") or "claude-haiku-5-5"
             model = a.get("model", model)
         else:
             cwd, folder = self._lane_cwd(key, team["lanes"][key]), self.data.workcrews / key

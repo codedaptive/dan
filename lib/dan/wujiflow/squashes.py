@@ -5,15 +5,7 @@ from dan.model.history import SQUASH_COMMIT_PREFIX, SQUASH_PREFIX, Refusal, Squa
 from .message import default_message
 
 
-def squash(self, repo, zone_folder, origin, zone, message, *, lock=None) -> Squash:
-    """Squash the zone's changes since origin into one new commit (SPEC v5.5 §7.1), under zit_lock(repo, zone, lock=lock).
-
-    `ccwuji squash` makes the squash from the zone's configured origin and leaves the zone where it is; zone_folder and
-    origin are used only when it refuses with a conflict only on receipt files, which is settled on the zone as origin
-    holds them and the squash made again (squash_settled); a zone paused only on receipt files is
-    settled through `ccwuji resolve` and the squash made again. The zone's S-2 record and its commit
-    record (record_commit) are written from ccwuji's answer, and ccwuji's refusal (with a failed settle step
-    named after it), or its answer that the zone has nothing to squash, raises JjError with neither record written."""
+def squash(self, repo, zone_folder, origin, zone, message, *, lock=None, without=()) -> Squash:
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
@@ -21,15 +13,10 @@ def squash(self, repo, zone_folder, origin, zone, message, *, lock=None) -> Squa
     if not message:
         raise ValueError("a squash message is required")
     with self.zit_lock(repo, zone, lock=lock):
-        # ccwuji names a zone without the "zone/" its branch carries. The message is one argv item, so a text starting
-        # with "-" is never read as a flag.
-        answer = self.squash_settled(repo, zone_folder, origin, zone.removeprefix("zone/"), message)
+        answer = self.squash_settled(repo, zone_folder, origin, zone.removeprefix("zone/"), message, without=without)
         if answer["outcome"] == Refusal.NOTHING_TO_SQUASH:
-            # ccwuji squashes from the zone's configured origin, so the origin argument is not named here.
             raise JjError(f"zone {zone} has nothing to squash since its origin")
         self.record_commit(repo, zone, answer, record_change=True)
-    # A conflicted ccwuji squash is refused and moves no ref (one only on receipt files is settled first), so a zone
-    # branch never holds a conflict and neither does its squash.
     return Squash(answer["change_id"], answer["commit"], False)
 
 
@@ -55,50 +42,25 @@ def fold_fix(self, repo, zone, request, *, message=None, lock=None) -> tuple[Squ
     return Squash(answer["change_id"], answer["commit"], False), answer.get("zone_move")
 
 
-def rework(self, repo, zone_folder, origin, zone, *, lock=None, message=None, wait=True) -> Squash:
-    """Remake the zone's squash from the zone's tip (SPEC v5.5 §7.4, settled S-2); raises ValueError for an empty or
-    blank message.
-
-    Under zit_lock(repo, zone, lock=lock), `ccwuji squash <z> [--message=<text>]` in repo (z is zone without its
-    "zone/") remakes the squash at refs/wuji/squash/<z> from the zone's tip (same change ID, new commit when the zone
-    or text changed); text is message, or with message None the caller's text of the current squash's message (without
-    a last paragraph made wholly of Wuji-<Key> trailers, and the request lines before it). With message None and a
-    caller's text that is empty or only ccwuji's default subject "<z>: <n> requests", no --message is passed, so ccwuji
-    writes its own subject and request lines from the tip. zone_folder and origin are used only when it refuses with a
-    conflict only on receipt files, which is settled on the zone as origin holds them and the squash made again
-    (squash_settled), as is a zone paused only on receipt files, through `ccwuji resolve`; a zone
-    with no squash out raises JjError, ccwuji's answer that the zone has nothing to squash raises JjError with that
-    answer on its `answer`, and ccwuji's refusal (with a failed settle step named after it) raises JjError. wait is
-    passed to every ccwuji call but `ccwuji resolve` (Wuji: whether a refusal on a held Wuji lock is waited
-    out).
-
-    The returned squash is written to the zone's commit record, under the lock; the S-2 record is never rewritten,
-    because the loop reads its mtime as the time the squash was last touched."""
+def rework(self, repo, zone_folder, origin, zone, *, lock=None, message=None, wait=True, without=()) -> Squash:
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
         raise ValueError("a zone name is required")
-    # The squash keeps the caller's text, so an empty or blank message is refused.
     if message is not None and not message.strip():
         raise ValueError("a rework message must not be empty")
-    # ccwuji names a zone without the "zone/" its branch carries.
     name = zone.removeprefix("zone/")
     with self.zit_lock(repo, zone, lock=lock):
-        # A missing ref lists nothing.
         current = self.git.ref_message(repo, f"refs/wuji/squash/{name}")
         if not current.strip():
             raise JjError(f"zone {zone} has no squash to rework")
         text = default_message(name, current) if message is None else message
-        answer = self.squash_settled(repo, zone_folder, origin, name, text, wait=wait)
+        answer = self.squash_settled(repo, zone_folder, origin, name, text, wait=wait, without=without)
         if answer["outcome"] == Refusal.NOTHING_TO_SQUASH:
-            # ccwuji answers ok with no change_id here; the answer rides on the error so a caller can tell this from a
-            # refusal.
             error = JjError(f"zone {zone} has nothing to squash since its origin")
             error.answer = answer
             raise error
         self.record_commit(repo, zone, answer)
-    # A conflicted ccwuji squash is refused and moves no ref (one only on receipt files is settled first), so a zone
-    # branch never holds a conflict and neither does its squash.
     return Squash(answer["change_id"], answer["commit"], False)
 
 

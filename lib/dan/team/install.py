@@ -12,7 +12,6 @@ from pathlib import Path
 DEFAULT_PATH = "~/.codeteam/install.toml"
 KNOWN_HARNESSES = ("claude_code",)
 DEFAULT_BRANCHES = {"develop": "develop", "candidate": "candidate", "main": "main"}
-DEFAULT_REMOTE = "origin"
 
 
 def install_record(path: str | Path | None = None, *, files) -> dict:
@@ -34,15 +33,18 @@ def _record(file: Path, exists: bool, data: dict) -> dict:
     for name, value in harness.items():
         if not isinstance(value, bool):
             raise ValueError(f"{file}: [harness] {name} must be true or false")
-    return {
+    record = {
         "exists": exists,
         "harness": {name: False for name in KNOWN_HARNESSES} | harness,
         "branches": {
             key: _name(file, branches, "branches", key, default)
             for key, default in DEFAULT_BRANCHES.items()
         },
-        "mirror_remote": _name(file, mirror, "mirror", "remote", DEFAULT_REMOTE),
     }
+    remote = _name(file, mirror, "mirror", "remote", "")
+    if remote:
+        record["mirror_remote"] = remote
+    return record
 
 
 def _table(file: Path, data: dict, section: str) -> dict:

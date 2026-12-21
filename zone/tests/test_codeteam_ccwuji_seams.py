@@ -14,27 +14,38 @@ from dan.model.history import (
 from dan.paths.wuji import GIT
 
 
-@pytest.mark.parametrize("outcome,present,expected,failure", [
-    pytest.param("joined", True, JoinResult("joined", {}), None, id="joined-present"),
-    pytest.param("joined", False, JoinResult("joined", {}), None, id="joined-absent"),
-    pytest.param("rebased", True, JoinResult("moved", {}), None, id="rebased-present"),
-    pytest.param("rebased", False, JoinResult("moved", {}), None, id="rebased-absent"),
-    pytest.param("conflicted", True, JoinResult("conflicted", {"commit": ("a/file",)}), None, id="conflicted"),
-    pytest.param("joined", True, JoinResult("joined", {}, warning="git worktree list exited 17: list failed"),
-                 ("worktree", 17, "list failed"), id="list-failed"),
-    pytest.param("joined", True, JoinResult("joined", {}, warning="git reset exited 23: reset failed"),
-                 ("reset", 23, "reset failed"), id="reset-failed"),
-    pytest.param("rebased", True, JoinResult("moved", {}, warning="git reset exited 23: reset failed"),
-                 ("reset", 23, "reset failed"), id="rebased-reset-failed"),
+@pytest.mark.parametrize("outcome,present,extra,expected,failure,base", [
+    pytest.param("joined", True, {}, JoinResult("joined", {}), None, None, id="joined-present"),
+    pytest.param("joined", False, {}, JoinResult("joined", {}), None, None, id="joined-absent"),
+    pytest.param("joined", True, {"zone_ref": "zone/a", "from": "z1", "to": "z1", "request_from": "r0"},
+                 JoinResult("not-joined", {}), None, None, id="zone-joined-unmoved"),
+    pytest.param("joined", True, {"zone_ref": "zone/a", "from": "z0", "to": "z1", "request_from": "r0"},
+                 JoinResult("joined", {}), None, None, id="zone-joined-moved"),
+    pytest.param("joined", True, {"zone_ref": "zone/a", "request_tip": "t1", "saved_commit": "t1"},
+                 JoinResult("not-joined", {}), None, "t1", id="plain-tip-at-base"),
+    pytest.param("joined", True, {"zone_ref": "zone/a", "request_tip": "t2", "saved_commit": "t2"},
+                 JoinResult("joined", {}), None, "t1", id="plain-tip-past-base"),
+    pytest.param("joined", True, {"zone_ref": "zone/a", "request_tip": "t1", "saved_commit": "t1"},
+                 JoinResult("joined", {}), None, None, id="plain-no-base"),
+    pytest.param("rebased", True, {}, JoinResult("moved", {}), None, None, id="rebased-present"),
+    pytest.param("rebased", False, {}, JoinResult("moved", {}), None, None, id="rebased-absent"),
+    pytest.param("conflicted", True, {}, JoinResult("conflicted", {"commit": ("a/file",)}), None, None,
+                 id="conflicted"),
+    pytest.param("joined", True, {}, JoinResult("joined", {}, warning="git worktree list exited 17: list failed"),
+                 ("worktree", 17, "list failed"), None, id="list-failed"),
+    pytest.param("joined", True, {}, JoinResult("joined", {}, warning="git reset exited 23: reset failed"),
+                 ("reset", 23, "reset failed"), None, id="reset-failed"),
+    pytest.param("rebased", True, {}, JoinResult("moved", {}, warning="git reset exited 23: reset failed"),
+                 ("reset", 23, "reset failed"), None, id="rebased-reset-failed"),
 ])
-def test_join(wire, ccwuji_case, monkeypatch, outcome, present, expected, failure):
+def test_join(wire, ccwuji_case, monkeypatch, outcome, present, extra, expected, failure, base):
     repo, calls, answers, run = ccwuji_case
     folder = repo / "request"
     wire.files.ensure_folder(folder)
     args = ("join", "--with", "b", "--with", "c/r2", "--json")
     answers[args] = (1 if outcome == "conflicted" else 0, json.dumps({
         "verb": "join", "ok": outcome != "conflicted", "outcome": outcome,
-        "commit": "commit", "files": ["a/file"]}))
+        "commit": "commit", "files": ["a/file"], **extra}))
     zone_folder = repo / "zone folder"
     listing = f"worktree {repo}\nHEAD abc\nbranch refs/heads/main\n\n"
     listing += f"worktree {zone_folder}\nHEAD def\nbranch refs/heads/{'zone/a' if present else 'other'}\n\n"
@@ -61,12 +72,12 @@ def test_join(wire, ccwuji_case, monkeypatch, outcome, present, expected, failur
 
     wire.checkout = git
     assert wire(run).join(repo, folder, "r1", "zone/a",
-                      lock=lock, with_=("b", "c/r2")) == expected
+                      lock=lock, with_=("b", "c/r2"), base=base) == expected
     assert calls == [([wire.binary, "join", "--with", "b", "--with", "c/r2", "--json"], folder)]
     assert lock_events == ["enter", "exit"]
     list_call = ["git", "-C", str(repo), "worktree", "list", "--porcelain"]
     reset_call = ["git", "-C", str(zone_folder), "reset", "-q", "--hard", "HEAD"]
-    if outcome == "conflicted":
+    if outcome == "conflicted" or expected.status == "not-joined":
         assert git_calls == []
     elif failure and failure[0] == "worktree":
         assert git_calls == [list_call]

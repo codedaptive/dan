@@ -195,11 +195,14 @@ def test_history_home_manifest(wire, tmp_path, monkeypatch):
     assert result == "ccwuji"
 
 
-@pytest.mark.parametrize("home,expected", [("absolute", "local"), ("relative", "ccwuji")], ids=["home-absolute", "home-relative"])
-def test_ccwuji_home(wire, tmp_path, monkeypatch, home, expected):
-    monkeypatch.setenv("HOME", str(tmp_path) if home == "absolute" else "relative")
+@pytest.mark.parametrize("home,present,expected", [
+    pytest.param("/home/u", True, "/home/u/.local/bin/ccwuji", id="installed-present"),
+    pytest.param("/home/u", False, "ccwuji", id="installed-absent"),
+    pytest.param("relative", True, "ccwuji", id="home-relative"),
+])
+def test_ccwuji_home(home, present, expected):
     from dan.paths.wuji import ccwuji_binary
-    assert ccwuji_binary(os.path.expanduser) == (str(tmp_path / ".local" / "bin" / "ccwuji") if expected == "local" else "ccwuji")
+    assert ccwuji_binary(lambda value: value.replace("~", home, 1), lambda path: present) == expected
 
 
 @pytest.mark.parametrize("output,expected,error", [

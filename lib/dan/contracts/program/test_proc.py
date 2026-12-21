@@ -43,6 +43,7 @@ def processes(request, tmp_path):
                         'echo diagnostic >&2\nexit "$2"\n')
         path.chmod(0o700)
         case.read_log = lambda: Path(case.log).read_bytes()
+        case.read_file = lambda path: Path(path).read_bytes()
         case.log_mode = lambda: Path(case.log).stat().st_mode & 0o777
     else:
         files = FakeFiles(tmp_path, clock=case.clock)
@@ -51,6 +52,7 @@ def processes(request, tmp_path):
         case.handler = lambda: case.proc.interrupting
         case.proc.programs.update({case.echo: echo, case.sleep: nap})
         case.read_log = lambda: files.read_bytes(case.log)
+        case.read_file = files.read_bytes
         case.log_mode = lambda: files.info(case.log).mode
     case.children = []
     yield case

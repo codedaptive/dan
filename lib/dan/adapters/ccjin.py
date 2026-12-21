@@ -1,20 +1,42 @@
 """The ccjin process boundary."""
 import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from dan.jin.argv import prove_words
 from dan.jin.proof import read_proof
 from dan.model.errors import JinError, ProcessError
 from dan.model.jin import Proof
+from dan.model.process import Result
 from dan.ports.proc import Proc
 
 
-class Ccjin:
-    def __init__(self, proc: Proc, binary: str):
-        self.proc, self.binary = proc, binary
+def _detail(result: Result) -> str:
+    return (result.stderr or result.stdout)[:4096].decode(errors="replace").strip()[:500]
 
-    def _run(self, root, words, env):
+
+class Ccjin:
+    def __init__(self, proc: Proc, binary: str, *, answer_cap: int = 256 * 1024 * 1024):
+        self.proc, self.binary = proc, binary
+        self.answer_cap = answer_cap
+
+    def _run(self, root, words, env) -> Result:
         try:
-            return self.proc.run(words, cwd=str(root), env=env, capture="both", stdin=b"")
+            with TemporaryDirectory() as folder:
+                path = Path(folder) / "answer"
+                stderr_path = Path(folder) / "stderr"
+                result = self.proc.run(words, cwd=str(root), env=env, capture="both", stdin=b"",
+                                       stdout_log=str(path), stderr_log=str(stderr_path))
+                size = os.stat(path).st_size
+                if size > self.answer_cap:
+                    raise JinError(f"ccjin {words[1]} answer is {size} bytes, over the {self.answer_cap}-byte cap")
+                try:
+                    stderr = stderr_path.read_bytes()
+                except FileNotFoundError:
+                    stderr = b""
+                with path.open("rb") as answer:
+                    return Result(result.returncode, answer.read(size), stderr)
         except ProcessError as error:
             raise JinError(f"{self.binary} could not start: {error}") from error
 
@@ -28,15 +50,25 @@ class Ccjin:
 
     def prove(self, root, *, level, base=None, within=None, env=None) -> Proof:
         words = prove_words(self.binary, level, base=base, within=within)
-        while True:
+        result = self._run(root, words, env)
+        if result.returncode == 5:
             result = self._run(root, words, env)
-            if result.returncode != 5:
-                break
         answer = self._decode(result)
         if answer is None or answer.get("exit") != result.returncode:
-            detail = (result.error_text() or result.text()).strip()[:500]
-            raise JinError(f"ccjin prove exited {result.returncode}: invalid answer {detail}")
+            raise JinError(f"ccjin prove exited {result.returncode}: invalid answer {_detail(result)}")
         return read_proof(answer)
+
+    def proven(self, root: Path, *, level: str, zone: str | None = None,
+               env: dict[str, str] | None = None) -> dict:
+        words = [self.binary, "proven", "--level", level]
+        if zone:
+            words.extend(["--zone", zone])
+        words.append("--json")
+        result = self._run(root, words, env)
+        answer = self._decode(result)
+        if result.returncode in (0, 1) and answer is not None and answer.get("exit") == result.returncode:
+            return answer
+        raise JinError(f"ccjin proven exited {result.returncode}: invalid answer {_detail(result)}")
 
     def start_prove(self, root, *, level, env, log, nice, base=None, within=None):
         words = prove_words(self.binary, level, base=base, within=within)
@@ -48,7 +80,7 @@ class Ccjin:
             return []
         result = self._run(root, [self.binary, "tests-for", *files, "--json"], env)
         if result.returncode:
-            raise JinError(f"ccjin tests-for exited {result.returncode}: {result.error_text().strip()}")
+            raise JinError(f"ccjin tests-for exited {result.returncode}: {_detail(result)}")
         answer = self._decode(result) or {}
         rows = answer.get("tests")
         keys = ("test", "file", "result_id", "outcome")

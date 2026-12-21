@@ -5,7 +5,7 @@ from collections.abc import Callable
 GIT = "/opt/homebrew/bin/git"
 
 
-def ccwuji_binary(expand: Callable[[str], str]) -> str:
+def ccwuji_binary(expand: Callable[[str], str], exists: Callable[[str], bool] = os.path.exists) -> str:
     """A relative HOME must never select an executable under the working directory."""
     installed = expand("~/.local/bin/ccwuji")
-    return installed if os.path.isabs(installed) else "ccwuji"
+    return installed if os.path.isabs(installed) and exists(installed) else "ccwuji"

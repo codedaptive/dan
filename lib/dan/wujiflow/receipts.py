@@ -1,4 +1,5 @@
 """Join and settle receipt-only conflicts in request and zone folders."""
+from dataclasses import replace
 from pathlib import Path
 
 from dan.model.errors import GitError, JjError
@@ -6,6 +7,7 @@ from dan.model.history import JoinResult, Refusal
 from dan.model.wuji import ACTOR
 from dan.paths.argv import argv_batches
 from dan.paths.landing import receipt_path
+from dan.wujiflow.join_status import join_status
 
 
 def settle_receipts(self, repo, folder, onto, *, actor=None):
@@ -56,16 +58,18 @@ def _take_onto(self, repo, folder, onto, files):
 
 
 def join(self, repo, request_folder, request, zone, *, lock=None, source=None,
-         with_=()) -> JoinResult:
+         with_=(), base=None) -> JoinResult:
     """Bring a request's commits onto its zone (SPEC v5.5 §5.2, §5.3), under the zone's ZIT lock.
 
     `ccwuji join` runs in request_folder (request is only checked to be non-empty, source is not used), with
     `--with <name>` for each partner named in with_, in order: "joined", "moved" when ccwuji rebased the request onto
     the zone, or "conflicted" with the commit that did not apply and its files, unless only ccjin receipt files
     conflicted: settle_receipts then takes the zone's version of each and join answers "moved". zone is the
-    zone's bookmark itself (zone/<name>). After a ccwuji answer of ok, not the settled-receipts "moved", the zone
-    folder is reset to its HEAD under the same lock (_sync_zone_folder); a failed sync leaves that outcome standing,
-    with warning set to the error's text. "joined" has already moved the zone, so the caller must have G1 passed in
+    zone's bookmark itself (zone/<name>). A "joined" answer with request_from but no zone movement returns
+    "not-joined" without syncing. Without request_from, the same applies if the request tip equals the supplied base.
+    An ok answer whose outcome is neither joined nor rebased is "not-joined" too. An ok answer's result carries
+    ccwuji's outcome and its lines (joined by newlines) as message. For the other ok answers, the zone folder is reset to HEAD under the same lock; a failed sync leaves the outcome
+    standing and sets warning to the error text. "joined" has moved the zone, so the caller must have G1 passed in
     the `--with` request folder (the merge of the zone with its partners) before it calls join (§17 step 3); "moved"
     moves nothing on the zone. When neither the zone nor a partner moved, ccwuji gives the zone only the request's own
     commits; when one moved, ccwuji replays the request onto a new merge and answers rebased, join returns "moved",
@@ -78,7 +82,6 @@ def join(self, repo, request_folder, request, zone, *, lock=None, source=None,
         raise ValueError("a zone name is required")
     with self.zit_lock(repo, zone, lock=lock):
         try:
-            # join is the request's own verb: ccwuji takes no --actor on it.
             answer = self.wuji.join(request_folder, tuple(with_))
         except JjError as error:
             if error.answer is None or error.answer.get("outcome") != Refusal.CONFLICTED:
@@ -87,18 +90,15 @@ def join(self, repo, request_folder, request, zone, *, lock=None, source=None,
             if not (files and all(receipt_path(f) for f in files)
                     and self.settle_receipts(repo, request_folder, zone)):
                 return JoinResult("conflicted", {error.answer["commit"]: files})
-            # Only ccjin receipts conflicted and each took the zone's version: the request was replayed onto the
-            # zone, so its tests run again, as after a rebase (creator hotfix 2026-12-08, Orc-Wuji #27386, jin #27379).
             return JoinResult("moved", {})
-        # "rebased": the request now sits on zone commits its tests never saw, so G1 runs again (§5.2); every other
-        # outcome ccwuji answers ok leaves the request in the zone. The join has landed by now, so a failed sync
-        # cannot undo it: the outcome stands and carries the error as its warning.
-        status = "moved" if answer["outcome"] == "rebased" else "joined"
+        result = join_status(answer, base)
+        if result.status == "not-joined":
+            return result
         try:
             _sync_zone_folder(self, repo, zone)
         except JjError as error:
-            return JoinResult(status, {}, str(error))
-    return JoinResult(status, {})
+            return replace(result, warning=str(error))
+    return result
 
 
 def _sync_zone_folder(self, repo, zone):
@@ -113,44 +113,27 @@ def _sync_zone_folder(self, repo, zone):
         self.checkout.reset(folders[-1])
 
 
-def squash_settled(self, repo, zone_folder, origin, zone, message, *, fix=None, wait=True) -> dict:
-    """Run `ccwuji <args>` in repo and return its answer, settling a conflict only on ccjin receipt files
-    (validation/jin/ and .jin/ at the repository top) and running the squash again (SPEC v5.5 §11, "A conflict only on
-    receipt files"); the second squash's answer, or its refusal, is the result.
-
-    A refusal "zone-paused" (the zone's after-publish replay paused in its paused_folder) is settled by _settle_paused
-    through `ccwuji resolve`; it needs neither zone_folder nor origin. A refusal "conflict" (no pause: the zone was left
-    in place) is settled on the zone (_settle_on_zone) when zone_folder is given, and raises unchanged when it is not.
-    A conflict on any other file raises a new JjError, from the first refusal, carrying its answer: "<first refusal>;
-    conflicted files: <every conflicted file, comma-separated>". Any other refusal raises unchanged. A settle that
-    fails raises a new JjError carrying the first refusal's answer, and no second squash runs: "<first refusal>; the
-    receipts were not settled: <step> failed: <cause>" for the zone, "<first refusal>; the receipts were not settled:
-    ccwuji resolve left the zone paused in <folder>" for a pause. The caller holds the zone's ZIT lock. wait is passed
-    to every ccwuji call made here, the settle's included (Wuji: whether a refusal on a held Wuji lock is
-    waited out), except `ccwuji resolve` (settle_receipts)."""
+def squash_settled(self, repo, zone_folder, origin, zone, message, *, fix=None, wait=True, without=()) -> dict:
     try:
-        return self.wuji.squash(repo, zone, message, fix=fix, wait=wait)
+        return self.wuji.squash(repo, zone, message, fix=fix, without=without, wait=wait)
     except JjError as error:
         answer = error.answer or {}
         if answer.get("outcome") == Refusal.ZONE_PAUSED and answer.get("paused_folder"):
             _settle_paused(self, repo, error, Path(answer["paused_folder"]), wait=wait)
-            return self.wuji.squash(repo, zone, message, fix=fix, wait=wait)
+            return self.wuji.squash(repo, zone, message, fix=fix, without=without, wait=wait)
         files = list(answer.get("files") or [])
         if answer.get("outcome") != Refusal.CONFLICT or not files:
             raise
         _raise_unless_receipts(error, files)
         if not zone_folder:
             raise
-        # The squash refused with the zone left in place and nothing paused, so `ccwuji resolve` has nothing to
-        # settle: the zone itself takes the receipts as origin holds them, in a commit holding those files only, and
-        # the squash is made again.
         failed = _settle_on_zone(self, repo, zone_folder, origin, files, wait=wait)
         if failed:
             step, cause = failed
             unsettled = JjError(f"{error}; the receipts were not settled: {step} failed: {cause}")
             unsettled.answer = error.answer
             raise unsettled from cause
-    return self.wuji.squash(repo, zone, message, fix=fix, wait=wait)
+    return self.wuji.squash(repo, zone, message, fix=fix, without=without, wait=wait)
 
 
 def _settle_paused(self, repo, error, folder, wait):

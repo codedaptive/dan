@@ -1,5 +1,7 @@
 # codechi:test zit
 """Workflow results and the actual objects and refs left in the shared fake repository."""
+import contextlib
+
 import pytest
 from dan.model.errors import JjError
 from dan.model.history import Landing, Squash
@@ -27,6 +29,41 @@ def test_squash(history, tmp_path, joined, message):
     assert git.ref_message(tmp_path, REF).splitlines()[0] == message
     assert result.change_id and result.change_id == git.trailer(tmp_path, REF, "Wuji-Change-Id")
     assert git.blob(tmp_path, f"{result.commit_id}:a/file") == b"request work\n"
+
+
+@pytest.mark.parametrize("scenario,expected", [
+    ("squash", [("kheld1", "kheld2")]),
+    ("rework", [("kheld1",)]),
+    ("settled-retry", [("kheld1",), ("kheld1",)]),
+    ("default", [()]),
+])
+def test_squash_without(history, tmp_path, joined, scenario, expected):
+    if scenario == "rework":
+        history.wuji.squash(tmp_path, "a", "review a")
+    calls = []
+
+    class Recorder:
+        def squash(self, repo, zone, message, **kwargs):
+            calls.append(kwargs)
+            if scenario == "settled-retry" and len(calls) == 1:
+                error = JjError("paused")
+                error.answer = {"outcome": "zone-paused", "paused_folder": str(tmp_path / "paused")}
+                raise error
+            return {"verb": "squash", "ok": True, "outcome": "squashed", "change_id": "kchange", "commit": "abc"}
+
+        def status(self, folder, *, wait=True):
+            return {}
+
+    history.wuji = Recorder()
+    lock = lambda path: contextlib.nullcontext()
+    if scenario == "rework":
+        history.rework(tmp_path, joined, "main", "zone/a", lock=lock, without=("kheld1",))
+    elif scenario == "default":
+        history.squash(tmp_path, joined, "main", "zone/a", "review a", lock=lock)
+    else:
+        held = ("kheld1", "kheld2") if scenario == "squash" else ("kheld1",)
+        history.squash(tmp_path, joined, "main", "zone/a", "review a", lock=lock, without=held)
+    assert [call.get("without") for call in calls] == expected
 
 
 @pytest.mark.parametrize("scenario", ["commit", "change-id", "change-prefix", "conflicted"])

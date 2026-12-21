@@ -1,5 +1,10 @@
 """The proof object in SPEC-jin-2.0 §11. Keep JSON dictionaries and opaque result IDs."""
-from typing import TypedDict
+from typing import Literal, NotRequired, TypedDict
+
+
+class NotKept(TypedDict):
+    reason: Literal["untracked", "changed"]
+    path: str
 
 
 class TestResult(TypedDict):
@@ -9,6 +14,7 @@ class TestResult(TypedDict):
     seconds: float | None
     answered: bool
     disputed: bool
+    not_kept: NotRequired[NotKept]
 
 
 class Proof(TypedDict):

@@ -112,7 +112,8 @@ def test_publish(wire, ccwuji_case, scenario):
     no_push = ("publish", "--no-push", "--json", "--actor", "codeteam-land")
     for args in (plain, no_push):
         answers[args] = (0, json.dumps({"verb": "publish", "ok": True, "outcome": "published", "lines": []}))
-    refusal = {"verb": "publish", "ok": False, "outcome": scenario, "lines": ["nothing was published"]}
+    refusal = {"verb": "publish", "ok": False, "outcome": scenario, "lines": ["nothing was published"],
+               "found": "remote-tip"}
     if scenario in ("origin-moved", "other-refusal"):
         answers[plain] = (3, json.dumps(refusal))
     main_reads = []
@@ -130,8 +131,10 @@ def test_publish(wire, ccwuji_case, scenario):
         with pytest.raises(JjError) as error:
             wire(queued_run).publish(repo, "main", "integration", "old")
         assert isinstance(error.value, PublishRefused)
-        assert error.value.position == "moved"
+        assert error.value.position == "remote-tip"
+        assert "remote-tip" in str(error.value)
         assert error.value.expected == "old"
+        assert "origin-moved" in str(error.value)
     elif scenario == "other-refusal":
         with pytest.raises(JjError) as error:
             wire(queued_run).publish(repo, "main", "integration", "old")
@@ -142,12 +145,15 @@ def test_publish(wire, ccwuji_case, scenario):
         expected = no_push if scenario == "push-false" else plain
         assert [(argv, cwd) for argv, cwd in calls if argv[0] == wire.binary] == [([wire.binary, *expected], repo)]
     else:
-        with pytest.raises(PublishRefused):
+        with pytest.raises(PublishRefused) as error:
             wire(queued_run).publish(repo, "main", "integration", "old")
         if scenario == "base-moved":
+            assert str(error.value) == "base main is at other, not old; nothing was published"
             assert all(argv[0] != wire.binary for argv, _ in calls)
         else:
             assert ([wire.binary, *plain], repo) in calls
+            assert "old" in str(error.value)
+            assert "new" in str(error.value)
 
 
 @pytest.mark.parametrize("scenario", ["origin-unresolved", "back-out-refused", "mismatch"])

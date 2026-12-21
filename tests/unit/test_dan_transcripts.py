@@ -2,6 +2,7 @@
 import pytest
 
 from dan.transcripts.prompts import message_text, prompt_header, prompt_names, record_prompt, typed
+from dan.transcripts.record_text import interrupted
 from dan.transcripts.scan import scan
 from dan.transcripts.state import record_state
 from dan.transcripts.tail import decoded, parse_lines, tail_lines
@@ -99,3 +100,17 @@ def test_turn_lines():
 def test_last_reply():
     assert last_reply(['{"type":"assistant","message":{"content":[{"text":"a"},{"text":"b"}]}}',
                        '{"type":"assistant","isSidechain":true,"message":{"content":"other"}}']) == "a b"
+
+
+@pytest.mark.parametrize("record, expected", [
+    ({"type": "user", "message": {"content": "[Request interrupted by user]"}}, True),
+    ({"type": "user", "message": {"content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}},
+     True),
+    ({"type": "assistant", "message": {"content": "[Request interrupted by user]"}}, False),
+    ({"type": "user", "message": {"content": "go on [Request interrupted by user]"}}, False),
+    ({"type": "user"}, False),
+    ({}, False),
+    (None, False),
+])
+def test_interrupted(record, expected):
+    assert interrupted(record) is expected
