@@ -120,8 +120,9 @@ def zone_ref_move(ctx, args, folder, aliases, envs):
     repository's config show it, and an alias from the prefix of an outer command (`env -C`, `sudo -D`, `bash -c`,
     `eval`), which check_command does not pass to check_tool, and so not to check_git (its _check_segment passes
     only the command's own prefix). Nor are the commands git runs from config (core.pager, core.sshCommand,
-    diff.external, a difftool's or mergetool's cmd) or from rebase -i's todo list as edited. A forward move is refused like any other: git has no forward-only guard to lean
-    on."""
+    diff.external, a difftool's or mergetool's cmd) or from rebase -i's todo list as edited. An upstream-prs fork commit or push
+    separately refuses program keys such as core.sshCommand and diff.external from the command or the clone's
+    local config. A forward move is refused like any other: git has no forward-only guard to lean on."""
     words, extra = zone_ref_subcommand(ctx, args, folder, aliases, envs)
     sub = words[0] if words else None
     where = (folder, args, envs, extra)

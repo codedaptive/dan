@@ -1,6 +1,7 @@
 import os
 
 from dan.hooks.zone_guard.active import active
+from dan.hooks.zone_guard.cargo_publish_refusal import cargo_publish_refusal
 from dan.hooks.zone_guard.cd_move import cd_move
 from dan.hooks.zone_guard.check_ccwuji_landing import check_ccwuji_landing
 from dan.hooks.zone_guard.check_package_manager import check_package_manager
@@ -22,6 +23,7 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
     if cmd == "ccwuji":
         check_ccwuji_landing(ctx, args)
     if ctx.LANE:
+        cargo_publish_refusal(words)
         tests_via_jin_refusal(ctx, words, cwd, shell_vars, packages_only)
     if (active(ctx) and not packages_only) or (ctx.LANE and jin_team(ctx)):
         check_test_route(ctx, words, cwd)

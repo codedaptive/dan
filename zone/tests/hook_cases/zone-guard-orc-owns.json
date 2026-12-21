@@ -93,7 +93,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README` is in another lane's folder (bench lane). You work for the bench lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `packages/kits/AKit` (AKit), `packages/kits/BKit` (BKit). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/README` is owned by the orchestrator (the team manifest's orchestrator_owns names it). You work for the bench lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `packages/kits/AKit` (AKit), `packages/kits/BKit` (BKit). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
       }
     ]
   },

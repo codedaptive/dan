@@ -1,7 +1,8 @@
 from dan.hooks.words.tokens import tokens
 
 DIRECTOR_REFUSAL = (
-    "a Director seat is read-only: {name} refused. Use Read, Glob, Grep, ToolSearch, moot reads, "
+    "a Director seat is read-only: {name} refused. Use Read, Glob, Grep, ToolSearch, "
+    "the task list, Ting, moot reads, "
     "journal and facts, or Bash for codeteam2 status, codeteam-question and codeteam2 say "
     "to your orchestrator, a designer, Bob or creator."
 )
@@ -25,8 +26,17 @@ def _moot_allowed(name: str) -> bool:
     return False
 
 
+def _ting_allowed(name: str) -> bool:
+    match name.split("__"):
+        case ["mcp", server, _] if "ccting" in server:
+            return True
+    return False
+
+
 def director_refusal(ctx, name: str, inp: dict, cwd: str) -> str | None:
-    if name in ("Read", "Glob", "Grep", "ToolSearch") or _moot_allowed(name or ""):
+    if (name in ("Read", "Glob", "Grep", "ToolSearch",
+                 "TaskCreate", "TaskUpdate", "TaskList", "TaskGet")
+            or _moot_allowed(name or "") or _ting_allowed(name or "")):
         return None
     if name == "Bash":
         command = inp.get("command", "")

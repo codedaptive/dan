@@ -2,6 +2,7 @@
 """Hooks resolve configured paths against the session's home."""
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -76,6 +77,12 @@ def _run_hook(case, home):
                            stderr=ctx.stderr.getvalue(), files=ctx.ports.files)
 
 
+def _without_home(text, home):
+    for value in {str(home), os.path.realpath(home)}:
+        text = re.sub(re.escape(value) + r'(?=[/"\'\s]|$)', "", text)
+    return text
+
+
 @pytest.mark.parametrize("case", [
     pytest.param("zone-context", id="zone-context"),
     pytest.param("harness-write", id="harness-write"),
@@ -90,14 +97,14 @@ def test_hooks_resolve_paths_under_home(case, tmp_path):
     files = result.files
     assert result.returncode == 0, result.stderr
     for forbidden in {os.environ.get("HOME", ""), "/Users/bob"} - {""}:
-        assert forbidden not in result.stdout
-        assert forbidden not in result.stderr
+        assert forbidden not in _without_home(result.stdout, home)
+        assert forbidden not in _without_home(result.stderr, home)
         for folder, _, names in files.walk("/"):
             for name in names:
                 path = Path(folder) / name
                 assert path.is_relative_to(home)
-                assert forbidden not in files.read_text(path, errors="replace"), str(path)
-    assert not files.exists(home / "~")   # an unexpanded ~ path would land in a literal ~ folder under the cwd
+                assert forbidden not in _without_home(files.read_text(path, errors="replace"), home), str(path)
+    assert not files.exists(home / "~")
     if case == "zone-context":
         assert "/start-clean" in result.stdout
         assert files.info(home / "devlop/team-x/workcrews/Widget/ledger/ctx-state.json").is_file

@@ -56,6 +56,20 @@ def _run_words(cmd, args):
     return f"{cmd} run" if line == RUNNER_COMMAND else line
 
 
+def _rustup(args):
+    remaining = iter(args)
+    for word in remaining:
+        if word in ("-v", "--verbose", "-q", "--quiet"):
+            continue
+        if word != "run":
+            return "rustup run" if word.startswith("-") else None
+        toolchain = next(remaining, "")
+        if toolchain == "--install":
+            toolchain = next(remaining, "")
+        return "rustup run" if toolchain.startswith("-") else list(remaining)
+    return None
+
+
 def _hatch(args):
     i, _ = wrapper_options(args, 0, *_HATCH)
     if args[i:i + 1] == ["test"]:
@@ -76,6 +90,8 @@ def launcher_command(cmd: str, args: list[str]) -> str | list[str] | None:
     label of the test run (a str). None when cmd is no launcher or launches nothing to judge."""
     if cmd in _RUN_TABLES:
         return _run_words(cmd, args)
+    if cmd == "rustup":
+        return _rustup(args)
     if cmd == "hatch":
         return _hatch(args)
     if cmd in ("tox", "nox") and not (args and set(args) <= _INFO):

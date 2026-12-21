@@ -9,12 +9,14 @@ from dan.fakes.git import FakeGit
 from dan.fakes.proc import FakeProc
 
 
-def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None):
+def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None, users=()):
+    users = frozenset(users)
     clock = files.clock if files else FakeClock()
     files = files or FakeFiles(clock=clock)
     git = FakeGit(clock)
     env = {"HOME": "/home", **(env or {})}
-    ports = SimpleNamespace(clock=clock, files=files, proc=FakeProc(clock, cwd=cwd, env=env), git=git, guarded=git)
+    ports = SimpleNamespace(clock=clock, files=files, proc=FakeProc(clock, cwd=cwd, env=env), git=git, guarded=git,
+                            is_user=lambda to: to in users)
     return dict(ports=ports, env=env, cwd=cwd, root=Path(root), python="python3", parent_pid=123,
                 stdin=StringIO(raw), stdout=StringIO(), stderr=StringIO())
 

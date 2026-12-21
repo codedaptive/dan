@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 
-HOOK = Path(__file__).resolve().parents[2] / "share" / "claude-hooks" / "provenance.py"
+HOOK = Path(__file__).resolve().parents[3] / "share" / "claude-hooks" / "provenance.py"
 
 
 @pytest.mark.parametrize("session, agent, command, expected", [

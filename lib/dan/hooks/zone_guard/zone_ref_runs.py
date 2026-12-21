@@ -82,7 +82,8 @@ def zone_ref_runs(ctx, sub, rest, folder, aliases, envs):
     (_foreach). git for-each-repo's words are a git command judged by zone_ref_for_each_repo, with `aliases` and
     `envs` (the command's -c aliases and its VAR=value prefix). Not seen: a command git runs from config
     (core.pager, core.sshCommand, diff.external, a difftool's or mergetool's cmd), from a script file the line names,
-    or from rebase -i's todo list as edited."""
+    or from rebase -i's todo list as edited. An upstream-prs fork commit or push separately refuses program keys
+    such as core.sshCommand and diff.external from the command or the clone's local config."""
     if sub == "for-each-repo":
         zone_ref_for_each_repo(ctx, rest, aliases, envs)
         return
