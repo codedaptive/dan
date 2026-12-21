@@ -18,7 +18,7 @@ def record(repo):
     return json.loads(repo.files.read_text(record_path(repo.cwd, "hang-e2e")))
 
 
-@pytest.mark.parametrize("diagnostic", [b"", b"No space left on device\n"])
+@pytest.mark.parametrize("diagnostic", [b"", b"No space left on device\n"], ids=["silent", "diagnostic"])
 def test_a_silent_idle_child_is_hung_and_recorded(repo, capsys, diagnostic):
     repo.proc.programs["idle"] = lambda call: (300, Result(0, diagnostic))
     rc = cmd_test(["--key", "hang-e2e", "--", "idle"], ports=repo)

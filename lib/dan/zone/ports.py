@@ -51,10 +51,12 @@ class Ports(ZoneContext):
     proc: Proc
     git: Git
     wuji_git: Git
+    guarded_git: Git
     jin: Jin
     wuji: Wuji
     launchd: Launchd
     tree_cpu: Callable[[int], dict[int, float] | None]
+    request_changes: Callable[[Path], list[str] | None] | None = None
 
 
 def local_time(clock: Clock) -> datetime:

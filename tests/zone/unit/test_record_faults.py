@@ -11,7 +11,7 @@ SPACE = "No space left on device"
 DATABASE = "error: unable to attach DB: database is locked Possibly there are two concurrent builds running in the same filesystem location."
 
 
-@pytest.mark.parametrize("key, line, code, result, label, text, runs, count", [
+ROWS = [
     ("device", SPACE.upper(), 1, "BROKEN", "out of space", SPACE.upper(), 1, 1),
     ("database", "Database Or Disk Is Full", 1, "BROKEN", "out of space", "Database Or Disk Is Full", 1, 1),
     ("space", "Out Of Space", 1, "BROKEN", "out of space", "Out Of Space", 1, 1),
@@ -23,7 +23,10 @@ DATABASE = "error: unable to attach DB: database is locked Possibly there are tw
     ("dotted-i", "İ" * 300 + SPACE + "x" * 300, 1, "BROKEN", "out of space", SPACE, 1, 1),
     ("resolve", "xcodebuild: error: Could not resolve package dependencies:", 74, "BROKEN", "package resolution", "", 2, 2),
     ("builddb", DATABASE, 65, "BROKEN", "build database in use", "", 1, 1),
-])
+]
+
+
+@pytest.mark.parametrize("key, line, code, result, label, text, runs, count", ROWS, ids=[row[0] for row in ROWS])
 def test_record_faults(zone_ports, capsys, key, line, code, result, label, text, runs, count):
     p = zone_ports
     p.env = {}

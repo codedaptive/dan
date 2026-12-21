@@ -1,6 +1,7 @@
-# codechi:test zit
+# codechi:test zut
 """Swift suite selection is read-only. Only the runner starts a child."""
 import re
+from pathlib import Path
 
 import pytest
 
@@ -79,3 +80,70 @@ def test_swift_empty_plan(zone_ports, tmp_path, capsys):
     assert cmd_test_one(["Kit"], ports=zone_ports) == 6
     assert capsys.readouterr().out == "test-one: Kit: the filter selected no test\n"
     assert not zone_ports.proc.processes
+
+
+@pytest.mark.parametrize("run,target,change,ran,expected,module,group", [
+    ("integration", "Kit/Tests/Integration/Flows", "committed", 3, 0, "FlowTests", "integration"),
+    ("integration", "Kit/Tests/Integration/Flows", "untracked", 3, 0, "FlowTests", "integration"),
+    ("integration", "Kit/Tests/Integration/Flows", "committed", 0, 6, "FlowTests", "integration"),
+    ("integration", "Kit/Tests/Integration/Other", "committed", 3, 5, None, None),
+    ("integration", "Kit/Tests/Integration", "committed", 3, 5, None, None),
+    ("integration", "Kit/Tests/Integration/Loose", "loose", 3, 5, None, None),
+    ("integration", "Kit/Tests/Validation/Bench", "bench", 3, 0, "Bench", "validation"),
+    ("unit", "Kit/Tests/Integration/Flows", "committed", 3, 0, "FlowTests", "integration"),
+    ("integration", ".", "committed", 3, 5, None, None),
+], ids=["committed", "untracked", "zero-tests", "unchanged", "parent", "undeclared", "validation-run", "unit-run", "root"])
+def test_swift_request_target(zone_ports, tmp_path, capsys, run, target, change, ran, expected, module, group):
+    ports = zone_ports
+    main = str(tmp_path)
+    request = Path("/work/team-x/wo/zonetool/req")
+    repo = str(request)
+    sources = {
+        "team.toml": "[land]\nroot_files = []",
+        "Kit/Package.swift": '''
+            .testTarget(name: "FlowTests", path: "Tests/Integration/Flows"),
+            .testTarget(name: "OtherFlows", path: "Tests/Integration/Other"),
+            .testTarget(name: "Bench", path: "Tests/Validation/Bench")
+        ''',
+        "Kit/Tests/Integration/Flows/Read.swift": "struct Read {}",
+        "Kit/Tests/Integration/Other/Other.swift": "struct Other {}",
+        "Kit/Tests/Validation/Bench/Bench.swift": "struct Bench {}",
+    }
+    ports.git.working(main).files.update({name: text.encode() for name, text in sources.items()})
+    ports.git.stage(main)
+    base = ports.git.commit(main, "base")
+    ports.git.create_branch(main, "zone/zonetool", base)
+    ports.git.add_worktree(main, repo, base, branch="request")
+    fake_tree(ports.files, request, sources)
+    git_dir = Path(ports.git.git_dir(repo))
+    fake_tree(ports.files, request, {".git": f"gitdir: {git_dir}\n"})
+    fake_tree(ports.files, git_dir, {"wuji-folder.json": '{"kind": "request", "zone": "zonetool"}'})
+    ports.cwd = request
+    ports.env.update(GROUP=run, CODETEAM_MANIFEST=str(request / "team.toml"))
+    changed = ("Kit/Tests/Validation/Bench/Bench.swift" if change == "bench" else
+               "Kit/Tests/Integration/Loose/Loose.swift" if change == "loose" else
+               "Kit/Tests/Integration/Flows/New.swift" if change == "untracked" else
+               "Kit/Tests/Integration/Flows/Read.swift")
+    fake_tree(ports.files, request, {changed: "struct Changed {}"})
+    ports.git.working(repo).files[changed] = b"struct Changed {}"
+    if change != "untracked":
+        ports.git.stage(repo)
+        ports.git.commit(repo, "change")
+    swift = str(ports.root / "bin/swift")
+    ports.proc.programs[swift] = lambda call: (0, Result(0, f"Test run with {ran} tests\n".encode()))
+
+    assert cmd_test_one([target], ports=ports) == expected
+    captured = capsys.readouterr()
+    calls = [process.invocation for process in ports.proc.processes.values()]
+    if expected == 5:
+        assert captured.err.startswith("REFUSED")
+        assert calls == []
+    else:
+        assert len(calls) == 1
+        assert calls[0].argv[:-1] == (swift, "test", "--package-path", "Kit", "--filter")
+        pattern = re.compile(calls[0].argv[-1])
+        assert pattern.search(f"{module}.Read/testA")
+        assert pattern.search(f"{module}/Read/testA()")
+        assert not pattern.search(f"{module}More.Read/testA")
+        assert not pattern.search("OtherFlows.Read/testA")
+        assert calls[0].env["GROUP"] == calls[0].env["CODETEAM_TEST_GROUP"] == group
