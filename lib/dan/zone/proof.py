@@ -22,6 +22,9 @@ def prove(root, *, ports, commit=None):
     code = proof["exit"]
     if code in (0, 1):
         return code
-    reason = "refused" if code == 3 else "cannot run"
-    print(f"ccjin prove {reason}: {proof['refusal'] or proof['findings']}")
+    detail = proof["refusal"] or proof["findings"]
+    if code == 5:
+        print(f"Jin could not answer: {detail}")
+    else:
+        print(f"ccjin prove {'refused' if code == 3 else 'cannot run'}: {detail}")
     return NO_VERDICT

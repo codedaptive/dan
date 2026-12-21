@@ -1,4 +1,4 @@
-"""Prove a Jin worktree or run one folder or file."""
+"""Prove a Jin worktree's whole tree, or run one folder or file."""
 import os
 import sys
 from pathlib import Path
@@ -6,7 +6,9 @@ from pathlib import Path
 from dan.zone._kind_runs import _kind_runs
 from dan.zone._pytest_args import _pytest_args
 from dan.zone._pytest_files import _pytest_files
+from dan.zone.ccjin_unselected import ccjin_unselected
 from dan.zone.comma_dir_refused import comma_dir_refused
+from dan.zone.constants import REFUSED
 from dan.zone.jin_team import jin_team
 from dan.zone.lane_run_tmpdir import lane_run_tmpdir
 from dan.zone.narrowed_no_run import narrowed_no_run
@@ -33,8 +35,10 @@ def cmd_test_one(args, *, ports):
     jin = jin_team(ports.env, ports=ports)
     allowed = None if jin else whole_set_swift_target(root, target, ports=ports)
     if whole_set_refused(root, target, ports=ports, swift_target_ok=allowed is not None):
-        return 5
+        return REFUSED
     if jin:
+        if ccjin_unselected(root, target, ports=ports):
+            return REFUSED
         return prove(root, ports=ports)
     if allowed is not None:
         return run_swift_target(root, target, *allowed, ports=ports)

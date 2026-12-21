@@ -5,6 +5,7 @@ from pathlib import Path
 from dan.model.errors import CouldNotRunRefusal
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
+from dan.zone.ccjin_unselected import ccjin_unselected
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.code_hash import code_hash
 from dan.zone.constants import COULD_NOT_RUN, REFUSED
@@ -51,15 +52,19 @@ def cmd_job_submit(args, *, ports):
         return cmd_test(test_args, ports=ports)
     if whole_set_refused(root, o["scope"] or _zone_dir(ports=ports), ports=ports):
         return REFUSED
-    # The folder goes to widen_request before the record and the run read the tree;
-    # widen_request's own rules decide whether anything changes.
-    widen_request(root, ports.env, ports=ports)
     use_jin = jin_team(ports.env, ports=ports)
+    if use_jin and ccjin_unselected(root, o["scope"], ports=ports):
+        return REFUSED
+    widen_request(root, ports.env, ports=ports)
     if use_jin and ports.which("ccjin", path=ports.env.get("PATH", "")) is None:
         print("zone-tool: ccjin is not on PATH, so the runner cannot start ccjin prove", file=sys.stderr)
         return 2
+    return _submit(root, o, test_args, deadline, use_jin, ports=ports)
+
+
+def _submit(root, o, test_args, deadline, use_jin, *, ports):
     if use_jin:
-        tree_hash = None                # guard_run runs no type check on a ccjin team, so it reads no tree hash
+        tree_hash = None
     elif o["cached"] or o["single"]:
         hit, _, before, _, _ = record_hit(root, o["key"], o["salt"], o["scope"], " ".join(o["cmd"]), ports=ports)
         if hit:
@@ -75,10 +80,15 @@ def cmd_job_submit(args, *, ports):
     if refusal:
         print(refusal, flush=True)
         return COULD_NOT_RUN if isinstance(refusal, CouldNotRunRefusal) else REFUSED
+    return _queue_job(root, o, test_args, deadline, use_jin, ports=ports)
+
+
+def _queue_job(root, o, test_args, deadline, use_jin, *, ports):
+    q = ports.queue
     record = str(record_path(root, o["key"]))
     ticket = why = None
     try:
-        ticket, written = enqueue(q, new_job(root, o, ports=ports), o["single"], ports=ports)
+        ticket, written = enqueue(q, new_job(root, o, ports=ports), o["single"], ports=ports, prove=use_jin)
         why = ensure_runner(q, deadline=deadline, ports=ports) if written else None
     except Exception as e:
         why = f"the queue failed: {type(e).__name__}: {e}"

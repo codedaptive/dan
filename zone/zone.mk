@@ -136,12 +136,11 @@ ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(C
 ZONE_TEST_ONE_FLAGS ?= --cached --single
 ZONE_TEST_ONE_DEFAULT_CMD = $(MAKE) --no-print-directory test-one DIR=$(DIR)
 ZONE_TEST_ONE_CMD ?= $(ZONE_TEST_ONE_DEFAULT_CMD)
-define zone_capture_team_cmd
-define ZONE_TEST_ONE_TEAM_CMD
-$(value ZONE_TEST_ONE_CMD)
+define zone_nl
+
+
 endef
-endef
-$(eval $(zone_capture_team_cmd))
+$(eval define ZONE_TEST_ONE_TEAM_CMD$(zone_nl)$(value ZONE_TEST_ONE_CMD)$(zone_nl)endef)
 zone_jin_result = $(if $(filter failed,$(firstword $(1))),$(error zone-tool jin-team $(1)),$(1))
 ZONE_JIN_TEAM = $(eval ZONE_JIN_TEAM := $(if $(CODETEAM_MANIFEST),$(call zone_jin_result,$(shell \
 	MAKEFLAGS='$(subst ','\'',$(MAKEFLAGS))'; { $(zone_skip_no_exec) } >/dev/null; \
