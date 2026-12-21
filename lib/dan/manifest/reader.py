@@ -25,6 +25,8 @@ def uses_jin(team: Team, *, strict: bool = False) -> bool:
 def runs_ccjin(team) -> bool:
     """Read root files through the landing team's settings or the session team's manifest."""
     if hasattr(team, "c"):
+        if type((team.m.get("land") or {}).get("jin")) is int:
+            return jin2(team.m)
         return jin2(team.m) or "jin.toml" in (team.c("root_files", []) or [])
     return uses_jin(team.m, strict=True)
 
