@@ -137,7 +137,11 @@ For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `bu
 - Framework: `#[test]`, integration tests in `tests/`
 - Location and naming:
 - Fixtures and helpers:
-- Run: `make zone-test-one DIR=<folder>`, or `make zone-test` for the zone suite
+- Run: `make zone-test-one DIR=<folder>`, or `make zone-test` for the zone suite. On a team without Jin, `test-one`
+  runs a crate's `tests/<stem>.rs` as `cargo test -p <package> --test <stem>` in the unit group, whether the lane owns
+  the crate as a folder or file by file; a landing's unit plan runs no cargo. A `.rs` DIR that plans no test (a
+  `src/` file, or `tests/<stem>.rs` outside the unit group) is refused with exit 5, and the line names the crate run
+  `make zone-test-one DIR=<crate folder> GROUP=<group>`.
 - Example test:
 
 ## Python

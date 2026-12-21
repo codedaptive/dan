@@ -57,6 +57,7 @@ class Ports(ZoneContext):
     launchd: Launchd
     tree_cpu: Callable[[int], dict[int, float] | None]
     request_changes: Callable[[Path], list[str] | None] | None = None
+    job_pid_alive: Callable[[dict], bool] | None = None
 
 
 def local_time(clock: Clock) -> datetime:

@@ -108,6 +108,9 @@
 - A named Swift suite selects each matching unit and integration target once — tests/zone/unit/test_swift_suites.py::test_swift_plan
 - A Swift child gets its target's group and reports failures or zero executed tests — tests/zone/unit/test_swift_suites.py::test_run_swift
 - A Swift filter miss exits 6 without starting any other test — tests/zone/unit/test_swift_suites.py::test_swift_empty_plan
+- A changed Swift target named by its folder runs by name as a request target only in a request folder — tests/zone/unit/test_swift_suites.py::test_swift_request_target
+- A folder- or file-owned crate's tests/<stem>.rs plans as a unit cargo run on a team without Jin; a landing plans none — tests/zone/integration/test_zone_tool_repo_scripts.py::test_plan_cargo
+- A .rs DIR that plans no test is refused with exit 5, naming its crate run — tests/zone/integration/test_zone_tool_kind_legs.py::test_cargo_test_one
 - A saved sparse request is clean while private edits are dirty — tests/zone/integration/test_request_commit.py::test_commit_state
 - A damaged guard file prevents any check and is preserved — tests/zone/integration/test_review_records.py::test_damaged_guard_file
 - Review findings retain their owner, work order and severity — tests/zone/integration/test_review_records.py::test_review_findings
@@ -190,6 +193,7 @@
 - Checker identity distinguishes quoted text from comments — tests/zone/integration/test_zone_tool_run_check.py::test_words
 - Scope discovery excludes unused Rust ports — tests/zone/integration/test_zone_tool_scope_ports.py::test_scope_dirs_keeps_an_unused_rust_port_out
 - Cancellation clears the queued environment — tests/zone/integration/test_zone_tool_settled_env.py::test_cancel_queued_job_writes_empty_env
+- A stop never signals a reused pid: cancel sends SIGTERM only when the job's pid is alive and started no later than its start stamp, otherwise it writes the stop and says no signal was sent — tests/zone/unit/test_zone_tool_job_line.py::test_job_cancel
 - Settled jobs discard their environment — tests/zone/integration/test_zone_tool_settled_env.py::test_update_job_settled_state_writes_empty_env
 - Pending and active jobs retain their environment — tests/zone/integration/test_zone_tool_settled_env.py::test_write_unsettled_job_keeps_env
 - Runner overrides accept absolute and home-relative paths — tests/zone/unit/test_zone_tool_start_runner.py::test_start_runner_launch_path

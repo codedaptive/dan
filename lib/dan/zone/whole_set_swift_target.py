@@ -4,6 +4,7 @@ from dan.zone.package_of import package_of
 from dan.zone.read_changed_paths import read_changed_paths
 from dan.zone.storage import is_dir, is_file
 from dan.zone.swift_targets import GROUP_FOLDERS, in_folder, swift_targets
+from dan.zone.whole_set_in_request import whole_set_in_request
 
 
 def _declared(package: Path, path: Path, *, ports) -> tuple[str, str] | None:
@@ -23,8 +24,9 @@ def _declared(package: Path, path: Path, *, ports) -> tuple[str, str] | None:
 
 
 def whole_set_swift_target(root: Path, target: str, *, ports) -> tuple[str, str, str] | None:
-    """The package, test target name and group (from its folder) when the request changed the declared folder."""
     try:
+        if not whole_set_in_request(root, ports=ports):
+            return None
         resolved = ports.files.resolve(root)
         expanded = ports.expand(target)
         path = ports.files.resolve(root / expanded)
