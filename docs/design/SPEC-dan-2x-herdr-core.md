@@ -113,6 +113,18 @@ not tied to hc: each is ordered on its own once step 1 has landed, beside step 2
    the real hc, a small script that reports its status (OSC 7501) shows every state (idle, working, blocked with its
    kind, done and error) and the turn events, through the port's events. No test starts a model. No caller moves to
    the port in step 1. The panes port stays until step 9.
+
+   **Landed port:** `version`, `run`, `list`, `get`, `label`, `send`, `wait`, `interrupt`, `keys`, `read`, `kill`,
+   `rm` and `events`. Every call except `version` accepts an optional machine; adding machines is not part of this
+   port. `run` appends an optional task as the last argv word, and labels are plain maps. Terminal status is the
+   effective status: the root record, or a blocked child record when there is no root record. hc errors are exposed
+   as `TerminalError` with kind, message and hint.
+
+   `SocketTerminals` uses newline-delimited JSON-RPC over the supplied Unix socket; it does not start hc. On first
+   use it reads `hello` and `server.status` and refuses an unsupported core with kind `unsupported_core` and an
+   `hc update` hint. `events` subscribes when called on its own connection, skips heartbeats and ends after the
+   requested idle period without a matching event. The contract suite exercises the fake and a private hc; its status
+   agent reports OSC 7501 states without starting a model.
 2. **One seat end to end** (creator, 2026-12-17, dan-2x #275, #278): start one seat through the port, deliver one
    message, see its turn end from events, stop it, as §11 says. **Done:** §11.6.
 3. **Team memory** (creator, 2026-12-17, dan-2x #203): the port, its two adapters, the fake, the contract suite and
@@ -189,6 +201,10 @@ It waits on two changes to Jin, which Jin-Creator has taken on (creator, 2026-12
 When both have shipped, the map is tried again from the designer's report and Orc-Dan2x's three `cjin init` outputs,
 which are kept as the record.
 
+The Jin contract also follows Jin 2.0.15 for an unknown proof level: exit 4, a refusal naming the level, and a
+`fault` with reason `unknown-level` and a `slower_path`. The fake returns the same tool-fault shape; the proof record's
+`fault` field is optional.
+
 ## 10. Team memory
 
 Bob, 2026-12-17, through creator (dan-2x #174, #194). Bob's part: agents act only through Dan's verbs, never on
@@ -237,8 +253,14 @@ team's folder, and the manifest picks one.
 
 The manifest chooses: `[memory] backend = "moot"` or `"files"`.
 
-- With no key, the backend is moot when the memory plugin is installed (the test in SPEC-branch-flow-v5.5 §24), and
-  files otherwise.
+- With no key, the backend is picked once, the first time any Dan program needs the team's memory. It is moot when
+  the memory plugin is installed (the test in SPEC-branch-flow-v5.5 §24.1), and files otherwise.
+  - The pick is written to `<team home>/ledger/memory-backend` as one word, `moot` or `files`. The file is only ever
+    created, never replaced, so two programs that pick at the same moment keep one answer.
+  - Every later pick reads that file and never tests the plugin again. A plugin installed or removed while the team
+    runs changes nothing.
+  - Only the program's pick names that file.
+- A key, when set, always wins over the file.
 - The choice holds for the whole team. Nothing switches backend on its own.
 
 | Record | files | moot |
@@ -275,7 +297,8 @@ The manifest chooses: `[memory] backend = "moot"` or `"files"`.
 
 1. The port, both adapters, the fake and the contract suite are on `develop-2.x`. The suite passes against the fake,
    the files adapter and a scratch moot estate.
-2. The five verbs work on a team on each adapter.
+2. The five verbs work on a team on each adapter. A team with no `[memory]` key keeps its first pick after the
+   memory plugin is installed or removed.
 3. The readers named in §10.5 go through the port. No Dan code outside the two adapters names the files or the moot
    subjects.
 

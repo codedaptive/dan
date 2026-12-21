@@ -1,6 +1,8 @@
-"""Ting's index of a folder Dan makes or removes. Every folder land makes is a git worktree of the team's repo clone,
-and Ting holds one base index of that clone: each folder is registered as an overlay over it when it is made, and
-unregistered when it is removed."""
+"""Register each worktree as a Ting overlay without seeding it first.
+
+A failed registration is reported and leaves the folder unindexed.
+Run `ccting init -y` only when the clone has no base index.
+"""
 from __future__ import annotations
 
 import sys
@@ -9,34 +11,32 @@ from pathlib import Path
 from dan.model.errors import ProcessError
 from dan.ports.landing import LandingPorts
 
-_SEED_THEN_REGISTER = ('"$0" project seed "$1" && exec "$0" project register "$1" --base "$2" --kind overlay'
-                       ' || exec "$0" init -y "$1"')
-
 
 def index_folder(ports: LandingPorts, folder: Path) -> None:
-    """`ccting project seed <folder>`, then `ccting project register <folder> --base <repo clone> --kind overlay`,
-    best effort: register turns the seeded index into the overlay. With no base index on the clone
-    (.ccting/ccting.db), or a seed that fails, `ccting init -y <folder>` as before."""
+    """Register directly against the base index. Use `init -y` only without a base.
+
+    Report registration failures on stderr and leave the folder unindexed.
+    """
     ccting = _ccting(ports)
     if not ccting:
         return
-    base = _indexed_clone(ports, folder)
-    if base and _ting(ports, [ccting, "project", "seed", str(folder)], folder) == 0:
-        _ting(ports, [ccting, "project", "register", str(folder), "--base", str(base), "--kind", "overlay"], folder)
-    else:
-        _ting(ports, [ccting, "init", "-y", str(folder)], folder)
+    base, _ = _indexed_clone(ports, folder)
+    _ting(ports, [ccting, *_index_args(folder, base)], folder)
 
 
 def index_folder_later(ports: LandingPorts, folder: Path) -> None:
-    """index_folder started detached, so a cut never waits on Ting (Dan2x-Creator #15)."""
+    """Run the same indexing command detached, without a fallback on failure.
+
+    Append output and exit status to ccting-index.log in the folder's own
+    Git directory, outside the worktree.
+    """
     ccting = _ccting(ports)
     if not ccting:
         return
-    base = _indexed_clone(ports, folder)
-    argv = (["/bin/sh", "-c", _SEED_THEN_REGISTER, ccting, str(folder), str(base)] if base
-            else [ccting, "init", "-y", str(folder)])
+    base, log = _indexed_clone(ports, folder)
+    argv = ["/bin/sh", "-c", '"$0" "$@"; echo "ccting exited $?"', ccting, *_index_args(folder, base)]
     try:
-        ports.proc.spawn_detached(argv, cwd=str(folder))
+        ports.proc.spawn_detached(argv, cwd=str(folder), log=str(log) if log else None)
     except ProcessError as error:
         print(f"ccting {folder}: {error}", file=sys.stderr)
 
@@ -50,19 +50,28 @@ def forget_folder(ports: LandingPorts, folder: Path) -> None:
         _ting(ports, [ccting, "uninit", "--force", str(folder)], folder)
 
 
-def _indexed_clone(ports: LandingPorts, folder: Path) -> Path | None:
-    """The repo clone the folder is a worktree of (its git common dir's parent) when the clone holds Ting's base
-    index; else None."""
+def _index_args(folder: Path, base: Path | None) -> list[str]:
+    if base is None:
+        return ["init", "-y", str(folder)]
+    return ["project", "register", str(folder), "--base", str(base), "--kind", "overlay"]
+
+
+def _indexed_clone(ports: LandingPorts, folder: Path) -> tuple[Path | None, Path | None]:
+    """Return the indexed clone and the worktree's private log path when available."""
     try:
-        result = ports.proc.run(["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                                stdin=None)
+        result = ports.proc.run(["git", "-C", str(folder), "rev-parse", "--path-format=absolute",
+                                 "--git-common-dir", "--git-dir"], stdin=None)
     except ProcessError:
-        return None
-    common = Path(result.stdout.decode().strip()) if not result.returncode and result.stdout.strip() else None
-    if common is None or common.name != ".git":
-        return None
+        return None, None
+    if result.returncode or not result.stdout:
+        return None, None
+    dirs = result.stdout.decode().splitlines()
+    common = Path(dirs[0])
+    log = Path(dirs[1]) / "ccting-index.log" if len(dirs) > 1 and dirs[1] else None
     files = getattr(ports, "files", None)
-    return common.parent if files and files.exists(common.parent / ".ccting" / "ccting.db") else None
+    if common.name == ".git" and files and files.exists(common.parent / ".ccting" / "ccting.db"):
+        return common.parent, log
+    return None, log
 
 
 def _ccting(ports: LandingPorts) -> str | None:
@@ -70,13 +79,12 @@ def _ccting(ports: LandingPorts) -> str | None:
     return find_tool("ccting")[0] if find_tool else None
 
 
-def _ting(ports: LandingPorts, argv: list[str], folder: Path) -> int | None:
+def _ting(ports: LandingPorts, argv: list[str], folder: Path) -> None:
     try:
         result = ports.proc.run(argv, cwd=str(folder), stdin=None)
     except ProcessError as error:
         print(f"ccting {' '.join(argv[1:3])} {folder}: {error}", file=sys.stderr)
-        return None
+        return
     if result.returncode:
         print(f"ccting {' '.join(argv[1:3])} {folder} exited {result.returncode}: {result.text().strip()}"
               f" {result.stderr.decode(errors='replace').strip()}", file=sys.stderr)
-    return result.returncode
