@@ -77,6 +77,8 @@ owns = [
         "tests/program/test_land_namespace.py",
         "tests/program/test_land_service.py",
         "tests/unit/test_landing_*.py",
+        "tests/integration/test_landing_*.py",
+        "tests/integration/test_land_*.py",
         "tests/unit/landing_cases.py",
         "lib/dan/program/land_queue.py",
         "lib/dan/testing/landing_folders.py",
@@ -95,7 +97,7 @@ job = "Landing: bin/codeteam-land and lib/dan/landing (v5.4 and v5.5 stages: que
 name = "runtime"
 path = "."
 role = "zone"
-owns = [
+owns = ["lib/dan/runtime/api_resume/backup_sweep.py", "lib/dan/runtime/backup_remote.py", "lib/dan/runtime/backup_target.py", "lib/dan/runtime/mirror_target.py", "lib/dan/runtime/sweep_plan.py", "tests/runtime/integration/test_backup_private_mirror.py", "tests/runtime/test_mirror_target.py", 
         "lib/dan/testing/runtime.py",
         "zone/tests/test_statusline.py",
         "tests/program/golden/codeteam-continue.json",
@@ -245,6 +247,58 @@ owns = [
         "tests/runtime/tests/integration",
         "tests/runtime/tests/unit",
         "zone/tests/statusline.sh",
+        "tests/runtime/integration/test_cmd_init_tiers.py",
+        "tests/runtime/integration/test_codegraph_run.py",
+        "tests/runtime/integration/test_delete_github_copies.py",
+        "tests/runtime/integration/test_detached_on_base.py",
+        "tests/runtime/integration/test_history_problem.py",
+        "tests/runtime/integration/test_init_hand_steps.py",
+        "tests/runtime/integration/test_init_machine_steps.py",
+        "tests/runtime/integration/test_init_trust_folders.py",
+        "tests/runtime/integration/test_lane_row_waits.py",
+        "tests/runtime/integration/test_lead_paths_wo.py",
+        "tests/runtime/integration/test_manifests_load.py",
+        "tests/runtime/integration/test_package_checks.py",
+        "tests/runtime/integration/test_patrol_branches.py",
+        "tests/runtime/integration/test_plan_check.py",
+        "tests/runtime/integration/test_preflight_lookup_cli.py",
+        "tests/runtime/integration/test_provision_claude.py",
+        "tests/runtime/integration/test_record_plan.py",
+        "tests/runtime/integration/test_refresh_live_cwds.py",
+        "tests/runtime/integration/test_refuse_manifest_history.py",
+        "tests/runtime/integration/test_remote_backup_warning.py",
+        "tests/runtime/integration/test_session_ports.py",
+        "tests/runtime/integration/test_teardown_backup_warning.py",
+        "tests/runtime/integration/test_tmux_add.py",
+        "tests/runtime/integration/test_v1_backup.py",
+        "tests/runtime/integration/test_v55_companions.py",
+        "tests/runtime/integration/test_v55_decide_and_commit_render.py",
+        "tests/runtime/integration/test_v55_detached.py",
+        "tests/runtime/integration/test_v55_idle_exit_default.py",
+        "tests/runtime/integration/test_v55_launch.py",
+        "tests/runtime/integration/test_v55_maintenance.py",
+        "tests/runtime/integration/test_v55_ownership.py",
+        "tests/runtime/integration/test_v55_request_backups.py",
+        "tests/runtime/integration/test_v55_request_branch_sweep.py",
+        "tests/runtime/integration/test_v55_roles.py",
+        "tests/runtime/integration/test_v55_session_env.py",
+        "tests/runtime/integration/test_v55_setup.py",
+        "tests/runtime/integration/test_v55_supervisor.py",
+        "tests/runtime/integration/test_v55_wo_finished.py",
+        "tests/runtime/integration/test_v55_workflow.py",
+        "tests/runtime/integration/test_init_*",
+        "tests/runtime/integration/test_lane_*",
+        "tests/runtime/integration/test_patrol_*",
+        "tests/runtime/integration/test_plan_*",
+        "tests/runtime/integration/test_preflight_*",
+        "tests/runtime/integration/test_record_*",
+        "tests/runtime/integration/test_refuse_*",
+        "tests/runtime/tests/integration/test_codeteam_move_copy_loop.py",
+        "tests/runtime/tests/integration/test_rt_alive.py",
+        "tests/runtime/tests/integration/test_orc_pathspec.py",
+        "tests/program/integration/test_loop_modules.py",
+        "tests/program/integration/test_runtime_bindings.py",
+        "zone/tests/integration/test_statusline.py",
         ]
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
@@ -618,7 +672,9 @@ owns = [
         "zone/tests/integration/test_agent_effort_guard_hook.py",
         "zone/tests/test_warm_lock_record.py",
         "zone/tests/hook_cases",
-        "zone/tests/validation/test_hook_*.py"
+        "zone/tests/validation/test_hook_*.py",
+        "tests/runtime/integration/test_provenance_backporter.py",
+        "tests/runtime/integration/test_zone_restart_refuse.py",
         ]
 deps = ["shared", "buildq", "runtime", "land", "zonetool", "loop"]
 job = "Hooks: lib/dan/hooks and share/claude-hooks, the session hooks (zone-guard, harness-guard, agent-effort and the rest), and their tests."
@@ -784,7 +840,52 @@ owns = [
         "zone/tests/test_launchd.py",
         "tests/unit/conftest.py",
         "zone/tests/conftest.py",
-        "zone/tests/integration/conftest.py"
+        "zone/tests/integration/conftest.py",
+        "tests/integration/test_codeteam_batch_landed.py",
+        "tests/integration/test_codeteam_batch_send_back.py",
+        "tests/integration/test_codeteam_carried_order.py",
+        "tests/integration/test_codeteam_carried_orders.py",
+        "tests/integration/test_codeteam_checkout_notice.py",
+        "tests/integration/test_codeteam_dir_paths.py",
+        "tests/integration/test_codeteam_failing_test_callees.py",
+        "tests/integration/test_codeteam_failure_frames.py",
+        "tests/integration/test_codeteam_itest_lock.py",
+        "tests/integration/test_codeteam_keep_stage2_records.py",
+        "tests/integration/test_codeteam_land_one.py",
+        "tests/integration/test_codeteam_mail_route.py",
+        "tests/integration/test_codeteam_newest_write.py",
+        "tests/integration/test_codeteam_program_modules.py",
+        "tests/integration/test_codeteam_queue_batch.py",
+        "tests/integration/test_codeteam_reaching_tests.py",
+        "tests/integration/test_codeteam_runner_jobs.py",
+        "tests/integration/test_codeteam_seed_zones.py",
+        "tests/integration/test_codeteam_shell_gate.py",
+        "tests/integration/test_codeteam_tmux_terminal_start.py",
+        "tests/integration/test_codeteam_unlanded_commits.py",
+        "tests/integration/test_codeteam_unscoped_reach.py",
+        "tests/integration/test_codeteam_warm_itest.py",
+        "tests/integration/test_dan_layers.py",
+        "tests/integration/test_dan_manifest.py",
+        "tests/integration/test_dan_model.py",
+        "tests/integration/test_dan_owning_zone.py",
+        "tests/integration/test_dan_read_tail.py",
+        "tests/integration/test_dan_timefmt.py",
+        "tests/integration/test_dan_transcripts.py",
+        "tests/integration/test_host_reservation.py",
+        "tests/integration/test_lane_branch_head.py",
+        "tests/integration/test_lane_load_walls.py",
+        "tests/integration/test_lane_own_owns.py",
+        "tests/integration/test_lane_path_matches.py",
+        "tests/integration/test_lane_rel_path.py",
+        "tests/integration/test_loose_owned_tests.py",
+        "tests/integration/test_refresh_lanes.py",
+        "tests/integration/test_rit_roots.py",
+        "zone/tests/integration/test_hang_rule.py",
+        "zone/tests/integration/test_lane_walls.py",
+        "zone/tests/integration/test_launchd.py",
+        "zone/tests/integration/test_move_zones_docs.py",
+        "tests/program/integration/test_land_history.py",
+        "tests/runtime/integration/test_backup_exclusions.py",
         ]
 deps = ["land", "buildq", "zonetool", "runtime"]
 job = "Shared: the shared Dan packages, checkout policies, jj library and remaining share helpers, and their tests."
@@ -874,7 +975,8 @@ CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 take
 [land]
 docs_model = "gpt-6.1-terra"   # Bob 12-11: Terra writes the docs, Sol 6.1 reviews until Terra is proven
 enabled = true   # switched on at the v5 move-over, 2026-11-08
-jin = 2   # Jin 2.0 (ccjin) proves this team's changes (creator 2026-12-15, Dan switch; recorded at 1ba6b02ad)
+jin = 0   # Jin OFF (Bob 12-21, master switch): tests run through make zone-test-one / zone-test; was 2 (creator 12-15 Dan switch)
+skip_tests = ["bin/dan", "bin/dan/*"]   # bin/dan is a link to lib/dan; the make path runs lib/dan once (creator 12-21)
 check = "/Users/bob/devlop/team-dan/design/dan/bin/codeteam-land /Users/bob/devlop/team-dan/design/dan/teams/codeteam-jj.toml tool-check"   # Python syntax is a Tao rule now (orc cbf7717f); was bin/py-syntax-check
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
@@ -891,7 +993,7 @@ rit_selector = "rit_"
 v55 = true
 history = "ccwuji"   # the move from jj (SPEC v5.5 §11 step 3; Bob 12-08: switch now), creator 12-08
 # The root conftest loads dan.testing even in a sparse folder built without check covers.
-root_files = ["pyproject.toml", "conftest.py", "lib", "tao.toml", "tao", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles", "v2/codeteam2", "scripts/owner_problems.py"]   # + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08; v2/codeteam2: bin/codeteam2 links to it and Jin must reach the link, Orc-Dan #35255, creator 12-17; scripts/owner_problems.py: zone/tests/validation/test_hook_owners.py imports it, until it moves into lib/dan after M1, loop #36268, creator #36280)
+root_files = ["pyproject.toml", "conftest.py", "lib", "tao.toml", "tao", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles", "v2/codeteam2", "v2/tools", "scripts/owner_problems.py"]   # v2/tools: pyproject.toml puts it on pythonpath, land tests need it (Coord-land, creator 12-19); + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08; v2/codeteam2: bin/codeteam2 links to it and Jin must reach the link, Orc-Dan #35255, creator 12-17; scripts/owner_problems.py: zone/tests/validation/test_hook_owners.py imports it, until it moves into lib/dan after M1, loop #36268, creator #36280)
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]
