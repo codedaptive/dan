@@ -50,8 +50,19 @@ a model or reads an API token (dan-2x #30).
   seats start through `claude-home`, which has the login.
 - `terminal.send` answered `{started: true, status: done, turn: 1}`.
 
-Not yet seen: `blocked` for a permission prompt (auto mode ran the command); Codex in a real turn; behaviour with a
-team's number of agents; Antigravity.
+A seat started through its launch script, seen once by the seat-pieces lead on 2026-12-20 (§11.5): `bash`, then
+`claude-home`, with no `CODETEAM_CLAUDE_BIN`, in a scratch `HC_SESSION`.
+
+- Claude Code reports its status to hc when the launch script's `bash` starts it.
+- In a folder Claude has not seen, the seat opens on status `blocked`, kind `permission`, msg `trust this folder`. After
+  Enter the status goes null, then `idle`.
+- A turn goes `working` (with a progress value), then `done`, then a turn event `{turn: 1, state: done}`.
+- `/exit` sent by `terminal.send` answers `{started: false, status: done, turn: 1}`. About 0.5 s later a `finished`
+  event comes with `exit_code` 0, `reason` `exited` and `signal` null. No dialog is shown.
+- The hc server passes its caller's environment to the seat (`CLAUDE_CODE_CHILD_SESSION` and the caller's task list),
+  so the hc server that starts a team's seats needs a clean environment (step 5).
+
+Not yet seen: Codex in a real turn; behaviour with a team's number of agents; Antigravity.
 
 ## 3. What herdr-core gives Dan
 

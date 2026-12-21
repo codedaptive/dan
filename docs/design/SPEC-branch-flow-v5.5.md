@@ -1002,8 +1002,10 @@ publishes it alone, and it is reviewed after it publishes, every finding fix-for
    lands" does not apply to Ting.
 
    Land also starts Ting indexing for its zone, request and integration folders. When the git common directory's
-   parent has a `.ccting/ccting.db`, Ting seeds the folder and registers it as an overlay over that clone. Folder
-   cuts and integration-folder preparation start this work detached. Before removing an indexed folder, land asks
+   parent has a `.ccting/ccting.db`, land registers the folder directly with Ting as an overlay over that clone,
+   without a seed step. Otherwise it runs `ccting init -y` for the folder. A failed registration does not trigger
+   `init`. Folder cuts and integration-folder preparation start this work detached; when the worktree's Git directory
+   is known, output and the exit status go to its `ccting-index.log`. Before removing an indexed folder, land asks
    Ting to remove its project registration and then uninitialise the folder. These operations are best effort.
 
    Earlier, the **CodeGraph server spec** (`team-codegraph/SPEC-codegraph-server-2026-10-30.md`):
