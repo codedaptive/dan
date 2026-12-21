@@ -9,6 +9,8 @@ from dan.model.errors import ProcessError
 if TYPE_CHECKING:
     from dan.ports.proc import Proc
 
+STATUS_TIMEOUT = 30.0
+
 
 class TingIndex(IndexReady):
     def __init__(self, proc: Proc, binary: str) -> None:
@@ -17,9 +19,10 @@ class TingIndex(IndexReady):
 
     def ready(self, folder: str) -> bool:
         try:
-            result = self.proc.run([self.binary, "status", "--json", folder], capture="both", stdin=b"")
-        except ProcessError:
-            return True
+            result = self.proc.run([self.binary, "status", "--json", folder], timeout=STATUS_TIMEOUT,
+                                   capture="both", stdin=b"")
+        except ProcessError as error:
+            return error.timeout is None
         if result.returncode == 75:
             return False
         try:

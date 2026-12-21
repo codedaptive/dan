@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 from dan.buildq.log_answered import log_answered
-from dan.buildq.runner import runner_reconcile
 from dan.buildq.runner.runner import Runner
 from dan.model.process import Result
 
@@ -86,20 +85,6 @@ def test_stopped_run_is_broken_even_with_fresh_pass_record(queue, ports, monkeyp
     saved = runner.queue.read("test-ticket")
     assert saved["state"] == "broken"
     assert saved["reason"] == "hung: silent idle run"
-
-
-def test_slot_ignores_timeout_file_and_stays_running(queue, ports, monkeypatch):
-    runner, kills = queue
-    runner.write("test-ticket", {"kind": "slot", "tool": "swift", "started": 1})
-    ports.files.write_atomic(runner.q.parent / "slot-timeout", "1\n")
-    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid: "swift test")
-    for now in range(600, 60001, 600):
-        ports.clock.sleep(600)
-        runner.reconcile()
-    assert kills == []
-    saved = runner.queue.read("test-ticket")
-    assert saved["state"] == "running"
-    assert "stopped" not in saved
 
 
 def test_spawn_does_not_add_timeout(queue, ports):

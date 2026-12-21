@@ -1,8 +1,11 @@
 # codechi:test zit
 import json
 
+from dataclasses import replace
+
 import pytest
 from dan.buildq.runner import runner_start
+from dan.buildq.runner.ccjin_admits import ccjin_admits
 from dan.buildq.runner.constants import SHARES
 from dan.buildq.runner.guard import Guard
 from dan.buildq.runner.runner import Runner
@@ -47,8 +50,8 @@ def full_moot(n=8):
 
 SAME_PORT = {"worktree": "/tmp/test-worktree", "key": "one pkg/rust/x"}
 POST = {"class": "post"}
-# Each row: jobs, swap fraction, and starts as (ticket, guarantee). Run starts are in spawn order;
-# slot starts are marked without spawning. Budget 8, each job costs 1.
+FULL = {"kind": "slot", "tool": "ccjin", "command": ["ccjin", "prove", "--level", "zit", "--full", "--because", "x"]}
+PLAIN = {"kind": "slot", "tool": "ccjin", "command": ["ccjin", "prove", "--level", "zut"]}
 START_ROWS = {
     "idle-team-starts-over-full-budget": (full_moot() + [job("mq"), job("t", "team-tessera")], 0.0, [("t", "team")]),
     "guarantee-in-first-running-write": ([job("t", "team-tessera")], 0.0, [("t", "team")]),
@@ -95,6 +98,23 @@ START_ROWS = {
         full_moot() + [job("quick" + str(i), state="running", guarantee="quick") for i in range(3)]
         + [job("a-late", submitted=9, kind="slot", tool="cargo"),
            job("z-early", submitted=2, kind="slot", tool="cargo")], 0.0, [("z-early", "quick")]),
+    "jin-slots-full-plain-prove-waits": (
+        [job("p1", state="running", **PLAIN), job("p2", state="running", **PLAIN),
+         job("p3", "team-b", **PLAIN)], 0.0, []),
+    "long-lane-full-prove-beside-full-jin-slots": (
+        [job("p1", state="running", **PLAIN), job("p2", state="running", **PLAIN),
+         job("f", "team-a", **FULL)], 0.0, [("f", "long")]),
+    "long-lane-plain-prove-gets-jin-slot": (
+        [job("f", state="running", guarantee="long", **FULL), job("p1", state="running", **PLAIN),
+         job("p2", "team-b", **PLAIN)], 0.0, [("p2", "team")]),
+    "long-lane-one-at-a-time": (
+        [job("f1", state="running", guarantee="long", **FULL), job("f2", "team-b", **FULL)], 0.0, []),
+    "share-leaves-out-full-proves": (
+        [job("f", state="running", guarantee="long", **FULL), job("p1", state="running", **PLAIN, **{"class": "land"}),
+         job("f2", "team-b", **FULL), job("p2", "team-c", **PLAIN, **{"class": "land"})], 0.0, [("p2", "team")]),
+    "long-lane-oldest-first": (
+        [job("late", "team-a", submitted=9, **FULL), job("early", "team-b", submitted=2, **FULL)],
+        0.0, [("early", "long")]),
 }
 
 HISTORY = {
@@ -166,3 +186,42 @@ def test_jin_slots_shared_by_proofs_and_slot_clients(setup_runner, ports, tmp_pa
     runner.start_jobs(load_config(ports, runner.conf), guard)
     assert sum(j["state"] == "running" for t, j in runner.jobs.items() if t != "other") == limit
     assert runner.jobs["other"]["state"] == "running"
+
+
+@pytest.mark.parametrize("cls,running,waiting,slots,share,expected", [
+    pytest.param("land", ["land"] * 6, ["dev"], 8, 2, False, id="land-reserves-dev-share"),
+    pytest.param("dev", ["land"] * 6, ["dev"], 8, 2, True, id="dev-takes-reserved-share"),
+    pytest.param("land", ["land"] * 8, ["dev"], 8, 2, False, id="full-refuses-land"),
+    pytest.param("dev", ["land"] * 8, ["dev"], 8, 2, False, id="full-refuses-dev"),
+    pytest.param("land", ["land"] * 6, ["land"], 8, 2, True, id="idle-dev-lends-share"),
+    pytest.param("dev", ["dev"] * 2, ["land"], 8, 2, False, id="dev-reserves-land-share"),
+    pytest.param("land", ["dev"] * 2, ["land"], 8, 2, True, id="land-takes-reserved-share"),
+    pytest.param("land", ["land"] * 7, [], 8, 2, True, id="idle-dev-lends-last-slot"),
+    pytest.param("land", [], ["dev"], 2, 2, True, id="clamped-share-keeps-a-land-slot"),
+    pytest.param("dev", ["land"], ["dev"], 2, 2, True, id="clamped-share-admits-dev"),
+    pytest.param("dev", [], ["land"], 1, 2, True, id="one-slot-admits-dev"),
+    pytest.param("land", [], ["dev"], 1, 2, True, id="one-slot-admits-land"),
+    pytest.param("post", ["full"] * 6, ["dev"], 8, 2, False, id="other-classes-share-land-side"),
+    pytest.param("land", ["land"] * 7, ["dev"], 8, -1, True, id="negative-share-clamped-to-zero"),
+])
+def test_ccjin_admits(cls, running, waiting, slots, share, expected):
+    assert ccjin_admits(cls, running, waiting, slots, share) is expected
+
+
+CCJIN_SHARE_START_ROWS = {
+    "land-fills-its-share-dev-starts-to-its-share": (10, 4, {"land": 6, "dev": 2}),
+    "dev-idle-land-takes-every-slot": (10, 0, {"land": 8, "dev": 0}),
+    "land-idle-dev-takes-every-slot": (0, 10, {"land": 0, "dev": 8}),
+}
+
+
+@pytest.mark.parametrize("row", CCJIN_SHARE_START_ROWS)
+def test_ccjin_share_starts(setup_runner, row):
+    land, dev, expected = CCJIN_SHARE_START_ROWS[row]
+    classes = ["land"] * land + ["dev"] * dev
+    jobs = [job(f"slot-{i}", "team-a", kind="slot", tool="ccjin", submitted=i + 1, **{"class": cls})
+            for i, cls in enumerate(classes)]
+    runner, cfg, guard, _ = setup_runner(jobs)
+    runner.start_jobs(replace(cfg, ccjin_slots=8), guard)
+    assert {cls: sum(j["state"] == "running" and j["class"] == cls for j in runner.jobs.values())
+            for cls in ("land", "dev")} == expected

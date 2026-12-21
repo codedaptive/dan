@@ -8,14 +8,21 @@ The decisions made without Bob are decisions 134-160 in v2/DECISIONS.md, and the
 ## What it is
 
 One runner, `bin/codeteam-buildq`, decides which build or test starts. Every `make zone-test`, `make zone-test-one`
-(through `zone-tool job submit`) and every gated `swift`, `cargo` or `xcodebuild` call (through `bin/codeteam-slot`) is a
+(through `zone-tool job submit`) and every gated `swift`, `cargo`, `ccjin` or `xcodebuild` call (through `bin/codeteam-slot`) is a
 job file in `run/queue/`. A submitter gets a ticket at once and waits in bounded steps, so it can stop waiting while the
 job remains queued or running. The runner starts a run job as a detached `zone-tool test` (own session, its class's nice: `land` 0, `full` 2, `pre` and `post` 5, `dev` 10, never below
 the runner's own; the
 submitter's environment, its output to `Q/<ticket>.log`), and marks a slot job `running` so the waiting `codeteam-slot`
 execs `bin/buildq/slot/run_tool.py`, which runs its tool as a child (a gated `xcodebuild` under the silence
-watch, see Known limit), records the tool's exit in the job file and ends the way the tool did.
+watch), records the tool's exit in the job file and ends the way the tool did.
 
+A call inside a held slot (`CODETEAM_SLOT_HELD`) runs at once for every tool, `ccjin` included. Every slot job
+records its tool's resolved path as `binary`. A second submit of the same command in the same worktree while the
+first is queued joins it, waits and ends with its exit. On every pass the runner settles queued slot jobs whose
+submitters have gone.
+
+For a gated cargo call the slot client takes the first executable `cargo` on `PATH`, then looks in `$CARGO_HOME/bin`
+when `CARGO_HOME` is set, then in `~/.cargo/bin`. It skips the checkout's `bin/` and every `codeteam-slot` wrapper.
 A cargo call whose git top level is a request folder (`<team root>/wo/<zone>/<order>`, under a `team-*` root) runs
 with `CARGO_INCREMENTAL=0`, whatever the team manifest's `[env]` says (SPEC-cargo-incremental 1.1-1.2).
 `codeteam-slot` sets it in its cargo branch before any exec, so both a build a session runs there and a run job's
@@ -45,6 +52,10 @@ prints the bytes freed per folder and in total.
   team with nothing waiting. A job's team is its `team` field, or else the first `team-` folder of its worktree; a job
   with neither is in the shared pool only. Such a start writes
   `guarantee: "team"` into the job file with its `running` mark.
+- **Long lane:** a `ccjin prove --full` (a `ccjin` slot job whose command holds `prove` and `--full`) starts only in
+  the long lane. At most `LONG_MAX` (1) runs at once, oldest first, under guarantee `long`. The long lane is checked
+  before the team guarantee and, like the quick lane, runs outside the shared budget. A second `--full` prove waits
+  for the first and never takes a ccjin slot.
 - **Quick lane** (production D618, commit 87e7bb3; Bob 2026-11-22): after the team guarantee, while fewer than 4 (`QUICK_MAX`) jobs started
   by it are running, the oldest submitted queued job that takes seconds starts, outside the budget, the ceilings and the
   reservation. A job is quick when it is a cargo slot build (slot jobs keep no history), or a run job with at least 3
@@ -55,6 +66,10 @@ prints the bytes freed per folder and in total.
   may start when its class is under its guaranteed share, or when the budget has room for its cost plus what the other
   classes' waiting jobs reserve, and its class is under its ceiling. Inside a class the next job is the oldest of the team
   whose last start in that class is least recent (round-robin by team).
+  Dev keeps `DEV_CCJIN_SHARE` (2) of the `ccjin` slots, never more than `ccjin_slots - 1`. Land, full, post and pre
+  share the rest. Either side can use the other's spare slots while the other has no queued `ccjin` job that its
+  holds would let start. Below 2 slots nothing is kept back. Full proves run in the long lane and count against
+  neither side.
 - **Guards.** Load never holds a start. Over `swap_max` (0.9) no `dev` job starts. A job whose worktree is still being
   warmed (its `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
 - **Restart.** The runner settles every job from the job files and its own children (`Popen.poll`), adopted ones by pid
@@ -90,8 +105,9 @@ prints the bytes freed per folder and in total.
   env is `{}` once it settles (done or broken), and the runner empties settled records' env when it starts (D560). The runner
   starts the child with it (a stuck `Q/.lock` stops that clean at the write that gave up, and the runner serves on).
 - **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (decision 160 in v2/DECISIONS.md).
-- **Fallback.** The queue never fails a build; each client falls back on exactly these, with one line on stderr:
-  - `codeteam-slot`: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a
+- **Fallback.** A `ccjin` slot call never falls back to running outside the queue. Otherwise each client falls back
+  on exactly these, with one line on stderr:
+  - `codeteam-slot` at admission: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
     `fallback: true` (only while it is still `queued`) and execs `run_tool.py` on the job file it wrote, which runs the tool (`xcodebuild` under the silence watch) and
     records its exit, so the job ends `done`.
@@ -144,7 +160,7 @@ prints the bytes freed per folder and in total.
   nothing. launchd starts the runner outside the client's process tree and throttled
   scheduling context (Q-31, swift-host-slowdown). `zone-tool` waits for the lock and a fresh heartbeat;
   `codeteam-slot` waits for the lock. The tree walk never signals the runner or its intermediate ancestors and does
-  not descend through the runner. The job's own pid is signaled even if it is an ancestor, since a signal to a parent
+  not descend through the runner. A run job's own pid is signaled even if it is an ancestor, since a signal to a parent
   does not reach its children (decision 155 in v2/DECISIONS.md).
   Without `CODETEAM_BUILDQ_LAUNCH`, a client that finds no label starts nothing, and its reason names the queue and the
   LaunchAgents folder, says no installed launchd job serves it and names the override. Submitters fall back with
@@ -164,9 +180,28 @@ goes stale, and clients build for themselves. A raise in one job's work, other t
 job sits out its own steps and the others go on. The slot client's write of its tool's exit waits for `Q/.lock` with no
 bound.
 
-**Known limit.** The runner never kills a slot job: it cannot see the job's output. A hung direct `swift test` or
-`cargo test` holds its slot until someone stops it. A gated `xcodebuild` (an info-flag call execs
-the tool) runs as a child of the silence watch in `bin/buildq/slot/`, which copies its stdout and stderr through and
+An `xcodebuild` information flag or a cargo `--version`, `-V` or `--help` before any `--` runs the tool at once.
+A `ccjin prove` carrying `--help`, `-h` or `--plan` before any `--` asks only for information and runs at once,
+with no admission and no slot. Every other `ccjin prove`, and `ccjin tests-for`, waits for its turn unless the
+caller already holds one.
+
+A slot job is not judged by the hang rule. While the tool prints, the slot client updates the mtime of
+`Q/<ticket>.log` at most once every 10 s so the runner sees the output. On each pass the runner checks running
+slot jobs. If the tool has no child process and its last output (or its start if none) is `slot_silence_minutes`
+old (`queue.toml`, default 20), the runner sends SIGKILL to the tool's process tree, never the job's own pid.
+It requeues the job at the front, increments `requeued` and keeps `first_started`. With a live child silent that
+long the runner logs `tool fault silent-live-child` once and the slot keeps running.
+
+The wall limit runs from the first start. It is `slot_wall_minutes` (default 90), or `slot_g7_wall_minutes`
+(default 180) for class `land` or `full` or a `--full` prove. Past that limit the runner kills the tool's process
+tree and settles the job `broken` with fault `wall-time` and exit -9 (`killed by SIGKILL`). A gated `xcodebuild`
+is exempt from the runner's silence rule, not its wall limit.
+
+If `requeued` has risen since the slot client started the tool, the client treats the job as reaped whatever
+state it now reads. It waits for its turn again and reruns the tool. If the queue is unavailable while it waits
+again, the client reports `tool fault requeue-wait` and exits 75.
+
+A gated `xcodebuild` runs as a child of the silence watch in `bin/buildq/slot/`, which copies its stdout and stderr through and
 passes TERM, HUP, USR1 and USR2 on at once, and INT and QUIT after 2 s if the child still runs. When the child
 prints nothing and its tree is under `CODETEAM_HANG_CPU_PCT` for `CODETEAM_XCODEBUILD_SILENCE` seconds (default 1200,
 above moot's own 900 s idle watch so that fires first), the watch prints one `FAILED: <scheme>: xcodebuild printed
@@ -182,7 +217,25 @@ run jobs.
 `"unknown"` when nothing could collect it (the job never started; the runner adopted a run job after a restart; a slot
 job's `codeteam-slot` was gone without recording). `exit_reason` says `killed by SIG<NAME>` for a signal on a runner or codeteam-slot job (a zone-tool fallback job killed by a signal records the negative exit only, no reason), why for
 `"unknown"`, and is null for a plain exit code. `reason` keeps its own meaning (why broken, fallback, hung). A broken
-run job keeps its exit code (SPEC-build-job-exit §1). A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Any other exit, a kill by signal, or a job the runner adopted after a restart is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, a kill by signal, or a job the runner adopted after a restart)", and keeps its `exit` and `exit_reason` as above. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
+run job keeps its exit code (SPEC-build-job-exit §1).
+
+A `ccjin` job that exits 4 stays one job. It frees its slot, goes back to the front of its class, waits for Ting's
+index holding no slot and settles once with its final exit. A `ccjin` slot job with `--json` in its arguments
+never requeues on exit 4: stdout already holds Jin's one answer, so the client returns 4 at once.
+
+`TingIndex.ready` runs `ccting status` with a 30 s limit. A timed-out poll counts as not ready and writes no line.
+`wait_for_index` sets a deadline of `CODETEAM_BUILDQ_TING_WAIT` seconds (default 600). If Ting is still not ready
+when a poll reaches that deadline, it writes one line, `tool fault ting-wait: Ting was not ready for <folder> after N s; running wide`,
+and the job takes its turn and runs wide. A second exit 4 writes no second line.
+
+Each write on the slot client's exit-4 retry path gives up after `CODETEAM_BUILDQ_LOCK_WAIT` seconds. If a write
+gives up, the client ends the job `done` with exit 4 or leaves it `queued` or `running` for the runner to settle
+`broken`. Only the retried run's own exit record waits for `Q/.lock` without a bound.
+
+A Jin 2 prove job that exits 5 repeats up to 3 times. The job's `repeats` counts each repeat. A fourth exit 5
+settles the job `broken` with the reason `Work remains in <worktree>`.
+
+A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Apart from the retries above, any other exit, a kill by signal, or a job the runner adopted after a restart is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, a kill by signal, or a job the runner adopted after a restart)", and keeps its `exit` and `exit_reason` as above. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
 
 ## Install (Bob, not run here)
 
@@ -191,7 +244,7 @@ The job runs the interpreter that ran `install` (3.11+) on `<checkout>/bin/codet
 The clients find the job by its ProgramArguments, not its label, so they serve under any label whose plist runs this checkout's `bin/codeteam-buildq` on the queue. With `CODETEAM_BUILDQ_LAUNCH` unset and no plist that serves the queue, the
 clients find no label and refuse without calling launchctl, their reason saying no installed launchd job serves the
 queue; with the plist there but not bootstrapped, launchctl answers 113 ("Could not find service") and the reason
-says the job is not loaded, naming `<agents>/<label>.plist`. Either way the build or test falls back to running locally.
+says the job is not loaded, naming `<agents>/<label>.plist`. Either way the build or test falls back to running locally unless it needs a `ccjin` slot.
 A waiter finding the runner dead attempts to start it again.
 
 The watchdog reads land, recheck and validate jobs under either prefix: the `com.codeteam` job decides whenever launchd answers for it, and the `com.bob` job is read only when it does not (or, for `runs_from`, when the `com.codeteam` plist does not read). `codeteam-watchdog install`, before writing anything, boots out the `com.bob.codeteam-watchdog` job, whatever it runs, then every other `com.bob.` job whose plist in `~/Library/LaunchAgents` runs this checkout's `bin/codeteam-watchdog`, whatever its label suffix, found by program path through shared's `old_prefix_labels`, each through shared's `retire_old_label`, which removes every plist in `~/Library/LaunchAgents` whose Label is that label, under whatever file name it has, and `<label>.plist`, whether or not its bootout worked; a `com.bob.` job with another suffix that runs another checkout's program is left alone. While launchd still has any of those jobs loaded, it writes no plist, names the label and exits 1. Otherwise it creates `<checkout>/run` if missing, writes its plist and loads it through shared's reinstall; when the reinstall gives a reason (the bootstrap fails, or the old job is found loaded again) it removes the new plist and exits non-zero (a missing job or file is not an error).

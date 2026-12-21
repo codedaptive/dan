@@ -4,10 +4,13 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
+from dan.buildq.runner.ccjin_admits import ccjin_admits
 from dan.buildq.runner.ccjin_run import job_jin
-from dan.buildq.runner.constants import CLASSES, QUICK_MAX
+from dan.buildq.runner.constants import CLASSES, DEV_CCJIN_SHARE, QUICK_MAX
 from dan.buildq.runner.hkey import hkey
+from dan.buildq.runner.is_full_prove import is_full_prove
 from dan.buildq.runner.is_quick import is_quick
+from dan.buildq.runner.long_lane import long_lane
 from dan.buildq.runner.median import median
 from dan.buildq.runner.pool_jobs import pool_jobs
 from dan.buildq.runner.record_mtime import record_mtime
@@ -57,25 +60,38 @@ class RunnerStart(RunnerChild):
         return next((j for j in self.class_order(cls, jobs) if self.guarded(j, startable, False)), None)
 
     def next_job(self, cfg: Config, guard: Guard) -> tuple[dict, str | None] | None:
-        """The job to start next and the guarantee it starts under. The team guarantee comes first, ahead of the
-        shared pool (Bob 2026-11-17, D555): a team with a startable job waiting and nothing running starts its job
-        ("team"), over the budget, the ceilings and the reservation if need be. Then the quick lane (Bob 2026-11-22,
-        production D618): while fewer than QUICK_MAX quick jobs run, the oldest queued job that takes seconds
-        (is_quick) starts ("quick") outside the budget. Otherwise the shared pool picks among the class heads (None),
-        counting no quick job. All three obey the same holds (dan.paths.worktree.startable)."""
+        """The next job and its guarantee. Full proves start only in the long lane ("long"), checked first
+        and independent of the ccjin cap. An idle team gets a start ("team") even over budget or class ceilings.
+        Then the quick lane ("quick") takes the oldest eligible short job while below QUICK_MAX. Otherwise the
+        shared pool picks among class heads (None), counting neither quick nor long starts. All obey the same holds
+        and keep the ccjin shares for waiting dev and non-dev jobs; full proves count against no share."""
         jobs = list(self.jobs.values())
         running = [j for j in jobs if j.get("state") == "running"]
         warm = partial(warm_held, self.ports.files)
         port = partial(self.ports.rules.job_port, files=self.ports.files)
-        full = sum(job_jin(self.ports, job) for job in running) >= cfg.ccjin_slots
 
-        def startable(job):
+        def rules_ok(job: dict) -> bool:
             if job.get("ting_wait"):
-                return False
-            if full and job_jin(self.ports, job):
                 return False
             return self.ports.rules.startable(job, jobs, guard.hold, warm, port)
 
+        def shared_jin(job: dict) -> bool:
+            return job_jin(self.ports, job) and not is_full_prove(job)
+
+        jin_running = [j.get("class") for j in running if shared_jin(j)]
+        jin_waiting = [j["class"] for j in jobs if j.get("state") == "queued"
+                       and self.guarded(j, lambda job: shared_jin(job) and rules_ok(job), False)]
+
+        def startable(job: dict) -> bool:
+            if is_full_prove(job):
+                return False
+            if job_jin(self.ports, job) and not ccjin_admits(
+                    job["class"], jin_running, jin_waiting, cfg.ccjin_slots, DEV_CCJIN_SHARE):
+                return False
+            return rules_ok(job)
+
+        if (job := long_lane(jobs, lambda j: self.guarded(j, rules_ok, False))) is not None:
+            return job, "long"
         ok = lambda j: self.guarded(j, startable, False)  # noqa: E731
         front = [j for j in jobs if j.get("state") == "running" or j.get("front")]
         team = self.ports.rules.team_slot
@@ -98,7 +114,7 @@ class RunnerStart(RunnerChild):
         """Marks a queued job running (its job file keeps its env while it runs), and for a run job starts
         Jin 2 prove or zone-tool test with that env. The pid is stamped after spawn so a process found
         later under that pid that started after the stamp reads as a reused pid (pid_started). A job started by a
-        guarantee that is not its class's ("team" or "quick") carries it as `guarantee`, written with the mark, so a
+        guarantee outside its class ("long", "team" or "quick") carries it as `guarantee`, written with the mark, so a
         reader of the file can tell why it started; other starts write no such key. A start that fails with an
         OSError or SubprocessError settles the job broken; any other exception puts the job back as it was, still
         queued, and raises."""
@@ -107,7 +123,6 @@ class RunnerStart(RunnerChild):
         if guarantee:
             marked["guarantee"] = guarantee
         if job.get("kind") == "slot":
-            # the waiting codeteam-slot execs run_tool.py, which runs its tool
             self.write(ticket, marked, expect="queued")
             return
         prove = job_jin(self.ports, job)

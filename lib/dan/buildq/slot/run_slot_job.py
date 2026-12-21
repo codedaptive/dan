@@ -1,10 +1,12 @@
+from __future__ import annotations
+
 from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
 from dan.buildq.queue import Queue
 from dan.buildq.slot.admission import ensure_runner, wait_in_queue
 from dan.buildq.slot.forward_signals import ForwardSignals
-from dan.buildq.slot.record_exit import record_exit
+from dan.buildq.slot.run_slot import run_slot
 from dan.buildq.slot.run_tool import run_tool
 from dan.buildq.slot.wait_for_index import wait_for_index
 from dan.buildq.slot.worktree import build_worktree
@@ -24,24 +26,38 @@ def _end_retry(ports: SlotPorts, queue: Queue, job_file: Path, reason: Exception
     return 4
 
 
+class _RetryEnded(Exception):
+    def __init__(self, code: int) -> None:
+        self.code = code
+
+
 def run_slot_job(ports: SlotPorts, signals: ForwardSignals, job_file: Path, tool: str, args: list[str]) -> int:
-    code = run_tool(ports, signals, tool, args)
-    if code == 4 and Path(tool).name == "ccjin":
+    def run(ports: SlotPorts, signals: ForwardSignals, tool: str, args: list[str], log: Path | None = None) -> int:
+        code = run_tool(ports, signals, tool, args, log=log)
+        if code != 4 or Path(tool).name != "ccjin" or "--json" in args:
+            return code
         q, ticket = job_file.parent, job_file.stem
         queue = Queue(ports, q)
         retry = {"state": "queued", "front": True, "ting_wait": True, "started": None, "position": None, "hold": None}
+        job = queue.read(ticket)
+        first = job.get("first_started", job.get("started")) if isinstance(job, dict) else None
+        if first is not None:
+            retry["first_started"] = first
         try:
             if queue.update(ticket, retry, expect="running", bounded=True) is None:
                 return code
         except (LockStall, OSError) as e:
-            return _end_retry(ports, queue, job_file, e, requeued=False)
+            raise _RetryEnded(_end_retry(ports, queue, job_file, e, requeued=False)) from e
         signals.between()
         try:
             wait_for_index(ports, build_worktree(ports) or str(ports.cwd))
             queue.update(ticket, {"ting_wait": False}, expect="queued", bounded=True)
             wait_in_queue(ports, q, job_file, ensure_runner(ports, q))
         except (QueueUnavailable, LockStall, OSError) as e:
-            return _end_retry(ports, queue, job_file, e, requeued=True)
-        code = run_tool(ports, signals, tool, args)
-    record_exit(ports, job_file, code)
-    return code
+            raise _RetryEnded(_end_retry(ports, queue, job_file, e, requeued=True)) from e
+        return run_tool(ports, signals, tool, args, log=log)
+
+    try:
+        return run_slot(ports, signals, job_file, run, tool, args)
+    except _RetryEnded as ended:
+        return ended.code

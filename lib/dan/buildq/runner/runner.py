@@ -17,6 +17,7 @@ from dan.buildq.runner.runner_job_raise import RunnerJobRaise
 from dan.buildq.runner.runner_reconcile import RunnerReconcile
 from dan.buildq.runner.runner_stall import RunnerStall
 from dan.buildq.runner.runner_start import RunnerStart
+from dan.buildq.runner.slot_limits import SlotLimits
 from dan.buildq.well_formed import well_formed
 from dan.model.errors import LockStall
 
@@ -33,6 +34,8 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         self.q = q
         self.queue = Queue(ports, q)
         self.conf = conf
+        self.slot_limits = SlotLimits()
+        self.slot_faults: set[str] = set()
         self.history = History(ports.files, q.parent / "queue-history.jsonl")
         self.children: dict[str, int] = {}
         self.exits: dict[str, int] = {}
@@ -66,6 +69,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         Its job file is left as it is until it settles."""
         armed, self.finished = self.finished, False
         cfg = load_config(self.ports, self.conf)
+        self.slot_limits = SlotLimits.load(self.ports, self.conf)
         guard = Guard(read_swap(self.ports), cfg.swap_max)
         self.waiting = (lambda: self.write_heartbeat(cfg, guard, list(self.jobs.values()))) if armed else None
         self.history = History(self.ports.files, self.q.parent / "queue-history.jsonl")

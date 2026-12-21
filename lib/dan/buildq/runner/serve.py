@@ -1,13 +1,16 @@
 from __future__ import annotations
 
-import sys
+import os
+import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dan.policy.num import num
 from dan.buildq.runner.release_when_idle import release_when_idle
+from dan.buildq.runner.runner_log import runner_log
+from dan.buildq.runner.say import say
 from dan.buildq.tick_seconds import tick_seconds
 from dan.model.errors import LockStall
+from dan.policy.num import num
 
 if TYPE_CHECKING:
     from dan.buildq.runner.runner import Runner
@@ -16,6 +19,27 @@ if TYPE_CHECKING:
 def serve(runner: Runner, q: Path, lock: int, once: bool) -> int:
     """The runner's loop: a decision each tick until --once is done or an idle runner gives up its lock."""
     ports = runner.ports
+    try:
+        with ports.proc.interrupt_on_term():
+            if once:
+                try:
+                    runner.tick()
+                finally:
+                    ports.files.unlock(lock)
+            else:
+                _loop(runner, q, lock)
+    except KeyboardInterrupt:
+        runner_log(ports, q, f"exit: signal 15 SIGTERM, sender unknown, ppid={os.getppid()}")
+        return 143
+    except Exception as error:
+        runner_log(ports, q, f"exit: {type(error).__name__}: {error}")
+        raise
+    runner_log(ports, q, "exit 0: once" if once else "exit 0: idle")
+    return 0
+
+
+def _loop(runner: Runner, q: Path, lock: int) -> None:
+    ports = runner.ports
     tick = tick_seconds(ports.env)
     idle_exit = num(ports.env.get("CODETEAM_BUILDQ_IDLE_EXIT"), 0)
     busy_at, last_error = ports.clock.monotonic(), ""
@@ -23,23 +47,13 @@ def serve(runner: Runner, q: Path, lock: int, once: bool) -> int:
         try:
             busy = runner.tick()
         except Exception as raised:
-            if once:
-                ports.files.unlock(lock)
-                raise
-            # No end-of-tick heartbeat, and the next tick writes no wait beat, so a runner whose ticks keep raising goes
-            # stale, and clients run their builds themselves. A lock stall is expected while a holder keeps Q/.lock:
-            # its one line says which job and why, with no traceback.
-            import traceback
             error = f"buildq: {raised}" if isinstance(raised, LockStall) else traceback.format_exc()
             if error != last_error:
-                print(error, file=sys.stderr, flush=True)
+                say(error)
             last_error, busy = error, True
-        if once:
-            ports.files.unlock(lock)
-            return 0
         busy_at = ports.clock.monotonic() if busy else busy_at
         if idle_exit and ports.clock.monotonic() - busy_at >= idle_exit:
             if (lock := release_when_idle(ports, q, lock, runner.queue)) is None:
-                return 0
+                return
             busy_at = ports.clock.monotonic()
         ports.clock.sleep(tick)

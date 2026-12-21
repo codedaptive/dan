@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
 from typing import TypeVar
 
 from dan.buildq.runner.constants import JOB_RAISES
+from dan.buildq.runner.say import say
 from dan.model.errors import LockStall
 
 T = TypeVar("T")
@@ -62,8 +62,7 @@ class RunnerJobRaise:
         except LockStall:
             raise
         except Exception as failure:
-            print(f"buildq: job {ticket} could not settle broken: {type(failure).__name__}: {failure}",
-                  file=sys.stderr, flush=True)
+            say(f"buildq: job {ticket} could not settle broken: {type(failure).__name__}: {failure}")
 
     def _settle_raised(self, job: dict, error: Exception, count: int, live: bool) -> None:
         """A queued job settles broken with the never-started exit, while it is still queued on disk; a running one
@@ -80,8 +79,8 @@ class RunnerJobRaise:
         over, rc = self.ended(job)
         if not over:
             if count == JOB_RAISES:
-                print(f"buildq: job {ticket} keeps running: the runner raised on it in {count} decisions in a row, and "
-                      "it settles once its process is over", file=sys.stderr, flush=True)
+                say(f"buildq: job {ticket} keeps running: the runner raised on it in {count} decisions in a row, and "
+                    "it settles once its process is over")
             return
         self.settle_over(job, rc, reason)
         self.forget_child(ticket)

@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 from dan.buildq.slot.admission import claim_fallback, write_job
-from dan.buildq.slot.client import command, real_tool
+from dan.buildq.slot.real_tool import real_tool
+from dan.buildq.slot.client import command
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.record_exit import record_exit
 from dan.buildq.slot.run_tool import run_tool
@@ -21,7 +22,7 @@ def cargo(ports, tmp_path):
     ports.files.ensure_folder(tool.parent)
     ports.files.write_atomic(tool, "cargo", mode=0o700)
     ports.env.update(PATH=str(tool.parent), CODETEAM_BUILDQ_TICK="0.1")
-    ports.cwd = tmp_path / "team-x/proj"
+    ports.cwd = Path("/work/team-x/proj")
     ports.git.init(str(ports.cwd))
     return str(tool)
 
@@ -81,6 +82,7 @@ def test_grant(ports, world, cargo, case, capsys):
     assert ports.clock.now() >= row["started"] >= row["submitted"] + .4
     assert not row["fallback"] and world.files.info(path).mode == 0o600
     assert ports.env["CODETEAM_SLOT_HELD"] == "1"
+    assert ports.env.get("CODETEAM_SLOT_TICKET") == path.stem
     if case == "slow":
         assert sum(p.invocation.argv[0] == "launch" for p in ports.proc.processes.values()) == 1
     err = capsys.readouterr().err

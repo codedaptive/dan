@@ -17,7 +17,18 @@
 - The runner distinguishes a terminal answer from partial output — tests/buildq/runner/test_buildq_hang.py::test_answered
 - Only a full silent window with low measured CPU triggers termination — tests/buildq/runner/test_buildq_hang.py::test_enforce_hang
 - Hang termination takes precedence over a fresh pass record — tests/buildq/runner/test_buildq_hang.py::test_stopped_run_is_broken_even_with_fresh_pass_record
-- Slot jobs remain owned by the client — tests/buildq/runner/test_buildq_hang.py::test_slot_ignores_timeout_file_and_stays_running
+- Silent slots without a live child are reaped and requeued at the front, oldest submission first — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[reap]
+- Another reap preserves the first start — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[reap-again]
+- A requeued slot reaches its wall measured from the first start — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[reap-then-wall]
+- Silence with a live child is logged once and the slot stays running — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[fault-once]
+- Recent output keeps a slot running — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[recent-output]
+- The wall ends a slot as a wall-time tool fault — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[wall-end]
+- Landing slots end as tool faults at the G7 wall — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[g7-wall]
+- Full proves end as tool faults at the G7 wall — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[full-g7]
+- Silence never reaps xcodebuild but its wall still applies — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[xcodebuild-silent]
+- Silence with a live child never faults xcodebuild — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[xcodebuild-silent-live-child]
+- Slot limits load from queue.toml — tests/buildq/runner/test_slot_verdict.py::test_slot_limits_load
+- The pure slot verdict gives the wall priority over silence — tests/buildq/runner/test_slot_verdict.py::test_slot_verdict
 - Each change in a job’s hold is logged — tests/buildq/runner/test_buildq_hold_log.py::test_log_holds
 - A restarted runner resumes hold logging — tests/buildq/runner/test_buildq_hold_log.py::test_log_holds_restart
 - Old hold history expires — tests/buildq/runner/test_buildq_hold_log.py::test_log_holds_retention
