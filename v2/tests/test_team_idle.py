@@ -55,6 +55,22 @@ def test_team_idle_without_idle_work(tmp_path, status, state, record):
     assert team_idle(ports.files, status, state, NOW, land) is None
 
 
+@pytest.mark.parametrize("director_state, director_worked", [
+    pytest.param("working", HOUR_AGO, id="timed-working"),
+    pytest.param("idle", NOW - 300, id="timed-recent-work"),
+])
+def test_timed_wake_excluded(director_state, director_worked):
+    land = LandFolder()
+    land.setUp()
+    land.wo("rework")
+    status = {"Orc": "idle", "Director": director_state}
+    state = {"Orc": {"worked_at": HOUR_AGO}, "Director": {"worked_at": director_worked}}
+    line = team_idle(land.ports.files, status, state, NOW, land.land, timed=frozenset({"Director"}))
+    assert line is not None
+    assert line.startswith("TEAM IDLE WITH WORK:")
+    assert time.strftime("%m-%d %H:%M", time.localtime(1_999_996_300)) in line
+
+
 class TeamIdleTest(LandFolder, unittest.TestCase):
     def test_a_team_idle_an_hour_with_an_open_work_order_is_reported(self):
         self.wo("rework")

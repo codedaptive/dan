@@ -89,8 +89,8 @@ class FindingsUnitTest(FindingsTeam, unittest.TestCase):
         from unittest.mock import patch
         asked = []
 
-        def fake(files, status, st, now, land, held=frozenset()):
-            asked.append((land, held))
+        def fake(files, status, st, now, land, held=frozenset(), timed=frozenset()):
+            asked.append((land, held, timed))
             return "TEAM IDLE WITH WORK: fake"
         with patch.object(patrol, "team_idle", fake):
             return self.findings(team), asked
@@ -114,7 +114,8 @@ class PatrolHeldFindingsTest(unittest.TestCase):
         self.ports.ledger.rows["alpha"] = [["r1", "queued", "-"]]
 
     def lines(self, status):
-        state = {"alpha": {"state_since": NOW - 7200, "transcript": "/team/session.jsonl"}}
+        state = {"alpha": {"state_since": NOW - 7200, "transcript": "/team/session.jsonl"},
+                 "beta": {"state_since": NOW - 7200, "transcript": "/team/session.jsonl"}}
         return patrol.findings(self.ports, self.team, status, state, self.store, NOW)
 
     def test_patrolheld_awake_lane_has_no_idle_with_work(self):
@@ -122,6 +123,45 @@ class PatrolHeldFindingsTest(unittest.TestCase):
         self.assertTrue(any("alpha: IDLE WITH WORK" in line for line in self.lines({"alpha": "idle"})))
         self.held.add("alpha")
         self.assertFalse(any("alpha: IDLE WITH WORK" in line for line in self.lines({"alpha": "idle"})))
+
+    def test_patrolheld_a_failing_rebase_or_lead_age_check_keeps_the_other_lines(self):
+        from unittest.mock import patch
+        self.held.clear()
+        self.team.team_json = lambda: {"lanes": {"alpha": {}, "beta": {}}}
+        tree = Path("/team/wo/beta/r1")
+        transcript = Path("/team/session/subagents/agent-a1.jsonl")
+        checks = Path("/team/land/checks/r1.jsonl")
+        self.ports.files.ensure_folder(tree)
+        self.ports.files.ensure_folder(transcript.parent)
+        self.ports.files.write_text(Path("/team/land/wo/r1.json"), json.dumps(
+            {"wo": "r1", "zone": "beta", "tree": str(tree), "rebases": 3}))
+        self.ports.files.write_text(transcript, json.dumps(
+            {"type": "user", "timestamp": "2033-05-17T22:00:00Z",
+             "message": {"role": "user", "content": f"Request folder: {tree}. go"}}) + "\n")
+        files = self.ports.files
+        read_bytes, read_lines = files.read_bytes, files.lines
+
+        def faulty_bytes(path, **kwargs):
+            if Path(path) == checks:
+                raise RuntimeError("boom")
+            return read_bytes(path, **kwargs)
+
+        def faulty_lines(path, **kwargs):
+            if Path(path) == transcript and kwargs.get("errors") == "replace":
+                raise RuntimeError("boom")
+            return read_lines(path, **kwargs)
+
+        for method, replacement, expected in (
+            ("read_bytes", faulty_bytes, ["beta: OLD LEAD on r1, started over 4 h ago"]),
+            ("lines", faulty_lines, ["beta: REBASED r1 3+ times"]),
+            ("read_bytes", read_bytes, ["beta: REBASED r1 3+ times",
+                                        "beta: OLD LEAD on r1, started over 4 h ago"]),
+        ):
+            with self.subTest(method=method, expected=expected), patch.object(files, method, side_effect=replacement):
+                lines = self.lines({"alpha": "idle"})
+                self.assertTrue(any("alpha: IDLE WITH WORK" in line for line in lines))
+                for line in expected:
+                    self.assertIn(line, lines)
 
     def test_patrolheld_absent_lane_has_no_asleep_with_work(self):
         self.held.clear()
@@ -169,3 +209,12 @@ class FindingsTest(FindingsTeam, unittest.TestCase):
 
     def test_an_idle_v5_team_gets_the_line(self):
         self.assertTrue(any(x.startswith("TEAM IDLE WITH WORK") for x in self.findings(self.team())))
+
+    def test_findings_timed_wake(self):
+        team = self.team()
+        team.data = SimpleNamespace(assistants={"Director": {"timed_wake_min": 30}, "Kong": {}})
+        status = {"Orc": "idle", "Director": "working", "Kong": "idle"}
+        state = {key: {"state_since": NOW - 7200} for key in status}
+        store = SimpleNamespace(pending=lambda held=True: [])
+        lines = patrol.findings(team.machine, team, status, state, store, NOW)
+        self.assertTrue(any(line.startswith("TEAM IDLE WITH WORK:") for line in lines))

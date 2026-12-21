@@ -63,8 +63,7 @@ def start(self, s: Session, st, resume=False) -> bool:
                "stopping_at": None, "stop_reason": None,
                # The new start owns the lane's folder: an idle exit before it no longer asks for a clean.
                "clean_on_exit": None,
-               # A start writes a fresh launch script, which is what a restart mark asks for.
-               "restart_pending": None,
+               "restart_pending": None, "restart_marked_at": None,
                # The handoff a clear-mode exit left is resumed by this start's first prompt, once.
                "seat_resume": None,
                # A clear in progress belonged to the run that has ended.

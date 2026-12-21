@@ -18,7 +18,9 @@
 - Launch staggering and resume settings determine when a start can proceed — v2/tests/test_start_or_hold.py::test_start_or_hold
 - Process ownership is checked before mail or keys reach the pane — v2/tests/test_scheduler_kill_by_identity.py::test_deliver_identity
 - Unknown ownership triggers one recovery check per ten-minute episode — v2/tests/test_scheduler_unknown_owner.py::test_tick_unknown_owner
-- A safe restart waits for work, queued mail and background activity to finish — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
+- A safe restart waits for work and background activity, not queued mail, and a refused restart stop delivers the mail it held — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
+- A marked seat kept busy is restarted at its first turn end an hour after the mark — v2/tests/test_scheduler_restart_when_safe.py::test_restart_deadline
+- Restart actions stamp an unstamped mark and drop a restarting seat's deliveries, carrying their ids — v2/tests/test_scheduler_restart_acts.py::test_restart_acts
 - API retry interrupts wait for same-family recovery and confirmation — v2/tests/test_api_retry_wait.py::test_retry_confirmation
 - Quiet helper recovery observes the helper transcript and reports each episode once — v2/tests/test_api_retry_wait_helpers.py::test_quiet_helpers_tick
 - A warning or compact-now sends /compact at turn end despite leads and holds mail through resume — v2/tests/test_refresh_at_point.py::test_tick_refresh_before_mail
@@ -39,3 +41,6 @@
 - Reload retains the prior team until new roles render successfully — v2/tests/test_scheduler_run.py::test_reload_publishes_only_a_rendered_team
 - A permission refusal waits 120 seconds and verifies the selected row before Enter — v2/tests/test_status_permission_prompt.py::test_tick_permission_prompt
 - Missing identity fields abort the tick without holding mail — v2/tests/test_scheduler_kill_by_identity.py::test_malformed_identity_aborts_tick
+- A seat whose [[assistants]] entry sets timed_wake_min gets one timed-check REQUEST per period on its own channel, never two waiting, none while the team is halted or down or the seat is held, and a restarted loop does not send early — v2/tests/test_scheduler_timed_wake.py::test_timed_wake
+- Each seat's herdr tab: Director and designer in direct, orchestrator and lander in Orc-<team>, other staff in staff, a lane in its own tab — v2/tests/test_scheduler_tab.py::test_tab_of
+- A workspace's first tab is named Orc-<team>, a new one at creation and an existing one once per Runtime, and a herdr error leaves the rename for the next tick — v2/tests/test_scheduler_tab.py::test_workspace

@@ -17,7 +17,8 @@
     codeteam2 sleep <manifest> <name>       end a session (/exit) when it is idle; one with background work is left running unless --force
                                             (one the loop restarted in the last 5 minutes is refused, even with --force)
     codeteam2 restart-when-safe <manifest> <name...|all>   mark sessions for a fresh restart: the loop ends each once it is idle
-                                            with no queued mail and no background work (all skips designers)
+                                            with no background work (its queued mail is delivered after), or at its
+                                            first turn end at least an hour after the mark, even if busy (all skips designers)
     codeteam2 status <manifest>             every session's real state and its mail
     codeteam2 lists <manifest> [--milestones]   the task lists' exception lines; --milestones adds the milestone summary
     codeteam2 tail <manifest>               follow the team's messages live

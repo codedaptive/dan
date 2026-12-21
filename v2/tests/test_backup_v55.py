@@ -88,6 +88,7 @@ def push_args(tmp_path, monkeypatch, manifest):
     ], id=f"legacy-{i}") for i, manifest in enumerate(LEGACY_MANIFESTS)],
 ])
 def test_backup_v55_push_refs(tmp_path, monkeypatch, manifest, refs):
-    assert push_args(tmp_path, monkeypatch, manifest) == [[
+    argv_matches = push_args(tmp_path, monkeypatch, manifest) == [[
         "/bin/sh", "-c", PUSH_THEN_SWEEP, "backup", *refs,
     ]]
+    assert argv_matches

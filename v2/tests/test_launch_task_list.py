@@ -32,7 +32,8 @@ def test_launched_task_list(tmp_path, team_inputs, cfg, assistants, key, kind, e
         if line.startswith("export CLAUDE_CODE_TASK_LIST_ID="):
             name, value = shlex.split(line)[1].split("=", 1)
             env[name] = value
-    assert env.get("CLAUDE_CODE_TASK_LIST_ID", "UNSET") == expected
+    task_list_matches = env.get("CLAUDE_CODE_TASK_LIST_ID", "UNSET") == expected
+    assert task_list_matches
 
 
 @pytest.mark.parametrize("cfg, assistants, key, kind, expected", [
@@ -51,5 +52,6 @@ def test_launch_script_task_list(tmp_path, team_inputs, cfg, assistants, key, ki
     if expected is None:
         assert not any(line.startswith("export CLAUDE_CODE_TASK_LIST_ID=") for line in lines)
     else:
-        assert expected in lines
+        present = expected in lines
+        assert present
 

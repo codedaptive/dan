@@ -54,13 +54,14 @@ def _object(data):
     return rec if isinstance(rec, dict) else {}
 
 
-def team_idle(files, status, st, now, land_dir, idle_min=IDLE_MIN, held=frozenset()):
+def team_idle(files, status, st, now, land_dir, idle_min=IDLE_MIN, held=frozenset(), timed=frozenset()):
     """The TEAM IDLE WITH WORK line, or None. status: session key -> herdr state; st: the loop's record per session.
     Idle means every session is idle, done or asleep, and the newest work of any of them (worked_at, which the loop
     sets while a session works or completes a turn; state_since for a session not seen working since that was added)
     is idle_min or more ago. Work means a work order open, not queued and not held with wo-hold, whose zone is not in
     held (the lanes the user holds), or a queued landing held. A blocked session is not idle: it has its own
-    alert."""
+    alert. Timed seats count neither for state nor for last work."""
+    status = {k: v for k, v in status.items() if k not in timed}
     if not status or any(s not in QUIET for s in status.values()):
         return None
     last = max((st.get(k, {}).get("worked_at") or st.get(k, {}).get("state_since") or 0) for k in status)
@@ -68,9 +69,6 @@ def team_idle(files, status, st, now, land_dir, idle_min=IDLE_MIN, held=frozense
         return None
     if not any(_open_work(files, land_dir, held)):
         return None
-    # Only the episode's start goes in the line: patrol.record compares whole lines, and the counts of open work can
-    # change while nobody works (the landing runner cuts a fix work order when a recheck or a validation fails), which
-    # would make it new again (Kong, via Orc-Codeteam-jj #4500).
     since = stamp(last, Stamp.IDLE)
     return (f"TEAM IDLE WITH WORK: no session of this team has worked since {since} (over {idle_min} min) while a work "
             "order is open or a queued landing is held (codeteam-land queue; land/wo). Find what each waits on and "
