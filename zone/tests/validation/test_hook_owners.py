@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_hook_owners(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
     from owner_problems import owner_problems
 
     text = (ROOT / "teams/codeteam-jj.toml").read_text()
