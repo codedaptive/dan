@@ -28,3 +28,24 @@ def world(ports):
 def runner(world):
     from dan.buildq.runner.runner import Runner
     return Runner(world.ports, world.q, world.conf)
+
+
+@pytest.fixture
+def unreadable_files():
+    from pathlib import Path
+
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.files import FakeFiles
+
+    class UnreadableFiles(FakeFiles):
+        def read_bytes(self, path, *, offset=0, limit=None):
+            if Path(path) in self.unreadable:
+                raise OSError("unreadable")
+            return super().read_bytes(path, offset=offset, limit=limit)
+
+    def make(*folders, unreadable=()):
+        files = UnreadableFiles(*folders, clock=FakeClock())
+        files.unreadable = {Path(p) for p in unreadable}
+        return files
+
+    return make

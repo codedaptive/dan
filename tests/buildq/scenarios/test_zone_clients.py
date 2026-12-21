@@ -99,3 +99,22 @@ def test_slot_wait_and_inside_job(world, runner, ports, zone, capsys):
     world.finish("outer")
     runner.tick()
     assert zone(world.q, "outer", 0)[0] == 0
+
+    manifest = world.q.parent / "jin-team.toml"
+    world.files.write_text(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+    world.put("proof", jin2=True, worktree=str(ports.cwd), env={"CODETEAM_MANIFEST": str(manifest)})
+    runner.tick()
+    proof = world.read("proof")
+    assert proof["state"] == "running" and proof["jin2"] is True
+    process = ports.proc.processes[proof["pid"]]
+    process.ends = ports.clock.monotonic() + 60
+    ports.pid = child(ports.proc, 0, 60)
+    ports.proc.processes[ports.pid].parent = proof["pid"]
+    ports.env = process.invocation.env.copy()
+    ports.env.update(ZONE_CCJIN="/tools/ccjin", CODETEAM_QUEUE_DIR=str(world.q), CODETEAM_BUILDQ_STALE="0")
+    ports.ticket_suffix = lambda: "nested-proof"
+    before = world.files.glob(world.q, "*.json")
+    args = ["prove", "--level", "zut"]
+    argv = command(ports, "ccjin", args)
+    assert world.files.glob(world.q, "*.json") == before
+    assert argv == ["/tools/ccjin", *args]

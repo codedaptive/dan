@@ -2,6 +2,10 @@
 import os
 from pathlib import Path
 
+from dan.buildq.slot.is_slot_wrapper import is_slot_wrapper
+from dan.buildq.pid_started import pid_started
+from dan.buildq.slot.real_tool_on_path import real_tool_on_path
+from dan.buildq.slot.runs_under import runs_under
 from dan.buildq.slot.worktree import build_worktree
 from dan.buildq.read_json import read_json
 from dan.paths.queue import queue_path
@@ -21,30 +25,14 @@ GATED = {
 
 
 def real_tool(ports, name):
-    dirs = ports.env.get("PATH", "").split(os.pathsep) + [str(ports.home / ".cargo" / "bin")]
-    for d in dirs:
-        if not d or ports.files.resolve(d) == (ports.root / "bin"):
-            continue
-        p = Path(d) / name
-        if ports.files.executable(p) and not is_slot_wrapper(ports, p):
-            return str(p)
-    raise ToolNotFound(f"codeteam-slot: no real {name} on PATH outside codeteam-slot wrappers")
-
-
-def is_slot_wrapper(ports, p):
-    """Another checkout's wrapper: execing it would exec this client again, and two wrapper folders on PATH would
-    exec each other forever. Each committed bin/swift, bin/cargo and bin/xcodebuild has the line
-    `exec "$(dirname "$0")/codeteam-slot" <tool> "$@"`, so its text names codeteam-slot and wrappers already
-    deployed from older checkouts are caught with no marker; the real tools checked (Xcode's /usr/bin/swift and
-    xcodebuild, rustup's cargo and rustc) do not contain that text. A file that cannot be read is taken as a real
-    tool, so the wrapper never crashes on it."""
-    resolved = ports.files.resolve(p)
-    if resolved.name == "codeteam-slot":
-        return True
-    try:
-        return b"codeteam-slot" in ports.files.read_bytes(resolved, limit=4096)
-    except OSError:
-        return False
+    tool = real_tool_on_path(
+        ports.files, name,
+        ports.env.get("PATH", "") + os.pathsep + str(ports.home / ".cargo" / "bin"),
+        skip=(ports.root / "bin",),
+    )
+    if tool is None:
+        raise ToolNotFound(f"codeteam-slot: no real {name} on PATH outside codeteam-slot wrappers")
+    return tool
 
 
 # A run that only asks for information builds nothing, so it takes no turn. xcodebuild has no subcommand: a run
@@ -112,13 +100,15 @@ def _admitted_proof(ports):
         return False
     q = queue_path(ports.env, ports.expand, lambda: ports.root)
     job = read_json(ports.files, q / f"{ticket}.json") or {}
-    return (job.get("state") == "running" and job.get("jin2") is True
-            and job.get("pid") in (None, ports.pid))
+    if job.get("state") != "running" or job.get("jin2") is not True:
+        return False
+    pid = job.get("pid")
+    return ports.proc.pid_alive(pid, started=pid_started(job)) and runs_under(ports.proc, ports.pid, pid)
 
 
 def command(ports, name, args):
     tool = ports.env.get("ZONE_CCJIN") if name == "ccjin" else None
-    if not tool or not os.path.isabs(tool) or is_slot_wrapper(ports, Path(tool)):
+    if not tool or not os.path.isabs(tool) or is_slot_wrapper(ports.files, Path(tool)):
         tool = real_tool(ports, name)
     if gated(name, args):
         args = with_jobs(ports, name, args)
