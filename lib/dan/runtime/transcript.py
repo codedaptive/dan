@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .resources import Resources
 from dan.ports.files import is_file
+from dan.transcripts.record_text import interrupted
 
 # Only a startup or a resume begins a new session. A compaction writes a SessionStart record too, but the same
 # session goes on, and so do the helpers it started.
@@ -72,8 +73,7 @@ class Transcript(Resources):
         from the loop's records through session_ended: its seat started since under a newer session, or its seat's pane
         closed or absent from herdr on answered reads at least 60 s apart (SPEC-api-retry-wait §4.4)."""
         agent = transcript.name.removesuffix(".jsonl").removeprefix("agent-")
-        content = (last.get("message") or {}).get("content")
-        if last.get("type") == "user" and self.text_of(content).startswith("[Request interrupted by user"):
+        if interrupted(last):
             return "interrupted by the user"
         session = self.records_of(transcript.parent.parent.with_suffix(".jsonl"))
         if any(
