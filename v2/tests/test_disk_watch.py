@@ -1,5 +1,5 @@
 # codechi:test rit
-"""The loop logs low disk space once per level, re-arms after recovery, and tells nobody."""
+"""The loop logs low disk space once per level and re-arms after recovery."""
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,8 +31,9 @@ def test_disk_warning_cases(free, warned, options, expected, check):
 
 class DiskWatchTest(unittest.TestCase):
     def runtime(self):
-        team = SimpleNamespace(data=SimpleNamespace(root=Path("/")))
-        return SimpleNamespace(team=team, ports=SimpleNamespace(disk_free_gib=None), store=Mock(), herdr=Mock(), log=Mock())
+        team = SimpleNamespace(data=SimpleNamespace(root=Path("/")), product="dan")
+        return SimpleNamespace(team=team, ports=SimpleNamespace(disk_free_gib=None), store=Mock(), herdr=Mock(),
+                               log=Mock(), creator_sender=Mock())
 
     def test_checked_once_a_minute_and_logged_once(self):
         rt, st = self.runtime(), {}
@@ -42,11 +43,11 @@ class DiskWatchTest(unittest.TestCase):
             Runtime.disk_watch(rt, st, 1061.0)
         self.assertEqual(free.call_args_list, [call(Path("/")), call(Path("/"))])
         rt.store.add.assert_not_called()
-        rt.herdr.notify.assert_not_called()
-        rt.log.assert_called_once()
-        self.assertIn("30 GiB", rt.log.call_args.args[0])
+        warnings = [c.args[0] for c in rt.log.call_args_list if "GiB" in c.args[0]]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("30 GiB", warnings[0])
 
-    def test_hourly_swing_logs_once_per_level_without_messages(self):
+    def test_hourly_swing_logs_once_per_level_and_alarms_once(self):
         rt, st = self.runtime(), {}
         frees = [30.0, 90.0, 35.0, 90.0, 18.0, 90.0, 90.0, 90.0, 40.0]
         times = [0, 1800, 3600, 5400, 7200, 9000, 12600, 16200, 18000]
@@ -54,10 +55,11 @@ class DiskWatchTest(unittest.TestCase):
             for t in times:
                 Runtime.disk_watch(rt, st, 1000.0 + t)
         rt.store.add.assert_not_called()
-        rt.herdr.notify.assert_not_called()
-        self.assertEqual(rt.log.call_count, 3)
-        for logged, token in zip(rt.log.call_args_list, ("30 GiB", "18 GiB", "40 GiB")):
-            self.assertIn(token, logged.args[0])
+        self.assertEqual(rt.herdr.notify.call_count, 1)
+        warnings = [c.args[0] for c in rt.log.call_args_list if "GiB" in c.args[0]]
+        self.assertEqual(len(warnings), 3)
+        for logged, token in zip(warnings, ("30 GiB", "18 GiB", "40 GiB")):
+            self.assertIn(token, logged)
 
     def test_zero_turns_it_off(self):
         rt, st = self.runtime(), {}

@@ -16,7 +16,10 @@
 - Only commits beyond the order's base count as work — v2/tests/test_own_work_time.py::test_own_work_time
 - Waiting rows exempt their own staged trees — v2/tests/test_patrol_stalled_staged.py::test_stalled_wait_exempts_only_the_staged_tree
 - A broken stalled-wait check logs once and leaves the rest of patrol running — v2/tests/test_patrol_stalled_waits.py::test_findings_logs_stalled_wait_failure
-- Pending Stage 3 reviews group by reviewer and retain the oldest hold reason — v2/tests/test_waiting_reviews.py::test_waiting_reviews
+- Pending Stage 3 reviews group by reviewer and retain the oldest hold reason; the held reason has every WAKES phrase lower-cased — v2/tests/test_waiting_reviews.py::test_waiting_reviews
+- HELD ON PURPOSE lists parked folders once a day with every WAKES phrase in their reason lower-cased, so the line never wakes anyone — v2/tests/test_patrol_parked_list.py::test_parked_list
+- The parked stamp is written only after the day's lines are built, and a missing, unreadable or non-dict stamp counts as never sent and is rewritten — v2/tests/test_patrol_parked_list.py::test_parked_lines
+- A held record's reason names no STALLED WAIT target — v2/tests/test_stalled_waits.py::test_stalled_named_waits
 - Squash findings distinguish approval of the current commit from older approval — v2/tests/test_patrol_squash_held_approval.py::test_squash_held_approval
 - Only a recent refusal on the last nonblank queue log line is reported — v2/tests/test_queue_refusals.py::test_queue_refusals
 - Malformed open orders count as work and malformed queue entries do not count as holds — v2/tests/test_team_idle_records.py::test_team_idle_records

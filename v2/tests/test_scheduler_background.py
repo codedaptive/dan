@@ -1,10 +1,15 @@
 # codechi:test rit
 """codeteam v2 unit tests: background work, cancelled exits and starved lanes."""
+import json
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from dan.scheduler.background_tasks import _apply  # noqa: E402
+from dan.scheduler.runtime import Runtime
+from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
 
 from loop_support import (
@@ -14,6 +19,7 @@ from loop_support import (
     BG_ERROR,
     BG_STARTED,
     NOW,
+    loop_screen,
     make_runtime,
     P,
     S,
@@ -31,6 +37,40 @@ def test_apply_background_records(lines, expected):
     for raw in lines:
         _apply(raw, None, running)
     assert running == expected
+
+
+def test_idle_stop_spares_moved_background_work(tmp_path):
+    transcript = tmp_path / "session.jsonl"
+    stamp = datetime.fromtimestamp(NOW - 50, timezone.utc).isoformat()
+    call = {"type": "assistant", "timestamp": stamp, "message": {"content": [
+        {"type": "tool_use", "id": "toolu_X", "name": "Bash", "input": {
+            "command": "run tests", "description": "", "timeout": 3000000}}]}}
+    result = {"type": "user", "timestamp": stamp, "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "toolu_X", "content": "Moved to the background"}]},
+        "toolUseResult": {"stdout": "", "stderr": "", "interrupted": False, "isImage": False,
+                          "noOutputExpected": False, "backgroundTaskId": "bjkxiqkkt", "timedOutAfterMs": 3000000}}
+    notified = {"type": "user", "timestamp": stamp, "message": {"content": (
+        "<task-notification><task-id>bjkxiqkkt</task-id><tool-use-id>toolu_X</tool-use-id>"
+        "<status>completed</status></task-notification>")}}
+    loop.write(transcript, "".join(json.dumps(row) + "\n" for row in (call, result)))
+    prompts, ident = [], {"pid": 4100, "birth": "1000"}
+    rt = SimpleNamespace(herdr=SimpleNamespace(agent_prompt=lambda agent, text: prompts.append(text),
+                                                agent_identity=lambda agent: dict(ident)),
+                         log=lambda message: None, screen_hold=lambda *args, **kwargs: False,
+                         transcript=lambda rec: transcript, clock=loop.clock, ports=loop_screen(), files=loop.files)
+    session = SimpleNamespace(key="a", agent="agent-a", display="Nagatha", kind="staff")
+    rec = {"status": "idle", "starting_at": NOW - 100, "identity": dict(ident)}
+    st = {"a": rec}
+    with patch.object(loop.clock, "now", return_value=NOW):
+        assert Runtime.stop(rt, session, st, "idle") is False
+    assert prompts == [] and rec["bg_until"] == NOW + 600
+    with patch.object(loop.clock, "now", return_value=NOW + 601):
+        assert Runtime.stop(rt, session, st, "idle") is False
+    assert prompts == [] and rec["bg_until"] == NOW + 1201
+    loop.write(transcript, "".join(json.dumps(row) + "\n" for row in (call, result, notified)))
+    with patch.object(loop.clock, "now", return_value=NOW + 1202):
+        assert Runtime.stop(rt, session, st, "idle") is True
+    assert prompts == ["/exit"]
 
 
 class BackgroundWorkTests(unittest.TestCase):

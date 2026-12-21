@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 
+from dan.patrol.quiet_wakes import quiet_wakes
 from dan.patrol.work_order_records import work_order_records
 from dan.team.entries import entries
 from dan.timefmt.epoch import iso_epoch
@@ -53,6 +54,6 @@ def review_waits(files, land_dir, now, manifest, hours=REVIEW_WAIT_H) -> list[di
         n, age = len(by[reviewer]), now - asked
         out.append({"reviewer": reviewer, "n": n, "wo": wo, "requested": requested, "hours": age / 3600,
                     "line": f"REVIEWS WAITING: {n} for {reviewer}, oldest {wo} {int(age // 3600)} h"
-                            + (f", held: {held[wo]}" if wo in held else "") + "; "
+                            + (quiet_wakes(f", held: {held[wo]}") if wo in held else "") + "; "
                             f"list: codeteam-land {manifest} queue --waiting-on {reviewer}"})
     return out

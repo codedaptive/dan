@@ -1,4 +1,5 @@
 """The daily patrol line for work orders held on purpose."""
+from dan.patrol.quiet_wakes import quiet_wakes
 from dan.policy.unanswered_requests import DAY_S
 
 
@@ -12,4 +13,4 @@ def parked_list(records: list[dict], last: float | None, now: float) -> str | No
             f"{rec.get('wo', '')} ({rec.get('zone', '')}, since "
             f"{held.get('at', '')[:16].replace('T', ' ')}): {held.get('because', '')}"
         )
-    return "HELD ON PURPOSE: " + "; ".join(entries) if entries else None
+    return "HELD ON PURPOSE: " + quiet_wakes("; ".join(entries)) if entries else None

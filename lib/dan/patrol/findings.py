@@ -15,11 +15,9 @@ from dan.policy.unanswered_requests import DAY_S, unanswered_requests
 from dan.team.entries import directory
 
 from .lane_lines import lane_lines
-from .latest import latest
-from .parked_list import parked_list
+from .parked_lines import parked_lines
 from .patrol_squash_held import patrol_squash_held
 from .queue_refusals import queue_refusals
-from .record import record
 from .request_age_lines import request_age_lines
 from .retired_work_orders import retired_work_orders
 from .staged_trees import staged_trees
@@ -90,14 +88,6 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
                                                  staged=staged_trees(ports, t, tj["lanes"], held))
     except Exception:      # a patrol never fails on one check
         pass
-    try:
-        stamp = team.dir / "parked.json"
-        line = parked_list(records, latest(ports.files, stamp)[0], now)
-        if line:
-            record(ports.files, ports.clock, stamp, [line], now)
-            flags.append(line)
-    except Exception:
-        pass
     flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, landing, now, st, log=log)
     flags += request_age_lines(ports.files, t.root / "land", records, st, now, held)
     try:
@@ -134,6 +124,10 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
                          + ", ".join(names[:6]))
     except Exception as e:
         flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
+    try:
+        flags += parked_lines(ports.files, ports.clock, team.dir, records, now)
+    except Exception:
+        pass
     return flags
 
 

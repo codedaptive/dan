@@ -34,6 +34,10 @@
 - Mirror selection includes eligible v5.5 branches and excludes unrelated refs — v2/tests/test_backup_v55.py::test_backup_v55_selection
 - The detached mirror and sweep respect their shared deadline even when pushing is disabled — v2/tests/test_backup_sweep.py::test_backup_sweep
 - Low free space is sampled once a minute and logged once per level — v2/tests/test_disk_watch.py::DiskWatchTest::test_checked_once_a_minute_and_logged_once
+- Free space under 100 GB raises one DISK LOW alarm per crossing, to creator and to Bob, re-armed only after 2 h at 100 GB or more; an unreadable reading keeps the crossing state — v2/tests/test_scheduler_disk_alarm.py::test_disk_alarm
+- The idle end never sends /exit while a background task runs, a run_in_background call or a foreground call moved to the background at its timeout, until its task-notification or an is_error result; such a stop is held for BG_HOLD_S — v2/tests/test_scheduler_background.py::test_idle_stop_spares_moved_background_work
+- A moved-to-background call counts as a background task until its task-notification — v2/tests/test_background_tasks.py::test_background_tasks
+- confirm_exit reads the exit dialog with agent_screen and finds the ❯ row on plain lines — v2/tests/test_confirm_exit_sleep.py::test_confirm_exit
 - The docs seat receives one job at a time and delivery failures retain the job — v2/tests/test_scheduler_docs_dispatch.py::test_docs_dispatch
 - The docs review seat defaults to docs-review when omitted or empty — v2/tests/test_team_seat_name.py::test_docs_review_seat_name
 - Review dispatch respects the high-water mark and the configured seat — v2/tests/test_scheduler_docs_review.py::test_docs_review

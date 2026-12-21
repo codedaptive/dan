@@ -63,7 +63,7 @@ def _dialog_shown(self, s: Session, rec, forced: bool) -> bool:
     stopping_at is older, a read without the dialog drops a forced stop and logs "unexpected dialog left for a
     person"."""
     try:
-        screen = self.herdr.agent_read(s.agent, lines=20)
+        screen = self.herdr.agent_screen(s.agent, lines=20)
     except HerdrError as e:
         if forced:
             rec["stopping_at"] = None
@@ -106,10 +106,11 @@ def _close_on(self, s: Session, choice: str):
     on its row; on any other row (as "2. Move to background and exit", which would end the session and leave
     its work running) Esc cancels the exit, so Enter never takes a choice the caller did not make. Returns the
     key sent ("enter" or "esc"), or None when the dialog is already gone."""
-    screen = self.herdr.agent_read(s.agent, lines=20)
+    screen = self.herdr.agent_screen(s.agent, lines=20)
     if not self.ports.screen.exit_dialog(screen):
         return None
-    on_choice = any(line.lstrip().startswith("❯") and choice in line for line in screen.splitlines())
+    lines = map(self.ports.screen.plain, screen.splitlines())
+    on_choice = any(line.lstrip().startswith("❯") and choice in line for line in lines)
     key = "enter" if on_choice else "esc"
     self.herdr.agent_send_keys(s.agent, key)
     return key
