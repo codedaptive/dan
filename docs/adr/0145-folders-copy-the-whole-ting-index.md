@@ -1,6 +1,6 @@
 # 0145: zone and request folders copy the team checkout's whole Ting index
 
-- **Status:** accepted, not built (land's seed-folder-ting builds it, not on main yet)
+- **Status:** superseded by ADR 2009 (folders register as Ting overlays; no copy)
 - **Date:** 2026-12-11
 - **Who decided:** Bob's throughput pass, through creator #32170 (Orc-Ting #32163, Ting's spec rule 11): zone folders
   get their Ting index by copying the team checkout's whole `.ccting` index. The designer settled Kong's sev 1 on

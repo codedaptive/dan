@@ -58,7 +58,7 @@ The zone coordinator's session starts in its ZWT, where Stage 3 has it work, so 
 - It resumes its earlier conversation only when that conversation's transcript is stored under the real path of its launch folder, since Claude Code finds a transcript by the folder the session runs in. A session whose launch folder has moved starts fresh, from its handoff.
 - The check that its role files are rendered (a `.claude` folder) before it starts is made in its launch folder.
 
-Every ZWT and RWT is made in this order: the manifest's `[root_links]`, then `[land] prepare` (when its key file changed), then its Ting index seed (§14 item 3). Prepare comes after the links because it can need them: FulcrumKit's `Package.swift` reads `../../moot-pin`. v5.1's order, prepare before the links (v5.1 §2), is for v5.4's git trees (Orc #10487, Coord-land #10484).
+Every ZWT and RWT is made in this order: the manifest's `[root_links]`, then `[land] prepare` (when its key file changed), then its Ting registration (§14 item 3). Prepare comes after the links because it can need them: FulcrumKit's `Package.swift` reads `../../moot-pin`. v5.1's order, prepare before the links (v5.1 §2), is for v5.4's git trees (Orc #10487, Coord-land #10484).
 
 alphaLLM keeps its own plain git clone and does not use jj.
 
@@ -993,15 +993,11 @@ publishes it alone, and it is reviewed after it publishes, every finding fix-for
 1. **The guard.** Settled (Bob, 2026-11-11). The landing script is the only thing that moves integration or origin. Before each landing it checks both are where it last put them; anything else stops landings and goes to the orchestrator. The git hook stays for plain git.
 2. **Git attributes.** jj ignores them. codeteam's `DECISIONS.md`, `CHANGELOG.md` and `*_CHANGELOG.md` files, and moot's `CHANGELOG.md` files, merge without conflict only because of `merge=union` rules; codeteam's are in `.git/info/attributes`, not `.gitattributes`. Settled (Bob, 2026-11-11): the landing script and the Stage 6 move run a jj merge tool `union` (`git merge-file -p --union`) on each conflicted path that `git check-attr merge` reports as `union`, and only those; any other conflict goes back to the zone. Still open: moot's audio and video use LFS, and its scripts use `eol=lf`.
 3. **The code index in a folder: Ting** (Bob's throughput pass, creator #32170; Orc-Ting #32163, Ting's spec rule
-   11; ADR 0145). CodeGraph is gone from every team (Bob, 2026-12-10), and Code Chi Ting is the code index. A ZWT or
-   RWT with no `.ccting/ccting.db` gets the team checkout's whole Ting index, by an SQLite backup copy, in about
-   0.1 s, against 5 to 10 minutes for a `ccting init`. It runs `ccting init` only when the team checkout has no
-   index; a failed copy from an indexed checkout leaves the folder unseeded and starts no init (land's
-   seed-folder-ting). The copy covers paths outside the folder's sparse set, and that is allowed: a wider index
-   answers no worse in a sparse folder. The CodeGraph rules below are history; their "stops happening once Tessera
-   lands" does not apply to Ting.
+   11; ADR 2009, which replaces ADR 0145's copy). CodeGraph is gone from every team (Bob, 2026-12-10), and Code Chi
+   Ting is the code index. The CodeGraph rules below are history; their "stops happening once Tessera lands" does not
+   apply to Ting.
 
-   Land also starts Ting indexing for its zone, request and integration folders. When the git common directory's
+   Land starts Ting indexing for its zone, request and integration folders. When the git common directory's
    parent has a `.ccting/ccting.db`, land registers the folder directly with Ting as an overlay over that clone,
    without a seed step. Otherwise it runs `ccting init -y` for the folder. A failed registration does not trigger
    `init`. Folder cuts and integration-folder preparation start this work detached; when the worktree's Git directory

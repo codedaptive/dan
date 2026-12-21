@@ -346,8 +346,8 @@ Each piece takes the terminals port (§6 step 1) as an argument. It lives in the
    - the labels of §5: `dan.team`, `dan.zone` and `dan.seat`, plus `herdr.space` (the team) and `herdr.tab` (the
      seat's tab, §12.1) for step 6.
 
-   No `task` is passed, because the first prompt is in the script. Dan keeps the address that `run` returns, and
-   sends to and stops that address, never the name: a later run can reuse a name.
+   No `task` is passed, because the first prompt is in the script. `run` returns the seat's address. Dan sends to
+   and stops that address, never the name: a later run can reuse a name.
 2. **Turn end, from events.** Dan opens the port's event stream for the seat's labels before it starts or sends, so a
    quick turn is not lost to a race.
    - A turn has ended at the first `turn` event for the seat's address after the start or the send.
@@ -357,7 +357,9 @@ Each piece takes the terminals port (§6 step 1) as an argument. It lives in the
      and the status from there.
 3. **Deliver.** A transport on the terminals port sits beside `PromptTransport`, and the program picks it as it picks
    that one.
-   - It sends today's `[codeteam]` prompt text (`message_text`) to the seat's address with `Terminals.send`.
+   - It finds the seat's address on each delivery, from the terminal whose `dan.team` and `dan.seat` labels match,
+     so delivery still works after the program restarts. No match is `Refused`.
+   - It sends today's `[codeteam]` prompt text (`message_text`) to that address with `Terminals.send`.
    - A `TerminalError` becomes `Refused`, with hc's kind, as herdr's errors do today.
    - As today, a message is marked delivered only after the transport returns.
 4. **Stop.** Dan sends `/exit` with `Terminals.send` to the seat's address, then waits for the `finished` event for
