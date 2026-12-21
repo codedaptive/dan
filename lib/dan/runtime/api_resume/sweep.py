@@ -14,6 +14,7 @@ from dan.runtime.api_resume.activity import (
     _last_activity,
     _worktrees,
 )
+from dan.runtime.api_resume.is_agent_tree import is_agent_tree
 from dan.runtime.api_resume.branch_sweep import sweep_landed_branches
 from dan.runtime.api_resume.builds import sweep_builds_and_units
 from dan.runtime.api_resume.cleanup import (
@@ -26,10 +27,6 @@ from dan.runtime.exclusions import tm_exclude_team
 
 
 def cmd_sweep(session: Session, t, args):
-    """Cron, hourly. Remove request worktrees whose squash (Worktree: trailer)
-    is in a standing worktree, and unnamed ones that hold no work. A worktree
-    an open ledger row names stays until its squash lands. Each one left is
-    posted once, to the lane whose ledger names it, or to the orchestrator."""
     ports = session.ports
     team = Records.load_team(session, t)
     gitc = lambda cwd, *a: ports.proc.capture(['git', '-C', cwd, *a])
@@ -64,13 +61,15 @@ def cmd_sweep(session: Session, t, args):
         if wid in landed_ids:
             landed = landed_ids[wid]
         elif owners:
-            landed = None      # an open request in its zone's ledger stays until its squash lands
+            landed = None
         else:
             landed = "no zone" if any(in_swt(lanes[n], wid, branch) for n in homes) else None
-            # By ancestry alone a just-made worktree is "in" its SWT; it goes only once idle.
             if landed and _last_activity(ports, Path(path)) > ports.clock.now() - BUILD_IDLE_HOURS * 3600:
                 landed = None
         clean = not gitc(path, "status", "--porcelain").stdout.strip()
+        if landed and clean and is_agent_tree(path, branch):
+            Output.say_line(session, f"{landed}: left {wid} (agent worktree)")
+            continue
         if landed and clean and args.dry_run:
             Output.say_line(session, f"{landed}: would sweep {wid}")
             continue

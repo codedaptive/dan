@@ -72,8 +72,9 @@ def test_add_herdr_team(case):
 
 @pytest.mark.parametrize("land,expected", [
     ({"enabled": True, "v55": True}, [["ensure-ccwuji"], ["install-hook"], ["alpha-install"], ["service", "install"]]),
-    ({"enabled": True}, [["install-hook"], ["alpha-install"], ["service", "install"]]),
+    ({"enabled": True, "v55": False}, [["install-hook"], ["alpha-install"], ["service", "install"]]),
+    ({"enabled": True, "v55": "true"}, [["install-hook"], ["alpha-install"], ["service", "install"]]),
     (None, []),
-], ids=["v55", "v54", "absent"])
+], ids=["v55", "v54", "v55-string", "absent"])
 def test_land_entries(land, expected):
     assert plan.land_entries(SimpleNamespace(m={"land": land} if land else {})) == expected

@@ -28,7 +28,7 @@ V54_NOTE = (
 
 @pytest.fixture
 def team():
-    return SimpleNamespace(m={"land": {"enabled": True, "v55": True, "landing": "landed-x"}}, base="main", integration="integration", manifest=Path("/fixture/team.toml"),
+    return SimpleNamespace(m={"land": {"enabled": True, "v55": True, "landing": "landed-x"}, "seats": {"reviewer": "Kong", "lander": "Nagatha"}}, base="main", integration="integration", manifest=Path("/fixture/team.toml"),
                            orc_name=lambda: "Orc-Example")
 
 

@@ -28,7 +28,7 @@ def test_promote_refuses_land_team_before_loading(monkeypatch):
     monkeypatch.setattr(integration, "tier_worktree", unexpected_worktree)
 
     with pytest.raises(SystemExit) as exc:
-        integration.cmd_promote(session, FakeTeam({"land": {"enabled": True}}), None)
+        integration.cmd_promote(session, FakeTeam({"land": {"enabled": True, "v55": False}}), None)
 
     message = str(exc.value)
     assert message.startswith("promote is off for this team: it lands with codeteam-land (spec v5).")
@@ -44,7 +44,7 @@ def test_refuse_promote_allows_teams_without_landing(manifest_data):
 
 def test_refuse_push_up_message_is_unchanged():
     with pytest.raises(SystemExit) as exc:
-        refuse_if_landing(FakeTeam({"land": {"enabled": True}}), "push-up")
+        refuse_if_landing(FakeTeam({"land": {"enabled": True, "v55": False}}), "push-up")
 
     assert str(exc.value) == (
         "push-up is off for this team: it lands with codeteam-land (spec v5). "

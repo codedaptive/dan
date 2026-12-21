@@ -13,7 +13,7 @@ def lab_roles(runtime_session):
             lab=lab,
             base="main",
             integration="integration",
-            m={"land": {"enabled": True, "v55": False}},
+            m={"land": {"enabled": True, "v55": False}, "seats": {"reviewer": "Kong", "lander": "Nagatha"}},
             guard="Kong",
             orc_name=lambda: "Orc",
             ledger=lambda name: Path("ledgers") / name,
@@ -38,7 +38,6 @@ def lab_roles(runtime_session):
             home=Path("home"),
             target="main",
             guard_per="land",
-            backup=False,
             mirror_remote="",
         )
 
@@ -48,7 +47,7 @@ def lab_roles(runtime_session):
 @pytest.mark.parametrize("lab,branches,extra,absent", [
     (True, ("`main`",), "codeteam-land example.toml validate-run", ("Stage 7", "`integration`", "`landing`", "migrate-v54")),
     (False, ("`main`", "`integration`", "`landing`"), "codeteam-land example.toml migrate-v54", ()),
-])
+], ids=["lab", "no-lab"])
 def test_landing_promotion_action_fields(lab, branches, extra, absent, lab_roles):
     text = lab_roles.cl.landing_promotion(lab_roles.team(lab))
     assert all(branch in text for branch in branches)
@@ -70,7 +69,7 @@ def test_orchestrator_bullets_action_fields(lab, branch, phase, lab_roles):
 @pytest.mark.parametrize("lab,branch", [(True, "`main`"), (False, "`integration`")])
 def test_lane_folder_paths_and_branch(lab, branch, lab_roles):
     text = lab_roles.cl.folders_section(lab_roles.team(lab), {"lanes": {"alpha": {}}}, "alpha")
-    assert all(token in text for token in (branch, "team/wo/alpha", "ledgers/alpha/reports/archive"))
+    assert all(token in text for token in (branch, "team/wo/alpha"))
 
 
 def team(builder="", guard="", assistants=None):
@@ -92,7 +91,7 @@ def test_ready_and_base_recipients(runtime_session):
 
 @pytest.mark.parametrize("mode", ["send-back", "fix-forward"])
 def test_kong_and_zone_review_instructions(runtime_session, mode):
-    values = runtime_session._review_values(SimpleNamespace(m={"review": mode}, cmd=lambda word: f"codeteam {word}", guard="Kong", orc_name=lambda: "Orc"), "land")
+    values = runtime_session._review_values(SimpleNamespace(m={"review": mode, "seats": {"reviewer": "Kong", "lander": "Nagatha"}}, cmd=lambda word: f"codeteam {word}", guard="Kong", orc_name=lambda: "Orc"), "land")
     kong = values["kong_code_findings"]
     assert ("land send-back" in kong) == (mode == "send-back")
     assert ("--kind boundary" in kong) == (mode == "fix-forward")
@@ -117,7 +116,7 @@ def test_zone_template_precedence(runtime_session, shared_files, scripted):
     ({"jin": "2", "root_files": ["jin.toml"]}, "it for the zone's unit and zone checks"),
     ({"jin": 2}, "its commit"),
     ({"jin": 2, "root_files": ["jin.toml"]}, "its commit"),
-])
+], ids=["no-land", "root-files", "jin-str-root-files", "jin-2", "jin-2-root-files"])
 def test_scripted_proof_target(runtime_session, land, expected):
     t = SimpleNamespace(m={"land": {"approval": "scripted", **land}})
     review = runtime_session.approval_role_values(t)["zone_kong_review"]

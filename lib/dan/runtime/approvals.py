@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dan.manifest.reader import runs_ccjin
+from dan.manifest.seats import seat_name
 from dan.runtime.policy import approval_mode, review_mode
 
 from .resources import Resources
@@ -13,39 +14,6 @@ _SQUASH_FINDINGS = (
     "Choose a kind from spec, architecture, boundary, layer, security, test, comment, convention or other. "
 )
 
-# nagatha-v55.md's, zone-v55.md's and perkins-land.md's approval text when Kong approves (approval_mode "kong"): the words those templates
-# carry for Kong, so a team with `[land] approval` unset renders Kong's text unchanged.
-_KONG = {
-    "approver": "Kong",
-    "perkins_before_landing": "Kong alone reviews before landing",
-    "nagatha_ready_from": "Kong gives you",
-    "nagatha_pending_approval": " (Kong is reviewing it)",
-    "nagatha_shared_conflicts": "",
-    "zone_lead_spec_check": "Kong check",
-    "zone_comment_only_g5": (
-        "and Kong's G5 review of the zone's squash still reads it like any other change. "
-        "`doc-fix` is Kong's own, for his findings only: never use it for a comment-only "
-        "request."
-    ),
-    "zone_send_for_approval": 'Then message Kong "ready for approval" with the squash\'s change ID',
-    "zone_g5_fixes": (
-        " Kong fixes doc and comment findings and moves misfiled tests himself (fact 12c82fd6): his fix "
-        "is folded into the squash, which keeps its change ID."
-    ),
-    "zone_moved_approval": (
-        "the landing script re-records its approval when nothing in it changed, or when the only "
-        "change since the commit Kong reviewed is his recorded fix."
-    ),
-    "zone_withdraw_retired": "its review is closed and Kong (and Nagatha, when approved) are told",
-    "zone_withdraw_told": (
-        "The tool tells Kong the change ID and the reason, and Nagatha too when the squash was approved."
-    ),
-    "zone_rework_review": "Kong reviews what changed.",
-}
-
-
-# The same slots when the landing tool approves (SPEC v5.5 §21): no seat reviews a squash before it lands, Nagatha
-# resolves the shared-file conflicts at G6 (§8 step 1), and every finding comes after the publish, fix-forward.
 _SCRIPTED = {
     "approver": "the landing tool",
     "perkins_before_landing": "no seat reviews before landing: the landing tool approves each squash",
@@ -78,13 +46,10 @@ _SCRIPTED = {
     "zone_moved_approval": (
         "the landing tool approves its new commit again, as it approves every new commit of the squash (G5)."
     ),
-    "zone_withdraw_retired": "and Nagatha is told when the squash was approved",
-    "zone_withdraw_told": "The tool tells Nagatha the change ID and the reason when the squash was approved.",
     "zone_rework_review": "the landing tool approves its new commit again (G5).",
 }
 
 
-# The short review phrases of kong-v55.md and zone-v55.md: (send-back text, fix-forward text).
 _SHORT = {
     "kong_since_last": ("(approved or sent back)", "(approved)"),
     "kong_full_list": ("you send one full list", "you file one full list once the squash is published (step 5)"),
@@ -103,23 +68,55 @@ _SHORT = {
 
 class Approvals(Resources):
     def approval_role_values(self, t) -> dict[str, str]:
-        """The Nagatha, zone coordinator and Perkins role text that names who approves a squash, by approval_mode. When the
+        """Role text for the lander, zone coordinator and security reviewer naming who approves a squash. When the
         landing tool approves, this also replaces _review_values' `zone_kong_review` (land_role_values merges these after
         _review_values), since no seat reviews and every finding is fixed forward. Values are filled here, never with a
         placeholder: render() fills keys in order and these come after `land` and `orc`."""
+        lander = seat_name(t.m, "lander")
         if approval_mode(t) != "scripted":
-            return _KONG
+            reviewer = seat_name(t.m, "reviewer")
+            return {
+                "approver": reviewer,
+                "perkins_before_landing": f"{reviewer} alone reviews before landing",
+                "nagatha_ready_from": f"{reviewer} gives you",
+                "nagatha_pending_approval": f" ({reviewer} is reviewing it)",
+                "nagatha_shared_conflicts": "",
+                "zone_lead_spec_check": f"{reviewer} check",
+                "zone_comment_only_g5": (
+                    f"and {reviewer}'s G5 review of the zone's squash still reads it like any other change. "
+                    f"`doc-fix` is {reviewer}'s own, for his findings only: never use it for a comment-only "
+                    "request."
+                ),
+                "zone_send_for_approval": f'Then message {reviewer} "ready for approval" with the squash\'s change ID',
+                "zone_g5_fixes": (
+                    f" {reviewer} fixes doc and comment findings and moves misfiled tests himself (fact 12c82fd6): his fix "
+                    "is folded into the squash, which keeps its change ID."
+                ),
+                "zone_moved_approval": (
+                    "the landing script re-records its approval when nothing in it changed, or when the only "
+                    f"change since the commit {reviewer} reviewed is his recorded fix."
+                ),
+                "zone_withdraw_retired": f"its review is closed and {reviewer} (and {lander}, when approved) are told",
+                "zone_withdraw_told": (
+                    f"The tool tells {reviewer} the change ID and the reason, and {lander} too when the squash was approved."
+                ),
+                "zone_rework_review": f"{reviewer} reviews what changed.",
+            }
         ccjin = ""
         if runs_ccjin(t):
             ccjin = f" and `{self.CCJIN} prove --level zit` passes"
         return {
             **_SCRIPTED,
+            "zone_withdraw_retired": f"and {lander} is told when the squash was approved",
+            "zone_withdraw_told": (
+                f"The tool tells {lander} the change ID and the reason when the squash was approved."
+            ),
             "zone_kong_review": (
                 "The landing tool approves the squash itself (SPEC v5.5 §21.2): no seat reviews it before it lands. It "
                 f"approves a squash that would merge onto integration cleanly{ccjin}, records the approval against the "
-                "change ID and the commit ID, and sends Nagatha the READY; each new commit of the squash, a rework "
+                f"change ID and the commit ID, and sends {lander} the READY; each new commit of the squash, a rework "
                 "included, is approved again the same way. A conflict only in `Cargo.toml`, `Cargo.lock` or a shared list "
-                "file counts as clean: Nagatha resolves it at landing. Not approved, the tool tells you the conflicted "
+                f"file counts as clean: {lander} resolves it at landing. Not approved, the tool tells you the conflicted "
                 "files or the unproven checks: each is a request for a lead, and when they are fixed you squash again "
                 f"(step 5). Nothing else sends a squash back before it lands. {_SQUASH_FINDINGS}"
                 "After publish the tool's checks and reviews file all other findings fix-forward (SPEC v5.5 §21.3). "
@@ -153,8 +150,8 @@ class Approvals(Resources):
         }
 
     def land_role_values(self, t) -> dict[str, str]:
-        """The Kong and Nagatha landing roles' branch, promotion and move-over review text, and the Kong and zone
-        coordinator review text of review_mode (self._review_values), then the Nagatha and zone coordinator text of who
+        """Landing text for the reviewer and lander, review text for the reviewer and zone coordinator
+        (self._review_values), then the lander and zone coordinator text naming who
         approves a squash (approval_role_values, merged after self._review_values so it can replace `zone_kong_review`). A landing lab has one
         branch and no promotion, so its text names only the base."""
         B, L = t.base, self.land_cmd(t)
@@ -168,7 +165,6 @@ class Approvals(Resources):
                 "rounds_hold": (
                     "hold nothing; your integration tests stop a landing at Stage 2 and run again in Stage 5's recheck"
                 ),
-                "promotion_bullet": f"- A lab has no promotion: Stage 4 lands work on `{B}` itself.",
                 "changelogs": (
                     "A lab has no promotion, so no document stamp runs and nothing writes the "
                     "`<STEM>_CHANGELOG.md` entries; you write none and land no changelog work order."
@@ -200,13 +196,6 @@ class Approvals(Resources):
                 "never block promotion; your integration tests stop a landing at Stage 2 and hold promotion "
                 "through Stage 5's recheck"
             ),
-            "promotion_bullet": (
-                f"- Promotion is Stage 7 and the tool's: the validation runner (`{L} validate-run`) promotes on test "
-                "results only, taking the newest `landing` commit where Stage 6 passed and every recheck or validation "
-                "failure at or before it was fixed at or before it. An open fix or finding does not by itself stop it; "
-                f"the test-failure ancestry condition still applies. When {t.orc_name()} asks for a promotion sooner, "
-                f"`{L} promote [HASH]` runs Stage 7 now, refusing with its reason and with no override."
-            ),
             "changelogs": (
                 "The promotion's document stamp writes them: each work order's entry goes into the "
                 "`<STEM>_CHANGELOG.md` beside each document the promotion stamps for that work order, taken from "
@@ -217,11 +206,12 @@ class Approvals(Resources):
         }
 
     def _review_values(self, t, L) -> dict[str, str]:
-        """Kong's review phrases (_SHORT), step 5, its comment-fix fallback and finding command rows, and the zone
+        """The reviewer's review phrases (_SHORT), step 5, its comment-fix fallback and finding command rows, and the zone
         coordinator's G5 and withdrawal text, for review_mode: the manifest's `review`, or "scripted" when the landing
         tool approves, which takes the fix-forward text (approval_role_values replaces its `zone_kong_review`). The values
         are filled here: render() fills keys in order and these come after `land` and `orc`, so a placeholder inside them
         would stay unfilled."""
+        reviewer = seat_name(t.m, "reviewer")
         send_back = review_mode(t) == "send-back"
         short = {k: pair[0 if send_back else 1] for k, pair in _SHORT.items()}
         security = (
@@ -260,10 +250,10 @@ class Approvals(Resources):
                     "--reason <why>` |"
                 ),
                 "zone_kong_review": (
-                    f"Kong reviews the squash by its change ID. Kong sends only code findings back, with `{L} "
+                    f"{reviewer} reviews the squash by its change ID. {reviewer} sends only code findings back, with `{L} "
                     "send-back`: they reach you as a REQUEST with the change ID, the commit he reviewed and each finding "
                     "by file:line and severity. Nothing lands, and no fix work order is opened: each finding becomes a "
-                    "request for a lead; when they are fixed, squash again and send the change ID again. Kong reviews "
+                    f"request for a lead; when they are fixed, squash again and send the change ID again. {reviewer} reviews "
                     "only what changed since his last review."
                 ),
             }
@@ -298,11 +288,11 @@ class Approvals(Resources):
                 f'{finding} 1 --kind boundary --what "<text>"` |'
             ),
             "zone_kong_review": (
-                "Kong reviews the squash by its change ID and sends nothing back: he approves it, and only a merge "
+                f"{reviewer} reviews the squash by its change ID and sends nothing back: he approves it, and only a merge "
                 f"conflict or failing landing tests stop a squash. {_SQUASH_FINDINGS}"
-                "After publish Kong files his own code findings. Each finding reaches you as a FIX-FORWARD request "
+                f"After publish {reviewer} files his own code findings. Each finding reaches you as a FIX-FORWARD request "
                 "(below). Queue each fix-forward request as your zone's next work order, "
-                "ahead of feature work, a boundary finding (an interface flaw against the spec, severity 1) first. Kong "
+                f"ahead of feature work, a boundary finding (an interface flaw against the spec, severity 1) first. {reviewer} "
                 "warns each zone that calls an interface with a boundary finding: when you are warned, start no new work "
                 "on that interface until its fix-forward is published."
             ),

@@ -15,7 +15,7 @@ the team takes), or a problem ending in the question with two or more options an
 The tool does not judge what a plain sentence says, so the asker keeps out what is not a question: a notice, a report,
 a thing that waits on something else, a question already answered. `answered` or `withdraw` takes a line out the
 moment it stops being one (it is kept in questions-closed.md beside the file, so nothing is lost).
-Who may write: the team's designers; the orchestrator in a team with no designer; a person at a terminal.
+Who may write: the team's designers; the team's Director (an assistant with agent = "director"); the orchestrator in a team with no designer; a person at a terminal.
 Exit codes: 0 done; 1 check found lines that are not questions; 2 refused.
 """
 import argparse
@@ -30,6 +30,7 @@ from dan.manifest import reader
 FORM = re.compile(r"^- ([A-Za-z0-9._-]+) \| ")
 
 from dan.program.session import runtime_ports
+from dan.runtime.may_ask import may_ask
 from dan.runtime.question import Question
 
 
@@ -69,7 +70,7 @@ def main(argv):
         print(f"{len(entries)} in form, {len(other)} not")
         return 1 if other else 0
     questions = Question(runtime_ports())
-    if me and me not in designers and not (not designers and me in ("orc", m.get("orc_name", ""))) and me != "codeteam":
+    if not may_ask(m, me):
         questions.die(f"{me} does not keep the questions file; send the question to {' or '.join(designers) or 'the orchestrator'}")
     qf.parent.mkdir(parents=True, exist_ok=True)
     with open(qf.with_suffix(".lock"), "a") as lock:

@@ -2,6 +2,7 @@
 """Request branch cleanup for ccwuji folders."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -38,22 +39,22 @@ def test_drop_request_branches(runtime_session, request_sweep, state, deleted):
 
     result = runtime_session.drop_request_branches(t, [str(path)], "finished", False)
     pushes = [c[3:] for c in calls if c[3:4] == ["push"]]
-    assert pushes == ([['push', '-q', 'origin', '--delete', 'refs/backup/req/z/rwt-item']] if deleted else [])
+    assert pushes == ([['push', '-q', '/mirror', '--delete', 'refs/backup/req/z/rwt-item']] if deleted else [])
     assert not any(c[3:5] == ["branch", "-D"] and c[-1].startswith("req/") for c in calls)
     assert result == int(deleted)
 
 
-@pytest.mark.parametrize("state,deleted", [
-    ("finished", True),
-    ("finished-worktree-entry", True),
-    ("mixed", True),
-    ("legacy", True),
-    ("live-folder", False),
-    ("live-record", False),
-    ("unpublished", False),
-    ("published-other-zone", False),
+@pytest.mark.parametrize("state,deleted,backup_push", [
+    ("finished", True, True),
+    ("finished-worktree-entry", True, True),
+    ("mixed", False, True),
+    ("legacy", False, False),
+    ("live-folder", False, False),
+    ("live-record", False, False),
+    ("unpublished", False, False),
+    ("published-other-zone", False, False),
 ])
-def test_sweep_closed_requests(runtime_session, request_sweep, monkeypatch, state, deleted):
+def test_sweep_closed_requests(runtime_session, request_sweep, monkeypatch, capsys, state, deleted, backup_push):
     t, path, calls = request_sweep
     agent = t.root / "agents" / "agent-a123"
     if state in ("finished-worktree-entry", "mixed", "legacy"):
@@ -84,20 +85,44 @@ def test_sweep_closed_requests(runtime_session, request_sweep, monkeypatch, stat
 
     runtime_session.sweep_closed_requests(t, {"lanes": {"z": {}}}, False, None, [])
     pushes = [c[3:] for c in calls if c[3:4] == ["push"]]
-    assert pushes == ([['push', '-q', 'origin', '--delete', 'refs/backup/req/z/rwt-item']]
-                      if deleted and state != "legacy" else [])
+    assert pushes == ([['push', '-q', '/mirror', '--delete', 'refs/backup/req/z/rwt-item']]
+                      if backup_push else [])
     assert runtime_session.ports.files.read_text(ledger) == ("" if deleted else line)
     removes = [c[-1] for c in calls if c[3:5] == ["worktree", "remove"]]
-    assert removes == ([str(agent)] if state in ("mixed", "legacy") else [])
-    if state == "legacy":
-        assert any(c[3:] == ["branch", "-D", "worktree-agent-a123"] for c in calls)
+    assert removes == []
+    if state in ("mixed", "legacy"):
+        assert not any(c[3:] == ["branch", "-D", "worktree-agent-a123"] for c in calls)
+        assert "    left agent-a123 (agent worktree; the sweep never removes it)" in capsys.readouterr().out.splitlines()
     assert not any(c[3:5] == ["branch", "-D"] and c[-1].startswith("req/") for c in calls)
 
 
-def test_remove_wt(runtime_session, request_sweep):
+def test_cmd_sweep(runtime_session, cmd_sweep_team, capsys):
+    t, trees, calls = cmd_sweep_team
+    runtime_session.cmd_sweep(t, SimpleNamespace(dry_run=False))
+    assert [c[3:] for c in calls if c[3:5] == ["worktree", "remove"]] == [
+        ["worktree", "remove", str(trees[1])],
+    ]
+    output = capsys.readouterr().out.splitlines()
+    assert "  z: left agent-a123 (agent worktree)" in output
+    assert "  z: swept item-b" in output
+
+
+@pytest.mark.parametrize("agent,dry_run,expected", [
+    (False, False, 1),
+    (True, False, 0),
+    (True, True, 0),
+], ids=["ccwuji-folder", "agent-folder", "agent-folder-dry-run"])
+def test_remove_wt(runtime_session, request_sweep, tmp_path, capsys, agent, dry_run, expected):
     t, path, calls = request_sweep
+    if agent:
+        path = tmp_path / ".claude" / "worktrees" / "agent-a123"
+        path.mkdir(parents=True)
     runtime_session.ports.files.ensure_folder(path)
-    result = runtime_session._remove_wt(t, str(path), "finished", False, drop_branch=True, branch="req/z/rwt-n")
-    assert result == 1
-    assert not runtime_session.ports.files.exists(path)
+    branch = "worktree-agent-a123" if agent else "req/z/rwt-n"
+    result = runtime_session._remove_wt(t, str(path), "finished", dry_run, drop_branch=True, branch=branch)
+    assert result == expected
+    assert runtime_session.ports.files.exists(path) is agent
+    if agent:
+        assert not any(c[3:5] in (["worktree", "remove"], ["branch", "-D"]) for c in calls)
+        assert "    left agent-a123 (agent worktree; the sweep never removes it)" in capsys.readouterr().out.splitlines()
     assert not any(c[3:5] == ["branch", "-D"] and c[-1].startswith("req/") for c in calls)

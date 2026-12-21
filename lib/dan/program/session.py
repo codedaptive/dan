@@ -26,6 +26,7 @@ from dan.program.wujiflow import workflow
 from dan.runtime.session import Session
 from dan.runtime.supervisor import Supervisor
 from dan.team.agent_name import agent_name
+from dan.team.install import install_record
 from dan.team.read_tail import read_tail
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -50,6 +51,12 @@ def _workspace(team, *, create):
     from dan.scheduler.runtime_workspace import workspace
 
     return workspace(team, create=create)
+
+
+def _moot_call(net, tool, arguments):
+    from dan.scheduler.moot_call import moot_call
+
+    return moot_call(net, tool, arguments)
 
 
 def _route_away(*args):
@@ -197,7 +204,9 @@ def wall_reader(files):
 
 def open_session(ports, usage):
     session = Session(ports)
+    session.moot_call = _moot_call
     session.land_module = ports.land_module
+    session.install_record = partial(install_record, files=ports.files)
     session.usage = usage
     session.API_RESUME_PER_RUN = ports.resume_limit
     session.LAUNCH_AGENTS = ports.agents

@@ -7,7 +7,7 @@ import pytest
 from dan.model.jobs import OLD_PREFIX, PREFIX
 from dan.model.process import Result
 from dan.runtime.api_resume.activity import _last_activity
-from dan.runtime.api_resume.builds import _sweep_tree, _unit_candidate
+from dan.runtime.api_resume.builds import _remove_merged_unit, _sweep_tree, _unit_candidate
 from dan.runtime.api_resume.cleanup import sweep_land_tmp
 from dan.runtime.api_resume.settings import LAND_TMP_AGE_HOURS
 from dan.runtime.api_resume.wake import cron_lock, run_elsewhere
@@ -117,6 +117,41 @@ def test_unit_sweep_protects_open_or_uncheckable_units(runtime_session, tmp_path
     team = {"features": {"feature": {"approved": approved}}}
     assert _unit_candidate(runtime_session.ports, team, lane, str(tmp_path / "unit"),
                            "unit/lane/feature", locked, enabled) is expected
+
+
+@pytest.mark.parametrize("name,branch,removed", [
+    ("unit-x", "unit/z/feature", True),
+    ("agent-a123", "worktree-agent-a123", False),
+], ids=["merged-unit", "agent-worktree"])
+def test_remove_merged_unit(runtime_session, tmp_path, shared_files, capsys, name, branch, removed):
+    t = SimpleNamespace(repo=tmp_path / "repo", repo_name="repo", target="main",
+                        lane_dir=lambda lane: tmp_path / "workcrews" / lane)
+    team = {"lanes": {"z": {}}, "features": {"feature": {"approved": True}}}
+    shared_files.ensure_folder(t.lane_dir("z") / "repo-main-z")
+    path = t.lane_dir("z") / name
+    shared_files.ensure_folder(path)
+    shared_files.write_text(path / ".git", "gitdir: example")
+    ports = runtime_session.ports
+    ports.clock.sleep(10)
+    ports.state.cwds = []
+    calls = []
+
+    def git(request):
+        calls.append(list(request.argv))
+        return 0, Result(0)
+
+    ports.proc.programs["git"] = git
+    rp = str(ports.files.resolve(path))
+    result = _remove_merged_unit(runtime_session, t, team, path, rp, "z", branch,
+                                 False, True, ports.clock.now(), False)
+    assert result is removed
+    assert [c[3:] for c in calls if c[3:5] == ["worktree", "remove"]] == (
+        [["worktree", "remove", "--force", rp]] if removed else []
+    )
+    if not removed:
+        assert shared_files.is_dir(path)
+        assert not any(c[3:5] == ["branch", "-D"] for c in calls)
+        assert "  z: left agent-a123 (agent worktree)" in capsys.readouterr().out.splitlines()
 
 
 @pytest.mark.parametrize("busy", [False, True])

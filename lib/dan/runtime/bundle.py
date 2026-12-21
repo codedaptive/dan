@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .memory_plugin_installed import memory_plugin_installed
 from .resources import Resources
 from dan.ports.files import is_file
 
@@ -12,10 +13,14 @@ class Bundle(Resources):
         """Merges the bundle's hooks/settings.json into dst/settings.json: its env values set, and each hook (with the
         guard hooks unless the manifest's zone_guard is false) added unless a group under that event with the same matcher
         already runs the script, the match generate.py's ensure_hooks makes."""
-        spec = json.loads(self.ports.files.read_text(bundle / "hooks" / "settings.json"))
+        files = self.ports.files
+        spec = json.loads(files.read_text(bundle / "hooks" / "settings.json"))
         path = dst / "settings.json"
-        settings = json.loads(self.ports.files.read_text(path)) if self.ports.files.exists(path) else {}
-        settings.setdefault("env", {}).update(spec.get("env", {}))
+        exists = files.exists(path)
+        settings = json.loads(files.read_text(path)) if exists else {}
+        env = settings.get("env", {})
+        settings["env"] = env | spec.get("env", {})
+        changed = settings["env"] != env
         hooks = settings.setdefault("hooks", {})
         entries = spec.get("hooks", []) + (spec.get("guard_hooks", []) if t.m.get("zone_guard", True) else [])
         scripts = self.TOOL_DIR / "share" / "claude-hooks"
@@ -34,7 +39,14 @@ class Bundle(Resources):
                 "timeout": entry["timeout"],
             }
             groups.append({**({"matcher": matcher} if matcher is not None else {}), "hooks": [command]})
-        self.ports.files.write_text(path, json.dumps(settings, indent=2) + "\n")
+            changed = True
+        if not changed:
+            return
+        if exists:
+            archive = dst.parent / "claude-archive"
+            files.ensure_folder(archive)
+            files.copy_metadata_and_bytes(path, archive / f"settings.json.before-hooks-{self.local_now():%Y-%m-%dT%H%M%S}")
+        files.write_text(path, json.dumps(settings, indent=2) + "\n")
 
     @staticmethod
     def _zone_name(spec):
@@ -62,14 +74,14 @@ class Bundle(Resources):
     def _named(paths):
         return {p.name: p for p in paths}
 
-    def _sources(self, t, bundle):
-        agents = self._named(sorted(self.ports.files.glob(bundle / "agents", "*.md")))
-        if t.m.get("review") == "fold":
-            agents.update(self._named(sorted(self.ports.files.glob(bundle / "variants" / "fold" / "agents", "*.md"))))
+    def _sources(self, bundle):
+        skills = self._named(p for p in self.children(bundle / "skills") if self.ports.files.is_dir(p))
+        if not memory_plugin_installed(self.ports.files, self.expand("~")):
+            skills.pop("memory", None)
         commands = bundle / "commands"
         return {
-            "agents": agents,
-            "skills": self._named(p for p in self.children(bundle / "skills") if self.ports.files.is_dir(p)),
+            "agents": self._named(sorted(self.ports.files.glob(bundle / "agents", "*.md"))),
+            "skills": skills,
             "rules": self._named(self.ports.files.glob(bundle / "rules", "*.md")),
             "commands": self._named(self.children(commands)) if self.ports.files.is_dir(commands) else {},
         }
@@ -81,15 +93,14 @@ class Bundle(Resources):
         record = dst / "catalog.json"
         old = json.loads(self.ports.files.read_text(record))["files"] if self.ports.files.exists(record) else {}
         files = {}
-        for folder, sources in self._sources(t, bundle).items():
+        for folder, sources in self._sources(bundle).items():
             fill = (lambda text: self.fill_rule_template(t, text)) if folder == "rules" else None
             files[folder] = self.sync_bundle_folder(sources, dst / folder, old.get(folder, []), fill)
         self.ports.mkdir(dst / "hooks", exist_ok=True)
         self.ports.files.copy_metadata_and_bytes(
             bundle / "hooks" / "effort-ladders.json", dst / "hooks" / "effort-ladders.json"
         )
-        self.ports.files.copy_metadata_and_bytes(bundle / "models.json", dst / "models.json")
-        files.update({"hooks": ["effort-ladders.json"], ".": ["models.json"]})
+        files["hooks"] = ["effort-ladders.json"]
         self.bundle_settings(t, bundle, dst)
         manifest = bundle / "manifest.json"
         commit = (
@@ -148,28 +159,40 @@ class Bundle(Resources):
             self.ports.files.remove(path)
 
     def _place(self, src, path, fill):
-        if self.ports.files.is_dir(src):
+        files = self.ports.files
+        if files.is_dir(src):
             self._remove(path)
             self.ports.copy_tree(src, path)
-        elif fill:
-            self.ports.files.write_text(path, fill(self.ports.files.read_text(src)))
+            return
+        text = fill(files.read_text(src)) if fill else None
+        tmp = path.with_name(f".{path.name}.installing")
+        self._remove(tmp)
+        if text is not None:
+            files.write_text(tmp, text)
         else:
-            self.ports.files.copy_metadata_and_bytes(src, path)
+            files.copy_metadata_and_bytes(src, tmp)
+        if files.is_link(path):
+            files.remove(path)
+        elif files.is_dir(path):
+            self.ports.remove_tree(path)
+        files.move_atomic(tmp, path)
 
     def sync_bundle_folder(self, sources, folder, old, fill=None):
         """Brings folder to sources (name -> bundle path), touching only names on the old record or in sources, as
-        generate.py's sync_folder does: a recorded name is replaced, or removed when the bundle no longer has it; a bundle
-        name on disk but off the record is kept and reported, not installed. fill rewrites a file's text as it is placed.
+        generate.py's sync_folder does: a recorded name is replaced, or removed when the bundle no longer has it; an
+        existing name off the record is kept and reported, not installed. fill rewrites a file's text as it is placed.
         Returns the names placed, sorted."""
-        self.ports.files.ensure_folder(folder)
+        files = self.ports.files
+        files.ensure_folder(folder)
         placed = []
         for name in sorted(set(old) | set(sources)):
             path = folder / name
             if name not in sources:
                 self._remove(path)
-            elif name not in old and (self.ports.files.exists(path) or self.ports.files.is_link(path)):
+                continue
+            if name not in old and (files.is_link(path) or files.exists(path)):
                 self.warn(f"{path} is not on the record: kept, not installed")
-            else:
-                self._place(sources[name], path, fill)
-                placed.append(name)
+                continue
+            self._place(sources[name], path, fill)
+            placed.append(name)
         return placed

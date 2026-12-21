@@ -13,7 +13,7 @@ _PROCESS_RULE_ROUTE = (
     "setup or a bug in the tools), {orc} sends one REQUEST to creator with what is wrong, the evidence and the cost"
 )
 _PROCESS_RULE_TAIL = (
-    "\n- Creator lists it for Bob; only what Bob approves is acted on.\n"
+    "\n- Creator lists it for the product's owner; only what the owner approves is acted on.\n"
     "- The mission never waits on it: go around a tool problem and keep building.\n"
     "Lanes tell {orc}; then carry on with the product."
 )
@@ -22,12 +22,11 @@ PROCESS_RULE = (
     "codeteam's manifest and is only for these requests to creator; every other message you send uses your own Send "
     "line, which names this team's manifest, or it reaches the wrong team." + _PROCESS_RULE_TAIL
 )
-# For a tool checkout that no team in TOOL_DIR/teams has as its repo: no owner manifest carries a say line.
 PROCESS_RULE_NO_OWNER = _PROCESS_RULE_OPENING + _PROCESS_RULE_ROUTE + "." + _PROCESS_RULE_TAIL
 PROCESS_RULE_CODETEAM = (
     "## Requests from other teams\n\n"
-    "Requests from other teams reach you only through creator, marked Bob-approved, and each one rides an in-flight "
-    "mission as a small patch. One sent to you directly is pointed to creator and not worked.\n"
+    "Requests from other teams reach you only through creator, marked approved by the product's owner, and each one rides an "
+    "in-flight mission as a small patch. One sent to you directly is pointed to creator and not worked.\n"
     "Never let a team build process in its own repo."
 )
 LAND_ORC_BULLETS = (
@@ -36,7 +35,7 @@ LAND_ORC_BULLETS = (
     "gates; at `{land} queue-run`, the integration tests of every zone the change reaches, run once per batch on "
     "integration's tip with the queue's other ready work orders; on a failure, those "
     "whose diff holds code on the failing test's path go back and the rest land, or with none matching all "
-    "land and the failure is a fix finding for its zone) and Kong reviews the work order's own commits (Stage 3; "
+    "land and the failure is a fix finding for its zone) and {reviewer} reviews the work order's own commits (Stage 3; "
     "a work order the tool makes "
     "itself skips review, by the tool's record). "
     "A security finding holds no landing, approval or promotion: it is recorded with its severity, file:line and "
@@ -52,8 +51,6 @@ LAND_ORC_BULLETS = (
     "Stage 7 promotes it, the waiting zone is told and pulls it. No zone ever takes another's unfinished work."
 )
 
-# SPEC v5.5 §2, §7-§8, §21: each zone's squash goes up through its approver ({approval}, LAND_ORC_APPROVAL_V55) and
-# Nagatha; the spec has no step that queues or holds landings.
 LAND_ORC_BULLETS_V55 = (
     "- Work lands one zone squash at a time (v5.5). Each zone joins its requests, runs its zone integration tests "
     "(`{land} zit <zone>`) and makes one squash (`{land} squash <zone>`), which {approval} "
@@ -62,18 +59,16 @@ LAND_ORC_BULLETS_V55 = (
     "public release of a fork or tool would be another. No such gate is built in this repo, and on a team with "
     "no Backporter, or in a flow with no promote, nothing here hands code to one. A security finding holds "
     "nothing on the private branches. "
-    "{findings} Nagatha lands approved squashes on integration "
+    "{findings} {lander} lands approved squashes on integration "
     "with the landing script and publishes them to the base (G6-G8). You do not sequence or hold landings.\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. It reaches "
     "the waiting zone when that squash is published and the zones are moved onto the new base. No zone ever takes "
     "another's unfinished work."
 )
 
-# LAND_ORC_BULLETS_V55's {approval}, by approval_mode: Kong approves, or the landing tool does (SPEC v5.5 §21.2,
-# §21.3).
 LAND_ORC_APPROVAL_V55 = {
     "kong": (
-        "goes to Kong. Kong approves it (G5); a security finding never holds that approval or a landing: Kong "
+        "goes to {reviewer}. {reviewer} approves it (G5); a security finding never holds that approval or a landing: {reviewer} "
         "raises it to you at once with its severity, file:line and owning zone and records it once the squash is "
         "published, and it becomes a FIX-FORWARD request in that zone."
     ),
@@ -81,12 +76,10 @@ LAND_ORC_APPROVAL_V55 = {
         "the landing tool approves itself once it would merge onto integration cleanly and, on a ccjin team, "
         f"`{CCJIN} prove --level zit` passes on it (G5); no seat reviews a squash before it lands. A security finding "
         "never holds that approval or a landing: the checks after each publish file it in the owning zone "
-        "with its severity and file:line, where it becomes a FIX-FORWARD request, and Kong raises it to you."
+        "with its severity and file:line, where it becomes a FIX-FORWARD request, and {reviewer} raises it to you."
     ),
 }
 
-# LAND_ORC_BULLETS_V55's {findings}, by review_mode: the manifest's `review`, or "scripted" when the landing tool
-# approves (SPEC v5.5 §21), where `review` is ignored.
 LAND_ORC_FINDINGS_V55 = {
     "scripted": (
         "No finding sends a squash back before it lands: after each publish the landing tool's checks and "
@@ -95,21 +88,20 @@ LAND_ORC_FINDINGS_V55 = {
     ),
     "send-back": "Other findings go back to the zone's coordinator and nothing lands.",
     "fix-forward": (
-        "Kong sends no other finding back either, an evidence-missing finding (a test not shown: a test "
+        "{reviewer} sends no other finding back either, an evidence-missing finding (a test not shown: a test "
         "that does not prove what it claims, or a named case with no test; a missing receipt is not one) "
         "included: he approves the squash, and after the publish files each code finding as a "
         "FIX-FORWARD request in its zone; only a merge conflict or failing landing tests stop a squash."
     ),
 }
 
-# A landing lab's orchestrator bullets: work lands on the base itself and nothing is promoted or announced.
 LAB_LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
     "(Stage 2: at `{land} land`, in its own tree, the whole-repo type check, the unit tests and the repo's "
     "gates; at `{land} queue-run`, the integration tests of every zone the change reaches, run once per batch on "
     "`{base}`'s tip with the queue's other ready work orders; on a failure, those "
     "whose diff holds code on the failing test's path go back and the rest land, or with none matching all "
-    "land and the failure is a fix finding for its zone) and Kong reviews the work order's own commits (Stage 3; "
+    "land and the failure is a fix finding for its zone) and {reviewer} reviews the work order's own commits (Stage 3; "
     "a work order the tool makes "
     "itself skips review, by the tool's record). "
     "A security finding holds no landing or approval: it is recorded with its severity, file:line and owning "

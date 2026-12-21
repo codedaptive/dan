@@ -19,11 +19,9 @@ _V54 = (
 )
 
 
-# Under [land] v55 the backup copies live branches to refs/backup/<branch> on GitHub,
-# so patrol's text never tells the orchestrator to push them.
 _V55 = _V54.replace(
     "(here and on GitHub), live work's get pushed.",
-    "(here and on GitHub); live work's are copied to refs/backup/* on GitHub, never pushed to its branches.",
+    "(here and on GitHub); live work's are copied to refs/backup/* on the backup mirror, never pushed to its branches.",
 )
 
 

@@ -22,6 +22,7 @@ from dan.runtime.doors.squash import (
     squash_message,
     squash_onto,
 )
+from dan.runtime.mirror_target import mirror_target
 from dan.runtime.git import git
 
 
@@ -71,9 +72,7 @@ def cmd_backup(session: Session, t, args):
     team = Records.load_team(session, t)
     lane_worktree(session, t, team, args.lane)
     branches = [t.unit_branch(args.lane, args.feature)] if args.feature else [t.prefix + args.lane]
-    if not t.backup:
-        sys.exit("this team keeps its branches local")
-    Worktrees.backup(session, t, *branches)
+    Worktrees.backup(session, t, *branches, required=True)
     print(f"backed up {', '.join(branches)}", file=session.ports.stdout())
 
 
@@ -90,8 +89,8 @@ def cmd_retire(session: Session, t, args):
         if r.returncode:
             sys.exit(f"{wt} was left in place: {r.stderr.strip()}")
     git(ports, t.repo, "branch", "-D", b, check=False)
-    if t.backup and git(ports, t.repo, "remote", "get-url", "origin", check=False).returncode == 0:
-        git(ports, t.repo, "push", "-q", "origin", "--delete", b, check=False)
+    if remote := mirror_target(ports, t):
+        git(ports, t.repo, "push", "-q", remote, "--delete", b, check=False)
     team["created_worktrees"] = [w for w in team.get("created_worktrees", [])
                                  if (w["path"] if isinstance(w, dict) else w) != str(wt)]
     Records.save_json(session, t.team_file, team)

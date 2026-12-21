@@ -3,6 +3,7 @@ from __future__ import annotations
 from dan.ports.session import Session
 
 from dan.runtime.lanes import Lanes
+from dan.runtime.mirror_target import mirror_target
 from dan.runtime.output import Output
 from dan.runtime.records import Records
 
@@ -29,7 +30,7 @@ from dan.runtime.api_resume.settings import BUILD_IDLE_HOURS
 def retire_approved(session: Session, t, team, dry_run, only_lane="") -> int:
     """What `codeteam retire` does, for every approved feature, so no lane has to:
     approval is Orc-Moot's ruling that the work is done (DS5). Removes the unit
-    worktree and branch (and its origin backup), once per feature. A worktree with
+    worktree and branch (and its mirror copy), once per feature. A worktree with
     uncommitted files, or a process inside, is left and reported."""
     ports = session.ports
     n = 0; changed = False
@@ -53,8 +54,8 @@ def retire_approved(session: Session, t, team, dry_run, only_lane="") -> int:
                 if r.returncode:
                     Output.say_line(session, f"  {lane}: {wt.name} left: {r.stderr.strip()[:100]}"); done = False; continue
             ports.proc.run(['git', '-C', str(t.repo), 'branch', '-D', b], stdin=None)
-            if t.backup and has_b:
-                ports.proc.run(['git', '-C', str(t.repo), 'push', '-q', 'origin', '--delete', b], stdin=None)
+            if has_b and (remote := mirror_target(ports, t)):
+                ports.proc.run(['git', '-C', str(t.repo), 'push', '-q', remote, '--delete', b], stdin=None)
             team["created_worktrees"] = [w for w in team.get("created_worktrees", [])
                                          if (w["path"] if isinstance(w, dict) else w) != str(wt)]
             Output.say_line(session, f"  retired {lane} {f}"); n += 1
@@ -75,12 +76,6 @@ def retire_approved(session: Session, t, team, dry_run, only_lane="") -> int:
 
 
 def sweep_landed_worktrees(session: Session, t, team, dry_run: bool, only_lane: str = ""):
-    """The design: standing worktrees stay; every other worktree goes once its work is
-    accepted on exchange; work not yet accepted stays. Accepted is judged by content (the
-    worktree's own diff reverse-applies onto exchange, integration or base), because a
-    squash leaves neither ancestry nor, always, a trailer. Removed only when clean
-    (untracked included), unlocked and nobody inside; branches are kept. A gauntlet's two
-    sides go together once either side is accepted. only_lane: just that lane's worktrees."""
     ports = session.ports
     repo = str(t.repo)
     standing = {str(ports.files.resolve(Lanes.lane_wt(session, t, n, r))): n for n, r in team["lanes"].items()}
@@ -99,7 +94,7 @@ def sweep_landed_worktrees(session: Session, t, team, dry_run: bool, only_lane: 
     def lane_head(n):
         return ports.proc.capture(['git', '-C', str(Lanes.lane_wt(session, t, n, team['lanes'][n])), 'rev-parse', 'HEAD']).stdout.strip()
     land_trees = set()
-    if landing(t):              # v5: a registered work order tree goes when it lands (codeteam-land), not here
+    if landing(t):
         for f in ports.files.glob(t.root / 'land' / 'wo', '*.json'):
             try:
                 land_trees.add(str(ports.files.resolve(Path(json.loads(ports.files.read_text(f))['tree']))))
@@ -132,11 +127,6 @@ def sweep_landed_worktrees(session: Session, t, team, dry_run: bool, only_lane: 
         if only_lane and lane_of(rp, head) != only_lane:
             continue
         where = _landed(ports, repo, head, tiers)
-        # A worktree with no commit of its own looks landed; when it is new, it is a lead
-        # that has not started. "Its own" is measured against its lane's standing worktree:
-        # cut from a lane head whose squashed work is already on exchange, its diff from
-        # exchange is the lane's, not its own (CW3, SynapseKit 2026-10-22 18:57).
-        # Such a worktree goes only once idle BUILD_IDLE_HOURS.
         lane = lane_of(rp, head)
         lh = lane_head(lane) if lane else ""
         beyond_lane = not (lh and ports.proc.run(['git', '-C', repo, 'merge-base', '--is-ancestor', head, lh], capture="inherit", stdin=None).returncode == 0)
@@ -144,7 +134,7 @@ def sweep_landed_worktrees(session: Session, t, team, dry_run: bool, only_lane: 
         if where and no_own and _last_activity(ports, path) > ports.clock.now() - BUILD_IDLE_HOURS * 3600:
             continue
         if where:
-            removed += _remove_wt(session, t, rp, f"accepted on {where}", dry_run)
+            removed += _remove_wt(session, t, rp, f"accepted on {where}", dry_run, branch=branch)
     for slug, sides in gauntlet.items():
         if only_lane and not any(lane_of(sd[1], sd[3]) == only_lane for sd in sides):
             continue

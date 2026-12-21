@@ -16,16 +16,12 @@ def approval_mode(t) -> str:
 
 
 def review_mode(t) -> str:
-    """How code findings travel: "scripted" on a team whose landing tool approves (approval_mode), where the
-    manifest's `review` is ignored because no seat reviews before the landing and every finding is fixed forward
-    (SPEC v5.5 §21.1); else the manifest's top-level `review`, "send-back" (the default) or "fix-forward", and any
-    other `review` value exits naming it."""
+    """Scripted approval returns "scripted" regardless of `review` (SPEC v5.5 §21.1).
+    Otherwise only top-level `review = "fix-forward"` selects "fix-forward"; unset,
+    "fold" and all other values return "send-back" without exiting (§24.1)."""
     if approval_mode(t) == "scripted":
         return "scripted"
-    mode = t.m.get("review", "send-back")
-    if mode not in ("send-back", "fix-forward"):
-        sys.exit(f"review = {mode!r}: must be 'send-back' or 'fix-forward'")
-    return mode
+    return "fix-forward" if t.m.get("review") == "fix-forward" else "send-back"
 
 
 def history_problem(ports: RuntimePorts, manifest: Path) -> str | None:
