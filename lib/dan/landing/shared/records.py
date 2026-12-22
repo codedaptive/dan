@@ -6,6 +6,7 @@ import shlex
 from pathlib import Path
 
 from dan.landing.shared.commands import die, spawn
+from dan.landing.shared.v54_refused import refuse_v54
 from dan.manifest import reader
 from dan.model.errors import FileError, TextError
 from dan.paths.new_stored_names import NEW_STORED
@@ -75,6 +76,7 @@ def team_type(ports: LandingPorts):
                 if isinstance(error.__cause__, (OSError, UnicodeDecodeError)):
                     raise error.__cause__ from None
                 raise
+            refuse_v54(ports, m)
             self.m = m
             self.repo = Path(ports.files.realpath(ports.files.expanduser(m["repo"])))
             self.lab = m.get("mode") == "lab"
