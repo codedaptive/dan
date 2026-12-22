@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from dan.patrol import findings as patrol
 from dan.scheduler import runtime_patrol
 from dan.testing.patrol import patrol_inputs
@@ -89,7 +91,7 @@ class FindingsUnitTest(FindingsTeam, unittest.TestCase):
         from unittest.mock import patch
         asked = []
 
-        def fake(files, status, st, now, land, held=frozenset()):
+        def fake(files, status, st, now, land, held=frozenset(), timed=frozenset()):
             asked.append((land, held))
             return "TEAM IDLE WITH WORK: fake"
         with patch.object(patrol, "team_idle", fake):
@@ -164,8 +166,17 @@ class PatrolHeldFindingsTest(unittest.TestCase):
         self.assertEqual(idle.call_args.kwargs.get("held"), frozenset({"alpha"}))
 
 
-class FindingsTest(FindingsTeam, unittest.TestCase):
-    """ZIT: patrol.findings with the real team_idle adds the line for a v5 team, and never for a halted or ending one."""
-
-    def test_an_idle_v5_team_gets_the_line(self):
-        self.assertTrue(any(x.startswith("TEAM IDLE WITH WORK") for x in self.findings(self.team())))
+@pytest.mark.parametrize("assistants, status, state", [
+    pytest.param({}, {"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}, id="idle-team"),
+    pytest.param({"Director": {"name": "Director", "timed_wake_min": 30}},
+                 {"Orc": "idle", "Director": "working"},
+                 {"Orc": {"state_since": NOW - 7200}, "Director": {"state_since": NOW - 7200}},
+                 id="timed-working-seat"),
+])
+def test_findings_team_idle(assistants, status, state):
+    setup = FindingsTeam()
+    team = setup.team()
+    team.data = SimpleNamespace(assistants=assistants)
+    store = SimpleNamespace(pending=lambda held=True: [])
+    lines = patrol.findings(team.machine, team, status, state, store, NOW)
+    assert any(line.startswith("TEAM IDLE WITH WORK:") for line in lines)

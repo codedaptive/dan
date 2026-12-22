@@ -1,0 +1,100 @@
+# codechi:test rit
+import pytest
+from types import SimpleNamespace
+
+from dan.testing import scheduler as loop
+
+from loop_support import FakeHerdr, FakeStore, FakeTeam, make_runtime
+
+T0 = 2_000_000_000.0
+EXPECTED = {
+    "sender": "codeteam",
+    "kind": "REQUEST",
+    "target": "Director",
+    "channel": "Director",
+    "body": "Timed check (every 30 min): do your full check.",
+}
+
+
+def timed_rows(store):
+    return [row for row in store.rows.values() if row["body"].startswith("Timed check")]
+
+
+@pytest.fixture
+def timed_wake_case(tmp_path, monkeypatch):
+    now = [T0]
+    monkeypatch.setattr(loop.clock, "now", lambda: now[0])
+    monkeypatch.setattr(loop.clock, "monotonic", lambda: now[0])
+
+    def build(assistants):
+        team = FakeTeam(tmp_path, ["Director"])
+        team.data = SimpleNamespace(root=team.dir, manifest={}, assistants=assistants)
+        team.gather_s, team.warm_s = 10**10, 0
+        herdr = FakeHerdr({"Director": "idle"})
+        store = FakeStore()
+        rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
+        return SimpleNamespace(clock=now, team=team, store=store, herdr=herdr, rt=rt)
+
+    return build
+
+
+@pytest.mark.parametrize("case", [
+    pytest.param("period", id="one-per-period"),
+    pytest.param("restart", id="restart-keeps-period"),
+    pytest.param("waiting", id="never-two-waiting"),
+    pytest.param("halted", id="halted-method"),
+    pytest.param("down", id="down-file"),
+    pytest.param("held", id="held-seat"),
+    pytest.param("unset", id="no-period"),
+])
+def test_runtime_tick_timed_wake(timed_wake_case, case):
+    assistants = {"Director": {"name": "Director", "timed_wake_min": 30}}
+    if case == "unset":
+        assistants = {"Director": {"name": "Director"}}
+    scenario = timed_wake_case(assistants)
+    clock, team, store, rt = scenario.clock, scenario.team, scenario.store, scenario.rt
+
+    if case == "halted":
+        team.halted = lambda: True
+    if case == "down":
+        loop.write(team.dir / "down", "")
+    if case == "held":
+        team.holds = {"Director"}
+
+    rt.tick()
+    assert len(timed_rows(store)) == 0
+    clock[0] = T0 + 30 * 60
+    rt.tick()
+    if case == "period":
+        assert len(timed_rows(store)) == 1
+        assert {key: timed_rows(store)[0][key] for key in EXPECTED} == EXPECTED
+        store.mark(timed_rows(store)[0]["id"], "delivered")
+        clock[0] = T0 + 45 * 60
+        rt.tick()
+        assert len(timed_rows(store)) == 1
+        clock[0] = T0 + 60 * 60
+        rt.tick()
+        assert len(timed_rows(store)) == 2
+        return
+    if case == "restart":
+        assert len(timed_rows(store)) == 1
+        store.mark(timed_rows(store)[0]["id"], "delivered")
+        fresh = make_runtime(team, log=lambda *_: None, herdr=scenario.herdr, store=store)
+        clock[0] = T0 + 40 * 60
+        fresh.tick()
+        assert len(timed_rows(store)) == 1
+        clock[0] = T0 + 60 * 60
+        fresh.tick()
+        assert len(timed_rows(store)) == 2
+        return
+    if case == "waiting":
+        assert len(timed_rows(store)) == 1
+        for minutes in (60, 90):
+            clock[0] = T0 + minutes * 60
+            rt.tick()
+            assert len(timed_rows(store)) == 1
+        return
+    assert len(timed_rows(store)) == 0
+    clock[0] = T0 + 60 * 60
+    rt.tick()
+    assert len(timed_rows(store)) == 0

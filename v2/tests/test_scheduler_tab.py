@@ -1,19 +1,39 @@
-# codechi:test rit
-"""codeteam v2 unit tests: which tab a session's pane goes in (Runtime.tab_of)."""
-import unittest
-from types import SimpleNamespace
+# codechi:test zut
+import pytest
 
-from dan.scheduler.runtime import Runtime
+from loop_support import runtime, session, tab_label
 
 
-class TabTests(unittest.TestCase):
-    def test_orc_and_designer_together_other_staff_apart(self):
-        team = SimpleNamespace(data=SimpleNamespace(assistants={"Designer-Moot": {"role": "designer"},
-                                                             "Kong": {"role": "guard"}, "Nagatha": {}}))
-        rt = Runtime.__new__(Runtime); rt.team = team
-        S = lambda k, kind="staff": SimpleNamespace(key=k, kind=kind)
-        self.assertEqual(rt.tab_of(S("orc")), "orc")
-        self.assertEqual(rt.tab_of(S("Designer-Moot")), "orc")
-        self.assertEqual(rt.tab_of(S("Kong")), "staff")
-        self.assertEqual(rt.tab_of(S("Nagatha")), "staff")
-        self.assertEqual(rt.tab_of(S("NeuronKit", "lane")), "NeuronKit")
+@pytest.mark.parametrize(
+    "key,kind,agent,expected",
+    [
+        ("orc", "staff", "orc", "Orc-Dan2x"),
+        ("Nagatha", "staff", "integration-builder", "Orc-Dan2x"),
+        ("Director-Dan2x", "staff", "director", "direct"),
+        ("loop", "lane", "loop-agent", "loop"),
+    ],
+    ids=["orc", "lander", "director", "lane"],
+)
+def test_ensure_pane(key, kind, agent, expected):
+    rt, herdr = runtime()
+    ws = rt.workspace()
+    pane = rt.ensure_pane(session(key, kind, agent), ws)
+    assert tab_label(herdr, ws, pane) == expected
+
+
+def test_ensure_pane_renames_legacy_orc_tab():
+    rt, herdr = runtime()
+    created = herdr.workspace_create(str(rt.team.data.root), "dan-2x")
+    ws = created["workspace"]["workspace_id"]
+    herdr.tab_rename(created["tab"]["tab_id"], "orc")
+    pane = rt.ensure_pane(session("orc", "staff", "orc"), ws)
+    labels = [tab["label"] for tab in herdr.tabs(ws)]
+    assert tab_label(herdr, ws, pane) == "Orc-Dan2x"
+    assert "orc" not in labels
+    assert labels.count("Orc-Dan2x") == 1
+
+
+def test_workspace():
+    rt, herdr = runtime()
+    ws = rt.workspace()
+    assert herdr.tabs(ws)[0]["label"] == "Orc-Dan2x"

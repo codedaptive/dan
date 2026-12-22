@@ -34,25 +34,42 @@ class LandFolder:
         return team_idle(self.ports.files, status, st, NOW, self.land)
 
 
-@pytest.mark.parametrize("status, state, record", [
+@pytest.mark.parametrize("status, state, record, timed, expected", [
     pytest.param({"Orc": "idle", "eventlog": "working"},
-                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, {}, id="working"),
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, {}, None, False, id="working"),
     pytest.param({"Orc": "idle", "eventlog": "blocked"},
-                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, {}, id="blocked"),
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, {}, None, False, id="blocked"),
     pytest.param({"Orc": "idle", "eventlog": "idle"},
-                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 1800}}, {}, id="recent_work"),
-    pytest.param({}, {}, {}, id="no_sessions"),
-    pytest.param({"Orc": "idle"}, {}, {}, id="no_times"),
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 1800}}, {}, None, False, id="recent_work"),
+    pytest.param({}, {}, {}, None, False, id="no_sessions"),
+    pytest.param({"Orc": "idle"}, {}, {}, None, False, id="no_times"),
     pytest.param({"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}},
-                 {"held": {"because": "waiting for a ruling", "at": "2026-11-15T10:00:00-06:00"}}, id="wo_held"),
+                 {"held": {"because": "waiting for a ruling", "at": "2026-11-15T10:00:00-06:00"}}, None, False, id="wo_held"),
+    pytest.param({"Orc": "idle", "Director": "working"},
+                 {"Orc": {"state_since": HOUR_AGO}, "Director": {"state_since": HOUR_AGO}},
+                 {}, {"Director"}, True, id="timed-working"),
+    pytest.param({"Orc": "idle", "Director": "idle"},
+                 {"Orc": {"state_since": HOUR_AGO}, "Director": {"state_since": HOUR_AGO, "worked_at": NOW - 60}},
+                 {}, {"Director"}, True, id="timed-recent-work"),
+    pytest.param({"Orc": "idle", "Director": "idle"},
+                 {"Orc": {"state_since": HOUR_AGO}, "Director": {"state_since": NOW - 60}},
+                 {}, {"Director"}, True, id="timed-recent-state"),
+    pytest.param({"Orc": "idle", "Director": "working"},
+                 {"Orc": {"state_since": HOUR_AGO}, "Director": {"state_since": HOUR_AGO}},
+                 {}, None, False, id="untimed-working"),
 ])
-def test_team_idle_without_idle_work(tmp_path, status, state, record):
+def test_team_idle_without_idle_work(tmp_path, status, state, record, timed, expected):
     ports = patrol_inputs(tmp_path)
     land = tmp_path / "land"
     ports.files.ensure_folder((land / "wo"))
     ports.files.ensure_folder((land / "queue"))
     ports.files.write_text((land / "wo" / "rework.json"), json.dumps({"wo": "rework", "zone": "eventlog", **record}))
-    assert team_idle(ports.files, status, state, NOW, land) is None
+    kwargs = {} if timed is None else {"timed": frozenset(timed)}
+    line = team_idle(ports.files, status, state, NOW, land, **kwargs)
+    if expected:
+        assert line is not None and line.startswith("TEAM IDLE WITH WORK:")
+    else:
+        assert line is None
 
 
 class TeamIdleTest(LandFolder, unittest.TestCase):

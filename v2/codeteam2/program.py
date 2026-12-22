@@ -64,7 +64,7 @@ model_turns_path = partial(machine_path, "CODETEAM_MODEL_TURNS", "model-turns.js
 resume_turn_path = partial(machine_path, "CODETEAM_RESUME_TURN", "resume-turn.json")
 
 
-def open_runtime(team, log=print, herdr=None, store=None, transport=None):
+def open_runtime(team, log=print, herdr=None, store=None, transport=None, terminals=None):
     """Compose the loop once per team. Sample redirected turn paths and child environments at use."""
     from dan.buildq.capacity import disk_free_gib
     from dan.adapters.mailstore import SqliteMailStore
@@ -78,7 +78,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     from dan.screen.permission_prompt import QUESTION
 
     from dan.landing.documents.jobs import DocumentationJobs
-    from codeteam2.transport import PromptTransport
+    from codeteam2.transport import pick_transport
 
     files, clock, proc = machine.files, machine.clock, machine.proc
     session_git = GitAdapter(proc, files, env=os.environ, session=True)
@@ -86,7 +86,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     mail = store or SqliteMailStore(team.dir / "messages.db", team.dir / "messages.log", files=files, clock=clock)
     ports = SchedulerPorts(
         files=files, clock=clock, git=machine.git, session_git=session_git, proc=proc, ledger=SessionLedger(loop_session()),
-        panes=panes, store=mail, transport=transport or PromptTransport(panes),
+        panes=panes, store=mail, transport=transport or pick_transport(panes, team.product, terminals),
         screen=screen, own_paste=own_paste, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,

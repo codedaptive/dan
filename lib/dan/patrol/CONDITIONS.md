@@ -22,3 +22,4 @@
 - Branch audit failures yield a diagnostic without ending patrol — v2/tests/test_patrol_branch_audit.py::test_findings_branch_audit
 - Saving a round returns new lines and keeps the whole snapshot — v2/tests/test_v2.py::PatrolTests::test_only_new_findings
 - Branch findings count all names and display the first six in local, remote and unmirrored order — v2/tests/test_patrol_branch_audit.py::test_branch_groups_keep_order_and_limit
+- TEAM IDLE WITH WORK leaves out every seat with a valid timed_wake_min: neither its state nor its last work counts — v2/tests/test_team_idle.py::test_team_idle_without_idle_work
