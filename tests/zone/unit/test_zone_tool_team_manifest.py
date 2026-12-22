@@ -104,7 +104,7 @@ def test_jin_submit_joins_proof(zone_ports, capsys, case, joins, wait):
     })
     p.which = lambda name, path: path + "/" + name if path == "/job/tools" and name == "ccjin" else None
     ticket = "20200101-000000-123456"
-    options = {"class": "dev", "key": "different", "cmd": ["other"], "flags": []}
+    options = {"class": "dev", "key": "different", "cmd": ["other"], "flags": [], "wait": None}
     job = new_job(p.cwd, options, ports=p)
     job["ticket"] = ticket
     if case in ("running", "stopped"):

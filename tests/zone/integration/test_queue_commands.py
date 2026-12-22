@@ -70,9 +70,15 @@ def test_single_and_status(runner):
 @pytest.mark.parametrize("mode", ["queued", "warm", "stale", "submit", "joined"])
 def test_queue_wait(runner, mode):
     if mode in ("submit", "joined"):
+        if mode == "joined":
+            ticket = submit(runner, "--single")
+            runner.save(runner.jobs()[ticket], submitter=7)
         options = ("--single",) if mode == "joined" else ()
         result = runner.repo.run(cmd_job_submit, *options, "--wait", "1", "--", "true")
-        ticket, = runner.jobs()
+        if mode == "submit":
+            ticket, = runner.jobs()
+        else:
+            assert list(runner.jobs()) == [ticket]
     else:
         ticket = submit(runner)
         if mode == "warm":
@@ -87,10 +93,8 @@ def test_queue_wait(runner, mode):
     else:
         assert "WAITING: queued, number 1 in class dev" in result.stdout
         assert result.stdout.splitlines()[0].endswith(", held: warm") == (mode == "warm")
-    if mode == "joined":
-        assert submit(runner, "--single") == ticket
     if mode in ("submit", "joined"):
-        assert runner.jobs()[ticket].get("submitter") == runner.p.pid
+        assert runner.jobs()[ticket]["submitter"] == (None if mode == "submit" else 7)
 
 
 @pytest.mark.parametrize("verb,code", [("wait", 0), ("wait", 1), ("wait", None), ("submit", 0),
