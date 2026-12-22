@@ -50,14 +50,16 @@ def test_whole_set_refused(zone_ports, tmp_path, capsys, folder, landing, group,
         assert stderr == ""
 
 
-@pytest.mark.parametrize("target,variable,group,is_request,recorded", [
-    pytest.param("tests/integration/test_x.py", "GROUP", "unit", False, True, id="python-group-unit"),
-    pytest.param("tests/integration/test_x.py", "CODETEAM_TEST_GROUP", "unit", False, True, id="python-test-group-unit"),
-    pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, None, False, True, id="rust-file-unset"),
-    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "GROUP", "unit", False, True, id="rust-file-unit"),
-    pytest.param("crates/x/tests", None, None, True, False, id="rust-tests-request"),
+@pytest.mark.parametrize("target,variable,group,is_request,record_group", [
+    pytest.param("tests/integration/test_x.py", "GROUP", "unit", False, "unit", id="python-group-unit"),
+    pytest.param("tests/integration/test_x.py", "CODETEAM_TEST_GROUP", "unit", False, "unit", id="python-test-group-unit"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, None, False, "integration", id="rust-file-unset"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "GROUP", "unit", False, "unit", id="rust-file-unit"),
+    pytest.param("crates/x/tests", None, None, True, None, id="rust-tests-request"),
+    pytest.param("crates/x/tests/stamp_tests", None, None, True, None, id="rust-target-request"),
+    pytest.param("tests/integration", "GROUP", "integration", True, None, id="root-cargo-python-integration-request"),
 ])
-def test_dir_group_refusal(real_zone, target, variable, group, is_request, recorded):
+def test_dir_group_refusal(real_zone, target, variable, group, is_request, record_group):
     repo, env, run = real_zone
     if variable:
         env[variable] = group
@@ -67,18 +69,26 @@ def test_dir_group_refusal(real_zone, target, variable, group, is_request, recor
     (repo / "tests/integration").mkdir(parents=True)
     (repo / "tests/integration/test_x.py").write_text("def test_x(): pass\n")
     (repo / "Makefile").write_text("test-one:\n\t@true\n")
-    (repo / "crates/x/tests/stamp_tests").mkdir(parents=True)
-    (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
-    (repo / "crates/x/tests/stamp_tests/some_file.rs").write_text("fn sample() {}\n")
+    if target == "tests/integration":
+        (repo / "Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
+        (repo / "tests/unit").mkdir(parents=True)
+        (repo / "tests/unit/test_y.py").write_text("def test_y(): pass\n")
+    else:
+        (repo / "crates/x/tests/stamp_tests").mkdir(parents=True)
+        (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
+        (repo / "crates/x/tests/stamp_tests/some_file.rs").write_text("fn sample() {}\n")
     program = "from pathlib import Path; Path('started').write_text('yes'); print('1 passed in 0.01s')"
     result = run("test", "--scope", target, "--", sys.executable, "-c", program)
     assert result.returncode == 5, result.stdout + result.stderr
     reasons = [line for line in result.stderr.splitlines() if line.startswith("REFUSED:")]
     assert reasons, result.stderr
     assert not (repo / "started").exists()
-    if recorded:
-        records = list(repo.glob(".test-record*.json"))
+    records = list(repo.glob(".test-record*.json"))
+    if record_group is None:
+        assert not records
+    else:
         assert len(records) == 1
         record = json.loads(records[0].read_text())
         assert record["result"] == "REFUSED"
         assert record["reason"] == reasons[0]
+        assert record["group"] == record_group
