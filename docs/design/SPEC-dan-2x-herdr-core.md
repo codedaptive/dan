@@ -280,9 +280,12 @@ team's folder, and the manifest picks one.
 The manifest chooses: `[memory] backend = "moot"` or `"files"`.
 
 - With no key, the backend is picked once, the first time any Dan program needs the team's memory. It is moot when
-  the memory plugin is installed (the test in SPEC-branch-flow-v5.5 §24.1), and files otherwise.
+  the memory plugin is installed (the test in SPEC-branch-flow-v5.5 §24.1), and files otherwise. A plugin record that
+  cannot be read finds no plugin, so the pick is files.
   - The pick is written to `<team home>/ledger/memory-backend` as one word, `moot` or `files`. The file is only ever
     created, never replaced, so two programs that pick at the same moment keep one answer.
+  - A file that holds anything but one of those words is not replaced either. The program refuses, naming the file,
+    and a person fixes or removes it.
   - Every later pick reads that file and never tests the plugin again. A plugin installed or removed while the team
     runs changes nothing.
   - Only the program's pick names that file.
