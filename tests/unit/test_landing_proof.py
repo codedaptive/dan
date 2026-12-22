@@ -107,6 +107,64 @@ def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
     assert row["g7_tested"] == tip and row["result_ids"]
 
 
+@pytest.mark.parametrize("scenario", ["plans-and-runs", "empty-plan", "changed-between"],
+                         ids=["plans-and-runs", "empty-plan", "changed-between"])
+def test_g7_run_plans_missing_steps(case, capsys, scenario):
+    ports, team = case
+    ports.pid = g7_marker(ports, "live")["g7_pid"]
+    team.m["land"].update({"jin": 0, "check": "", "test_owners": "test-owners.json"})
+    team.zones = {"app": []}
+    team.files.write_text(team.repo / "test-owners.json", json.dumps({"lanes": {"app": []}}))
+    ports.rit_roots = Mock()
+    path = team.dir / LANDING_FILE
+    changed = [] if scenario == "empty-plan" else ["README.md"]
+    record = {
+        "time": "t",
+        "base": "origin",
+        "position": "tip",
+        "changed": changed,
+        "batch": [{"changed": changed}],
+    }
+    team.save_record(path, record)
+    planned = [{"step": "app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; run tests\n)"}]
+    runs = []
+
+    def shell(invocation):
+        runs.append(invocation)
+        return 0, Result(0)
+
+    ports.proc.programs["/bin/sh"] = shell
+    if scenario == "plans-and-runs":
+        ports.zone_steps = lambda *args, **kwargs: [("app", "run tests")]
+    elif scenario == "changed-between":
+        def zone_steps(*args, **kwargs):
+            changed_record = json.loads(ports.files.read_text(path))
+            changed_record["time"] = "later"
+            team.save_record(path, changed_record)
+            return [("app", "run tests")]
+
+        ports.zone_steps = zone_steps
+
+    with pytest.raises(SystemExit) as stop:
+        g7.cmd_g7_run(ports, team, None)
+
+    row = json.loads(ports.files.read_text(path))
+    if scenario == "plans-and-runs":
+        assert stop.value.code == 0
+        assert row.get("g7") == planned and row.get("g7_failed") == []
+        assert runs[0].cwd == team.root / INTEGRATION_FOLDER
+        assert runs[0].argv == ("/bin/sh", "-c", planned[0]["command"])
+        assert capsys.readouterr().out.splitlines()[-1] == "g7-run: 1 of 1 steps passed"
+    elif scenario == "empty-plan":
+        assert stop.value.code == 0
+        assert row.get("g7") == [] and "g7_started" not in row
+        assert capsys.readouterr().out.splitlines()[-1] == "g7-run: no G7 steps wait"
+    else:
+        assert stop.value.code == 3
+        assert "g7-run: the waiting landing changed" in capsys.readouterr().err
+        assert "g7" not in row and not runs
+
+
 @pytest.mark.parametrize("comments", [True, False])
 def test_publication_requires_live_proof(case, comments, monkeypatch):
     ports, team = case

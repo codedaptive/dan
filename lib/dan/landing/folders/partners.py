@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import json
 import re
 from pathlib import Path
@@ -34,15 +33,7 @@ def not_joined(
 
 
 def join_base(ports: LandingPorts, base: str | None) -> dict:
-    """The base= keyword for codeteam_jj.join when it takes one (shared's no-own-commits check) and base is known;
-    else no keyword, so the join behaves as before shared's change."""
-    if not base:
-        return {}
-    try:
-        takes = "base" in inspect.signature(ports.history.join).parameters
-    except (TypeError, ValueError):
-        return {}
-    return {"base": base} if takes else {}
+    return {"base": base} if base else {}
 
 
 def wuji_base(ports: LandingPorts, tree: Path | str) -> str | None:

@@ -57,7 +57,7 @@ def test_join_carries_pass_past_held_partner_move(tmp_path, monkeypatch, capsys)
     if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
     ports, team, _, _, _, _, _, marker = make_held_set_case(
-        tmp_path, monkeypatch, "held_partner_moved_after_pass", Path(__file__).resolve().parents[2] / "bin")
+        tmp_path, monkeypatch, "held_partner_moved_after_pass", Path(__file__).resolve().parents[3] / "bin")
     record = team.dir / "checks/APP.jsonl"
     original = json.loads(record.read_text().splitlines()[0])
     assert original["exit"] == 0
@@ -77,7 +77,7 @@ def test_join_refuses_pass_from_before_in_reach_partner_move(tmp_path, monkeypat
     if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
     ports, team, _, _, _, web, _, _ = make_held_set_case(
-        tmp_path, monkeypatch, "held_partner_moved_in_reach_then_out", Path(__file__).resolve().parents[2] / "bin")
+        tmp_path, monkeypatch, "held_partner_moved_in_reach_then_out", Path(__file__).resolve().parents[3] / "bin")
     record = team.dir / "checks/APP.jsonl"
     original = json.loads(record.read_text().splitlines()[0])
     with pytest.raises(SystemExit) as first:
@@ -99,7 +99,7 @@ def test_tool_check_refuses_other_request_folder(tmp_path, monkeypatch, capsys):
     if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
     ports, team, _, _, app, web, _, marker = make_held_set_case(
-        tmp_path, monkeypatch, "held", Path(__file__).resolve().parents[2] / "bin")
+        tmp_path, monkeypatch, "held", Path(__file__).resolve().parents[3] / "bin")
     team.m["land"]["check_command"] = [
         "sh", "-c", 'touch "$1"; printf \'{"exit":0,"findings":[]}\'', "check", str(marker)]
     monkeypatch.chdir(web)

@@ -9,8 +9,8 @@ import pytest
 from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.landing.bisect import probes, search
-from dan.landing.checks.tool_fault import ToolFault
 from dan.landing.positions import guard
+from dan.landing.review.findings import load_findings
 from dan.landing.shared.migration import stage_rows
 from dan.landing.validation import history, promotion, reservations, runner, target, tool_fault_notice, validate
 from dan.model.errors import JinError
@@ -234,18 +234,51 @@ def test_blame_skips_existing_failures_and_excludes_base(team, ports, monkeypatc
         assert answer is None
 
 
-def test_bisect_blame_last_pass_tool_fault_is_undecided(team, ports, monkeypatch):
-    team.m = {"land": {"jin": 2, "v55": True}}
-    monkeypatch.setattr(search, "open_validation_tests", Mock(return_value=[]))
-    monkeypatch.setattr(search, "published_rows", Mock(return_value=[dict(commit="C", change_id="one", zone="A")]))
-    monkeypatch.setattr(search, "validation_rows", Mock(return_value=[dict(commit="P", result="pass", tests=[])]))
-    monkeypatch.setattr(search, "prove_commit", Mock(side_effect=ToolFault("ting-not-ready")))
-    row = dict(commit="C", result="fail", tests=[dict(name="x", result="fail")])
-    answer = search.bisect_blame(ports, team, {}, row)
-    assert answer is None
-    team.notify.assert_called_once()
-    assert team.notify.call_args.args[0] == "creator"
-    assert "ting-not-ready" in team.notify.call_args.args[2]
+@pytest.mark.parametrize("fault_on", [1, 2], ids=["last-pass", "base-probe"])
+def test_validate_bisect_tool_fault_stays_due_without_finding(monkeypatch, fault_on):
+    ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
+    team = RequestTeam(ports)
+    team.lab = False
+    team.m = {"land": {"jin": 2, "v55": True}, "env": {}}
+    ports.proc.programs["tmutil"] = lambda call: (0, Result(0))
+    ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
+    git, repo = ports.git_history, str(team.repo)
+    git.init(repo)
+    git.working(repo).files["src"] = b"ok"
+    git.stage(repo)
+    previous = git.commit(repo, "previous")
+    git.working(repo).files["src"] = b"bad"
+    git.stage(repo)
+    candidate = git.commit(repo, "candidate")
+    ports.files.write_text(team.dir / "v55-published.jsonl", json.dumps({
+        "commit": candidate, "change_id": "one", "zone": "A",
+    }) + "\n")
+    ports.files.write_text(team.dir / "validation-results.jsonl", json.dumps({
+        "commit": previous, "result": "pass", "tests": [], "result_ids": [], "exit": 0,
+    }) + "\n")
+    previous_proofs = []
+
+    def prove(folder, *, level, base, env):
+        if base == previous + "^":
+            previous_proofs.append(base)
+            if len(previous_proofs) == fault_on:
+                raise JinError("ting-not-ready")
+            return {"exit": 0, "remaining": 0, "tests": []}
+        assert base == candidate + "^"
+        return {"exit": 1, "remaining": 0, "findings": [], "tests": [
+            {"test": "x", "outcome": "fail", "result_id": "result-x", "answered": True, "disputed": False},
+        ]}
+
+    monkeypatch.setattr(ports.jin, "prove", prove)
+    validate.validate_one(ports, team, {}, candidate)
+    assert len(previous_proofs) == fault_on
+    assert load_findings(team, "validation", ports=ports) == []
+    assert len(team.notifications) == 1
+    assert team.notifications[0][0] == "creator"
+    assert "ting-not-ready" in team.notifications[0][2]
+    rows = ports.files.read_text(team.dir / "validation-results.jsonl").splitlines()
+    assert all(json.loads(row).get("commit") != candidate for row in rows)
+    assert history.validate_due(history.validation_rows(ports, team), candidate, ports.clock.now(), 3600)
 
 
 def test_tool_fault_notice_deduplicates_each_reason(team, ports):

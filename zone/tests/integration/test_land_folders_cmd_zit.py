@@ -63,7 +63,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
 
     sleep = Mock(side_effect=lambda *_: events.append("sleep"))
     ccjin = failure in ("widen_for_run-busy", "narrow-busy")
-    run = Mock(side_effect=lambda *args: events.append("run") or (0 if ccjin else True))
+    run = Mock(side_effect=lambda *args, **_: events.append("run") or (0 if ccjin else True))
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(zit, "zone_folder_paths", Mock(return_value=["app"]))
     monkeypatch.setattr(validation, "zit_passes", run)
@@ -204,7 +204,7 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, capsys):
         if result == "restore-refused":
             raise JjError("cannot restore")
 
-    def run(bundle, owner, path, zone, merge):
+    def run(bundle, owner, path, zone, merge, **_):
         assert (bundle, owner, path, zone, merge) == (ports, team, folder, "app", "merge-tip")
         events.append("test")
         if result == "error":

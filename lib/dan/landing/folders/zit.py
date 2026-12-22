@@ -3,11 +3,13 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 
 from dan.landing.checks.base_reds import base_reds
 from dan.landing.checks.proof import failures, gate, result_ids
 from dan.landing.checks.proof_cause import proof_cause
+from dan.landing.checks.zit_reds_at import zit_reds_at
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
@@ -69,13 +71,25 @@ def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tupl
             failed = failures(answer) if answer["exit"] not in (0, 3) else set()
             if answer["exit"] and (not failed or base_reds(ports, team, failed, key=f"zone-{zone}", commit=commit)):
                 cause = proof_cause(answer)
-        elif not plain_zit_run(ports, team, folder, zone, merge):
-            cause = "zone integration steps did not pass"
+        else:
+            cause = _plain_cause(ports, team, folder, zone, merge)
     finally:
         _settle(ports, owed, _refresh_back, folder)
     if _refresh_back in owed:
         return f"{_NOT_DONE[_refresh_back]}: {owed[_refresh_back]}"
     return cause
+
+
+def _plain_cause(ports: LandingPorts, team: Team, folder: Path, zone: str, merge: str | None) -> str | None:
+    def reds(ids: set[str], commit: str) -> set[str]:
+        return base_reds(ports, team, ids, key=f"zone-{zone}", commit=commit,
+                         prove=partial(zit_reds_at, ports, team, zone))
+
+    failed: list[str] = []
+    if plain_zit_run(ports, team, folder, zone, merge, failed=failed, reds=reds):
+        return None
+    message = "zone integration steps did not pass"
+    return message + ": " + ", ".join(failed) if failed else message
 
 
 def _settle(ports: LandingPorts, owed: dict, step: Callable[[LandingPorts, Path], object], folder: Path) -> None:

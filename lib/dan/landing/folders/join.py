@@ -36,7 +36,7 @@ def cmd_join(ports: LandingPorts, team, a):
     rebase_only = False
     if missing_partner_sides(ports, team, rec):
         row = None
-    elif jin2(team.m) and behind_zone(ports, rec):
+    elif behind_zone(ports, rec):
         row = passing_tool_check(ports, team, rec)
         rebase_only = row is None
     else:
@@ -79,7 +79,7 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                      GATE)
         zone_before = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
         current = jin2(team.m)
-        rebase_first = current and behind_zone(ports, rec)
+        rebase_first = behind_zone(ports, rec)
         if rebase_only and not rebase_first:
             row, rebase_only = require_tool_check(ports, team, rec), False
         if not rebase_first:
@@ -136,7 +136,10 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                         break
                     result = join()
                 return result
-            if not pass_stands(ports, team, rec, before, result):
+            if rebase_first:
+                rec["zone_boundary"] = zone_before
+                rebase_first = False
+            if rebase_only or not pass_stands(ports, team, rec, before, result):
                 return result
             team.save_wo(rec)
             if carry_tool_check(ports, team, rec, row):

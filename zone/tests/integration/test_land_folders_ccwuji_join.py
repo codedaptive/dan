@@ -323,7 +323,7 @@ def test_partner_move_preserves_pass_only_outside_zone(monkeypatch, zone_moved, 
         ports.git.assert_not_called()
 
 
-def _join_rebase_setup(tmp_path, monkeypatch, recorded=True):
+def _join_rebase_setup(tmp_path, monkeypatch, recorded=True, jin=2, checked=True):
     binary = shutil.which("ccwuji")
     if binary is None:
         pytest.skip("ccwuji is not on PATH")
@@ -358,9 +358,9 @@ def _join_rebase_setup(tmp_path, monkeypatch, recorded=True):
     git(repo, "push", "origin", "main")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        '[land]\nenabled = true\nv55 = true\njin = 2\n'
+                        f'[land]\nenabled = true\nv55 = true\njin = {jin}\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n')
-    ports = open_landing(Path(__file__).resolve().parents[2] / "bin")
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
     ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)}, recorded=recorded)
     team = ports.team(manifest)
@@ -372,9 +372,11 @@ def _join_rebase_setup(tmp_path, monkeypatch, recorded=True):
     ports.history.wuji.save(request, ("app/own.txt",), "request change")
     team.save_wo({"wo": "R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
                   "tree": str(request), "zone_boundary": old, "paths": ["app"]})
-    record_tool_check(ports, team, request, "R", [], 0)
     checks = team.dir / "checks/R.jsonl"
-    original = json.loads(checks.read_text().splitlines()[0])
+    original = None
+    if checked:
+        record_tool_check(ports, team, request, "R", [], 0)
+        original = json.loads(checks.read_text().splitlines()[0])
     (repo / "app/zone.txt").write_text("zone change\n")
     git(repo, "add", "app/zone.txt")
     git(repo, "commit", "-m", "zone change")
@@ -420,6 +422,24 @@ def test_join_refused_after_rebase_keeps_carried_row(tmp_path, monkeypatch):
     assert git(repo, "rev-parse", joined + "^") == tip
     assert git(repo, "show", joined + ":app/own.txt") == "request change"
     assert len(checks.read_text().splitlines()) == 2
+
+
+def test_join_no_jin_rebases_before_tool_check(tmp_path, monkeypatch, capsys):
+    git, repo, request, ports, team, checks, _, tip = _join_rebase_setup(tmp_path, monkeypatch, jin=0, checked=False)
+
+    with pytest.raises(SystemExit) as moved:
+        joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
+    assert moved.value.code == 3
+    assert "moved R: rebased onto zone/app; run tool-check and join again" in capsys.readouterr().out
+    assert git(repo, "rev-parse", "zone/app") == tip
+    assert git(request, "show", "HEAD:app/zone.txt") == "zone change"
+
+    record_tool_check(ports, team, request, "R", [], 0)
+    joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
+
+    joined = git(repo, "rev-parse", "zone/app")
+    assert git(repo, "rev-parse", joined + "^") == tip
+    assert git(repo, "show", joined + ":app/own.txt") == "request change"
 
 
 @pytest.mark.parametrize("base_g,head,expected,mode", [
@@ -471,7 +491,7 @@ def test_tool_check_own_tree(tmp_path, monkeypatch, base_g, head, expected, mode
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
                         '[land]\nenabled = true\nv55 = true\njin = 2\n'
                         '[[lanes]]\nname = "app"\npath = "src"\n')
-    ports = open_landing(Path(__file__).resolve().parents[2] / "bin")
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     team = ports.team(manifest)
     team.save_wo({"wo": "R", "zone": "app", "tree": str(repo), "paths": ["src"]})
 

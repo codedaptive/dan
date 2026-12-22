@@ -4,12 +4,13 @@ from pathlib import Path
 
 from dan.buildq.read_json import read_json
 from dan.landing.land_files import (
+    LANDING_FILE,
     POSITIONS_FILE,
     STOPPED_FILE,
 )
 from dan.landing.positions.accept import accepted_publications
 from dan.landing.shared.commands import die, git, now
-from dan.landing.shared.records import save_record
+from dan.landing.shared.records import read_record, save_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -100,14 +101,23 @@ def positions_hold(ports: LandingPorts, team: Team) -> bool:
 def cmd_accept_positions(ports: LandingPorts, team, a):
     """Record integration's and base's current tips as the guarded positions, under the landing lock. Before it
     saves them, each landed squash base reached since its recorded position gets its PUBLISHED_FILE row and its
-    findings closed (accepted_publications); then the stop record is removed and each ref is printed with its sha."""
+    findings closed (accepted_publications). Close the landing waiting in LANDING_FILE once every member has a
+    published row. After saving the positions, remove the stop record and print each ref with its sha."""
+    from dan.landing.checks.owed import close_landing
+    from dan.landing.landing.membership import landing_members
     from dan.landing.landing.workspace import Lock
+    from dan.landing.review.publications import published_rows
 
     if not team.v55:
         die(ports, "[land] v55 is off: there are no guarded positions to accept")
     with Lock(ports, team):
         current = current_positions(ports, team)
         accepted_publications(ports, team, recorded_positions(ports, team.dir / POSITIONS_FILE), current)
+        waiting = read_record(ports.files, team.dir / LANDING_FILE, None)
+        if waiting is not None:
+            published = {row["change_id"] for row in published_rows(ports, team)}
+            if all(member["change_id"] in published for member in landing_members(waiting)):
+                close_landing(ports, team, waiting)
         save_record(ports, team.dir / POSITIONS_FILE, {"refs": current, "time": now(ports), "by": "accept-positions"})
         ports.files.remove(team.dir / STOPPED_FILE, missing_ok=True)
     for ref, sha in current.items():

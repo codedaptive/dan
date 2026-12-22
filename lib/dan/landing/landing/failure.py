@@ -20,7 +20,8 @@ from dan.ports.team import LandingTeam as Team
 
 
 def fail_batch(ports: LandingPorts, team: Team, rec: dict, folder: Path, failures: list[str]) -> None:
-    """Route batch failures after filing Jin base reds for fix-forward."""
+    """Prove failures with failed base receipts afresh at the base. File only those that fail there too for
+    fix-forward and route the rest of the batch as before."""
     failures = base_red_filter.drop_base_reds(ports, team, rec, folder, failures)
     if not failures:
         return
@@ -156,7 +157,8 @@ def g7_fix_forward(ports: LandingPorts, team: Team, rec: dict, where: str | None
 
 
 def fail_landing(ports: LandingPorts, team: Team, rec: dict, folder: Path, failures: list[str]) -> None:
-    """Send a single squash back only for failures left after base comparison."""
+    """Prove failures with failed base receipts afresh at the base. File only those that fail there too for
+    fix-forward and route the remaining failures of the single squash as before."""
     failures = base_red_filter.drop_base_reds(ports, team, rec, folder, failures)
     if not failures:
         return

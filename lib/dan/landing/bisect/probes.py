@@ -27,8 +27,11 @@ def failing_names(tests: list[dict]) -> set[str]:
     return {test["name"] for test in tests if test["result"] in ("fail", "hung")}
 
 
-def bisect_probe(ports: LandingPorts, team: Team, a: dict, c: str) -> tuple[dict, set[str]]:
-    """Return the probe result and failing names, or unproven and no names on a tool fault.
+def bisect_probe(
+    ports: LandingPorts, team: Team, a: dict, c: str, *, faults: bool = False
+) -> tuple[dict, set[str]]:
+    """Return the probe result and failing names. On a tool fault, notify creator and return
+    unproven with no names, or raise ToolFault without notice when faults=True.
 
     Jin proves once. Land-check retries an unfinished run in a separate log and sorts
     load failures out of the final run before returning its failing names.
@@ -38,6 +41,8 @@ def bisect_probe(ports: LandingPorts, team: Team, a: dict, c: str) -> tuple[dict
             return _land_probe(ports, team, a, c)
         answer = prove_commit(ports, team, c, faults=True)
     except ToolFault as exc:
+        if faults:
+            raise
         tool_fault_notice(ports, team, c, str(exc))
         return {"result": "unproven", "detail": str(exc)}, set()
     names = failures(answer)
@@ -73,13 +78,14 @@ def _land_probe(ports: LandingPorts, team: Team, a: dict, c: str) -> tuple[dict,
 
 
 def bisect_base(ports: LandingPorts, team: Team, a: dict, P: str, C: str, target: set[str]) -> set[str] | None:
-    """The target names that fail at the bisect's base P too. P's newest validation row answers with none when it is a
-    run that passed with every test "pass"; a skip row or a "load" test proves nothing about the target, so P is then
-    run once (bisect_probe), printed and logged to BISECT_FILE as a base run. A run that fails or hangs answers the
-    target names it fails with; one that passes, or could not run (error, toolchain), answers none. None: the run did
-    not finish (broken or unproven, after its rerun)."""
+    """Return target names that also fail at P, or None for an unfinished probe.
+
+    Jin always probes P and raises ToolFault without notice if it cannot run.
+    Land-check reuses P's newest validation only if every test passed without a skip.
+    Otherwise it prints and logs the base probe to BISECT_FILE.
+    """
     if jin2(team.m):
-        result, names = bisect_probe(ports, team, a, P)
+        result, names = bisect_probe(ports, team, a, P, faults=True)
         return None if result["result"] == "unproven" else target & names
     row = next((row for row in reversed(validation_rows(ports, team)) if row["commit"] == P), None)
     if (
@@ -112,15 +118,14 @@ def bisect_base(ports: LandingPorts, team: Team, a: dict, P: str, C: str, target
 def bisect_step(
     ports: LandingPorts, team: Team, a: dict, P: str, C: str, c: str, target: set[str], confirm: bool = False
 ) -> tuple[bool | None, str | None]:
-    """One probe at c for the bisect of P..C (bisect_probe: a run, and its rerun when it did not finish), printed and
-    logged to BISECT_FILE with the last run's result, never to the validation results; its test names come from
-    validation_test_rows and its failures are sorted for load, as C's are. c is bad when it fails or hangs with every
-    target name, good when it passes or, in the search, fails or hangs with none of them and names its failures (a
-    bare "suite" failure, or one naming nothing, hides what broke, so it is not evidence the squash is clean). A
-    confirm run is good only when it passes.
-    Returns whether c is bad, and why it stops the search (None: decided); (None, None) when the probe's last run did
-    not finish (broken or unproven), so the bisect stops with no answer."""
-    res, names = bisect_probe(ports, team, a, c)
+    """Probe c in P..C and return whether it is bad and any reason to stop the search.
+
+    A Jin tool fault raises ToolFault without notice. Only land-check logs to BISECT_FILE.
+    An unfinished probe returns (None, None). A failure or hang matching every target is bad.
+    A pass is good. Outside confirmation, named failures missing all targets are also good,
+    unless land-check reports a generic "suite" failure.
+    """
+    res, names = bisect_probe(ports, team, a, c, faults=jin2(team.m))
     ports.output(f"bisect {P[:10]}..{C[:10]}: {c[:10]} {res['result']}")
     if not jin2(team.m):
         append_row(

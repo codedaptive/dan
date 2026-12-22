@@ -93,3 +93,11 @@ def file_placeless(ports: LandingPorts, team: Team, rec: dict, failures: Iterabl
         off_path_fix_forward(ports, team, rec, [])
     except Exception as e:
         ports.emit(f"placeless G7 failures not filed: {e}", file=ports.stderr())
+
+
+def close_landing(ports: LandingPorts, team: Team, waiting: dict) -> None:
+    """Close the waiting landing as publish does: owe its g7_placeless failures, file them to orc, then remove
+    LANDING_FILE. Callers hold the landing lock."""
+    off_path_fix_forward(ports, team, waiting, [], owe_only=True)
+    file_placeless(ports, team, waiting)
+    ports.files.remove(team.dir / LANDING_FILE, missing_ok=True)

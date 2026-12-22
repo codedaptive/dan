@@ -10,6 +10,7 @@ import pytest
 from dan.landing.checks.command import tool_check
 from dan.landing.folders import join as joining
 from dan.landing.land_files import SETS_FILE
+from dan.landing.shared.records import save_record
 from dan.program.landing import open_landing
 
 
@@ -47,7 +48,7 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     ports.history.wuji.initialize(repo, "main", "integration", team.zones)
     for zone in ("app", "web"):
         ports.history.wuji.zone_folder(repo, zone, tmp_path / "zwt" / zone)
-    team.save_record(team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
+    save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
         {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
     ]}})
     web = tmp_path / "wo/web/rwt-WEB"
@@ -76,7 +77,7 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
         team.m["land"]["jin"] = 2
     marker = tmp_path / "check-ran"
     team.m["land"]["check_command"] = [
-        "sh", "-c", 'touch "$1"; if test -f app/file && test -f web/file; then '
+        "sh", "-c", 'touch "$1"; if git cat-file -e HEAD:app/file && git cat-file -e HEAD:web/file; then '
         'printf "{\\"exit\\":0,\\"findings\\":[]}"; exit 0; else '
         'printf "{\\"exit\\":1,\\"findings\\":[]}"; exit 1; fi', "check", str(marker),
     ]
@@ -94,7 +95,7 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
 
 @pytest.fixture
 def held_set_case(tmp_path, monkeypatch, request):
-    return make_held_set_case(tmp_path, monkeypatch, request.param, Path(__file__).resolve().parents[2] / "bin")
+    return make_held_set_case(tmp_path, monkeypatch, request.param, Path(__file__).resolve().parents[3] / "bin")
 
 
 @pytest.mark.parametrize("held_set_case", ["held_partner_moved", "on_full_merge", "outside_set", "old_base"], indirect=True)

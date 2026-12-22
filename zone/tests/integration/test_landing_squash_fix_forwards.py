@@ -1,10 +1,18 @@
 # codechi:test zit
 """Published squash messages, retries and notification policy on in-memory team records."""
 import json
+from functools import partial
+from types import SimpleNamespace
 
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.findings.squash import file_squash_fix_forwards
+from dan.landing.positions.accept import accepted_publications
+from dan.landing.publication.followups import close_published_fixes
+from dan.landing.publication.rows import published_row
+from dan.landing.review.publications import published_rows
+from dan.model.process import Result
+from dan.paths.landing import PUBLISHED_FILE
 from dan.testing.landing_folders import folder_case
 
 LINES = [
@@ -18,6 +26,7 @@ def publication():
     messages = {"s1": ["subject", "", *["FIX-FORWARD: " + line for line in LINES]], "s2": ["next"]}
     ports = folder_case(zone_coordinator=lambda team, zone: f"Coord-{zone}")
     team = RequestTeam(ports)
+    team.ports = ports
     team.zones = {"a": ["a"], "b": ["b"]}
     ports.files.ensure_folder(team.dir / "findings")
 
@@ -184,3 +193,92 @@ def test_block_stops_before_joined_requests(publication, prefix, capsys):
     assert [row["line"] for row in json.loads(team.files.read_text(findings))] == items
     assert not team.files.exists(pending)
     assert not capsys.readouterr().err
+
+
+@pytest.mark.parametrize("case", [
+    "accept-files-once", "accept-rerun-files-nothing", "publish-after-accept-adds-nothing",
+    "verb-files-once", "hand-row-not-duplicated", "verb-unknown", "verb-not-landed",
+    "squash-ref-at-published-removed", "squash-ref-at-newer-kept", "squash-ref-absent-noop",
+])
+def test_accept_and_file_fix_forwards(publication, case):
+    publish, team, messages, findings, _ = publication
+    ports = team.ports
+    repo = str(team.repo)
+    store = ports.git_history.init(repo)
+    ref = "refs/wuji/squash/a"
+    if case == "squash-ref-at-published-removed":
+        store.refs[ref] = "s1"
+    elif case == "squash-ref-at-newer-kept":
+        store.refs[ref] = "newer"
+    ports.output = print
+    ports.published_row = partial(published_row, ports)
+    ports.close_published_fixes = partial(close_published_fixes, ports)
+    ports.proc.programs["git"] = lambda invocation: (
+        0, Result(0, b"main1\n" if "rev-list" in invocation.argv else b"")
+    )
+    ports.history_git = lambda args, folder: SimpleNamespace(
+        stdout="base\nsubject\nWuji-Squash-Of: source\n" if "-1" in args else ""
+    )
+    messages["s1"].extend(["Wuji-Change-Id: first", "Wuji-Zone: a"])
+    messages["main1"] = ["land first (a)"]
+    ports.commit_header = lambda folder, rev: (
+        (["base", "s1"] if rev == "main1" else ["base"]), messages[rev]
+    )
+    old = {"refs/heads/main": "base"}
+    current = {"refs/heads/main": "main1"}
+    hand = {
+        "id": "first#1", "by": "Kong", "where": "lib/dan/hooks/zone_guard/workshop_refusal.py:30",
+        "severity": 2, "kind": "spec", "what": "a glob workshop entry (docs/*.md) is not caught by exists, so a folder holding only glob-matched entries can be removed.",
+        "state": "open", "feature": "first", "change_id": "first", "commit": "main1", "zone": "a",
+    }
+    if case == "hand-row-not-duplicated":
+        team.files.write_text(findings, json.dumps([hand]))
+        messages["s1"] = [
+            "subject", "Wuji-Change-Id: first", "Wuji-Zone: a",
+            "FIX-FORWARD: lib/dan/hooks/zone_guard/workshop_refusal.py:30 sev 2 (hooks) spec: a glob workshop entry (docs/*.md) is not caught by exists, so a folder holding only glob-matched entries can be removed.",
+            "FIX-FORWARD: lib/dan/hooks/zone_guard/workshop_refusal.py:30 sev 3 (hooks) other: the existence check is case-exact while matching is case-folded.",
+        ]
+    if case.startswith("verb-"):
+        from dan.landing.positions.file_fix_forwards import cmd_file_fix_forwards
+
+        team.files.write_text(team.dir / PUBLISHED_FILE, "".join(json.dumps(row) + "\n" for row in [
+            {"change_id": "first", "zone": "a", "commit": "older", "landed": "s1"},
+            {"change_id": "first", "zone": "a", "commit": "main1", "landed": "main1"},
+            {"change_id": "second", "zone": "b", "commit": "main2", "landed": "s2"},
+        ]))
+        changes = ["fir"]
+        if case != "verb-files-once":
+            changes.append("missing" if case == "verb-unknown" else "second")
+            with pytest.raises(SystemExit) as failure:
+                cmd_file_fix_forwards(ports, team, SimpleNamespace(changes=changes))
+            assert failure.value.code == 1
+            assert not team.files.exists(findings)
+            return
+        cmd_file_fix_forwards(ports, team, SimpleNamespace(changes=changes))
+    else:
+        accepted_publications(ports, team, old, current)
+    if case.startswith("squash-ref-"):
+        expected = {ref: "newer"} if case == "squash-ref-at-newer-kept" else {}
+        assert ports.git_history.refs(repo, (ref,)) == expected
+    rows = json.loads(team.files.read_text(findings)) if team.files.exists(findings) else []
+    if case == "hand-row-not-duplicated":
+        assert rows[:1] == [hand]
+        assert [(r["id"], r["where"], r["severity"], r["kind"], r["what"], r["commit"]) for r in rows[1:]] == [
+            ("first#2", "lib/dan/hooks/zone_guard/workshop_refusal.py:30", 3, "other",
+             "the existence check is case-exact while matching is case-folded.", "main1")
+        ]
+        return
+    assert [(r["id"], r["where"], r["what"], r["commit"]) for r in rows] == [
+        ("first#1", "a/file:12", "the thing is wrong.", "main1"),
+        ("first#2", "b/file:3", "an interface flaw.", "main1"),
+    ]
+    if case == "accept-rerun-files-nothing":
+        accepted_publications(ports, team, old, current)
+        accepted_publications(ports, team, current, current)
+        assert len(published_rows(ports, team)) == 1
+    elif case == "publish-after-accept-adds-nothing":
+        publish(target="main1")
+    elif case == "verb-files-once":
+        cmd_file_fix_forwards(ports, team, SimpleNamespace(changes=["fir"]))
+        assert not team.files.exists(team.dir / "findings/second.json")
+    assert json.loads(team.files.read_text(findings)) == rows
