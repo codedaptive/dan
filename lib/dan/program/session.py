@@ -22,7 +22,6 @@ from dan.hooks.zone_guard.code_package_folder import (
 )
 from dan.model.errors import ProcessError
 from dan.paths.env_name import env_name
-from dan.ports.moot_call import moot_call
 from dan.ports.session import Backup, RuntimePorts
 from dan.program.tools import find_tool
 from dan.program.wujiflow import workflow
@@ -200,7 +199,6 @@ def wall_reader(files):
 
 def open_session(ports, usage):
     session = Session(ports)
-    session.moot_call = moot_call
     session.land_module = ports.land_module
     session.install_record = partial(install_record, files=ports.files)
     session.usage = usage
