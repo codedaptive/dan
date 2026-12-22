@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 from dan.manifest import reader
-from owner_problems import owner_problems
+from dan.paths.owner_problems import owner_problems
 
 
 def main(argv: list[str] | None = None, files: list[str] | None = None) -> int:

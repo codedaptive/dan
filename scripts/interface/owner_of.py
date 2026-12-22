@@ -1,13 +1,9 @@
 """Which manifest lane owns a repo path."""
-from dan.paths.patterns import path_matches
+from dan.paths.patterns import lane_area, path_matches
 
 
 def owner_of(rel: str, lanes: list[dict]) -> str | None:
-    """The first lane (manifest order) whose path (unless "." or "") or one of whose owns covers rel, else None."""
     for lane in lanes:
-        own = list(lane.get("owns", []))
-        if lane.get("path", ".") not in (".", ""):
-            own.append(lane["path"])
-        if any(path_matches(rel, pat) for pat in own):
+        if any(path_matches(rel, pat) for pat in lane_area(lane)):
             return lane["name"]
     return None
