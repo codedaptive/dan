@@ -243,6 +243,9 @@ team's folder, and the manifest picks one.
 - Each verb records who called it, from `CODETEAM_SESSION`, as `say` does. A seat writes only its own handoff.
 - `decide` is the name of 1.x's interim verb. If 1.x's verb ships first, 2.x keeps its arguments. It also keeps 1.x's
   file location and line format for the files adapter, so nothing moves at the switch.
+- `decisions` lists by date, newest first. Within one date, the only order it promises is along one subject: that
+  subject's current decision comes before the decisions it replaced. Two subjects decided on the same date come in
+  either order, because the files adapter's lines carry a date and no sequence.
 - When the adapter's store does not answer, the verb fails with the reason and a non-zero exit. It never writes to the
   other store.
 
