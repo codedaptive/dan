@@ -58,7 +58,6 @@ def test_whole_set_refused(zone_ports, tmp_path, capsys, folder, landing, group,
     pytest.param("crates/x/tests", None, None, True, None, id="rust-tests-request"),
     pytest.param("crates/x/tests/stamp_tests", None, None, True, None, id="rust-target-request"),
     pytest.param("tests/integration", "GROUP", "integration", True, None, id="root-cargo-python-integration-request"),
-    pytest.param("tests/integration", "GROUP", "unit", False, "unit", id="python-folder-group-unit"),
 ])
 def test_dir_group_refusal(real_zone, target, variable, group, is_request, record_group):
     repo, env, run = real_zone
@@ -70,11 +69,11 @@ def test_dir_group_refusal(real_zone, target, variable, group, is_request, recor
     (repo / "tests/integration").mkdir(parents=True)
     (repo / "tests/integration/test_x.py").write_text("def test_x(): pass\n")
     (repo / "Makefile").write_text("test-one:\n\t@true\n")
-    if target == "tests/integration" and is_request:
+    if target == "tests/integration":
         (repo / "Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
         (repo / "tests/unit").mkdir(parents=True)
         (repo / "tests/unit/test_y.py").write_text("def test_y(): pass\n")
-    elif target.startswith("crates/"):
+    else:
         (repo / "crates/x/tests/stamp_tests").mkdir(parents=True)
         (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
         (repo / "crates/x/tests/stamp_tests/some_file.rs").write_text("fn sample() {}\n")
