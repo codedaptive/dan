@@ -49,6 +49,33 @@ def test_unexpected_error_is_logged_and_does_not_raise(monkeypatch):
     report.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("seconds", "queue", "expected"),
+    [
+        pytest.param(2082, {}, None, id="no-queued-no-ran"),
+        pytest.param(2082, {"queued": 2079}, None, id="queued-subtracted-under-limit"),
+        pytest.param(2000, {"queued": 500}, {"total_s": 1500.0, "steps": [
+            {"step": "tests cli (bin)", "run_s": 1500.0, "queued_s": 500.0},
+        ]}, id="queued-subtracted-over-limit"),
+    ],
+)
+def test_zit_slow_tests_fallback_queue_wait(seconds, queue, expected):
+    report = Mock()
+    ports = folder_case(now=lambda: "NOW", report_slow_tests=report)
+    ports.history = SimpleNamespace(resolve_revision=Mock(return_value=("change", "0123456789abcdef")))
+    team = SimpleNamespace(log=Mock())
+    result = {"name": "tests cli (bin)", "outcome": "PASS", "seconds": seconds, **queue}
+    timings.zit_slow_tests(ports, team, Path("/unused"), "cli", [result])
+    if expected is None:
+        report.assert_not_called()
+        team.log.assert_not_called()
+    else:
+        report.assert_called_once()
+        flag = report.call_args.args[1]
+        assert flag["total_s"] == expected["total_s"]
+        assert flag["steps"] == expected["steps"]
+
+
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, timings, 'now', 'report_slow_tests')

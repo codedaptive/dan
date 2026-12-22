@@ -157,7 +157,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST install-hook            install the union logs and unset codeteam's config hook (Wuji's guard holds the refs)
   codeteam-land MANIFEST ensure-ccwuji           [land] v55: set the repository up for ccwuji once (an entry for runtime's init)
   codeteam-land MANIFEST accept-positions        [land] v55: record integration's and base's current tips as the guarded ones,
-                                             first writing the publication rows of the landings base reached and closing their --fixes
+                                             first writing the publication rows of the landings base reached, closing their --fixes,
+                                             filing their squash FIX-FORWARD lines and closing the landing they finish
+  codeteam-land MANIFEST file-fix-forwards CHANGE...   [land] v55: file each named published change's squash FIX-FORWARD lines (as publish does; a line already filed is skipped)
   codeteam-land MANIFEST keep-sync BRANCH        [land] v55: fast-forward a branch_keep branch (not the base) to origin's copy
   codeteam-land MANIFEST docs-next              the docs queue's next job as JSON (consecutive jobs on the same files as
                                              one), null when none is pending

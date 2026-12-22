@@ -62,10 +62,11 @@ def _validate_proof(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
         row.update(result="unproven", detail=detail, tests=[])
         _record(ports, team, C, row)
         return row
-    append_row(ports.files, team.dir / "validation-results.jsonl", row)
     tests = live_tests(answer, names)
     live = row | {"result": "fail" if answer["exit"] else "pass", "tests": tests}
-    apply_validation_findings(ports, team, C, tests, row["time"], blame=bisect_blame(ports, team, a, live))
+    blame = bisect_blame(ports, team, a, live)
+    append_row(ports.files, team.dir / "validation-results.jsonl", row)
+    apply_validation_findings(ports, team, C, tests, row["time"], blame=blame)
     return live
 
 

@@ -317,7 +317,7 @@ def _real_request(tmp_path, monkeypatch, *, lock=False):
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
                         '[land]\nenabled = true\nv55 = true\njin = 2\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n')
-    ports = open_landing(Path(__file__).resolve().parents[2] / "bin")
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
     team = ports.team(manifest)
     wuji = ports.history.wuji

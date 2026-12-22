@@ -3,6 +3,10 @@ from pathlib import Path
 
 import dan.landing.checks.off_path as off_path
 import dan.landing.landing.failure as landing_failure
+from dan.landing.checks.bare_test import bare_test
+from dan.landing.checks.base_failure_lines import base_failure_lines
+from dan.landing.checks.held_failure import held_failure
+from dan.landing.checks.names_test import names_test
 from dan.landing.folders.ting_index import forget_folder, index_folder
 from dan.landing.landing.placement import PLACE
 from dan.landing.landing.workspace import team_env
@@ -32,13 +36,9 @@ def base_rows(ports: LandingPorts, team: LandingTeam, base: str, paths: list[str
         ports.files.discard_folder(scratch)
 
 
-def _matches(row: dict[str, str], path: str, failure: str) -> bool:
-    test = row["test"]
-    return _names(test, failure) or (path == row["file"] and _names(test.rsplit("::", 1)[-1], failure))
-
-
-def _names(name: str, failure: str) -> bool:
-    return re.search(rf"(?<![\w:]){re.escape(name)}(?![\w])", failure) is not None
+def _suspects(rows: list[dict[str, str]], failures: list[str]) -> set[str]:
+    reds = [row["test"] for row in rows if row["outcome"] in ("fail", "error")]
+    return {failure for failure in failures if any(names_test(test, failure) for test in reds)}
 
 
 def drop_base_reds(
@@ -46,11 +46,12 @@ def drop_base_reds(
 ) -> list[str]:
     if not jin2(team.m):
         return failures
-    paths = [failure.partition(":")[0] for failure in failures]
-    reds = [row for row in base_rows(ports, team, rec["base"], paths) if row["outcome"] in ("fail", "error")]
+    paths = [bare_test(failure).partition(":")[0] for failure in failures]
+    suspects = _suspects(base_rows(ports, team, rec["base"], paths), failures)
+    base_lines = base_failure_lines(ports, team, rec) if suspects else []
     remaining = []
-    for path, failure in zip(paths, failures):
-        if any(_matches(row, path, failure) for row in reds):
+    for failure in failures:
+        if failure in suspects and held_failure(base_lines, failure):
             where = re.match(PLACE, failure)
             landing_failure.g7_fix_forward(ports, team, rec, where and where.group(0), failure)
         else:

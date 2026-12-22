@@ -1,0 +1,31 @@
+from pathlib import Path
+
+from dan.ports.landing import LandingPorts
+
+_CHANGE, _ZONE = "Wuji-Change-Id", "Wuji-Zone"
+
+
+def landed_squash(ports: LandingPorts, repo: Path, commit: str) -> dict | None:
+    """The landed squash at commit as {change_id, zone, commit (the squash), position (commit)}: commit itself when
+    it carries the trailers, else its second parent when commit is that squash's `land <change> (<zone>)` merge;
+    None when commit is neither."""
+    parents, message = ports.commit_header(repo, commit)
+    own = _trailers(message)
+    if own:
+        return {**own, "commit": commit, "position": commit}
+    if len(parents) < 2:
+        return None
+    squash = _trailers(ports.commit_header(repo, parents[1])[1])
+    if squash and message and message[0].strip().startswith(f"land {squash['change_id']} ("):
+        return {**squash, "commit": parents[1], "position": commit}
+    return None
+
+
+def _trailers(message: list[str]) -> dict | None:
+    """{change_id, zone} from the message's Wuji-Change-Id and Wuji-Zone lines; None unless it has both."""
+    found = dict(
+        line.strip().split(": ", 1) for line in message if line.strip().startswith((f"{_CHANGE}: ", f"{_ZONE}: "))
+    )
+    if _CHANGE not in found or _ZONE not in found:
+        return None
+    return {"change_id": found[_CHANGE], "zone": found[_ZONE]}

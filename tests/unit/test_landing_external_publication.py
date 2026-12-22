@@ -54,7 +54,7 @@ def test_accept_closes_only_newly_published_changes(monkeypatch, publish):
     ports.output, ports.close_published_fixes = Mock(), Mock()
     commits = Mock(return_value=["landed", "duplicate"])
     monkeypatch.setattr(accept, "_first_parent_line", commits)
-    monkeypatch.setattr(accept, "_landing", Mock(return_value=rec))
+    monkeypatch.setattr(accept, "landed_squash", Mock(return_value=rec))
     path = team.dir / "v55-published.jsonl"
     for _ in range(2):
         accept.accepted_publications(ports, team, old, current)
@@ -75,7 +75,7 @@ def test_published_squash_uses_own_or_second_parent_trailers(merge):
     ports = memory()
     header = (["base"], ["Wuji-Change-Id: A", "Wuji-Zone: app"])
     ports.commit_header = Mock(side_effect=[(["base", "squash"], ["land A (app)"]), header] if merge else [header])
-    assert accept._landing(ports, ports.here, "tip") == {
+    assert accept.landed_squash(ports, ports.here, "tip") == {
         "change_id": "A", "zone": "app", "commit": "squash" if merge else "tip", "position": "tip",
     }
 

@@ -8,5 +8,6 @@ def g7_failure_lines(proof: Proof) -> list[str]:
         if failures({**proof, "tests": [row]}):
             message = row.get("message")
             lines.append(f"{row['test']}: {message}" if message else row["test"])
-    lines.extend(map(str, proof["findings"]))
+    if proof["exit"] == 1:
+        lines.extend(map(str, proof["findings"]))
     return lines

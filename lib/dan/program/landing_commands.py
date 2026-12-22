@@ -33,6 +33,7 @@ from dan.landing.landing.change import cmd_land_change
 from dan.landing.landing.drain import cmd_drain_check
 from dan.landing.landing.verdict import cmd_land_verdict
 from dan.landing.moves.cmd_zone_moves import cmd_zone_moves
+from dan.landing.positions.file_fix_forwards import cmd_file_fix_forwards
 from dan.landing.positions.guard import cmd_accept_positions
 from dan.landing.positions.sync import cmd_keep_sync
 from dan.landing.publication.backfill import cmd_backfill_wos
@@ -131,6 +132,7 @@ def commands(ports):
         "install-hook": partial(cmd_install_hook, ports),
         "ensure-ccwuji": partial(native_errors, (FileError, ProcessError), cmd_ensure_ccwuji, ports),
         "accept-positions": partial(cmd_accept_positions, ports),
+        "file-fix-forwards": partial(cmd_file_fix_forwards, ports),
         "keep-sync": partial(cmd_keep_sync, ports),
         "docs-next": partial(cmd_docs_next, ports),
         "docs-done": partial(cmd_docs_done, ports),

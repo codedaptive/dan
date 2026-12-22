@@ -1,5 +1,6 @@
 import re
 
+from dan.landing.checks.names_test import names_test
 from dan.landing.landing.placement import PLACE
 
 
@@ -11,13 +12,6 @@ def held_failure(lines: list[str], failure: str) -> bool:
         recorded = re.match(PLACE, line)
         if place and recorded and recorded.groups() == place.groups():
             return True
-        test = line.partition(": ")[0]
-        if _named(test, failure):
-            return True
-        if test.partition("::")[0] == failure.partition(":")[0] and _named(test.rsplit("::", 1)[-1], failure):
+        if names_test(line.partition(": ")[0], failure):
             return True
     return False
-
-
-def _named(test: str, failure: str) -> bool:
-    return re.search(rf"(?<![\w:]){re.escape(test)}(?![\w])", failure) is not None

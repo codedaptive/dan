@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from functools import partial
 
+import dan.landing.checks.owners as checks_owners
 from dan.failures.integration import step_failed
 from dan.landing.folders.guards import require_v55
 from dan.landing.land_files import (
@@ -26,6 +27,8 @@ PASSED, FAILED = 0, 3
 
 def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
     require_v55(ports, "g7-run", team)
+    if not jin2(team.m):
+        _plan_missing(ports, team)
     rec = _landing(ports, team)
     if jin2(team.m):
         ok = prove_landing(ports, team, team.root / INTEGRATION_FOLDER, rec)
@@ -54,6 +57,21 @@ def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
     passed = sum(r["outcome"] == "PASS" for r in results)
     ports.emit(f"g7-run: {passed} of {len(results)} steps passed", flush=True)
     raise SystemExit(FAILED if failed else PASSED)
+
+
+def _plan_missing(ports: LandingPorts, team: Team) -> None:
+    with Lock(ports, team):
+        waiting = _read(ports, team)
+        if "g7" in waiting:
+            return
+    rec = dict(waiting)
+    checks_owners.g7_steps(ports, team, team.root / INTEGRATION_FOLDER, rec)
+    with Lock(ports, team):
+        current = _read(ports, team)
+        if any(current.get(key) != waiting.get(key) for key in ("time", "position")):
+            die(ports, "g7-run: the waiting landing changed; no proof saved", FAILED)
+        current["g7"] = rec["g7"]
+        save_record(ports, team.dir / LANDING_FILE, current)
 
 
 def _landing(ports: LandingPorts, team: Team) -> dict:

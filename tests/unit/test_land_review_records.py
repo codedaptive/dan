@@ -46,7 +46,7 @@ def test_approval_supersedes_newer_timestamp(ports, tmp_path):
 @pytest.mark.parametrize("result,expected", [("broken", (None, None)), ("fail", (True, None)), ("pass", (False, None))])
 def test_bisect_log_is_separate(ports, tmp_path, monkeypatch, result, expected):
     ports.now = lambda: "now"
-    monkeypatch.setattr(probes, "bisect_probe", lambda *args: ({"result": result}, {"x"}))
+    monkeypatch.setattr(probes, "bisect_probe", lambda *args, **kwargs: ({"result": result}, {"x"}))
     assert probes.bisect_step(ports, SimpleNamespace(m={}, dir=tmp_path), {}, "A", "C", "B", {"x"}) == expected
     assert json.loads(ports.files.read_text(tmp_path / "v55-bisect.jsonl")) == {
         "time": "now",

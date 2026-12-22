@@ -142,18 +142,28 @@ def test_g7_fail_verdict_after_stop(base_red_case, monkeypatch, capsys, tests, f
 
 
 @pytest.mark.parametrize(
-    "failures,own_red",
+    "failures,fresh_outcome,own_red,base_red,prove_count",
     [
-        (["tests/app/test_red.py:12 test_base_red", "tests/app/test_own.py:3 test_own_red"],
-         "tests/app/test_own.py:3 test_own_red"),
-        (["tests/app/test_red.py:12 test_base_red", "tests/app/test_red.py:14 test_base_red_extra"],
-         "tests/app/test_red.py:14 test_base_red_extra"),
-        (["tests/app/test_red.py:12 test_base_red"], None),
+        pytest.param(["tests/app/test_red.py:12 test_base_red"], "fail", None, True, 1, id="all-base"),
+        pytest.param(["tests/app/test_red.py:12 test_base_red"], "pass",
+                     "tests/app/test_red.py:12 test_base_red", False, 1, id="all-base-passes-fresh"),
+        pytest.param(["tests/app/test_red.py:12 test_base_red", "tests/app/test_own.py:3 test_own_red"], "fail",
+                     "tests/app/test_own.py:3 test_own_red", True, 1, id="mixed-base-and-own"),
+        pytest.param(["tests/app/test_red.py:12 test_base_red", "tests/app/test_red.py:14 test_base_red_extra"],
+                     "fail", "tests/app/test_red.py:14 test_base_red_extra", True, 1,
+                     id="own-name-extends-base-red"),
+        pytest.param(["tests/app/test_own.py:3 test_own_red"], "pass", "tests/app/test_own.py:3 test_own_red",
+                     False, 0, id="no-base-receipt"),
     ],
-    ids=["mixed-base-and-own", "own-name-extends-base-red", "all-base"],
 )
-def test_fail_landing_base_reds(base_red_case, failures, own_red):
+def test_fail_landing_base_reds(base_red_case, monkeypatch, failures, fresh_outcome, own_red, base_red, prove_count):
     ports, team, rec, folder = base_red_case
+    monkeypatch.setattr(ports.jin, "prove", Mock(return_value={
+        "exit": int(fresh_outcome == "fail"), "inventory": 1, "answered": 0, "ran": 1, "remaining": 0,
+        "tests": [{"test": "tests/app/test_red.py::test_base_red", "outcome": fresh_outcome,
+                   "message": "assert 1 == 2", "seconds": 0, "disputed": False, "answered": False,
+                   "result_id": "fresh-result"}], "refusal": None, "findings": [], "feedback": [],
+    }))
     try:
         failure.fail_landing(ports, team, rec, folder, failures)
     except RuntimeError as exc:
@@ -164,7 +174,8 @@ def test_fail_landing_base_reds(base_red_case, failures, own_red):
     if own_red:
         assert len(requests) == 1
         assert own_red in requests[0]
-        assert "tests/app/test_red.py:12 test_base_red;" not in requests[0]
+        if base_red:
+            assert "tests/app/test_red.py:12 test_base_red;" not in requests[0]
         assert not ports.files.exists(team.dir / "approvals/squash.json")
         ports.history.publish.assert_not_called()
     else:
@@ -174,10 +185,15 @@ def test_fail_landing_base_reds(base_red_case, failures, own_red):
         ports.history.reset_integration.assert_not_called()
         assert "g7-no-new-failure" in ports.history.wuji.evidence[rec["position"]]
     rows = [row for row in all_findings(team, ports=ports) if row["by"] == "G7"]
-    assert len(rows) == 1
-    assert rows[0]["what"] == "tests/app/test_red.py:12 test_base_red"
+    assert len(rows) == int(base_red)
+    if base_red:
+        assert rows[0]["what"] == "tests/app/test_red.py:12 test_base_red"
     assert len([text for _, kind, text in team.notifications
-                if kind == "REQUEST" and text.startswith("FIX-FORWARD")]) == 1
+                if kind == "REQUEST" and text.startswith("FIX-FORWARD")]) == int(base_red)
+    assert ports.jin.prove.call_count == prove_count
+    if prove_count:
+        assert ports.jin.prove.call_args.kwargs["level"] == "rit"
+        assert ports.jin.prove.call_args.kwargs["base"] == rec["position"]
 
 
 @pytest.mark.parametrize("outcome", ["fails-on-base", "one-out-sends-back", "none-clears"])
@@ -249,24 +265,44 @@ def test_g7_fail_verdict_unowned_batch(base_red_case, monkeypatch, outcome):
         assert held == ["A", "B"]
 
 
-@pytest.mark.parametrize("failures", [["tests/app/test_red.py:12 test_base_red"]], ids=["member-base-red"])
-def test_fail_batch_base_reds(base_red_case, failures):
+@pytest.mark.parametrize("fresh_outcome", [
+    pytest.param("fail", id="member-base-red"),
+    pytest.param("pass", id="member-passes-fresh"),
+])
+def test_fail_batch_base_reds(base_red_case, monkeypatch, fresh_outcome):
     ports, team, member, folder = base_red_case
     rec = {"batch": [{key: member[key] for key in ("change_id", "zone", "commit", "position")}],
            "base": member["base"], "position": member["position"],
            "result_ids": member["result_ids"], "changed": []}
     team.save_record(team.dir / LANDING_FILE, rec)
+    monkeypatch.setattr(ports.jin, "prove", Mock(return_value={
+        "exit": int(fresh_outcome == "fail"), "inventory": 1, "answered": 0, "ran": 1, "remaining": 0,
+        "tests": [{"test": "tests/app/test_red.py::test_base_red", "outcome": fresh_outcome,
+                   "message": "assert 1 == 2", "seconds": 0, "disputed": False, "answered": False,
+                   "result_id": "fresh-result"}], "refusal": None, "findings": [], "feedback": [],
+    }))
     try:
-        failure.fail_batch(ports, team, rec, folder, failures)
+        failure.fail_batch(ports, team, rec, folder, ["tests/app/test_red.py:12 test_base_red"])
     except RuntimeError as exc:
         assert str(exc) == "publish reached"
 
-    assert not any(to == "Coord-app" and kind == "REQUEST" and not text.startswith("FIX-FORWARD")
-                   for to, kind, text in team.notifications)
-    assert ports.files.exists(team.dir / "approvals/squash.json")
-    assert not any("held for attribution" in text for _, _, text in team.notifications)
-    assert len([row for row in all_findings(team, ports=ports) if row["by"] == "G7"]) == 1
-    assert len([text for _, kind, text in team.notifications
-                if kind == "REQUEST" and text.startswith("FIX-FORWARD")]) == 1
-    ports.history.publish.assert_called_once()
-    ports.history.reset_integration.assert_not_called()
+    requests = [text for to, kind, text in team.notifications
+                if to == "Coord-app" and kind == "REQUEST" and not text.startswith("FIX-FORWARD")]
+    rows = [row for row in all_findings(team, ports=ports) if row["by"] == "G7"]
+    if fresh_outcome == "fail":
+        assert requests == []
+        assert ports.files.exists(team.dir / "approvals/squash.json")
+        assert not any("held for attribution" in text for _, _, text in team.notifications)
+        assert len(rows) == 1 and rows[0]["what"] == "tests/app/test_red.py:12 test_base_red"
+        assert len([text for _, kind, text in team.notifications
+                    if kind == "REQUEST" and text.startswith("FIX-FORWARD")]) == 1
+        ports.history.publish.assert_called_once()
+        ports.history.reset_integration.assert_not_called()
+    else:
+        assert len(requests) == 1 and "tests/app/test_red.py:12 test_base_red" in requests[0]
+        assert not ports.files.exists(team.dir / "approvals/squash.json")
+        assert rows == []
+        ports.history.publish.assert_not_called()
+    assert ports.jin.prove.call_count == 1
+    assert ports.jin.prove.call_args.kwargs["level"] == "rit"
+    assert ports.jin.prove.call_args.kwargs["base"] == rec["position"]

@@ -255,6 +255,8 @@ def parser():
     sp.add_parser("install-hook")
     sp.add_parser("ensure-ccwuji")
     sp.add_parser("accept-positions")
+    p = sp.add_parser("file-fix-forwards")
+    p.add_argument("changes", nargs="+", metavar="CHANGE")
     p = sp.add_parser("keep-sync")
     p.add_argument("branch")
     sp.add_parser("docs-next")

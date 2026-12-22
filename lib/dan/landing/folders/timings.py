@@ -39,7 +39,8 @@ def zit_slow_tests(ports: LandingPorts, team: Team, folder: Path, zone: str, res
     (the queue, a lock, a sweep before zone-tool's clock) is not counted. A record that cannot be read, or whose time
     is before the second the step started in, is not its run; a record named twice is read once, as the file holds
     its last run. The step's "queued" rides on its first record row, for the flag's queued_s. A step with no record
-    it ran keeps its stage2_record row. Under the limit: nothing. A flag, never a hold: any other error is logged and
+    it ran keeps its stage2_record row when that row carries "queued" or "ran"; else its seconds hold a queue wait
+    that cannot be split, so it reports no run time. Under the limit: nothing. A flag, never a hold: any other error is logged and
     nothing raises."""
     try:
         flag = slow_tests_flag([row for result in results for row in _step_rows(ports, folder, result)])
@@ -59,11 +60,11 @@ def zit_slow_tests(ports: LandingPorts, team: Team, folder: Path, zone: str, res
 
 def _step_rows(ports: LandingPorts, folder: Path, result: dict) -> list[dict]:
     """The step's rows: a record_row per record it ran, the first carrying its "queued", else its one stage2_record
-    row."""
+    row when it carries "queued" or "ran", else none."""
     paths = dict.fromkeys(folder / path for path in result.get("records", ()))
     records = [record for record in (_read_record(ports, path) for path in paths) if record and _ran_in(record, result)]
     if not records:
-        return stage2_record([result])
+        return [row for row in stage2_record([result]) if "queued" in row or "ran" in row]
     rows = [ports.record_row(result["name"], record) for record in records]
     if "queued" in result:
         rows[0]["queued"] = result["queued"]

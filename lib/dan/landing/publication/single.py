@@ -12,7 +12,7 @@ import dan.landing.publication.reset as publication_reset
 import dan.landing.publication.rows as publication_rows
 from dan.landing.findings.squash import file_squash_fix_forwards
 from dan.landing.documents.queue import queue_docs_job
-from dan.landing.land_files import LANDING_FILE, SETS_FILE
+from dan.landing.land_files import SETS_FILE
 from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
@@ -64,19 +64,18 @@ def publish_landing(
     Then this squash's approval is marked published (mark_approval_published), so the next squash needs its own, and the change's
     PUBLISHED_FILE row (published_row) names the commit base moved to and the integration commit its own land made
     (`landed`, the record's position): a batch's members share the commit and keep their own lands, which bisect_blame
-    searches. Once `published <id>` is printed, when that row leaves every member of a landing set holding rec's zone
+    searches. Before `published <id>` is printed, close_landing files rec's g7_placeless failures and any earlier
+    failures in OWED_FILE to orc, then removes LANDING_FILE. A failed filing prints one stderr line and leaves the
+    unfiled failures in OWED_FILE. A refusal for send-back, withdrawal, rework or a moved base also files them
+    before exit; other refusals do not.
+    Once `published <id>` is printed, when that row leaves every member of a landing set holding rec's zone
     published (set_published), the set ends (_end_published_set), so a batch's last member ends it. Then §9: the
     findings and slow-tests follow-ups the change fixes are closed, then those of every earlier published change whose
     entry is still in FIXES_FILE (close_published_fixes; a failed close is one stderr line), the zone's
     held security findings are filed on the change as fix-forwards (file_held_findings, which never raises), each zone
     that reach names for the changed list from the record's base, other than the publishing one, gets a NOTE at its
     coordinator (a failed reach is one stderr line), and the reviewers after publish are asked to read it (ask_review,
-    which never raises), and the placeless failures rec carries in "g7_placeless", with any an earlier landing left
-    in OWED_FILE, are filed to orc (file_placeless: rec's were moved to OWED_FILE, with off_path_fix_forward's
-    owe_only, before LANDING_FILE was removed, so a raise after the removal leaves them owed; a failed filing is one
-    stderr line, and it and the rest stay in OWED_FILE for the next filing; refused as sent back, withdrawn or
-    reworked, or as base moved, they are filed before the exit, a failed filing again one stderr line before the
-    refusal, and on any other refusal or failure none is). With moves=False, publish_batch handles the moves
+    which never raises). With moves=False, publish_batch handles the moves
     once after all member rows. Otherwise the zones move, naming rec's zone as the published one, and each other zone the moves record marks published (a
     batch's member zones) moving alone as published (move_published_zones: the publish stands when they fail: exit 1
     for a JjError, value or OS error, else the error is raised; no zone folder is cleaned,
@@ -141,8 +140,7 @@ def publish_landing(
     row = publication_rows.published_row(ports, rec, target, folder)
     publication_journal.append_published_row(ports, team, row)
     queue_docs_job(ports, team, rec, target, row, folder)
-    checks_owed.off_path_fix_forward(ports, team, rec, [], owe_only=True)
-    ports.files.remove(team.dir / LANDING_FILE)
+    checks_owed.close_landing(ports, team, rec)
     ports.emit(f"published {rec['change_id']} to {base} at {target}")
     _end_published_set(ports, team, rec["zone"])
     publication_followups.close_published_fixes(ports, team, rec["change_id"], target, rec["commit"])
@@ -150,7 +148,6 @@ def publish_landing(
     file_squash_fix_forwards(ports, team, folder, rec, row)
     notify_dependents(ports, team, folder, rec, base, target)
     ask_review(ports, team, rec, base, target)
-    checks_owed.file_placeless(ports, team, rec)
     if moves:
         publication_followups.queue_zone_moves(ports, team, rec["zone"], change, step)
 

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import dan.landing.publication.reset as publication_reset
 from dan.landing.land_files import (
+    LANDING_FILE,
     POSITIONS_FILE,
 )
 from dan.landing.positions.guard import record_positions, recorded_positions
@@ -59,9 +60,11 @@ def _status(ports: LandingPorts, folder: Path) -> list[tuple[str, str]]:
 def integration_onto_base(ports: LandingPorts, team: Team, folder: Path) -> None:
     """Before a landing, put integration on base when its recorded position is behind base's (SPEC v5.5 §8 step 4,
     G8: a refused publish leaves integration on the origin it saw, and origin can move again before the positions are
-    accepted). The move goes onto the visible commit of base's change (reset_onto: the recorded commit may be hidden by
-    a rewrite since); its position is recorded (S-1) and printed. Integration off base's line is landed onto as it is;
-    a missing or equal position needs nothing."""
+    accepted). With no landing in flight (no LANDING_FILE), the integration folder, which must be on the integration
+    branch (else exit 1, nothing moved), is fast-forwarded onto base's recorded commit (git merge --ff-only); with a
+    landing in flight, integration is reset onto the visible commit of base's change (reset_onto). Either way its
+    position is recorded (S-1) and printed. Integration off base's line is landed onto as it is; a missing or equal
+    position needs nothing."""
     refs = recorded_positions(ports, team.dir / POSITIONS_FILE) or {}
     base = team.m.get("base", "main")
     integ_ref = f"refs/heads/{team.integration}"
@@ -70,6 +73,17 @@ def integration_onto_base(ports: LandingPorts, team: Team, folder: Path) -> None
         return
     if git(ports, team.repo, "merge-base", "--is-ancestor", integ, base_sha, check=False).returncode != 0:
         return
-    position = publication_reset.reset_onto(ports, team, folder, base_sha)
+    if ports.files.exists(team.dir / LANDING_FILE):
+        position = publication_reset.reset_onto(ports, team, folder, base_sha)
+    else:
+        position = _fast_forward(ports, folder, integ_ref, base_sha)
     record_positions(ports, team, {integ_ref: position}, "land-change")
     ports.emit(f"{team.integration} moved from {integ} onto {base} at {position} before landing (G6 lands on origin)")
+
+
+def _fast_forward(ports: LandingPorts, folder: Path, integ_ref: str, base_sha: str) -> str:
+    head = git(ports, folder, "symbolic-ref", "-q", "HEAD", check=False).stdout.strip()
+    if head != integ_ref:
+        die(ports, f"land-change: {folder} is on {head or 'a detached HEAD'}, not {integ_ref}; integration not moved", 1)
+    git(ports, folder, "merge", "--ff-only", "-q", base_sha)
+    return git(ports, folder, "rev-parse", "HEAD").stdout.strip()
