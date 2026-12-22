@@ -1,5 +1,11 @@
 """Compose the port contract suites from statically imported pytest fixtures."""
 # ruff: noqa: F401
+from collections import Counter
+from collections.abc import Callable
+
+import pytest
+
+from dan.model.decision import Decision
 from dan.contracts.program.git_seed import git_seed
 from dan.contracts.program.test_ccjin import project, scripted_jin, unrecorded_project
 from dan.contracts.program.test_clock import clock
@@ -42,6 +48,8 @@ from dan.contracts.program.test_patrol import evidence
 from dan.contracts.program.test_proc import mac_births, priority_processes, processes
 from dan.contracts.program.test_session import command, owned
 from dan.contracts.program.test_team import sessions
+from dan.contracts.program.moot_url import moot_url
+from dan.contracts.program.test_team_memory import stray_memory, team_memory
 from dan.contracts.program.hc_terminals import hc_core, hc_floor, hc_live, hc_lost, hc_memory, hc_spawn
 from dan.contracts.program.test_tool_command import tool_command
 from dan.contracts.program.test_transport import seat_transport
@@ -56,3 +64,17 @@ from dan.contracts.program.test_wuji import (
     stale_request,
 )
 from dan.contracts.program.test_zone import rules
+
+
+@pytest.fixture
+def assert_decisions() -> Callable[[list[Decision], list[Decision]], None]:
+    def check(actual: list[Decision], expected: list[Decision]) -> None:
+        assert Counter(actual) == Counter(expected)
+        dates = [decision.date for decision in actual]
+        assert dates == sorted(dates, reverse=True)
+        for subject in {decision.subject for decision in expected}:
+            assert [d for d in actual if d.subject == subject] == [
+                d for d in expected if d.subject == subject
+            ]
+
+    return check

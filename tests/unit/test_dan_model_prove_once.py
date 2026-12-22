@@ -1,4 +1,6 @@
 # codechi:test zut
+from pathlib import Path
+
 import pytest
 
 from dan.model.prove_once import prove_once
@@ -15,7 +17,7 @@ from dan.model.prove_once import prove_once
     ],
 )
 def test_prove_once(exits, expected_text):
-    worktree = "/tmp/wo"
+    worktree = Path("/tmp/wo")
     kwargs = {"level": "zut", "base": "abc"}
     proofs = [{"exit": code, "inventory": None, "answered": 0, "ran": 0, "remaining": 0,
                "tests": [], "refusal": None, "findings": [], "feedback": []} for code in exits]
