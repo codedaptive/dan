@@ -1,0 +1,25 @@
+import sys
+from argparse import Namespace
+
+from dan.model.errors import JjError
+from dan.ports.session import Session
+from dan.runtime.git import git
+from dan.runtime.team import Team
+
+
+def cmd_publish(session: Session, t: Team, args: Namespace) -> None:
+    candidate = git(session.ports, t.repo, "rev-parse", "--verify", "-q", "candidate^{commit}", check=False)
+    if candidate.returncode:
+        sys.exit("Cannot publish: the candidate branch is missing.")
+    sha = candidate.stdout.strip()
+    land = session.ports.land_module()
+    refusals = land.publish_refusals(land.Team(t.manifest, create=False), "main", "candidate")
+    if refusals:
+        for line in refusals:
+            print(line, file=session.ports.stdout())
+        sys.exit(1)
+    try:
+        land.ccwuji(["promote", "main", sha], t.repo)
+    except JjError as error:
+        sys.exit(str(error))
+    print(f"Published {sha[:12]} to main", file=session.ports.stdout())

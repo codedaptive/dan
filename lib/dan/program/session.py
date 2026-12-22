@@ -132,13 +132,16 @@ def runtime_ports(*, checkout=ROOT, run=None):
     @cache
     def land_module():
         from dan.landing.findings.store import append_findings
+        from dan.landing.publication.publish_refusals import publish_refusals
         from dan.landing.queue.walls import g1_outside_walls
         from dan.landing.shared.records import team_type
         from dan.program.landing import landing_ports
 
         landing = landing_ports(checkout / "bin", runtime=ports)
         return SimpleNamespace(Team=team_type(landing), append_findings=partial(append_findings, landing),
-                               g1_outside_walls=partial(g1_outside_walls, ports=landing))
+                               g1_outside_walls=partial(g1_outside_walls, ports=landing),
+                               publish_refusals=partial(publish_refusals, landing),
+                               ccwuji=lambda *args, **kwargs: landing.history.codeteam_ccwuji(*args, **kwargs))
 
     files = LocalFiles()
     clock = SystemClock()
