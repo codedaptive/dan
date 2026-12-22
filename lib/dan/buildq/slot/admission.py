@@ -43,7 +43,8 @@ def slot_class(ports):
     return "dev"
 
 
-def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=stamp, front=False) -> Path:
+def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=stamp, front=False,
+              estimate: float | None = None) -> Path:
     worktree = build_worktree(ports)
     ticket = format_stamp(ports.clock.now(), Stamp.TICKET) + "-" + ports.ticket_suffix()
     job = {"ticket": ticket, "kind": "slot", "class": slot_class(ports), "key": f"slot {name}", "command": [name, *args],
@@ -53,6 +54,8 @@ def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=s
            "record": None, "cost": None, "estimated_start": None, "warm_lock": warm_lock(ports), "test_flags": [],
            "tool": name, "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
            "position": None}
+    if name == "ccjin":
+        job["jin_estimate_min"] = estimate
     if binary:
         job["binary"] = binary
     if front:
@@ -161,14 +164,14 @@ def wait_for_same_build(ports, q, name, args):
         ports.clock.sleep(5)
 
 
-def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False) -> Path | None:
-    """Return our job file or a direct fallback, or raise Served for a completed twin."""
+def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False,
+                  estimate: float | None = None) -> Path | None:
     q = queue_path(ports.env, ports.expand, lambda: ports.root)
     jf = None
     try:
         while True:
             wait_for_same_build(ports, q, name, args)
-            path = write_job(ports, q, name, args, binary=binary, front=front)
+            path = write_job(ports, q, name, args, binary=binary, front=front, estimate=estimate)
             if not Served.wait_if_joined(ports, path, name):
                 jf = path
                 break

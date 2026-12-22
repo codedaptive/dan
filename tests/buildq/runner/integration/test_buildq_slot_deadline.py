@@ -34,7 +34,8 @@ def test_reconcile_slot_deadline(ports, world, runner, monkeypatch, capsys, case
     command = [name, "prove", "--full"] if case == "full-g7" else [name, "prove"]
     requeue = {"first_started": started, "requeued": 1} if case in ("reap-wall", "reap-again") else {}
     world.put("ticket-a9", cls, kind="slot", state="running", tool=name, command=command, pid=parent,
-              started=started + 1300 if requeue else started, submitted=started - 10, **requeue)
+              started=started + 1300 if requeue else started, submitted=started - 10,
+              lane="team", lane_reason="no stored time", **requeue)
     if case == "reap":
         world.put("earlier", team="team-b", submitted=started - 20)
         world.put("another", team="team-c", submitted=started - 5, requeued=1, front=True)
@@ -60,12 +61,13 @@ def test_reconcile_slot_deadline(ports, world, runner, monkeypatch, capsys, case
     saved = world.read("ticket-a9")
     if case in ("reap", "reap-again"):
         assert saved["state"] == "queued"
+        assert "lane" not in saved and "lane_reason" not in saved
         assert (saved["started"], saved["requeued"], saved["pid"]) == (None, 1 if case == "reap" else 2, parent)
         assert saved["reason"].startswith("reaped:") and saved["front"] is True
         assert kills == [(tool, 9)]
         if case == "reap":
             assert [j["ticket"] for j in runner.class_order("dev", list(runner.jobs.values()))] == [
-                "ticket-a9", "another", "earlier"]
+                "another", "earlier"]
         assert saved["first_started"] == started
     elif case == "fault":
         runner.reconcile()

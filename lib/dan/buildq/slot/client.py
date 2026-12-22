@@ -25,10 +25,14 @@ CARGO_INFO = {"--version", "-V", "--help"}
 CCJIN_PROVE_INFO = {"--help", "-h", "--plan"}
 
 
+def _flags(args: list[str]) -> list[str]:
+    return args[:args.index("--")] if "--" in args else args
+
+
 def gated(name, args, levels=None):
     if name == "xcodebuild":
         return not any(a in XCODEBUILD_INFO for a in args)
-    flags = args[:args.index("--")] if "--" in args else args
+    flags = _flags(args)
     if name == "cargo" and any(a in CARGO_INFO for a in flags):
         return False
     if name == "ccjin" and subcommand(name, args) == "prove":
@@ -99,6 +103,13 @@ def _holds_turn(ports, name):
     return bool(ports.env.get("CODETEAM_BUILDQ_TICKET"))
 
 
+def _estimate(ports, name: str, tool: str, args: list[str]) -> float | None:
+    if name != "ccjin" or "--full" in _flags(args):
+        return None
+    from dan.buildq.slot.plan_estimate import plan_estimate
+    return plan_estimate(ports, tool, args)
+
+
 def command(ports, name, args):
     tool = real_tool(ports, name)
     levels = None
@@ -118,7 +129,7 @@ def command(ports, name, args):
     if not needs_turn or _holds_turn(ports, name):
         return argv
     from dan.buildq.slot.admission import wait_for_turn
-    jf = wait_for_turn(ports, name, args, binary=tool)
+    jf = wait_for_turn(ports, name, args, binary=tool, estimate=_estimate(ports, name, tool, args))
     ports.env["CODETEAM_SLOT_HELD"] = "1"
     if jf is not None:
         ports.env["CODETEAM_SLOT_TICKET"] = jf.stem

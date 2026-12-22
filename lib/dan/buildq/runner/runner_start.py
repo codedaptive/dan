@@ -9,13 +9,16 @@ from dan.buildq.runner.ccjin_run import job_jin
 from dan.buildq.runner.constants import CLASSES, DEV_CCJIN_SHARE, QUICK_MAX
 from dan.buildq.runner.hkey import hkey
 from dan.buildq.runner.is_full_prove import is_full_prove
+from dan.buildq.runner.is_lane_job import is_lane_job
 from dan.buildq.runner.is_quick import is_quick
+from dan.buildq.runner.jin_lanes import JinLanes
 from dan.buildq.runner.long_lane import long_lane
 from dan.buildq.runner.median import median
 from dan.buildq.runner.pool_jobs import pool_jobs
 from dan.buildq.runner.record_mtime import record_mtime
 from dan.buildq.runner.round_robin import round_robin
 from dan.buildq.runner.runner_child import RunnerChild
+from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.warm_held import warm_held
 
 if TYPE_CHECKING:
@@ -24,8 +27,6 @@ if TYPE_CHECKING:
 
 
 class RunnerStart(RunnerChild):
-    """Runner's cost, order and start: prices queued jobs, picks the next one, and starts it."""
-
     def cost_of(self, job: dict, cfg: Config) -> float:
         if job.get("kind") == "slot":
             return cfg.slot_cost
@@ -41,17 +42,19 @@ class RunnerStart(RunnerChild):
                 self.guarded(job, lambda j: self.write(j["ticket"], {"cost": self.cost_of(j, cfg)}, expect="queued"))
 
     def class_order(self, cls: str, jobs: list[dict]) -> list[dict]:
-        """Oldest front jobs first, then round-robin by team, skipping jobs that raised this decision."""
+        """Oldest front jobs first, then round-robin by team, skipping jobs that raised this decision and Jin
+        lane jobs."""
         last: dict = {}
 
         def note(j: dict) -> None:
             last[j.get("team")] = max(last.get(j.get("team"), 0), j["started"])
         for j in jobs:
-            if j.get("class") == cls and j.get("started") is not None:
+            if j.get("class") == cls and j.get("started") is not None and not is_lane_job(j):
                 self.guarded(j, note)
         front, regular = [], []
         for j in jobs:
-            if j.get("class") == cls and j.get("state") == "queued" and j["ticket"] not in self.raised:
+            if (j.get("class") == cls and j.get("state") == "queued" and j["ticket"] not in self.raised
+                    and not is_lane_job(j)):
                 (front if j.get("front") else regular).append(j)
         return sorted(front, key=lambda j: j["submitted"]) + round_robin(regular, last)
 
@@ -60,11 +63,6 @@ class RunnerStart(RunnerChild):
         return next((j for j in self.class_order(cls, jobs) if self.guarded(j, startable, False)), None)
 
     def next_job(self, cfg: Config, guard: Guard) -> tuple[dict, str | None] | None:
-        """The next job and its guarantee. Full proves start only in the long lane ("long"), checked first
-        and independent of the ccjin cap. An idle team gets a start ("team") even over budget or class ceilings.
-        Then the quick lane ("quick") takes the oldest eligible short job while below QUICK_MAX. Otherwise the
-        shared pool picks among class heads (None), counting neither quick nor long starts. All obey the same holds
-        and keep the ccjin shares for waiting dev and non-dev jobs; full proves count against no share."""
         jobs = list(self.jobs.values())
         running = [j for j in jobs if j.get("state") == "running"]
         warm = partial(warm_held, self.ports.files)
@@ -79,19 +77,32 @@ class RunnerStart(RunnerChild):
             return job_jin(self.ports, job) and not is_full_prove(job)
 
         jin_running = [j.get("class") for j in running if shared_jin(j)]
-        jin_waiting = [j["class"] for j in jobs if j.get("state") == "queued"
+        jin_waiting = [j["class"] for j in jobs if j.get("state") == "queued" and not is_lane_job(j)
                        and self.guarded(j, lambda job: shared_jin(job) and rules_ok(job), False)]
 
         def startable(job: dict) -> bool:
-            if is_full_prove(job):
+            if is_full_prove(job) or is_lane_job(job):
                 return False
             if job_jin(self.ports, job) and not ccjin_admits(
                     job["class"], jin_running, jin_waiting, cfg.ccjin_slots, DEV_CCJIN_SHARE):
                 return False
             return rules_ok(job)
 
-        if (job := long_lane(jobs, lambda j: self.guarded(j, rules_ok, False))) is not None:
+        def eligible(job: dict) -> bool:
+            return self.guarded(job, rules_ok, False)
+
+        if (job := long_lane(jobs, eligible)) is not None:
             return job, "long"
+        if len(jin_running) < cfg.ccjin_slots:
+            for job, lane, reason in self.jin_lanes.routes(jobs, running, eligible):
+                if lane is not None:
+                    return job | {"lane": lane, "lane_reason": reason}, None
+                if job.get("lane_reason") != reason:
+                    self.write(job["ticket"], {"lane_reason": reason}, expect="queued")
+        return self._regular_job(cfg, jobs, running, startable)
+
+    def _regular_job(self, cfg: Config, jobs: list[dict], running: list[dict],
+                     startable: Callable[[dict], bool]) -> tuple[dict, str | None] | None:
         ok = lambda j: self.guarded(j, startable, False)  # noqa: E731
         front = [j for j in jobs if j.get("state") == "running" or j.get("front")]
         team = self.ports.rules.team_slot
@@ -106,24 +117,21 @@ class RunnerStart(RunnerChild):
         return None if job is None else (job, None)
 
     def start_jobs(self, cfg: Config, guard: Guard) -> None:
+        self.jin_lanes = JinLanes.load(self.ports, self.conf)
         while (picked := self.next_job(cfg, guard)) is not None:
             self.guarded(picked[0], lambda j: self.start(j, picked[1]))
         self.log_holds(cfg, guard, partial(warm_held, self.ports.files), partial(self.ports.rules.job_port, files=self.ports.files))
 
     def start(self, job: dict, guarantee: str | None = None) -> None:
-        """Marks a queued job running (its job file keeps its env while it runs), and for a run job starts
-        Jin 2 prove or zone-tool test with that env. The pid is stamped after spawn so a process found
-        later under that pid that started after the stamp reads as a reused pid (pid_started). A job started by a
-        guarantee outside its class ("long", "team" or "quick") carries it as `guarantee`, written with the mark, so a
-        reader of the file can tell why it started; other starts write no such key. A start that fails with an
-        OSError or SubprocessError settles the job broken; any other exception puts the job back as it was, still
-        queued, and raises."""
         ticket, now = job["ticket"], self.ports.clock.now()
         marked = {"state": "running", "started": now, "position": None, "hold": None}
         if guarantee:
             marked["guarantee"] = guarantee
         if job.get("kind") == "slot":
-            self.write(ticket, marked, expect="queued")
+            if "lane" in job:
+                marked.update(lane=job["lane"], lane_reason=job["lane_reason"])
+            if self.write(ticket, marked, expect="queued") is not None and "lane" in job:
+                runner_log(self.ports, self.q, f"start {ticket} lane {job['lane']}: {job['lane_reason']}")
             return
         prove = job_jin(self.ports, job)
         marked.update(pid=None, record_mtime=None if prove else record_mtime(self.ports.files, job.get("record")))

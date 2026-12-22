@@ -23,6 +23,14 @@ def _broken(reason, **extra):
 
 
 @pytest.mark.parametrize("code, body, job, expected", [
+    pytest.param("unknown", json.dumps({"exit": 5, "refusal": None, "remaining": 3149}), {},
+                 _broken("Jin's report gave exit 5; 3149 tests remaining."), id="unknown-exit-5-remaining"),
+    pytest.param("unknown", json.dumps({"exit": 5, "refusal": "tracer unavailable", "remaining": 3}), {},
+                 _broken("Jin's report gave exit 5; refusal: tracer unavailable; 3 tests remaining."),
+                 id="unknown-exit-5-refusal-remaining"),
+    pytest.param("unknown", _proof("pass"), {}, _broken("Jin's report gave exit 0."), id="unknown-exit-0-proof"),
+    pytest.param("unknown", "garbage", {},
+                 _broken("ccjin prove gave no exit of its own (exit unknown)."), id="unknown-garbage"),
     pytest.param(5, json.dumps({"refusal": "tracer unavailable"}), {"repeats": 3},
                  _broken("Jin could not answer: tracer unavailable"), id="exit-5-refusal-string"),
     pytest.param(5, json.dumps({"refusal": {"message": "record first", "files": ["a", "b"]}}), {"repeats": 3},

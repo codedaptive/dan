@@ -75,6 +75,29 @@ def test_ccjin_uses_held_ticket(ports, world, marker, pid, kind, waits):
         assert argv == ["/tools/ccjin", *args]
 
 
+def test_ccjin_plan_estimate_is_stored(ports, world):
+    from dan.model.process import Result
+
+    ports.git.init(str(ports.cwd))
+    ports.files.write_text(Path(ports.cwd) / "jin.toml", 'levels = ["zut"]\n')
+    ports.env.update({"ZONE_CCJIN": "/tools/ccjin", "CODETEAM_QUEUE_DIR": str(world.q)})
+    ports.proc.programs["/tools/ccjin"] = lambda call: (
+        0, Result(0, b"size: this proof would run 3 tests, about 45 s by their stored durations."))
+    world.files.lock(world.q / ".runner.lock")
+    world.write(world.beat, {"beat": ports.clock.now()})
+
+    def grant():
+        for path in world.files.glob(world.q, "*.json"):
+            row = world.read(path.stem)
+            if row["state"] == "queued":
+                world.write(path, row | {"state": "running", "started": ports.clock.now()})
+
+    ports.clock.call_later(.1, grant)
+    command(ports, "ccjin", ["prove", "--level", "zut"])
+    path, = world.files.glob(world.q, "*.json")
+    assert world.read(path.stem)["jin_estimate_min"] == 0.75
+
+
 def test_ccjin_prove_of_undeclared_level_runs_ungated(ports, tmp_path):
     ports.git.init(str(ports.cwd))
     ports.files.write_text(Path(ports.cwd) / "jin.toml", 'levels = ["zut", "zit", "rit"]\n')

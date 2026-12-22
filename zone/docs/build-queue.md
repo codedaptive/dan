@@ -40,8 +40,8 @@ prints the bytes freed per folder and in total.
   5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job). Jobs started by the
   quick lane are not counted against it when the runner decides a start; the heartbeat's `used` still includes them.
 - **Team guarantee** (decision 555 in v2/DECISIONS.md): ahead of the classes, a team with a startable job waiting and
-  no job running (any class, run or slot) starts one job: the first class in start order with a startable job of that
-  team, the oldest submitted there; when several teams qualify, the team whose job was submitted first goes first, and
+  no job running (any class, run or slot) starts one job: the first class in start order with a startable non-Jin job of
+  that team, the oldest submitted there; when several teams qualify, the team whose job was submitted first goes first, and
   each starts in the same decision. It may take the budget over its figure, and the ceilings and reservation do not
   apply to it; it obeys the same holds as a class's next job (priced, not warm-held, not held by swap, and no running
   job in its worktree with the same port, per `share/codeteam_job_port.py`: the port is rust or swift for a zone test
@@ -57,25 +57,51 @@ prints the bytes freed per folder and in total.
   before the team guarantee and, like the quick lane, runs outside the shared budget. A second `--full` prove waits
   for the first and never takes a ccjin slot.
 - **Quick lane** (production D618, commit 87e7bb3; Bob 2026-11-22): after the team guarantee, while fewer than 4 (`QUICK_MAX`) jobs started
-  by it are running, the oldest submitted queued job that takes seconds starts, outside the budget, the ceilings and the
+  by it are running, the oldest submitted queued non-Jin job that takes seconds starts, outside the budget, the ceilings and the
   reservation. A job is quick when it is a cargo slot build (slot jobs keep no history), or a run job with at least 3
   recorded runs whose median wall time is under 60 s (`QUICK_WALL_S`). It obeys the same holds as the team guarantee.
   Such a start writes `guarantee: "quick"` into the job file with its `running` mark, and the shared pool does not
   count it among the running jobs.
-- **Classes**, in start order after the team guarantee and the quick lane (the shared pool): `land` (guaranteed 2, no ceiling), `full` (1, 1), `post` (1, 2), `pre` (1, 2), `dev` (1, no ceiling). A job
-  may start when its class is under its guaranteed share, or when the budget has room for its cost plus what the other
-  classes' waiting jobs reserve, and its class is under its ceiling. Inside a class the next job is the oldest of the team
-  whose last start in that class is least recent (round-robin by team).
-  Dev keeps `DEV_CCJIN_SHARE` (2) of the `ccjin` slots, never more than `ccjin_slots - 1`. Land, full, post and pre
-  share the rest. Either side can use the other's spare slots while the other has no queued `ccjin` job that its
-  holds would let start. Below 2 slots nothing is kept back. Full proves run in the long lane and count against
-  neither side.
+- **Jin lanes** take gated `ccjin prove` jobs (not `--full`) after their plan has been estimated. Each team has one
+  reserved Jin slot (a job with no team shares one slot with the other teamless jobs), beside a shared pool of
+  `jin_pool_slots` (default 4). A prove estimated under `pool_cutoff_min` (default 5) takes the pool, or its team slot
+  when the pool is full. A prove takes only its team slot, and waits when that slot is busy, in three cases: its estimate
+  is at or over the cutoff; it has no stored time (no estimate, a partial or unknown one, or a plan that failed or took
+  over 30 s); or the last settled run of the same team, worktree and command took longer than the cutoff.
+  `ccjin_slots` stays the cap on all running ccjin jobs. The lanes take queued proves with `front` set first (a
+  `ccjin` prove that exited 4 comes back with `front`), oldest first among them, then the rest, oldest first. For these
+  jobs the lanes replace the team guarantee, the quick lane, the class pool and the dev ccjin share. A lane start is
+  decided by the lane rules and the job's own holds (swap, warm, tree), not by the CPU budget or class shares; while it
+  runs, a lane job's cost still counts in `used` and in its class's running count, so other jobs are admitted against
+  that load. Jin lane jobs take no place in their class's start order: they are never a class head, never count in
+  round-robin, and no class job waits behind one. Each queued lane job still gets a `position` in its class: the class's
+  own jobs are numbered first in start order, then its queued lane jobs continue the numbering in lane order (front jobs
+  first, then oldest). A lane job's `estimated_start` is when its team slot is expected to free (the running team-lane
+  job's start plus its `jin_estimate_min`); for a short prove whose team slot is busy, the earlier of that time and the
+  earliest running pool job's expected finish, while every pool slot is taken (the pool's time alone when the team's time
+  is unknown). It is empty when a free slot, its team's or the pool's, would take the job now, or when no time is known;
+  a job queued behind one that starts now on the same team slot counts that slot as busy with no known finish. Full proves
+  keep the long lane; other Jin jobs keep `DEV_CCJIN_SHARE`; non-Jin jobs are unchanged. A started job's file carries
+  `lane` (`team` or `pool`) and `lane_reason` (estimate N min under cutoff, estimate N min over cutoff, no stored time,
+  overran last time); a waiting job carries `lane_reason` `team slot busy` or `pool and team slot busy`. A job requeued
+  for any reason (a reaped silent slot, an exit-4 retry, a reconcile) loses `lane` and `lane_reason` until it is routed
+  again. The runner log writes `start <ticket> lane <lane>: <reason>`.
+- **Classes**, in start order after the team guarantee, the quick lane and Jin lanes (the shared pool): `land` (guaranteed
+  2, no ceiling), `full` (1, 1), `post` (1, 2), `pre` (1, 2), `dev` (1, no ceiling). A job may start when its class is
+  under its guaranteed share, or when the budget has room for its cost plus what the other classes' waiting jobs reserve,
+  and its class is under its ceiling. Inside a class the next job is the oldest of the team whose last start in that
+  class is least recent (round-robin by team). Dev keeps `DEV_CCJIN_SHARE` (2) of the `ccjin` slots, never more than
+  `ccjin_slots - 1`. Land, full, post and pre share the rest. Either side can use the other's spare slots while the
+  other has no queued `ccjin` job that its holds would let start. Below 2 slots nothing is kept back. Full proves run
+  in the long lane and count against neither side.
 - **Guards.** Load never holds a start. Over `swap_max` (0.9) no `dev` job starts. A job whose worktree is still being
   warmed (its `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
 - **Restart.** The runner settles every job from the job files and its own children (`Popen.poll`), adopted ones by pid
   (and the job's start stamp) and the record's mtime. A run job (its own child or an adopted one) whose process is gone without a fresh record, newer
   than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. A ccjin run job (its env's `CODETEAM_MANIFEST` names a manifest whose `[land] root_files` lists `jin.toml`) writes no test record, so the fresh-record rule does not apply to it: it settles by its process's exit (see "How a job ended"). The
   other exception to the fresh-record rule is a job `zone-test` answered from an existing record (decision 159 in v2/DECISIONS.md): `done`, `answered: true`.
+  A ccjin job the runner adopted after a restart, whose exit it could not collect, still settles `broken` with exit `unknown`. When the job's log, after its `log_offset`, holds Jin's JSON report with an exit, the reason is `Jin's report gave exit N[; refusal: R][; M tests remaining].`; otherwise it is `ccjin prove gave no exit of its own (exit unknown).` The job is not requeued, and an in-flight prove restarts on Jin (`jin2`) as before.
+  A runner that ends while jobs run leaves its reason line in `buildq-runner.log`. The next runner adopts those jobs and settles them as above.
   A run job stopped by the runner's hang backstop settles `broken` with its `hung:` reason when its process is gone.
 - **Settling from the runner's memory.** A queued job whose write gave up waiting for `Q/.lock` is settled `broken` by
   the first decision that gets the lock, with a reason naming `Q/.lock`. A running run job whose process is over by
@@ -135,16 +161,19 @@ prints the bytes freed per folder and in total.
   the job's hold changes: `event`
   (`"hold"`), `time`, `ticket`, `hkey`, `worktree`, `hold`, `behind` and `value`. `hold` is the first that applies:
   `"swap"` (the guard holds its class; value the swap fraction), `"unpriced"` (no cost yet), `"warm"` (value the warm
-  lock), `"tree"` (`behind` the running job holding its worktree and port; value its port), then the shared pool's
+  lock), `"tree"` (`behind` the running job holding its worktree and port; value its port), `"lane"` (`behind` the
+  running lane job holding its team's slot, empty when none; value its `lane_reason`), then the shared pool's
   `"ceiling"` (value `running` and `ceiling`) or `"budget"` (value `used`, the head's `cost` and `budget`), with
   `behind` the class head it waits behind when that is another job. A change is a new `hold` or `behind`; an unchanged
   hold, or one whose value alone moved, writes nothing more, and a job that leaves the queue and returns logs afresh.
   A queued job whose class is not one of `land`, `full`, `post`, `pre`, `dev` (`CODETEAM_SLOT_CLASS` takes any value) has no
-  class head to be judged against and writes no line; nor does a job with no hold before the pool's whose class has no
+  class head to be judged against and writes no line; nor does a job with no hold before the pool's, whose class has no
   head, or whose class head the pool admits now (as when a warm lock frees between the starts and the log; the head
-  starts when the pool next admits it). Either job is forgotten, so it logs afresh when a hold next applies. The
-  runner reads each warm lock once, and each job's port once, per decision for these lines, so the heads and holds
-  come from one snapshot.
+  starts when the pool next admits it). A queued Jin lane job writes a hold line of kind `lane`: `behind` is the running
+  lane job holding its team's slot (empty when none), and `value` is its `lane_reason`. A lane job is never a class head,
+  so no job is logged `behind` it, and a running lane job does not count as its team's last start in the class round-robin.
+  Either job is forgotten, so it logs afresh when a hold next applies. The runner reads each warm lock once, and each
+  job's port once, per decision for these lines, so the heads and holds come from one snapshot.
   The line is separate from the job file's `hold` field, which it does not change. A restart appends after the lines
   already there. At its first decision and then at most once an hour, the runner rewrites the file keeping a line
   while its ticket is still one of the runner's jobs (its job file is kept), or while the line is within
@@ -168,7 +197,7 @@ prints the bytes freed per folder and in total.
   for any queue, given the label only when one was found; see `INTERFACE.md` for the test seam and errors.
 
 Files: Q is `run/queue/` (0700, its files 0600); `run/queue.toml` (config, read at every decision), `run/queue-runner.json` (the runner's
-heartbeat and state, with each team's running and waiting count under `teams`), `run/queue-history.jsonl`, `run/buildq-holds.log` (the hold log), `run/buildq.log` (launchd's output for
+heartbeat and state, with each team's running and waiting count under `teams`), `run/queue-history.jsonl`, `run/buildq-holds.log` (the hold log), `run/buildq-runner.log` (one reason line per runner end), `run/buildq.log` (launchd's output for
 the runner).
 The runner writes its heartbeat at the end of each decision, and also rewrites it every `CODETEAM_BUILDQ_TICK` while
 one of the decision's writes waits for `Q/.lock`, so a decision slowed by that wait is not read as a dead runner (one
@@ -182,8 +211,8 @@ bound.
 
 An `xcodebuild` information flag or a cargo `--version`, `-V` or `--help` before any `--` runs the tool at once.
 A `ccjin prove` carrying `--help`, `-h` or `--plan` before any `--` asks only for information and runs at once,
-with no admission and no slot. Every other `ccjin prove`, and `ccjin tests-for`, waits for its turn unless the
-caller already holds one.
+with no admission and no slot. Every other `ccjin prove` waits for its Jin lane or long-lane turn, and `ccjin tests-for`
+waits for its class turn, unless the caller already holds one.
 
 A slot job is not judged by the hang rule. While the tool prints, the slot client updates the mtime of
 `Q/<ticket>.log` at most once every 10 s so the runner sees the output. On each pass the runner checks running
@@ -235,12 +264,12 @@ gives up, the client ends the job `done` with exit 4 or leaves it `queued` or `r
 A Jin 2 prove job that exits 5 repeats up to 3 times. The job's `repeats` counts each repeat. A fourth exit 5
 settles the job `broken` with the reason `Work remains in <worktree>`.
 
-A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Apart from the retries above, any other exit, a kill by signal, or a job the runner adopted after a restart is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, a kill by signal, or a job the runner adopted after a restart)", and keeps its `exit` and `exit_reason` as above. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
+A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Apart from the retries above, any other exit or a kill by signal is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, or a kill by signal)", and keeps its `exit` and `exit_reason` as above. A job the runner adopted after a restart is `broken` with exit `unknown`; when its log, after its `log_offset`, holds Jin's JSON report with an exit, the reason is `Jin's report gave exit N[; refusal: R][; M tests remaining].`; otherwise it is `ccjin prove gave no exit of its own (exit unknown).` The job is not requeued, and an in-flight prove restarts on Jin (`jin2`) as before. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
 
 ## Install (Bob, not run here)
 
 `codeteam-buildq install` writes the runner's launchd job from this Mac's home and the checkout it runs from, and loads it. Before writing anything it boots out the `com.bob.codeteam-buildq` job, whatever it runs, then every other `com.bob.` job whose plist in `~/Library/LaunchAgents` runs this checkout's `bin/codeteam-buildq`, whatever its label suffix (such as `com.bob.codeteam-jj-buildq`), found by program path through shared's `old_prefix_labels`, each through shared's `retire_old_label`, which removes every plist in `~/Library/LaunchAgents` whose Label is that label, under whatever file name it has, and `<label>.plist`, whether or not its bootout worked; a `com.bob.` job with another suffix that runs another checkout's program is left alone. While launchd still has any of those jobs loaded it writes no plist, names the label and exits 1. Otherwise it creates `~/Library/LaunchAgents` and `<checkout>/run` if missing, writes `~/Library/LaunchAgents/<LABEL_PREFIX>.codeteam-buildq.plist` (`LABEL_PREFIX` of `share/codeteam_runner_jobs.py`, now `com.codeteam`) and loads it through shared's reinstall; when the reinstall gives a reason (the bootstrap fails, or the old job is found loaded again) it removes the new plist, prints the reason and exits 1. Nothing is kept in `share/`: the plist is generated at install, never copied.
-The job runs the interpreter that ran `install` (3.11+) on `<checkout>/bin/codeteam-buildq` with `--standby`, with KeepAlive, RunAtLoad, ProcessType Interactive and no `WorkingDirectory` and no `CODETEAM_QUEUE_DIR`, so it serves that checkout's `run/queue`; standby waits for the runner lock. `PATH` (`~/.cargo/bin:/opt/homebrew/bin:~/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin`) and `HOME` are written from the machine home as absolute paths, and stdout and stderr go to `<checkout>/run/buildq.log`. Run it from the checkout the team runs from; installing again replaces the job, which stops the runner while the job reloads.
+The job runs the interpreter that ran `install` (3.11+) on `<checkout>/bin/codeteam-buildq` with `--standby`, with KeepAlive, RunAtLoad, ProcessType Interactive and no `WorkingDirectory` and no `CODETEAM_QUEUE_DIR`, so it serves that checkout's `run/queue`; standby waits for the runner lock. `PATH` (`~/.cargo/bin:/opt/homebrew/bin:~/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin`) and `HOME` are written from the machine home as absolute paths, and stdout and stderr go to `<checkout>/run/buildq.log`. That file holds only what the runner prints. The runner's own per-line log is `<queue>/../buildq-runner.log` (1 MiB, then rotated to `.1`; when it cannot be written, `$TMPDIR/codeteam-buildq-runner.log`, then stderr). Every way the serving runner ends writes one reason line there: `exit: signal <n> <NAME>, sender unknown, ppid=<p>` for SIGTERM, SIGHUP or SIGINT, including a `--standby` runner still waiting for the runner lock, exiting 128+n (143, 129, 130); `exit: <Type>: <message>` for a startup or uncaught error, with a startup error exiting 1 with its traceback and an uncaught error propagating; `exit 0: idle` or `exit 0: once`; and `exit 0: runner lock held by another runner` when a runner started without `--standby` finds the lock held. A failure to write the line never changes the exit. Run it from the checkout the team runs from; installing again replaces the job, which stops the runner while the job reloads.
 The clients find the job by its ProgramArguments, not its label, so they serve under any label whose plist runs this checkout's `bin/codeteam-buildq` on the queue. With `CODETEAM_BUILDQ_LAUNCH` unset and no plist that serves the queue, the
 clients find no label and refuse without calling launchctl, their reason saying no installed launchd job serves the
 queue; with the plist there but not bootstrapped, launchctl answers 113 ("Could not find service") and the reason

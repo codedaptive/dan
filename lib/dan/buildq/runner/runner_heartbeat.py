@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 
 from dan.buildq.runner.constants import CLASSES
 from dan.buildq.runner.hkey import hkey
+from dan.buildq.runner.is_lane_job import is_lane_job
+from dan.buildq.runner.lane_order import lane_order
 from dan.buildq.warm_held import warm_held
 
 if TYPE_CHECKING:
@@ -23,20 +25,32 @@ class RunnerHeartbeat:
         return guard.hold(job["class"])
 
     def refresh_queued(self, cfg: Config, guard: Guard) -> None:
-        """Writes each queued job's place in its class, estimated start and hold: the n-th queued job in start
-        order gets the n-th predicted finish among the running jobs with history. A job that left the queue has
-        none of them. Each job's part (its predicted finish, its hold, its forecast write, and the clearing write of
-        a job that left the queue) runs through RunnerJobRaise.guarded, so a job that raises there is tied to that
-        job, a job that raised earlier in the decision is skipped, and the others go on."""
+        """Number each class's regular jobs first, then its lane jobs in route order. Regular jobs use
+        history-based finishes; lane jobs use the expected release of their team or pool slot."""
         jobs = list(self.jobs.values())
-        finishes = sorted(f for j in jobs if j.get("state") == "running" and j.get("started")
-                          and (f := self.guarded(j, self.predicted_finish)) is not None)
+        finishes = self._class_finishes(jobs)
+        lanes = lane_order(jobs)
+        lane_estimate = self.jin_lanes.starts(lanes, jobs)
         n = 0
         for cls in CLASSES:
-            for place, job in enumerate(self.class_order(cls, jobs), 1):
+            regular = self.class_order(cls, jobs)
+            for place, job in enumerate(regular, 1):
                 estimate = finishes[n] if n < len(finishes) else None
                 n += 1
                 self.guarded(job, lambda j: self.write_forecast(j, place, estimate, guard))
+            place = len(regular)
+            for job in lanes:
+                if job.get("class") != cls or job["ticket"] in self.raised:
+                    continue
+                place += 1
+                self.guarded(job, lambda j: self.write_forecast(j, place, lane_estimate[j["ticket"]], guard))
+        self._clear_departed(jobs)
+
+    def _class_finishes(self, jobs: list[dict]) -> list[float]:
+        return sorted(f for j in jobs if j.get("state") == "running" and j.get("started") and not is_lane_job(j)
+                      and (f := self.guarded(j, self.predicted_finish)) is not None)
+
+    def _clear_departed(self, jobs: list[dict]) -> None:
         for job in jobs:
             if job.get("state") != "queued" and (job.get("position") is not None or job.get("hold") is not None):
                 self.guarded(job, lambda j: self.write(j["ticket"], {"position": None, "hold": None}))

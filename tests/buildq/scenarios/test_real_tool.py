@@ -9,10 +9,10 @@ from dan.model.errors import ToolNotFound
 
 @pytest.mark.parametrize("name, env, binaries, links, expected", [
     pytest.param(
-        "cargo", {"PATH": "/Users/bob/.cargo/bin"},
-        (("/Users/claude/.cargo/bin/cargo", "cargo"),),
-        (("/Users/bob", "/Users/claude"),),
-        "/Users/bob/.cargo/bin/cargo", id="symlinked-path-dir",
+        "cargo", {"PATH": "/scratch/bob/.cargo/bin"},
+        (("/scratch/claude/.cargo/bin/cargo", "cargo"),),
+        (("/scratch/bob", "/scratch/claude"),),
+        "/scratch/bob/.cargo/bin/cargo", id="symlinked-path-dir",
     ),
     pytest.param(
         "cargo", {"PATH": "/opt/rust/bin"},
@@ -21,12 +21,12 @@ from dan.model.errors import ToolNotFound
         "/opt/rust/bin/cargo", id="rustup-proxy",
     ),
     pytest.param(
-        "cargo", {"PATH": "/wrap/bin:/usr/bin:/bin", "CARGO_HOME": "/Users/bob/.cargo"},
+        "cargo", {"PATH": "/wrap/bin:/usr/bin:/bin", "CARGO_HOME": "/scratch/bob/.cargo"},
         (("/wrap/bin/cargo", 'exec codeteam-slot cargo "$@"'),
-         ("/Users/claude/.cargo/bin/rustup", "rustup binary")),
-        (("/Users/bob", "/Users/claude"),
-         ("/Users/claude/.cargo/bin/cargo", "rustup")),
-        "/Users/bob/.cargo/bin/cargo", id="cargo-home-through-symlinked-home",
+         ("/scratch/claude/.cargo/bin/rustup", "rustup binary")),
+        (("/scratch/bob", "/scratch/claude"),
+         ("/scratch/claude/.cargo/bin/cargo", "rustup")),
+        "/scratch/bob/.cargo/bin/cargo", id="cargo-home-through-symlinked-home",
     ),
     pytest.param(
         "cargo", {"PATH": "/wrap/bin", "CARGO_HOME": "/ch"},

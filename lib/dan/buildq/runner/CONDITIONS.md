@@ -4,70 +4,76 @@
 - Runner settings resolve under the supplied home — tests/buildq/runner/integration/test_runner_lane_repo_ports.py::test_main_expands_home_paths
 - Swap input accepts a home-relative path — tests/buildq/runner/integration/test_runner_lane_repo_ports.py::test_read_swap_expands_home
 - Lane and repository port assignments reach the child — tests/buildq/runner/integration/test_runner_lane_repo_ports.py::test_tick_lane_and_repo_ports
-- Malformed state and class do not interrupt other jobs — tests/buildq/runner/test_buildq_dead_job.py::test_tick_skips_nonstring_state_or_class
-- A settled job retains its result after a processing error — tests/buildq/runner/test_buildq_dead_job.py::test_tick_keeps_settled_job_that_raises
-- An invalid price cannot discard a running job — tests/buildq/runner/test_buildq_dead_job.py::test_tick_keeps_running_job_with_bad_cost
-- A malformed start time does not stop reconciliation — tests/buildq/runner/test_buildq_dead_job.py::test_tick_handles_running_job_with_bad_started
-- A failed job write settles after lock recovery — tests/buildq/runner/test_buildq_dead_job.py::test_tick_settles_stalled_write
-- Repeated errors settle just the offending job — tests/buildq/runner/test_buildq_dead_job.py::test_tick_settles_repeated_job_errors
-- A delayed pid write retains the live child — tests/buildq/runner/test_buildq_dead_job.py::test_tick_recovers_pid_write_stall_with_live_child
-- Repeated errors cannot orphan an active child — tests/buildq/runner/test_buildq_dead_job.py::test_tick_keeps_raising_child_until_it_exits
-- A stalled running job is reconciled once writing resumes — tests/buildq/runner/test_buildq_dead_job_settle.py::test_tick_settles_stalled_running_job
-- A child receives the original test command with no timeout wrapper — tests/buildq/runner/test_buildq_hang.py::test_spawn_does_not_add_timeout
-- The runner distinguishes a terminal answer from partial output — tests/buildq/runner/test_buildq_hang.py::test_answered
-- Only a full silent window with low measured CPU triggers termination — tests/buildq/runner/test_buildq_hang.py::test_enforce_hang
-- Hang termination takes precedence over a fresh pass record — tests/buildq/runner/test_buildq_hang.py::test_stopped_run_is_broken_even_with_fresh_pass_record
-- Silent slots without a live child are reaped and requeued at the front, oldest submission first — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[reap]
-- Another reap preserves the first start — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[reap-again]
-- A requeued slot reaches its wall measured from the first start — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[reap-then-wall]
-- Silence with a live child is logged once and the slot stays running — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[fault-once]
-- Recent output keeps a slot running — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[recent-output]
-- The wall ends a slot as a wall-time tool fault — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[wall-end]
-- Landing slots end as tool faults at the G7 wall — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[g7-wall]
-- Full proves end as tool faults at the G7 wall — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[full-g7]
-- Silence never reaps xcodebuild but its wall still applies — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[xcodebuild-silent]
-- Silence with a live child never faults xcodebuild — tests/buildq/runner/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[xcodebuild-silent-live-child]
+- Malformed state and class do not interrupt other jobs — tests/buildq/runner/integration/test_buildq_dead_job.py::test_tick_skips_nonstring_state_or_class
+- A settled job retains its result after a processing error — tests/buildq/runner/integration/test_buildq_dead_job.py::test_tick_keeps_settled_job_that_raises
+- An invalid price cannot discard a running job — tests/buildq/runner/integration/test_buildq_dead_job.py::test_tick_keeps_running_job_with_bad_cost
+- A malformed start time does not stop reconciliation — tests/buildq/runner/integration/test_buildq_dead_job.py::test_tick_handles_running_job_with_bad_started
+- A failed job write settles after lock recovery — tests/buildq/runner/integration/test_buildq_dead_job.py::test_tick_settles_stalled_write
+- Repeated errors settle just the offending job — tests/buildq/runner/integration/test_buildq_dead_job.py::test_tick_settles_repeated_job_errors
+- A delayed pid write retains the live child — tests/buildq/runner/integration/test_buildq_dead_job.py::test_tick_recovers_pid_write_stall_with_live_child
+- Repeated errors cannot orphan an active child — tests/buildq/runner/integration/test_buildq_dead_job.py::test_tick_keeps_raising_child_until_it_exits
+- A stalled running job is reconciled once writing resumes — tests/buildq/runner/integration/test_buildq_dead_job_settle.py::test_tick_settles_stalled_running_job
+- A child receives the original test command with no timeout wrapper — tests/buildq/runner/integration/test_buildq_hang.py::test_spawn_does_not_add_timeout
+- The runner distinguishes a terminal answer from partial output — tests/buildq/runner/integration/test_buildq_hang.py::test_answered
+- Only a full silent window with low measured CPU triggers termination — tests/buildq/runner/integration/test_buildq_hang.py::test_enforce_hang
+- Hang termination takes precedence over a fresh pass record — tests/buildq/runner/integration/test_buildq_hang.py::test_stopped_run_is_broken_even_with_fresh_pass_record
+- Silent slots without a live child are reaped and requeued at the front, oldest submission first — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[reap]
+- Another reap preserves the first start — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[reap-again]
+- A requeued slot reaches its wall measured from the first start — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[reap-then-wall]
+- Silence with a live child is logged once and the slot stays running — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[fault-once]
+- Recent output keeps a slot running — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[recent-output]
+- The wall ends a slot as a wall-time tool fault — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[wall-end]
+- Landing slots end as tool faults at the G7 wall — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[g7-wall]
+- Full proves end as tool faults at the G7 wall — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[full-g7]
+- Silence never reaps xcodebuild but its wall still applies — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[xcodebuild-silent]
+- Silence with a live child never faults xcodebuild — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[xcodebuild-silent-live-child]
 - Slot limits load from queue.toml — tests/buildq/runner/test_slot_verdict.py::test_slot_limits_load
 - The pure slot verdict gives the wall priority over silence — tests/buildq/runner/test_slot_verdict.py::test_slot_verdict
-- Each change in a job’s hold is logged — tests/buildq/runner/test_buildq_hold_log.py::test_log_holds
-- A restarted runner resumes hold logging — tests/buildq/runner/test_buildq_hold_log.py::test_log_holds_restart
-- Old hold history expires — tests/buildq/runner/test_buildq_hold_log.py::test_log_holds_retention
-- The reported hold identifies the blocking resource — tests/buildq/runner/test_buildq_hold_reason.py::test_hold_reason
-- An idle runner rechecks work after releasing its lock — tests/buildq/runner/test_buildq_idle_exit.py::test_release_when_idle
-- The last queue scan runs without the runner lock — tests/buildq/runner/test_buildq_idle_exit.py::test_the_lock_is_free_while_the_queue_is_listed
-- An intervening owner keeps the runner lock — tests/buildq/runner/test_buildq_idle_exit.py::test_a_new_runner_that_took_the_lock_first_wins
-- Runner installation publishes the correct plist and removes it on bootstrap failure — tests/buildq/runner/test_buildq_install.py::test_install
-- Runner installation retires obsolete suffixes for this checkout — tests/buildq/runner/test_buildq_install.py::test_install_retires_suffixed_old_job
-- Recorded exits distinguish normal, signaled and unknown outcomes — tests/buildq/runner/test_buildq_job_exit.py::test_reconcile_job_exit
-- A reused pid cannot keep the original job alive — tests/buildq/runner/test_buildq_job_exit.py::test_reconcile_reused_pid
-- Both successful and broken jobs discard their environment — tests/buildq/runner/test_buildq_settled_env.py::test_runner_settle_writes_empty_env
-- The running record retains the child’s environment — tests/buildq/runner/test_buildq_settled_env.py::test_runner_start_keeps_running_env
-- Startup scrubs settled records while holding the runner lock — tests/buildq/runner/test_buildq_settled_env.py::test_once_startup_cleans_settled_records_before_tick_under_lock
-- A startup cleanup stall is reported without abandoning the first decision — tests/buildq/runner/test_buildq_settled_env.py::test_once_startup_continues_when_settled_env_lock_stalls
-- Team shares and worktree ownership constrain admission — tests/buildq/runner/test_buildq_team_slot.py::test_start_jobs
-- Heartbeats retain existing fields and literal team counts — tests/buildq/runner/test_buildq_team_slot.py::test_heartbeat_contains_literal_team_counts_and_existing_fields
-- An adopted job without a live child needs a fresh record — tests/buildq/scenarios/test_restart.py::test_missing_child
-- Slot recovery and failed launches leave consistent records — tests/buildq/scenarios/test_restart.py::test_slots_and_launch_failure
-- Recovery preserves records with no environment — tests/buildq/scenarios/test_restart.py::test_missing_environment_untouched
-- Expired job records and logs are pruned together — tests/buildq/scenarios/test_restart.py::test_retention
-- A replacement runner adopts running jobs — tests/buildq/scenarios/test_restart.py::test_adopt_after_restart
-- A silent exit is distinguished from a recorded answer — tests/buildq/scenarios/test_restart.py::test_answers_and_silent_exit
-- History supplies the job price — tests/buildq/scenarios/test_scheduling.py::test_pricing
-- The runner refreshes its start estimates — tests/buildq/scenarios/test_scheduling.py::test_estimate_refreshed
-- Temporary resource holds clear when capacity returns — tests/buildq/scenarios/test_scheduling.py::test_transient_hold
-- A standby runner waits for the previous owner — tests/buildq/scenarios/test_scheduling.py::test_standby
-- Large settled queues remain readable — tests/buildq/scenarios/test_scheduling.py::test_many_finished
-- Class priority respects admission limits — tests/buildq/scenarios/test_scheduling.py::test_class_order
-- Active jobs consume the configured budget — tests/buildq/scenarios/test_scheduling.py::test_budget
-- Eligible teams take turns — tests/buildq/scenarios/test_scheduling.py::test_round_robin
-- A run keeps its ticket, priority, arguments and result across decisions — tests/buildq/scenarios/test_scheduling.py::test_run_lifecycle
-- Landing has the configured minimum parallelism and class priority — tests/buildq/scenarios/test_disk_and_gate.py::test_gate_priority
-- The heartbeat, hold log and history match the records written by main byte for byte — tests/buildq/runner/test_main_queue.py::test_main_runner_files
-- A stalled settlement keeps the original exit even when another ticket acquires the same pid — tests/buildq/scenarios/test_restart.py::test_exit_survives_pid_reuse
+- Each change in a job’s hold is logged — tests/buildq/runner/integration/test_buildq_hold_log.py::test_log_holds
+- A restarted runner resumes hold logging — tests/buildq/runner/integration/test_buildq_hold_log.py::test_log_holds_restart
+- Old hold history expires — tests/buildq/runner/integration/test_buildq_hold_log.py::test_log_holds_retention
+- The reported hold identifies the blocking resource — tests/buildq/runner/integration/test_buildq_hold_reason.py::test_hold_reason
+- An idle runner rechecks work after releasing its lock — tests/buildq/runner/integration/test_buildq_idle_exit.py::test_release_when_idle
+- The last queue scan runs without the runner lock — tests/buildq/runner/integration/test_buildq_idle_exit.py::test_the_lock_is_free_while_the_queue_is_listed
+- An intervening owner keeps the runner lock — tests/buildq/runner/integration/test_buildq_idle_exit.py::test_a_new_runner_that_took_the_lock_first_wins
+- A standby runner signalled while it waits for the runner lock logs the signal and exits 128 plus its number — tests/buildq/runner/integration/test_runner_exit_reasons.py::test_standby_signal_exit
+- A runner whose startup raises logs the error type and message and exits non-zero — tests/buildq/runner/integration/test_runner_exit_reasons.py::test_runner_startup_error_logs_and_exits
+- The runner writes one reason line per process. The latch stays installed: after the exit-0 or error line, even after logged_exit returns, a signal writes nothing and exits 128 plus its number. A second signal during the signal line writes nothing — tests/buildq/scenarios/test_logged_exit.py::test_logged_exit
+- Unproven in a ZUT: the signal mask during the line write. Before the bin installs its handler, Python's defaults apply. Once the bin blocks SIGTERM, SIGHUP and SIGINT before sys.exit, they stay pending without changing the exit code. The latch stays installed; defaults are never restored.
+- Before the queue path is known, exceptions have nowhere to write an 'exit:' line (bin/codeteam-buildq imports, bin/buildq/wiring.py:8 require_python, LocalQueue(ROOT), os.chdir("/"), main.py:13 queue_path). If the exit-0 write fails, the error line is the process's one line.
+- A runner that ends on its own logs exit 0 with once or idle — tests/buildq/runner/integration/test_runner_exit_reasons.py::test_runner_clean_exit
+- Runner installation publishes the correct plist and removes it on bootstrap failure — tests/buildq/runner/integration/test_buildq_install.py::test_install
+- Runner installation retires obsolete suffixes for this checkout — tests/buildq/runner/integration/test_buildq_install.py::test_install_retires_suffixed_old_job
+- Recorded exits distinguish normal, signaled and unknown outcomes — tests/buildq/runner/integration/test_buildq_job_exit.py::test_reconcile_job_exit
+- A reused pid cannot keep the original job alive — tests/buildq/runner/integration/test_buildq_job_exit.py::test_reconcile_reused_pid
+- Both successful and broken jobs discard their environment — tests/buildq/runner/integration/test_buildq_settled_env.py::test_runner_settle_writes_empty_env
+- The running record retains the child’s environment — tests/buildq/runner/integration/test_buildq_settled_env.py::test_runner_start_keeps_running_env
+- Startup scrubs settled records while holding the runner lock — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_cleans_settled_records_before_tick_under_lock
+- A startup cleanup stall is reported without abandoning the first decision — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_continues_when_settled_env_lock_stalls
+- Team shares and worktree ownership constrain admission — tests/buildq/runner/integration/test_buildq_team_slot.py::test_start_jobs
+- Heartbeats retain existing fields and literal team counts — tests/buildq/runner/integration/test_buildq_team_slot.py::test_heartbeat_contains_literal_team_counts_and_existing_fields
+- An adopted job without a live child needs a fresh record — tests/buildq/scenarios/integration/test_restart.py::test_missing_child
+- Slot recovery and failed launches leave consistent records — tests/buildq/scenarios/integration/test_restart.py::test_slots_and_launch_failure
+- Recovery preserves records with no environment — tests/buildq/scenarios/integration/test_restart.py::test_missing_environment_untouched
+- Expired job records and logs are pruned together — tests/buildq/scenarios/integration/test_restart.py::test_retention
+- A replacement runner adopts running jobs — tests/buildq/scenarios/integration/test_restart.py::test_adopt_after_restart
+- A silent exit is distinguished from a recorded answer — tests/buildq/scenarios/integration/test_restart.py::test_answers_and_silent_exit
+- History supplies the job price — tests/buildq/scenarios/integration/test_scheduling.py::test_pricing
+- The runner refreshes its start estimates — tests/buildq/scenarios/integration/test_scheduling.py::test_estimate_refreshed
+- Temporary resource holds clear when capacity returns — tests/buildq/scenarios/integration/test_scheduling.py::test_transient_hold
+- A standby runner waits for the previous owner — tests/buildq/scenarios/integration/test_scheduling.py::test_standby
+- Large settled queues remain readable — tests/buildq/scenarios/integration/test_scheduling.py::test_many_finished
+- Class priority respects admission limits — tests/buildq/scenarios/integration/test_scheduling.py::test_class_order
+- Active jobs consume the configured budget — tests/buildq/scenarios/integration/test_scheduling.py::test_budget
+- Eligible teams take turns — tests/buildq/scenarios/integration/test_scheduling.py::test_round_robin
+- A run keeps its ticket, priority, arguments and result across decisions — tests/buildq/scenarios/integration/test_scheduling.py::test_run_lifecycle
+- Landing has the configured minimum parallelism and class priority — tests/buildq/scenarios/integration/test_disk_and_gate.py::test_gate_priority
+- The heartbeat, hold log and history match the records written by main byte for byte — tests/buildq/runner/integration/test_main_queue.py::test_main_runner_files
+- A stalled settlement keeps the original exit even when another ticket acquires the same pid — tests/buildq/scenarios/integration/test_restart.py::test_exit_survives_pid_reuse
 
-- A Jin 2 job proves in its worktree, repeats exit 5 once and settles without record history — tests/buildq/runner/test_buildq_prove.py::test_proof_job
-- A broken proof names the refusal, error or unexpected exit — tests/buildq/runner/test_buildq_prove.py::test_broken_reasons
-- Malformed, incomplete and previous batch reports cannot give a verdict — tests/buildq/runner/test_buildq_prove.py::test_invalid_or_previous_report
-- A trailing diagnostic preserves the entire large report — tests/buildq/runner/test_buildq_prove.py::test_full_report_before_diagnostic
-- Only a missing log defaults to offset zero — tests/buildq/runner/test_buildq_prove.py::test_log_stat_failure
-- A stalled log offset write cannot start a child or reuse an old report — tests/buildq/runner/test_buildq_prove.py::test_offset_lock_stall
+- A Jin 2 job proves in its worktree, repeats exit 5 once and settles without record history — tests/buildq/runner/integration/test_buildq_prove.py::test_proof_job
+- A broken proof names the refusal, error or unexpected exit — tests/buildq/runner/integration/test_buildq_prove.py::test_broken_reasons
+- Malformed, incomplete and previous batch reports cannot give a verdict — tests/buildq/runner/integration/test_buildq_prove.py::test_invalid_or_previous_report
+- A trailing diagnostic preserves the entire large report — tests/buildq/runner/integration/test_buildq_prove.py::test_full_report_before_diagnostic
+- Only a missing log defaults to offset zero — tests/buildq/runner/integration/test_buildq_prove.py::test_log_stat_failure
+- A stalled log offset write cannot start a child or reuse an old report — tests/buildq/runner/integration/test_buildq_prove.py::test_offset_lock_stall
