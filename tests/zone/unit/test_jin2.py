@@ -41,22 +41,25 @@ def test_proves_tree_only(team, command, args, capsys):
     assert "case  pass  0000000000000001" in text and "inventory 1, answered 0, ran 1, remaining 0" in text
 
 
-@pytest.mark.parametrize("state,code,detail", [
-    ("empty", 0, "inventory 0"), ("failed", 1, "case  fail"),
-    ("remains", NO_VERDICT, "Work remains in {root}"),
+@pytest.mark.parametrize("state,pending,code,detail,calls", [
+    ("empty", 0, 0, "inventory 0", 1),
+    ("failed", 0, 1, "case  fail", 1),
+    ("completed", 1, 0, "case  pass", 2),
+    ("remains", 2, NO_VERDICT, "Work remains in {root}", 2),
 ])
-def test_proof_exit(team, state, code, detail, capsys, monkeypatch):
+def test_proof_exit(team, state, pending, code, detail, calls, capsys):
     if state == "empty":
         team.jin.tests.clear()
     elif state == "failed":
         team.jin.files["pkg/x"] = "bad"
-    else:
-        monkeypatch.setattr(team.jin, "prove", lambda root, **kw: dict(
-            exit=5, tests=[], refusal=None, findings=[], feedback=[],
-            inventory=1, answered=0, ran=0, remaining=1,
-        ))
+    team.jin.pending = pending
     assert cmd_test(["--", "ignored"], ports=team) == code
-    assert detail.format(root=team.cwd) in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert detail.format(root=team.cwd) in out
+    assert out.count("ccjin prove: exit") == 1
+    if state == "completed":
+        assert "ccjin prove: exit 5" not in out
+    assert len([call for call in team.jin.calls if call[0] == "prove"]) == calls
 
 
 @pytest.mark.parametrize("reader", [cmd_commit_record, cmd_test_status])
