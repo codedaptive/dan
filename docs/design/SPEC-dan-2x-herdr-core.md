@@ -377,8 +377,12 @@ Each piece takes the terminals port (§6 step 1) as an argument. It lives in the
   scratch XDG folders, using step 1's fixture moved to where both suites reach it, never copied.
   - `CODETEAM_CLAUDE_BIN` points the launch script at a stand-in agent, so no test starts a model (dan-2x #30).
   - The stand-in grows from step 1's status agent and is not a copy of it. For its first prompt (the script's last
-    argument) and for each line it is sent, it reports `working`, then `done`, and keeps what it received. On `/exit`
-    it exits 0.
+    argument) and for each prompt it is sent, it reports `working`, then `done`, and keeps the prompt's exact text in
+    a file in its scratch folder. On `/exit` it exits 0.
+    - Step 1's control words (`idle`, `working`, `done`, `error`, `blocked <kind>`, `exit <n>`) keep their step 1
+      meaning.
+    - Anything else is a prompt. A prompt ends at the carriage return that `send`'s Enter gives; a newline inside it
+      is part of the text, so one multi-line `[codeteam]` message is one prompt and one turn.
   - The test checks that:
     1. the seat starts with the five labels;
     2. its first turn ends;
