@@ -2,6 +2,7 @@
 """Hooks resolve configured paths against the session's home."""
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -89,15 +90,16 @@ def test_hooks_resolve_paths_under_home(case, tmp_path):
     result = _run_hook(case, home)
     files = result.files
     assert result.returncode == 0, result.stderr
+    fake_home = re.compile(re.escape(str(home)) + r"(?![\w.-])")
     for forbidden in {os.environ.get("HOME", ""), "/Users/bob"} - {""}:
-        assert forbidden not in result.stdout
-        assert forbidden not in result.stderr
+        assert forbidden not in fake_home.sub("", result.stdout)
+        assert forbidden not in fake_home.sub("", result.stderr)
         for folder, _, names in files.walk("/"):
             for name in names:
                 path = Path(folder) / name
                 assert path.is_relative_to(home)
-                assert forbidden not in files.read_text(path, errors="replace"), str(path)
-    assert not files.exists(home / "~")   # an unexpanded ~ path would land in a literal ~ folder under the cwd
+                assert forbidden not in fake_home.sub("", files.read_text(path, errors="replace")), str(path)
+    assert not files.exists(home / "~")
     if case == "zone-context":
         assert "/start-clean" in result.stdout
         assert files.info(home / "devlop/team-x/workcrews/Widget/ledger/ctx-state.json").is_file
