@@ -42,10 +42,15 @@ def test_backup_sweep(mirror_team, dry_run):
         assert "  deleted refs/backup/missing from origin" in output
 
 
-def test_backup_refuses_origin(mirror_team):
+@pytest.mark.parametrize("settings", [
+    'mirror_remote = "origin"',
+    'mirror_remote = "backup"\nlocal_only = true',
+], ids=["origin", "local-only"])
+def test_backup_pushes_nothing(mirror_team, settings):
     session, team, git, origin, private, refs = mirror_team
     team.manifest.write_text(team.manifest.read_text().replace(
-        'mirror_remote = "backup"', 'mirror_remote = "origin"'))
+        'mirror_remote = "backup"', settings))
     team = session.Team(team.manifest)
     session.backup(team, "lane/cli")
     assert refs(origin) == {}
+    assert refs(private) == {}
