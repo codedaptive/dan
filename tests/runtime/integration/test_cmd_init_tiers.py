@@ -61,7 +61,7 @@ def test_cmd_init_tiers(runtime_session, tmp_path, monkeypatch, capsys, case):
 
 
 def test_ensure_worktree_refuses_landing_integration_before_git(runtime_session, tmp_path):
-    team = SimpleNamespace(repo=tmp_path, integration="integration", lab=False, m={"land": {"enabled": True, "v55": False}})
+    team = SimpleNamespace(repo=tmp_path, integration="integration", lab=False, m={"land": {"enabled": True}})
     with pytest.raises(SystemExit, match="integration"):
         runtime_session.ensure_worktree(team, {}, tmp_path / "worktree", branch="integration")
     assert not runtime_session.ports.proc.processes
