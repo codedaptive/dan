@@ -26,12 +26,14 @@ LANES = {"lanes": {"cli": {}, "docs": {}, "external": {"ref": "other/main"}}}
 
 
 @pytest.mark.parametrize("manifest,lab,expected", [
-    ({"branch_keep": ["stable/1"], "land": {"enabled": True, "v55": False}}, False,
-     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "landing"}),
-    ({"branch_keep": ["stable/1"], "land": {"enabled": True, "v55": False, "landing": "land/main"}}, False,
-     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "land/main"}),
-    ({"branch_keep": ["stable/1"], "land": {"enabled": True, "v55": False, "landing": "land/main"}}, True,
-     {"main", "stable/1", "lane/cli", "lane/docs"}),
+    ({"branch_keep": ["stable/1"], "land": {"enabled": True}}, False,
+     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "landing",
+      "zone/cli", "zone/docs", "zone/external", "zone/orc"}),
+    ({"branch_keep": ["stable/1"], "land": {"enabled": True, "landing": "land/main"}}, False,
+     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "land/main",
+      "zone/cli", "zone/docs", "zone/external", "zone/orc"}),
+    ({"branch_keep": ["stable/1"], "land": {"enabled": True, "landing": "land/main"}}, True,
+     {"main", "stable/1", "lane/cli", "lane/docs", "zone/cli", "zone/docs", "zone/external", "zone/orc"}),
     ({"branch_keep": ["stable/1"]}, False,
      {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs"}),
     ({"branch_keep": ["stable/1"], "land": {"enabled": False, "landing": "land/main"}}, False,
@@ -43,7 +45,7 @@ def test_kept_branches(runtime_session, manifest, lab, expected):
 
 @pytest.mark.parametrize("extra_index", [0, 1], ids=["local", "remote"])
 def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_session, monkeypatch, extra_index):
-    team = FakeTeam({"land": {"enabled": True, "v55": False, "landing": "land/main"}})
+    team = FakeTeam({"land": {"enabled": True, "landing": "land/main"}})
 
     def fake_run(args, *, capture_output, text):
         assert args[:3] == ["git", "-C", "/fake/repo"]
@@ -69,10 +71,9 @@ def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_session, mo
     assert result[extra_index] == ["scratch/x"]
 
 
-@pytest.mark.parametrize("v55,expected_unmirrored", [(True, []), (False, [])], ids=["v55", "v54"])
 def test_branch_leftovers_leaves_a_v55_teams_zone_branches_here_and_reports_them_on_github(runtime_session, monkeypatch,
-                                                                                           tmp_path, v55, expected_unmirrored):
-    team = FakeTeam({"land": {"enabled": True, "v55": v55}})
+                                                                                           tmp_path):
+    team = FakeTeam({"land": {"enabled": True}})
     team.repo = tmp_path
 
     def fake_run(args, *, capture_output, text):
@@ -89,17 +90,14 @@ def test_branch_leftovers_leaves_a_v55_teams_zone_branches_here_and_reports_them
     runtime_session.ports.proc.programs["git"] = git_program(fake_run)
 
     here, github, unmirrored, *_ = runtime_session.branch_leftovers(team, LANES)
-    assert here == (["scratch/x"] if v55 else ["scratch/x", "zone/gitio", "zone/orc"])
+    assert here == ["scratch/x"]
     assert github == ["zone/gitio"]
-    assert unmirrored == expected_unmirrored
+    assert unmirrored == []
 
 
 
 def test_branch_leftovers_counts_what_detached_wo_branches_gives_as_checked_out(runtime_session, monkeypatch, tmp_path):
-    # Orc-Tessera #4346, D482: branch_leftovers hands the team's land/wo folder and git's worktree lines to
-    # detached_wo_branches (faked here; dan.runtime.detached has its own tests, and
-    # tests/integration/test_kept_branches_detached.py runs the two together) and counts what it gives as checked out.
-    team = FakeTeam({"land": {"enabled": True, "v55": False}})
+    team = FakeTeam({"land": {"enabled": True}})
     team.root = tmp_path
     porcelain = ["worktree /fake/repo", "branch refs/heads/main", f"worktree {tmp_path}/wo/z/w1", "HEAD aaa", "detached"]
     calls = []
@@ -121,6 +119,7 @@ def test_branch_leftovers_counts_what_detached_wo_branches_gives_as_checked_out(
 
     here, github, unmirrored, *_ = runtime_session.branch_leftovers(team, LANES)
     assert calls == [(tmp_path / "land" / "wo", porcelain)]
-    assert here == ["wo/z/w2"]
+    assert here == []
     assert github == []
     assert "wo/z/w1" not in unmirrored
+    assert "wo/z/w2" in unmirrored

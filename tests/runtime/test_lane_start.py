@@ -12,15 +12,16 @@ def team(lab=False):
                            target="main" if lab else "exchange")
 
 
-@pytest.mark.parametrize("v55,lab,lane,expected", [
-    (True, False, {"ref": "feature"}, "feature"),
-    (True, False, {}, "integration"),
-    (True, False, {"ref": ""}, "integration"),
-    (True, True, {}, "main"),
-    (False, False, {}, "exchange"),
-    (False, False, {"ref": "feature"}, "feature"),
-], ids=["v55-ref", "v55-integration", "v55-empty-ref", "v55-lab", "off-exchange", "off-ref"])
-def test_lane_start(v55, lab, lane, expected):
+@pytest.mark.parametrize("land,lab,lane,expected", [
+    ({"v55": True}, False, {"ref": "feature"}, "feature"),
+    ({"v55": True}, False, {}, "integration"),
+    ({"enabled": True}, False, {}, "integration"),
+    ({"v55": True}, False, {"ref": ""}, "integration"),
+    ({"v55": True}, True, {}, "main"),
+    ({"v55": False}, False, {}, "exchange"),
+    ({"v55": False}, False, {"ref": "feature"}, "feature"),
+], ids=["v55-ref", "v55-integration", "enabled-integration", "v55-empty-ref", "v55-lab", "off-exchange", "off-ref"])
+def test_lane_start(land, lab, lane, expected):
     config = team(lab=lab)
-    config.m = {"land": {"v55": v55}}
+    config.m = {"land": land}
     assert lane_start(config, lane) == expected
