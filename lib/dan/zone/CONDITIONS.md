@@ -135,7 +135,7 @@
 - A queue launch uses the first matching installed job or an explicit override — tests/zone/unit/test_zone_tool_buildq_launch.py::test_launch_installed_job
 - Cargo summaries distinguish filtered runs from executed tests — tests/zone/unit/test_zone_tool_cargo_filtered_none.py::test_cargo_filtered_none
 - Receipt lookup uses the same integration level as execution — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_all_proven_integration_level
-- A broken Jin response identifies the refusal and reports no verdict — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_stop
+- A broken Jin response identifies the refusal and reports no verdict — tests/zone/unit/test_jin2.py::test_proof_exit
 - Type checks run first and a failed check takes precedence over a missing verdict — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test
 - File checks run alone and restore the caller's group and bytecode settings — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test_existing_file
 - A lane root selects checks by id — tests/zone/unit/test_zone_tool_ccjin.py::test_ccjin_test_folder_lane_root
