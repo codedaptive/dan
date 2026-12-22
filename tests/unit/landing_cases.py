@@ -65,6 +65,14 @@ PROOF_3 = {
     "exit": 3, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
     "tests": [], "refusal": "unable to run tests", "findings": [], "feedback": [],
 }
+PROOF_3_OBJECT = {
+    "exit": 3, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+    "tests": [], "refusal": {"message": "unable to run tests", "files": ["a.py"]}, "findings": [], "feedback": [],
+}
+PROOF_4_OBJECT = {
+    "exit": 4, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+    "tests": [], "refusal": {"message": "unable to run tests", "files": ["a.py"]}, "findings": [], "feedback": [],
+}
 PROOF_5 = {
     "exit": 5, "inventory": 0, "answered": 0, "ran": 0, "remaining": 1,
     "tests": [], "refusal": None, "findings": [], "feedback": [],

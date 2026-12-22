@@ -2,12 +2,14 @@
 
 from pathlib import Path
 
+from dan.jin.refusal_text import refusal_text
 from dan.landing.folders.ting_index import forget_folder, index_folder
 from dan.landing.landing.workspace import team_env
 from dan.landing.queue.followups import report_proof_time
 from dan.landing.shared.commands import GATE, die
 from dan.model.errors import JinError
 from dan.model.jin import Proof
+from dan.model.prove_once import prove_once
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam
 
@@ -37,12 +39,12 @@ def gate(
     base: str | None = None,
     timing: tuple[str, str, str] | None = None,
 ) -> Proof:
-    proof = _prove(ports, team, folder, level, base)
-    if proof["exit"] == 5:
-        proof = _prove(ports, team, folder, level, base)
+    proof, remains = prove_once(
+        lambda root, **kw: _prove(ports, team, Path(root), **kw), str(folder), level=level, base=base
+    )
     code = proof["exit"]
     if code == 4:
-        _cannot_run(ports, team, proof["refusal"] or str(proof["findings"]))
+        _cannot_run(ports, team, refusal_text(proof["refusal"]) or str(proof["findings"]))
     tests = [row for row in proof["tests"] if not row["answered"] and row["result_id"]]
     if timing and tests:
         try:
@@ -50,13 +52,17 @@ def gate(
         except Exception as error:
             ports.emit(f"Jin slow-test report failed: {error}", file=ports.stderr())
     if code == 3:
-        ports.emit(f"Jin refused: {proof['refusal']}. Send this refusal to the lead with its fix.", file=ports.stderr())
+        ports.emit(
+            f"Jin refused: {refusal_text(proof['refusal']) or str(proof['findings'])}. "
+            "Send this refusal to the lead with its fix.",
+            file=ports.stderr(),
+        )
     elif code:
         for row in proof["tests"]:
             if row["outcome"] in ("fail", "error") or row["disputed"]:
                 ports.emit(f"{row['test']}: result {row['result_id']}", file=ports.stderr())
-        if code == 5:
-            ports.emit(f"Work remains in {folder}. Run ccjin prove there until it no longer exits 5.", file=ports.stderr())
+        if remains is not None:
+            ports.emit(remains, file=ports.stderr())
     return proof
 
 
