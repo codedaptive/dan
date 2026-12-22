@@ -58,7 +58,7 @@ def hc_memory():
 
     def on_start(address, argv, env):
         agents[address] = StatusAgent(
-            Path(core.get(address).cwd),
+            env,
             lambda state, kind: core.report(address, state, kind=kind, app="dan-test"),
             lambda text: core.write(address, text + "\n"),
         )
@@ -79,10 +79,13 @@ def hc_core(request, hc_memory):
 
 @pytest.fixture
 def hc_spawn(hc_core, tmp_path):
-    def spawn(name="script", labels=None, env=None, task=None, args=()):
-        variables = env or {"DAN_CONTRACT": "contract-value"}
+    (scratch := tmp_path / "tmp").mkdir()
+    def spawn(name="script", labels=None, env=None, task=None, args=(), seat=None):
+        terminal_name = name + "-" + uuid4().hex[:12]
+        variables = {"DAN_CONTRACT": "contract-value", "TMPDIR": str(scratch),
+                     "CODETEAM_SESSION": terminal_name if seat is None else seat} | (env or {})
         script = Path(__file__).with_name("status_agent.py")
-        result = hc_core.run(name + "-" + uuid4().hex[:12], str(tmp_path), [sys.executable, str(script), *args],
+        result = hc_core.run(terminal_name, str(tmp_path), [sys.executable, str(script), *args],
                              labels=labels, env=variables, task=task)
         for _ in range(200):
             if "ready" in hc_core.read(result.address):

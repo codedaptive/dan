@@ -146,31 +146,43 @@ def test_lost(hc_core: Terminals, hc_lost):
     assert event.reason == "signaled"
 
 
-@pytest.mark.parametrize("args,task,send,expected_prompt,exit_code", [
-    (("--session-id", "abc", "--name", "seat"), "first prompt", None, "first prompt", None),
-    ((), None, None, None, None),
-    ((), None, "first line\nsecond line — é", "first line\nsecond line — é", None),
-    ((), None, "exit the editor", "exit the editor", None),
-    ((), None, "   ", "   ", None),
-    ((), None, "/exit", None, 0),
-], ids=["first-prompt", "bare", "one-turn", "exit-prompt", "blank-prompt", "stop"])
-def test_stand_in(hc_core: Terminals, hc_spawn, tmp_path, args, task, send, expected_prompt, exit_code):
+@pytest.mark.parametrize("args,task,seats,sends,expected_prompts,exit_code", [
+    (("--session-id", "abc", "--name", "seat"), "first prompt", ("seat",), (), ("first prompt",), None),
+    ((), None, ("bare",), (), (), None),
+    ((), None, ("frey",), ("first line\nsecond line — é",), ("first line\nsecond line — é",), None),
+    ((), None, ("frey",), ("exit the editor",), ("exit the editor",), None),
+    ((), None, ("frey",), ("   ",), ("   ",), None),
+    ((), None, ("stop",), ("/exit",), (), 0),
+    ((), None, ("frey", "simms"), ("frey prompt", "simms prompt"),
+     ("frey prompt", "simms prompt"), None),
+], ids=["first-prompt", "bare", "one-turn", "exit-prompt", "blank-prompt", "stop", "two-seats"])
+def test_stand_in(hc_core: Terminals, hc_spawn, tmp_path, args, task, seats, sends, expected_prompts, exit_code):
     stream = hc_core.events(idle=5)
-    term = hc_spawn(args=args, task=task)
-    if send is not None:
+    terms = [hc_spawn(args=args, task=task, seat=seat) for seat in seats]
+    for term, send in zip(terms, sends):
         hc_core.send(term.address, send)
     if exit_code is not None:
-        finished = _event(stream, term.address, lambda event: event.type == "finished")
+        finished = _event(stream, terms[0].address, lambda event: event.type == "finished")
         assert finished.exit_code == exit_code
         return
-    if expected_prompt is None:
-        assert not any(event.terminal == term.address and event.type == "turn" for event in stream)
-        assert hc_core.get(term.address).turn == 0
+    if not expected_prompts:
+        assert not {event.terminal for event in stream if event.type == "turn"} & {term.address for term in terms}
+        assert all(hc_core.get(term.address).turn == 0 for term in terms)
+        assert not any((tmp_path / "tmp").glob("*-prompt-*"))
         assert not (tmp_path / "stand-in").exists()
         return
-    _event(stream, term.address, lambda event: event.type == "status" and event.status is not None
-           and event.status.state == "working")
-    turn = _event(stream, term.address, lambda event: event.type == "turn")
-    assert (turn.turn, turn.state) == (1, "done")
-    assert hc_core.get(term.address).state == "live"
-    assert (tmp_path / "stand-in" / "prompt-1").read_text(encoding="utf-8") == expected_prompt
+    pending, working = {term.address for term in terms}, set()
+    for event in stream:
+        if event.terminal in pending and event.type == "status" and event.status is not None \
+                and event.status.state == "working":
+            working.add(event.terminal)
+        elif event.terminal in working and event.type == "turn":
+            assert (event.turn, event.state) == (1, "done")
+            pending.discard(event.terminal)
+            if not pending:
+                break
+    assert not pending
+    assert not (tmp_path / "stand-in").exists()
+    for term, seat, expected_prompt in zip(terms, seats, expected_prompts):
+        assert hc_core.get(term.address).state == "live"
+        assert (tmp_path / "tmp" / f"{seat}-prompt-1").read_text(encoding="utf-8") == expected_prompt

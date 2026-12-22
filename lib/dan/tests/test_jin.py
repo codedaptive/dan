@@ -23,3 +23,17 @@ def test_worktree_level(path, landing, expected):
     from dan.jin.argv import proof_level
 
     assert proof_level(path, {"CODETEAM_LANDING": landing}) == expected
+
+
+@pytest.mark.parametrize("refusal,expected", [
+    ("Declare tests", "Declare tests"),
+    ({"message": "bad tests", "files": ["a.py", "b.py"]}, "bad tests (files: a.py, b.py)"),
+    ({"message": "bad tests"}, "bad tests"),
+    ({"message": ""}, None),
+    ({"message": "bad tests", "files": ["a.py", 3]}, "bad tests"),
+    (None, None),
+])
+def test_refusal_text(refusal, expected):
+    from dan.jin.refusal_text import refusal_text
+
+    assert refusal_text(refusal) == expected

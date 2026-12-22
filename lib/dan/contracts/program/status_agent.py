@@ -2,14 +2,16 @@
 import os
 import re
 import sys
-from collections.abc import Callable
+import tempfile
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 
 class StatusAgent:
-    def __init__(self, cwd: Path, report: Callable[[str, str | None], None],
+    def __init__(self, env: Mapping[str, str], report: Callable[[str, str | None], None],
                  echo: Callable[[str], None]) -> None:
-        self.folder = cwd / "stand-in"
+        self.folder = Path(env.get("TMPDIR") or tempfile.gettempdir())
+        self.seat = env.get("CODETEAM_SESSION") or str(os.getpid())
         self.report = report
         self.echo = echo
         self.pending = bytearray()
@@ -19,7 +21,7 @@ class StatusAgent:
         self.report("working", None)
         self.number += 1
         self.folder.mkdir(exist_ok=True)
-        (self.folder / f"prompt-{self.number}").write_bytes(text.encode("utf-8"))
+        (self.folder / f"{self.seat}-prompt-{self.number}").write_bytes(text.encode("utf-8"))
         self.report("done", None)
 
     def _message(self, text: str) -> int | None:
@@ -71,7 +73,7 @@ def _main() -> None:
         attrs = termios.tcgetattr(fd)
         attrs[0] &= ~(termios.ICRNL | termios.INLCR)
         termios.tcsetattr(fd, termios.TCSANOW, attrs)
-        agent = StatusAgent(Path.cwd(), _report, lambda text: print(text, flush=True))
+        agent = StatusAgent(os.environ, _report, lambda text: print(text, flush=True))
         print("ready", os.environ.get("DAN_CONTRACT", ""), flush=True)
         if len(sys.argv) > 1:
             agent.prompt(sys.argv[-1])
