@@ -166,10 +166,12 @@ class Approvals(Resources):
             "NOTE with its severity, `file:line` and owning zone. Once the squash is published to the base branch, "
             f"record it: `{L} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind security "
             '--what "<text>"`. Filing it opens the FIX-FORWARD request in the owning zone. The step that makes code '
-            "public is the only security gate (rule 12): where a team has a Backporter, a session outside this repo "
-            "that a promote's PUSHED tells to ship, it is that Backporter; a public release of a fork or tool would be "
-            "another. No such gate is built in this repo, and on a team with no Backporter, or in a flow with no "
-            "promote, nothing here hands code to one. A security finding holds nothing on the private branches."
+            "public is the only security gate (rule 12): "
+            "on a team with `main` and `candidate` it is the Backporter's publish of `candidate` to `main`, "
+            "which refuses, moving nothing, while any security finding is open on a change in `main..candidate`, "
+            "and on the Backporter's own refusal (an open severity-1 finding or validation failure there); "
+            "a public release of a fork or tool would be another. "
+            "A security finding holds nothing on the private branches."
         )
         if send_back:
             return {
