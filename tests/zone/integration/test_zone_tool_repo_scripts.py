@@ -66,6 +66,7 @@ def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
     pytest.param("crates/x/tests/stamp_tests", None, "integration", "integration", id="rust-target-unset"),
     pytest.param("crates/x/tests/stamp_tests/some_file.rs", "integration", "integration", "integration", id="rust-file-integration"),
     pytest.param("tests/unit", None, "unit", None, id="root-cargo-python-unit"),
+    pytest.param("tests/integration", None, "integration", "integration", id="python-folder-unset"),
 ])
 def test_dir_group_record(real_zone, target, group, record_group, child_group):
     repo, env, run = real_zone
@@ -83,6 +84,9 @@ def test_dir_group_record(real_zone, target, group, record_group, child_group):
         (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
         (repo / "crates/x/tests/stamp_tests/main.rs").write_text("fn main() {}\n")
         (repo / "crates/x/tests/stamp_tests/some_file.rs").write_text("fn sample() {}\n")
+    elif target == "tests/integration":
+        (repo / target).mkdir(parents=True)
+        (repo / target / "test_x.py").write_text("def test_x(): pass\n")
     else:
         (repo / target).parent.mkdir(parents=True)
         (repo / target).write_text("def test_x(): pass\n")
