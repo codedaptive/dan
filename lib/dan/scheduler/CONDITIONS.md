@@ -18,7 +18,9 @@
 - Launch staggering and resume settings determine when a start can proceed — v2/tests/test_start_or_hold.py::test_start_or_hold
 - Process ownership is checked before mail or keys reach the pane — v2/tests/test_scheduler_kill_by_identity.py::test_deliver_identity
 - Unknown ownership triggers one recovery check per ten-minute episode — v2/tests/test_scheduler_unknown_owner.py::test_tick_unknown_owner
-- A safe restart waits for work, queued mail and background activity to finish — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
+- A safe restart waits for work and background activity, not queued mail, and a refused restart stop delivers the mail it held — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
+- A marked seat kept busy is restarted at its first turn end an hour after the mark — v2/tests/test_scheduler_restart_when_safe.py::test_restart_deadline
+- Restart actions stamp an unstamped mark and drop a restarting seat's deliveries, carrying their ids — v2/tests/test_scheduler_restart_acts.py::test_restart_acts
 - API retry interrupts wait for same-family recovery and confirmation — v2/tests/test_api_retry_wait.py::test_retry_confirmation
 - Quiet helper recovery observes the helper transcript and reports each episode once — v2/tests/test_api_retry_wait_helpers.py::test_quiet_helpers_tick
 - A warning or compact-now sends /compact at turn end despite leads and holds mail through resume — v2/tests/test_refresh_at_point.py::test_tick_refresh_before_mail
@@ -32,6 +34,10 @@
 - Mirror selection includes eligible v5.5 branches and excludes unrelated refs — v2/tests/test_backup_v55.py::test_backup_v55_selection
 - The detached mirror and sweep respect their shared deadline even when pushing is disabled — v2/tests/test_backup_sweep.py::test_backup_sweep
 - Low free space is sampled once a minute and logged once per level — v2/tests/test_disk_watch.py::DiskWatchTest::test_checked_once_a_minute_and_logged_once
+- Free space under 100 GB raises one DISK LOW alarm per crossing, to creator and to Bob, re-armed only after 2 h at 100 GB or more; an unreadable reading keeps the crossing state — v2/tests/test_scheduler_disk_alarm.py::test_disk_alarm
+- The idle end never sends /exit while a background task runs, a run_in_background call or a foreground call moved to the background at its timeout, until its task-notification or an is_error result; such a stop is held for BG_HOLD_S — v2/tests/test_scheduler_background.py::test_idle_stop_spares_moved_background_work
+- A moved-to-background call counts as a background task until its task-notification — v2/tests/test_background_tasks.py::test_background_tasks
+- confirm_exit reads the exit dialog with agent_screen and finds the ❯ row on plain lines — v2/tests/test_confirm_exit_sleep.py::test_confirm_exit
 - The docs seat receives one job at a time and delivery failures retain the job — v2/tests/test_scheduler_docs_dispatch.py::test_docs_dispatch
 - The docs review seat defaults to docs-review when omitted or empty — v2/tests/test_team_seat_name.py::test_docs_review_seat_name
 - Review dispatch respects the high-water mark and the configured seat — v2/tests/test_scheduler_docs_review.py::test_docs_review
@@ -39,3 +45,6 @@
 - Reload retains the prior team until new roles render successfully — v2/tests/test_scheduler_run.py::test_reload_publishes_only_a_rendered_team
 - A permission refusal waits 120 seconds and verifies the selected row before Enter — v2/tests/test_status_permission_prompt.py::test_tick_permission_prompt
 - Missing identity fields abort the tick without holding mail — v2/tests/test_scheduler_kill_by_identity.py::test_malformed_identity_aborts_tick
+- A seat whose [[assistants]] entry sets timed_wake_min gets one timed-check REQUEST per period on its own channel, never two waiting, none while the team is halted or down or the seat is held, and a restarted loop does not send early — v2/tests/test_scheduler_timed_wake.py::test_timed_wake
+- Each seat's herdr tab: Director and designer in direct, orchestrator and lander in Orc-<team>, other staff in staff, a lane in its own tab — v2/tests/test_scheduler_tab.py::test_tab_of
+- A workspace's first tab is named Orc-<team>, a new one at creation and an existing one once per Runtime, and a herdr error leaves the rename for the next tick — v2/tests/test_scheduler_tab.py::test_workspace

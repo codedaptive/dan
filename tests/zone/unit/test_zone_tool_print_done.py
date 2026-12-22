@@ -1,6 +1,7 @@
 # codechi:test zut
 import pytest
 from dan.zone.print_done import print_done
+from dan.zone.proof import prove
 
 
 @pytest.mark.parametrize(
@@ -62,3 +63,18 @@ def test_print_done_timings(zone_ports, job, expected, capsys):
         assert not any(line.startswith("zone-tool: queued") for line in lines)
     else:
         assert lines[-2:] == expected
+
+
+@pytest.mark.parametrize("code,refusal,findings,expected_exit,last_line", [
+    pytest.param(0, None, [], 0, "ccjin prove: exit 0, inventory 0, answered 0, ran 0, remaining 0", id="exit-0"),
+    pytest.param(1, None, [], 1, "ccjin prove: exit 1, inventory 0, answered 0, ran 0, remaining 0", id="exit-1"),
+    pytest.param(3, "not declared", [], 2, "ccjin prove refused: not declared", id="exit-3"),
+    pytest.param(5, "answer cap", [], 2, "Jin could not answer: answer cap", id="exit-5"),
+    pytest.param(5, None, ["missing result"], 2, "Jin could not answer: ['missing result']", id="exit-5-findings"),
+])
+def test_prove_jin_exits(zone_ports, monkeypatch, capsys, code, refusal, findings, expected_exit, last_line):
+    proof = zone_ports.jin._refusal(code, refusal)
+    proof["findings"] = findings
+    monkeypatch.setattr(zone_ports.jin, "prove", lambda *args, **kwargs: proof)
+    assert prove(zone_ports.cwd, ports=zone_ports) == expected_exit
+    assert capsys.readouterr().out.splitlines()[-1] == last_line

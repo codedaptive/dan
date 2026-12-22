@@ -28,6 +28,11 @@ class LocalZone(LocalGit, ZoneContext):
         return GitAdapter(self.proc, self.files, env=self.env, executable=GIT)
 
     @cached_property
+    def guarded_git(self):
+        from dan.adapters.git import GitAdapter
+        return GitAdapter(self.proc, self.files, env=self.env, guarded=True)
+
+    @cached_property
     def jin(self):
         from dan.adapters.ccjin import Ccjin
         return Ccjin(self.proc, str(ROOT / "bin/ccjin"))
@@ -37,9 +42,24 @@ class LocalZone(LocalGit, ZoneContext):
         from dan.adapters.wuji import Wuji
         return Wuji(self.proc, self.files, self.clock, binary=ccwuji_binary(self.files.expanduser), env=self.env)
 
+    def request_changes(self, root: Path) -> list[str] | None:
+        from dan.hooks.zone_guard.git_changes import git_changes
+        from dan.hooks.zone_guard.wuji_kind import wuji_kind
+        ctx = SimpleNamespace(ports=SimpleNamespace(guarded=self.guarded_git, files=self.files))
+        record = wuji_kind(ctx, root)
+        if record is None or record[0] != "request" or not isinstance(record[1], str) or not record[1]:
+            return None
+        ctx.LANE = record[1]
+        return git_changes(ctx, root)
+
     def tree_cpu(self, pid):
         from dan.buildq.process_table import process_table, tree_cpu
         return tree_cpu(pid, process_table(self.proc), sample=self.proc.cpu_seconds)
+
+    def job_pid_alive(self, job):
+        from dan.buildq.pid_started import pid_started
+        started = pid_started(job)
+        return started is not None and self.proc.pid_alive(job["pid"], started=started)
 
 
 def zone_ports():

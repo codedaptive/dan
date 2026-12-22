@@ -6,11 +6,12 @@ from pathlib import Path
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.integration as landing_integration
 import dan.landing.publication.followups as publication_followups
+import dan.landing.folders.partner_words as folders_partner_words
 from dan.landing.land_files import (
     SETS_FILE,
 )
-from dan.landing.shared.records import request_names
-from dan.model.errors import GitError, JjError
+from dan.landing.folders.head_partners import head_partners
+from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -35,26 +36,23 @@ def request_partners(ports: LandingPorts, team: Team, zone: str, wo: str) -> lis
     """The request's --with words (SPEC v5.5 §17 step 2): ZONE/REQUEST for a partner request, ZONE for a partner
     zone. Wuji's own answer comes first: the partners `ccwuji status` names in the record's tree. Wuji names no
     partner whose side adds nothing over the base, so when it names none (or the record has no folder, or ccwuji
-    refuses) the answer is the partners wo-cut --with wrote in land's record. A request with no record has none."""
+    refuses) the answer is the partners wo-cut --with wrote in land's record. A partner request that is not open
+    (partners.open_request) is named by its zone. A request with no record has none."""
     path = team.wo_file(wo)
     if not ports.files.exists(path):
         return []
     record = json.loads(ports.files.read_text(path))
-    return _wuji_partners(ports, record.get("tree")) or record.get("partners") or []
+    return folders_partner_words.partner_words(ports, team, _wuji_partners(ports, record.get("tree")), record.get("partners"))
 
 
-def _wuji_partners(ports: LandingPorts, tree: str | None) -> list[str]:
+def _wuji_partners(ports: LandingPorts, tree: str | None) -> list[dict]:
     if not tree or not ports.files.is_dir(Path(tree)):
         return []
     try:
         answer = ports.history.codeteam_ccwuji(["status"], tree, actor=None)
     except JjError:
         return []
-    # Wuji knows a request by its workspace name, rwt-<wo> (wuji_partner); the word names it by its work order.
-    return [
-        f"{p['zone']}/{p['request'].removeprefix('rwt-')}" if p.get("request") else p["zone"]
-        for p in answer.get("partners", ())
-    ]
+    return list(answer.get("partners", ()))
 
 
 def landing_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:
@@ -126,39 +124,9 @@ def _read_record(ports: LandingPorts, f: Path) -> dict | None:
 
 def warn_missing_partners(ports: LandingPorts, team: Team, zone: str, partners: list[str]) -> None:
     """Trace unpublished zone commits back to their cuts. A join can strip the partner parents."""
-    branch = f"refs/heads/zone/{zone}"
-    try:
-        commits = ports.git_history.log(
-            str(team.repo), (branch,), exclude=(f"refs/heads/{team.m.get('base', 'main')}",)
-        )
-    except GitError:
-        # The first cut can precede creation of the zone branch. Advice must not block a cut.
-        return
-    named = {zone, *(word.partition("/")[0] for word in partners)}
-    seen = set()
-    for commit in commits:
-        for wo in request_names(commit.message):
-            if not wo or wo in seen or Path(wo).name != wo:
-                continue
-            seen.add(wo)
-            for word in _cut_partners(ports, team, zone, wo):
-                partner = word.partition("/")[0]
-                if partner and partner not in named:
-                    named.add(partner)
-                    ports.emit(f"zone/{zone}'s head needs {partner}'s commits (via {commit.oid[:12]}); "
-                               f"cut with --with {partner}", file=ports.stderr())
-
-
-def _cut_partners(ports: LandingPorts, team: Team, zone: str, wo: str) -> list[str]:
-    """A recut can have a live record while the previous join is still in the retired one."""
-    live = team.wo_file(wo)
-    for path in (live, live.with_suffix(".retired.json")):
-        if ports.files.exists(path):
-            try:
-                record = _read_record(ports, path)
-            except OSError:
-                continue
-            if isinstance(record, dict) and record.get("zone") == zone and "joined" in record:
-                words = record.get("partners")
-                return [word for word in words if isinstance(word, str)] if isinstance(words, list) else []
-    return []
+    named = {word.partition("/")[0] for word in partners}
+    via: dict[str, str] = {}
+    for partner in head_partners(ports, team, zone, via=via):
+        if partner not in named:
+            ports.emit(f"zone/{zone}'s head needs {partner}'s commits (via {via[partner][:12]}); "
+                       f"cut with --with {partner}", file=ports.stderr())

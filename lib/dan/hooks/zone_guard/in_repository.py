@@ -1,15 +1,6 @@
+from dan.hooks.zone_guard.git_common_dir import git_common_dir
 from dan.hooks.zone_guard.lane_copy import lane_copy
 from dan.hooks.zone_guard.worktree_root import worktree_root
-
-
-def _common_dir(ctx, folder):
-    """folder's git common dir, absolute and resolved; None on a git error."""
-    # Only this folder's own git, never a parent's; the caller's GIT_* would point git elsewhere.
-    from dan.model.errors import GitError
-    try:
-        return ctx.ports.files.realpath(ctx.ports.guarded.git_dir(str(folder), common=True))
-    except GitError:
-        return None
 
 
 def in_repository(ctx, p):
@@ -33,5 +24,5 @@ def in_repository(ctx, p):
         return True
     if not ctx.SWT:
         return False
-    mine = _common_dir(ctx, wt)
-    return mine is not None and mine == _common_dir(ctx, ctx.SWT)
+    mine = git_common_dir(ctx, wt)
+    return mine is not None and mine == git_common_dir(ctx, ctx.SWT)

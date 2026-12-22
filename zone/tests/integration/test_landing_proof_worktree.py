@@ -1,0 +1,95 @@
+import os
+import shutil
+import signal
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from dan.landing.checks.proof import prove_at
+from dan.landing.folders import join as joining
+from dan.testing.landing_jobs import isolate
+from dan.program.landing_commands import commands
+from test_land_folders_ccwuji_join import real_join_case
+
+
+@pytest.fixture
+def real_case(tmp_path, monkeypatch):
+    isolate(monkeypatch, joining, "git", "now")
+    repo, ports, team, wuji, request, git = real_join_case(tmp_path, monkeypatch)
+    find_tool = ports.find_tool
+    monkeypatch.setattr(ports, "find_tool", lambda name: (None, []) if name == "ccting" else find_tool(name))
+    return repo, ports, team, request, git
+
+
+@pytest.fixture(params=["folder-gone", "git-file-gone"])
+def stale_tree(real_case, tmp_path, request):
+    repo, _, _, _, git = real_case
+    scratch = tmp_path / "dan-proof-stale"
+    scratch.mkdir()
+    tree = scratch / "tree"
+    git(repo, "worktree", "add", "--detach", str(tree), "HEAD")
+    if request.param == "folder-gone":
+        shutil.rmtree(tree)
+    else:
+        (tree / ".git").unlink()
+    listing = git(repo, "worktree", "list", "--porcelain")
+    assert str(tree) in listing and "prunable " in listing
+    return tree
+
+
+def test_prove_at_prunes_stale_worktree(real_case, stale_tree, capsys):
+    repo, ports, team, _, git = real_case
+    answer = None
+    error = None
+    try:
+        answer = prove_at(ports, team, git(repo, "rev-parse", "HEAD"), level="zut", base="HEAD^")
+    except (Exception, SystemExit) as exc:
+        error = repr(exc)
+    assert error is None, (error, capsys.readouterr().err)
+    assert answer["exit"] == 0
+    assert "dan-proof-" not in git(repo, "worktree", "list", "--porcelain")
+
+
+def test_join_prunes_stale_worktree(real_case, stale_tree, capsys):
+    repo, ports, team, request, git = real_case
+    tip = git(request, "rev-parse", "HEAD")
+    error = None
+    try:
+        joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
+    except (Exception, SystemExit) as exc:
+        error = repr(exc)
+    assert error is None, (error, capsys.readouterr().err)
+    assert git(repo, "rev-parse", "zone/app") == tip
+    assert "dan-proof-" not in git(repo, "worktree", "list", "--porcelain")
+
+
+def test_join_proof_sigterm_cleans_worktree(real_case):
+    repo, ports, team, request, git = real_case
+    observed = []
+
+    def prove(root, *, level, base=None, within=None, env=None):
+        is_request = Path(root) == request
+        if not is_request:
+            handler = signal.getsignal(signal.SIGTERM)
+            observed.append(handler)
+            if handler != signal.SIG_DFL:
+                os.kill(os.getpid(), signal.SIGTERM)
+        row = {"test": "tests/unit/test_x.py::test_y", "result_id": "result-1", "outcome": "fail",
+               "seconds": 0.0, "answered": True, "disputed": False}
+        return {"exit": int(is_request), "inventory": 1, "answered": 1, "ran": 0, "remaining": 0,
+                "tests": [row] if is_request else [], "refusal": None, "findings": [], "feedback": []}
+
+    ports.jin = SimpleNamespace(prove=prove)
+    previous = signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    exit_code = None
+    try:
+        try:
+            commands(ports)["join"](team, SimpleNamespace(wo="R"))
+        except SystemExit as exc:
+            exit_code = exc.code
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    assert observed and observed[0] != signal.SIG_DFL
+    assert exit_code == 143
+    assert "dan-proof-" not in git(repo, "worktree", "list", "--porcelain")

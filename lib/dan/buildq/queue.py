@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from dan.buildq.lock_wait_seconds import lock_wait_seconds
 from dan.buildq.read_json import read_json
+from dan.buildq.runner.job_env_keep import job_env_keep
 from dan.buildq.tick_seconds import tick_seconds
 from dan.buildq.well_formed import well_formed
 from dan.model.errors import LockStall
@@ -30,6 +31,8 @@ def queue_lock(ports, q):
 
 def store_job(ports, q, ticket, job):
     saved = ports.rules.settled_env(job)
+    if "env" in saved:
+        saved = {**saved, "env": job_env_keep(saved["env"])}
     ports.files.write_atomic(q / f"{ticket}.json", json.dumps(saved), mode=0o600)
     return saved
 
@@ -72,6 +75,9 @@ class Queue:
             if job is None or (expect and job.get("state") != expect):
                 return None
             job.update(change)
+            if change.get("state") == "queued":
+                job.pop("lane", None)
+                job.pop("lane_reason", None)
             return store_job(self.ports, self.q, ticket, job)
         finally:
             self.ports.files.unlock(fd)

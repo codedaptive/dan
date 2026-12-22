@@ -1,4 +1,3 @@
-"""Slot admission, waiting and fallback."""
 from dan.paths.worktree import worktree_team
 import json
 from pathlib import Path
@@ -6,7 +5,9 @@ from pathlib import Path
 from dan.buildq.launch import start_runner
 from dan.buildq.pid_started import pid_started
 from dan.buildq.queue import queue_lock, store_job
+from dan.buildq.slot.heartbeat_age import heartbeat_age
 from dan.buildq.slot.queued_twin import queued_twin
+from dan.buildq.slot.runner_alive import runner_alive
 from dan.buildq.slot.served import Served
 from dan.buildq.slot.worktree import build_worktree
 from dan.model.errors import QueueUnavailable
@@ -42,7 +43,8 @@ def slot_class(ports):
     return "dev"
 
 
-def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=stamp, front=False) -> Path:
+def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=stamp, front=False,
+              estimate: float | None = None) -> Path:
     worktree = build_worktree(ports)
     ticket = format_stamp(ports.clock.now(), Stamp.TICKET) + "-" + ports.ticket_suffix()
     job = {"ticket": ticket, "kind": "slot", "class": slot_class(ports), "key": f"slot {name}", "command": [name, *args],
@@ -52,6 +54,8 @@ def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=s
            "record": None, "cost": None, "estimated_start": None, "warm_lock": warm_lock(ports), "test_flags": [],
            "tool": name, "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
            "position": None}
+    if name == "ccjin":
+        job["jin_estimate_min"] = estimate
     if binary:
         job["binary"] = binary
     if front:
@@ -62,15 +66,6 @@ def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=s
             return twin
         store_job(ports, q, ticket, job)
     return q / f"{ticket}.json"
-
-
-def runner_alive(ports, q):
-    """The runner holds Q/.runner.lock while it serves Q, so a lock this probe can take means none serves it."""
-    token = ports.files.lock(q / ".runner.lock", timeout=0)
-    if token is None:
-        return True
-    ports.files.unlock(token)
-    return False
 
 
 def ensure_runner(ports, q):
@@ -87,13 +82,6 @@ def ensure_runner(ports, q):
             return deadline
         ports.clock.sleep(0.02)
     raise QueueUnavailable(f"the runner did not come alive within {wait:g} s")
-
-
-def heartbeat_age(ports, q):
-    try:
-        return ports.clock.now() - json.loads(ports.files.read_text(q.parent / "queue-runner.json"))["beat"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return float("inf")
 
 
 def wait_in_queue(ports, q, jf, quiet_until):
@@ -176,14 +164,14 @@ def wait_for_same_build(ports, q, name, args):
         ports.clock.sleep(5)
 
 
-def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False) -> Path | None:
-    """Return our job file or a direct fallback, or raise Served for a completed twin."""
+def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False,
+                  estimate: float | None = None) -> Path | None:
     q = queue_path(ports.env, ports.expand, lambda: ports.root)
     jf = None
     try:
         while True:
             wait_for_same_build(ports, q, name, args)
-            path = write_job(ports, q, name, args, binary=binary, front=front)
+            path = write_job(ports, q, name, args, binary=binary, front=front, estimate=estimate)
             if not Served.wait_if_joined(ports, path, name):
                 jf = path
                 break

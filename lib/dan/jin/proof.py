@@ -8,7 +8,13 @@ def _valid(row):
             and isinstance(row["test"], str) and isinstance(row["outcome"], str)
             and (row["result_id"] is None or isinstance(row["result_id"], str))
             and isinstance(row["answered"], bool) and isinstance(row["disputed"], bool)
-            and (row["seconds"] is None or type(row["seconds"]) in (float, int)))
+            and (row["seconds"] is None or type(row["seconds"]) in (float, int))
+            and ("not_kept" not in row or _valid_not_kept(row["not_kept"])))
+
+
+def _valid_not_kept(not_kept):
+    return (isinstance(not_kept, dict) and not_kept.get("reason") in ("untracked", "changed")
+            and isinstance(not_kept.get("path"), str))
 
 
 def read_proof(proof: dict) -> Proof:
@@ -27,10 +33,10 @@ def read_proof(proof: dict) -> Proof:
 
 
 def _complete_rows(proof):
-    # Held answers need no row. A failure may leave selected tests pending.
     rows = proof["tests"]
-    pending = [row for row in rows if row["result_id"] is None]
-    completed = len(rows) - len(pending)
-    return (proof["ran"] <= completed <= proof["ran"] + proof["answered"]
-            and len(pending) <= proof["remaining"]
-            and all(row["outcome"] == "unproven" for row in pending))
+    skipped = proof.get("skipped")
+    skipped = len(skipped) if isinstance(skipped, list) else (skipped if type(skipped) is int else 0)
+    pending = [row for row in rows if row["result_id"] is None and row["outcome"] == "unproven"]
+    return (len(pending) <= proof["remaining"]
+            and proof["ran"] + proof["remaining"] <= len(rows)
+            <= proof["answered"] + proof["ran"] + skipped + proof["remaining"])

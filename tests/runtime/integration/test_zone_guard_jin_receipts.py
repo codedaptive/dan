@@ -21,17 +21,20 @@ def lane_tree(tmp_path_factory):
     receipt = repo / "validation/jin/receipt.json"
     receipt.parent.mkdir(parents=True)
     receipt.write_text("{}\n")
+    plain = home / "devlop/codeteam-team/wo/Widget/plain"
+    (plain / "validation/jin").mkdir(parents=True)
+    (plain / "validation/jin/receipt.json").write_text("{}\n")
     (team / "team").mkdir()
     (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "validation"}}}))
     manifests = {}
-    for name, root_files in (("jin", '["tao.toml", "jin.toml", "validation"]'),
-                             ("no-jin", '["tao.toml", "validation"]')):
+    for name, key, root_files in (("jin", "jin = 2\n", '["tao.toml", "jin.toml", "validation"]'),
+                                  ("no-jin", "", '["tao.toml", "validation"]')):
         manifest = team / f"{name}.toml"
-        manifest.write_text('product = "codeteam"\n\n[land]\nroot_files = ' + root_files +
+        manifest.write_text('product = "codeteam"\n\n[land]\n' + key + 'root_files = ' + root_files +
                             '\n\n[[lanes]]\nname = "Widget"\npath = "validation"\n')
         manifests[name] = manifest
     (repo / ".git").mkdir()
-    yield SimpleNamespace(home=home, repo=repo, manifests=manifests)
+    yield SimpleNamespace(home=home, repo=repo, plain=plain, manifests=manifests)
 
 
 @pytest.mark.parametrize("session,manifest,tool,path,exit_code", [
@@ -41,6 +44,7 @@ def lane_tree(tmp_path_factory):
     pytest.param("lane", "no-jin", "Edit", "validation/jin/receipt.json", 0, id="no-jin-edit"),
     pytest.param("lane", "jin", "Edit", "VALIDATION/Jin/receipt.json", 2, id="jin-edit-mixed-case"),
     pytest.param("staff", "jin", "Edit", "validation/jin/receipt.json", 2, id="staff-jin-edit"),
+    pytest.param("staff", "jin", "Edit", "{plain}/validation/jin/receipt.json", 2, id="staff-jin-edit-plain"),
     pytest.param("staff", "no-jin", "Edit", "validation/jin/receipt.json", 0, id="staff-no-jin-edit"),
 ])
 def test_integration_zone_guard_jin_receipts(lane_tree, session, manifest, tool, path, exit_code):
@@ -53,6 +57,7 @@ def test_integration_zone_guard_jin_receipts(lane_tree, session, manifest, tool,
                 "CODETEAM_SESSION": "Widget" if session == "lane" else "Kong-X"})
     if session == "lane":
         env.update({"CODETEAM_ZONE": "validation", "CODETEAM_SWT": str(tree.repo)})
+    path = path.format(plain=tree.plain)
     tool_input = {"command": "ccjin receipts"} if tool == "Bash" else {"file_path": str(tree.repo / path)}
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(tree.repo)}
     result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)

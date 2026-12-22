@@ -10,6 +10,7 @@ from dan.zone.pause_until import pause_until
 from dan.zone.print_done import print_done
 from dan.zone.print_waiting import print_waiting
 from dan.zone.read_job import read_job
+from dan.zone.run_beating import run_beating
 from dan.zone.runner_held import runner_held
 
 
@@ -56,6 +57,26 @@ def _no_runner(ticket, job, runs_here, why):
     return 4, job
 
 
+def _hung_reason(held, age, stale, started, *, ports):
+    if not held or run_beating(held, age, stale):
+        return None
+    if age is not None:
+        return f"last beat {int(age)} s ago"
+    return "no beat" if ports.clock.now() - started >= stale else None
+
+
+def _continue_wait(q, ticket, job, held, runs_here, deadline, *, ports):
+    if deadline and ports.clock.now() >= deadline:
+        print_waiting(q, job, ports=ports)
+        return 4, job
+    if not held:
+        why = ensure_runner(q, deadline=deadline, ports=ports)
+        if why and job["state"] == "queued" and not (runs_here and deadline):
+            return _no_runner(ticket, job, runs_here, f"the runner could not start: {why}")
+    pause_until(deadline, ports=ports)
+    return None
+
+
 def wait_job(q, ticket, max_s, runs_here=False, deadline=None, *, ports):
     """Poll the job every CODETEAM_BUILDQ_TICK until it is done or broken, or until the deadline (epoch seconds)
     when one is given, else until max_s seconds pass (0: no limit); no sleep between polls runs past that limit.
@@ -63,8 +84,9 @@ def wait_job(q, ticket, max_s, runs_here=False, deadline=None, *, ports):
     `BROKEN: <reason> (exit N[, <exit_reason>])` line, the job's exit as its record holds it, or `exit unknown` for a
     gone job answer_gone_job answers), 2 no such job.
     A job the queue still shows running whose process is gone (_gone_since: a dead pid, or a null pid while no runner
-    serves the queue) is answered whatever the deadline, at once when the runner is hung (holds its lock, no beat
-    within CODETEAM_BUILDQ_STALE; not for a fallback job), else after CODETEAM_BUILDQ_GONE_GRACE seconds
+    serves the queue) is answered whatever the deadline, at once when the runner is hung (holds its lock and its beat
+    is older than CODETEAM_BUILDQ_STALE or missing after this wait has lasted that long; not for
+    a fallback job), else after CODETEAM_BUILDQ_GONE_GRACE seconds
     (_report_gone): answer_gone_job reads it as buildq settles an adopted job, done (0) from a fresh record for a job
     with a pid, else broken (3); the job file is left as it is. A null pid under a live, beating runner is never
     answered.
@@ -73,8 +95,9 @@ def wait_job(q, ticket, max_s, runs_here=False, deadline=None, *, ports):
     itself (run_fallback); otherwise it prints why and returns 4. A queued job whose runner could not be started does
     the same, except that a runs_here wait with a deadline goes on restarting the runner until it. A running job's
     wait goes on when the runner could not start: its process is watched."""
+    started = ports.clock.now()
     if deadline is None:
-        deadline = ports.clock.now() + max_s if max_s else None
+        deadline = started + max_s if max_s else None
     stale = env_seconds("CODETEAM_BUILDQ_STALE", 60, env=ports.env)
     gone = None
     while True:
@@ -84,19 +107,13 @@ def wait_job(q, ticket, max_s, runs_here=False, deadline=None, *, ports):
             return 2, None
         if (code := _settled(q, job, ports=ports)) is not None:
             return code, job
-        age = beat_age(q, ports=ports)
-        hung = age is not None and age > stale and runner_held(q, ports=ports)
+        held = runner_held(q, ports=ports)
+        reason = _hung_reason(held, beat_age(q, ports=ports), stale, started, ports=ports)
+        hung = reason is not None
         gone = _gone_since(q, job, gone, hung, ports=ports)
         if gone and _report_gone(job, gone, hung, ports=ports):
             return answer_gone_job(q, job, ports=ports, hung=hung)
         if job["state"] == "queued" and hung:
-            return _no_runner(ticket, job, runs_here, f"the runner is not responding (last beat {int(age)} s ago)")
-        if deadline and ports.clock.now() >= deadline:
-            print_waiting(q, job, ports=ports)
-            return 4, job
-        # A submitter with a deadline keeps restarting the runner until then (its wait is bounded); with none, it
-        # falls back rather than wait forever on a queue no runner serves.
-        if (not runner_held(q, ports=ports) and (why := ensure_runner(q, deadline=deadline, ports=ports)) and job["state"] == "queued"
-                and not (runs_here and deadline)):
-            return _no_runner(ticket, job, runs_here, f"the runner could not start: {why}")
-        pause_until(deadline, ports=ports)
+            return _no_runner(ticket, job, runs_here, f"the runner is not responding ({reason})")
+        if result := _continue_wait(q, ticket, job, held, runs_here, deadline, ports=ports):
+            return result

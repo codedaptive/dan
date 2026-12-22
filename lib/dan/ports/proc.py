@@ -24,8 +24,8 @@ class Proc(Protocol):
 
     def run(self, argv: Sequence[str], *, cwd: str | None = None, env: dict[str, str] | None = None,
             timeout: float | None = None, capture: Capture = "both", stdin: bytes | None = b"",
-            new_session: bool = False, log: str | None = None) -> Result:
-        """Return even a failed exit. None inherits cwd, environment or stdin. A log combines both streams."""
+            new_session: bool = False, log: str | None = None, stdout_log: str | None = None,
+            stderr_log: str | None = None) -> Result:
         ...
 
     def spawn_detached(self, argv: Sequence[str], *, cwd: str | None = None, env: dict[str, str] | None = None,
@@ -55,7 +55,6 @@ class Proc(Protocol):
         ...
 
     def interrupt_on_term(self) -> AbstractContextManager[None]:
-        """Raise KeyboardInterrupt on SIGTERM in this scope, restoring the previous handler on exit."""
         ...
 
     def pump_lines(self, pid: int, receive: Callable[[bytes], None]) -> Callable[[float], None]:
@@ -74,6 +73,8 @@ class Proc(Protocol):
     def descendants(self, pid: int) -> list[int]:
         """Snapshot descendants before a signal can orphan them, excluding the caller's own subtree."""
         ...
+
+    def ancestors(self, pid: int) -> list[int]: ...
 
     def kill_tree(self, pid: int, sig: int) -> None:
         """Signal children first, excluding the runner and its subtree. Ignore gone or inaccessible targets."""

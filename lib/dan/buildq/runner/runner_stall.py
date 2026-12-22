@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import sys
-
+from dan.buildq.runner.say import say
 from dan.model.errors import LockStall
 
 
@@ -26,8 +25,8 @@ class RunnerStall:
         except LockStall:
             raise
         except Exception as error:
-            print(f"buildq: job {stall.ticket} could not settle after the runner {stall}: {type(error).__name__}: "
-                  f"{error}", file=sys.stderr, flush=True)
+            say(f"buildq: job {stall.ticket} could not settle after the runner {stall}: {type(error).__name__}: "
+                f"{error}")
             return
         self.stall = None
 
@@ -42,8 +41,7 @@ class RunnerStall:
             return
         over, rc = self.ended(job)
         if not over:
-            print(f"buildq: job {stall.ticket} keeps running: its process is alive after the runner {stall}",
-                  file=sys.stderr, flush=True)
+            say(f"buildq: job {stall.ticket} keeps running: its process is alive after the runner {stall}")
             return
         self.settle_over(job, rc, reason)
         self.forget_child(stall.ticket)

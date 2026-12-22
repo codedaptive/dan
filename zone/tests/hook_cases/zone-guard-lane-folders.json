@@ -473,7 +473,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/zone/bin/codeteam/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/zone/bin/codeteam/x` is in the cli lane's folder. You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
       },
       {
         "mode": "pretool",
@@ -486,7 +486,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/cli/zone/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/cli/zone/x` is in another lane's folder. You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
       },
       {
         "mode": "pretool",
@@ -499,7 +499,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x` is in another lane's folder. You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x (write) to team/guard-allow.toml; it takes effect on your next call.\n"
       },
       {
         "mode": "pretool",
@@ -512,7 +512,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/notes.txt` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/walled/team-x/zwt/notes.txt (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/notes.txt` is in another lane's folder. You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/walled/team-x/zwt/notes.txt (write) to team/guard-allow.toml; it takes effect on your next call.\n"
       }
     ]
   },
@@ -649,7 +649,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/missing-walled/team-x/zwt/zone/bin/codeteam/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/missing-walled/team-x/zwt/zone/bin/codeteam/x` is in the cli lane's folder. You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
       }
     ]
   },
@@ -786,7 +786,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x` is in another lane's folder. You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
       },
       {
         "mode": "pretool",

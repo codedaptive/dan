@@ -32,6 +32,8 @@ from dan.landing.landing.backout import cmd_back_out
 from dan.landing.landing.change import cmd_land_change
 from dan.landing.landing.drain import cmd_drain_check
 from dan.landing.landing.verdict import cmd_land_verdict
+from dan.landing.moves.cmd_zone_moves import cmd_zone_moves
+from dan.landing.positions.file_fix_forwards import cmd_file_fix_forwards
 from dan.landing.positions.guard import cmd_accept_positions
 from dan.landing.positions.sync import cmd_keep_sync
 from dan.landing.publication.backfill import cmd_backfill_wos
@@ -56,6 +58,7 @@ from dan.landing.review.reports import cmd_first_time
 from dan.landing.review.reviewed import cmd_reviewed
 from dan.landing.review.validation import cmd_validate_suite
 from dan.landing.runners.service import cmd_service
+from dan.landing.shared.exit_on_term import exit_on_term
 from dan.landing.v2_move.migrate import cmd_migrate
 from dan.landing.validation.bisect import cmd_alpha_bisect
 from dan.landing.validation.install import cmd_alpha_install
@@ -76,6 +79,11 @@ def native_errors(errors, job, ports, *args, **kwargs):
         if error.__cause__ is not None:
             raise error.__cause__ from None
         raise
+
+
+def _proof_command(job, ports, team, a):
+    with ports.term_handlers(exit_on_term):
+        return native_errors((FileError, ProcessError), job, ports, team, a)
 
 
 def commands(ports):
@@ -108,10 +116,11 @@ def commands(ports):
         "wo-hold": partial(cmd_wo_hold, ports=ports),
         "folder-remove": partial(native_errors, (FileError, ProcessError), cmd_folder_remove, ports),
         "folder-widen": partial(cmd_folder_widen, ports),
+        "zone-moves": partial(cmd_zone_moves, ports),
         DRAIN_CHECK: partial(cmd_drain_check, ports),
         "set": partial(cmd_set, ports),
-        "join": partial(native_errors, (FileError, ProcessError), cmd_join, ports),
-        "zit": partial(native_errors, (FileError, ProcessError), cmd_zit, ports),
+        "join": partial(_proof_command, cmd_join, ports),
+        "zit": partial(_proof_command, cmd_zit, ports),
         "squash": partial(cmd_squash, ports),
         "squash-withdraw": partial(cmd_squash_withdraw, ports),
         "show": partial(cmd_show, ports),
@@ -129,6 +138,7 @@ def commands(ports):
         "install-hook": partial(cmd_install_hook, ports),
         "ensure-ccwuji": partial(native_errors, (FileError, ProcessError), cmd_ensure_ccwuji, ports),
         "accept-positions": partial(cmd_accept_positions, ports),
+        "file-fix-forwards": partial(cmd_file_fix_forwards, ports),
         "keep-sync": partial(cmd_keep_sync, ports),
         "docs-next": partial(cmd_docs_next, ports),
         "docs-done": partial(cmd_docs_done, ports),

@@ -52,11 +52,20 @@ def _work_order_base(ports: LandingPorts, team: Team, top: Path, here: Path) -> 
             continue
         zone = rec.get("zone")
         if isinstance(zone, str) and zone:
-            return _merge_base(ports, top, f"zone/{zone}")
+            return _request_base(ports, team, top, zone, rec.get("wo"))
         boundary = rec.get("zone_boundary")
         if isinstance(boundary, str) and boundary:
             return boundary
     return None
+
+
+def _request_base(ports: LandingPorts, team: Team, top: Path, zone: str, wo: str | None) -> str:
+    if not wo or not ports.request_partners(team, zone, wo):
+        return _merge_base(ports, top, f"zone/{zone}")
+    base = ports.wuji_base(top)
+    if not base:
+        raise RuntimeError(f"ccwuji status: cannot read partner merge base for {top}")
+    return base
 
 
 def _merge_base(ports: LandingPorts, top: Path, ref: str) -> str:

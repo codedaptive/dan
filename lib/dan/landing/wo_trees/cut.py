@@ -79,8 +79,7 @@ def cmd_wo_cut(ports: LandingPorts, team, a):
 
 def _cut_zone_and_partners(ports: LandingPorts, team, zone, wo, staff_as_orc, recut, partners):
     zone = cut_zone(ports, team, zone, wo, staff_as_orc, recut)
-    if partners:
-        partners = ports.cut_partners(team, zone, wo, partners)
+    partners = ports.cut_partners(team, zone, wo, list(partners or [])) or partners
     warn_missing_partners(ports, team, zone, partners or [])
     return zone, partners
 

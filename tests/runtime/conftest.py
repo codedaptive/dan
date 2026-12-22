@@ -1,6 +1,7 @@
 """In-memory runtime fixtures, selector helpers and independent hook fixtures."""
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +12,76 @@ from branch_cases import branch_team  # noqa: E402
 from picks import picks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class UnreadableInput:
+    def read(self, *args, **kwargs):
+        raise AssertionError("stdin was read")
+
+    def readline(self, *args, **kwargs):
+        raise AssertionError("stdin was read")
+
+    def isatty(self):
+        raise AssertionError("stdin was inspected")
+
+
+@pytest.fixture
+def init_git_team(tmp_path, monkeypatch):
+    from dan.program.session import open_session, runtime_ports
+
+    for key in list(os.environ):
+        if key.startswith(("CODETEAM_", "GIT_", "JJ_")):
+            monkeypatch.delenv(key)
+    home = tmp_path / "home"
+    home.mkdir()
+    for key, value in {
+        "HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "GIT_CEILING_DIRECTORIES": str(tmp_path),
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(sys, "stdin", UnreadableInput())
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repo), *args], check=True, text=True,
+                              capture_output=True).stdout.strip()
+
+    def make(branch="develop", base="develop", extra=""):
+        git("init", "-q", "-b", branch)
+        git("commit", "-q", "--allow-empty", "-m", "initial")
+        manifest = tmp_path / "team.toml"
+        manifest.write_text(f'product = "p"\nrepo = {json.dumps(str(repo))}\nbase = "{base}"\n'
+                            f'worktree_root = {json.dumps(str(tmp_path / "team"))}\n{extra}'
+                            '[[lanes]]\nname = "runtime"\npath = "runtime"\n'
+                            '[land]\nenabled = true\nv55 = true\n')
+        session = open_session(runtime_ports(), None)
+        return session, session.Team(manifest)
+
+    return home, git, make
+
+
+@pytest.fixture
+def mirror_team(init_git_team, tmp_path):
+    _, git, make = init_git_team
+    origin = tmp_path / "example.git"
+    private = tmp_path / "example-backup.git"
+    session, team = make(extra='mirror_remote = "backup"\n')
+    for name, repo in (("origin", origin), ("backup", private)):
+        subprocess.run(["git", "init", "--bare", "-q", str(repo)], check=True)
+        git("remote", "add", name, str(repo))
+    git("branch", "lane/cli")
+
+    def refs(repo):
+        output = subprocess.run(
+            ["git", "-C", str(repo), "for-each-ref", "--format=%(refname) %(objectname)", "refs/backup/"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        return dict(line.split() for line in output.splitlines())
+
+    return session, team, git, origin, private, refs
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -34,6 +105,7 @@ def runtime_session(shared_files):
     from dan.testing.runtime import runtime_ports
 
     ports = runtime_ports(shared_files)
+    ports.files.ensure_folder(Path("/mirror"))
     session = Session(ports)
     session.AUTO_MODE_ENVIRONMENT = session.launch_environment()
     session.MCP_FILE = ports.checkout / "mcp.json"
@@ -51,8 +123,9 @@ def branch_git(runtime_session):
         responses = {
             ("worktree", "list", "--porcelain"): worktrees,
             ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"): local,
+            ("remote", "get-url", "origin"): "url",
             ("ls-remote", "--heads", "origin"): heads,
-            ("ls-remote", "origin", "refs/backup/*"): backup,
+            ("ls-remote", "/mirror", "refs/backup/*"): backup,
         }
 
         responses.update(merge_base or {})
@@ -305,7 +378,7 @@ def request_tree():
 def request_sweep(runtime_session, tmp_path):
     t = branch_team({"land": {"enabled": True, "v55": True}}, tmp_path / "repo")
     t.root = tmp_path
-    t.backup = True
+    t.mirror_remote = "/mirror"
     t.repo_name = "repo"
     t.lane_dir = lambda name: tmp_path / "workcrews" / name
     path = tmp_path / "wo" / "z" / "item"
@@ -317,7 +390,7 @@ def request_sweep(runtime_session, tmp_path):
         args = argv[3:]
         stdout = ""
         rc = 0
-        if args == ["ls-remote", "origin", "refs/backup/*"]:
+        if args == ["ls-remote", "/mirror", "refs/backup/*"]:
             stdout = "abc\trefs/backup/req/z/rwt-item\n"
         elif args == ["log", "--format=%H", "--grep=^Request: item$", "-1"]:
             stdout = "abc\n"
@@ -331,6 +404,46 @@ def request_sweep(runtime_session, tmp_path):
     files = runtime_session.ports.files
     runtime_session.ports.proc.programs["git"] = run
     return t, path, calls
+
+
+@pytest.fixture
+def cmd_sweep_team(runtime_session, request_sweep):
+    from dan.model.process import Result
+
+    t, _, calls = request_sweep
+    files = runtime_session.ports.files
+    t.home = t.root / "team"
+    t.team_file = t.home / "team.json"
+    t.sessions_file = t.home / "sessions.json"
+    t.assistants = []
+    t.scratchpad = lambda name: t.home / "scratchpad" / name
+    files.ensure_folder(t.home / "v2")
+    files.write_text(t.team_file, json.dumps({"lanes": {"z": {}}}))
+    files.write_text(t.home / "v2" / "up", "")
+    trees = [t.root / ".claude" / "worktrees" / name for name in ("agent-a123", "item-b")]
+    for tree in trees:
+        files.ensure_folder(tree)
+    runtime_session.ports.state.cwds = []
+
+    def git(request):
+        argv = list(request.argv)
+        calls.append(argv)
+        args = argv[3:]
+        out = ""
+        rc = 0
+        if args == ["worktree", "list", "--porcelain"]:
+            out = "".join(f"worktree {tree}\nHEAD abc\nbranch refs/heads/{tree.name}\n\n"
+                          for tree in trees if files.is_dir(tree))
+        elif args == ["log", "HEAD", "--since=60.days", "--format=%(trailers:key=Worktree,valueonly)"]:
+            out = "agent-a123\nitem-b\n"
+        elif args[:2] == ["worktree", "remove"]:
+            files.remove_tree(args[2])
+        elif args[:1] == ["rev-parse"]:
+            rc = 1
+        return 0, Result(rc, out.encode())
+
+    runtime_session.ports.proc.programs["git"] = git
+    return t, trees, calls
 
 
 @pytest.fixture

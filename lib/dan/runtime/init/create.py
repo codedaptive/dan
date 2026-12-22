@@ -16,20 +16,19 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from dan.runtime.git import (
-    git,
-    head_branch,
-)
+from dan.runtime.git import git
+from dan.runtime.init.branch_step import branch_step
 from dan.runtime.init.checks import hand_step_missing
+from dan.runtime.init.discovery_ref import discovery_ref
 from dan.runtime.init.plan import (
-    detached_on_base,
     init_plan,
     init_tiers,
     init_worktrees,
     lane_start,
 )
+from dan.runtime.init.record_lanes import record_lanes
+from dan.runtime.init.add_docs_seat import add_docs_seat
 from dan.runtime.init.provision import (
-    add_docs_seat,
     add_herdr_team,
     halt_new_team,
     install_catalog,
@@ -43,16 +42,13 @@ from dan.runtime.init.provision import (
 def cmd_init(session: Session, t, args):
     ports = session.ports
     git(ports, t.repo, "rev-parse", "--git-dir")
-    v55 = Worktrees.v55_provision(session, t)     # [land] v55's checkout plan; else None
-    # G8 leaves a v5.5 live checkout detached at the base (git checkout --detach), which init accepts too.
-    if head_branch(ports, t.repo) != t.base and not (v55 and detached_on_base(ports, t)):
-        sys.exit(f"{t.repo} must be the checkout of {t.base}; it is on "
-                 f"'{head_branch(ports, t.repo) or 'no branch'}'")
-    Packages.refuse_unowned_packages(session, t)     # a code package under no lane refuses init, --dry-run too, before any write
+    v55 = Worktrees.v55_provision(session, t)
+    new = not ports.files.exists(t.sessions_file)
+    base_ref = discovery_ref(session, t, v55, new)
+    Packages.refuse_unowned_packages(session, t)
     if t.repo != t.design_wt_expected():
         Output.warn(session, f"the base checkout is {t.repo}; the layout puts it at {t.design_wt_expected()}")
     team = Records.load_json(session, t.team_file, {"product": t.product, "lanes": {}})
-    base_ref = t.base
     found = Lanes.discover_lanes(session, t, base_ref)
     if args.all_lanes:
         chosen = found
@@ -68,12 +64,11 @@ def cmd_init(session: Session, t, args):
             sys.exit(f"unknown lanes: {', '.join(unknown)}\nknown: {', '.join(found)}")
         chosen = {n: found[n] for n in names}
 
-    print(f"codeteam init {t.product} ({'v5.5' if v55 else t.mode}): repo {t.repo_name}, base {base_ref}", file=session.ports.stdout())
+    print(f"codeteam init {t.product} ({'v5.5' if v55 else t.mode}): repo {t.repo_name}, base {t.base}", file=session.ports.stdout())
     print(f"  lanes ({len(chosen)}): {', '.join(chosen)}", file=session.ports.stdout())
     print(f"  assistants: {', '.join(t.assistants) or 'none'}; links: {', '.join(t.links) or 'none'}", file=session.ports.stdout())
     print(f"  team folder: {t.root}", file=session.ports.stdout())
-    new = not ports.files.exists(t.sessions_file)     # a new team has no sessions file yet; read before anything is written
-    stop = hand_step_missing(ports, t)        # steps 1, 2 and 9 (new-team.md): done by hand, checked before any write
+    stop = hand_step_missing(ports, t)
     if args.dry_run:
         for path, branch in init_worktrees(session, t, team, chosen, v55):
             print(f"  would create worktree {path} on {branch}", file=session.ports.stdout())
@@ -85,6 +80,7 @@ def cmd_init(session: Session, t, args):
         return
     if stop:
         sys.exit(f"init stops at a hand step:\n  {stop}")
+    branch_step(session, t, team, new)
     add_docs_seat(ports, t, new)
 
     for sub in ("roles", "launch"):
@@ -92,7 +88,7 @@ def cmd_init(session: Session, t, args):
     ports.files.touch(t.general)
     install_catalog(session, t)     # step 8: the agents, from the generator or the bundle
     Bundle.seed_claude_home(session, t)
-    team["lanes"].update(chosen)
+    record_lanes(team, chosen, args.all_lanes)
     team["updated"] = datetime.fromtimestamp(ports.clock.now()).isoformat(timespec="seconds")
     Records.save_json(session, t.team_file, team)
 

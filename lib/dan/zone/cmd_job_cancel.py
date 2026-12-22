@@ -1,17 +1,16 @@
-"""zone-tool job cancel: take queued jobs out of the queue."""
+import signal
 from pathlib import Path
 
+from dan.model.errors import ProcessError
+from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
 from dan.zone.update_job import update_job
 
 
 def cmd_job_cancel(args, *, ports):
-    """zone-tool job cancel <ticket>... | --worktree [PATH]: take queued jobs out of the queue (a running one is left
-    to finish). --worktree: every queued job of this worktree (or PATH). Each cancelled job is marked broken,
-    reason "cancelled", with exit "unknown" and exit_reason "cancelled", so a `job wait` on it returns 3. Bob,
-    2026-11-04: a lane that queued a batch by mistake had no way to withdraw it."""
     q = ports.queue
-    if args[:1] == ["--worktree"]:
+    by_worktree = args[:1] == ["--worktree"]
+    if by_worktree:
         wt = str(ports.files.resolve(ports.cwd / args[1])) if len(args) > 1 else str(Path(ports.git.root(str(ports.cwd))))
         tickets = [j["ticket"] for j in read_jobs(q, ports=ports) if j["state"] == "queued" and j.get("worktree") == wt]
     else:
@@ -22,5 +21,30 @@ def cmd_job_cancel(args, *, ports):
     for t in tickets:
         done = update_job(q, t, when="queued", state="broken", reason="cancelled", exit="unknown",
                           exit_reason="cancelled", finished=ports.clock.now(), ports=ports)
-        print(f"{t}: {'cancelled' if done else 'not queued (running, finished or unknown); left as it is'}")
+        print(f"{t}: {'cancelled' if done else _NOT_QUEUED if by_worktree else _stop_running(q, t, ports)}")
     return 0
+
+
+_NOT_QUEUED = "not queued (running, finished or unknown); left as it is"
+_NOT_HERE = "not queued or running (finished or unknown); left as it is"
+
+
+def _stop_running(q, t, ports):
+    job = read_job(q, t, ports=ports)
+    if job is None or job["state"] != "running":
+        return _NOT_HERE
+    if job.get("kind") != "run":
+        return f"a running {job.get('kind')} job cannot be stopped by job cancel; left as it is"
+    if job.get("stopped") is not None:
+        return "already stopping; left as it is"
+    job = update_job(q, t, when="running", stopped=ports.clock.monotonic(), reason="cancelled", ports=ports)
+    if job is None:
+        return _NOT_HERE
+    pid = job.get("pid")
+    try:
+        if type(pid) is int and pid > 0 and ports.job_pid_alive is not None and ports.job_pid_alive(job):
+            ports.proc.kill_tree(pid, signal.SIGTERM)
+            return "stopping (SIGTERM sent; the runner settles it)"
+    except ProcessError:
+        pass
+    return f"stopping (stop written, no signal sent; the {'fallback run' if job.get('fallback') else 'runner'} settles it)"

@@ -22,7 +22,7 @@ def reach(ports: LandingPorts, team, tree, files, base: str | None = None):
     the longest owned entry (longest_owners), so every tied zone runs its tests (moot fact 23bfaa91): their own test
     targets read it, not every package whose scope covers its folder (D491).
     A file in no zone's scope reaches no zone (D486, D615, unscoped_reach), except a Cargo.lock: it reaches the zones
-    holding the crates it changes since `base`, and every zone when that is not known. A contract file
+    holding the crates it changes since `base`, or no zones if those crates are unknown. A contract file
     ([land.contracts]) reaches its consumers whatever else it reaches, test file or not. [land] reach = "chain" follows
     every package through the dependency chain."""
     zt = ports.zone_tool()
@@ -68,7 +68,7 @@ def reach(ports: LandingPorts, team, tree, files, base: str | None = None):
         return seen
 
     def closure(z, dirs):
-        if declared.get(z) is None:  # no deps declared: the package rule alone
+        if declared.get(z) is None:
             return [s.split("!")[0] for d in dirs for s in scope(d)]
         own = []
         for d in dirs:
@@ -80,8 +80,6 @@ def reach(ports: LandingPorts, team, tree, files, base: str | None = None):
         return own + [x for dep in deps_of(z) for x in team.zones[dep]]
 
     closures = {z: closure(z, dirs) for z, dirs in team.zones.items()}
-    # Contract files (spec v5 §4): a schema, file format, config key or wire protocol listed in [land.contracts] with
-    # its consumers; a diff touching one runs every consumer's tests, whatever the path reach finds.
     hit = contract_consumers(team, files)
 
     def owners(f):
@@ -93,8 +91,5 @@ def reach(ports: LandingPorts, team, tree, files, base: str | None = None):
         if tied:
             hit |= tied
             continue
-        found = owners(f) or ports.unscoped_reach(tree, f, base, docs, owners)
-        if found is None:
-            return sorted(filter(closures.get, closures))  # not a zone with nothing in this tree
-        hit |= found
+        hit |= owners(f) or ports.unscoped_reach(tree, f, base, docs, owners) or set()
     return sorted(hit)

@@ -4,7 +4,7 @@ import tomllib
 
 import pytest
 
-from dan.manifest.reader import loads, uses_jin
+from dan.manifest.reader import loads, runs_ccjin, uses_jin
 from dan.manifest.runtime import runtime_settings
 
 
@@ -98,3 +98,25 @@ def test_guard_marker():
     assert not uses_jin({"land": False}, strict=True)
     with pytest.raises(AttributeError):
         uses_jin({"land": True}, strict=True)
+
+
+class _LandingTeam:
+    def __init__(self, m, roots):
+        self.m, self._roots = m, roots
+
+    def c(self, key, default=None):
+        return self._roots if key == "root_files" else default
+
+
+@pytest.mark.parametrize("land,roots,expected", [
+    pytest.param({"jin": 0, "root_files": ["jin.toml"]}, ["jin.toml"], False, id="jin-zero-is-off"),
+    pytest.param({"jin": 2}, [], True, id="jin-two-is-on"),
+    pytest.param({}, ["jin.toml"], True, id="no-jin-key-reads-root-files"),
+    pytest.param({}, [], False, id="no-jin-key-no-root-file"),
+])
+def test_runs_ccjin_master_switch(land, roots, expected):
+    assert runs_ccjin(_LandingTeam({"land": land}, roots)) is expected
+
+
+def test_uses_jin_zero_is_off_with_jin_toml():
+    assert not uses_jin({"land": {"jin": 0, "root_files": ["jin.toml"]}}, strict=True)

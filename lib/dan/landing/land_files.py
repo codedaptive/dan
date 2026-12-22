@@ -28,9 +28,6 @@ REVIEWED_FILE = "v55-reviewed.jsonl"
 # One row per validation run of a §10.4 bisect; those runs never go into validation-results.jsonl, so the commit last
 # validated stays the failed one.
 BISECT_FILE = "v55-bisect.jsonl"
-# The landing sets (§17 step 1): {name: {"members": [{"zone", "wo"}, ...] in landing order, "named", "squashed"
-# ({zone: the change ID of its last squash at naming}), "g4"}}, written by the set command and cmd_zit's G4 record,
-# read by zone_set, cmd_set, drain_items, publish_landing and, for the landing, landing_set.
 SETS_FILE = "v55-sets.json"
 # The squashes held out of a batch on purpose (land-hold CHANGE): {change_id: {"zone", "by", "at", "because"}}. Keyed by
 # change ID, so a hold outlives an approval re-recorded (save_approval deletes the old approval file), a rework and a

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from dan.manifest import reader
 from dan.ports.session import CheckPorts
+from dan.runtime.check_team.bundle_home import bundle_home
 
 
 def check(ports: CheckPorts, team):
@@ -72,26 +73,30 @@ def check(ports: CheckPorts, team):
     say(ports, True if "No rule" not in r.stderr else None, "make check (the quick type-check)",
         "none: the push gate is the manifest's `gate`")
 
-    # agents from the catalog
     prod = ports.catalog / "products" / team
     say(ports, ports.files.exists(prod / 'product.toml'), f"catalog product products/{team}")
     pmd = prod / "rules" / "product.md"
     text = ports.files.read_text(pmd) if ports.files.exists(pmd) else ""
     say(ports, "Test calls" in text, "product.md has a Test calls table")
     say(ports, "whole zone" in text.lower(), "product.md has a whole-zone row", "one call per port for a whole zone")
-    agents = home / "claude" / "agents"
-    first = next(iter(sorted(ports.files.glob(agents, '*.md'))), None) if ports.files.exists(agents) else None
-    link = ports.files.link_target(first) if first and ports.files.is_link(first) else ""
-    say(ports, f"v4/build/{team}" in link, "team/claude/agents link to the v4 build", f"generate.py {team} --install")
-    skills = home / "claude" / "skills"
-    for sk in ("refocus", "zone-tests", "codegraph"):
-        say(ports, ports.files.exists(skills / sk / 'SKILL.md'), f"skill {sk} installed")
-    say(ports, ports.files.exists(home / 'claude' / 'hooks' / 'capture-metrics.sh'), "hooks/capture-metrics.sh (status line)")
-    say(ports, ports.files.exists(home / 'claude' / 'commands' / 'prepare-for-compact.md'), "commands/prepare-for-compact.md")
-    if ports.files.exists(home / 'claude' / 'skills' / 'codegraph' / 'SKILL.md'):
-        same = ports.files.read_bytes(home / 'claude' / 'skills' / 'codegraph' / 'SKILL.md') == \
-               ports.files.read_bytes(ports.catalog / 'skills' / 'codegraph' / 'SKILL.md')
-        say(ports, same, "codegraph skill matches the catalog", f"generate.py {team} --install")
+    claude = home / "claude"
+    if ports.files.exists(claude / "catalog.json"):
+        for row in bundle_home(ports.files, claude):
+            say(ports, *row)
+    else:
+        agents = claude / "agents"
+        first = next(iter(sorted(ports.files.glob(agents, '*.md'))), None) if ports.files.exists(agents) else None
+        link = ports.files.link_target(first) if first and ports.files.is_link(first) else ""
+        say(ports, f"v4/build/{team}" in link, "team/claude/agents link to the v4 build", f"generate.py {team} --install")
+        skills = claude / "skills"
+        for sk in ("refocus", "zone-tests", "codegraph"):
+            say(ports, ports.files.exists(skills / sk / 'SKILL.md'), f"skill {sk} installed")
+        say(ports, ports.files.exists(claude / 'hooks' / 'capture-metrics.sh'), "hooks/capture-metrics.sh (status line)")
+        say(ports, ports.files.exists(claude / 'commands' / 'prepare-for-compact.md'), "commands/prepare-for-compact.md")
+        codegraph = skills / 'codegraph' / 'SKILL.md'
+        if ports.files.exists(codegraph):
+            say(ports, ports.files.read_bytes(codegraph) == ports.files.read_bytes(ports.catalog / 'skills' / 'codegraph' / 'SKILL.md'),
+                "codegraph skill matches the catalog", f"generate.py {team} --install")
 
     # MCP
     mcp = repo / ".mcp.json"

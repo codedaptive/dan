@@ -20,6 +20,12 @@ def file_lock(ports: LandingPorts, path: Path, *, wait: bool = True) -> Iterator
 
 
 @contextmanager
+def moves_run_lock(ports: LandingPorts, team: Team, *, wait: bool = True) -> Iterator[None]:
+    with file_lock(ports, team.dir / "zone-moves-run.lock", wait=wait):
+        yield
+
+
+@contextmanager
 def landing_hold_lock(ports: LandingPorts, team: Team, zone: str) -> Iterator[None]:
     """The zone's landing-hold lock (SPEC v5.5 §8 step 1, §9): an exclusive flock on team.dir / "v55-hold-<zone>.lock"
     (zone is the bare name) for the block only. G6 holds it for one squash's record write, commit read and merge; a

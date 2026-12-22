@@ -69,9 +69,10 @@ def runner_restart(ports: LandingPorts, team: Team, command: str, job: tuple[flo
     if not ports.files.exists(path):
         return False
     request = json.loads(ports.files.read_text(path))
-    waited = job[1]() if job is not None and job[0] < request["requested_ts"] else "it had no job running"
+    boundary = (f"it restarted after its job ended: {job[1]()}" if job is not None and job[0] < request["requested_ts"]
+                else "it had no job running")
     runner = {"queue-run": "land", "recheck-run": "recheck", "validate-run": "validate"}[command]
     ports.stdout(f"{now(ports)} restarting {runner_labels.PREFIX}.codeteam-{runner}.{team.manifest.stem}: "
-          f"codeteam's landing tool changed (codeteam {request['tip'][:10]}); waited for: {waited}", flush=True)
+          f"codeteam's landing tool changed (codeteam {request['tip'][:10]}); {boundary}", flush=True)
     ports.files.remove(path)
     return True

@@ -3,6 +3,8 @@ no output and the tree's CPU under the threshold dan.timefmt.hang sets, for the 
 (run_tool.py, or xcodebuild_watch.py for a call that holds no slot job)."""
 import contextlib
 import signal
+from pathlib import Path
+from typing import Optional
 
 from dan.buildq.process_table import process_table
 from dan.buildq.slot.output_copy import OutputCopy
@@ -33,7 +35,7 @@ def _end_hung(ports, child: int, args: list[str], copy: OutputCopy, silent: floa
     return 124
 
 
-def watch_build(ports, signals, tool: str, args: list[str]) -> int:
+def watch_build(ports, signals, tool: str, args: list[str], log: Optional[Path] = None) -> int:
     """Runs tool with args as a child in this process group (stdin inherited, so a terminal's Ctrl-C reaches it
     directly), passing on the signals this process gets (ForwardSignals), and returns its raw return code (minus the
     signal number when a signal killed it), or 124 after ending it for a hang."""
@@ -43,7 +45,7 @@ def watch_build(ports, signals, tool: str, args: list[str]) -> int:
         limit = silence_limit(ports.env)
         start = ports.clock.monotonic()
         watch = ports.rules.watch(limit, ports.rules.settings(ports.env)[1], start)
-        copy = OutputCopy(ports, child, watch)
+        copy = OutputCopy(ports, child, watch, log=log)
         poll, next_sample = min(1.0, limit / 4), start
         while (code := ports.proc.wait(child, timeout=0)) is None:
             copy.pump(max(0.0, signals.next_due(next_sample) - ports.clock.monotonic()))

@@ -3,7 +3,7 @@ from __future__ import annotations
 from contextlib import suppress
 from pathlib import Path
 
-from dan.landing.interface_changes.callers import CCTING_DB
+from dan.landing.folders.index_tool import CCTING_DB
 from dan.model.errors import ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team

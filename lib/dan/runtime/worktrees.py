@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Protocol
 
 from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.runtime.backup_remote import backup_remote
 from dan.runtime.git import branch_exists, clean_git_locks, common_dir, git, head_branch
 
 from .resources import Resources
@@ -61,7 +62,7 @@ class Worktrees(Resources):
             )
 
     @staticmethod
-    def v55_mirror(t, remote, local, allow, lines):
+    def v55_mirror(t, remote, local, allow, lines, target):
         """Return the mirror lookup, sorted remote leftover candidates and backup lag predicate.
         Compare zone/* on refs/backup even after a rewrite. Other branches use refs/heads
         for the base, branch_keep and allow globs, otherwise refs/backup. A differing backup
@@ -69,8 +70,8 @@ class Worktrees(Resources):
         branch_leftovers filters the candidates for team, work order and request refs."""
         backup = {
             ref.replace("refs/backup/", "", 1): sha
-            for sha, ref in (l.split() for l in lines("ls-remote", "origin", "refs/backup/*"))
-        }
+            for sha, ref in (l.split() for l in lines("ls-remote", target, "refs/backup/*"))
+        } if target else {}
         heads_name = lambda b: (
             b == t.base or b in t.m.get("branch_keep", []) or any(fnmatch.fnmatch(b, g) for g in allow)
         )
@@ -107,21 +108,24 @@ class Worktrees(Resources):
         PATH stub; it is the same pattern as CODETEAM_CLAUDE_JSON and CODETEAM_WINDOWS."""
         return self.ports.env.get("CODETEAM_CODEGRAPH") or self.ports.which("codegraph")
 
-    def backup(self, t, *branches):
-        """Push each branch to origin as a backup. The base is never pushed here:
-        the base is shipped by the session that owns shipping. Under [land] v55 every branch goes to
-        refs/backup/<branch> on the remote, never refs/heads: origin's fetch refspec maps refs/heads/* only, so
-        a fetch brings back no remote-tracking ref for a backup. Restore with
-        `git fetch origin 'refs/backup/*:refs/heads/restored/*'`."""
-        if not t.backup:
+    def backup(self, t, *branches, required=False):
+        """Push each non-base branch to refs/backup/<branch> on the mirror.
+        Restore with `git fetch <remote> 'refs/backup/*:refs/heads/restored/*'`."""
+        target, reason = backup_remote(self.ports, t)
+        if ":" in target.partition("/")[0]:
+            if git(self.ports, t.repo, "ls-remote", target, check=False).returncode:
+                reason = f"Backup mirror {target} is unreachable; nothing pushed."
+                target = ""
+        if not target:
+            if required:
+                sys.exit(reason or "this team keeps its branches local")
+            if reason:
+                self.warn(reason)
             return
-        if git(self.ports, t.repo, "remote", "get-url", "origin", check=False).returncode:
-            return
-        target = "refs/backup" if land_v55(t) else "refs/heads"
         for b in branches:
             if b == t.base:
                 continue
-            r = git(self.ports, t.repo, "push", "-q", "--force", "origin", f"refs/heads/{b}:{target}/{b}", check=False)
+            r = git(self.ports, t.repo, "push", "-q", "--force", target, f"refs/heads/{b}:refs/backup/{b}", check=False)
             if r.returncode:
                 self.warn(f"backup push of {b} failed: {r.stderr.strip()[-200:]}")
 

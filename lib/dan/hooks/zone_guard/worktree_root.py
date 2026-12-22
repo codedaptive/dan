@@ -1,29 +1,30 @@
 import re
 from pathlib import Path
 
+from dan.hooks.zone_guard.staff_team import staff_team
+from dan.hooks.zone_guard.tree_top import tree_top
 
-from dan.hooks.zone_guard.lane_tree_re import lane_tree_re
+
+def _lane_root(ctx, p: Path) -> Path | None:
+    m = re.match(re.escape(str(ctx.LANE_DIR)) + r"/(requests/[^/]+|" + re.escape(Path(ctx.SWT).name) + r")(/|$)", str(p))
+    if m:
+        return ctx.LANE_DIR / m.group(1)
+    return tree_top(p, ctx.TEAM_ROOT, ctx.LANE) if ctx.LANE else None
 
 
-def worktree_root(ctx, p):
-    """The nearest folder at or above p with a .git entry, stopping before LANE_DIR or
-    TEAM_ROOT if encountered; otherwise recognize a standing, request, work-order
-    (wo/<lane>/<name>), zone-folder (zwt/<lane>) or .claude/worktrees tree by position,
-    even if absent, or return None. SWT must be the
-    standing workcrews/<lane>/<swt> worktree, including for a subagent in a work-order
-    tree, so TEAM_ROOT is the team folder."""
+def worktree_root(ctx, p: str | Path, *, staff_position: bool = True) -> Path | None:
     cur = Path(p)
     for a in [cur, *cur.parents]:
-        if ctx.LANE_DIR and str(a) in (str(ctx.LANE_DIR), str(ctx.TEAM_ROOT)):
+        if ctx.LANE_DIR and a in (ctx.LANE_DIR, ctx.TEAM_ROOT):
             break
         if ctx.ports.files.exists(a / '.git'):
             return a
+    root = None
     if ctx.LANE_DIR:
-        m = re.match(re.escape(str(ctx.LANE_DIR)) + r"/(requests/[^/]+|" + re.escape(Path(ctx.SWT).name) + r")(/|$)", str(p))
-        if m:
-            return ctx.LANE_DIR / m.group(1)
-        m = re.match(lane_tree_re(ctx), str(p)) if ctx.LANE else None
-        if m:
-            return Path(m.group(1))
+        root = _lane_root(ctx, cur)
+    elif staff_position and (team := staff_team(ctx)):
+        root = tree_top(cur, team)
+    if root is not None:
+        return root
     m = re.match(r"(.*/\.claude/worktrees/[^/]+)(/|$)", str(p))
     return Path(m.group(1)) if m else None

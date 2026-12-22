@@ -1,6 +1,7 @@
 """Compose just the services a hook uses. Most tool calls need neither Git nor a child process."""
 import os
 import sys
+from collections.abc import Callable
 from functools import cached_property
 
 from dan.program.local_git import LocalGit
@@ -25,6 +26,13 @@ class LocalPorts(LocalGit):
         from functools import partial
         from dan.zone.workspace import generated_key
         return partial(generated_key, files=self.files)
+
+    @cached_property
+    def is_user(self) -> Callable[[str], bool]:
+        from functools import partial
+        from dan.team.team import Team
+        return partial(Team.is_user, Team)
+
 
 def session(*, worktree=False):
     from pathlib import Path

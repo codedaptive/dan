@@ -6,7 +6,7 @@ import pytest
 
 @pytest.mark.parametrize("land,verbs", [
     ({"enabled": True, "v55": True}, ["ensure-ccwuji", "install-hook", "alpha-install", "service install"]),
-    ({"enabled": True}, ["install-hook", "alpha-install", "service install"]),
+    ({"enabled": True, "v55": False}, ["install-hook", "alpha-install", "service install"]),
     (None, []),
 ], ids=["v55", "v54", "absent"])
 @pytest.mark.parametrize("new", [True, False], ids=["new", "existing"])

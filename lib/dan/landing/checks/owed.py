@@ -13,7 +13,6 @@ from dan.landing.land_files import (
 )
 from dan.landing.landing.placement import PLACE
 from dan.landing.shared.records import save_record
-from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -27,8 +26,6 @@ def off_path_fix_forward(
     with where None (to orc) when it names no place; each is removed from the file as soon as it is filed (the file is
     removed once empty). A filing that raises propagates and leaves it and the rest in OWED_FILE, so the next call, on
     any record, files each of them once. Callers hold the landing lock, which covers OWED_FILE."""
-    if jin2(team.m):
-        return
     path = team.dir / OWED_FILE
     entries = json.loads(ports.files.read_text(path)) if ports.files.exists(path) else []
     owe_failures(ports, team, rec, failures, path, entries)
@@ -91,10 +88,16 @@ def file_placeless(ports: LandingPorts, team: Team, rec: dict, failures: Iterabl
     nothing is owed then. Then file every owed failure, of any landing (off_path_fix_forward). A filing that raises
     is one stderr line, `placeless G7 failures not filed: <error>`, and it and the rest stay in OWED_FILE for the next
     filing; nothing escapes, so the send-back, hold, publish or refusal around it goes on."""
-    if jin2(team.m):
-        return
     off_path_fix_forward(ports, team, rec, list(failures), owe_only=True)
     try:
         off_path_fix_forward(ports, team, rec, [])
     except Exception as e:
         ports.emit(f"placeless G7 failures not filed: {e}", file=ports.stderr())
+
+
+def close_landing(ports: LandingPorts, team: Team, waiting: dict) -> None:
+    """Close the waiting landing as publish does: owe its g7_placeless failures, file them to orc, then remove
+    LANDING_FILE. Callers hold the landing lock."""
+    off_path_fix_forward(ports, team, waiting, [], owe_only=True)
+    file_placeless(ports, team, waiting)
+    ports.files.remove(team.dir / LANDING_FILE, missing_ok=True)

@@ -26,4 +26,5 @@ def team(**assistants):
       for key, kind in (("orc", "staff"), ("design", "staff"), ("core", "lane"))],
 ])
 def test_task_list_env(cfg, key, kind, t, expected):
-    assert task_list_env(cfg, "mortar", key, kind, t) == expected
+    matches = task_list_env(cfg, "mortar", key, kind, t) == expected
+    assert matches

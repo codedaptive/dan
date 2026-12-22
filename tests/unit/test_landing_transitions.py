@@ -9,12 +9,11 @@ import pytest
 
 from dan.landing.approval import verify
 from dan.landing.checks import comparison, plan, timing
-from dan.landing.land_files import LANDING_FILE, SETS_FILE
+from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing import backout, documentation, waiting
 from dan.landing.moves import locks, report, review, save
 from dan.landing.publication import batch, followups, single
 from dan.model.history import ZoneMove
-from dan.paths.landing import PUBLISHED_FILE
 
 
 @pytest.mark.parametrize("retained", [True, False])
@@ -154,20 +153,6 @@ def test_published_batch_moves_once(landing_case, monkeypatch, failed):
     moves.assert_called_once_with(ports, team, "app", "APP", "land-verdict")
 
 
-@pytest.mark.parametrize("complete", [False, True])
-def test_set_ends_after_last_publication(landing_case, complete):
-    ports, team = landing_case
-    path = team.dir / SETS_FILE
-    members = [{"zone": zone, "wo": zone.upper()} for zone in ("app", "web")]
-    record = {"pair": {"named": "2026-12-15", "members": members}}
-    team.save_record(path, record)
-    for member in members if complete else members[:1]:
-        row = dict(time="2026-12-15", zone=member["zone"], wos=[member["wo"]])
-        ports.files.append(team.dir / PUBLISHED_FILE, json.dumps(row) + "\n")
-    single._end_published_set(ports, team, "app")
-    assert json.loads(ports.files.read_text(path)) == ({} if complete else record)
-
-
 def test_paused_move_notifies_once(landing_case, monkeypatch):
     ports, team = landing_case
     paused = dict(commit="tip", files=["a.py"], onto="base")
@@ -243,6 +228,7 @@ def test_drop_latest_round_only(landing_case):
 @pytest.mark.parametrize("held", [False, True])
 def test_withdraw_guard(landing_case, monkeypatch, held):
     from contextlib import nullcontext
+    from dan.landing.approval import accept as approval_accept
     from dan.landing.approval import withdraw
 
     ports, team = landing_case
@@ -251,7 +237,7 @@ def test_withdraw_guard(landing_case, monkeypatch, held):
     ports.history.withdraw = Mock(side_effect=lambda *a, **kw: kw["keep"]("tip"))
     if held:
         team.save_record(team.dir / LANDING_FILE, dict(change_id="A"))
-    monkeypatch.setattr(withdraw.approval_accept, "commit_on_base", lambda *a: True)
+    monkeypatch.setattr(approval_accept, "commit_on_base", lambda *a: True)
     with pytest.raises(SystemExit) as error:
         withdraw._withdraw_under_zit_lock(
             ports, team, SimpleNamespace(zone="app", reason="later"), team.repo, "main"
@@ -449,3 +435,29 @@ def test_g7_owner_fallback(landing_case, monkeypatch, affected, expected):
     monkeypatch.setattr(owners, "_affected", lambda *a: affected)
     monkeypatch.setattr(owners, "path_test_owner", lambda p, t, path: "web" if path == "test_web.py" else None)
     assert owners.g7_owner_zones(ports, team, team.repo, ["a.py"]) == expected
+
+
+@pytest.mark.parametrize("installed", [True, False], ids=["ting-installed", "ting-not-installed"])
+def test_g7_owner_zones_on_ting_tree(landing_case, installed):
+    from dan.landing.checks import owners
+
+    ports, team = landing_case
+    folder = team.root / "work"
+    ports.files.ensure_folder(folder / ".ccting")
+    ports.files.write_text(folder / ".ccting/ccting.db", "")
+    ports.ting, ports.graph = "ccting", "codegraph"
+    ports.which = lambda tool: tool if installed and tool == "ccting" else None
+    team.zones = {"web": []}
+    team.m["land"] = {"test_owners": "owners"}
+    ports.files.write_text(team.repo / "owners", '{"lanes": {"web": ["test_web"]}}')
+    ports.run_tool = Mock(return_value=SimpleNamespace(returncode=0, stdout='{"affectedTests": ["test_web.py"]}'))
+    lines = []
+    ports.emit = lines.append
+
+    result = owners.g7_owner_zones(ports, team, folder, ["a.py"])
+    if installed:
+        assert result == ["web"]
+        ports.run_tool.assert_called_once_with(["ccting", "affected", "-p", str(folder), "-j", "a.py"])
+    else:
+        assert result is None
+        assert any("ccting not installed" in line and "no CodeGraph index" not in line for line in lines)

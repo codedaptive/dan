@@ -159,3 +159,47 @@ def test_pretool_orc_git(team, command, subdir, existing, exit_code, token):
         assert result.stderr == ""
     if token:
         assert token.format(repo=repo, tmp=tmp, other=repo.parent / "other") in result.stderr
+
+
+@pytest.fixture(scope="module")
+def owner_team(tmp_path_factory):
+    home = tmp_path_factory.mktemp("owner") / "home"
+    root = home / "devlop/team-x"
+    repo = root / "workcrews/land/swt"
+    (root / "team").mkdir(parents=True)
+    (root / "team/team.json").write_text(json.dumps({"lanes": {
+        "land": {"path": ".", "owns": ["tests/integration/test_land_*.py", "lib/land",
+                                        "tests/unit/test_land_*.py"]},
+        "hooks": {"path": ".", "owns": ["lib/hooks"]},
+    }}))
+    manifest = root / "team.toml"
+    manifest.write_text('orchestrator_owns = ["tests/integration"]\n')
+    (repo / ".git").mkdir(parents=True)
+    for path in ("tests/unit/test_land_x.py", "lib/land/x.py"):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("x\n")
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
+    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
+                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SWT": str(repo), "CODETEAM_ZONE": "."})
+    return repo, env
+
+
+@pytest.mark.parametrize("lane,tool,value,expected", [
+    pytest.param("land", "Bash", "git mv tests/unit/test_land_x.py tests/integration/test_land_x.py",
+                 "is owned by the orchestrator", id="land-git-mv-orchestrator"),
+    pytest.param("land", "Edit", "tests/integration/test_land_x.py", "is owned by the orchestrator",
+                 id="land-edit-orchestrator"),
+    pytest.param("hooks", "Bash", "git add lib/land/x.py", "is in the land lane's folder",
+                 id="hooks-git-add-land"),
+    pytest.param("hooks", "Edit", "lib/land/x.py", "is in the land lane's folder", id="hooks-edit-land"),
+])
+def test_pretool_walled_refusal_names_owner(owner_team, lane, tool, value, expected):
+    repo, base_env = owner_team
+    env = dict(base_env, CODETEAM_SESSION=lane)
+    tool_input = {"command": value} if tool == "Bash" else {"file_path": str(repo / value)}
+    payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
+    result = run_hook(HOOK, ["pretool"], input=json.dumps(payload), env=env)
+    assert result.returncode == 2, result.stderr
+    assert expected in result.stderr, result.stderr
+    assert f"({lane} lane)" not in result.stderr

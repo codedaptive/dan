@@ -5,7 +5,7 @@ import re
 from dan.landing.reach.dependencies import reach
 from dan.landing.shared.commands import git
 from dan.landing.validation.findings import validation_zone
-from dan.landing.validation.history import stage6_passed
+from dan.landing.validation.history import last_pass
 from dan.paths.moves import folder_kind
 from dan.paths.testfile_rules import is_test_file
 from dan.ports.landing import LandingPorts
@@ -60,10 +60,7 @@ def unchanged_since_pass(ports: LandingPorts, team: Team, rows: list[dict], C: s
     validation_tests. A document changes nothing a validation run checks; a test outside the validation folders was
     run before it landed (a zone ZUT or ZIT at its gate, a RIT at G7). None too when there is no passing run or git
     cannot say what changed."""
-    P = next(
-        (row["commit"] for row in reversed(rows) if row["commit"] != C and stage6_passed(rows, row["commit"])),
-        None,
-    )
+    P = last_pass(rows, C)
     if P is None or (files := changed_since(ports, team, P, C)) is None:
         return None
     docs = tuple(team.c("docs_only_suffixes", [".md"]))

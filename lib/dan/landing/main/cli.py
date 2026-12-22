@@ -154,6 +154,11 @@ def parser():
         action="store_true",
         help="list the paths the folder lacks; no write to it or its record; exit 1 if any",
     )
+    p.add_argument(
+        "paths", nargs="*",
+        help="paths to add to the request folder with ccwuji need, relative to the repo; none: the record's target",
+    )
+    sp.add_parser("zone-moves")
     sp.add_parser(DRAIN_CHECK).add_argument("--json", action="store_true")
     p = sp.add_parser("set")
     p.add_argument("name")
@@ -237,7 +242,8 @@ def parser():
         action="append",
         help="fail: one failure, as <file:line what>, or a text that names no place (filed to orc once)",
     )
-    sp.add_parser("g7-run")
+    p = sp.add_parser("g7-run")
+    p.add_argument("--step", metavar="STEP", help="rerun only this G7 step on the staged tip")
     p = sp.add_parser("back-out")
     p.add_argument("--hold", action="append", metavar="CHANGE")
     p.add_argument("--because", action="append", metavar="REASON", help="the reason for the --hold in the same place")
@@ -250,6 +256,8 @@ def parser():
     sp.add_parser("install-hook")
     sp.add_parser("ensure-ccwuji")
     sp.add_parser("accept-positions")
+    p = sp.add_parser("file-fix-forwards")
+    p.add_argument("changes", nargs="+", metavar="CHANGE")
     p = sp.add_parser("keep-sync")
     p.add_argument("branch")
     sp.add_parser("docs-next")

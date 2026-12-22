@@ -66,7 +66,7 @@ def check_tool(ctx, cmd, words, cwd, envs, stdin=None, process=False):
     elif cmd == "patch":
         check_patch(ctx, args, cwd, stdin, process)
     elif cmd == "git":
-        check_git_apply(ctx, args, cwd, stdin, process)
+        check_git_apply(ctx, args, cwd, stdin, process, envs=envs)
         check_git(ctx, args, cwd, envs)
     elif cmd == "ccwuji":
         check_ccwuji(ctx, args, cwd, active(ctx) or walls(ctx))

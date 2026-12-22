@@ -3,8 +3,8 @@
 - The carried-commit check precedes any member check — tests/unit/test_land_queue_carried.py::test_a_set_that_carries_commits_is_refused_before_any_member_is_checked
 - A base merge reruns units only for relevant non-document changes — tests/unit/test_land_queue_merge.py::test_merge_checked_base
 - Unit evidence uses every requested key at the current commit — tests/unit/test_land_queue_evidence.py::test_current_units_passes_each_key_at_head
-- Stage 2 schedules compile and unit batches in order and defers integration — tests/unit/test_land_repo_tests.py::test_c_d_stage2_uses_configured_unit_folder_and_batches_in_order
-- Test planning preserves the requested directory, quoted arguments and test group — tests/unit/test_land_repo_tests.py::test_repo_test_steps
+- Stage 2 schedules compile and unit batches in order and defers integration — zone/tests/integration/test_land_repo_tests.py::test_c_d_stage2_uses_configured_unit_folder_and_batches_in_order
+- Test planning preserves the requested directory, quoted arguments and test group — zone/tests/integration/test_land_repo_tests.py::test_repo_test_steps
 - Build restoration checks only the manifest inputs recorded by a lock file — tests/unit/test_land_queue_restore.py::test_lock_inputs_keep_only_what_the_lock_records
 - Batch records retain the group and timing fields — tests/unit/test_land_queue_groups.py::test_stage2_record
 - Slow tests exclude waiting and build time — tests/unit/test_codeteam_step_run_build.py::test_step_run_seconds_excludes_build

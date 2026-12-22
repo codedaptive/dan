@@ -35,7 +35,7 @@ def workflow(*, proc=None, files=None, clock=None, binary=None):
     files = files or LocalFiles()
     clock = clock or SystemClock()
     proc = proc or ProcAdapter()
-    binary = binary or ccwuji_binary(files.expanduser)
+    binary = binary or ccwuji_binary(files.expanduser, files.exists)
     git = GitAdapter(proc, files, env=os.environ, executable=GIT, history=True)
     checkout = GitAdapter(proc, files, env=os.environ, history=True)
     commands = Wuji(proc, files, clock, binary=binary, env=os.environ, history=True)

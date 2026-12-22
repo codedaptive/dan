@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-import json
 from functools import partial
 
 from dan.landing.bisect.search import bisect_blame
 from dan.landing.checks.proof import failures, live_tests, prove_commit, result_ids
+from dan.landing.checks.proof_cause import proof_cause
+from dan.landing.checks.tool_fault import ToolFault
+from dan.landing.records.lines import append_row, read_rows
 from dan.landing.review.reports import tell_bob
 from dan.landing.shared.commands import now
 from dan.landing.validation.reruns import sort_failures
@@ -16,66 +18,89 @@ from .check import check_at
 from .disk import disk_check
 from .findings import apply_validation_findings
 from .history import validation_rows
+from .land_check_fault import land_check_fault
 from .outcomes import validation_test_rows
 from .survey import slow_report
+from .tool_fault_notice import tool_fault_notice
 
 
 def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
-    """Validate C on tier a and record the row. Only a check that ran and failed is a finding (SPEC v5.5 §10 step
-    4): a run that ended "broken" or "unproven" is run once more, whole, and the rerun's row is the one handled
-    (_validate_one_row); a "fail" or "hung" run is handled as it is. When the rerun ends "broken" or "unproven" too,
-    the row is written with its detail and reported to creator in one NOTE: for "unproven", naming the checks still
-    unproven and the log both runs appended to (~/land-check-logs/<C>.log). Such a row is never sorted, filed or
-    bisected, changes no finding, and never counts as passed. A failed run's tests are sorted first (sort_failures; SPEC v5.5 Stage 7 step 5,
-    creator #7311): load failures are recorded as "load", never filed, and a run whose every failure is one counts as
-    passed; only the other tests go to the findings, and an open finding of a load-failed test is left as it is. The
-    row is written on every run; the broken or unproven NOTE, and the could-not-run NOTE and tell_bob, go out only when the last
-    row for C differs in result or detail, so a repeat of that row is recorded without them."""
-    if jin2(team.m):
-        answer = prove_commit(ports, team, C)
-        names = failures(answer)
-        row = {"time": now(ports), "commit": C, "result_ids": result_ids(answer), "exit": answer["exit"]}
-        if not team.lab:
-            row["v54"] = True
-        if answer["exit"] not in (0, 1):   # a refusal proved nothing, so it is no validation row (Wuji #15530)
-            return row | {"result": "unproven", "tests": []}
-        ports.files.append(team.dir / "validation-results.jsonl", json.dumps(row) + "\n")
-        # Only live, complete answers can close findings or admit a promotion.
-        if answer["exit"] and (answer["remaining"] or not names):
-            return row | {"result": "unproven", "tests": []}
-        tests = live_tests(answer, names)
-        live = row | {"result": "fail" if answer["exit"] else "pass", "tests": tests}
-        apply_validation_findings(ports, team, C, tests, row["time"], blame=bisect_blame(ports, team, a, live))
-        return live
-    row = _validate_one_row(ports, team, a, C)
+    """Record validation of C, suppressing repeated identical tool faults and leaving C due on a fault.
+
+    Jin proofs run once. Land-check retries an unfinished run once and sorts load failures
+    before recording. Only completed runs update findings.
+    """
+    try:
+        if jin2(team.m):
+            return _validate_proof(ports, team, a, C)
+        row = _validate_one_row(ports, team, a, C)
+    except ToolFault as exc:
+        detail = str(exc)
+        tool_fault_notice(ports, team, C, detail)
+        row = {"time": now(ports), "commit": C, "result": "could not run", "detail": detail, "tests": []}
+        path = team.dir / "validation-results.jsonl"
+        last = next((r for r in reversed(read_rows(ports.files, path, missing_ok=True)) if r.get("commit") == C), {})
+        if (last.get("result"), last.get("detail")) != (row["result"], detail):
+            append_row(ports.files, path, row)
+        return row
+    if row["result"] == "pass" and not row["tests"]:
+        row |= {"result": "could not run", "detail": "ran nothing: the suite recorded no test"}
+        _record(ports, team, C, row)
+        return row
     if row["result"] in ("fail", "hung"):
         sort_failures(ports, team, a, C, row)
-    last = next((earlier for earlier in reversed(validation_rows(ports, team)) if earlier.get("commit") == C), {})
-    repeat = (last.get("result"), last.get("detail")) == (row["result"], row.get("detail"))
-    ports.files.append(team.dir / "validation-results.jsonl", json.dumps(row) + "\n")
-    if row["result"] == "broken":
-        if not repeat:
-            team.notify("creator", "NOTE", f"codeteam {team.manifest.stem}: validation of {C[:10]} ended broken "
-                                           f"({row['detail']}); it was rerun once and is not filed as a finding")
-    elif row["result"] == "unproven":
-        if not repeat:
-            team.notify("creator", "NOTE", f"codeteam {team.manifest.stem}: validation of {C[:10]} left checks "
-                                           f"unproven ({row['detail']}); it was rerun once, is not filed and does "
-                                           f"not count as passed; both runs' output is in ~/land-check-logs/{C}.log")
-    elif row["result"] in ("error", "toolchain"):
-        if not repeat:
-            msg = f"validation could not run on {C[:10]}: {row.get('detail', row['result'])}"
-            team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
-            tell_bob(team, f"codeteam {team.manifest.stem}: validation check not run", msg, ports=ports)
-    else:
-        apply_validation_findings(ports, team, C, [test for test in row["tests"] if test["result"] != "load"], row["time"],
-                                  blame=bisect_blame(ports, team, a, row))
+    _record(ports, team, C, row)
+    if row["result"] not in ("broken", "unproven", "no checks", "error", "toolchain"):
+        tests = [test for test in row["tests"] if test["result"] != "load"]
+        apply_validation_findings(ports, team, C, tests, row["time"], blame=bisect_blame(ports, team, a, row))
     return row
+
+
+def _validate_proof(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
+    answer = prove_commit(ports, team, C, faults=True)
+    row = {"time": now(ports), "commit": C, "result_ids": result_ids(answer), "exit": answer["exit"]}
+    if not team.lab:
+        row["v54"] = True
+    names = failures(answer)
+    if answer["exit"] == 0:
+        row.update(result="pass", tests=[])
+    elif answer["exit"] != 1 or answer["remaining"] or not names:
+        detail = proof_cause(answer)
+        pending = [test["test"] for test in answer["tests"] if test["result_id"] is None]
+        if pending:
+            detail += f": unanswered {', '.join(pending)}"
+        row.update(result="unproven", detail=detail, tests=[])
+        _record(ports, team, C, row)
+        return row
+    tests = live_tests(answer, names)
+    live = row | {"result": "fail" if answer["exit"] else "pass", "tests": tests}
+    blame = bisect_blame(ports, team, a, live)
+    append_row(ports.files, team.dir / "validation-results.jsonl", row)
+    apply_validation_findings(ports, team, C, tests, row["time"], blame=blame)
+    return live
+
+
+def _record(ports: LandingPorts, team: Team, C: str, row: dict) -> None:
+    last = next((earlier for earlier in reversed(validation_rows(ports, team)) if earlier.get("commit") == C), {})
+    append_row(ports.files, team.dir / "validation-results.jsonl", row)
+    if (last.get("result"), last.get("detail")) == (row["result"], row.get("detail")):
+        return
+    if row["result"] in ("error", "toolchain"):
+        msg = f"validation could not run on {C[:10]}: {row.get('detail', row['result'])}"
+        team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+        tell_bob(team, f"codeteam {team.manifest.stem}: validation check not run", msg, ports=ports)
+    elif row["result"] in ("broken", "unproven"):
+        msg = f"codeteam {team.manifest.stem}: validation of {C[:10]} ended {row['result']} ({row['detail']})"
+        if "result_ids" not in row:
+            msg += f"; it was rerun once; both runs' output is in ~/land-check-logs/{C}.log"
+        team.notify("creator", "NOTE", msg + "; not filed as a finding and does not count as passed")
 
 
 def _validate_one_row(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     def run() -> tuple[dict, list[dict], bool]:
         res = check_at(ports, team, a, C, "validation", partial(disk_check, ports) if not a.get("local") else None)
+        if reason := land_check_fault(res):
+            raise ToolFault(reason)
         tests = validation_test_rows(ports, team, a, C, res)
         broken = res["result"] == "broken"
         return res, tests, broken
@@ -86,7 +111,7 @@ def _validate_one_row(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     if not a.get("local") and int(a.get("slow_ms", 0)) and res["result"] in ("pass", "fail"):
         try:
             slow_report(ports, team, a, C)
-        except Exception as ex:  # A survey must not lose the validation result.
+        except Exception as ex:
             res["slow_report_error"] = f"{type(ex).__name__}: {ex}"
     row = {"time": res["time"], "commit": C, "result": res["result"], "seconds": res.get("seconds"), "tests": tests}
     row.update({key: res[key] for key in ("detail", "disk", "slow_report_error") if key in res})

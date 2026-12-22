@@ -8,10 +8,28 @@ from dan.model.errors import ProcessError
 from dan.model.process import Result
 
 
-def test_run(processes):
+@pytest.mark.parametrize("mode", [pytest.param("capture", id="capture"), pytest.param("stdout", id="stdout-log"),
+                                  pytest.param("stderr", id="stderr-log")])
+def test_run(processes, mode):
     words = [processes.echo, "not $expanded *", "17"]
     env = {"KEY": "set"}
     expected = (processes.folder + "\nset\nnot $expanded *\n").encode()
+    if mode == "stderr":
+        stderr_log = processes.folder + "/stderr.log"
+        result = processes.proc.run(words, cwd=processes.folder, env=env, stdin=b"", stdout_log=processes.log,
+                                    stderr_log=stderr_log)
+        assert result == Result(17)
+        assert processes.read_file(stderr_log) == b"diagnostic\n"
+        assert processes.read_log() == expected
+        return
+    if mode == "stdout":
+        result = processes.proc.run(words, cwd=processes.folder, env=env, stdin=b"\0\xff", stdout_log=processes.log)
+        assert result == Result(17, b"", b"diagnostic\n")
+        assert processes.read_log() == expected + b"\0\xff"
+        result = processes.proc.run(words, cwd=processes.folder, env=env, stdin=b"", stdout_log=processes.log)
+        assert result == Result(17, b"", b"diagnostic\n")
+        assert processes.read_log() == expected
+        return
     result = processes.proc.run(words, cwd=processes.folder, env=env, stdin=b"\0\xff")
     assert result == Result(17, expected + b"\0\xff", b"diagnostic\n")
     assert env == {"KEY": "set"}
@@ -105,6 +123,17 @@ def test_descendants(processes):
     processes.await_exit(parent)
 
 
+def test_ancestors(processes):
+    parent, child = processes.family()
+    result = processes.proc.ancestors(child)
+    assert len(result) > 1 and result == [parent, *processes.proc.ancestors(parent)]
+    for pid in (2**31 - 1, 1):
+        assert processes.proc.ancestors(pid) == []
+    for bad in (0, -1, "1", 1.0):
+        with pytest.raises(ProcessError):
+            processes.proc.ancestors(bad)
+
+
 @pytest.mark.parametrize("logged", [True, False])
 def test_drain_after_exit(processes, logged):
     log = processes.log if logged else None
@@ -125,13 +154,42 @@ def test_background_output(processes):
     assert lines == [processes.folder.encode() + b"\n", b"x\n", b"line\n", b"diagnostic\n"]
 
 
-def test_term_scope(processes):
-    previous = processes.handler()
-    with pytest.raises(KeyboardInterrupt):
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP, signal.SIGINT], ids=["term", "hup", "int"])
+def test_term_scope(processes, signum):
+    signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+    previous = {sig: processes.handler(sig) for sig in signals}
+    with pytest.raises(KeyboardInterrupt) as error:
         with processes.proc.interrupt_on_term():
-            assert processes.handler() != previous
-            processes.terminate()
-    assert processes.handler() == previous
+            assert processes.handler(signum) != previous[signum]
+            processes.terminate(signum)
+    assert error.value.signum == signum
+    assert {sig: processes.handler(sig) for sig in signals} == previous
+
+
+def test_term_scope_install_failure(processes, monkeypatch):
+    if not processes.real:
+        pytest.skip("signal installation is adapter-only")
+    signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+    previous = {sig: signal.getsignal(sig) for sig in signals}
+    install = signal.signal
+    installed = set()
+
+    def fail_second(signum, handler):
+        if installed and signum not in installed:
+            raise OSError("install failed")
+        installed.add(signum)
+        return install(signum, handler)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(signal, "signal", fail_second)
+            with pytest.raises(OSError, match="install failed"):
+                with processes.proc.interrupt_on_term():
+                    pass
+        assert {sig: signal.getsignal(sig) for sig in signals} == previous
+    finally:
+        for sig, handler in previous.items():
+            install(sig, handler)
 
 
 @pytest.mark.parametrize("background", [True, False])

@@ -3,6 +3,7 @@
 from dan.contracts.program.git_seed import git_seed
 from dan.contracts.program.test_ccjin import project, scripted_jin
 from dan.contracts.program.test_clock import clock
+from dan.contracts.program.test_fault_log import fault_log
 from dan.contracts.program.test_files import (
     files,
     folder_link,
@@ -40,7 +41,7 @@ from dan.contracts.program.test_panes import (
 )
 from dan.contracts.program.test_patrol import evidence
 from dan.contracts.program.test_proc import mac_births, priority_processes, processes
-from dan.contracts.program.test_session import command, owned
+from dan.contracts.program.test_session import command, owned, terminal_input
 from dan.contracts.program.test_team import sessions
 from dan.contracts.program.test_tool_command import tool_command
 from dan.contracts.program.test_wuji import (
@@ -51,6 +52,8 @@ from dan.contracts.program.test_wuji import (
     guard_repo,
     history,
     hold_land,
+    hotfix_commit,
     stale_request,
 )
+from dan.contracts.program.test_wuji_replace import config_history
 from dan.contracts.program.test_zone import rules

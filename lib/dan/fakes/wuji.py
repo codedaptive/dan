@@ -6,6 +6,7 @@ from hashlib import sha1
 from pathlib import Path
 
 from dan.fakes.clock import FakeClock
+from dan.fakes.wuji_config import wuji_config
 from dan.model.errors import JjError, WujiRefused
 from dan.model.history import Refusal
 from dan.model.wuji import MIN_VERSION, PUBLISH_EVIDENCE, supported_version
@@ -57,6 +58,7 @@ class FakeWuji:
         self.clock = clock
         self.version = version
         self.trees = {}
+        self.parents = {}
         self.git = git
         self.config = None
         self.subjects = {}
@@ -86,6 +88,7 @@ class FakeWuji:
         else:
             oid = sha1(repr((self.clock.now_ns(), len(self.trees), sorted(tree.items()))).encode()).hexdigest()
         self.trees[oid] = tree
+        self.parents[oid] = parents
         return oid
 
     def _ref(self, ref, tip):
@@ -112,7 +115,9 @@ class FakeWuji:
     def require_version(self, cwd, *, wait=True):
         return supported_version({"version": self.version})
 
-    def initialize(self, repo, base, integration, zones, *, remote="origin", root_files=(), build_dirs=()):
+    def initialize(self, repo: Path, base: str, integration: str, zones: dict[str, list[str]], *,
+                   remote: str = "origin", root_files: tuple[str, ...] = (), build_dirs: tuple[str, ...] = (),
+                   replace: bool = False) -> dict:
         self.require_version(repo)
         config = (repo, base, integration, zones, remote, root_files, build_dirs)
         if self.config == config:
@@ -125,15 +130,17 @@ class FakeWuji:
             files = self.git.filesystem
             folder = Path(repo) / ".git/wuji"
             files.ensure_folder(folder)
-            evidence = {"land": ["approval"], "publish": ["|".join(PUBLISH_EVIDENCE)], "hotfix": ["hotfix-tested"]}
-            files.write_text(folder / "config.json", json.dumps({"evidence": evidence}))
+            path = folder / "config.json"
+            held = json.loads(files.read_text(path)) if replace and files.exists(path) else {}
+            files.write_text(path, json.dumps(wuji_config(base, integration, zones, remote, root_files, build_dirs, held)))
+        outcome = "replaced" if replace and self.config else "written"
         self.config = deepcopy(config)
         self.paths = deepcopy(zones)
         for zone in zones:
             self.zones.setdefault(zone, self.origin)
             self.bases.setdefault(zone, self.origin)
             self.joined.setdefault(zone, [])
-        return _ok("init", "written")
+        return _ok("init", outcome)
 
     def install_guard(self, repo, chain=""):
         if not self.config:
@@ -465,6 +472,11 @@ class FakeWuji:
         self.evidence.setdefault(commit, set()).add(name)
         return _ok("evidence", "recorded", record={"commit": commit, "name": name, "actor": "codeteam-land"})
 
+    def list_evidence(self, repo: Path, commit: str) -> frozenset[str]:
+        if commit not in self.trees:
+            _refuse("evidence")
+        return frozenset(self.evidence.get(commit, ()))
+
     def _require(self, verb, tip, names):
         if not self.evidence.get(tip, set()).intersection(names):
             _refuse(verb, Refusal.EVIDENCE_MISSING, missing=["|".join(names)], commit=tip)
@@ -504,6 +516,31 @@ class FakeWuji:
                 self.git.push_ref(repo, self.config[4], "refs/heads/" + self.config[1], self.origin)
             self.pushed = self.origin
         return _ok("publish", "published", origin=self.origin, pushed=push)
+
+    def publish_hotfix(self, repo: Path, commit: str, *, actor: str, push: bool = True) -> dict:
+        if commit not in self.trees:
+            _refuse("publish-hotfix")
+        if commit != self.origin:
+            parents = self.parents.get(commit, ())
+            if parents != (self.origin,):
+                raise WujiRefused(dict(verb="publish-hotfix", ok=False, exit=3, outcome="not-on-origin",
+                                       lines=["not-on-origin"], parents=list(parents), origin=self.origin, pushed=False))
+            self._require("publish-hotfix", commit, ("hotfix-tested",))
+        followed = self.landing_base is None and self.integration == self.origin
+        self.origin = commit
+        base_ref = "refs/heads/" + self.config[1]
+        self._ref(base_ref, commit)
+        if followed:
+            self.integration = commit
+            self._ref("refs/heads/" + self.config[2], commit)
+        if push:
+            if self.git:
+                self.git.push_ref(repo, self.config[4], base_ref, self.origin)
+            self.pushed = self.origin
+        return _ok("publish-hotfix", "published", origin=commit, pushed=push, integration_followed=followed)
+
+    def hotfix_commit(self) -> str:
+        return self._commit(dict(self.trees[self.origin]), (self.origin,), "hotfix")
 
     def after_publish(self, repo, published, movers):
         if "land" in self.held:

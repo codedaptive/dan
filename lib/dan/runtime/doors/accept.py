@@ -15,6 +15,7 @@ from dan.runtime.doors.checks import (
     lane_worktree,
 )
 from dan.runtime.doors.squash import unit_provenance
+from dan.runtime.mirror_target import mirror_target
 from dan.runtime.git import (
     checked_out_path,
     content_matches,
@@ -120,8 +121,8 @@ def cmd_remove_worktree(session: Session, t, args):
             sys.exit(f"{wt} was left in place: {r.stderr.strip()}")
     git(ports, t.repo, "worktree", "prune", check=False)
     git(ports, t.repo, "branch", "-D", b)
-    if t.backup and git(ports, t.repo, "remote", "get-url", "origin", check=False).returncode == 0:
-        git(ports, t.repo, "push", "-q", "origin", "--delete", b, check=False)
+    if remote := mirror_target(ports, t):
+        git(ports, t.repo, "push", "-q", remote, "--delete", b, check=False)
     print(f"removed {wt or '(no worktree)'} and branch {b}", file=session.ports.stdout())
 
 

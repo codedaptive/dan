@@ -110,7 +110,7 @@ if [ -s "$hung" ]; then
 elif [ "$rc" -eq 0 ]; then
   r=pass
 elif [ "$rc" -eq 8 ]; then
-  r=error
+  r="no checks"
   detail=$(tail -n 1 "$log" | tr -d '\n' | sanitize)
   extra=$(printf ',"detail":"%s"' "$detail")
 else

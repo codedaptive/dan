@@ -15,17 +15,24 @@ def script_lines(team_inputs, root, *, remove=True):
 
 
 def test_base_environment_comes_from_session_env_and_is_expanded(tmp_path, team_inputs):
-    assert "export BASE_ONLY=/x/base.toml" in script_lines(team_inputs, tmp_path, remove=False)
+    exports_base = "export BASE_ONLY=/x/base.toml" in script_lines(team_inputs, tmp_path, remove=False)
+    assert exports_base
     lines = script_lines(team_inputs, tmp_path)
-    assert "export BASE_ONLY=/x/base.toml" not in lines
+    omits_base = "export BASE_ONLY=/x/base.toml" not in lines
+    assert omits_base
     assert not any(line.startswith(("export BASE_ONLY=", "export JJ_CONFIG=")) for line in lines)
-    assert f"export FAKE_ONLY={tmp_path}/from-session" in lines
+    expanded = f"export FAKE_ONLY={tmp_path}/from-session" in lines
+    assert expanded
 
 
 def test_path_puts_session_path_head_before_codeteam_bin(tmp_path, team_inputs):
-    assert (f'export PATH="{CT_HOME}/share/head:{CT_HOME}/bin:'
-            f'{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"') in script_lines(team_inputs, tmp_path)
+    expected = (f'export PATH="{CT_HOME}/share/head:{CT_HOME}/bin:'
+                f'{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"')
+    path_matches = expected in script_lines(team_inputs, tmp_path)
+    assert path_matches
 
 
 def test_v55_script_unsets_only_the_task_list(tmp_path, team_inputs):
-    assert [line for line in script_lines(team_inputs, tmp_path) if line.startswith("unset ")] == ["unset CLAUDE_CODE_TASK_LIST_ID"]
+    unsets = [line for line in script_lines(team_inputs, tmp_path) if line.startswith("unset ")]
+    only_task_list = unsets == ["unset CLAUDE_CODE_TASK_LIST_ID"]
+    assert only_task_list

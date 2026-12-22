@@ -20,3 +20,4 @@ class HookPorts(Protocol):
     guarded: HookGit
     generated_key: Callable
     generated_crossing: Callable
+    is_user: Callable[[str], bool]

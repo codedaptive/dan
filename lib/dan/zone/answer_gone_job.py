@@ -7,6 +7,7 @@ from pathlib import Path
 from dan.model.exit_fields import ADOPTED, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
 from dan.zone.jin_team import jin_team
 from dan.zone.print_done import print_done
+from dan.zone.runner_held import runner_held
 
 
 def _fresh_record(job, *, ports):
@@ -41,6 +42,9 @@ def answer_gone_job(q, job, *, ports, hung=False):
     if job.get("jin2") or ccjin:
         if hung:
             print("BROKEN: the runner is not responding and the job's process is gone (exit unknown)")
+            return 3, job
+        if not runner_held(q, ports=ports):
+            print("BROKEN: no runner holds the queue and the job process is gone (exit unknown)")
             return 3, job
         print("WAITING: the job's process is gone; buildq's runner settles it")
         print(f"WAITING: zone-tool job wait {job['ticket']}")

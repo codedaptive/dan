@@ -1,33 +1,33 @@
-- Explicit class overrides landing and development defaults — tests/buildq/runner/test_slot_class.py::test_slot_class
-- A live inaccessible process still counts as a duplicate — tests/buildq/runner/test_slot_same_build.py::test_same_build_running_counts_a_pid_it_cannot_signal
-- Kickstart selects the installed queue label and reports launch failures — tests/buildq/runner/test_slot_start_runner.py::test_start_runner
-- Failed kickstart returns immediately — tests/buildq/runner/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
-- A development submission ignores obsolete tree class files — tests/buildq/scenarios/test_build_identity.py::test_slot_job_dev_ignores_tree_class
-- Duplicate detection distinguishes commands, worktrees and pid reuse — tests/buildq/scenarios/test_build_identity.py::test_same_build
-- An unavailable runner allows local execution with a fallback record — tests/buildq/scenarios/test_slot_queue.py::test_fallback
-- A grant wins a concurrent fallback attempt — tests/buildq/scenarios/test_slot_queue.py::test_grant_wins_stale_heartbeat_race
-- Local execution remains available when submission fails — tests/buildq/scenarios/test_slot_queue.py::test_unwritable_queue
-- The configured share controls tool parallelism — tests/buildq/scenarios/test_slot_queue.py::test_jobs_per_slot
-- Tool discovery skips wrappers from other checkouts — tests/buildq/scenarios/test_slot_queue.py::test_no_wrapper_recursion
-- A granted job runs with the requested tool, arguments and queue environment — tests/buildq/scenarios/test_slot_queue.py::test_grant
-- Informational and ungated calls bypass the queue — tests/buildq/scenarios/test_slot_queue.py::test_direct
+- Explicit class overrides landing and development defaults — tests/buildq/runner/integration/test_slot_class.py::test_slot_class
+- A live inaccessible process still counts as a duplicate — tests/buildq/runner/integration/test_slot_same_build.py::test_same_build_running_counts_a_pid_it_cannot_signal
+- Kickstart selects the installed queue label and reports launch failures — tests/buildq/runner/integration/test_slot_start_runner.py::test_start_runner
+- Failed kickstart returns immediately — tests/buildq/runner/integration/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
+- A development submission ignores obsolete tree class files — tests/buildq/scenarios/integration/test_build_identity.py::test_slot_job_dev_ignores_tree_class
+- Duplicate detection distinguishes commands, worktrees and pid reuse — tests/buildq/scenarios/integration/test_build_identity.py::test_same_build
+- An unavailable runner allows local execution with a fallback record — tests/buildq/scenarios/integration/test_slot_queue.py::test_fallback
+- A grant wins a concurrent fallback attempt — tests/buildq/scenarios/integration/test_slot_queue.py::test_grant_wins_stale_heartbeat_race
+- Local execution remains available when submission fails — tests/buildq/scenarios/integration/test_slot_queue.py::test_unwritable_queue
+- The configured share controls tool parallelism — tests/buildq/scenarios/integration/test_slot_queue.py::test_jobs_per_slot
+- Tool discovery skips wrappers from other checkouts — tests/buildq/scenarios/integration/test_slot_queue.py::test_no_wrapper_recursion
+- A granted job runs with the requested tool, arguments and queue environment — tests/buildq/scenarios/integration/test_slot_queue.py::test_grant
+- Informational and ungated calls bypass the queue — tests/buildq/scenarios/integration/test_slot_queue.py::test_direct
 - An exit is retained until the writer can acquire the queue lock — tests/buildq/slot/integration/test_record_exit_waits.py::test_record_exit_waits_for_queue_lock
 - Request-folder Cargo builds disable incremental compilation — tests/buildq/slot/integration/test_slot_incremental.py::test_slot_cargo_incremental
 - Nested builds reuse the original turn — tests/buildq/slot/integration/test_slot_nesting.py::test_nested_builds_use_parent_slot
 - Worktree and warm lock discovery return the Git checkout paths — tests/buildq/slot/integration/test_slot_slow_git.py::test_slot_slow_git
 - A silent idle Xcode build reports its last output and exits 124 — tests/buildq/slot/integration/test_xcodebuild_silence.py::test_slot_xcodebuild_silence
-- Only a running ticket is settled with the tool’s exit — tests/buildq/slot/test_record_exit.py::test_record_exit_settles_running_job_done_with_tool_exit
+- Only a running ticket is settled with the tool’s exit — tests/buildq/slot/integration/test_record_exit.py::test_record_exit_settles_running_job_done_with_tool_exit
 - Request paths require a team work-order ancestor — tests/buildq/slot/test_request_folder.py::test_request_folder
 - Invalid silence limits fall back to the default — tests/buildq/slot/test_silence_limit.py::test_silence_limit
 - Queue timing settings handle missing and malformed values — tests/buildq/slot/test_slot_env_seconds.py::test_env_seconds
-- Wait messages reflect queue position and stale heartbeats — tests/buildq/slot/test_slot_knob_defaults.py::test_wait_in_queue
-- Job counts respect defaults and explicit arguments — tests/buildq/slot/test_slot_knob_defaults.py::test_jobs
-- Termination reaches a child even when received before launch — tests/buildq/slot/test_forward_signals.py::test_termination
-- A terminal interrupt is forwarded once after the grace period — tests/buildq/slot/test_forward_signals.py::test_interrupt_is_delayed_once
+- Wait messages reflect queue position and stale heartbeats — tests/buildq/slot/integration/test_slot_knob_defaults.py::test_wait_in_queue
+- Job counts respect defaults and explicit arguments — tests/buildq/slot/integration/test_slot_knob_defaults.py::test_jobs
+- Termination reaches a child even when received before launch — tests/buildq/slot/integration/test_forward_signals.py::test_termination
+- A terminal interrupt is forwarded once after the grace period — tests/buildq/slot/integration/test_forward_signals.py::test_interrupt_is_delayed_once
 - A slot child preserves the queued tool’s output and exit — tests/program/test_child_entries.py::test_slot_child
-- An unchanged Cargo workspace reuses its first build — tests/buildq/slot/test_cargo_rebuild.py::test_offline_rebuild
+- An unchanged Cargo workspace reuses its first build — tests/buildq/slot/integration/test_cargo_rebuild.py::test_offline_rebuild
 - The cache wrapper selects the intended temporary directory — tests/buildq_program/test_entries.py::test_sccache_tmpdir
-- A version request bypasses the queue — tests/buildq/slot/test_slot_startup.py::test_version_bypasses_queue
+- A version request bypasses the queue — tests/buildq/slot/integration/test_slot_startup.py::test_version_bypasses_queue
 - The slot records the executed tool’s exit — tests/program/test_child_entries.py::test_slot_exec_records_exit
-- Informational requests do not start a process during admission — tests/buildq/slot/test_slot_startup.py::test_version_bypasses_queue
-- A named home in the runner override and plist selects the same queue — tests/buildq/runner/test_slot_start_runner.py::test_named_home_launch_and_plist
+- Informational requests do not start a process during admission — tests/buildq/slot/integration/test_slot_startup.py::test_version_bypasses_queue
+- A named home in the runner override and plist selects the same queue — tests/buildq/runner/integration/test_slot_start_runner.py::test_named_home_launch_and_plist

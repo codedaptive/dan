@@ -1,19 +1,27 @@
-"""Observe the two forwarded byte streams independently."""
+from __future__ import annotations
+
+from pathlib import Path
+
 DRAIN = 0.5
 CHUNK = 65536
 
 
 class OutputCopy:
-    def __init__(self, ports, child, watch):
+    def __init__(self, ports, child: int, watch=None, log: Path | None = None) -> None:
         self.ports, self.child, self.watch = ports, child, watch
+        self.log = log
         self.carry = {1: b"", 2: b""}
         self.open = True
         self.last = None
         self.err_at_line_start = True
 
-    def pump(self, timeout):
+    def pump(self, timeout: float) -> None:
         self.open, chunks = self.ports.proc.pump(self.child, timeout)
         for stream, data in chunks:
+            if self.log is not None:
+                self.ports.files.append(self.log, data)
+            if self.watch is None:
+                continue
             self.watch.output(self.ports.clock.monotonic())
             buf = self.carry[stream] + data
             lines = [line.strip() for line in buf.decode(errors="replace").splitlines() if line.strip()]

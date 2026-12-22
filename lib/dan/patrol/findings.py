@@ -15,8 +15,10 @@ from dan.policy.unanswered_requests import DAY_S, unanswered_requests
 from dan.team.entries import directory
 
 from .lane_lines import lane_lines
+from .parked_lines import parked_lines
 from .patrol_squash_held import patrol_squash_held
 from .queue_refusals import queue_refusals
+from .request_age_lines import request_age_lines
 from .retired_work_orders import retired_work_orders
 from .staged_trees import staged_trees
 from .stalled_work_orders import stalled_work_orders
@@ -39,6 +41,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     worktree (one lsof listing) is read fresh each round. The orchestrator's names and rows and the last day's base
     and landing branch commits are read once a round for every lane's NOT TAKEN UP check; a failed read gives none.
 
+    The held-on-purpose list rides along once a day, using the timestamp in team.dir/parked.json.
     A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
     they ride along once when first seen and never wake (patrol_wakes)."""
     ports.ledger.begin_round()
@@ -86,6 +89,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception:      # a patrol never fails on one check
         pass
     flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, landing, now, st, log=log)
+    flags += request_age_lines(ports.files, t.root / "land", records, st, now, held)
     try:
         flags += waiting_reviews(ports.files, t.root / "land", now, team.manifest)
     except Exception:      # a patrol never fails on one check
@@ -95,13 +99,16 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception:      # a patrol never fails on one check
         pass
     try:
-        # A halted or ending team is idle on purpose (team/HALTED, `codeteam2 down`).
         if directory(ports.files, t.root / "land" / "wo") and not getattr(team, "halted", lambda: False)() \
                 and not ports.files.exists(team.dir / "down"):
-            line = team_idle(ports.files, status, st, now, t.root / "land", held=held)
+            timed = frozenset(
+                k for k, a in (getattr(getattr(team, "data", None), "assistants", None) or {}).items()
+                if "timed_wake_min" in a
+            )
+            line = team_idle(ports.files, status, st, now, t.root / "land", held=held, timed=timed)
             if line:
                 flags.append(line)
-    except Exception:      # a patrol never fails on one check
+    except Exception:
         pass
     flags += patrol_squash_held(ports.files, t, now)
     try:
@@ -117,6 +124,10 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
                          + ", ".join(names[:6]))
     except Exception as e:
         flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
+    try:
+        flags += parked_lines(ports.files, ports.clock, team.dir, records, now)
+    except Exception:
+        pass
     return flags
 
 

@@ -1,31 +1,16 @@
 from __future__ import annotations
 
+from dan.runtime.director_includes import director_includes
 from dan.runtime.output import Output
 from dan.runtime.roles_landing import land_cmd
 from dan.runtime.trust import Trust
+from dan.runtime.withheld_folders import withheld_folders
 
-import json
 import shlex
 import sys
 
-from dan.manifest.landing import land_v55
 from dan.ports.session import RuntimePorts, Session
 from dan.runtime.init.plan import land_entries
-
-
-def add_docs_seat(ports: RuntimePorts, t, new) -> None:
-    """For a new [land] v55 team with no docs assistant, append one `[[assistants]]` entry whose agent is "docs",
-    named by seat_name(manifest, "docs"), to the manifest and to t.assistants (SPEC v5.5 §26 step 2). Writes nothing
-    when seat_name cannot be imported or refuses the manifest."""
-    if not new or not land_v55(t) or any(a.get("agent") == "docs" for a in t.assistants.values()):
-        return
-    try:
-        from dan.manifest.seats import seat_name
-        name = seat_name(t.m, "docs")
-    except (ImportError, ValueError):
-        return
-    ports.files.append(t.manifest, f'\n[[assistants]]\nname = {json.dumps(name)}\nagent = "docs"\ntier = "design"\n')
-    t.assistants[name] = {"name": name, "agent": "docs", "tier": "design"}
 
 
 def add_herdr_team(session: Session, manifest) -> list[str]:
@@ -129,10 +114,14 @@ def run_land_entries(session: Session, t) -> list[str]:
 
 
 def trust_step(session: Session, t, team) -> None:
-    """Trust the team's launch folders in ~/.claude.json and say how many, or say the step was skipped when the
-    manifest sets trust = false."""
     if t.m.get("trust", True):
-        ok, _ = Trust.trust_folders(session, Trust.launch_dirs(session, t, team))
+        folders, approved, lines = director_includes(session.ports.files, t)
+        for line in lines:
+            Output.say_line(session, line)
+        ok, _ = Trust.trust_folders(
+            session, Trust.launch_dirs(session, t, team), includes=approved,
+            withheld=withheld_folders(folders, approved),
+        )
         Output.say_line(session, f"trusted {ok} launch folders in ~/.claude.json")
     else:
         Output.say_line(session, f"trust = false in {t.manifest}: skipped the ~/.claude.json trust step")

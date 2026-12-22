@@ -1,2 +1,2 @@
 - The compilation cache accepts a home-relative path — tests/buildq/xcode/test_constants.py::test_cas_expands_home
-- Listing and filtering preserve identifiers, argument scope, child exit and scratch cleanup — tests/buildq/xcode/test_main.py::test_list_then_run_filtered
+- Listing and filtering preserve identifiers, argument scope, child exit and scratch cleanup — tests/buildq/xcode/integration/test_main.py::test_list_then_run_filtered

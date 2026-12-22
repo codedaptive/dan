@@ -218,6 +218,27 @@ def test_maintenance_isolates_hourly_failures(team, error, monkeypatch, capsys):
     advance.clean_idle.assert_called_once()
 
 
+@pytest.mark.parametrize("age,called", [(None, True), (23 * 3600, False), (25 * 3600, True)],
+                         ids=["missing", "23-hours", "25-hours"])
+def test_maintenance_daily_idle_sweep(team, monkeypatch, age, called):
+    ports = queue_ports(team.dir)
+    ports.clock.sleep(100000)
+    if age is not None:
+        ports.files.write_text(team.dir / "folder-sweep.json", json.dumps({"time": ports.clock.now() - age}))
+    for name in ("prune_queue", "features_due_locked", "clean_idle", "finish_ended_folders",
+                 "remove_finished_v54_trees", "sweep_cache_shells"):
+        monkeypatch.setattr(advance, name, Mock())
+    sweep = Mock()
+    monkeypatch.setattr(advance, "sweep_idle_folders", sweep, raising=False)
+
+    advance.queue_maintenance(team, False, 0, 0, ports=ports)
+
+    if called:
+        sweep.assert_called_once_with(team, ports=ports)
+    else:
+        sweep.assert_not_called()
+
+
 def test_old_verdict_is_not_a_review_and_completion_only_adds_done(team):
     from dan.landing.recheck.journal import mark_recheck_done
     from dan.landing.review.records import review_records

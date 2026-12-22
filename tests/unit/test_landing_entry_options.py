@@ -15,6 +15,7 @@ from landing_cases import memory
     (["m", "land", "a", "--with", "b", "c"], "land", "with_", ["b", "c"]),
     (["m", "land", "a", "--with", "b", "--with", "c"], "land", "with_", ["b", "c"]),
     (["m", "fix-folder", "X"], "fix-folder", "change", "X"),
+    (["m", "file-fix-forwards", "a", "b"], "file-fix-forwards", "changes", ["a", "b"]),
     (["m", "fold", "app", "--fix", "fix-123456789abc"], "fold", "fix", "fix-123456789abc"),
     (["m", "send-back", "X", "C", "--finding", "a.py:3", "2", "boom", "--finding", "b.py:4-6", "1", "x y"],
      "send-back", "finding", [["a.py:3", "2", "boom"], ["b.py:4-6", "1", "x y"]]),
@@ -29,6 +30,7 @@ from landing_cases import memory
      "migrate", "only", ["lane", "exchange"]),
     (["<manifest>", "migrate", "adopt", "--known-failing", "app", "--known-failing", "lib"],
      "migrate", "known_failing", ["app", "lib"]),
+    (["team.toml", "zone-moves"], "zone-moves", "manifest", "team.toml"),
 ])
 def test_main_repeated_flags(argv, cmd, attr, expected):
     ports = memory()

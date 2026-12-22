@@ -19,8 +19,8 @@ def fix_batch(ports: LandingPorts, team: Team, name: str, head: dict, fid: str) 
     hold that lock."""
     path = team.dir / "fix-forward" / f"{name}.json"
     with FindingsLock(team, ports=ports):
-        fixes = json.loads(ports.files.read_text(path))["fixes"] if ports.files.exists(path) else []
-        starts = not any(_is_open(ports, team, i) for i in fixes)
+        fixes = json.loads(ports.files.read_text(path)).get("fixes") if ports.files.exists(path) else []
+        starts = not isinstance(fixes, list) or not any(_is_open(ports, team, i) for i in fixes)
         ports.files.ensure_folder(path.parent)
         ports.files.write_text(path, json.dumps({**head, "fixes": [fid] if starts else fixes + [fid]}, indent=2) + "\n")
     return starts, path

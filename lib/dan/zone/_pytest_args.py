@@ -8,8 +8,8 @@ def _pytest_args(runs: list[tuple[str, str]], environ: Mapping[str, str]) \
         -> tuple[list[tuple[str, str]], Mapping[str, str], list[str]]:
     """With PYTEST_ARGS's shlex words non-empty: only the pytest ("py") runs, `environ` without PYTEST_ARGS (so a
     script test's own pytest never sees the filter), and the words, which the caller appends to the pytest command.
-    The "script" and "sh" runs are left out, after one line counting them, since a filter names pytest tests and a
-    script would run whole. Blank or unset: `runs` and `environ` as given, and no words. A value shlex cannot split
+    Every non-"py" run is left out, with one line counting them all, since the filter applies only to pytest.
+    Blank or unset: `runs` and `environ` as given, and no words. A value shlex cannot split
     (an unbalanced quote or a trailing backslash) is refused with one line on stderr and exit 2, as test-one's other
     refusals exit."""
     value = environ.get("PYTEST_ARGS", "")
@@ -22,5 +22,5 @@ def _pytest_args(runs: list[tuple[str, str]], environ: Mapping[str, str]) \
         return runs, environ, []
     kept = [run for run in runs if run[0] == "py"]
     if len(kept) < len(runs):
-        print(f"skipped {len(runs) - len(kept)} script(s): PYTEST_ARGS filters pytest tests only")
+        print(f"skipped {len(runs) - len(kept)} non-pytest run(s): PYTEST_ARGS filters pytest tests only")
     return kept, {k: v for k, v in environ.items() if k != "PYTEST_ARGS"}, words

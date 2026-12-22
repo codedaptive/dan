@@ -8,6 +8,7 @@ from pathlib import Path
 from dan.manifest.landing import land_v55, landing
 from dan.runtime.git import branch_exists, git, ref_exists, short
 
+from .lane_declared import lane_declared
 from .resources import Resources
 from dan.ports.files import is_file
 from .team import Team
@@ -156,28 +157,32 @@ class Lanes(Resources):
             return None
         return zone, t.lane_dir(name)
 
-    def sync_lanes(self, t, team):
+    def sync_lanes(self, t: Team, team: dict) -> None:
         try:
             found = self.discover_lanes(t, t.base)
         except SystemExit:
             return
         keys = ("path", "owns", "job", "test", "role", "guide")
+        lanes = team.setdefault("lanes", {})
+        removed = {n for n, r in lanes.items() if n not in found and not lane_declared(t.lane_specs, n, r)}
+        added = [] if "lane_subset" in team else sorted(found.keys() - lanes.keys())
         changed = [
-            n
-            for n, r in team.get("lanes", {}).items()
-            if n in found
-            and (
-                any((r.get(k) or None) != (found[n].get(k) or None) for k in keys)
-            )
+            n for n, r in lanes.items() if n in found
+            and any((r.get(k) or None) != (found[n].get(k) or None) for k in keys)
         ]
-        if not changed:
+        if not any((changed, added, removed)):
             return
 
         with self.locked(t.team_file.with_suffix(".lock")) if self._TEAM_LOCK is None else contextlib.nullcontext():
             disk = self.load_json(t.team_file, None) or team
-            for n in changed:
-                for lane in (disk["lanes"][n], team["lanes"][n]):
-                    lane.update({k: found[n].get(k) for k in keys})
-                    lane.pop("jin_checks", None)
+            for records in (disk.setdefault("lanes", {}), lanes):
+                for n in changed:
+                    records[n].update({k: found[n].get(k) for k in keys})
+                    records[n].pop("jin_checks", None)
+                records.update({n: found[n] for n in added})
+                for n in removed:
+                    records.pop(n, None)
             self.save_json(t.team_file, disk)
-        self.say_line("lanes: team.json follows the manifest for " + ", ".join(changed))
+        for action, names in (("follows the manifest for", changed), ("adds", added), ("drops", sorted(removed))):
+            if names:
+                self.say_line(f"lanes: team.json {action} " + ", ".join(names))

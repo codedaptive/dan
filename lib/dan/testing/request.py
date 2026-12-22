@@ -26,7 +26,7 @@ class Request:
         self.base = self.commit(self.repo, "base")
         self.git.add_worktree(self.repo, self.work, "zone/zone", branch="request/request-one")
         self.record = self.link(self.root, "request")
-        self.put(self.manifest, 'product = "codeteam"\n[land]\nhistory = "ccwuji"\n'
+        self.put(self.manifest, 'product = "codeteam"\n[land]\njin = 2\nhistory = "ccwuji"\n'
                  'root_files = ["jin.toml", "validation"]\n'
                  'generated = { "other/Generated.swift" = ["zone/*.json"] }\n'
                  '[[lanes]]\nname = "zone"\npath = "zone"\n')

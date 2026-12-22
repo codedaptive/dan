@@ -309,8 +309,6 @@ class Session(
         self.hand_step_missing = partial(_init_checks_jobs.hand_step_missing, ports)
         self.detached_on_base = partial(_plan_jobs.detached_on_base, ports)
         self.run_check_team = partial(_provision_jobs.run_check_team, ports)
-        self.add_docs_seat = partial(_provision_jobs.add_docs_seat, ports)
-        self.cut_base = partial(_planning_jobs.cut_base, ports)
         self.codegraph_run = partial(_planning_jobs.codegraph_run, ports)
         self.history_problem = partial(_policy_jobs.history_problem, ports)
         self.land_template = partial(_roles_landing_jobs.land_template, ports)

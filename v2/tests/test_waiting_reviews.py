@@ -24,6 +24,13 @@ from dan.testing.patrol_records import write_review
         "REVIEWS WAITING: 1 for Kong, oldest rework 3 h, held: waits for R-12; "
         "list: codeteam-land /m/team.toml queue --waiting-on Kong",
     ], id="held"),
+    pytest.param([("rework", 3, {"Kong": "pending"}, 3, "pending")], [{
+        "wo": "rework", "zone": "eventlog", "tree": "/t/rework",
+        "held": {"because": "waits for DEAD LEAD in STALLED WAIT", "at": "2026-11-20T10:00:00+00:00"},
+    }], [
+        "REVIEWS WAITING: 1 for Kong, oldest rework 3 h, held: waits for dead lead in stalled wait; "
+        "list: codeteam-land /m/team.toml queue --waiting-on Kong",
+    ], id="held-wake-words"),
     pytest.param([
         ("d", 2.5, {"Kong": "pass", "Perkins": "pending"}, 3, "pending"),
         ("a", 3, {"Kong": "pending"}, 3, "pending"),

@@ -8,7 +8,9 @@ tests/unit/test_a.py, the same file spelled twice) runs alone at its own place. 
 interpreter, as in a plain `pytest <folder>` run: sys.modules, sys.path, os.environ and module globals carry over
 between them. One file runs as `<pytest> <file>`; two or more as `<pytest> --continue-on-collection-errors <files>`,
 so one file that fails to import does not hide the rest. A "py" folder is its own pytest run, a "script" run
-`<python> <path>`, anything else `bash <path>`, in planned order.
+`<python> <path>`, a "cargo" run the command built by cargo_test_file_command, and anything else `bash <path>`,
+in planned order. Cargo output streams like pytest. An all-zero cargo run counts as no tests; a file that builds
+no command reports `FAIL <path> (not a cargo test file)`.
 
 Each run is one leg; a leg that counts prints one ok or FAIL line, ending with its wall seconds so a slow report can
 be put down to a leg, then one summary line whose totals count legs, not tests. A pytest leg that ran no test
@@ -23,35 +25,13 @@ its file count, or when it fails by the files its FAILED and ERROR lines name (i
 """
 import os
 import shlex
-import signal
 from pathlib import Path
 
 from dan.failures.words import failure_words
-from dan.model.errors import ProcessError
-from dan.model.files import record_text
+from dan.zone.cargo_test_file_command import cargo_test_file_command
+from dan.zone.run_stream_leg import stream_leg
 
-# run_planned's exit when no pytest leg ran a test and some ran none only because a filter deselected them all;
-# zone-tool already uses 2, 3, 4, 5 and 7 for its own outcomes.
 NO_RUN = 6
-
-
-def stream_leg(cmd: list[str], root: Path, env: dict[str, str], *, ports) -> tuple[int, list[str]]:
-    """Run a test command, echoing its output as it arrives; its exit code and every line it printed."""
-    lines = []
-    pid = ports.proc.start_job(cmd, cwd=root, env=env)
-    try:
-        while raw := ports.proc.read_line(pid):
-            line = record_text(raw, "replace")
-            print(line, end="", flush=True)
-            lines.append(line)
-    except BaseException:
-        try:
-            ports.proc.signal(pid, signal.SIGKILL)
-        except ProcessError:
-            pass  # The child may already have exited.
-        ports.proc.wait(pid)
-        raise
-    return ports.proc.wait(pid), lines
 
 
 def _legs(runs: list[tuple[str, str]]) -> list[tuple[str, list[str]]]:
@@ -73,10 +53,20 @@ def _legs(runs: list[tuple[str, str]]) -> list[tuple[str, list[str]]]:
     return legs
 
 
-def _command(kind: str, paths: list[str], pytest: list[str], py: str) -> list[str]:
+def _command(kind: str, paths: list[str], pytest: list[str], py: str, root: Path, *, ports) -> list[str] | None:
+    if kind == "cargo":
+        return cargo_test_file_command(root, Path(paths[0]), ports=ports)
     if kind != "py":
         return [py, *paths] if kind == "script" else ["bash", *paths]
     return [*pytest, *(["--continue-on-collection-errors"] if len(paths) > 1 else []), *paths]
+
+
+def _counts(kind: str, rc: int, lines: list[str], *, ports) -> bool:
+    if kind == "py":
+        return ports.rules.lane_leg_ran(rc, lines)
+    if kind == "cargo" and rc == 0:
+        return not ports.rules.lane_ran_no_tests(lines)
+    return True
 
 
 def _label(paths: list[str], rc: int, lines: list[str]) -> str:
@@ -94,9 +84,9 @@ def _label(paths: list[str], rc: int, lines: list[str]) -> str:
 
 
 def _run_leg(kind: str, cmd: list[str], root: Path, env: dict[str, str], *, ports) -> tuple[int, list[str], float]:
-    """Run one leg; its exit code, the lines a pytest leg printed, and its wall seconds."""
+    """Run one leg; its exit code, the lines a streamed leg printed, and its wall seconds."""
     start = ports.clock.monotonic()
-    if kind == "py":
+    if kind in ("py", "cargo"):
         rc, lines = stream_leg(cmd, root, env, ports=ports)
     else:
         rc, lines = ports.proc.run(cmd, cwd=root, env=env, capture="inherit", stdin=None).returncode, []
@@ -127,11 +117,15 @@ def run_planned(runs: list[tuple[str, str]], pytest: list[str], py: str, root: P
     tests")."""
     ok, failed, no_runs, pytest_ran = 0, [], [], False
     for kind, paths in _legs(runs):
-        cmd = _command(kind, paths, pytest, py)
+        cmd = _command(kind, paths, pytest, py, root, ports=ports)
+        if cmd is None:
+            failed.append(paths[0])
+            print(f"FAIL {paths[0]} (not a cargo test file)")
+            continue
         print(f"test-one: run {shlex.join(cmd)}", flush=True)
         rc, lines, seconds = _run_leg(kind, cmd, root, env, ports=ports)
-        if kind == "py" and not ports.rules.lane_leg_ran(rc, lines):
-            if ports.rules.lane_leg_no_run(rc, lines):
+        if not _counts(kind, rc, lines, ports=ports):
+            if kind == "py" and ports.rules.lane_leg_no_run(rc, lines):
                 no_runs.append((" ".join(dict.fromkeys(path.split("::")[0] for path in paths)), rc, seconds))
             continue
         pytest_ran |= kind == "py"

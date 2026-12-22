@@ -1,5 +1,6 @@
 # codechi:test rit
 """Transport, quoting and pin checks through the process port."""
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -8,7 +9,26 @@ from dan.landing.validation import check
 from dan.landing.validation import tier as remote_tier
 from dan.model.process import Result
 from dan.testing.landing_jobs import isolate
+from dan.testing.landing_review import review_case
 from dan.testing.validation import validation_inputs
+
+
+@pytest.mark.parametrize("suite", [
+    pytest.param("cargo test --workspace", id="manifest-suite"),
+    pytest.param(None, id="default-suite"),
+])
+def test_alpha_cfg_suite(shared_files, suite):
+    team, ports = review_case(shared_files)
+    team.m["land"] = {"enabled": True}
+    ports.python, ports.entry = "python", "/bin/codeteam-land"
+    if suite is not None:
+        team.cfg["validate"] = {"local": True, "path": str(team.dir / "custom"), "suite": suite}
+    result = remote_tier.alpha_cfg(ports, team)
+    if suite is not None:
+        assert result["suite"] == "cargo test --workspace"
+    else:
+        assert result["local"] and result["steps"] and result["suite"].endswith(" validate-suite")
+        assert Path(result["path"]) == team.dir / "validate"
 
 
 @pytest.mark.parametrize("extra,timeout,payload,remote,stdin", [

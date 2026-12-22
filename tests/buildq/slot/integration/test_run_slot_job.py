@@ -1,0 +1,162 @@
+# codechi:test zit
+from pathlib import Path
+
+import pytest
+
+from dan.buildq.slot.forward_signals import ForwardSignals
+from dan.model.process import Result
+
+
+@pytest.mark.parametrize("name,args,first,second,expected,retry,index_mode", [
+    pytest.param("ccjin", ["prove", "--level", "zut"], 4, 0, 0, True, "ready", id="prove-requeues"),
+    pytest.param("ccjin", ["prove", "--level", "zut"], 4, 4, 4, True, "ready", id="prove-exits-four-twice"),
+    pytest.param("ccjin", ["prove", "--level", "zut", "--json"], 4, 0, 4, False, "ready",
+                 id="json-exit-four-not-retried"),
+    pytest.param("ccjin", ["prove"], 0, 0, 0, False, "ready", id="prove-success"),
+    pytest.param("cargo", ["build"], 4, 0, 4, False, "ready", id="cargo-exit-four"),
+    pytest.param("ccjin", ["prove"], 4, 0, 0, True, "never", id="index-deadline"),
+    pytest.param("ccjin", ["prove"], 4, 4, 4, True, "never", id="index-deadline-exits-four-twice"),
+    pytest.param("ccjin", ["prove"], 4, 0, 0, True, "hangs", id="ccting-hangs"),
+])
+def test_run_slot_job(ports, world, name, args, first, second, expected, retry, index_mode):
+    from dan.buildq.slot.run_slot_job import run_slot_job
+
+    ports.cwd = Path("/work/team-x/project")
+    ports.git.init(str(ports.cwd))
+    ports.env["CODETEAM_BUILDQ_TICK"] = "0.1"
+    reports = []
+    ports.report = reports.append
+    world.files.lock(world.q / ".runner.lock")
+    world.write(world.beat, {"beat": ports.clock.now()})
+    job_file = world.q / "original.json"
+    world.put("original", kind="slot", state="running", tool=name, command=[name, *args],
+              worktree=str(ports.cwd), pid=ports.pid, started=1000.0,
+              lane="team", lane_reason="no stored time")
+    calls = []
+    index_calls = []
+    observed = []
+    tool = f"/tools/{name}"
+
+    def run(call):
+        calls.append(list(call.argv))
+        if len(calls) == 2:
+            row = world.read("original")
+            assert row["state"] == "running" and not row.get("ting_wait")
+            assert world.files.glob(world.q, "*.json") == [job_file]
+        return 0, Result(first if len(calls) == 1 else second)
+
+    def grant():
+        row = world.read("original")
+        observed.append(row.copy())
+        assert row["state"] == "queued" and not row.get("ting_wait")
+        assert world.files.glob(world.q, "*.json") == [job_file]
+        world.write(job_file, row | {"state": "running", "started": ports.clock.now()})
+
+    class Index:
+        def ready(self, folder):
+            index_calls.append(folder)
+            row = world.read("original")
+            assert row["state"] == "queued" and row["front"] is True
+            assert row["started"] is None and row["ting_wait"] is True and row["first_started"] == 1000.0
+            assert row.get("exit") != 4
+            assert world.files.glob(world.q, "*.json") == [job_file]
+            if index_mode == "ready" and len(index_calls) == 2:
+                ports.clock.call_later(0.1, grant)
+                return True
+            return False
+
+    ports.ting_index = Index()
+    if index_mode != "ready":
+        ports.env["CODETEAM_BUILDQ_TING_WAIT"] = "60" if index_mode == "hangs" else "12"
+        ports.env["CODETEAM_BUILDQ_STALE"] = "200"
+
+        def grant_when_ready():
+            if not world.read("original").get("ting_wait"):
+                grant()
+            else:
+                ports.clock.call_later(1, grant_when_ready)
+
+        def guard():
+            pytest.fail("Ting wait exceeded the bounded test deadline")
+
+        ports.clock.call_later(1, grant_when_ready)
+        ports.clock.call_later(130, guard)
+    if index_mode == "hangs":
+        from dan.buildq.slot.ting_index import TingIndex
+
+        ports.ting_index = TingIndex(ports.proc, "ccting")
+        ports.proc.programs["ccting"] = lambda call: (1000, Result(75))
+    ports.proc.programs[tool] = run
+    assert run_slot_job(ports, ForwardSignals(ports), job_file, tool, args) == expected
+    original = world.read("original")
+    assert (original["state"], original["exit"]) == ("done", expected)
+    assert calls == [[tool, *args]] * (2 if retry else 1)
+    assert world.files.glob(world.q, "*.json") == [job_file]
+    other_reports = [line for line in reports if "Ting's index" not in line]
+    if index_mode == "ready":
+        assert other_reports == []
+    else:
+        assert len(other_reports) == 1
+        assert other_reports[0].startswith("tool fault ting-wait: ")
+        assert "/work/team-x/project" in other_reports[0]
+        if index_mode == "never":
+            assert 12 <= ports.clock.monotonic() <= 25
+        else:
+            assert 60 <= ports.clock.monotonic() <= 100
+    if retry:
+        if index_mode == "ready":
+            assert index_calls == ["/work/team-x/project", "/work/team-x/project"]
+        assert len(observed) == 1
+        assert "lane" not in observed[0] and "lane_reason" not in observed[0]
+        assert observed[0]["front"] is True
+        assert observed[0]["command"] == [name, *args]
+        assert observed[0]["worktree"] == "/work/team-x/project"
+    else:
+        assert not index_calls
+
+
+@pytest.mark.parametrize("scenario", [
+    pytest.param("requeue-stalls", id="requeue-stalls"),
+    pytest.param("ting-wait-clear-stalls", id="ting-wait-clear-stalls"),
+    pytest.param("final-settle-stalls", id="final-settle-stalls"),
+    pytest.param("queue-fails-in-retry", id="queue-fails-in-retry"),
+])
+def test_run_slot_job_retry_failure(ports, world, scenario):
+    from dan.buildq.slot.run_slot_job import run_slot_job
+
+    ports.cwd = Path("/work/team-x/project")
+    ports.git.init(str(ports.cwd))
+    ports.env.update(CODETEAM_BUILDQ_LOCK_WAIT="0.1", CODETEAM_BUILDQ_STALE="0")
+    reports = []
+    ports.report = reports.append
+    world.files.lock(world.q / ".runner.lock")
+    job_file = world.q / "original.json"
+    world.put("original", kind="slot", state="running", tool="ccjin", pid=ports.pid)
+
+    def hold():
+        token = world.files.lock(world.q / ".lock")
+        ports.clock.call_later(1 if scenario == "final-settle-stalls" else 0.15,
+                               lambda: world.files.unlock(token))
+
+    def run(call):
+        if scenario == "requeue-stalls":
+            hold()
+        return 0, Result(4)
+
+    class Index:
+        def ready(self, folder):
+            if scenario in ("ting-wait-clear-stalls", "final-settle-stalls"):
+                hold()
+            return True
+
+    ports.ting_index = Index()
+    ports.proc.programs["/tools/ccjin"] = run
+    assert run_slot_job(ports, ForwardSignals(ports), job_file, "/tools/ccjin", ["prove"]) == 4
+    row = world.read("original")
+    if scenario == "final-settle-stalls":
+        assert (row["state"], row["ting_wait"], row["pid"]) == ("queued", True, ports.pid)
+        assert ports.clock.monotonic() < 1
+    else:
+        assert (row["state"], row["exit"]) == ("done", 4)
+    reason = "quiet" if scenario == "queue-fails-in-retry" else "Q/.lock"
+    assert sum(reason in report for report in reports) == (2 if scenario == "final-settle-stalls" else 1)

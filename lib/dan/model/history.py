@@ -1,5 +1,5 @@
 """History results, refusal outcomes and the state shared by landing, patrol and the deck."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 
@@ -36,9 +36,11 @@ SQUASH_COMMIT_PREFIX = "codeteam-commit-"
 
 @dataclass(frozen=True)
 class JoinResult:
-    status: str  # "joined", "moved" or "conflicted"
-    conflicts: dict  # conflicted commit ID -> its conflicted paths
-    warning: str | None = None  # set when the join stands but the zone-folder sync after it failed: the error's text
+    status: str
+    conflicts: dict
+    warning: str | None = None
+    outcome: str | None = field(default=None, compare=False)
+    message: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

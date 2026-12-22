@@ -1,12 +1,13 @@
-"""Runtime.disk_watch: a low disk written to the loop's log. Free space comes from the disk_free_gib port."""
+"""Runtime.disk_watch: low disk alarms and per-level warnings."""
+from types import SimpleNamespace
+
 from dan.model.errors import ProcessError
 from dan.policy import disk_warning as patrol_mod
+from dan.policy.disk_alarm import disk_alarm
 
 
-def disk_watch(self, st, now):
-    """Every disk_check_s (60 s), whatever patrol_min says: a disk can fill in minutes. A low disk is logged once per
-    level until free space has stayed at or above the re-arm level for 2 h (patrol.disk_warning; "above_since" is when
-    it last rose there). An unreadable free space is logged and skipped until the next check. 0 turns it off."""
+def disk_watch(self, st: dict, now: float) -> None:
+    """Check every disk_check_s independently of patrol. Zero disables the check."""
     every_s = getattr(self.team, "disk_check_s", 60)
     if not every_s:
         return
@@ -22,6 +23,12 @@ def disk_watch(self, st, now):
         self.log("disk check skipped: free space unreadable")
         return
     meta["free_gib"] = round(free, 1)
+    meta["alarm"], text = disk_alarm(free, meta.get("alarm") or {}, now, self.team.data.root)
+    if text:
+        self.log(text)
+        self.herdr.notify(f"codeteam {self.team.product}: disk low", text)
+        if self.creator_sender is not None:
+            self.creator_sender(self.team, SimpleNamespace(sender="codeteam"), "NOTE", "creator", text)
     if free >= patrol_mod.DISK_REARM_GIB:
         meta.setdefault("above_since", now)
     else:

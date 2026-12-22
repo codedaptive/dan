@@ -1,53 +1,53 @@
 # Runtime
 
-- Lookup reports the original launch status and diagnostics for missing tools — tests/runtime/test_codegraph_run.py::test_missing_executable_returns_127
+- Lookup reports the original launch status and diagnostics for missing tools — tests/runtime/integration/test_codegraph_run.py::test_missing_executable_returns_127
 - Landing notes retain v55 fix-forward wording — tests/runtime/test_landing_note.py::test_v55_landing_note
 - Backup fallback batches only unmarked paths in input order — tests/runtime/test_backup_exclusions.py::test_refused_paths_are_batched_in_order
 - A failed fallback launch counts only completed exclusions — tests/runtime/test_backup_exclusions.py::test_fallback_start_failure_counts_only_marked_paths
 
 - Runtime entries expose their commands and each session owns its team and remote-head cache — `tests/program/test_runtime_bindings.py::test_session_exports`
-- Aborting a registry change releases its lock and leaves the previous record intact. `tests/runtime/test_session_ports.py::test_registry_rollback`
-- A launch in another session observes the previous launch stamp. `tests/runtime/test_session_ports.py::test_two_sessions_share_launch_stamp`
-- tmux receives the configured executable and socket. `tests/runtime/test_session_ports.py::test_tmux_uses_configured_socket`
+- Aborting a registry change releases its lock and leaves the previous record intact. `tests/runtime/integration/test_session_ports.py::test_registry_rollback`
+- A launch in another session observes the previous launch stamp. `tests/runtime/integration/test_session_ports.py::test_two_sessions_share_launch_stamp`
+- tmux receives the configured executable and socket. `tests/runtime/integration/test_session_ports.py::test_tmux_uses_configured_socket`
 - Terminal startup waits up to 60 seconds for a server and reports the last socket error. `tests/unit/test_codeteam_tmux_terminal_start.py::test_a_session_that_never_appears_exits_naming_the_wait_after_240_polls`
 - An unusable index discards partial results while concurrent queries preserve file order. `tests/runtime/tests/integration/test_preflight_lookup_pool.py::test_preflight_lookup_pool`
-- A recorded plan preserves the caller's file order and duplicates. `tests/runtime/test_record_plan.py::test_appends_exact_line_with_order_and_duplicates`
-- Rechecking an unplanned change reports it without filing a duplicate. `tests/runtime/test_plan_check.py::test_rerun_dedupes_but_still_reports`
-- A missing package owner produces a failing row in input order. `tests/runtime/test_package_checks.py::test_unowned_lines_become_failing_rows_in_order`
-- Both supervisor and session use the same one-hour exit default. `tests/runtime/test_v55_idle_exit_default.py::test_idle_exit_default`
+- A recorded plan preserves the caller's file order and duplicates. `tests/runtime/integration/test_record_plan.py::test_appends_exact_line_with_order_and_duplicates`
+- Rechecking an unplanned change reports it without filing a duplicate. `tests/runtime/integration/test_plan_check.py::test_rerun_dedupes_but_still_reports`
+- A missing package owner produces a failing row in input order. `tests/runtime/integration/test_package_checks.py::test_unowned_lines_become_failing_rows_in_order`
+- Both supervisor and session use the same one-hour exit default. `tests/runtime/integration/test_v55_idle_exit_default.py::test_idle_exit_default`
 - Agent liveness distinguishes exited and running processes when signalling is denied. `tests/program/test_runtime_bindings.py::test_alive_permission_denied`
 - A helper transcript distinguishes a handback, an outstanding command, a retry and a recorded death. `tests/runtime/test_watch_agent_states.py::test_helper_state`
 - The default wait has a 30-second floor. `tests/runtime/test_watch_agent_default_max.py::test_default_max_has_a_30_second_floor`
 - The command runner preserves text and byte output, exit code, working directory and environment. `lib/dan/contracts/test_session.py::test_session_capture`
 - Checked commands expose both captured streams on failure and distinguish a missing executable. `lib/dan/contracts/test_session.py::test_session_check`
 - Uncaptured commands return no output buffers. `lib/dan/contracts/test_session.py::test_session_uncaptured`
-- The owner rejects unapproved programs and pins bare ssh before launch. `tests/runtime/test_v55_companions.py::test_owned_entry`
+- The owner rejects unapproved programs and pins bare ssh before launch. `tests/runtime/integration/test_v55_companions.py::test_owned_entry`
 - An owned command preserves argument boundaries and returns the wait callback's result. `lib/dan/contracts/test_session.py::test_owned_spawn`
 - A missing owned command returns 127 without waiting. `lib/dan/contracts/test_session.py::test_owned_missing`
 - The native owner forwards a signal received before the child PID became available. `lib/dan/contracts/test_session.py::test_owned_early_signal`
-- A process is stopped only after its identity, command and working directory match — tests/runtime/test_v55_ownership.py::test_precise_kill_requires_identity_command_and_folder
-- Launch settlement records the process ID and birth time together — tests/runtime/test_v55_ownership.py::test_launching_records_pid_and_birth_together
-- A bounced request waits until the tree changes — tests/runtime/test_v55_maintenance.py::test_landing_holds_until_new_activity
-- Bundle updates leave local files that are absent from the catalog alone — tests/runtime/test_v55_setup.py::test_bundle_replaces_only_recorded_names
-- A matching v2 seat supplies the launch environment — tests/runtime/test_v55_launch.py::test_seat_environment_prefers_matching_v2_session
-- A session expands manifest paths under its own home — tests/runtime/test_v55_launch.py::test_manifest_paths_use_the_session_home
-- Delivery skips the sender and addresses each recipient once — tests/runtime/test_v55_launch.py::test_delivery_deduplicates_and_excludes_sender
-- An exit confirmation already in progress is left to the loop — tests/runtime/test_v55_companions.py::test_type_all_exit_dialog
-- Jin 1 role check selection honors the configured IDs or lane folder — tests/runtime/test_v55_decide_and_commit_render.py::test_role_checks_use_ids_or_folder
-- Jin 2 leads repeat selector-free proof on exit 5 and reviewers read the plan and report — `tests/runtime/test_v55_decide_and_commit_render.py::test_jin2_role_proves_without_selectors`
-- Teams without Jin keep the default role instructions — `tests/runtime/test_v55_decide_and_commit_render.py::test_without_jin_keeps_default_role`
-- Scripted approval names the commit for Jin 2, the zone checks for Jin 1 and no proof for other teams — `tests/runtime/test_v55_roles.py::test_scripted_proof_target`
-- Both Jin versions require owns-lane check IDs, and only Jin 1 names the path selector on refusal — `tests/runtime/test_v55_roles.py::test_owns_lane_still_requires_checks`
-- Kong files only his own code findings after publish — `tests/runtime/test_v55_roles.py::test_kong_files_only_own_findings`
-- Fix-forward and scripted zone roles give the squash line format that publish files — `tests/runtime/test_v55_roles.py::test_zone_squash_findings`
-- Only the lane awaiting a feature receives its notice — tests/runtime/test_v55_workflow.py::test_feature_wait_notifies_once_and_preserves_other_waits
-- Watch matches names in the recipient field only — tests/runtime/test_v55_workflow.py::test_watch_matches_only_named_recipients
-- A lane swap needs confirmed exit before freeing its slot — tests/runtime/test_v55_workflow.py::test_swap_requires_a_done_lane_and_confirmed_exit
-- An idle request answered busy keeps its session awake — tests/runtime/test_v55_supervisor.py::test_tick_requests_idle_reply_and_respects_busy
-- A confirmed compaction suppresses another attempt — tests/runtime/test_v55_supervisor.py::test_tick_verifies_compaction_before_retrying
+- A process is stopped only after its identity, command and working directory match — tests/runtime/integration/test_v55_ownership.py::test_precise_kill_requires_identity_command_and_folder
+- Launch settlement records the process ID and birth time together — tests/runtime/integration/test_v55_ownership.py::test_launching_records_pid_and_birth_together
+- A bounced request waits until the tree changes — tests/runtime/integration/test_v55_maintenance.py::test_landing_holds_until_new_activity
+- Bundle updates leave local files that are absent from the catalog alone — tests/runtime/integration/test_v55_setup.py::test_bundle_replaces_only_recorded_names
+- A matching v2 seat supplies the launch environment — tests/runtime/integration/test_v55_launch.py::test_seat_environment_prefers_matching_v2_session
+- A session expands manifest paths under its own home — tests/runtime/integration/test_v55_launch.py::test_manifest_paths_use_the_session_home
+- Delivery skips the sender and addresses each recipient once — tests/runtime/integration/test_v55_launch.py::test_delivery_deduplicates_and_excludes_sender
+- An exit confirmation already in progress is left to the loop — tests/runtime/integration/test_v55_companions.py::test_type_all_exit_dialog
+- Jin 1 role check selection honors the configured IDs or lane folder — tests/runtime/integration/test_v55_decide_and_commit_render.py::test_role_checks_use_ids_or_folder
+- Jin 2 leads repeat selector-free proof on exit 5 and reviewers read the plan and report — `tests/runtime/integration/test_v55_decide_and_commit_render.py::test_jin2_role_proves_without_selectors`
+- Teams without Jin keep the default role instructions — `tests/runtime/integration/test_v55_decide_and_commit_render.py::test_without_jin_keeps_default_role`
+- Scripted approval names the commit for Jin 2, the zone checks for Jin 1 and no proof for other teams — `tests/runtime/integration/test_v55_roles.py::test_scripted_proof_target`
+- Both Jin versions require owns-lane check IDs, and only Jin 1 names the path selector on refusal — `tests/runtime/integration/test_v55_roles.py::test_owns_lane_still_requires_checks`
+- Kong files only his own code findings after publish — `tests/runtime/integration/test_v55_roles.py::test_kong_files_only_own_findings`
+- Fix-forward and scripted zone roles give the squash line format that publish files — `tests/runtime/integration/test_v55_roles.py::test_zone_squash_findings`
+- Only the lane awaiting a feature receives its notice — tests/runtime/integration/test_v55_workflow.py::test_feature_wait_notifies_once_and_preserves_other_waits
+- Watch matches names in the recipient field only — tests/runtime/integration/test_v55_workflow.py::test_watch_matches_only_named_recipients
+- A lane swap needs confirmed exit before freeing its slot — tests/runtime/integration/test_v55_workflow.py::test_swap_requires_a_done_lane_and_confirmed_exit
+- An idle request answered busy keeps its session awake — tests/runtime/integration/test_v55_supervisor.py::test_tick_requests_idle_reply_and_respects_busy
+- A confirmed compaction suppresses another attempt — tests/runtime/integration/test_v55_supervisor.py::test_tick_verifies_compaction_before_retrying
 - Time Machine excludes whole landing trees and only existing build outputs elsewhere — tests/runtime/test_backup_exclusions.py::test_team_includes_only_land_trees_and_existing_build_output
-- Only ignored team skills are linked, preserving tracked names and exclusion order across repeats. `tests/runtime/test_provision_claude.py::test_tracked_team_skills`
-- An admitted timeout preserves the duration and the timeout program's exit code. `tests/runtime/test_v55_companions.py::test_owned_timeout`
+- Only ignored team skills are linked, preserving tracked names and exclusion order across repeats. `tests/runtime/integration/test_provision_claude.py::test_tracked_team_skills`
+- An admitted timeout preserves the duration and the timeout program's exit code. `tests/runtime/integration/test_v55_companions.py::test_owned_timeout`
 - The native owner forwards TERM, INT and HUP to the running child. `lib/dan/contracts/test_session.py::test_owned_running_signal`
-- Standing worktrees keep lane order and v5.5 adds sorted zone directories only. `tests/runtime/test_v55_setup.py::test_zone_folders`
-- A nameless entry with Jin checks stops synchronization before the team record changes. `tests/runtime/test_v55_setup.py::test_sync_refuses_nameless_checks_before_writing`
+- Standing worktrees keep lane order and v5.5 adds sorted zone directories only. `tests/runtime/integration/test_v55_setup.py::test_zone_folders`
+- A nameless entry with Jin checks stops synchronization before the team record changes. `tests/runtime/integration/test_v55_setup.py::test_sync_refuses_nameless_checks_before_writing`

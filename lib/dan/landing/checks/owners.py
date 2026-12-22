@@ -7,6 +7,7 @@ import dan.landing.checks.plan as checks_plan
 import dan.landing.landing.documentation as landing_documentation
 import dan.landing.landing.membership as landing_membership
 from dan.landing.folders.index import index_root
+from dan.landing.folders.index_tool import index_tool
 from dan.landing.owners.paths import contract_consumers
 from dan.landing.owners.tests_map import path_test_owner
 from dan.paths.testfile_rules import is_test_file
@@ -57,18 +58,7 @@ def g7_steps(ports: LandingPorts, team: Team, folder: Path, rec: dict) -> None:
 
 
 def g7_owner_zones(ports: LandingPorts, team: Team, folder: Path, paths: list[str]) -> list[str] | None:
-    """The zones G7 tests for paths by the team's test owner map (S-85), or None, and the caller keeps path reach.
-
-    The zones are the sorted owners of the tests `codegraph affected` names for the paths that are not documents
-    (docs_only_suffixes) and of the changed test files among paths (is_test_file with test_globs), joined with
-    contract_consumers' zones, the team's consumers of each [land.contracts] pattern a path matches: a contract file
-    adds its consumers' kits (D615). A test's owners are path_test_owner's zone for its path; for a test the map lists
-    under two or more zones ("orc"), every one of those zones, since a tie runs every tied zone (Orc #9730). No path
-    that is code or a test: no CodeGraph call, and the contract consumers alone. None, so that every doubt runs more:
-    test_owners unset or empty; a path is a code-read document (code_read_docs), whose reach g7_commands joins;
-    the root index_root picks has no CodeGraph database (.codegraph/codegraph.db), or no CLI (each printing one line that says so); reading team.repo's
-    index, a code path team.repo lacks; affected fails or answers in a shape other than an object with an
-    "affectedTests" list of strings; or a test no zone of the team's lists."""
+    """Return owners of changed and affected tests plus contract consumers, or None for path reach."""
     if not team.c("test_owners", None) or landing_documentation.code_read_docs(team, paths):
         return None
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
@@ -105,21 +95,15 @@ class _OneZone:
 
 
 def _affected(ports: LandingPorts, team: Team, folder: Path, code: list[str]) -> list[str] | None:
-    """The test files `codegraph affected` names for code, read from index_root's index (folder's, else team.repo's);
-    None without a CodeGraph database (.codegraph/codegraph.db) there or a CLI, each printing one line that says so
-    and that path reach decides, when it fails or answers in another shape, or when team.repo's index is read and a
-    code path is missing from team.repo, since that index cannot name the tests of a file it lacks."""
-    root = index_root(ports, team, folder)
-    if not ports.files.exists(root / ".codegraph" / "codegraph.db"):
-        ports.emit(f"G7 test owners: no CodeGraph index in {root}, zones by path reach")
-        return None
-    if not ports.which(ports.graph):
-        ports.emit("G7 test owners: codegraph not installed, zones by path reach")
-        return None
-    if root != folder and not all(ports.files.exists(root / path) for path in code):
-        return None
+    tool, label, why = index_tool(ports, folder, ting_folder=True)
+    root = folder
+    if label != "ccting":
+        tool = ports.graph
+        root = _codegraph_root(ports, team, folder, code, why)
+        if root is None:
+            return None
     try:
-        r = ports.run_tool([ports.graph, "affected", "-p", str(root), "-j", *code])
+        r = ports.run_tool([tool, "affected", "-p", str(root), "-j", *code])
         answer = json.loads(r.stdout)
     except (OSError, ValueError):
         return None
@@ -127,3 +111,20 @@ def _affected(ports: LandingPorts, team: Team, folder: Path, code: list[str]) ->
     if not isinstance(tests, list) or not all(isinstance(test, str) for test in tests):
         return None
     return tests
+
+
+def _codegraph_root(
+    ports: LandingPorts, team: Team, folder: Path, code: list[str], why: str | None
+) -> Path | None:
+    root = index_root(ports, team, folder)
+    if not ports.files.exists(root / ".codegraph" / "codegraph.db"):
+        if why != "ccting not installed":
+            why = f"no CodeGraph index in {root}"
+        ports.emit(f"G7 test owners: {why}, zones by path reach")
+        return None
+    if not ports.which(ports.graph):
+        ports.emit("G7 test owners: codegraph not installed, zones by path reach")
+        return None
+    if root != folder and not all(ports.files.exists(root / path) for path in code):
+        return None
+    return root

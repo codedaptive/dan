@@ -9,6 +9,8 @@ import pytest
 
 from dan.landing.checks import owners, owed
 from dan.landing.folders import coordinators, validation
+from dan.landing.folders.index_tool import CCTING_DB
+from dan.landing.interface_changes import callers
 from dan.landing.land_files import LANDING_FILE, MOVES_FILE, POSITIONS_FILE
 from dan.landing.landing import (
     assemble,
@@ -162,7 +164,7 @@ def test_blast_requires_complete_index(landing_case, complete):
     ports.ting = "ccting"
     index = team.repo / ".codegraph"
     ports.files.ensure_folder(index)
-    ports.files.write_text(index / blast.CCTING_DB, "")
+    ports.files.write_text(index / CCTING_DB, "")
     answer = {
         "completeness": {"complete": complete},
         "impacted": [{"path": "a.py", "span": "L3-L7", "name": "caller"}],
@@ -173,6 +175,34 @@ def test_blast_requires_complete_index(landing_case, complete):
         assert (label, result) == ("ccting", (["    called by caller (a.py:3)"], ["a.py"]))
     else:
         assert "no usable answer" in label and result is None
+
+
+def test_blast_ignores_ccting_tree_index(landing_case):
+    ports, team = landing_case
+    folder = team.root / "work"
+    for db in (folder / ".ccting/ccting.db", folder / ".codegraph/codegraph.db"):
+        ports.files.ensure_folder(db.parent)
+        ports.files.write_text(db, "")
+    ports.ting, ports.graph, ports.which = "ccting", "codegraph", str
+    ports.run_tool = Mock(return_value=SimpleNamespace(stdout='{"seeds": [], "impacted": []}'))
+
+    label, result = blast.landing_blast(ports, team, folder, "base")
+    assert ports.run_tool.call_args.args[0][0] == "codegraph"
+    assert (label, result) == ("codegraph", ([], []))
+
+
+def test_interface_changes_ignores_ccting_tree_index(landing_case, monkeypatch):
+    ports, team = landing_case
+    folder = team.root / "work"
+    ports.files.ensure_folder(folder / ".ccting")
+    ports.files.write_text(folder / ".ccting/ccting.db", "")
+    ports.ting, ports.graph, ports.which = "ccting", "codegraph", str
+    ports.merged_bases = set()
+    ports.interface_blast = Mock(return_value=({"changed": [], "seeds": []}, None))
+    monkeypatch.setattr(callers, "own_base", Mock(return_value="base"))
+
+    assert callers.interface_changes(ports, team, {"tree": str(folder), "zone": "web"}) == {}
+    ports.interface_blast.assert_called_once_with("codegraph", str(folder), "base")
 
 
 def test_landing_list(landing_case, monkeypatch):
@@ -211,11 +241,33 @@ def test_frame_fallback(landing_case, monkeypatch, ranges, expected):
     assert placement.unowned_failure(ports, team, team.repo, rec, "test.py:1 a.py:8") == expected
 
 
-def test_failure_includes_set_partners():
-    members = [dict(change_id="A", v55_set="s"), dict(change_id="B", v55_set="s"), dict(change_id="C")]
-    owned = {"A": ["a.py:1"]}
-    failure._add_partners(members, owned)
-    assert owned == {"A": ["a.py:1"], "B": []}
+@pytest.mark.parametrize("codegraph_db", [False, True], ids=["ting-only", "codegraph-not-installed"])
+def test_unowned_failure_on_ting_tree(landing_case, codegraph_db):
+    ports, team = landing_case
+    folder = team.root / "work"
+    ports.files.ensure_folder(folder / ".ccting")
+    ports.files.write_text(folder / ".ccting/ccting.db", "")
+    if codegraph_db:
+        ports.files.ensure_folder(folder / ".codegraph")
+        ports.files.write_text(folder / ".codegraph/codegraph.db", "")
+    ports.ting, ports.graph = "ccting", "codegraph"
+    ports.which = lambda tool: tool if tool != "codegraph" else None
+    ports.git_history.patch = Mock(side_effect=[
+        b"diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -8 +8 @@\n",
+        b"diff --git a/b.py b/b.py\n--- a/b.py\n+++ b/b.py\n@@ -1 +1 @@\n",
+    ])
+    lines = []
+    ports.emit = lines.append
+    rec = {"batch": [{"change_id": "A", "commit": "A"}, {"change_id": "B", "commit": "B"}]}
+
+    assert placement.unowned_failure(ports, team, folder, rec, "test.py:1 a.py:8") == ["A"]
+    assert len(lines) == 1
+    if codegraph_db:
+        assert lines[0].startswith("codegraph not installed")
+        assert "Ting index" not in lines[0]
+    else:
+        assert lines[0].startswith(f"Ting index in {folder}: ranges not read")
+        assert "CodeGraph index" not in lines[0]
 
 
 def test_removed_name_precedes_owner(landing_case, monkeypatch):
@@ -341,6 +393,7 @@ def test_drain_json(landing_case, monkeypatch, capsys):
 @pytest.mark.parametrize("enabled,loose", [(False, True), (True, True), (True, False)])
 def test_zit_kind_selection(landing_case, monkeypatch, enabled, loose):
     ports, team = landing_case
+    team.zones["app"] = ["app"]
     team.m["env"] = {"CODETEAM_KINDS_BY_NAME": str(int(enabled))}
     ports.loose_owned_tests = Mock(return_value=loose)
     monkeypatch.setattr(validation, "lane_rec", lambda *a: {})

@@ -39,7 +39,7 @@
 - Selecting nothing fails when the zone owns integration tests — tests/unit/test_land_folders_g4.py::test_empty_selection_fails_only_with_integration_files
 - Sparse requests expand dependencies and omit duplicate roots — tests/unit/test_landing_interrupted_work.py::test_sparse_request_expands_dependencies_and_deduplicates_root_files
 - Rejoining keeps the prior boundary only for work already on the zone, excluding partner history — tests/unit/test_land_folders_ccwuji_join.py::test_rejoin_excludes_partner_history
-- A carried tool check names the previous tree and requires the same own diff — tests/unit/test_land_folders_ccwuji_join.py::test_carry_requires_same_own_diff
+- A carried tool check names the previous tree and requires the same own diff — zone/tests/integration/test_land_folders_ccwuji_join.py::test_carry_requires_same_own_diff
 - A clean partner move preserves a pass only outside the unchanged zone’s scope — tests/unit/test_land_folders_ccwuji_join.py::test_partner_move_preserves_pass_only_outside_zone
 - A set run restores its zone before releasing the lock and refuses a pass if restoration fails — tests/unit/test_land_folders_cmd_zit.py::test_set_refresh_and_restore_hold_one_lock
 - Expand tracked check covers once against the requested commit — tests/unit/test_land_folders_zone_folder_paths.py::test_covered_paths_are_expanded_once_on_the_request_commit
@@ -49,13 +49,14 @@
 - Failed retirement leaves the live request intact — tests/unit/test_landing_interrupted_work.py::test_retirement_saves_before_removing_live_record
 - Disabled join and ZIT commands refuse before reading a request — tests/unit/test_landing_request_guards.py::test_disabled_folder_commands_refuse_before_reading_request
 - Join preserves sparse work and changes to Jin team records — tests/unit/test_landing_request_guards.py::test_join_protects_sparse_changes_and_jin_records
-- Forced removal saves unsaved work before cleaning and preserves edits if the write fails — tests/unit/test_landing_folder_removal.py::test_force_saves_before_cleaning
-- Only untracked regular harness files are discarded without a patch — tests/unit/test_landing_folder_removal.py::test_only_untracked_regular_harness_files_are_discarded
-- Containment covers ancestry, net changes and complete patch equivalence — tests/unit/test_landing_folder_removal.py::test_containment_requires_all_work
-- An ancestor or equivalent patch uses plain removal — tests/unit/test_landing_folder_removal.py::test_contained_folder_uses_plain_remove_only
-- Only a forced removal refused as unjoined can retry with a backup and drop — tests/unit/test_landing_folder_removal.py::test_only_forced_unjoined_refusal_retries_with_backup
-- A previous backup of a different tip survives — tests/unit/test_landing_folder_removal.py::test_different_backup_blocks_drop
-- A request that moves during removal stays intact — tests/unit/test_landing_folder_removal.py::test_moved_request_is_kept
+- Forced removal saves unsaved work before cleaning and preserves edits if the write fails — zone/tests/integration/test_landing_folder_removal.py::test_force_saves_before_cleaning
+- A forced drop restores only record paths holding a tracked change, so a path HEAD lacks or outside the sparse cone never stops it — zone/tests/integration/test_landing_folder_removal.py::test_forced_drop_restores_only_held_paths
+- Only untracked regular harness files are discarded without a patch — zone/tests/integration/test_landing_folder_removal.py::test_only_untracked_regular_harness_files_are_discarded
+- Containment covers ancestry, net changes and complete patch equivalence — zone/tests/integration/test_landing_folder_removal.py::test_containment_requires_all_work
+- An ancestor or equivalent patch uses plain removal — zone/tests/integration/test_landing_folder_removal.py::test_contained_folder_uses_plain_remove_only
+- Only a forced removal refused as unjoined can retry with a backup and drop — zone/tests/integration/test_landing_folder_removal.py::test_only_forced_unjoined_refusal_retries_with_backup
+- A previous backup of a different tip survives — zone/tests/integration/test_landing_folder_removal.py::test_different_backup_blocks_drop
+- A request that moves during removal stays intact — zone/tests/integration/test_landing_folder_removal.py::test_moved_request_is_kept
 - Each missing partner is named once via the latest unpublished request — tests/unit/test_landing_cut_partners.py::test_missing_partner_warns_once_via_newest_reachable_request
 - Named partners, unpublished cuts without a join, other zones and published history stay silent — tests/unit/test_landing_cut_partners.py::test_named_unjoined_foreign_or_published_partners_are_silent
 - Merged requests count and torn records are skipped — tests/unit/test_landing_cut_partners.py::test_merged_request_warns_but_torn_record_does_not_block_cut

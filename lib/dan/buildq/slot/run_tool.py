@@ -1,15 +1,24 @@
 """Supervise the slot tool and forward delayed terminal signals."""
-POLL = 0.5  # seconds between checks for a due INT or QUIT while the tool runs
+from __future__ import annotations
+
+from pathlib import Path
+
+from dan.buildq.slot.output_copy import OutputCopy
+
+POLL = 0.5
 
 
-def run_tool(ports, signals, tool: str, args: list[str]) -> int:
-    """The tool's raw return code (minus the signal number when a signal killed it); stdin, stdout and stderr are
-    inherited."""
-    child = ports.proc.start_job([tool, *args], stream=False)
-    signals.started(child)
-    while True:
-        t = ports.clock.monotonic()
-        signals.pass_on(t)
-        code = ports.proc.wait(child, timeout=max(0.0, signals.next_due(t + POLL) - t))
-        if code is not None:
-            return code
+def run_tool(ports, signals, tool: str, args: list[str], log: Path | None = None) -> int:
+    """Copy the tool's output through and return its raw code (minus the signal number when killed)."""
+    child = ports.proc.start_job([tool, *args], watch=True)
+    try:
+        signals.started(child)
+        copy = OutputCopy(ports, child, log=log)
+        while (code := ports.proc.wait(child, timeout=0)) is None:
+            t = ports.clock.monotonic()
+            signals.pass_on(t)
+            copy.pump(max(0.0, signals.next_due(t + POLL) - t))
+        copy.drain()
+        return code
+    finally:
+        ports.proc.close_output(child)

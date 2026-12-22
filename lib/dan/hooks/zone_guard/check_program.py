@@ -1,9 +1,9 @@
 import os
 
 from dan.hooks.zone_guard.active import active
+from dan.hooks.zone_guard.cargo_publish_refusal import cargo_publish_refusal
 from dan.hooks.zone_guard.cd_move import cd_move
 from dan.hooks.zone_guard.check_ccwuji_landing import check_ccwuji_landing
-from dan.hooks.zone_guard.check_disk_space import check_disk_space
 from dan.hooks.zone_guard.check_package_manager import check_package_manager
 from dan.hooks.zone_guard.check_test_route import check_test_route
 from dan.hooks.zone_guard.jin_team import jin_team
@@ -17,13 +17,13 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
                   envs: dict, shell_vars: dict, passed: dict, stdin: object, process: bool,
                   tool_env: dict) -> str | None:
     cmd = os.path.basename(words[0])
-    check_disk_space(cmd)
     args = words[1:]
     if cmd in ("cd", "pushd"):
         return cd_move(ctx, args, prefix, cwd)
     if cmd == "ccwuji":
         check_ccwuji_landing(ctx, args)
     if ctx.LANE:
+        cargo_publish_refusal(words)
         tests_via_jin_refusal(ctx, words, cwd, shell_vars, packages_only)
     if (active(ctx) and not packages_only) or (ctx.LANE and jin_team(ctx)):
         check_test_route(ctx, words, cwd)
@@ -34,7 +34,7 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
 
         check_command(ctx, " ".join(args), cwd, packages_only, shell_vars, stdin, process, passed)
     elif packages_only:
-        check_workshop_command(ctx, cmd, args, cwd, stdin, process)
+        check_workshop_command(ctx, cmd, args, cwd, stdin, process, tool_env)
     else:
         check_tool(ctx, cmd, words, cwd, tool_env, stdin, process)
     return cwd

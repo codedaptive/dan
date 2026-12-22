@@ -1,8 +1,18 @@
+import signal
 import sys
 
 import pytest
 from dan.buildq.dependencies import Ports
 from dan.testing.buildq import queue_services
+
+
+@pytest.fixture(autouse=True)
+def restore_signal_handlers():
+    signals = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
+    handlers = {signum: signal.getsignal(signum) for signum in signals}
+    yield
+    for signum, handler in handlers.items():
+        signal.signal(signum, handler)
 
 
 @pytest.fixture

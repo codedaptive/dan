@@ -8,12 +8,18 @@
 - A ledger row and an open order naming the same tree count once — v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_ledger_tree_and_work_order_count_once
 - A live record overrides a retirement marker — v2/tests/test_lane_lines.py::test_lane_lines_serial_ignores_retired_work_orders
 - Held lanes contribute no stopped work — v2/tests/test_team_idle_patrol.py::PatrolHeldFindingsTest::test_patrolheld_findings_passes_held_to_stalled_check
+- A request the join moved 3 or more times gets a REBASED line — v2/tests/test_patrol_request_lead_age.py::test_request_rebases
+- An alive lead started over 4 h ago gets an OLD LEAD line — v2/tests/test_patrol_request_lead_age.py::test_lead_start
+- A raising rebase or lead-age check drops no other patrol line — v2/tests/test_team_idle_patrol.py::PatrolHeldFindingsTest::test_patrolheld_a_failing_rebase_or_lead_age_check_keeps_the_other_lines
 - Only valid open work orders are read in filename order — v2/tests/test_work_order_records.py::test_work_order_records
 - A running landing excludes every named work order — v2/tests/test_patrol_landing.py::test_existing_land_wo_returns_landing_names
 - Only commits beyond the order's base count as work — v2/tests/test_own_work_time.py::test_own_work_time
 - Waiting rows exempt their own staged trees — v2/tests/test_patrol_stalled_staged.py::test_stalled_wait_exempts_only_the_staged_tree
 - A broken stalled-wait check logs once and leaves the rest of patrol running — v2/tests/test_patrol_stalled_waits.py::test_findings_logs_stalled_wait_failure
-- Pending Stage 3 reviews group by reviewer and retain the oldest hold reason — v2/tests/test_waiting_reviews.py::test_waiting_reviews
+- Pending Stage 3 reviews group by reviewer and retain the oldest hold reason; the held reason has every WAKES phrase lower-cased — v2/tests/test_waiting_reviews.py::test_waiting_reviews
+- HELD ON PURPOSE lists parked folders once a day with every WAKES phrase in their reason lower-cased, so the line never wakes anyone — v2/tests/test_patrol_parked_list.py::test_parked_list
+- The parked stamp is written only after the day's lines are built, and a missing, unreadable or non-dict stamp counts as never sent and is rewritten — v2/tests/test_patrol_parked_list.py::test_parked_lines
+- A held record's reason names no STALLED WAIT target — v2/tests/test_stalled_waits.py::test_stalled_named_waits
 - Squash findings distinguish approval of the current commit from older approval — v2/tests/test_patrol_squash_held_approval.py::test_squash_held_approval
 - Only a recent refusal on the last nonblank queue log line is reported — v2/tests/test_queue_refusals.py::test_queue_refusals
 - Malformed open orders count as work and malformed queue entries do not count as holds — v2/tests/test_team_idle_records.py::test_team_idle_records
@@ -22,3 +28,5 @@
 - Branch audit failures yield a diagnostic without ending patrol — v2/tests/test_patrol_branch_audit.py::test_findings_branch_audit
 - Saving a round returns new lines and keeps the whole snapshot — v2/tests/test_v2.py::PatrolTests::test_only_new_findings
 - Branch findings count all names and display the first six in local, remote and unmirrored order — v2/tests/test_patrol_branch_audit.py::test_branch_groups_keep_order_and_limit
+- A seat with timed_wake_min counts toward team idle by neither its state nor its last work — v2/tests/test_team_idle.py::test_timed_wake_excluded
+- Patrol findings pass the timed-wake seats to team idle — v2/tests/test_team_idle_patrol.py::FindingsTest::test_findings_timed_wake

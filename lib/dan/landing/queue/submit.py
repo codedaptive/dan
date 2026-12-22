@@ -1,6 +1,3 @@
-import signal
-import sys
-
 from dan.manifest.landing import jin2
 from dan.landing.landing.workspace import Lock
 from dan.landing.queue.followups import report_slow_tests
@@ -12,6 +9,7 @@ from dan.landing.review.fixes import check_fix_ids
 from dan.landing.review.history import own_base
 from dan.landing.review.requests import queue_stage3, stage3_request
 from dan.landing.shared.commands import NOT_MOVED, die, now, out
+from dan.landing.shared.exit_on_term import exit_on_term
 from dan.landing.shared.migration import v54_unmoved
 from dan.landing.validation.stages import stage_admit
 from dan.ports.landing import LandingPorts
@@ -44,15 +42,9 @@ def cmd_land(team, a, *, ports: LandingPorts):
         die(ports, "there is no --untested: the landing tool tests every landing")
     check_fix_ids(ports, team, getattr(a, "fixes", None))
     names = [a.wo, *(a.with_ or [])]
-    with ports.term_handlers(_exit_on_term):
+    with ports.term_handlers(exit_on_term):
         with stage_admit(ports, "Stage 2", f"check of {', '.join(names)}", holds=(str(team.manifest), names)):
             check_and_queue(team, a, names, ports=ports)
-
-
-def _exit_on_term(signum, frame):
-    """SIGTERM or SIGHUP as SystemExit, so the finally blocks of a stopped land still run."""
-    print(f"land: stopped ({signal.Signals(signum).name}); restoring the trees and records", file=sys.stderr, flush=True)
-    sys.exit(128 + signum)
 
 
 def check_and_queue(team, a, names: list[str], *, ports: LandingPorts) -> None:

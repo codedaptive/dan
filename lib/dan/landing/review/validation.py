@@ -13,6 +13,7 @@ from dan.landing.landing.workspace import team_env
 from dan.manifest.landing import jin2
 from dan.ports.files import Files
 from dan.ports.landing import LandingPorts
+from dan.zone.zone_python import zone_python
 
 
 def folder_at_once(tree: str | Path, folder: str, group: str, *, ports: LandingPorts) -> list[tuple[str, str]]:
@@ -26,17 +27,16 @@ def folder_at_once(tree: str | Path, folder: str, group: str, *, ports: LandingP
     if not names:
         return []
 
+    python = zone_python(ports.environment())
+
     def argv(name: str) -> list[str]:
         script = str(Path(folder) / name)
         if fnmatch.fnmatch(name, "test_*.py") or fnmatch.fnmatch(name, "*_test.py"):
-            return ["python3", "-m", "pytest", "-q", script]
-        return ["python3" if name.endswith(".py") else "sh", script]
+            return [python, "-m", "pytest", "-q", script]
+        return [python if name.endswith(".py") else "sh", script]
 
     runs = json.dumps([[str(Path(folder) / name), argv(name)] for name in names])
-    command = f"python3 -c {shlex.quote(ports.runner)} {ports.parallelism} {shlex.quote(runs)}"
-    # zone-tool test runs it in place, outside the build queue, under the shared hang rule: its `zone-test: HUNG`
-    # line and exit 124 are what step_outcome reads as HUNG. The group is set on zone-tool itself, so its record
-    # names the group, and the scripts inherit it.
+    command = f"{shlex.quote(python)} -c {shlex.quote(ports.runner)} {ports.parallelism} {shlex.quote(runs)}"
     return [(f"{group} tests ({folder})",
              (f"CODETEAM_TEST_GROUP={shlex.quote(group)} GROUP={shlex.quote(group)} "
              f"{shlex.quote(str(ports.bin_dir / 'zone-tool'))} test --key {shlex.quote(f'validate {folder} test-group={group}')}"

@@ -1,0 +1,39 @@
+import json
+from datetime import UTC, datetime
+
+from dan.model.fault_record import FaultRecord
+
+
+_MAX_BYTES = 2048
+_FIELD_BYTES = 256
+
+
+def _fit(fields: dict, key: str, fits, keep_tail: bool) -> None:
+    value = fields[key]
+    if fits(fields):
+        return
+    low, high = 0, len(value)
+    while low < high:
+        middle = (low + high) // 2
+        fields[key] = value[len(value) - middle:] if keep_tail else value[:middle]
+        if fits(fields):
+            low = middle + 1
+        else:
+            high = middle
+    kept = max(low - 1, 0)
+    fields[key] = value[len(value) - kept:] if keep_tail else value[:kept]
+
+
+def format_fault_line(record: FaultRecord) -> str:
+    fields = {
+        "time": datetime.fromtimestamp(record.time, UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "tool": record.tool,
+        "version": record.version,
+        "reason": record.reason,
+        "folder": record.folder[-_MAX_BYTES:],
+        "minutes_lost": record.minutes_lost,
+    }
+    for key in ("tool", "version", "reason"):
+        _fit(fields, key, lambda f, k=key: len(json.dumps(f[k])) <= _FIELD_BYTES, keep_tail=False)
+    _fit(fields, "folder", lambda f: len(json.dumps(f)) + 1 <= _MAX_BYTES, keep_tail=True)
+    return json.dumps(fields) + "\n"

@@ -4,10 +4,13 @@ from contextlib import contextmanager
 import signal
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from dan.fakes.clock import FakeClock
 from dan.model.errors import ProcessError
 from dan.model.process import Result
+from dan.model.signal_interrupt import SignalInterrupt
+from dan.ports.parent_walk import parent_walk
 
 
 @dataclass(frozen=True)
@@ -49,7 +52,7 @@ class FakeProc:
         self.denied = set()
         self.logs: dict[str, bytes] = {}
 
-    def _start(self, argv, cwd, env, stdin, session, log, pass_fds=(), nice=None):
+    def _start(self, argv, cwd, env, stdin, session, log, pass_fds=(), nice=None, *, stdout_log=None, stderr_log=None):
         if not argv or argv[0] not in self.programs:
             raise ProcessError(f"cannot start {argv!r}")
         request = Invocation(tuple(argv), self.cwd if cwd is None else cwd, dict(self.env if env is None else env),
@@ -58,7 +61,18 @@ class FakeProc:
         pid = 100 + len(self.processes)
         self.processes[pid] = Process(request, self.clock.now_ns() // 1000, 1, pid if session else 1,
                                       self.clock.monotonic() + duration)
-        if log is not None:
+        for path, data in ((stdout_log, result.stdout), (stderr_log, result.stderr)):
+            if path is None:
+                continue
+            if self.files is None:
+                Path(path).write_bytes(data)
+            else:
+                self.files.write(path, data)
+        if stderr_log is not None:
+            result = Result(result.returncode, result.stdout)
+        if stdout_log is not None:
+            result = Result(result.returncode, stderr=result.stderr)
+        elif log is not None:
             if self.files is None:
                 self.logs[log] = self.logs.get(log, b"") + result.stdout + result.stderr
             else:
@@ -82,8 +96,12 @@ class FakeProc:
         return SimpleNamespace(returncode=result.returncode, stdout=record_text(result.stdout, "strict"),
                                stderr=record_text(result.stderr, "strict"))
 
-    def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False, log=None):
-        pid, duration, result = self._start(argv, cwd, env, stdin, new_session, log)
+    def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False,
+            log=None, stdout_log: str | None = None, stderr_log: str | None = None) -> Result:
+        pid, duration, result = self._start(argv, cwd, env, stdin, new_session, log,
+                                            stdout_log=stdout_log, stderr_log=stderr_log)
+        if stdout_log is not None:
+            capture, log = "both", None
         if log is not None or capture in ("discard", "inherit", "stderr"):
             result = Result(result.returncode)
         elif capture == "merged":
@@ -147,10 +165,10 @@ class FakeProc:
         finally:
             self.interrupting = previous
 
-    def terminate_self(self):
+    def terminate_self(self, signum):
         if self.interrupting:
-            raise KeyboardInterrupt()
-        raise SystemExit(-signal.SIGTERM)
+            raise SignalInterrupt(signum)
+        raise SystemExit(-signum)
 
     def pump_lines(self, pid, receive):
         child = self.processes[pid]
@@ -207,6 +225,11 @@ class FakeProc:
                     below.append(other)
                     pending.append(other)
         return below
+
+    def ancestors(self, pid: int) -> list[int]:
+        if type(pid) is not int or pid <= 0:
+            raise ProcessError("expected a positive pid")
+        return parent_walk({p: proc.parent for p, proc in self.processes.items()}, pid)
 
     def kill_tree(self, pid, sig):
         for target in [*reversed(self.descendants(pid)), pid]:

@@ -4,7 +4,7 @@ from dan.landing.bisect.probes import bisect_base, bisect_step, failing_names
 from dan.landing.checks.proof import prove_commit
 from dan.landing.review.findings import all_findings
 from dan.landing.review.publications import published_rows
-from dan.landing.validation.history import stage6_passed, validation_rows
+from dan.landing.validation.history import last_pass, validation_rows
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -52,7 +52,7 @@ def bisect_blame(ports: LandingPorts, team: Team, a: dict, row: dict) -> dict | 
     No bisect answer is given when nothing is left to bisect, or a probe did not finish (bisect_probe). None leaves the
     findings to open_validation_finding's own routing: v55 off, the row did not fail or hang, no new failing test, C
     is not a publish, the run at P did not finish, or neither an answer nor a test failing at P (nothing was skipped:
-    C's one row is the only candidate since P)."""
+    C's one row is the only candidate since P). A Jin tool fault raises ToolFault without an answer or notice."""
     C = row["commit"]
     target = failing_names(row["tests"]) - set(open_validation_tests(ports, team))
     if not team.v55 or row["result"] not in ("fail", "hung") or not target:
@@ -95,16 +95,17 @@ def _bisect(
 
 
 def _last_pass(ports: LandingPorts, team: Team, C: str) -> str | None:
-    """The last validated commit other than C that passed Stage 6 (P); None when none has."""
+    """The last Stage 6 pass other than C; None if absent. A Jin tool fault raises ToolFault without notice."""
     rows = validation_rows(ports, team)
     if jin2(team.m):
         for row in reversed(rows):
-            if row["commit"] != C and prove_commit(ports, team, row["commit"])["exit"] == 0:
-                return row["commit"]
+            commit = row["commit"]
+            if commit == C:
+                continue
+            if prove_commit(ports, team, commit, faults=True)["exit"] == 0:
+                return commit
         return None
-    return next(
-        (r["commit"] for r in reversed(rows) if r["commit"] != C and stage6_passed(rows, r["commit"])), None
-    )
+    return last_pass(rows, C)
 
 
 def _candidates_after(log: list[dict], P: str) -> list[str]:

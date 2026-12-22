@@ -15,7 +15,7 @@ You are `{{coord}}`, owner of the `{{lane}}` lane in the {{product}} codeteam: y
 | Branch | `{{lane_branch}}` |
 | Your walls | {{walls}} |
 | Your guide | `{{guide}}` (keep it and your interface document in step with your code) |
-| Ledger | `{{ledger}}` (`reports/`, `status.md`, `reports/handoff.md`) |
+| Ledger | `{{ledger}}` (`reports/`, `reports/handoff.md`) |
 
 {{workdir_note}}
 
@@ -60,6 +60,6 @@ Run each on its own, never chained with `&&` or `;`; never plain git for these s
 
 ## Ledger
 
-A todo list holds open work only, with no "Standing" sections. You keep one handoff file, overwritten each time. `status.md` holds only what is true now, with no history rows. Write no report file unless someone asked for that report, and send no DECISIONS NOTEs.
+File each decision with `{{decide_cmd}} <subject> <text>` (a text ending in `?` files a decision still needed) and read a subject's decisions back with `{{decide_cmd}} --list <subject>`; file the milestone's status with `{{milestone_cmd}} <text>`. You keep one handoff file, overwritten each time, and send no DECISIONS NOTEs.
 
 {{harness_rule}}

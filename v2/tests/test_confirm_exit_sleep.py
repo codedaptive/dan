@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from dan.model.errors import HerdrError
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 
@@ -66,6 +67,7 @@ def test_exit_dialog(screen, expected):
     ("swap", True, "close", False, ["3"], True, "match"),
     ("agents", True, "close", False, ["3"], True, "match"),
     pytest.param("asked", True, "unchanged", False, ["1", "enter"], False, "match", id="pending-forced"),
+    pytest.param("asked", True, "ansi", False, ["1", "enter"], False, "match", id="pending-forced-ansi"),
     pytest.param("sleep", True, "close", False, [], False, "none", id="pending-no-identity"),
     pytest.param("sleep", False, "close", False, [], False, "match", id="no-pending"),
     pytest.param("sleep", False, "close", False, [], False, "confirmed", id="already-confirmed"),
@@ -77,6 +79,8 @@ def test_exit_dialog(screen, expected):
 def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, check_hold, identity):
     keys, logs = [], []
     screen = ["Allow this permission?" if mode == "permission" else DIALOG]
+    if mode == "ansi":
+        screen[0] = DIALOG.replace("  ❯ 1. Exit and stop tasks", "  \x1b[1;36m❯ 1. Exit and stop tasks\x1b[0m")
 
     def send(agent, key):
         keys.append(key)
@@ -85,7 +89,10 @@ def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, ch
         elif key == "3" and mode == "selected":
             screen[0] = DIALOG.replace("❯ 1.", "  1.").replace("  3. Stay", "❯ 3. Stay")
 
-    herdr = SimpleNamespace(agent_read=lambda agent, lines: screen[0], agent_send_keys=send,
+    def agent_read(agent, lines):
+        raise HerdrError("agent_not_idle")
+
+    herdr = SimpleNamespace(agent_read=agent_read, agent_screen=lambda agent, lines: screen[0], agent_send_keys=send,
                             agent_identity=lambda agent: {"pid": 4100, "birth": 1000.0})
     team = SimpleNamespace(halted=lambda: halted, dir=tmp_path)
     rt = SimpleNamespace(herdr=herdr, team=team, log=logs.append)

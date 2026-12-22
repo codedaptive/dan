@@ -1,6 +1,7 @@
 import os
 import shlex
 
+from dan.hooks.words.cargo_subcommand import cargo_subcommand
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.jin_team import refuse_direct_run
@@ -8,7 +9,6 @@ from dan.hooks.zone_guard.launcher_command import launcher_command
 from dan.hooks.zone_guard.package_script import package_script
 from dan.hooks.zone_guard.parallel_command import parallel_command
 
-_CARGO_VALUED = {"-C", "--config", "-Z", "--color", "--manifest-path", "--target-dir"}
 _GO_VALUED = {"-C"}
 _SWIFT_VALUED = {"--package-path", "--scratch-path", "--build-path", "-c", "--configuration"}
 _NPX_VALUED = {"-p", "--package"}
@@ -41,8 +41,8 @@ def _first_is(args, sub, valued=frozenset()):
 
 
 def _cargo(cmd, args):
-    sub = _operands(args, _CARGO_VALUED)[:1]
-    return f"cargo {sub[0]}" if sub in (["test"], ["nextest"]) else None
+    sub = cargo_subcommand(args)
+    return f"cargo {sub}" if sub in ("test", "nextest") else None
 
 
 def _xcodebuild(cmd, args):
@@ -105,7 +105,7 @@ def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str
     check_command = ctx.check_command
     cmd = os.path.basename(words[0])
     if ((cmd == "ccjin" and _first_is(words[1:], "run"))
-            or (cmd == "cargo" and _first_is(words[1:], "bench", _CARGO_VALUED))):
+            or (cmd == "cargo" and cargo_subcommand(words[1:]) == "bench")):
         refuse_direct_run(ctx, cwd, words)
         return None
     if cmd == "parallel":

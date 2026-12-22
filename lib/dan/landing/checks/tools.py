@@ -10,12 +10,11 @@ from dan.ports.landing import LandingPorts
 from dan.ports.landing_review import TextResult
 
 
-def cctao_check_run(ports: LandingPorts, top: Path, paths: list[str], rules: str, base: str) -> TextResult:
-    """Run `cctao check --json --rules <rules> --base <base> [<path>...]` in top and return the finished process
-    whatever its exit code. rules is the rule file's path relative to top; base is a commit, so only findings on lines
-    added since it count (tool_check_base); cctao reads only the files under the rule file's folder and reports paths
-    relative to that folder. Each path is resolved from the current folder and given relative to top; no paths checks
-    the whole tree.
+def cctao_check_run(
+    ports: LandingPorts, top: Path, paths: list[str], rules: str, base: str, added_lines: bool = False
+) -> TextResult:
+    """Compare with base or use --added-lines to check only lines added since base. Return the finished process
+    whatever its exit code. Paths are passed relative to top; no paths checks the whole tree.
 
     cctao is found by share's find_tool: on PATH, then in ~/.local/bin, where the tools live (a step printed for a
     person to run by hand may run under a PATH without it), which is searched only when a home is known.
@@ -27,7 +26,10 @@ def cctao_check_run(ports: LandingPorts, top: Path, paths: list[str], rules: str
         raise RuntimeError(f"cctao is not on {places[0]} nor in {places[1]}")
     rel = [posixpath.relpath(ports.files.resolve(Path(p)), ports.files.resolve(top)) for p in paths]
     try:
-        return ports.run_tool([cctao, "check", "--json", "--rules", rules, "--base", base, *rel], cwd=top)
+        return ports.run_tool(
+            [cctao, "check", "--json", "--rules", rules, "--base", base, *(["--added-lines"] if added_lines else []), *rel],
+            cwd=top,
+        )
     except OSError as e:
         raise RuntimeError(f"cctao check did not finish: {e}") from e
 

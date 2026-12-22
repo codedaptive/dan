@@ -13,6 +13,14 @@ KIND = {"REQUEST": "amber", "ANSWER": "blue", "DONE": "green", "PUSHED": "green"
         "NOTE": "purple", "BUG": "salmon"}
 
 
+def _message_body(x):
+    text = _c(f" {x.get('text') or ''}", "dim")
+    note = x.get("note")
+    if not note:
+        return text
+    return _c(" ") + _c(note, "salmon" if note.startswith("forward to ") else "teal") + text
+
+
 def _messages(t, width, flash):
     if t.get("state") == "v1":
         return []
@@ -26,9 +34,8 @@ def _messages(t, width, flash):
         sender, recipient, kind = x.get("sender") or "?", x.get("recipient") or "?", x.get("kind") or "?"
         row = (_c(_clock(x.get("ts"), True), "faint") + _c(" ") + _pad(_c(sender, roles.get(sender, "dim")), 11)
                + _c(" → ", "dim") + _pad(_c(recipient, roles.get(recipient, "dim")), 11) + _c(" ")
-               + _pad(_c(kind, KIND.get(kind, "dim") + " bold"), 7) + _c(f" {x.get('text') or ''}", "dim"))
+               + _pad(_c(kind, KIND.get(kind, "dim") + " bold"), 7) + _message_body(x))
         lit = flash and (t.get("name"), x.get("id")) in flash
-        # Padded here whether it flashes or not, as the session rows are (_team_box).
         rows.append(_tag(_pad(row, width - 4), f"~flash:{t.get('name')}:{x.get('id')}" if lit else None))
     for label, key in (("from", "top_senders"), ("to", "top_recipients")):
         top = [_c(f"{name} {n}", "dim") for name, n in (m.get(key) or [])[:5]]

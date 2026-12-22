@@ -1,0 +1,75 @@
+# codechi:test zut
+import signal
+
+import pytest
+
+from dan.buildq.runner.logged_exit import logged_exit
+from dan.buildq.runner.signal_latch import SignalLatch
+
+
+SIGNALS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
+
+
+@pytest.mark.parametrize(
+    "body_signal, body_error, append_marker, expected_result, expects_system_exit, after_return, expected_text, line_ends",
+    [
+        pytest.param(False, False, None, 0, False, False, "exit 0: once", True, id="once"),
+        pytest.param(False, False, "exit 0:", 130, True, False, "exit 0: once", True, id="signal-after-exit-line"),
+        pytest.param(False, False, None, 0, False, True, "exit 0: once", True, id="signal-after-return"),
+        pytest.param(True, False, "exit: signal", 130, False, False, "exit: signal 2 SIGINT", False, id="second-signal-during-signal-exit"),
+        pytest.param(False, True, "exit: RuntimeError", 130, True, False, "exit: RuntimeError: boom", False, id="signal-after-error-line"),
+    ],
+)
+def test_logged_exit(
+    body_signal,
+    body_error,
+    append_marker,
+    expected_result,
+    expects_system_exit,
+    after_return,
+    expected_text,
+    line_ends,
+    ports,
+    world,
+    monkeypatch,
+):
+    append = ports.files.append
+    signalled = False
+
+    def body():
+        if body_signal:
+            signal.raise_signal(signal.SIGINT)
+        if body_error:
+            raise RuntimeError("boom")
+        return "once"
+
+    def append_and_signal(path, data, **kwargs):
+        nonlocal signalled
+        append(path, data, **kwargs)
+        if append_marker and not signalled and append_marker in data:
+            signalled = True
+            signal.raise_signal(signal.SIGINT)
+
+    monkeypatch.setattr(ports.files, "append", append_and_signal)
+    try:
+        if expects_system_exit:
+            with pytest.raises(SystemExit) as exit_error:
+                logged_exit(ports, world.q, body)
+            assert exit_error.value.code == expected_result
+        else:
+            assert logged_exit(ports, world.q, body) == expected_result
+            if after_return:
+                with pytest.raises(SystemExit) as exit_error:
+                    signal.raise_signal(signal.SIGINT)
+                assert exit_error.value.code == 130
+    except (KeyboardInterrupt, SystemExit) as error:
+        pytest.fail(f"signal escaped logged_exit: {type(error).__name__}: {error}")
+
+    lines = ports.files.read_text(world.q.parent / "buildq-runner.log").splitlines()
+    assert len(lines) == 1
+    if line_ends:
+        assert lines[0].endswith(expected_text)
+    else:
+        assert expected_text in lines[0]
+    for signum in SIGNALS:
+        assert isinstance(signal.getsignal(signum), SignalLatch)

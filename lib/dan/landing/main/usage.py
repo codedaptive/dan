@@ -6,7 +6,8 @@ their integration tests once for each batch of ready entries. The runner lands o
 landing once. Stage 7 copies the proven base to integration. Under [land] v55 an approved squash lands on integration
 in the team's integration folder, Nagatha's verdict publishes it to base or sends it back to its zone (a
 comment-only squash is published with no verdict), every zone then moves onto the new base, and validation tests the
-base's tip with no Stage 7. When a checkout of codeteam's tools is promoted (this one,
+base's tip with no Stage 7. A team whose manifest names validate (a top-level `validate = "<command>"`) gets no
+validation run and no G9: quick validation gates candidate to main instead. When a checkout of codeteam's tools is promoted (this one,
 or a fork other teams run), Stage 7 restarts the loops and requests exits between whole stage jobs from the runners that
 run its changed programs, wherever their manifests live. A pending build-queue restart is done at once by the next
 runner tick that sees it, since the build queue's runner adopts running jobs (D584); it restarts the installed launchd
@@ -25,7 +26,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              side; exit 3, making nothing, when a partner conflicts
   codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   [land] v55: name a landing set (at least
                                              two members in distinct zones, each in no other set; exit 2
-                                             otherwise); members get their partners at their cut (wo-cut --with);
+                                             otherwise); a member's cut with --with also takes every other member;
                                              --end ends it, releasing its zones' requests, held ones too, from
                                              their partners (already ended is a success; exit 2: members given;
                                              exit 3 when a release conflicts: that request keeps its partners,
@@ -38,17 +39,20 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              with unsaved work whose HEAD is not in zone/<zone> is refused first
                                              (exit 1, nothing saved or discarded): --drop --reason removes it
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
-  codeteam-land MANIFEST folder-widen WO --tree PATH [--check]   [land] v55: add to WO's request folder at PATH
-                                             the zone's owned test paths, the root_files and deps entries added
-                                             since its cut and the conftest.py files above its paths; when it adds
-                                             none it prints `<WO>: nothing to widen: checked N paths` (quiet for
-                                             a non-v55 team or a WO with no record; exit 2: WO has no request
-                                             folder or PATH is not it); --check writes nothing to the request
-                                             folder or its record and exits 0 when nothing is missing
-                                             (`<WO>: nothing missing: checked N paths`), 1 when paths are missing
-                                             (`<WO>: paths missing: a, b`), 2 as above, 3 when it could not check
-                                             (a git or ccwuji failure, a bad config or an OS error; on stderr as
-                                             `folder-widen <WO>: <error>`), 5 a refusal while reading the target
+  codeteam-land MANIFEST folder-widen WO [PATH...] --tree FOLDER [--check]   [land] v55
+                                             Add the given repo-relative paths with ccwuji need, or widen to
+                                             the record's target when none are given. Quiet for a non-v55 team
+                                             or a WO with no record. Exit 2 for a missing or mismatched request
+                                             folder, an invalid path or a path absent from the folder's HEAD.
+                                             --check writes nothing. It reports pending files and stale paths
+                                             only as reported by Ting, without changing the exit code:
+                                             0 when nothing is missing (`<WO>: nothing missing: checked N paths`),
+                                             1 when paths are missing (`<WO>: paths missing: a, b`), 2 as above,
+                                             3 when it could not check, 5 a refusal while reading the target.
+  codeteam-land MANIFEST zone-moves             [land] v55: move every zone onto the base after it moved outside
+                                             a publish (a hotfix); creator, orc or the orchestrator only (exit 5
+                                             otherwise); prints zone-moves: zone/<zone>: <decision> per zone;
+                                             no landing lock
   codeteam-land MANIFEST drain-check [--json]   [land] v55: name what still holds the team from its quiet point (SPEC v5.5 §11 step 2); read only; exit 0 nothing open, 3 something open
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
@@ -108,14 +112,17 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              rest of the batch lands again); pass publishes to base and moves every zone onto it
                                              (exit 3: publish refused); a comment-only squash
                                              needs no verdict
-  codeteam-land MANIFEST g7-run                  [land] v55: run the waiting landing's G7 steps side by side
-                                             (one after another on a ccjin team) through the build
-                                             queue (exit 3: a step failed)
+  codeteam-land MANIFEST g7-run [--step STEP]    [land] v55: run the waiting landing's G7 steps side by side
+                                             through the build queue (exit 3: a step failed).
+                                             --step reruns one step on the staged tip and saves its result
+                                             beside the others. A ccjin (jin 2) team refuses --step.
   codeteam-land MANIFEST back-out [--hold CHANGE --because TEXT ...]   [land] v55: take every member off the
                                              landing in flight and put integration back on its base, holding
-                                             each --hold squash as land-hold does, after the reset; approvals stand
-                                             (exit 5, nothing moved: no landing in flight, its G7 has started, or a
-                                             --hold is unknown or no zone's squash out)
+                                             each --hold squash as land-hold does, after the reset; approvals stand.
+                                             A stale or untested batch's live G7 is stopped first
+                                             (exit 5, nothing moved: no landing in flight, G7 started on a current
+                                             tested batch, a G7 run that did not exit, or a --hold that is unknown
+                                             or no zone's squash out)
   codeteam-land MANIFEST wo-pull WO [--landing]  merge integration (or landing, with --landing) into the work
                                              order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] [--feature F] [--fixes ID ...]   check against integration, then
@@ -130,7 +137,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST queue-run [--once]      test ready entries' integration step as one batch, land each in turn
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass;
-                                             under [land] v55 validate the base's tip, with no Stage 7
+                                             under [land] v55 validate the base's tip, with no Stage 7;
+                                             on a team whose manifest names a top-level validate, run no
+                                             validation and promote nothing: the publisher promotes by hand
   codeteam-land MANIFEST validate-suite [--only NAME]...  run the repo's integration (RIT) and validation folders,
                                              side by side, or only the named steps (a load-failure rerun: exit 1
                                              when a name matches none)
@@ -149,7 +158,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST install-hook            install the union logs and unset codeteam's config hook (Wuji's guard holds the refs)
   codeteam-land MANIFEST ensure-ccwuji           [land] v55: set the repository up for ccwuji once (an entry for runtime's init)
   codeteam-land MANIFEST accept-positions        [land] v55: record integration's and base's current tips as the guarded ones,
-                                             first writing the publication rows of the landings base reached and closing their --fixes
+                                             first writing the publication rows of the landings base reached, closing their --fixes,
+                                             filing their squash FIX-FORWARD lines and closing the landing they finish
+  codeteam-land MANIFEST file-fix-forwards CHANGE...   [land] v55: file each named published change's squash FIX-FORWARD lines (as publish does; a line already filed is skipped)
   codeteam-land MANIFEST keep-sync BRANCH        [land] v55: fast-forward a branch_keep branch (not the base) to origin's copy
   codeteam-land MANIFEST docs-next              the docs queue's next job as JSON (consecutive jobs on the same files as
                                              one), null when none is pending
@@ -163,8 +174,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              finding CHANGE --same-as ID to agree with one already filed
   codeteam-land MANIFEST findings [CHANGE] [--open] [--zone Z] [--json]   the findings, of one change or feature
   codeteam-land MANIFEST findings-count [--zone Z] [--until TIME] [--json]   the findings counted by kind, Reason: and raiser
-  codeteam-land MANIFEST tool-check [PATH ...] [--wo WO]   the check slot's cctao check, or [land] check_command, at the
-                                             git top, its findings recorded under WO (default: the work order whose
+  codeteam-land MANIFEST tool-check [PATH ...] [--wo WO]   the check slot's cctao check, or [land] check_command.
+                                             With --wo, invoke from any folder: the check runs in the work order's
+                                             recorded folder, with relative PATHs taken from there. Otherwise it runs
+                                             at the git top. Findings are recorded under WO (default: the work order whose
                                              tree it is; in the integration folder, the first squash waiting for a
                                              verdict; else the folder's name) (exit 0: clean, or findings that only
                                              warn: rule, security or covers-nothing; 2: the check could not run; 5:

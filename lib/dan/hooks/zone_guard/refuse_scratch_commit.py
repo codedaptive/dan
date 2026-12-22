@@ -4,13 +4,29 @@ from dan.hooks.words.git_globals import git_globals
 from dan.hooks.zone_guard.config_alias import config_alias
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.option_aliases import option_aliases
+from dan.hooks.zone_guard.read_config import read_config
+from dan.hooks.zone_guard.unreadable_config import unreadable_config
+from dan.hooks.zone_guard.upstream_push import FORK_KEYS, upstream_push
 from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
+
+
+def _fork_push(ctx, folder, args, i, envs, fork):
+    if unreadable_config(args, envs, []):
+        return False
+    found = read_config(ctx, folder, args, envs, [], ["-z", "--get-regexp", FORK_KEYS])
+    if found.returncode > 1:
+        return False
+    entries = []
+    for entry in filter(None, found.text().split("\0")):
+        key, eq, value = entry.partition("\n")
+        entries.append((key, value if eq else None))
+    return upstream_push(args[i + 1:], fork, entries)
 
 
 def _set_alias(rest, aliases):
     """The alias name a `git config alias.NAME VALUE` (its words after `config`, `rest`) sets, recorded in `aliases`;
     None when it sets no alias. The hook sees `git config alias.ci commit && git ci` before the config exists, so the
-    alias is refused where it is set."""
+    alias is refused where it is set. The upstream-prs allowance covers only a literal commit or push."""
     for j, key in enumerate(rest):
         if key.lower().startswith("alias.") and j + 1 < len(rest):
             aliases[key[6:].lower()] = rest[j + 1]
@@ -63,15 +79,12 @@ def _follow(ctx, args, i, sub, folder, aliases, envs, readable):
         sub = expanded[start]
 
 
-def refuse_scratch_commit(ctx, args, i, runs_in, aliases, envs, readable):
-    """Ruling R-1's refusal for the git command `args` (the words after `git`, its subcommand at `i`) acting on a
-    repository in the lane's scratchpad or ledger: a commit or push, an alias that reaches one or runs a shell command,
-    or a `git config` setting such an alias (_set_alias), judged at each folder of `runs_in` git may run in (_follow).
-    `aliases` are the command's own -c and --config-env aliases (option_aliases) and `envs` its VAR=value prefix.
-    `readable` is False when a folder word of the command (a -C value, or one of check_git's r1_others: --git-dir,
-    --work-tree, GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY, GIT_INDEX_FILE) is one the shell
-    rewrites: git's config is then not read, and a name that is neither in `aliases` nor a builtin is refused."""
+def refuse_scratch_commit(ctx, args, i, runs_in, aliases, envs, readable, fork: dict | None) -> None:
     sub = args[i]
+    if fork and sub == "commit":
+        return
+    if fork and sub == "push" and all(_fork_push(ctx, folder, args, i, envs, fork) for folder in runs_in):
+        return
     if sub == "config":
         sub = _set_alias(args[i + 1:], aliases)
         if sub is None:

@@ -1,10 +1,12 @@
 # codechi:test zit
 import json
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import dan.landing.checks.command as subject
 import pytest
+from dan.fakes.team import RequestTeam
 from dan.model.process import Result
 from dan.landing.checks import record as checks_record
 from dan.landing.findings import store as findings_store
@@ -22,6 +24,7 @@ def setup(ports, monkeypatch, tmp_path):
     git = Mock(return_value=SimpleNamespace(returncode=0, stdout=str(top) + "\n", stderr=""))
     cctao = Mock(return_value=SimpleNamespace(returncode=0, stdout='{"exit":0,"findings":[]}', stderr=""))
     recorder = Mock(return_value=["W#1"])
+    tool_check_recorder = Mock()
     key = Mock(return_value="W")
     base = Mock(return_value="base-sha")
     monkeypatch.setattr(subject, "tool_check_base", lambda deps, *a, **kw: base(*a, **kw))
@@ -32,19 +35,22 @@ def setup(ports, monkeypatch, tmp_path):
 
     ports.proc.programs["git"] = rev_parse
     ports.proc.run = Mock(wraps=ports.proc.run)
+    ports.which = Mock(return_value="/opt/homebrew/bin/git-lfs")
     ports.missing_root_files = lambda team, top: [
         f for f in team.c("root_files", []) if ports.files.exists(team.repo / f) and not ports.files.exists(top / f)
     ]
-    monkeypatch.setattr(subject, "record_tool_check", Mock())
+    monkeypatch.setattr(subject, "off_merge", lambda *a, **kw: None)
+    monkeypatch.setattr(subject, "record_tool_check", tool_check_recorder)
     monkeypatch.setattr(subject, "cctao_check_run", lambda deps, *a, **kw: cctao(*a, **kw))
     monkeypatch.setattr(subject, "tool_check_key", lambda deps, *a, **kw: key(*a, **kw))
     monkeypatch.setattr(subject, "record_tool_findings", lambda deps, *a, **kw: recorder(*a, **kw))
-    team = SimpleNamespace(repo=repo, c=lambda key, default: default)
+    team = SimpleNamespace(repo=repo, c=lambda key, default: default, wo_file=lambda wo: tmp_path / "wo" / f"{wo}.json")
     return SimpleNamespace(
         ports=ports,
         git=git,
         cctao=cctao,
         recorder=recorder,
+        tool_check_recorder=tool_check_recorder,
         key=key,
         base=base,
         top=top,
@@ -241,7 +247,7 @@ def test_cctao_runtime_error_cannot_run(setup, capsys):
 
 
 @pytest.mark.parametrize(
-    "missing_rules,missing_root,code,stdout,exit_code,expected,cctao_called",
+    "missing_rules,missing_root,code,stdout,exit_code,expected,cctao_called,lfs,git_lfs",
     [
         pytest.param(
             False,
@@ -254,6 +260,8 @@ def test_cctao_runtime_error_cannot_run(setup, capsys):
                 "tool-check: REFUSED: the check could not run: cctao exited 2",
             ],
             True,
+            False,
+            "/opt/homebrew/bin/git-lfs",
             id="cctao-stdout-reason",
         ),
         pytest.param(
@@ -266,6 +274,8 @@ def test_cctao_runtime_error_cannot_run(setup, capsys):
                 "tool-check: REFUSED: the check could not run: tao.toml missing at the repository top",
             ],
             False,
+            False,
+            "/opt/homebrew/bin/git-lfs",
             id="missing-rules",
         ),
         pytest.param(
@@ -279,6 +289,8 @@ def test_cctao_runtime_error_cannot_run(setup, capsys):
                 "tool-check: clean",
             ],
             True,
+            False,
+            "/opt/homebrew/bin/git-lfs",
             id="missing-root-file",
         ),
         pytest.param(
@@ -292,13 +304,77 @@ def test_cctao_runtime_error_cannot_run(setup, capsys):
                 "tool-check: REFUSED: the check could not run: tao.toml missing at the repository top",
             ],
             False,
+            False,
+            "/opt/homebrew/bin/git-lfs",
             id="missing-rules-and-root",
+        ),
+        pytest.param(
+            False,
+            False,
+            0,
+            '{"exit":0,"findings":[]}',
+            2,
+            [
+                "tool-check: REFUSED: the check could not run: git-lfs not on PATH",
+            ],
+            False,
+            "lfs",
+            None,
+            id="lfs-git-lfs-missing",
+        ),
+        pytest.param(
+            False,
+            False,
+            0,
+            '{"exit":0,"findings":[]}',
+            0,
+            ["tool-check: clean"],
+            True,
+            "lfs",
+            "/opt/homebrew/bin/git-lfs",
+            id="lfs-git-lfs-on-path",
+        ),
+        pytest.param(
+            False,
+            False,
+            0,
+            '{"exit":0,"findings":[]}',
+            0,
+            ["tool-check: clean"],
+            True,
+            "unspecified",
+            None,
+            id="no-lfs-git-lfs-missing",
         ),
     ],
 )
 def test_could_not_run_says_why(
-    ports, setup, capsys, missing_rules, missing_root, code, stdout, exit_code, expected, cctao_called
+    ports,
+    setup,
+    capsys,
+    missing_rules,
+    missing_root,
+    code,
+    stdout,
+    exit_code,
+    expected,
+    cctao_called,
+    lfs,
+    git_lfs,
 ):
+    ports.which.return_value = git_lfs
+    if lfs:
+        setup.git.side_effect = lambda argv: SimpleNamespace(
+            returncode=0,
+            stdout=(
+                "app/a.py\0"
+                if argv == ["git", "ls-files", "-z"]
+                else f"app/a.py\0filter\0{lfs}\0"
+                if argv == ["git", "check-attr", "-z", "--stdin", "filter"]
+                else str(setup.top) + "\n"
+            ),
+            stderr="",
+        )
     if missing_rules:
         ports.files.remove(setup.top / "tao.toml")
     if missing_root:
@@ -312,6 +388,58 @@ def test_could_not_run_says_why(
         setup.cctao.assert_called_once()
     else:
         setup.cctao.assert_not_called()
+    if lfs == "lfs" and git_lfs is None:
+        assert setup.tool_check_recorder.call_args.args[5] == 2
+
+
+@pytest.mark.parametrize("stdout,stderr,retry,mode,crates", [
+    pytest.param('error: could not compile `cjin-discovery` (test "gone_tests_tests") due to 2 previous errors',
+                 "", False, "compare", ["cjin-discovery"], id="crate-stdout"),
+    pytest.param("", 'error: could not compile `cjin-discovery` (test "gone_tests_tests") due to 2 previous errors',
+                 False, "compare", ["cjin-discovery"], id="crate-stderr"),
+    pytest.param("", "error: could not compile `a-crate`\nerror: could not compile `b-crate`\n"
+                     "error: could not compile `a-crate`", False, "compare", ["a-crate", "b-crate"],
+                 id="multiple-crates"),
+    pytest.param("", "engine failed", False, "compare", [], id="no-crate"),
+    pytest.param("", "error: could not compile `store`", True, "own-tree: base did not build", ["store"],
+                 id="own-tree-crate"),
+])
+def test_tool_check_did_not_build(setup, monkeypatch, tmp_path, capsys, stdout, stderr, retry, mode, crates):
+    team = RequestTeam(setup.ports, tmp_path)
+    team.save_wo({"wo": "w", "tree": str(setup.top)})
+    setup.team = team
+    setup.args.wo = "w"
+    setup.args.paths = []
+    setup.ports.file_lock = lambda path: nullcontext()
+    setup.ports.git = Mock(return_value=SimpleNamespace(returncode=0, stdout="T1", stderr=""))
+    setup.ports.now = lambda: "now"
+    monkeypatch.setattr(subject, "record_tool_check", checks_record.record_tool_check)
+    setup.git.side_effect = lambda args: SimpleNamespace(
+        returncode=0, stdout=str(setup.top) if "--show-toplevel" in args else "", stderr="")
+    failed = SimpleNamespace(returncode=5, stdout=json.dumps({"exit": 5, "next": "inspect", "output": stdout}),
+                             stderr=stderr)
+    if retry:
+        base_failed = SimpleNamespace(returncode=5, stderr="", stdout=json.dumps({
+            "exit": 5, "next": "see the engine output above; --added-lines checks the change without running the base"}))
+        setup.cctao.side_effect = [base_failed, failed]
+    else:
+        setup.cctao.return_value = failed
+    assert invoke(setup) == 5
+    line = capsys.readouterr().out.splitlines()[-1]
+    prefix = "tool-check: REFUSED: the check could not run: cctao exited 5"
+    assert line.startswith(prefix)
+    if crates:
+        assert f"did not build: {crates[0]}" in line
+        assert all(crate in line for crate in crates)
+    else:
+        assert line == prefix
+    row = json.loads(setup.ports.files.read_text(team.dir / "checks/w.jsonl").splitlines()[-1])
+    assert row["exit"] == 5
+    assert row["mode"] == mode
+    if crates:
+        assert row["did_not_build"] == crates
+    else:
+        assert "did_not_build" not in row
 
 
 @pytest.mark.parametrize("stream", ["stdout", "stderr"])

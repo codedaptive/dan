@@ -62,11 +62,16 @@ def test_backup_sweep(tmp_path, monkeypatch, manifest_keys, mirror_min, remote_e
         rt.backup(st, now)
     started = [(list(job.argv[4:]), job.env["CT_MANIFEST"], job.env["CT_REMOTE"]) for job in started]
     if missing:
-        assert len([line for line in logs if "missing" in line and
-                    ("nothing" in line.lower() or "not pushed" in line.lower())]) == 1
-    assert len(started) == (2 if len(times) > 1 else 1)
-    assert [(job_refs, manifest) for job_refs, manifest, _ in started] == [(refs, PRODUCTION_MANIFEST)] * len(started)
+        warned_once = len([line for line in logs if "missing" in line and
+                           ("nothing" in line.lower() or "not pushed" in line.lower())]) == 1
+        assert warned_once
+    count_matches = len(started) == (2 if len(times) > 1 else 1)
+    assert count_matches
+    jobs = [(job_refs, manifest) for job_refs, manifest, _ in started]
+    jobs_match = jobs == [(refs, PRODUCTION_MANIFEST)] * len(started)
+    assert jobs_match
     if remote is not None:
         assert all(job_remote == remote for _, _, job_remote in started)
-    assert gits == ([(str(tmp_path), git_remote)] * len(started)
-                    if git_remote else [])
+    queries_match = gits == ([(str(tmp_path), git_remote)] * len(started)
+                             if git_remote else [])
+    assert queries_match

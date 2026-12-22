@@ -10,6 +10,7 @@ from dan.zone._test_options import _test_options
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
 from dan.zone.cargo_filtered_none import cargo_filtered_none
+from dan.zone.ccjin_unselected import ccjin_unselected
 from dan.zone.commit_state import commit_state
 from dan.zone.empty_legs import ran_no_test
 from dan.zone.group_ran_none import group_ran_none
@@ -22,6 +23,7 @@ from dan.zone.proof import prove
 from dan.zone.record_hit import record_hit
 from dan.zone.record_path import record_path
 from dan.zone.run_group import test_group
+from dan.zone.run_stopped import run_stopped
 from dan.zone.wait_for_lock import wait_for_lock
 from dan.zone.whole_set_refused import whole_set_refused
 from dan.zone.write_run_record import write_run_record
@@ -57,6 +59,8 @@ def cmd_test(args, *, ports):
     if whole_set_refused(root, scope_arg or _zone_dir(ports=ports), ports=ports):
         return REFUSED
     if jin_team(ports.env, ports=ports):
+        if ccjin_unselected(root, scope_arg, ports=ports):
+            return REFUSED
         return prove(root, ports=ports)
     lock = None
     if single:
@@ -65,7 +69,6 @@ def cmd_test(args, *, ports):
             nonlocal lock
             lock = ports.files.lock(path, mode=0o666, timeout=0)
             return lock is not None
-        # Waiting is not testing: schedule output eight times per runner backstop window.
         every = ports.rules.hang_settings(ports.env)[0] / 4
         wait_for_lock(try_lock, ports.clock.monotonic, ports.clock.sleep, lambda line: print(line, flush=True),
                       every, min(1.0, every))
@@ -139,50 +142,48 @@ def _run(root, key, salt, scope_arg, cmd, cached, single, *, ports):
         if not (DURATION_LINE.match(line) or DURATIONS_HEADER.match(line.rstrip("\n"))):
             out.write(line); out.flush(); tail.append(line.rstrip("\n"))
 
-    join = ports.proc.pump_lines(pid, output)
-
-    def run_result():
-        nonlocal stopped
-        try:
-            rc, reason = hang_wait(pid, watch, ports.clock.monotonic, lambda: hang_sample(pid, load, ports=ports), poll, ports=ports)
-            if reason is not None:
-                ports.proc.kill_tree(pid, signal.SIGTERM)
-                if ports.proc.wait(pid, timeout=15) is None:
-                    ports.proc.kill_tree(pid, signal.SIGKILL)
-                    ports.proc.wait(pid)
-                rc = 124
-                print(f"zone-test: HUNG: {reason}; stopped the run and every process under it",
-                      file=sys.stderr, flush=True)
-            join(10)
-        except KeyboardInterrupt:
-            ports.proc.kill_tree(pid, signal.SIGTERM)
-            raise
-        finally:
-            stopped = True
-        if reason is not None:
-            return rc, "HUNG", reason
+    def run_result(rc):
         if rc != 0 and out_of_space is not None:
             label, excerpt = out_of_space
             print(f"zone-test: BROKEN ({label}): {excerpt}", flush=True)
             return rc, "BROKEN", f"{label}: {excerpt}"
-        # The whole log, not the 80-line tail: test-one's "no tests" and leg lines can sit above a long build's output.
         lines = ports.files.read_text(log_path, errors="replace").splitlines()
-        # Exit 1, not 0 or run_planned's own: the run's exit is what a landing's step reads (dan.landing.landing.outcomes).
         if rc != 0 and (no_test := ran_no_test(lines)):
             print(f"zone-test: FAIL: {no_test}", flush=True)
             return 1, "FAIL", no_test
         if rc != 0:
             return rc, "FAIL", None
-        # Exit 1, not 0, for the same reason.
         if ran_none := group_ran_none(root, scope_arg, group, lines, ports=ports):
             print(f"zone-test: FAIL: {ran_none}", flush=True)
             return 1, "FAIL", ran_none
-        # Exit 1, not 0, for the same reason.
         if filtered := cargo_filtered_none(lines, ports.env, root, scope_arg, ports=ports):
             print(f"zone-test: FAIL: {filtered}", flush=True)
             return 1, "FAIL", filtered
         return rc, "NO TESTS" if ports.rules.lane_ran_no_tests(lines) else "PASS", None
 
-    rc, result, reason = run_result()
+    join = ports.proc.pump_lines(pid, output)
+    try:
+        rc, reason = hang_wait(pid, watch, ports.clock.monotonic, lambda: hang_sample(pid, load, ports=ports),
+                               poll, ports=ports, stopped=run_stopped(ports))
+        if rc is None:
+            ports.proc.kill_tree(pid, signal.SIGTERM)
+            rc = ports.proc.wait(pid, timeout=10 if reason is None else 15)
+            if rc is None:
+                ports.proc.kill_tree(pid, signal.SIGKILL)
+                rc = ports.proc.wait(pid)
+            if reason is None:
+                result, reason = "BROKEN", "fallback job stopped"
+            else:
+                rc, result = 124, "HUNG"
+                print(f"zone-test: HUNG: {reason}; stopped the run and every process under it",
+                      file=sys.stderr, flush=True)
+        join(10)
+    except KeyboardInterrupt:
+        ports.proc.kill_tree(pid, signal.SIGTERM)
+        raise
+    finally:
+        stopped = True
+    if reason is None:
+        rc, result, reason = run_result(rc)
     write_run_record(root, key, ident, started, clock, log_path, list(tail), rc, result, reason, ports=ports)
     return rc

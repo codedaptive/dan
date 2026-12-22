@@ -6,13 +6,16 @@ from contextlib import nullcontext
 import dan.landing.approval.storage as approval_storage
 import dan.landing.landing.membership as landing_membership
 import dan.landing.moves.paused as moves_paused
+from dan.landing.approval.set_g4_stale import set_g4_stale
 from dan.landing.docs_pass.versions import DOC_LEVEL, LEVELS
+from dan.landing.folders.g4_pass_stands import g4_pass_stands
 from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.validation import zone_run_tip
 from dan.landing.folders.zones import existing_zone_folder, widen_zone_folder
 from dan.landing.queue.followups import load_slow_tests, slow_tests_path
 from dan.landing.review.findings import find_finding
 from dan.landing.review.fixes import record_fixes
-from dan.landing.shared.commands import CONFLICT, die
+from dan.landing.shared.commands import CONFLICT, GATE, die
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -25,8 +28,8 @@ def cmd_squash(ports: LandingPorts, team, a):
     conflicted squash is made), or because the zone stays paused (exit_on_paused: after-publish left its replay onto
     origin conflicted, and a pause on receipt files only was not settled), naming its folder (and files, as status
     reads them); exit 1 for any other ccwuji refusal.
-    A zone a landing set holds squashes its own changes as any zone does (SPEC v5.5 §17 step 5). The message a first
-    squash writes carries the Doc-Level lines of
+    Exit 3 without making a squash or rework when the G4 pass is missing or stale at the zone's current tip.
+    The message a first squash writes carries the Doc-Level lines of
     the commits it replaces (origin..zone/<zone>, read once under the lock), one per document at its highest level
     (with_doc_levels), so the docs pass still sees them; a line naming a
     document the squash's net change from origin leaves untouched (squash_paths, read under the lock only when a
@@ -46,6 +49,13 @@ def cmd_squash(ports: LandingPorts, team, a):
     key = f"zone/{a.zone}"
     origin = team.m.get("base", "main")
     with jj_failures(ports, f"squash {a.zone}"), ports.history.zit_lock(team.repo, key):
+        if set_g4_stale(ports, team, a.zone):
+            ports.emit(f"{key}: landing set G4 pass missing or stale; run land zit {a.zone} again")
+            raise SystemExit(GATE)
+        tip = zone_run_tip(ports, folder, a.zone)
+        if g4_pass_stands(ports, team, a.zone, tip) is None:
+            ports.emit(f"{a.zone}: G4 pass missing or stale at {tip}; run land zit {a.zone} again")
+            raise SystemExit(GATE)
         members = member_descriptions(ports, team, origin, key)
         subjects = landing_membership.squash_member_subjects(ports, team, origin, key)
         approved = None

@@ -24,6 +24,8 @@ class CollectTests(CollectReaderCase):
                       "output_tokens": 7}}}
         text = {"type": "assistant", "message": {"content": [{"type": "text", "text": "all green"}]}}
         interrupt = {"type": "user", "message": {"content": [{"type": "text", "text": "[Request interrupted by user]"}]}}
+        quoted = {"type": "user", "message": {"content": [{"type": "text",
+                                                         "text": "note: [Request interrupted by user]"}]}}
 
         def agent(name, meta, rows, mtime):
             (sub / f"agent-{name}.meta.json").write_text(json.dumps(meta))
@@ -41,6 +43,7 @@ class CollectTests(CollectReaderCase):
         agent("d4", {"agentType": "reviewer", "description": "old", "finished": True}, [text], NOW - 30000)
         agent("e5", {"agentType": "coder", "description": "stale", "finished": False}, [user], NOW - 30000)
         agent("f6", {"agentType": "coder", "finished": False}, [user, tool, interrupt], NOW - 50)
+        agent("g7", {"agentType": "coder", "finished": False}, [user, tool, quoted], NOW - 60)
         return sdir
 
     def test_read_subagents(self):
@@ -49,7 +52,7 @@ class CollectTests(CollectReaderCase):
         cache = Cache()
         read_subagents(deck_inputs(), sdir, NOW, cache)
         got = {a["id"]: a for a in read_subagents(deck_inputs(), sdir, NOW, cache)}
-        self.assertEqual(set(got), {"a1", "b2", "c3", "f6"})
+        self.assertEqual(set(got), {"a1", "b2", "c3", "f6", "g7"})
         rows = [
             ("a running agent's fields", "a1",
              {"type": "coder", "description": "port the parser", "depth": 2, "parent": None, "finished": False,
@@ -57,7 +60,8 @@ class CollectTests(CollectReaderCase):
             ("an ended turn, and depth and parent defaulted", "b2",
              {"last_state": "ended", "depth": 1, "parent": "a1", "worktree": None}),
             ("a finished agent's write time", "c3", {"finished": True, "last_write": NOW - 100}),
-            ("an interrupted agent is finished", "f6", {"finished": True}),
+            ("an interrupted agent is finished", "f6", {"finished": True, "last_state": "?", "tokens": None}),
+            ("the marker mid-text is not an interrupt", "g7", {"finished": False, "last_state": "in-turn"}),
         ]
         for name, agent_id, want in rows:
             with self.subTest(name):

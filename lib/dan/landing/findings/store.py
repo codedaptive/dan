@@ -133,7 +133,8 @@ def _unbatch(ports: LandingPorts, team: Team, fid: str) -> None:
     fix_batch's format."""
     for path in sorted(ports.files.glob((team.dir / "fix-forward"), "*.json")):
         record = json.loads(ports.files.read_text(path))
-        if fid in record["fixes"]:
+        fixes = record.get("fixes")
+        if isinstance(fixes, list) and fid in fixes:
             ports.files.write_text(
-                path, json.dumps({**record, "fixes": [i for i in record["fixes"] if i != fid]}, indent=2) + "\n"
+                path, json.dumps({**record, "fixes": [i for i in fixes if i != fid]}, indent=2) + "\n"
             )

@@ -42,13 +42,13 @@ waits until the job is done (gates and scripts); `CLASS=full|post|pre|dev` picks
 `dev`, `zone-test` to `full`). A repeat on unchanged code is answered from its record without queueing. Make succeeds for a
 PASS and fails ("Error 1") for a test that ran and failed. If the queue is unavailable, the test runs in the foreground and stderr says so.
 
-Queue tests in `tests/zone/unit/` use a fake clock, process table and checkout. Makefile tests in `tests/zone/validation/` use isolated scratch queues. `zone/tests/test_hang_rule.py` checks the hang window, output, strict CPU threshold, unknown samples,
+Queue tests in `tests/zone/unit/` and `tests/zone/integration/` use a fake clock, process table and checkout. Makefile tests in `tests/zone/validation/` use isolated scratch queues. `zone/tests/test_hang_rule.py` checks the hang window, output, strict CPU threshold, unknown samples,
 short-lived workers, settings, CPU-time parsing, tree exclusions and the wait loop with fake processes, clocks and
-CPU readers; it makes no real waits. `tests/zone/unit/test_commit_record.py` checks clean-commit unit proof, dirty tracked
+CPU readers; it makes no real waits. `tests/zone/integration/test_commit_record.py` checks clean-commit unit proof, dirty tracked
 and untracked files, failed results, per-key newest results, group filtering and cached answers at a new commit;
 these unit cases use a fake checkout, processes and clock (v52-zone Ruling 1).
 Its table `test_sparse_commit_evidence` models a sparse checkout with the Git fake (sparse to `src/`, a ccwuji manifest, untracked `cargo-target/` output): a passing run is logged as unit evidence at git HEAD, unchanged by the run; an edit inside the sparse paths is not logged. Rows with a tracked `.test-record*` file, at the root or in a subfolder of the sparse paths, show that the file's change does not make the run unclean, while an edit to a tracked source file beside it still does.
-`tests/zone/unit/test_request_commit.py` checks request cleanliness with fake Git and Wuji.
+`tests/zone/integration/test_request_commit.py` checks request cleanliness with fake Git and Wuji.
 `tests/zone/integration/test_widen_record.py` checks a temporary widening and narrowing in a scratch Wuji request.
 `tests/zone/validation/test_ccjin_package_cover_real.py` runs a `covers = "package"` check through `zone-tool job submit` in a real ccwuji request folder whose paths leave out a path-dependency crate. The one-run widen brings the crate in, the check is proven, and the folder's `git sparse-checkout list` is the same afterwards.
 `bin/buildq/runner/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,
@@ -73,8 +73,8 @@ modules it uses have their own unit tests in `tests/unit/` (`test_codeteam_job_t
 `test_codeteam_pool_admits.py`).
 A settled job's empty `env` (D560): `tests/unit/test_codeteam_settled_env.py` (`settled_env`), `tests/unit/test_codeteam_clean_settled_env.py`
 (`clean_settled_env` on a scratch folder), `bin/buildq/runner/tests/test_buildq_settled_env.py` (`Runner.settle` and the runner's startup clean) and
-`tests/zone/unit/test_zone_tool_settled_env.py` (`update_job` settles) are pytest unit tests.
-`tests/zone/unit/test_zone_tool_buildq_launch.py` is a unit test of zone-tool's
+`tests/zone/integration/test_zone_tool_settled_env.py` (`update_job` settles, an integration test) are pytest tests.
+`tests/zone/integration/test_zone_tool_buildq_launch.py` is an integration test (zit) of zone-tool's
 `start_runner` that writes launchd plists through the files fake and checks its exact kickstart command: the label from
 the first plist (name order) running the checkout's `bin/codeteam-buildq` on the queue, the no-job reason (no plist,
 another program, another queue), the override, and the not-loaded and other-failure messages;
@@ -87,9 +87,9 @@ PATH it gives them, as a guard, so no test can reach the real one.
 `env` kept while queued or running and `{}` once settled (D560), a too-big number in queue.toml, a child that leaves no fresh record or answers from a record,
 fifty finished files), `buildq-restart.sh` (19 checks across nine scenarios: a dead runner, adopted and broken jobs,
 slot liveness, pruning, adopted jobs answered from a record and `env` kept while queued or running and `{}` once settled), `bin/buildq/runner/tests/test_buildq_install.py` (the launchd
-file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`), `tests/zone/unit/test_queue_commands.py`, `tests/zone/unit/test_queue_fallback.py` and `tests/zone/validation/test_make_job.py`
+file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`), `tests/zone/integration/test_queue_commands.py`, `tests/zone/integration/test_queue_fallback.py` and `tests/zone/validation/test_make_job.py`
 (the verbs and the make targets), `slot-queue.sh` and `slot-record.sh` (`codeteam-slot`), `warm-lock-record.sh` (the warm lock record).
-`tests/zone/unit/test_check_cache.py` checks that `run_check` reuses a clean result only for the same command and checker: a
+`tests/zone/integration/test_check_cache.py` checks that `run_check` reuses a clean result only for the same command and checker: a
 changed command runs and its failure is returned, the same command is answered from the stored result, a result
 without a command is not reused, a clean result stored by an earlier checker at the same path is not reused, and the replacement Python checker then fails the file's syntax error, and the stored command quotes the path; `test_check_exit_five_could_not_run` checks that a check command exiting 5 is a could-not-run refusal that shows the check's verdict lines (the refusal row), stores no result (the cache row), makes `run_check` return `CHECK_COULD_NOT_RUN` (the status row), and makes `zone-tool check` exit 7 with `zone-check: could not run` and no FAILS (the check-cli row); `tests/zone/integration/test_zone_tool_check_cmd.py::test_make_check_group_scope` checks that `make zone-check` with no command-line `GROUP` or `TARGET` runs the check with `GROUP` unset (even with `GROUP` or `CODETEAM_TEST_GROUP` in the environment), that a command-line `GROUP` is passed through, that a direct `zone-tool check` passes the run's group and keeps its own result apart from the all-groups one, and that `ZONE_CHECK_ALL_GROUPS` in the environment changes nothing. `test_run_check_invokes_only_the_check_without_timeout` checks the same GROUP and scope (` group=all`) at `run_check`, and with rows `blind-all-groups`, `blind-integration` and `non-one-all-groups` (scope `pk/A`, `pk/A`, and `pk/A group=all`) that `ZONE_CHECK_GROUP_BLIND=1` keeps no group part and any other value keeps it; `test_check_group_blind` (`tests/zone/integration/test_zone_tool_check_group_blind.py`) checks that with `ZONE_CHECK_GROUP_BLIND=1` and `ZONE_CHECK_CMD` set one clean check answers the all-groups, unit and integration runs (row `blind-command`, one run), that without the flag all three run (`default-command`), and that the flag without `ZONE_CHECK_CMD` leaves `make check` running all three (`blind-make-fallback`); `test_check_target_cache` checks that an
 environment `TARGET` leaves `make zone-check` a native check, and that a command-line `TARGET` runs `cargo check
@@ -99,12 +99,12 @@ Each test-run refusal names the command that clears it: `make zone-check DIR=<di
 `make zone-test-one DIR=<path>` with the key's group words, plus `make zone-test-one DIR=<dir> PYTEST_ARGS=-x` when a
 failing pytest path (a folder or a .py file, never a script) is of another folder kind than the group, or is an unnamed
 .py file in a kinds run outside the unit group; in kinds mode such a path gets only the -x line, no `DIR=<path>`
-line (`tests/zone/unit/test_zone_tool_guard_paths.py`, its other-kind-* rows), and `zone-tool grant
-<worktree> <DIR and the key's group/env words>` (`tests/zone/unit/test_guard_commands.py`; its one, none and several match
-rows: `tests/zone/unit/test_zone_tool_grant_key.py`).
-`tests/zone/unit/test_zone_tool_guard_paths.py::test_submit_check_exit_five_could_not_run` checks that `job submit` with a check that exits 5 prints REFUSED with could-not-run wording, exits 7, queues nothing and stores no check result;
+line (`tests/zone/integration/test_zone_tool_guard_paths.py`, its other-kind-* rows), and `zone-tool grant
+<worktree> <DIR and the key's group/env words>` (`tests/zone/integration/test_guard_commands.py`; its one, none and several match
+rows: `tests/zone/integration/test_zone_tool_grant_key.py`).
+`tests/zone/integration/test_zone_tool_guard_paths.py::test_submit_check_exit_five_could_not_run` checks that `job submit` with a check that exits 5 prints REFUSED with could-not-run wording, exits 7, queues nothing and stores no check result;
 `test_check_prints_verdict_and_full_output_path` in the same file checks that `zone-tool check` prints the check's verdict lines and the path of its full output, not its output;
-`tests/zone/unit/test_zone_tool_run_check.py` checks that the check runs alone, with no timeout (`test_run_check_invokes_only_the_check_without_timeout`) and the could-not-run values (`test_could_not_run_values`: `CHECK_COULD_NOT_RUN` is falsy and neither False nor None; `CouldNotRunRefusal` is its text).
+`tests/zone/integration/test_zone_tool_run_check.py` checks that the check runs alone, with no timeout (`test_run_check_invokes_only_the_check_without_timeout`) and the could-not-run values (`test_could_not_run_values`: `CHECK_COULD_NOT_RUN` is falsy and neither False nor None; `CouldNotRunRefusal` is its text).
 `tests/zone/integration/test_zone_check_linter.py` runs the real zone.mk `make zone-check` and `make zone-test-one`
 with a stand-in stock linter taking paths: a finding fails the check, a `make zone-test-one` of that dir is refused
 with zone-tool's exit 5, the check's verdict printed and nothing queued, a clean dir passes, switching the command on an unchanged tree runs the new one, and with no
@@ -112,8 +112,8 @@ with zone-tool's exit 5, the check's verdict printed and nothing queued, a clean
 
 The zone-tool package tests live under `tests/zone/`. Run pytest on `tests/zone/unit` for unit tests.
 Set `CODETEAM_TEST_GROUP=integration` for `tests/zone/integration` or `CODETEAM_TEST_GROUP=validation` for `tests/zone/validation`.
-The collection hook in `tests/zone/conftest.py` uses the deepest kind folder and skips other groups.
-The shell budget cases live in `tests/zone/unit/test_wait_defaults.py`, group selection in `test_guard_commands.py`,
+zone-tool test-one picks the group by the deepest kind folder (`CODETEAM_KINDS_BY_NAME=1`); `tests/zone/conftest.py` holds fixtures only.
+The shell budget cases live in `tests/zone/integration/test_wait_defaults.py`, group selection in `test_guard_commands.py`,
 and hang precedence in `test_hang.py`. Make argument and key checks live in `tests/zone/integration/test_make_arguments.py`. Other team scripts still live in `zone/tests/`.
 The `*real.py` files drive real ccwuji and Git, most of them through the `ccwuji_sandbox` fixture of `zone/tests/integration/conftest.py`; the landing tool's integration step runs them (`codeteam-land` check_integration, the zone with `CODETEAM_TEST_GROUP=integration`). Validation: the gated cases of `zone/tests/*.sh` listed below; `make zone-test-one DIR=zone` with `CODETEAM_TEST_GROUP=validation` runs them. The zone tool's real-tool tests (real ccjin and ccwuji, and the v5.5 zone test step with vitest output) live in `tests/zone/validation/` and run in the `zone-tool-tests-validation` check (level validation, `CODETEAM_TEST_GROUP=validation`). They never run in the unit or integration checks. Stage 6's `codeteam-land validate-suite` does not: it runs only the repo's `tests/integration` and `tests/validation` folders (`cmd_validate_suite`, `folder_at_once`). Each `zone/tests/*.sh` runs in every group and gates its own cases (with `CODETEAM_KINDS_BY_NAME=1`, `shell_skip_kind` skips it outside the unit group unless it expands `$CODETEAM_TEST_GROUP` or `$GROUP`, which `shell_test_kind` otherwise reads as kind unit); a `.sh` or non-test `.py` script in `zone/tests/integration` or `zone/tests/validation` runs only in that folder's group (`_test_one_plan`, `_kind_folder_group`). The gated shell scripts stay in `zone/tests/` because each gates its own cases (some keep ungated cases for the unit group), not because zone-tool looks only there.
 
@@ -137,7 +137,13 @@ For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `bu
 - Framework: `#[test]`, integration tests in `tests/`
 - Location and naming:
 - Fixtures and helpers:
-- Run: `make zone-test-one DIR=<folder>`, or `make zone-test` for the zone suite
+- Run: `make zone-test-one DIR=<folder>`, or `make zone-test` for the zone suite. On a team without Jin, `test-one`
+  runs a crate's `tests/<stem>.rs` as `cargo test -p <package> --test <stem>` in the unit group, whether the lane owns
+  the crate as a folder or file by file; a landing's unit plan runs no cargo. Rust tests run only in the unit group.
+  Outside unit, `test-one` refuses a crate folder, root workspace or `.rs` file with no planned run (exit 5).
+  The refusal lists `make zone-test-one DIR=<crate> GROUP=unit` for each crate whose unit plan holds a cargo run,
+  joining multiple commands with `; ` and never using `DIR=.`. At landing (`CODETEAM_LANDING=1`), a crate folder
+  or root workspace with no run records `NO TESTS`. Integration tests run at G4 and landing; validation runs after landing.
 - Example test:
 
 ## Python

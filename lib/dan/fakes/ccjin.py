@@ -3,7 +3,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from dan.fakes.clock import FakeClock
 from dan.fakes.proc import FakeProc
@@ -28,16 +28,28 @@ class Check:
 class FakeJin:
     """Jin 2 inventory, with per-test registrations keyed by the covered input snapshot."""
 
-    def __init__(self, clock: FakeClock, tests: dict[str, Check], *, recorded=True, proc=None):
+    def __init__(self, clock: FakeClock, tests: dict[str, Check], *, recorded=True, indexed=True, proc=None):
         self.clock, self.tests = clock, dict(tests)
         self.proc = proc or FakeProc(clock)
         self.recorded = recorded
+        self.indexed = indexed
         self.calls = []
         self.pending = 0
         self.has_store = recorded
         self.files = {}
         self.results = {}
         self.disputed = set()
+        self.proven_answer = {
+            "answered": 0, "check_deadline": None, "exit": 1, "fault": None, "feedback": [],
+            "findings": ["not proven: no receipt"], "inventory": 0, "left_out": [], "not_run": [],
+            "planned": [], "ran": 0, "receipts": [], "refusal": None, "remaining": 0,
+            "size": None, "skipped": [], "tests": [], "wide": None,
+        }
+
+    def proven(self, root: Path, *, level: str, zone: str | None = None,
+               env: dict[str, str] | None = None) -> dict:
+        self.calls.append(("proven", root, level, zone, env))
+        return self.proven_answer.copy()
 
     def start_prove(self, root, *, level, env, log, nice, base=None, within=None):
         def run(call):
@@ -76,7 +88,10 @@ class FakeJin:
             return self._refusal(3, "Declare tests with # codechi:test <level>")
         levels = ("zut", "zit", "rit")
         if level not in levels:
-            return self._refusal(3, "unknown level")
+            return self._refusal(4, "unknown level")
+        if not self.indexed:
+            return {**self._refusal(4, "Ting not ready, nothing run: Ting has no index of this folder"),
+                    "fault": {"reason": "ting-not-ready", "slower_path": "the same command once ready"}}
         return self._proof(self.files, levels[:levels.index(level) + 1])
 
     def _refusal(self, code, reason):

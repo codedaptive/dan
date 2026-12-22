@@ -46,6 +46,7 @@ from . import (
     runtime_tab_id,
     runtime_tab_of,
     runtime_tick,
+    runtime_timed_wake,
     runtime_transcript,
     runtime_waits,
     runtime_workspace,
@@ -102,6 +103,7 @@ class Runtime:
     backup = runtime_backup.backup
     docs = runtime_docs.docs
     docs_review = runtime_docs_review.docs_review
+    timed_wake = runtime_timed_wake.timed_wake
     patrol = runtime_patrol.patrol
     disk_watch = runtime_disk_watch.disk_watch
     show_in_herdr = runtime_show_in_herdr.show_in_herdr

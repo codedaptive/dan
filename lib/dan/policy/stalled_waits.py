@@ -44,11 +44,9 @@ def _names(text: str) -> set[str]:
 
 
 def _named_waits(records: Mapping[str, Mapping], waits: Mapping[str, str]) -> dict[str, set[str]]:
-    """target wo -> the ledger rows and held records whose text names it."""
-    texts = list(waits.items())
-    texts += [(wo, rec["held"].get("because") or "") for wo, rec in records.items() if rec.get("held")]
+    """target wo -> the ledger rows whose text names it; a held record's reason names no target."""
     out: dict[str, set[str]] = {}
-    for waiter, text in texts:
+    for waiter, text in waits.items():
         for target in _names(text):
             if target in records:
                 out.setdefault(target, set()).add(waiter)
@@ -104,7 +102,7 @@ def _idle(q: _Q, now: float, hours: float) -> bool:
 
 def _named_stalled(by_wo: Mapping[str, Mapping], waits: Mapping[str, str], quiet: _Quiet, now: float,
                    skip: frozenset, hours: float, staged: frozenset) -> dict[str, set[str]]:
-    """target wo -> the ledger rows and held records naming it, for each named target that waits on nothing itself
+    """target wo -> the ledger rows naming it, for each named target that waits on nothing itself
     (staged: its tree is staged; held; or queued), is not skipped and is _idle."""
     waiting = staged | {wo for wo, r in by_wo.items() if r.get("held") or r.get("queued")}
     out: dict[str, set[str]] = {}
@@ -128,7 +126,7 @@ def stalled_waits(records: Iterable[Mapping], waits: Mapping[str, str],
                   sets: Iterable[tuple[Iterable[str], float, Iterable[str]]], quiet: _Quiet, now: float, *,
                   skip: frozenset = frozenset(), hours: float = STALLED_WAIT_H,
                   staged: frozenset = frozenset()) -> list[str]:
-    """One line per open work order that others wait for (a ledger row in `waits`, a held record's reason, or the
+    """One line per open work order that others wait for (a ledger row in `waits`, or the
     ready members of its --with set; `sets` holds (members, requested, the members that owe rework)) and that has
     been quiet for `hours`. A target that waits itself (in `staged`, the work orders whose tree a waiting ledger row
     stages; a held or a queued record) is not judged: its own wait is followed instead (a set member that owes rework

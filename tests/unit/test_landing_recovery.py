@@ -7,7 +7,9 @@ from unittest.mock import Mock
 
 import pytest
 
+from dan.landing.land_files import LANDING_FILE, OWED_FILE
 from dan.landing.positions import guard
+from dan.paths.landing import PUBLISHED_FILE
 from dan.landing.recheck import advance, results, runner
 from dan.landing.review import conflicts
 from dan.landing.validation import checkout, migrate, promotion, services, target
@@ -72,7 +74,7 @@ def test_dirty_checkout_reports_owed_restarts(monkeypatch, team):
                ("changed.py", "codeteam2 loops", "landing runners", "build queue", "checkout --detach main"))
 
 
-@pytest.mark.parametrize("started, waited", [(1, "set A"), (2, "no job running"), (3, "no job running")])
+@pytest.mark.parametrize("started, waited", [(1, "after its job ended: set A"), (2, "no job running"), (3, "no job running")])
 def test_restart_consumed_once_at_job_boundary(team, started, waited, capsys):
     ports = validation_inputs()
     path = team.dir / "restart" / "queue-run.json"
@@ -136,6 +138,51 @@ def test_accept_records_publications_before_releasing_stop(monkeypatch, team):
     assert json.loads(ports.files.read_text(path))["refs"] == new
     assert not ports.files.exists(stopped)
     ports.output.assert_called_once_with("main tip")
+
+
+@pytest.mark.parametrize("shape,published,closes,runs", [
+    pytest.param("single", ["A"], True, 1, id="single-published-closes"),
+    pytest.param("batch", ["A"], False, 1, id="batch-unpublished-member-kept"),
+    pytest.param("batch", ["A", "B"], True, 2, id="batch-all-published-closed-then-noop"),
+    pytest.param("none", [], False, 2, id="no-landing-file-twice"),
+])
+def test_accept_positions_closes_published_landing(landing_case, monkeypatch, shape, published, closes, runs):
+    ports, team = landing_case
+    ports.output = print
+    refs = {"refs/heads/main": "hand-pushed", "refs/heads/integration": "integration-tip"}
+    team.save_record(team.dir / guard.POSITIONS_FILE, {"refs": refs})
+    monkeypatch.setattr(guard, "current_positions", lambda *_: refs)
+    a = {"change_id": "A", "zone": "app", "commit": "squash-a", "position": "land-a", "changed": ["app/a.py"]}
+    b = {"change_id": "B", "zone": "other", "commit": "squash-b", "position": "land-b", "changed": ["other/b.py"]}
+    waiting = team.dir / LANDING_FILE
+    if shape != "none":
+        record = a if shape == "single" else {
+            "batch": [a, b], "base": "base-tip", "position": "batch-tip", "time": "t", "g7": {"step": "verdict"},
+        }
+        team.save_record(waiting, {**record, "g7_placeless": ["test runner crashed"]})
+        original = ports.files.read_text(waiting)
+    ports.files.write_text(team.dir / PUBLISHED_FILE, "".join(
+        json.dumps({"change_id": change, "zone": "app", "commit": "hand-pushed", "landed": "hand-pushed"}) + "\n"
+        for change in published
+    ))
+    finding = team.dir / "findings" / "A.json"
+    for _ in range(runs):
+        guard.cmd_accept_positions(ports, team, None)
+        if shape == "batch" and not closes:
+            assert ports.files.read_text(waiting) == original
+        else:
+            assert not ports.files.exists(waiting)
+        assert not ports.files.exists(team.dir / OWED_FILE)
+        if closes:
+            rows = json.loads(ports.files.read_text(finding))
+            assert [(row["by"], row["zone"], row["where"], row["what"]) for row in rows] == [
+                ("G7", "orc", "G7", "test runner crashed")
+            ]
+            assert len(team.notifications) == 1
+            assert team.notifications[0][0:2] == ("orc", "REQUEST")
+        else:
+            assert not ports.files.exists(finding)
+            assert team.notifications == []
 
 
 def test_stage6_waits_for_entire_set(team, monkeypatch):

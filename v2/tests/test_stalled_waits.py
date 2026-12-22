@@ -72,18 +72,6 @@ def test_stalled_hyphenated_wait(names, waiter, excluded):
         assert f"STALLED WAIT on {name}:" not in lines[0]
 
 
-def test_held_reason_does_not_split_unprefixed_hyphenated_token():
-    records = [
-        {"wo": "A", "zone": "z", "tree": "/trees/A",
-         "held": {"because": "waits for the Rust-half set", "at": "2026-01-01T00:00:00+00:00"}},
-        {"wo": "Rust", "zone": "z", "tree": "/trees/Rust"},
-        {"wo": "half", "zone": "z", "tree": "/trees/half"},
-    ]
-    lines = stalled_waits(records, {}, [], lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
-
-    assert lines == []
-
-
 @pytest.mark.parametrize("records, members, owing, times, target, waiters, excluded", [
     pytest.param(
         [{"wo": name, "zone": "z", "tree": f"/trees/{name}",
@@ -148,7 +136,7 @@ def test_stalled_set_without_finding(names, members, owing, times):
     assert lines == []
 
 
-def test_held_record_reason_reports_the_target_it_names():
+def test_held_record_reason_names_no_target():
     records = [
         {"wo": "X", "zone": "z", "tree": "/trees/X",
          "held": {"because": "waits for B", "at": "2026-01-01T00:00:00+00:00"}},
@@ -156,9 +144,7 @@ def test_held_record_reason_reports_the_target_it_names():
     ]
     lines = stalled_waits(records, {}, [], lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
 
-    assert len(lines) == 1
-    assert lines[0].startswith("z: STALLED WAIT on B:")
-    assert "X wait for it" in lines[0]
+    assert lines == []
 
 
 @pytest.mark.parametrize("target", [

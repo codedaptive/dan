@@ -14,6 +14,7 @@ class Config:
     shares: dict
     land_jobs: float = 6
     ccjin_slots: int = 2
+    ccjin_dev_share: int = 2
 
 
 @dataclass(frozen=True)

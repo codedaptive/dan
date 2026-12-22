@@ -4,6 +4,7 @@ import re
 from dan.hooks.zone_guard.argument_commands import ESCAPE, argument_commands
 from dan.hooks.zone_guard.awk_program import awk_program
 from dan.hooks.zone_guard.check_git import check_git
+from dan.hooks.zone_guard.check_runner_config import check_runner_config
 from dan.hooks.zone_guard.judged_part import judged_part
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.placeholder_program import placeholder_program
@@ -84,7 +85,7 @@ def _refeed(ctx, line, raw, cwd):
         ctx.state.REFEED -= 1
 
 
-def inner_git(ctx, cmd, words, cwd, envs):
+def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, workshop_only: bool = False) -> None:
     """In a lane session, judges the git commands that the command `words` (its basename `cmd`, neither git nor one
     of _NOT_RUNNERS or _MESSAGE_TAKERS) may run with its arguments (runner_arguments: rg's --pre value only), for a
     runner nobody listed (`parallel git branch -D ::: zone/x`). An awk (_AWKS) is judged by awk_program, which reads
@@ -123,7 +124,10 @@ def inner_git(ctx, cmd, words, cwd, envs):
     so that program is judged as INPUT, not as awk."""
     if ctx.state.REFEED and words[0] == INPUT:
         placeholder_program(ctx, words[1:], INPUT)
-    if cmd == "git" or cmd in _NOT_RUNNERS or cmd in _MESSAGE_TAKERS or not lane_session(ctx):
+    if cmd == "git" or cmd in _NOT_RUNNERS or cmd in _MESSAGE_TAKERS:
+        return
+    if workshop_only or ctx.ORC_ZONE or not lane_session(ctx):
+        check_runner_config(ctx, cmd, words, cwd, envs, awk=cmd in _AWKS)
         return
     if cmd in _AWKS:
         awk_program(ctx, words, cwd)

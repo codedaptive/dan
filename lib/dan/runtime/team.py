@@ -290,11 +290,8 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
         # isolate: sessions load only project settings and no MCP servers,
         # so they cannot reach the user's real Moot estate or user plugins.
         self.isolate = m.get("isolate", False)
-        # local_only: branches cannot be pushed implicitly, and every role
-        # prompt says the team works locally. No backups are pushed.
         self.local_only = m.get("local_only", False)
-        # backup: codeteam pushes every branch it moves (never the base) to origin.
-        self.backup = m.get("backup", True) and not self.local_only
+        self.mirror_remote = "" if self.local_only else m.get("mirror_remote")
         # Environment exported in every launch script. Values may use ~
         # and {home} (this team's runtime home).
         self.env = m.get("env", {})

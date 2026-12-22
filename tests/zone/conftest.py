@@ -1,4 +1,5 @@
 """Shared zone checkouts, group inputs and fake dependencies."""
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,13 @@ def plan_tree(tmp_path, zone_ports):
 
 
 @pytest.fixture
+def crate_tree(tmp_path, zone_ports):
+    return fake_tree(zone_ports.files, tmp_path, {
+        "crates/sink/Cargo.toml": '[package]\nname = "obs-sink"\n',
+        "crates/sink/tests/flush.rs": "", "crates/sink/src/lib.rs": ""})
+
+
+@pytest.fixture
 def kinds_tree(tmp_path, zone_ports):
     """A package's shell tests (one reads its group itself) beside the repo's unit and integration scripts."""
     return fake_tree(zone_ports.files, tmp_path, {
@@ -37,9 +45,13 @@ def kinds_tree(tmp_path, zone_ports):
 
 @pytest.fixture
 def zone_ports(tmp_path):
+    from dan.program.zone import LocalZone
     from dan.program.zone_rules import ZoneRules
     from dan.zone.ports import Ports
-    return fake_ports(tmp_path, {"HOME": str(tmp_path)}, ZoneRules, Ports)
+    ports = fake_ports(tmp_path, {"HOME": str(tmp_path)}, ZoneRules, Ports)
+    ports.request_changes = partial(LocalZone.request_changes, ports)
+    ports.job_pid_alive = partial(LocalZone.job_pid_alive, ports)
+    return ports
 
 
 @pytest.fixture
@@ -69,7 +81,7 @@ def runner(zone_ports):
     from dan.testing.zone import Checkout, QueueRunner
 
     p = zone_ports
-    p.cwd = p.cwd / "team-x/repo"
+    p.cwd = Path("/work/team-x/repo")
     p.git.init(str(p.cwd))
     p.env = dict(CODETEAM_SESSION="S1", PATH="/bin", ZONE_CHECK="0", CODETEAM_BUILDQ_LAUNCH="kick",
                  CODETEAM_BUILDQ_TICK="0.2", CODETEAM_BUILDQ_START_WAIT="1", CODETEAM_BUILDQ_STALE="60")
