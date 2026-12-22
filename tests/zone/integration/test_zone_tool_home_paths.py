@@ -15,7 +15,7 @@ from dan.zone.ports import zone_environment
 def test_manifest_from_home(checkout, tmp_path):
     repo = checkout
     home = tmp_path / "home"
-    fake_tree(repo.files, home, {"team.toml": '[land]\nroot_files = ["jin.toml"]\n'})
+    fake_tree(repo.files, home, {"team.toml": '[land]\njin = 2\nroot_files = ["jin.toml"]\n'})
     p = repo.ports
     p.env.update(HOME=str(home), CODETEAM_MANIFEST="~/team.toml", CODETEAM_ZONE="pkg")
     result = repo.run(cmd_test, "--key", "one pkg", "--scope", "pkg", "--", "true")

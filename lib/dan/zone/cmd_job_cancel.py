@@ -1,4 +1,3 @@
-"""zone-tool job cancel: take queued jobs out of the queue, and stop running run jobs."""
 import signal
 from pathlib import Path
 
@@ -9,12 +8,6 @@ from dan.zone.update_job import update_job
 
 
 def cmd_job_cancel(args, *, ports):
-    """zone-tool job cancel <ticket>... | --worktree [PATH]: take queued jobs out of the queue. --worktree: every queued
-    job of this worktree (or PATH). Each cancelled job is marked broken, reason "cancelled", with exit "unknown" and
-    exit_reason "cancelled", so a `job wait` on it returns 3. A running run job named by ticket gets SIGTERM only when
-    its pid is alive and started no later than the job's start stamp; the runner kills what is left after its KILL_AFTER
-    and settles it broken. A running slot job, or a run job already stopping, is left as it is; --worktree never stops
-    a running job."""
     q = ports.queue
     by_worktree = args[:1] == ["--worktree"]
     if by_worktree:
@@ -54,4 +47,4 @@ def _stop_running(q, t, ports):
             return "stopping (SIGTERM sent; the runner settles it)"
     except ProcessError:
         pass
-    return "stopping (stop written, no signal sent; the runner settles it)"
+    return f"stopping (stop written, no signal sent; the {'fallback run' if job.get('fallback') else 'runner'} settles it)"

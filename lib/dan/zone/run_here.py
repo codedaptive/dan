@@ -34,7 +34,7 @@ def run_here(q, ticket, why, test_args, *, ports):
     the child and settles the job with the child's exit code only if it is still running (the child died before
     settling; a killed child's exit is minus the signal number, with its killed-by reason); then print_done shows the
     caller what a queued job's wait shows: the log, the queued/ran line (left out for a job answered from a record,
-    since nothing ran) and the summary. A child that cannot start (an OSError from
+    since nothing ran) and the summary. A child that cannot start (a ProcessError from
     _spawn; one from the wait is not caught, so the test never runs twice) leaves the test to run in this process
     (_run_with_ticket), with its output on the job log when the log opens, then the same settle and print_done.
     Returns the test's exit code."""
@@ -110,9 +110,13 @@ def _settle(q, ticket, rc, *, ports):
     Otherwise the exit is rc (a kill by signal N is -N, with its killed-by reason in exit_reason), with the record's
     result only when this run wrote the record (its mtime is newer than the claim's record_mtime). A record it cannot
     read leaves the result out, never the settle. The updated job, or None."""
-    if jin_team(ports.env, ports=ports):
-        return settle_ccjin(q, ticket, rc, exit_fields(rc, _NO_EXIT), ports=ports)
     job = read_job(q, ticket, ports=ports) or {}
+    changes = exit_fields(rc, _NO_EXIT)
+    if job.get("stopped") is not None:
+        return update_job(q, ticket, state="broken", reason=job.get("reason"), finished=ports.clock.now(),
+                          **changes, ports=ports)
+    if jin_team(ports.env, ports=ports):
+        return settle_ccjin(q, ticket, rc, changes, ports=ports)
     path = job.get("record")
     record, fresh = {}, False
     with contextlib.suppress(OSError, ValueError):
@@ -121,7 +125,6 @@ def _settle(q, ticket, rc, *, ports):
             fresh = ports.files.info(path).mtime > (job.get("record_mtime") or -math.inf)
     if not isinstance(record, dict):
         record, fresh = {}, False
-    changes = exit_fields(rc, _NO_EXIT)
     if record.get("result") in ("PASS", "FAIL") and ports.rules.log_answered(q / f"{ticket}.log"):
         changes = {**exit_fields(record.get("exit", rc), _NO_EXIT), "result": record["result"], "answered": True}
     elif fresh:

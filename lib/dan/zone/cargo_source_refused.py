@@ -1,19 +1,22 @@
-import os
 import sys
 from pathlib import Path
 
+from dan.zone.cargo_unit_pointer import cargo_unit_pointer
 from dan.zone.package_of import package_of
 
 
 def cargo_source_refused(root: Path, target: str, group: str, *, ports) -> None:
-    package = package_of(root, os.path.dirname(target), ports=ports)
-    if package is None:
-        print(f"REFUSED: {target} is a Rust file with no Cargo.toml above it, so it runs no test.", file=sys.stderr)
+    parent = Path(target).parent
+    package = package_of(root, parent.as_posix(), ports=ports)
+    if package is None or not ports.files.exists(package / "Cargo.toml"):
+        print(f"REFUSED: No crate folder below the worktree root holds {target}, "
+              "so test-one runs no test for it.", file=sys.stderr)
         return
-    message = (
-        f"REFUSED: {target} is not a crate's tests/<stem>.rs, so it runs no test; run its crate: "
-        f"make zone-test-one DIR={package.relative_to(ports.files.resolve(root)).as_posix()} GROUP={group}"
-    )
-    if group != "unit":
-        message += f" (in a request folder, {group} tests run at landing)"
-    print(f"{message}.", file=sys.stderr)
+    if group != "unit" and ports.files.resolve(root / parent) == package / "tests":
+        reason = f"Rust tests run only in the unit group, so {group} has no run for {target}."
+    else:
+        reason = f"{target} is not a crate's tests/<stem>.rs, so it runs no test of its own."
+    action = cargo_unit_pointer(root, package, ports=ports)
+    if action is None:
+        action = f"{package.relative_to(ports.files.resolve(root)).as_posix()} has no tests/<stem>.rs to run."
+    print(f"REFUSED: {reason} {action}", file=sys.stderr)

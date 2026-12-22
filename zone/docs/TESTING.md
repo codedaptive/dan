@@ -139,9 +139,11 @@ For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `bu
 - Fixtures and helpers:
 - Run: `make zone-test-one DIR=<folder>`, or `make zone-test` for the zone suite. On a team without Jin, `test-one`
   runs a crate's `tests/<stem>.rs` as `cargo test -p <package> --test <stem>` in the unit group, whether the lane owns
-  the crate as a folder or file by file; a landing's unit plan runs no cargo. A `.rs` DIR that plans no test (a
-  `src/` file, or `tests/<stem>.rs` outside the unit group) is refused with exit 5, and the line names the crate run
-  `make zone-test-one DIR=<crate folder> GROUP=<group>`.
+  the crate as a folder or file by file; a landing's unit plan runs no cargo. Rust tests run only in the unit group.
+  Outside unit, `test-one` refuses a crate folder, root workspace or `.rs` file with no planned run (exit 5).
+  The refusal lists `make zone-test-one DIR=<crate> GROUP=unit` for each crate whose unit plan holds a cargo run,
+  joining multiple commands with `; ` and never using `DIR=.`. At landing (`CODETEAM_LANDING=1`), a crate folder
+  or root workspace with no run records `NO TESTS`. Integration tests run at G4 and landing; validation runs after landing.
 - Example test:
 
 ## Python

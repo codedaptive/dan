@@ -6,6 +6,7 @@ from pathlib import Path
 from dan.zone._kind_runs import _kind_runs
 from dan.zone._pytest_args import _pytest_args
 from dan.zone._pytest_files import _pytest_files
+from dan.zone.cargo_folder_refused import cargo_folder_refused
 from dan.zone.cargo_source_refused import cargo_source_refused
 from dan.zone.ccjin_unselected import ccjin_unselected
 from dan.zone.comma_dir_refused import comma_dir_refused
@@ -60,9 +61,12 @@ def _run_paths(root: Path, target: str, *, ports) -> int:
     narrowed = _pytest_files(words, root, group, ports=ports)
     if narrowed is None:
         runs, kind_words = _planned(paths, root, group, kinds, rust_root=root, ports=ports)
-        if not runs and Path(target).suffix == ".rs":
-            cargo_source_refused(root, target, group, ports=ports)
-            return REFUSED
+        if not runs:
+            if cargo_folder_refused(root, target, group, ports=ports):
+                return REFUSED
+            if Path(target).suffix == ".rs":
+                cargo_source_refused(root, target, group, ports=ports)
+                return REFUSED
         runs, environ, words = _pytest_args(runs, ports.env)
         if (rc := narrowed_no_run(runs, target, ports=ports)) is not None:
             return rc

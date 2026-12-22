@@ -29,6 +29,37 @@ def _job(repo, state, now, pid=None):
             "record": None, "started": now if state == "running" else None, "pid": pid}
 
 
+@pytest.mark.parametrize(
+    "runner_beat, waiting_line",
+    [
+        pytest.param(3600, None, id="fresh beat"),
+        pytest.param(-100, "WAITING: the runner is not responding (last beat 100 s ago)", id="stale beat"),
+        pytest.param(None, "WAITING: the runner is not responding (no beat)", id="no beat"),
+    ],
+)
+def test_wait_queued_job_reports_runner_state(queued, runner_beat, waiting_line):
+    p = queued.ports
+    p.files.lock(p.queue / ".runner.lock")
+    now = p.clock.now()
+    if runner_beat is not None:
+        p.files.write_atomic(p.queue.parent / "queue-runner.json", json.dumps({"beat": now + runner_beat}))
+    p.files.write_atomic(p.queue / f"{TICKET}.json", json.dumps(_job(p.cwd, "queued", now)))
+    started = p.clock.now()
+    process = queued.run(cmd_job_wait, TICKET, "--max", "5")
+    stdout, stderr = process.stdout, process.stderr
+    lines = stdout.splitlines()
+    assert process.returncode == 4, (stdout, stderr)
+    if waiting_line is None:
+        assert not any("not responding" in line for line in lines), stdout
+    else:
+        assert waiting_line in lines, stdout
+    assert lines[-1] == f"WAITING: zone-tool job wait {TICKET}"
+    if runner_beat is None:
+        elapsed = p.clock.now() - started
+        assert elapsed >= 1
+        assert elapsed < 5
+
+
 @pytest.mark.parametrize("verb,death,runner,max_wait,grace,record_case", [
     ("wait", "killed", "beating", 0, 1, "none"),
     ("wait", "zombie", "beating", 0, 1, "none"),
@@ -38,6 +69,8 @@ def _job(repo, state, now, pid=None):
     ("wait", "null", "beating", 3, 1, "none"),
     ("wait", "null", "hung", 0, 600, "none"),
     ("wait", "null", "absent", 0, 1, "none"),
+    ("wait", "null", "silent", 5, 600, "none"),
+    ("wait", "killed", "silent", 5, 600, "none"),
     ("wait", "killed", "beating", 0, 1, "fresh"),
     ("wait", "killed", "beating", 0, 1, "stale"),
     ("wait", "killed", "beating", 0, 1, "stopped"),
@@ -51,8 +84,10 @@ def test_waiting_cli_reports_dead_job(queued, verb, death, runner, max_wait, gra
     now = p.clock.now()
     if runner != "absent":
         p.files.lock(p.queue / ".runner.lock")
-        beat = now + (3600 if runner == "beating" else -100)
-        p.files.write_atomic(p.queue.parent / "queue-runner.json", json.dumps({"beat": beat}))
+        if runner == "beating":
+            p.files.write_atomic(p.queue.parent / "queue-runner.json", json.dumps({"beat": now + 3600}))
+        elif runner == "hung":
+            p.files.write_atomic(p.queue.parent / "queue-runner.json", json.dumps({"beat": now - 100}))
     pid = p.proc.start_job(["sleep", "600"], stream=False) if death != "null" else None
     job_path = p.queue / f"{TICKET}.json"
     if verb == "wait":
@@ -69,7 +104,7 @@ def test_waiting_cli_reports_dead_job(queued, verb, death, runner, max_wait, gra
                 job.update(stopped=now, reason="hung: no output for 900 s, 0.0 CPU s (threshold 900 s)")
             if record_case == "ccjin":
                 manifest = p.cwd / "team.toml"
-                p.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
+                p.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
                 job["env"] = {"CODETEAM_MANIFEST": str(manifest)}
         p.files.write_atomic(job_path, json.dumps(job))
         before = p.files.read_bytes(job_path)
