@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from dan.manifest import reader
 from dan.manifest.runtime import runtime_settings
+from dan.manifest.v54_refusal import v54_refusal
 from dan.paths.env_name import env_name
 
 from .resources import Resources
@@ -36,6 +37,8 @@ class Seats(Resources):
         for manifest in sorted(self.ports.files.glob(home / "teams", "*.toml")):
             try:
                 m = reader.loads(self.ports.files.read_text(manifest))
+                if v54_refusal(m) is not None:
+                    continue
                 settings = runtime_settings(m.get("v2") or {}, m.get("session_cache_ttl", "1h"))
             except (OSError, ValueError, TypeError, OverflowError):
                 continue
