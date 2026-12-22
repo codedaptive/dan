@@ -52,6 +52,12 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Widget", "Bash", "rm -rf {team}/wo/Widget/stray-dir", True, "", 0, "", id="position-lane-stray-dir"),
     pytest.param("Widget", "Bash", "git checkout HEAD -- docs/adr/0001.md", False, "", 0, "", id="lane-checkout-no-workshop"),
     pytest.param("orc", "Bash", "rm -rf .", False, "", 0, "", id="orc-rm-root-no-workshop"),
+    pytest.param("Widget", "Bash", "rm -rf {team}/wo/Widget/glob-dir", ["docs/*.md"], "", 2, "", id="position-lane-glob-dir-match"),
+    pytest.param("Widget", "Bash", "rm -rf {team}/wo/Widget/glob-dir-plain", ["docs/*.md"], "", 0, "", id="position-lane-glob-dir-no-match"),
+    pytest.param("Designer-Dan", "Bash", "rm -rf {team}/wo/Widget/glob-dir", ["docs/*.md"], "", 0, "", id="designer-glob-dir-match"),
+    pytest.param("orc", "Bash", "rm -rf docs", ["*.md"], "", 2, "", id="orc-rm-docs-glob-workshop"),
+    pytest.param("orc", "Bash", "rm -rf docs/design", ["docs/*.md"], "", 2, "", id="orc-rm-design-glob-workshop"),
+    pytest.param("orc", "Bash", "rm -rf docs/design", ["docs/*.txt"], "", 0, "", id="orc-rm-design-glob-no-match"),
 ])
 def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agent_id, expected, path_in_stderr):
     home = tmp_path.resolve() / "home"
@@ -69,7 +75,8 @@ def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agen
     manifest.write_text(
         f"worktree_root = {json.dumps(str(team))}\nrepo = {json.dumps(str(repo))}\n"
         'orchestrator_owns = ["docs"]\n'
-        + ('workshop_files = ["docs/design/", "docs/adr/"]\n' if workshop else "")
+        + (f'workshop_files = {json.dumps(workshop)}\n' if isinstance(workshop, list)
+           else 'workshop_files = ["docs/design/", "docs/adr/"]\n' if workshop else "")
         + '[[lanes]]\nname = "Widget"\npath = "."\n'
         '[[assistants]]\nname = "Designer-Dan"\nrole = "designer"\nagent = "repo-designer"\n'
         '[[assistants]]\nname = "Kong"\nagent = "spec-guard"\n'
@@ -98,6 +105,12 @@ def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agen
         elif command.endswith("/stray-dir"):
             (lane / "stray-dir").mkdir()
             (lane / "stray-dir/x.txt").touch()
+        elif command.endswith("/glob-dir"):
+            (lane / "glob-dir/docs").mkdir(parents=True)
+            (lane / "glob-dir/docs/x.md").touch()
+        elif command.endswith("/glob-dir-plain"):
+            (lane / "glob-dir-plain/docs").mkdir(parents=True)
+            (lane / "glob-dir-plain/docs/y.txt").touch()
         else:
             (lane / "stray.sh").touch()
         command = command.replace("{team}", shlex.quote(str(team)))

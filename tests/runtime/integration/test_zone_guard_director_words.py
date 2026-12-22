@@ -59,3 +59,21 @@ def test_director_command(words, expected):
                               is_user=LocalPorts({}).is_user,
                               files=SimpleNamespace(read_manifest=lambda path, binary=False: manifest)))
     assert director_command(ctx, words, "/t") is expected
+
+
+@pytest.mark.parametrize("name,expected", [
+    pytest.param("TaskList", None, id="tasklist"),
+    pytest.param("mcp__ccting__explore", None, id="ting-explore"),
+    pytest.param("WebFetch", "WebFetch", id="webfetch"),
+    pytest.param("WebSearch", "WebSearch", id="websearch"),
+    pytest.param("Task", "Task", id="task"),
+])
+def test_director_refusal(name, expected):
+    from dan.hooks.zone_guard.director_refusal import director_refusal
+
+    result = director_refusal(SimpleNamespace(), name, {}, "/t")
+    if expected is None:
+        assert result is None
+    else:
+        assert isinstance(result, str)
+        assert expected in result

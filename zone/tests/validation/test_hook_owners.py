@@ -13,7 +13,7 @@ from dan.testing.hooks import hook_inputs
 ROOT = Path(__file__).resolve().parents[3]
 HOOKS = ["lib/dan/hooks/zone_guard/main.py", "lib/dan/program/hooks.py", "bin/worktree-warm",
          "lib/dan/testing/hooks.py", "lib/dan/testing/request.py", "share/claude-hooks/zone-guard.py",
-         "tests/program/test_hook_entries.py", "tests/runtime/test_zone_restart_refuse.py",
+         "tests/program/test_hook_entries.py", "tests/runtime/integration/test_zone_restart_refuse.py",
          "tests/runtime/integration/test_zone_guard_shell_writes.py",
          "zone/tests/test_zone_guard_decisions.py", "zone/tests/hook_cases/zone-guard.json",
          "zone/tests/validation/test_hook_owners.py"]

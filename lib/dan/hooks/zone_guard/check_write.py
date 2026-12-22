@@ -6,6 +6,7 @@ from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.generated_write import generated_write
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.is_allow_file import is_allow_file
+from dan.hooks.zone_guard.lane_refusal import lane_refusal
 from dan.hooks.zone_guard.refuses_write import refuses_write
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
@@ -59,4 +60,4 @@ def _check_one(ctx, path, cwd, how, destructive):
     elif is_allow_file(ctx, p):
         deny(f"{how} `{p}`: the team's allow list (team/guard-allow.toml) is the orchestrator's to edit (Orc #14673)")
     elif refuses_write(ctx, p) and not generated_write(ctx, p) and not guard_allowed(ctx, p, "write"):
-        deny(f"{how} `{p}`", ask=(p, "write"))
+        deny(lane_refusal(ctx, f"{how} `{p}`", p), ask=(p, "write"))
