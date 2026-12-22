@@ -19,6 +19,7 @@ from dan.zone.jin_team import jin_team
 from dan.zone.lane_nameless import lane_nameless
 from dan.zone.new_job import new_job
 from dan.zone.parse_submit import parse_submit
+from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
 from dan.zone.record_hit import record_hit
 from dan.zone.record_path import record_path
@@ -123,11 +124,25 @@ def _queue_job(root, o, test_args, deadline, use_jin, *, ports):
     if o["wait"] is None:
         print(ticket)
         return 0
+    return _wait_for_submission(q, ticket, o["wait"], record, test_args, deadline, use_jin, ports=ports)
+
+
+def _clear_submitter(q, ticket, *, ports):
+    with ports.rules.queue_lock(ports, q):
+        job = read_job(q, ticket, ports=ports)
+        if job is not None and job["state"] == "queued" and job.get("submitter") == ports.pid:
+            job["submitter"] = None
+            ports.rules.store_job(ports, q, ticket, job)
+
+
+def _wait_for_submission(q, ticket, wait, record, test_args, deadline, use_jin, *, ports):
     while True:
-        code, job = wait_job(q, ticket, o["wait"], runs_here=not use_jin, deadline=deadline, ports=ports)
+        code, job = wait_job(q, ticket, wait, runs_here=not use_jin, deadline=deadline, ports=ports)
+        if code == 4:
+            _clear_submitter(q, ticket, ports=ports)
         if code is not None:
             return submit_exit(code, job, ports.env, ports=ports)
-        here = run_fallback(q, ticket, "the runner is not responding", record, test_args, o["wait"],
+        here = run_fallback(q, ticket, "the runner is not responding", record, test_args, wait,
                             deadline=deadline, ports=ports)
         if here is not None:
             return here
