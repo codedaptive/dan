@@ -30,6 +30,7 @@ from dan.runtime.doors.features import (
     cmd_unit,
 )
 from dan.runtime.doors.integration import cmd_discard, cmd_integrate
+from dan.runtime.doors.publish import cmd_publish
 from dan.runtime.doors.push import cmd_pull_down, cmd_push_up
 from dan.runtime.doors.ready import cmd_ready, cmd_register
 from dan.runtime.guides import cmd_link_guides
@@ -116,6 +117,7 @@ class Commands(Resources):
             "integrate": cmd_integrate,
             "link-guides": cmd_link_guides,
             "milestone": cmd_milestone,
+            "publish": cmd_publish,
             "pull-down": cmd_pull_down,
             "push-up": cmd_push_up,
             "ready": cmd_ready,
