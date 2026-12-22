@@ -17,6 +17,7 @@ from dan.zone.lane_run_tmpdir import lane_run_tmpdir
 from dan.zone.narrowed_no_run import narrowed_no_run
 from dan.zone.plan import plan_tests
 from dan.zone.proof import prove
+from dan.zone.run_dir_group import run_dir_group
 from dan.zone.run_group import test_group
 from dan.zone.run_planned import run_planned
 from dan.zone.run_swift_target import run_swift_target
@@ -35,6 +36,10 @@ def cmd_test_one(args, *, ports):
     root = Path(ports.git.root(str(ports.cwd)))
     if comma_dir_refused(root, target, ports=ports):
         return 2
+    ports, _, refusal = run_dir_group(root, target, ports=ports)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return REFUSED
     jin = jin_team(ports.env, ports=ports)
     allowed = None if jin else whole_set_swift_target(root, target, ports=ports)
     if whole_set_refused(root, target, ports=ports, swift_target_ok=allowed is not None):

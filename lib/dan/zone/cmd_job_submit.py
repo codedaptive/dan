@@ -24,6 +24,7 @@ from dan.zone.read_jobs import read_jobs
 from dan.zone.record_hit import record_hit
 from dan.zone.record_path import record_path
 from dan.zone.refused_text import refused_text
+from dan.zone.run_dir_group import run_dir_group
 from dan.zone.run_fallback import run_fallback
 from dan.zone.run_slot_missing import RunSlotMissing
 from dan.zone.snapshot import snapshot
@@ -62,16 +63,34 @@ def _proven(root, *, ports):
     return True
 
 
+def _set_key(o, key):
+    o["key"] = key
+    flags = o["flags"]
+    positions = iter(range(len(flags)))
+    found = False
+    for i in positions:
+        if flags[i] == "--key":
+            flags[next(positions)] = key
+            found = True
+        elif flags[i] in ("--scope", "--salt", "--timeout"):
+            next(positions)
+    if not found:
+        flags.extend(["--key", key])
+
+
 def cmd_job_submit(args, *, ports):
     o = parse_submit(args, ports=ports)
     deadline = ports.clock.now() + o["wait"] if o["wait"] else None
-    test_args = [*o["flags"], "--", *o["cmd"]]
     root = Path(ports.git.root(str(ports.cwd)))
     if ports.held_ticket is not None and ports.held_ticket(ports.env):
-        return cmd_test(test_args, ports=ports)
-    if whole_set_refused(root, o["scope"] or _zone_dir(ports=ports), ports=ports):
+        return cmd_test([*o["flags"], "--", *o["cmd"]], ports=ports)
+    ports, key, refusal = run_dir_group(root, o["scope"], o["key"], ports=ports)
+    if key != o["key"]:
+        _set_key(o, key)
+    test_args = [*o["flags"], "--", *o["cmd"]]
+    if not refusal and whole_set_refused(root, o["scope"] or _zone_dir(ports=ports), ports=ports):
         return REFUSED
-    use_jin = jin_team(ports.env, ports=ports)
+    use_jin = not refusal and jin_team(ports.env, ports=ports)
     if use_jin and ccjin_unselected(root, o["scope"], ports=ports):
         return REFUSED
     widen_request(root, ports.env, ports=ports)
@@ -80,13 +99,13 @@ def cmd_job_submit(args, *, ports):
         return 2
     if use_jin and _proven(root, ports=ports):
         return 0
-    return _submit(root, o, test_args, deadline, use_jin, ports=ports)
+    return _submit(root, o, test_args, deadline, use_jin, refusal, ports=ports)
 
 
-def _submit(root, o, test_args, deadline, use_jin, *, ports):
+def _submit(root, o, test_args, deadline, use_jin, dir_refusal, *, ports):
     if use_jin:
         tree_hash = None
-    elif o["cached"] or o["single"]:
+    elif not dir_refusal and (o["cached"] or o["single"]):
         hit, _, before, _, _ = record_hit(root, o["key"], o["salt"], o["scope"], " ".join(o["cmd"]), ports=ports)
         if hit:
             answer_from_record(root, o["key"], hit, before, ports=ports)
