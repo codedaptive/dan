@@ -36,11 +36,12 @@ def cmd_test_one(args, *, ports):
     root = Path(ports.git.root(str(ports.cwd)))
     if comma_dir_refused(root, target, ports=ports):
         return 2
-    ports, _, refusal = run_dir_group(root, target, entry="test-one", ports=ports)
-    if refusal:
-        print(refusal, file=sys.stderr)
-        return REFUSED
     jin = jin_team(ports.env, ports=ports)
+    if not jin:
+        ports, _, refusal = run_dir_group(root, target, entry="test-one", ports=ports)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return REFUSED
     allowed = None if jin else whole_set_swift_target(root, target, ports=ports)
     if whole_set_refused(root, target, ports=ports, swift_target_ok=allowed is not None):
         return REFUSED
