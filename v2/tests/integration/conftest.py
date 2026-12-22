@@ -65,10 +65,9 @@ def _bounded(name, call, seconds=10):
 def _prompt(root, number):
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        for pattern in (f"**/stand-in/prompt-{number}", f"**/*-prompt-{number}"):
-            for path in root.glob(pattern):
-                if path.is_file():
-                    return path.read_bytes()
+        for path in root.glob(f"**/*-prompt-{number}"):
+            if path.is_file():
+                return path.read_bytes()
         time.sleep(0.05)
     pytest.fail(f"wait 'prompt-{number}' passed its 10 s bound")
 

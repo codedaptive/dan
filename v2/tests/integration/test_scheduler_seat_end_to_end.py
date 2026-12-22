@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test rit
 import json
 import shlex
 from pathlib import Path
