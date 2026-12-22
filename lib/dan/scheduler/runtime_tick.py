@@ -280,6 +280,7 @@ def tick(self):
         actions = AgentCheck(self.team, self.store, self.herdr, self.transcript, self.stop, self.log, self._waits)
         check_agents(self.files, self.ports.resume_turn(), actions, sessions, status, st, now, held)
     self.patrol(status, st, now)
+    self.timed_wake(st, now)
     self.disk_watch(st, now)
     self.backup(st, now)
     self.docs(status, st, now)

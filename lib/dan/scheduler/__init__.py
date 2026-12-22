@@ -1,7 +1,8 @@
 """The runtime: a team's sessions in herdr, and the loop that runs them.
 
-One herdr workspace per team: a `staff` tab (the orchestrator, assistants, and the codeteam2
-daemon) and one tab per lane. Each session lives in a pane labelled with its herdr agent name.
+Each team has one herdr workspace. The orchestrator and lander share `Orc-<team>`, the director
+and designer share `direct`, and the other staff and daemon share `staff`. Each lane has its
+own tab. Each session lives in a pane labelled with its herdr agent name.
 
 The loop (`codeteam2 run`) reads every session's real state from herdr each tick and acts on
 facts instead of guesses:

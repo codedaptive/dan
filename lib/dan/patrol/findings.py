@@ -21,6 +21,7 @@ from .retired_work_orders import retired_work_orders
 from .staged_trees import staged_trees
 from .stalled_work_orders import stalled_work_orders
 from .team_idle import team_idle
+from .timed_wake_seats import timed_wake_seats
 from .waiting_reviews import waiting_reviews
 from .work_order_records import work_order_records
 
@@ -95,13 +96,13 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception:      # a patrol never fails on one check
         pass
     try:
-        # A halted or ending team is idle on purpose (team/HALTED, `codeteam2 down`).
         if directory(ports.files, t.root / "land" / "wo") and not getattr(team, "halted", lambda: False)() \
                 and not ports.files.exists(team.dir / "down"):
-            line = team_idle(ports.files, status, st, now, t.root / "land", held=held)
+            line = team_idle(ports.files, status, st, now, t.root / "land", held=held,
+                             timed=frozenset(timed_wake_seats(team)))
             if line:
                 flags.append(line)
-    except Exception:      # a patrol never fails on one check
+    except Exception:
         pass
     flags += patrol_squash_held(ports.files, t, now)
     try:

@@ -136,7 +136,8 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 - `smoke/run.py` (steps in `smoke/smoke_run/`): a repeatable smoke run (fresh project and team, one task, checked end to end;
   `--herdr-session` runs it away from real teams).
 - `smoke/restart_test.py` (steps in `smoke/smoke_restart/`): typing guard, loop death, server restart and rollback on a kept smoke team.
-- `codeteam2/transport/`: how a message reaches a session (herdr prompt now; moot push planned).
+- `codeteam2/transport/`: how a message reaches a session. It offers PromptTransport (herdr, the default) and
+  TerminalsTransport (hc's terminals port); `pick_transport` chooses between them.
 - `../lib/dan/team/task_list_env.py`: the task list variable a session's launch script exports.
 - `../lib/dan/team/task_list_unset.py`: the launch script line that unsets an inherited task list when the session gets none.
 

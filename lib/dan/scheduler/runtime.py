@@ -44,9 +44,9 @@ from . import (
     runtime_starve,
     runtime_stop,
     runtime_tab_id,
-    runtime_tab_of,
     runtime_tick,
     runtime_transcript,
+    runtime_timed_wake,
     runtime_waits,
     runtime_workspace,
 )
@@ -57,7 +57,6 @@ class Runtime:
 
     # layout
     workspace = runtime_workspace.workspace
-    tab_of = runtime_tab_of.tab_of
     tab_id = runtime_tab_id.tab_id
     panes_by_label = runtime_panes_by_label.panes_by_label
     ensure_pane = runtime_ensure_pane.ensure_pane
@@ -93,6 +92,7 @@ class Runtime:
     _close_exited_pane = runtime_close_exited_pane._close_exited_pane
     _put_back_startup_mail = runtime_put_back_startup_mail._put_back_startup_mail
     tick = runtime_tick.tick
+    timed_wake = runtime_timed_wake.timed_wake
     check_api_error = runtime_check_api_error.check_api_error
     record_turn = runtime_record_turn.record_turn
     api_retry = runtime_api_retry.api_retry
