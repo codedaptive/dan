@@ -12,6 +12,7 @@ from dan.zone.run_hung import run_hung
     pytest.param(True, None, "", None, id="empty"),
     pytest.param(True, None, "abc\n", None, id="garbage"),
     pytest.param(True, None, "-inf\n", None, id="minus-inf"),
+    pytest.param(True, None, b"\xff\n", None, id="not-utf8"),
     pytest.param(True, 5, -100, None, id="beat-present-old-take"),
 ])
 def test_run_hung(zone_ports, held, age, content, expected):

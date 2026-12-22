@@ -13,7 +13,7 @@ def run_hung(q: Path, held: bool, age: float | None, stale: float, *, ports: Zon
         return f"last beat {int(age)} s ago"
     try:
         taken = lock_take_time(ports.files.read_text(q / ".runner.lock"))
-    except OSError:
+    except (OSError, ValueError):
         return None
     if taken is None:
         return None
