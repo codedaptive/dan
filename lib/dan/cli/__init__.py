@@ -10,6 +10,10 @@
                                             (passed on to another team's say, link:<team> and a link to another
                                             team's assistant included; refused for this team's external assistants'
                                             channels and an assistant's own links)
+    codeteam2 handoff <manifest> [--read [SEAT]]   write your handoff from stdin, or read a seat's (default: yours)
+    codeteam2 decide <manifest> <subject> <text...> [--by WHO]   record a decision, replacing the previous one on that subject
+    codeteam2 decisions <manifest> [words...] [--replaced]   list matching decisions, optionally including replaced ones
+    codeteam2 milestone-status <manifest> [text...]   show or set the current milestone status
     codeteam2 watch <manifest> <name> [--now]   messages for a session that are not delivered yet
     codeteam2 await <manifest> <lane> <feature>   record that the lane waits for a feature (v1's wait record);
                                             push-up of that feature sends the lane a NOTE

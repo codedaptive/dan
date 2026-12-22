@@ -278,6 +278,30 @@ def no_live_teams(tmp_path, monkeypatch):
     return teams
 
 
+@pytest.fixture
+def memory_verbs():
+    from dan.fakes.team_memory import FakeTeamMemory
+    from dan.model.team_memory_error import TeamMemoryError
+    from dan.testing.commands import SayTeam, commands
+
+    class DownMemory:
+        def fail(self, *args, **kwargs):
+            raise TeamMemoryError("store down")
+
+        write_handoff = handoff = decide = decisions = set_milestone_status = milestone_status = open_questions = fail
+
+    def build(session="orc", memory=None, down=False):
+        loop.clock.wall_ns = 1_767_225_600_000_000_000
+        output = []
+        env = {} if session is None else {"CODETEAM_SESSION": session}
+        ports = commands(env=env, out=output.append)
+        team = SayTeam()
+        team.memory = DownMemory() if down else memory if memory is not None else FakeTeamMemory()
+        return SimpleNamespace(ports=ports, team=team, output=output)
+
+    return build
+
+
 @pytest.fixture(scope="session", autouse=True)
 def close_web_interpreter():
     yield

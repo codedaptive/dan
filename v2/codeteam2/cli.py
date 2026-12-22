@@ -6,16 +6,21 @@ from pathlib import Path
 
 from functools import partial
 
+from codeteam2.handoff_body import handoff_body
 from dan import cli
 from dan.model.errors import HerdrError
 from dan.cli.cmd_await import cmd_await
 from dan.cli.cmd_compact_now import cmd_compact_now
+from dan.cli.cmd_decide import cmd_decide
+from dan.cli.cmd_decisions import cmd_decisions
 from dan.cli.cmd_down import cmd_down
 from dan.cli.cmd_drop import cmd_drop
 from dan.cli.cmd_ensure_loop import cmd_ensure_loop
 from dan.cli.cmd_halt import cmd_halt
+from dan.cli.cmd_handoff import cmd_handoff
 from dan.cli.cmd_launch import cmd_launch
 from dan.cli.cmd_lists import cmd_lists
+from dan.cli.cmd_milestone_status import cmd_milestone_status
 from dan.cli.cmd_restart_when_safe import cmd_restart_when_safe
 from dan.cli.cmd_run import cmd_run
 from dan.cli.cmd_say import TYPES, cmd_say
@@ -39,7 +44,6 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def p(name, description=None):
-        # A verb given a description also gets a help line on its manifest; the others carry none.
         sp = sub.add_parser(name, description=description)
         sp.add_argument("manifest", help="the team's manifest file" if description else None)
         return sp
@@ -68,6 +72,17 @@ def main(argv=None):
                     help="never start the target: this team's running session gets it now, a sleeping one holds it "
                          "until it runs; another team's, and link: to a team or one of its assistants, is passed on to its say; external "
                          "assistants' channels and an assistant's own links are refused")
+    sp = p("handoff", "Write your handoff from stdin or read a seat's latest handoff.")
+    sp.add_argument("--read", nargs="?", const="", default=None, metavar="SEAT", help="default: your seat")
+    sp = p("decide", "Record a decision for a subject, replacing its previous decision.")
+    sp.add_argument("subject")
+    sp.add_argument("text", nargs="+")
+    sp.add_argument("--by", metavar="WHO")
+    sp = p("decisions", "List current decisions matching the given words.")
+    sp.add_argument("words", nargs="*")
+    sp.add_argument("--replaced", action="store_true", help="include replaced decisions")
+    sp = p("milestone-status", "Show the current milestone status or set it to the given text.")
+    sp.add_argument("text", nargs="*")
     for name in ("watch", "await"):
         sp = p(name); sp.add_argument("name")
         if name == "await":
@@ -96,7 +111,6 @@ def main(argv=None):
     prepare_session_environment(ssh=a.cmd in {"run", "up", "launch"})
     from codeteam2.program import open_team as Team, open_runtime as Runtime
     from codeteam2.command_ports import command_ports
-    # The codeteam checkout, read from this module's __file__ at call time: test_say_bare_name.py patches __file__.
     tool = Path(__file__).resolve().parents[2]
     ports = command_ports()
     if resolve_and_route_away(ports, a, tool, args):
@@ -104,11 +118,13 @@ def main(argv=None):
     team = Team(a.manifest)
     rt = Runtime(team, log=logger(ports, team))
     rt.creator_sender = partial(for_creator, ports)
-    if a.cmd == "nudge":     # v1's nudge: a NOTE that is delivered like any message
+    handoff_body(a, sys.stdin)
+    if a.cmd == "nudge":
         a.channel, a.sender, a.type, a.to, a.text = "general", "codeteam", "NOTE", a.name, a.text or ["Carry on."]
         return cmd_say(ports, team, rt, a)
     try:
         {"up": cmd_up, "run": cmd_run, "say": cmd_say, "watch": cmd_watch, "await": cmd_await,
+         "handoff": cmd_handoff, "decide": cmd_decide, "decisions": cmd_decisions, "milestone-status": cmd_milestone_status,
          "launch": cmd_launch, "sleep": cmd_sleep, "restart-when-safe": cmd_restart_when_safe, "status": cmd_status, "lists": cmd_lists,
          "compact-now": cmd_compact_now, "tail": cmd_tail, "down": cmd_down, "ensure-loop": cmd_ensure_loop, "drop": cmd_drop,
          "halt": cmd_halt, "unhalt": cmd_unhalt}[a.cmd](ports, team, rt, a)

@@ -2,6 +2,7 @@
 import shlex
 
 from dan.model.team import Session
+from dan.team.constants import CODETEAM2
 
 
 def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prompt=None):
@@ -18,10 +19,7 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
     flags = seat["flags"] + ["--add-dir", str(target.session_dir if s.kind == "lane" else self.data.root)]
     flags += ["--name", display, "--append-system-prompt-file", str(role)]
     ledger = target.session_dir / "ledger"
-    handoff = ledger / "reports/handoff.md"
     tail = f"\n\nMail waiting for you:\n{mail}" if mail else ""
-    # Claude Code finds a transcript only under the cwd the session runs in; a sid recorded under another cwd
-    # (the lane's folder moved) cannot be resumed, so it starts fresh with a new sid.
     if resume_sid and target.transcript is not None and files.exists(target.transcript):
         sid = resume_sid
         flags += ["--resume", sid, "codeteam v2 restarted you. Carry on with the work in progress; "
@@ -29,8 +27,9 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
     else:
         sid = self.ports.clock.new_sid()
         if not first_prompt:
-            previous = handoff if files.exists(handoff) else None
-            first_prompt = _first_prompt(self.product, display, previous, mail) + tail
+            first_prompt = _first_prompt(
+                self.product, display, f"{CODETEAM2} handoff {self.manifest} --read", mail
+            ) + tail
         flags += ["--session-id", sid, first_prompt]
     lines = ["#!/bin/bash -l", f"# codeteam v2 launch script for {display} (written by codeteam2; do not edit)",
              f"cd {shlex.quote(str(cwd))} || {{ echo 'missing {cwd}'; exit 1; }}",
@@ -64,11 +63,8 @@ def _first_prompt(product, display, handoff, mail):
     first = (f"You are {display}, part of team {product}, running on codeteam v2 (herdr). Your role file "
              "is appended to your system prompt. Messages from the team arrive only as prompts that begin "
              "with [codeteam], delivered when your turn ends; you need no watcher, and `watch` only says "
-             "whether mail is waiting. You reply and report with the say command your role file names. ")
-    if handoff is not None:
-        first += f"Your handoff from before is {handoff}: read it first. "
-    # With mail in the first prompt, a lane once went straight at the work and skipped its role's
-    # procedure (a request lead): name the procedure first (factory smoke run, 2026-10-26).
+             "whether mail is waiting. You reply and report with the say command your role file names. "
+             f"If you wrote a handoff before, read it first: {handoff}. ")
     return first + ("Mail is waiting below. Before you act on it, find in your role file how this kind of work is "
                     "done (for a zone: through a request lead in its own worktree, never edits in your own "
                     "checkout) and do it exactly that way. When it is done, or waiting on someone else, end your "

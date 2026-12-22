@@ -1,15 +1,23 @@
+from dan.model.question_line import QuestionLine
+from dan.model.team_memory_error import TeamMemoryError
+
 from .focused_team import focused_team
 
 
-def cmd_questions(ports, _):
+def cmd_questions(ports, _) -> None:
     mf = focused_team(ports)
     if not mf:
         ports.out("No codeteam team for this workspace.")
         ports.clock.sleep(3)
         return
-    q = ports.open_team(mf).home / "questions.md"
-    if not ports.files.exists(q):
-        ports.out(f"No open questions ({q} does not exist).")
-        ports.prompt("Enter closes.")
-        return
-    ports.proc.run(["less", "-R", str(q)], capture="inherit", stdin=None)
+    try:
+        team = ports.open_team(mf)
+        questions = team.memory.open_questions()
+    except TeamMemoryError as error:
+        ports.out(f"Open questions unavailable: {error}")
+    else:
+        if not questions:
+            ports.out("No open questions.")
+        for question in questions:
+            ports.out(QuestionLine.format(question))
+    ports.prompt("Enter closes.")
