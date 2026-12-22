@@ -1,6 +1,9 @@
 """Shared zone checkouts, group inputs and fake dependencies."""
 from functools import partial
 from pathlib import Path
+import os
+import subprocess
+import sys
 
 import pytest
 from dan.model.process import Result
@@ -114,6 +117,26 @@ def patch_zt(monkeypatch):
 @pytest.fixture
 def checkout(zone_ports):
     return sample_checkout(zone_ports)
+
+
+@pytest.fixture
+def real_zone(tmp_path):
+    repo = tmp_path / "wo" / "sample"
+    repo.parent.mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("CODETEAM_", "GIT_", "PYTEST_")) and k != "GROUP"}
+    env.update(HOME=str(tmp_path), ZONE_PYTHON=sys.executable)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "init", "-q", str(seed)], env=env, check=True)
+    subprocess.run(["git", "-C", str(seed), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-q", "--allow-empty", "-m", "initial"], env=env, check=True)
+    subprocess.run(["git", "-C", str(seed), "worktree", "add", "-q", "--detach", str(repo)], env=env, check=True)
+    tool = [sys.executable, str(ROOT / "bin" / "zone-tool")]
+
+    def run(*args):
+        return subprocess.run([*tool, *args], cwd=repo, env=env, text=True, capture_output=True)
+
+    return repo, env, run
 
 
 @pytest.fixture
