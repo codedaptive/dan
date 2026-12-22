@@ -49,10 +49,6 @@ def _manifest(text: str, name: str) -> str:
 
 
 def add_docs_seat(ports: RuntimePorts, t, new: bool) -> None:
-    """For a new [land] v55 team with no docs assistant, append one `[[assistants]]` entry whose agent is "docs",
-    named by seat_name(manifest, "docs"), to the manifest and to t.assistants, and give the manifest's `[seats]` a
-    `docs` key when it has none, in whatever form its seats table is written (SPEC v5.5 §26 step 2, §24.3). Writes
-    nothing when seat_name cannot be imported or refuses the manifest."""
     if not new or not land_v55(t) or any(a.get("agent") == "docs" for a in t.assistants.values()):
         return
     try:
@@ -61,5 +57,9 @@ def add_docs_seat(ports: RuntimePorts, t, new: bool) -> None:
     except (ImportError, ValueError):
         return
     text = ports.files.read_text(t.manifest)
-    ports.files.write_text(t.manifest, _manifest(text, name))
+    try:
+        text = _manifest(text, name)
+    except ValueError:
+        return
+    ports.files.write_text(t.manifest, text)
     t.assistants[name] = {"name": name, "agent": "docs", "tier": "design"}

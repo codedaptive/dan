@@ -65,6 +65,7 @@ def test_install_catalog(runtime_session, tmp_path, shared_files, case):
     pytest.param("", '[seats]\ndocs = "Scribe"\n', {"docs": "Scribe"}, "Scribe", True, False, id="configured"),
     pytest.param("", "", None, None, False, False, id="existing"),
     pytest.param("", "", None, None, True, True, id="present"),
+    pytest.param("", '[seats.orchestrator]\nname = "Boss"\n', None, None, True, False, id="refused"),
 ])
 def test_add_docs_seat(runtime_session, shared_files, tmp_path, prefix, seats_text, expected_seats, name, new, present):
     import tomllib
@@ -78,6 +79,7 @@ def test_add_docs_seat(runtime_session, shared_files, tmp_path, prefix, seats_te
     text = shared_files.read_text(path)
     if name is None:
         assert text == original
+        assert team.assistants == ({"Other": {"agent": "docs"}} if present else {})
     else:
         manifest = tomllib.loads(text)
         assert "seats" in manifest

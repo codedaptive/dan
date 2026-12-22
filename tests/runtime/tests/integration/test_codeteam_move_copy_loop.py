@@ -1,5 +1,4 @@
 # codechi:test zit
-# Chose: zit, the run spawns bash, python3 and stand-in scp/ssh/rsync; tests/runtime/tests/unit/ is the only runtime folder jin.toml lists whole.
 import json
 import os
 from pathlib import Path
