@@ -7,7 +7,7 @@ import json
 
 import pytest
 from dan.model.mail import RUNTIME
-from dan.scheduler.moot_call import MOOT_URL
+from dan.adapters.moot.moot_url import MOOT_URL
 from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import COMPACT
