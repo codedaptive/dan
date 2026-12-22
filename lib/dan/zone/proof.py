@@ -1,6 +1,7 @@
 """Run the proof for this worktree and translate it to zone-tool exits."""
 from dan.jin.argv import proof_level
 from dan.model.errors import JinError
+from dan.model.prove_work_remains import prove_work_remains
 from dan.zone.ccjin_exit import NO_VERDICT
 
 
@@ -12,6 +13,8 @@ def prove(root, *, ports, commit=None):
     print(f"ccjin prove --level {level}", flush=True)
     try:
         proof = ports.jin.prove(root, level=level, env=ports.env)
+        if proof["exit"] == 5:
+            proof = ports.jin.prove(root, level=level, env=ports.env)
     except JinError as error:
         print(f"ccjin prove cannot run: {error}")
         return NO_VERDICT
@@ -23,8 +26,7 @@ def prove(root, *, ports, commit=None):
     if code in (0, 1):
         return code
     if code == 5:
-        print(f"Work remains in {root}. Run ccjin prove --level {level} there "
-              "until it no longer exits 5, then submit again.")
+        print(prove_work_remains(str(root)))
         return NO_VERDICT
     reason = "refused" if code == 3 else "cannot run"
     print(f"ccjin prove {reason}: {proof['refusal'] or proof['findings']}")

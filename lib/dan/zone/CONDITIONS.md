@@ -222,7 +222,7 @@
 - Group selection starts the checkout’s pytest entry and keeps the project import path — lib/dan/contracts/test_zone.py::test_kind_entry
 
 - Jin 2 test and test-one prove the tree even with a filter or the legacy inner flag — tests/zone/unit/test_jin2.py::test_proves_tree_only
-- Only a landing limits zone proof to one repeat — tests/zone/unit/test_jin2.py::test_batch_limit
+- An exit 5 from zone proof repeats once; a second exit 5 is Work remains and no verdict — tests/zone/unit/test_jin2.py::test_proof_exit
 - An empty inventory and a failure have distinct exits — tests/zone/unit/test_jin2.py::test_proof_exit
 - Both commit readers query the exact revision and distinguish failure from missing proof — tests/zone/unit/test_jin2.py::test_commit_proof
 - Coverage uses current registrations on tracked zone files — tests/zone/unit/test_jin2.py::test_registered_coverage
