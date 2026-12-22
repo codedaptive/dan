@@ -97,10 +97,9 @@ def test_decide_store_for_selects_moot():
     net = object()
     call = lambda net, tool, arguments: None
     session = SimpleNamespace(
-        ports=SimpleNamespace(files=files, clock=clock),
+        ports=SimpleNamespace(files=files, clock=clock, moot_call=call),
         expand=lambda value: str(home),
         net=net,
-        moot_call=call,
     )
     product = object()
     team = SimpleNamespace(product=product, home=Path("/team"))
