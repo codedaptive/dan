@@ -91,5 +91,5 @@ def test_check_team(shared_files, tmp_path):
                        package_checks=lambda repo, lanes: [], record_ignore_checks=lambda f: [],
                        failure=failure, find_tool=lambda *a: None)
     check(ports, str(manifest))
-    assert out.getvalue().splitlines() == ["== a", f"  FIX {v54_refusal(data)}"]
+    assert out.getvalue().splitlines() == ["== a", f"  FIX  {v54_refusal(data)}"]
     failure.assert_called_once()
