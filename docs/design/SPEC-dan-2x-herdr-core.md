@@ -299,8 +299,8 @@ The manifest chooses: `[memory] backend = "moot"` or `"files"`.
 - **Questions stay in the file under both adapters.** The status bar counts them on every refresh and must always
   show that number (Bob, 2026-11-09). The count must not depend on a network call or on moot being up.
 - **A closed question names who closed it.** Its line in `questions-closed.md` ends `| <date> answered by <who>:
-  <answer>` or `| <date> withdrawn by <who>: <reason>`, where `<who>` is the caller's `CODETEAM_SESSION`, as for
-  every verb. A line closed before this has no `by <who>`, and is read with who unknown.
+  <answer>` or `| <date> withdrawn by <who>: <reason>`, where `<who>` is the caller's `CODETEAM_SESSION`, or
+  `Bob` when it is empty. A line closed before this has no `by <who>`, and is read with who unknown.
 - **The moot subjects are the interim agent file's.** Facts filed during the interim are read as they are.
 - **A files-adapter write** takes the file's lock and replaces the file whole, as `codeteam-question` does.
 
