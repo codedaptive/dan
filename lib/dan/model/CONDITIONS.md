@@ -71,6 +71,7 @@
 
 ## team
 
+- `Team` carries an optional memory table.
 - A team view supplies report settings and seat list IDs — v2/tests/test_list_reports.py::test_reports
 - Launch configuration groups flags, settings, exports and paths — lib/dan/contracts/test_team.py::test_session_inputs
 - Seat data separates managed staff and live launch targets — lib/dan/contracts/test_team.py::test_session_inputs

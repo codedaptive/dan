@@ -16,6 +16,11 @@
 - Model errors distinguish encoding, syntax and nesting and preserve the parser diagnostic — lib/dan/contracts/test_files.py::test_manifest_errors
 - Missing history defaults to ccwuji and invalid history names or tables are refused — zone/tests/test_codeteam_ccwuji.py::test_history
 
+## Memory backend
+
+- `[memory]` may name `backend` as `moot` or `files`; an absent table or key names no backend. A non-table or another value raises `JjError` naming the manifest path and value — tests/unit/test_dan_manifest_memory_backend.py::test_key
+- The plugin record's `plugins` object identifies MOOT by a key whose part before `@` is `mootx01`; missing or invalid JSON and a missing entry count as absent — tests/unit/test_dan_manifest_memory_backend.py::test_plugin_present
+
 ## Seat names
 
 - Seat names retain defaults and coordinator suffixes — zone/tests/test_codeteam_seat_name.py::test_seat_name

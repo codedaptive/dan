@@ -1,6 +1,6 @@
 # 2007: Dan 2.x picks a team's memory backend once, and keeps it
 
-- **Status:** accepted.
+- **Status:** built in otmsurosnzkrrrslwyxwqxonrkxrrkpn.
 - **Date:** 2026-12-18
 - **Who decided:** The designer, on Kong's spec finding on the orc squash (dan-2x #555), passed on by Orc-Dan2x
   (#556). §10.4's default was already the designer's call (ADR 2004). This ADR fills a gap in it.

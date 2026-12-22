@@ -14,6 +14,11 @@
 - The worktree entries create and remove a clean marked checkout with a private tool path — tests/program/test_hook_entries.py::test_worktree_entries
 - Metrics prints the status and appends the event with a private tool path — tests/program/test_hook_entries.py::test_metrics_entry
 
+## Team memory
+
+- `team_memory` selects a backend from the manifest, the saved team choice or the plugin record, in that order. A first automatic choice is created under `ledger/memory-backend.lock` and remains fixed when the plugin is installed or removed. An explicit key does not create or replace the choice file — zone/tests/integration/test_dan_team_memory_pick.py
+- The picker returns `TeamMemoryFiles` for `files` and `MootTeamMemory` over `TeamMemoryFiles` for `moot`; it alone names the choice, lock and plugin record paths. An unreadable plugin record counts as absent; an invalid saved choice raises `TeamMemoryError` and is not replaced.
+
 ## Scheduler
 
 - The mirror job verifies existing heads, retries failed pushes separately and runs the sweep last — v2/tests/integration/test_mirror_program.py::test_mirror_job
