@@ -6,16 +6,14 @@ from pathlib import Path
 from dan.hooks.session import Session
 from dan.hooks.zone_guard.lane_rule import lane_rule
 from dan.manifest.reader import loads
+from dan.paths.owner_problems import owner_problems
 from dan.paths.walls import refused_by
 from dan.testing.hooks import hook_inputs
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_hook_owners(monkeypatch):
-    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
-    from owner_problems import owner_problems
-
+def test_hook_owners():
     text = (ROOT / "teams/codeteam-jj.toml").read_text()
     manifest = loads(text)
     lanes = {lane["name"]: lane for lane in manifest["lanes"]}
