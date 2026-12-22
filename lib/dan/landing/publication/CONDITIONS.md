@@ -1,7 +1,7 @@
-- Check the exact tested integration tip under the approvals lock before publishing — tests/unit/test_landing_proof.py::test_proven_tip_is_published_under_approval_lock
-- Reject Jin 1 evidence after a team switches — tests/unit/test_landing_proof.py::test_legacy_g7_marker_cannot_authorize_switched_publish
-- Require current proof even for a comments-only publication — tests/unit/test_landing_proof.py::test_publication_requires_live_proof
-- Refuse a tip that moved after G7 — tests/unit/test_landing_proof.py::test_moved_tip_cannot_borrow_evidence
+- Check the exact tested integration tip under the approvals lock before publishing — tests/unit/test_landing_publication_proof.py::test_proven_tip_is_published_under_approval_lock
+- Reject Jin 1 evidence after a team switches — tests/unit/test_landing_publication_proof.py::test_legacy_g7_marker_cannot_authorize_switched_publish
+- Require current proof even for a comments-only publication — tests/unit/test_landing_publication_proof.py::test_publication_requires_live_proof
+- Refuse a tip that moved after G7 — tests/unit/test_landing_publication_proof.py::test_moved_tip_cannot_borrow_evidence
 - Resume publication without duplicating completed rows — tests/unit/test_landing_publish_moves.py::test_resumed_publication_is_idempotent
 - Carry the verified tip's result IDs into unfinished publication rows — tests/unit/test_landing_publish_moves.py::test_unfinished_member_keeps_exact_proof
 - Recover work orders from squash trailers or the second parent — tests/unit/test_landing_publish_moves.py::test_squash_wos

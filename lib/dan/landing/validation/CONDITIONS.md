@@ -46,4 +46,3 @@
 - Track each failing commit once and record the passing fix on closure — tests/unit/test_landing_review_boundaries.py::test_validation_tracks_each_failing_commit_until_the_passing_fix
 - Checkout preserves modified LFS files — tests/unit/test_landing_validation_replay.py::test_only_unchanged_lfs_files_can_move_with_checkout
 - A clean checkout moves before restarting and a dirty checkout stays in place — tests/unit/test_landing_validation_replay.py::test_move_precedes_restart_and_dirty_checkout_stays_put
-- Leave incomplete validation unproven without starting a suite — tests/unit/test_landing_proof.py::test_validation_never_runs_an_unproven_commit

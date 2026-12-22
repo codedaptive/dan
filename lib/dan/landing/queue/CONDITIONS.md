@@ -35,6 +35,4 @@
 - Affected zones receive one interface notice per change — tests/unit/test_landing_review_boundaries.py::test_api_notices_go_once_to_affected_zone_and_replace_fixes
 - Git-only actions reject v5.5 request folders before doing work — tests/unit/test_landing_request_guards.py::test_git_operations_refuse_workspaces_before_work
 - Retiring a Git order saves its reason before removing the live record — tests/unit/test_landing_interrupted_work.py::test_retirement_saves_before_removing_live_record
-- Allow removal of receipt files only with proof at HEAD — tests/unit/test_landing_proof.py::test_only_removed_receipts_cross_on_proven_head
-- Use the HEAD snapshot for unit evidence — tests/unit/test_landing_proof.py::test_unit_evidence_uses_the_head_snapshot
 - Keep store references for a slow Jin 2 run — tests/unit/test_landing_proof.py::test_slow_zone_keeps_only_store_references

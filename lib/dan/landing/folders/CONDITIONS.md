@@ -63,9 +63,9 @@
 - Creation records the workspace and expanded paths before adding it — tests/unit/test_land_folders_wo_cut_folder.py::test_cut_records_workspace_and_expanded_paths_before_add
 - A partner cut records the partner merge as both the base and zone boundary — tests/unit/test_land_folders_wo_cut_folder.py::test_partner_merge_becomes_both_recorded_boundaries
 - An empty selection records the G4 code without staging receipts — tests/unit/test_land_folders_g4.py::test_empty_selection_keeps_exit_in_g4_record
-- Prove the request against the locked zone tip after each clean move — tests/unit/test_landing_proof.py::test_join_proves_each_moved_tree_before_join
-- Keep a refused request in its folder — tests/unit/test_landing_proof.py::test_refused_request_stays_in_its_folder
-- Keep only Jin result IDs as G4 evidence — tests/unit/test_landing_proof.py::test_g4_log_carries_ids_only
+- Prove the request against the locked zone tip after each clean move — tests/unit/test_landing_join_proof.py::test_join_proves_each_moved_tree_before_join
+- Keep a refused request in its folder — tests/unit/test_landing_request_proof.py::test_refused_request_stays_in_its_folder
+- Keep only Jin result IDs as G4 evidence — tests/unit/test_landing_request_proof.py::test_g4_never_accepts_fresh_or_writes_receipts
 - Retain partner order in a landing set — tests/unit/test_landing_publish_moves.py::test_landing_set_keeps_partner_order
 - Cut and widen expand Jin 1 inputs against the requested revision — tests/unit/test_jin_request_inputs.py::test_sparse_inputs_follow_the_checked_revision
 - Jin 2 skips receipt check discovery — tests/unit/test_jin_request_inputs.py::test_jin_two_does_not_use_legacy_inputs

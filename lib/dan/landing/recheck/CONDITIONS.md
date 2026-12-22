@@ -19,5 +19,5 @@
 - A single refusal shared by several zones opens one finding for the orchestrator — tests/unit/test_landing_batch_refusals.py::test_recheck_refusals
 - Recheck selects only covered integration steps — tests/unit/test_landing_jin_selection.py::test_recheck_uses_only_covered_integration_steps
 - Keep the outcome reported by Jin — tests/unit/test_landing_jin_selection.py::test_recheck_keeps_jin_outcome_without_second_judge
-- Prove a queued integration before returning an empty step list — tests/unit/test_landing_proof.py::test_queue_requires_proof_before_returning_empty_steps
-- Route live recheck failures without writing per-test logs — tests/unit/test_landing_proof.py::test_recheck_routes_live_failures_without_a_run_log
+- Prove a queued integration before returning an empty step list — tests/unit/test_landing_recheck_proof.py::test_queue_requires_proof_before_returning_empty_steps
+- Route live recheck failures without writing per-test logs — tests/unit/test_landing_recheck_proof.py::test_recheck_routes_live_failures_without_a_run_log

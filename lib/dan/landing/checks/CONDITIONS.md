@@ -5,18 +5,11 @@
 - An explicit work order wins over the first matching record — tests/unit/test_land_review_tool_inputs.py::test_first_matching_work_order
 - Configured checks expand every base placeholder — tests/unit/test_land_review_tool_inputs.py::test_configured_check_expands_home_and_every_base
 - Zone checks compare with integration under v5.4 and the configured base under v5.5 — tests/unit/test_land_review_tool_inputs.py::test_zone_check_uses_its_version_base
-- Continue a partial Jin 2 proof at most once — tests/unit/test_landing_proof.py::test_only_one_continuation
-- Send an unreadable proof to creator and stop — tests/unit/test_landing_proof.py::test_unknown_commit_goes_to_creator
-- Bind G7 result IDs to the tested integration tip — tests/unit/test_landing_proof.py::test_g7_saves_only_the_tested_tip_and_ids
-- Keep Jin 1 level selection for deleted inputs — tests/unit/test_landing_proof.py::test_level_selection_for_deleted_inputs
-- Refresh only failed Jin 1 receipts — tests/unit/test_landing_proof.py::test_fresh_only_repeats_failed_receipts
-- Retain held Jin 1 receipts until taken — tests/unit/test_landing_proof.py::test_held_receipts_survive_until_taken
+- Continue a partial Jin 2 proof at most once — tests/unit/test_landing_proof.py::test_gate_repeats_exit_5
+- Send an unreadable proof to creator and stop — tests/unit/test_landing_proof.py::test_gate_exit_4_notifies_creator_with_readable_refusal
+- Bind G7 result IDs to the tested integration tip — tests/unit/test_landing_publication_proof.py::test_g7_saves_only_the_tested_tip_and_ids
 - Match legacy covers at the path boundary — tests/unit/test_landing_membership.py::test_in_cover
-- A partial batch cannot authorize either G7 verdict — tests/unit/test_landing_proof.py::test_partial_g7_cannot_authorize_either_verdict
-- A failed proof leaves result IDs without a passing marker — tests/unit/test_landing_proof.py::test_failed_g7_keeps_ids_without_a_passing_marker
-- Honor counted flaky receipts and explicit fresh selection on Jin 1 — tests/unit/test_landing_proof.py::test_refresh_policy
-- Refresh an uncounted flaky Jin 1 failure once — tests/unit/test_landing_proof.py::test_flaky_g7_gets_one_fresh_attempt
-- Read Jin 1 failure names only from structured status — tests/unit/test_landing_proof.py::test_g7_failure_names_come_only_from_status
+- A failed proof leaves result IDs without a passing marker — tests/unit/test_landing_publication_proof.py::test_failed_g7_keeps_ids_without_a_passing_marker
 - Jin 1 combines resolved covers with working directories and declared inputs — tests/unit/test_jin_request_inputs.py::test_declaration_adds_run_paths_to_resolved_covers
 - A nested cover intersects a sparse zone folder even on a narrower cut — tests/unit/test_jin_request_inputs.py::test_sparse_inputs_follow_the_checked_revision
 - Named checks retain their declared inputs when the inventory is unavailable — tests/unit/test_jin_request_inputs.py::test_lane_ids_and_toml_work_without_inventory

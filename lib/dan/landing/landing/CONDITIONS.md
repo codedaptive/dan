@@ -11,7 +11,6 @@
 - The checked-out lab base advances by fast-forward only — tests/unit/test_landing_review_boundaries.py::test_checked_out_lab_base_moves_by_fast_forward_only
 - A skipped step leaves the other step’s verdict in force — tests/unit/test_landing_jobs.py::test_skipped_step_leaves_other_verdict_in_force
 - Read both single and batch landing members — tests/unit/test_landing_membership.py::test_landing_members
-- Run Jin 1 steps through the streaming Jin port — tests/unit/test_landing_proof.py::test_jin_one_step_uses_streaming_port
 - Select the innermost indexed function or method at the reported line — tests/unit/test_landing_membership.py::test_innermost_symbol
 - Count a deleted hunk at its new-side line — tests/unit/test_landing_membership.py::test_new_side_hunks_include_deletions
 - Distinguish a reworked approval from an already published one — tests/unit/test_landing_publish_moves.py::test_unapproved_members

@@ -3,6 +3,5 @@
 - A probe must reproduce the named failure — tests/unit/test_landing_validation_decisions.py::test_bisect_requires_matching_named_failure
 - A skipped base must be probed — tests/unit/test_landing_validation_decisions.py::test_skipped_base_requires_probe
 - Shared publications preserve individual candidates — tests/unit/test_landing_validation_decisions.py::test_shared_publish_preserves_each_land_and_routes_ambiguous_blame_to_owner
-- Read the candidate's proof once without a confirmation run — tests/unit/test_landing_proof.py::test_bisection_reads_one_candidate_without_confirmation
-- Stop at an unproven candidate — tests/unit/test_landing_proof.py::test_missing_proof_stops_bisection
-- An unrelated Jin 2 failure named suite does not identify a culprit — tests/unit/test_landing_proof.py::test_unrelated_failure_is_not_the_bisect_target
+- Stop at an unproven candidate — tests/unit/test_landing_validation_decisions.py::test_bisect_requires_matching_named_failure
+- An unrelated Jin 2 failure named suite does not identify a culprit — tests/unit/test_landing_validation_decisions.py::test_bisect_requires_matching_named_failure

@@ -4,11 +4,15 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-from dan.fakes.ccjin import FakeJin
+import pytest
+
+from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
+from dan.fakes.team import RequestTeam
+from dan.testing.landing_folders import folder_case
 
 
 def memory():
@@ -77,3 +81,14 @@ PROOF_5 = {
     "exit": 5, "inventory": 0, "answered": 0, "ran": 0, "remaining": 1,
     "tests": [], "refusal": None, "findings": [], "feedback": [],
 }
+
+
+@pytest.fixture
+def case():
+    ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
+    team = RequestTeam(ports)
+    team.lab = False
+    team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp", "GROUP": "old", "CODETEAM_TEST_GROUP": "old"}}
+    ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
+    ports.jin.files["src"] = "ok"
+    return ports, team
