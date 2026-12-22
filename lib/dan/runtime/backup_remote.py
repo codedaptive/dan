@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from dan.ports.session import RuntimePorts
-from dan.runtime.backup_target import backup_target
+from dan.paths.backup_target import backup_target
 from dan.runtime.git import git, git_error_line, repo_name_of
 
 
