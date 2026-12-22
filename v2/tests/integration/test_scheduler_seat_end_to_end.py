@@ -1,11 +1,7 @@
 # codechi:test zit
 import json
 import shlex
-import signal
-import time
 from pathlib import Path
-
-import pytest
 
 from codeteam2.program import loop_session, open_runtime, open_team
 from dan.adapters.terminals import SocketTerminals
@@ -21,30 +17,7 @@ from dan.seat.turn_end import TurnEnd
 from dan.testing.scheduler_panes import FakeHerdr, owned
 
 
-def _bounded(name, call, seconds=10):
-    def timeout(signum, frame):
-        pytest.fail(f"wait '{name}' passed its {seconds} s bound")
-
-    previous = signal.signal(signal.SIGALRM, timeout)
-    try:
-        signal.setitimer(signal.ITIMER_REAL, seconds)
-        return call()
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
-
-
-def _prompt(root, number):
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:
-        paths = list(root.glob(f"**/stand-in/prompt-{number}"))
-        if paths:
-            return paths[0].read_bytes()
-        time.sleep(0.05)
-    pytest.fail(f"wait 'prompt-{number}' passed its 10 s bound")
-
-
-def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live):
+def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stand_in_prompt):
     home, repo = tmp_path / "home", tmp_path / "repo"
     home.mkdir()
     repo.mkdir()
@@ -79,17 +52,17 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live):
                 yield event
 
         stream = recorded_events()
-        address = _bounded("seat start", lambda: start_seat(
+        address = bounded("seat start", lambda: start_seat(
             terminals, session.agent, str(repo), str(script), team.product, "staff", tab))
         assert terminals.get(address).labels == {
             "dan.team": "e2eteam", "dan.zone": "staff", "dan.seat": "e2eteam-orc",
             "herdr.space": "e2eteam", "herdr.tab": "Orc-E2eteam",
         }
-        first = _bounded("first turn end", lambda: TurnEnd.read(terminals, stream, address, 0))
+        first = bounded("first turn end", lambda: TurnEnd.read(terminals, stream, address, 0))
         assert first is not None and first.state == "done"
         assert any(e.type == "turn" and e.terminal == address and e.turn == first.turn
                    and e.state == "done" for e in observed)
-        assert _prompt(tmp_path, 1) == b"First prompt"
+        assert stand_in_prompt(tmp_path, 1) == b"First prompt"
 
         herdr = FakeHerdr({session.agent: "idle"})
         herdr.screen = "❯ "
@@ -102,21 +75,21 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live):
             message = runtime.store.get(mid)
             text = runtime.message_text(session, [message])
             assert "\n" in text
-            _bounded("message delivery", lambda: runtime.deliver(session, mid, state))
+            bounded("message delivery", lambda: runtime.deliver(session, mid, state))
             assert state[session.key].get("last_mids") == [mid]
-            second = _bounded("delivered turn end",
+            second = bounded("delivered turn end",
                               lambda: TurnEnd.read(terminals, stream, address, first.turn))
             assert second is not None and second.state == "done" and second.turn > first.turn
             assert any(e.type == "turn" and e.terminal == address and e.turn == second.turn
                        and e.state == "done" for e in observed)
-            assert _prompt(tmp_path, 2) == text.encode("utf-8")
+            assert stand_in_prompt(tmp_path, 2) == text.encode("utf-8")
             assert runtime.store.get(mid)["state"] == "delivered"
         finally:
             runtime.store.close()
 
         finished = terminals.events(labels=seat_labels(team.product, session.agent), idle=10)
-        assert _bounded("seat stop", lambda: stop_seat(terminals, team.product, session.agent, address)) == 0
-        event = _bounded("finished event", lambda: next(e for e in finished
+        assert bounded("seat stop", lambda: stop_seat(terminals, team.product, session.agent, address)) == 0
+        event = bounded("finished event", lambda: next(e for e in finished
                          if e.type == "finished" and e.terminal == address))
         assert event.exit_code == 0
     finally:
