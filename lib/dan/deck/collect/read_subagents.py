@@ -2,12 +2,12 @@
 import json
 import os
 
+from dan.transcripts.record_text import interrupted
+
 from ._blocks import _blocks
 from ._message import _message
 from ._tail_window import _tail_window
 from .cache import Cache
-
-INTERRUPT = "[Request interrupted by user"
 
 
 def _agent_tail(ports, jsonl, st, cache):
@@ -20,7 +20,7 @@ def _agent_tail(ports, jsonl, st, cache):
         turns = [r for r in records if r.get("type") in ("user", "assistant")]
         if not turns:
             state = "?"
-        elif _interrupted(turns[-1]):
+        elif interrupted(turns[-1]):
             state = "interrupted"
         elif turns[-1]["type"] == "assistant" and not any(b.get("type") == "tool_use" for b in _blocks(turns[-1])):
             state = "ended"
@@ -32,15 +32,6 @@ def _agent_tail(ports, jsonl, st, cache):
         tokens = None if usage is None else sum(usage.get(k) or 0 for k in keys)
         hit = cache.subagents[str(jsonl)] = (sig, state, tokens, window)
     return hit[1], hit[2]
-
-
-def _interrupted(rec):
-    """True when rec is a user record whose text starts with the interrupt marker."""
-    if rec.get("type") != "user":
-        return False
-    content = _message(rec).get("content")
-    texts = [content] if isinstance(content, str) else [b.get("text") for b in _blocks(rec) if b.get("type") == "text"]
-    return any(isinstance(t, str) and t.startswith(INTERRUPT) for t in texts)
 
 
 def _read_meta(ports, path, cache):
