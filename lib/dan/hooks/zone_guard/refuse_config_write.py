@@ -22,4 +22,4 @@ def refuse_config_write(sub: str, rest: list[str], envs: dict[str, str]) -> None
     if not (opts & _EXTERNAL or _PREFIX.intersection(envs)):
         return
     if not _read(opts, names):
-        deny("git config write outside the clone: the upstream-prs allowance trusts global and system config (ruling R-1)")
+        deny("git config write outside the clone: no seat may change git config outside its own clone (ruling R-1)")

@@ -35,16 +35,20 @@ def _start(toks, i):
     return 0
 
 
-def _judge(text, toks, a, b, judge, named=None):
+def _judge(text, toks, a, b, judge, named=None, *, strict=True):
     """Calls `judge` with the value of toks[a:b] when it is one string literal, its escapes read (_ESCAPES; a literal
     holding any other escape is refused, naming it); else refuses the awk text of the tokens `named` (first, last;
     default the tokens a to b - 1, or the one before a when there are none), which awk builds at run time."""
     if b == a + 1 and toks[a][0] == "str":
         literal = toks[a][1]
         if any(e not in _ESCAPES for e in _ESCAPE.findall(literal[1:-1])):
+            if not strict:
+                return
             deny(f"awk `{literal}`: a string escape the guard does not read (an octal or \\x code, a "
                  f"backslash-newline), so it cannot judge the text awk makes of it; write the characters out")
         judge(_ESCAPE.sub(lambda m: _ESCAPES[m[1]], literal[1:-1]))
+        return
+    if not strict:
         return
     first, last = named or (min(a, b - 1), b - 1)
     last = min(last, len(toks) - 1)
@@ -52,7 +56,7 @@ def _judge(text, toks, a, b, judge, named=None):
          f"cannot judge; write it as one string literal")
 
 
-def _redirects(ctx, text, toks, cwd, check_command):
+def _redirects(ctx, text, toks, cwd, check_command, strict):
     """Judges each output redirect of a print or printf statement, at the statement's own bracket depth (_target)."""
     depth, printing = 0, None
     for i, (kind, tok, *_) in enumerate(toks):
@@ -62,20 +66,21 @@ def _redirects(ctx, text, toks, cwd, check_command):
         elif kind == "name" and tok in ("print", "printf"):
             printing = depth
         elif printing == depth and tok in (">", ">>", "|", "|&"):
-            _target(ctx, text, toks, i, cwd, check_command)
+            _target(ctx, text, toks, i, cwd, check_command, strict)
             printing = None
 
 
-def _target(ctx, text, toks, i, cwd, check_command):
+def _target(ctx, text, toks, i, cwd, check_command, strict):
     """Judges the target of the print redirect toks[i]: after `>` or `>>` a write by check_write, after `|` or `|&`
     the line `true | <command>` (its stdin fed, as awk feeds it); a `| getline` there is no target."""
     if toks[i][1] in (">", ">>"):
-        _judge(text, toks, i + 1, _end(toks, i + 1), lambda p: check_write(ctx, p, cwd, "awk", literal=True))
+        if strict:
+            _judge(text, toks, i + 1, _end(toks, i + 1), lambda p: check_write(ctx, p, cwd, "awk", literal=True))
     elif toks[i + 1:i + 2] and toks[i + 1][1] != "getline":
-        _judge(text, toks, i + 1, _end(toks, i + 1), lambda c: check_command(ctx, f"true | {c}", cwd))
+        _judge(text, toks, i + 1, _end(toks, i + 1), lambda c: check_command(ctx, f"true | {c}", cwd), strict=strict)
 
 
-def _calls(ctx, text, toks, cwd, check_command):
+def _calls(ctx, text, toks, cwd, check_command, strict):
     """Judges each system() call and `| getline` command of the program `text` (its tokens `toks`) as a shell line,
     and refuses @load and @include, which load code, and an indirect call `@f(`, which may reach system(); any
     other `@` name (a file operand such as `node_modules/@types/x`, or @namespace) is data."""
@@ -84,10 +89,10 @@ def _calls(ctx, text, toks, cwd, check_command):
         after = toks[i + 2][1] if i + 2 < len(toks) else ""
         if kind == "name" and tok == "system" and nxt[1] == "(":
             close = _end(toks, i + 2)
-            _judge(text, toks, i + 2, close, lambda c: check_command(ctx, c, cwd), (i, close))
+            _judge(text, toks, i + 2, close, lambda c: check_command(ctx, c, cwd), (i, close), strict=strict)
         elif tok in ("|", "|&") and nxt[1] == "getline":
-            _judge(text, toks, _start(toks, i), i, lambda c: check_command(ctx, c, cwd))
-        elif tok == "@":
+            _judge(text, toks, _start(toks, i), i, lambda c: check_command(ctx, c, cwd), strict=strict)
+        elif strict and tok == "@":
             _at(nxt, after)
 
 
@@ -98,7 +103,7 @@ def _at(name, after):
         deny(f"awk `@{name[1]}`: code awk loads or calls by name, which the guard cannot judge")
 
 
-def awk_program(ctx, words, cwd):
+def awk_program(ctx, words: list[str], cwd: str | None, *, config_judge=None) -> None:
     """Judges the commands and writes of the awk command `words` (awk, gawk, mawk or nawk), run from `cwd`. Which
     awk runs, and so which words are its options and which its program, is not known (macOS's awk takes an option
     it does not know as nothing, so the word after it is the program), so every word after the command word is read
@@ -110,13 +115,15 @@ def awk_program(ctx, words, cwd):
     or inside brackets within one, is a comparison. Each is judged with ctx.state.REFEED held at 0, so a runner's INPUT
     in it is refused as a command word, as on any line. Limits: a program file (-f, --file, -E, --exec, -W file=,
     -W exec=) is not read."""
-    check_command = ctx.check_command
-    awk_loads(words[1:])
+    strict = config_judge is None
+    check_command = config_judge or ctx.check_command
+    if strict:
+        awk_loads(words[1:])
     held, ctx.state.REFEED = ctx.state.REFEED, 0
     try:
         for text in words[1:]:
             toks = awk_scan(text)
-            _calls(ctx, text, toks, cwd, check_command)
-            _redirects(ctx, text, toks, cwd, check_command)
+            _calls(ctx, text, toks, cwd, check_command, strict)
+            _redirects(ctx, text, toks, cwd, check_command, strict)
     finally:
         ctx.state.REFEED = held

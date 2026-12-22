@@ -11,6 +11,7 @@ from dan.hooks.zone_guard.copy_operands import copy_operands
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_seat import docs_seat
+from dan.hooks.zone_guard.inner_git import inner_git
 from dan.hooks.zone_guard.manifest_table import manifest_table
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
@@ -62,7 +63,7 @@ def _check_diff(ctx, cmd, args, cwd, stdin, process, envs):
                 raise
             deny(f"{PKG_ROUTE}{error}")
     if cmd == "git":
-        check_git(ctx, args, cwd, workshop_only=True)
+        check_git(ctx, args, cwd, envs, workshop_only=True)
 
 
 def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object = None,
@@ -80,3 +81,5 @@ def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdi
     elif cmd in ("rm", "rmdir", "unlink", "tee", "touch", "truncate", "sudoedit"):
         for word in words:
             check_staff_write(ctx, word, cwd, cmd, destructive=cmd in ("rm", "rmdir", "unlink"))
+    else:
+        inner_git(ctx, cmd, [cmd, *args], cwd, envs or {}, workshop_only=True)

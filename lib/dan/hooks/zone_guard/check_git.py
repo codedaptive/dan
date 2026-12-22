@@ -38,29 +38,38 @@ def _options(ctx, args, cwd, envs):
     return gcwd, i, c_values, others
 
 
-def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only: bool = False) -> None:
+def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only: bool = False,
+              config_only: bool = False) -> None:
+    envs = envs or {}
     gcwd, i, c_values, others = _options(ctx, args, cwd, envs)
     if i >= len(args):
         return
     sub, rest = args[i], args[i + 1:]
-    if workshop_only or ctx.ORC_ZONE:
+    if config_only or workshop_only or ctx.ORC_ZONE:
+        refuse_config_write(sub, rest, envs)
+        if config_only:
+            return
         _workshop_paths(ctx, sub, rest, gcwd)
         if workshop_only:
             return
-    where = [gcwd or ctx.SWT] + [resolve(ctx, o, gcwd or ctx.SWT) for o in others if "$" not in o]
-    if ctx.ORC_ZONE:
+        where = [gcwd or ctx.SWT] + [resolve(ctx, o, gcwd or ctx.SWT) for o in others if "$" not in o]
         why = orc_git_refusal(ctx, sub, rest, gcwd, where, ctx.manifest, str(ctx.CT_HOME))
         if why:
             deny(why)
         return
-    aliases = option_aliases(args[:i], envs or {})[0]
+    _lane_git(ctx, args, i, cwd, gcwd, c_values, others, envs)
+
+
+def _lane_git(ctx, args, i, cwd, gcwd, c_values, others, envs):
+    sub, rest = args[i], args[i + 1:]
+    aliases = option_aliases(args[:i], envs)[0]
     if lane_session(ctx):
-        zone_ref_move(ctx, args, where[0], aliases, envs or {})
+        zone_ref_move(ctx, args, gcwd or ctx.SWT, aliases, envs)
+    refuse_config_write(sub, rest, envs)
     if not orc_only(ctx):
-        refuse_config_write(sub, rest, envs or {})
-        r1 = r1_others(others, envs or {})
+        r1 = r1_others(others, envs)
         runs_in, folders, blind = scratch_folders(ctx, cwd, c_values, r1, ctx.SWT)
-        if _scratch(ctx, args, i, runs_in, folders, blind, c_values + r1, aliases, envs or {}):
+        if _scratch(ctx, args, i, runs_in, folders, blind, c_values + r1, aliases, envs):
             return
     _workshop_paths(ctx, sub, rest, gcwd)
     _lane_paths(ctx, sub, rest, gcwd)

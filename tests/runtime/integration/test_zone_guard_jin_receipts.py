@@ -27,10 +27,10 @@ def lane_tree(tmp_path_factory):
     (team / "team").mkdir()
     (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "validation"}}}))
     manifests = {}
-    for name, root_files in (("jin", '["tao.toml", "jin.toml", "validation"]'),
-                             ("no-jin", '["tao.toml", "validation"]')):
+    for name, key, root_files in (("jin", "jin = 2\n", '["tao.toml", "jin.toml", "validation"]'),
+                                  ("no-jin", "", '["tao.toml", "validation"]')):
         manifest = team / f"{name}.toml"
-        manifest.write_text('product = "codeteam"\n\n[land]\nroot_files = ' + root_files +
+        manifest.write_text('product = "codeteam"\n\n[land]\n' + key + 'root_files = ' + root_files +
                             '\n\n[[lanes]]\nname = "Widget"\npath = "validation"\n')
         manifests[name] = manifest
     (repo / ".git").mkdir()
