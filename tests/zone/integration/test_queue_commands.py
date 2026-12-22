@@ -34,6 +34,7 @@ def test_ticket_fields(runner):
     key = hashlib.sha256(b"one pkg").hexdigest()[:12]
     assert job["record"] == str(p.cwd / f".test-record-{key}.json")
     assert job["warm_lock"] == str(p.cwd / ".git/codeteam-warm.lock")
+    assert "submitter" in job and job["submitter"] is None
 
 
 def test_bad_class_and_absent_runner(runner):
@@ -66,10 +67,11 @@ def test_single_and_status(runner):
     assert status.returncode == 0 and status.stdout.splitlines() == [header, line]
 
 
-@pytest.mark.parametrize("mode", ["queued", "warm", "stale", "submit"])
+@pytest.mark.parametrize("mode", ["queued", "warm", "stale", "submit", "joined"])
 def test_queue_wait(runner, mode):
-    if mode == "submit":
-        result = runner.repo.run(cmd_job_submit, "--wait", "1", "--", "true")
+    if mode in ("submit", "joined"):
+        options = ("--single",) if mode == "joined" else ()
+        result = runner.repo.run(cmd_job_submit, *options, "--wait", "1", "--", "true")
         ticket, = runner.jobs()
     else:
         ticket = submit(runner)
@@ -85,6 +87,10 @@ def test_queue_wait(runner, mode):
     else:
         assert "WAITING: queued, number 1 in class dev" in result.stdout
         assert result.stdout.splitlines()[0].endswith(", held: warm") == (mode == "warm")
+    if mode == "joined":
+        assert submit(runner, "--single") == ticket
+    if mode in ("submit", "joined"):
+        assert runner.jobs()[ticket].get("submitter") == runner.p.pid
 
 
 @pytest.mark.parametrize("verb,code", [("wait", 0), ("wait", 1), ("wait", None), ("submit", 0),
@@ -108,6 +114,9 @@ def test_completion(runner, verb, code):
         assert p.files.exists(p.cwd / ".test-record.json")
         verdict = "FAIL" if code else "PASS"
         assert result.stdout.splitlines()[-1] == f"zone-test: {verdict} (exit {code}); record {p.cwd}/.test-record.json"
+    if verb in ("submit", "auto") and code == 0:
+        ticket, = runner.jobs()
+        assert runner.jobs()[ticket].get("submitter") == runner.p.pid
 
 
 def test_answered_job(runner):

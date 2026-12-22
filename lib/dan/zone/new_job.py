@@ -17,6 +17,7 @@ def new_job(root, o, *, ports):
         "team": worktree_team(root),
         "session": ports.env.get(env_name("CODETEAM_SESSION")) or None,
         "submitted": ports.clock.now(), "started": None, "finished": None, "pid": None, "state": "queued",
+        "submitter": ports.pid if o["wait"] is not None else None,
         "record": None if jin_team(ports.env, ports=ports) else str(record_path(root, o["key"])), "cost": None,
         "estimated_start": None, "position": None,
         "warm_lock": None if ports.env.get(env_name("CODETEAM_WARMING")) else str(Path(ports.git.git_dir(str(root))) / "codeteam-warm.lock"),
