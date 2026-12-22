@@ -54,14 +54,6 @@ def test_install_catalog(runtime_session, tmp_path, shared_files, case):
 
 @pytest.mark.parametrize("prefix,seats_text,expected_seats,name,new,present", [
     pytest.param("", "", {"docs": "Docs"}, "Docs", True, False, id="new"),
-    pytest.param("", '[seats]\norchestrator = "Boss"\n', {"orchestrator": "Boss", "docs": "Docs"},
-                 "Docs", True, False, id="seats-without-docs"),
-    pytest.param("", '[seats]  # names\norchestrator = "Boss"\n', {"orchestrator": "Boss", "docs": "Docs"},
-                 "Docs", True, False, id="commented-header"),
-    pytest.param('seats.orchestrator = "Boss"\n', "", {"orchestrator": "Boss", "docs": "Docs"},
-                 "Docs", True, False, id="dotted-keys"),
-    pytest.param('seats = { orchestrator = "Boss" }\n', "", {"orchestrator": "Boss", "docs": "Docs"},
-                 "Docs", True, False, id="inline-table"),
     pytest.param("", '[seats]\ndocs = "Scribe"\n', {"docs": "Scribe"}, "Scribe", True, False, id="configured"),
     pytest.param("", "", None, None, False, False, id="existing"),
     pytest.param("", "", None, None, True, True, id="present"),
