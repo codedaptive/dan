@@ -293,9 +293,9 @@ The manifest chooses: `[memory] backend = "moot"` or `"files"`.
 - The choice holds for the whole team. Nothing switches backend on its own.
 
 The backend picker is built, but the §10.5 callers have not yet been wired to it. It checks the first pick under
-`ledger/memory-backend.lock`; a concurrent loser reads the winner's word. An unreadable or malformed plugin record
-counts as absent. An invalid saved word raises `TeamMemoryError` naming the file and is not replaced. A non-table
-`[memory]` or a backend other than `moot` or `files` raises `JjError` naming the manifest and the offending value.
+`ledger/memory-backend.lock`; a concurrent loser reads the winner's word. A malformed plugin record also counts as
+absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory]` or a backend other than `moot` or
+`files` raises `JjError` naming the manifest and the offending value.
 
 | Record | files | moot |
 |---|---|---|
