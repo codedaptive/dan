@@ -254,11 +254,23 @@ team's folder, and the manifest picks one.
 - **A fake:** `lib/dan/fakes/team_memory.py`.
 - **One contract suite:** `lib/dan/contracts/test_team_memory.py`. It runs against the fake and both adapters, with
   one line per contract in `CONDITIONS.md`.
-  - The moot run uses a scratch estate, never a team's own.
-  - If moot offers no scratch estate, that is a request to moot's team, made through the designer.
+  - The moot run uses a scratch estate, never a team's own. Moot's team gave the way (creator #1767, from
+    Designer-Moot): a catalog record `dan-contract`, made once with `mootx01 db create dan-contract --no-encrypt`,
+    and for each run a server of its own, `mootx01 serve --db dan-contract --in-memory`, on a free port of its own.
+    That server holds a fresh, empty estate that goes when the process exits, so there is nothing to drop.
+  - The record is never encrypted: an encrypted one saves a key in the Keychain, and no automated test saves
+    anything there (moot's rule).
+  - The run never posts to the team's moot address. The adapter is given the scratch server's address, and reads
+    the `estate_id` from `moot_estate_status` at the start of the run.
 - **Only the program picks the adapter,** from the manifest. No other Dan code names the files or the moot subjects.
-- **`moot_call`:** the scheduler uses it today (`lib/dan/scheduler/moot_call.py`). If the moot adapter needs it, it
-  moves to the lowest place both can reach. It is never copied.
+  The handoff key `seat/<product>/<seat key>/handoff` is a moot subject, so it lives in the moot adapter.
+- **Moot's wire:** building a moot `tools/call` request and reading its answer is pure code, in
+  `lib/dan/adapters/moot/` (kind `pure`), as hc's decoders are in `lib/dan/adapters/hc/`. Moot's address and headers
+  live there too. The post itself stays with each caller, through the `Net` port.
+  - The scheduler's `moot_call` (`lib/dan/scheduler/moot_call.py`) uses it until idle clear goes through the port
+    (§10.5), when that file is deleted.
+  - The moot adapter uses it for its own calls.
+  - Neither copies it, and it does not go in `lib/dan/ports/`, which holds only interfaces.
 
 ### 10.4 The two adapters
 
@@ -283,6 +295,9 @@ The manifest chooses: `[memory] backend = "moot"` or `"files"`.
 
 - **Questions stay in the file under both adapters.** The status bar counts them on every refresh and must always
   show that number (Bob, 2026-11-09). The count must not depend on a network call or on moot being up.
+- **A closed question names who closed it.** Its line in `questions-closed.md` ends `| <date> answered by <who>:
+  <answer>` or `| <date> withdrawn by <who>: <reason>`, where `<who>` is the caller's `CODETEAM_SESSION`, as for
+  every verb. A line closed before this has no `by <who>`, and is read with who unknown.
 - **The moot subjects are the interim agent file's.** Facts filed during the interim are read as they are.
 - **A files-adapter write** takes the file's lock and replaces the file whole, as `codeteam-question` does.
 
