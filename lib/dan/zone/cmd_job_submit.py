@@ -84,7 +84,7 @@ def cmd_job_submit(args, *, ports):
     root = Path(ports.git.root(str(ports.cwd)))
     if ports.held_ticket is not None and ports.held_ticket(ports.env):
         return cmd_test([*o["flags"], "--", *o["cmd"]], ports=ports)
-    ports, key, refusal = run_dir_group(root, o["scope"], o["key"], ports=ports)
+    ports, key, refusal = run_dir_group(root, o["scope"], o["key"], entry="submit", ports=ports)
     if key != o["key"]:
         _set_key(o, key)
     test_args = [*o["flags"], "--", *o["cmd"]]
