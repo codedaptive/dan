@@ -885,6 +885,7 @@ owns = [
         "zone/tests/integration/test_move_zones_docs.py",
         "tests/program/integration/test_land_history.py",
         "tests/runtime/integration/test_backup_exclusions.py",
+        "tests/shared/integration",
         ]
 deps = ["land", "buildq", "zonetool", "runtime"]
 job = "Shared: the shared Dan packages, checkout policies, jj library and remaining share helpers, and their tests."
