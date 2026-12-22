@@ -4,6 +4,7 @@ import pytest
 from dan.fakes.ccjin import Check
 from dan.testing.zone import Checkout
 from dan.zone.answer_gone_job import answer_gone_job
+from dan.zone.ccjin_exit import NO_VERDICT
 from dan.zone.cmd_commit_record import cmd_commit_record
 from dan.zone.cmd_covered import cmd_covered
 from dan.zone.cmd_job_submit import cmd_job_submit
@@ -42,14 +43,20 @@ def test_proves_tree_only(team, command, args, capsys):
 
 @pytest.mark.parametrize("state,code,detail", [
     ("empty", 0, "inventory 0"), ("failed", 1, "case  fail"),
+    ("remains", NO_VERDICT, "Work remains in {root}"),
 ])
-def test_proof_exit(team, state, code, detail, capsys):
+def test_proof_exit(team, state, code, detail, capsys, monkeypatch):
     if state == "empty":
         team.jin.tests.clear()
-    else:
+    elif state == "failed":
         team.jin.files["pkg/x"] = "bad"
+    else:
+        monkeypatch.setattr(team.jin, "prove", lambda root, **kw: dict(
+            exit=5, tests=[], refusal=None, findings=[], feedback=[],
+            inventory=1, answered=0, ran=0, remaining=1,
+        ))
     assert cmd_test(["--", "ignored"], ports=team) == code
-    assert detail in capsys.readouterr().out
+    assert detail.format(root=team.cwd) in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("reader", [cmd_commit_record, cmd_test_status])

@@ -22,6 +22,10 @@ def prove(root, *, ports, commit=None):
     code = proof["exit"]
     if code in (0, 1):
         return code
+    if code == 5:
+        print(f"Work remains in {root}. Run ccjin prove --level {level} there "
+              "until it no longer exits 5, then submit again.")
+        return NO_VERDICT
     reason = "refused" if code == 3 else "cannot run"
     print(f"ccjin prove {reason}: {proof['refusal'] or proof['findings']}")
     return NO_VERDICT
