@@ -1,4 +1,4 @@
-from dan.runtime.backup_target import INVALID_MIRROR
+from dan.paths.backup_target import INVALID_MIRROR
 from dan.runtime.git import git
 
 
