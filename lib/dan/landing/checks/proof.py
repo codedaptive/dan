@@ -37,10 +37,9 @@ def gate(
     base: str | None = None,
     timing: tuple[str, str, str] | None = None,
 ) -> Proof:
-    try:
-        proof = ports.jin.prove(folder, level=level, base=base, env=team_env(ports, team, None))
-    except JinError as exc:
-        _cannot_run(ports, team, str(exc))
+    proof = _prove(ports, team, folder, level, base)
+    if proof["exit"] == 5:
+        proof = _prove(ports, team, folder, level, base)
     code = proof["exit"]
     if code == 4:
         _cannot_run(ports, team, proof["refusal"] or str(proof["findings"]))
@@ -56,6 +55,8 @@ def gate(
         for row in proof["tests"]:
             if row["outcome"] in ("fail", "error") or row["disputed"]:
                 ports.emit(f"{row['test']}: result {row['result_id']}", file=ports.stderr())
+        if code == 5:
+            ports.emit(f"Work remains in {folder}. Run ccjin prove there until it no longer exits 5.", file=ports.stderr())
     return proof
 
 
@@ -73,6 +74,13 @@ def prove_commit(ports: LandingPorts, team: LandingTeam, commit: str) -> Proof:
             ports.git_history.remove_worktree(str(team.repo), str(tree), force=1)
     finally:
         ports.files.discard_folder(scratch)
+
+
+def _prove(ports, team, folder, level, base):
+    try:
+        return ports.jin.prove(folder, level=level, base=base, env=team_env(ports, team, None))
+    except JinError as exc:
+        _cannot_run(ports, team, str(exc))
 
 
 def _cannot_run(ports, team, detail):
