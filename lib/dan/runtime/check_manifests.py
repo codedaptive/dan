@@ -6,6 +6,7 @@ from dan.manifest import reader
 from dan.model.errors import FileError, JjError, TextError
 from dan.paths.program_name import program_name
 from dan.ports.session import ManifestPorts
+from dan.runtime.check_branches import check_branches
 from dan.runtime.owns_overlaps import owns_overlaps
 
 
@@ -44,8 +45,10 @@ def _check(ports: ManifestPorts, m: Path, overlaps: list[str]) -> str | None:
     except Exception as e:
         overlaps.append(f"WARNING {m.name} (overlap scan): {type(e).__name__}: {e}")
 
-    what = "history"
+    what = "branches"
     try:
+        check_branches(text)
+        what = "history"
         if problem := ports.history_problem(m):
             raise JjError(problem)
         what = program_name("codeteam")
