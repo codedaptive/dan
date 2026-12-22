@@ -35,6 +35,7 @@ class Team(TypedDict, total=False):
     seats: dict[str, str]
     assistants: list[dict]
     land: dict
+    memory: dict
     v2: dict
     session_cache_ttl: str
     env: dict[str, str]

@@ -33,7 +33,7 @@ The remaining callers are listed below. W3b moved patrol, agent checks, helper t
 - `bin/buildq/watchdog/sweep_disk.py:34,62,69,74,79`
 - `bin/buildq/watchdog/sweep_queue.py:25,51`
 - `bin/codeteam-mail-forward:31`
-- `bin/codeteam-question:85`
+- `bin/codeteam-question:98`
 - `bin/codeteam-slot:176,180,240,241,244,250,277,279,291,322`
 - `bin/codeteam-type-all:68,85,117,122`
 - `bin/land_v55/ask_review.py:31`
@@ -301,7 +301,7 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `bin/buildq/watchdog/clear_incremental.py:35`
 - `bin/buildq/watchdog/sccache_cap.py:17`
 - `bin/buildq/watchdog/sweep_disk.py:46`
-- `bin/codeteam-question:59`
+- `bin/codeteam-question:51`
 - `bin/land_v55/core/shared/team.py:8`
 - `bin/land_v55/session/check_manifests/main.py:10`
 - `bin/land_v55/session/check_team/check.py:19`
@@ -360,7 +360,7 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `bin/buildq/runner/trim_hold_log.py:32`
 - `bin/codeteam-mail-forward:87`
 - `bin/codeteam-move:66`
-- `bin/codeteam-question:105`
+- `bin/codeteam-question:113`
 - `bin/codeteam-slot:143`
 - `bin/land_v55/cmd_backfill_wos.py:36`
 - `bin/land_v55/core/queue/cmd_land_next.py:14`
@@ -405,7 +405,7 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `bin/buildq/runner/warm_held.py:14`
 - `bin/buildq/watchdog/warm_held.py:12`
 - `bin/codeteam-mail-forward:50`
-- `bin/codeteam-question:82`
+- `bin/codeteam-question:95`
 - `bin/codeteam-slot:131,194`
 - `bin/land_v55/core/landing/lock.py:9,14`
 - `bin/land_v55/core/landing/prepare.py:17`
@@ -451,7 +451,7 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `bin/buildq/runner/runner_hold_log.py:54`
 - `bin/buildq/runner/runner_start.py:138`
 - `bin/codeteam-mail-forward:30`
-- `bin/codeteam-question:81,100`
+- `bin/codeteam-question:94,108`
 - `bin/land_v55/accepted_publications.py:28`
 - `bin/land_v55/append_load_log.py:8`
 - `bin/land_v55/append_tool_check.py:12`
@@ -536,7 +536,7 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `bin/buildq/xcode/moot_scheme.py:21`
 - `bin/codeteam-mail-forward:54,61`
 - `bin/codeteam-move:23,65`
-- `bin/codeteam-question:59,64,83,89`
+- `bin/codeteam-question:51,65,85,96`
 - `bin/codeteam-slot:63,250,262,288,304`
 - `bin/land_v55/approval_files.py:13`
 - `bin/land_v55/carry_review_fails.py:42`
@@ -974,7 +974,7 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `bin/codeteam:129,162`
 - `bin/codeteam-buildq:35`
 - `bin/codeteam-mail-forward:45,80`
-- `bin/codeteam-question:57,64,83,89`
+- `bin/codeteam-question:49,65,84,96`
 - `bin/codeteam-slot:47,156`
 - `bin/land_v55/ccjin_g7_steps.py:49,52`
 - `bin/land_v55/ccjin_zit.py:79`
