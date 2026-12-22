@@ -19,11 +19,7 @@ def _path_group(root: Path, path: Path, ports) -> tuple[str | None, Path | None]
         return (kind if kind in ("integration", "validation") else None), None
     if rel == Path("tests/validation") and is_dir(path, ports=ports):
         return "validation", None
-    group, rust_target = _rust_group(root, path, ports)
-    if group or not is_dir(path, ports=ports) or ports.files.exists(path / "Cargo.toml"):
-        return group, rust_target
-    kind = ports.rules.folder_kind(f"{rel}/x")
-    return (kind if kind in ("integration", "validation") else None), None
+    return _rust_group(root, path, ports)
 
 
 def _rust_group(root: Path, path: Path, ports) -> tuple[str | None, Path | None]:
