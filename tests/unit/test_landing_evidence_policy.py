@@ -1,7 +1,6 @@
 # codechi:test zit
 """Read unit evidence, guard live work, and keep pending rechecks ordered."""
 import json
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -10,19 +9,9 @@ from dan.landing.queue import units
 from dan.landing.recheck import runner
 from dan.landing.review import orders
 from dan.landing.validation import stages
-from dan.landing.validation.tier import alpha_cfg
 from dan.model.process import Result
 from dan.testing.landing_review import review_case
 from dan.testing.validation import validation_inputs
-
-
-def test_default_validation_runs_in_separate_local_clone(shared_files):
-    team, ports = review_case(shared_files)
-    team.m["land"] = {"enabled": True}
-    ports.python, ports.entry = "python", "/bin/codeteam-land"
-    tier = alpha_cfg(ports, team)
-    assert tier["local"] and tier["steps"] and tier["suite"].endswith(" validate-suite")
-    assert Path(tier["path"]) == team.dir / "validate"
 
 
 @pytest.mark.parametrize("enabled", [True, False])

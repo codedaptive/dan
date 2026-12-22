@@ -3,10 +3,10 @@ from pathlib import Path
 
 import dan.landing.checks.off_path as off_path
 import dan.landing.landing.failure as landing_failure
-from dan.landing.checks.bare_test import bare_test
+from dan.landing.checks.bare_test_id import bare_test_id
 from dan.landing.checks.base_failure_lines import base_failure_lines
 from dan.landing.checks.held_failure import held_failure
-from dan.landing.checks.names_test import names_test
+from dan.landing.checks.failure_mentions import failure_mentions
 from dan.landing.folders.ting_index import forget_folder, index_folder
 from dan.landing.landing.placement import PLACE
 from dan.landing.landing.workspace import team_env
@@ -38,7 +38,7 @@ def base_rows(ports: LandingPorts, team: LandingTeam, base: str, paths: list[str
 
 def _suspects(rows: list[dict[str, str]], failures: list[str]) -> set[str]:
     reds = [row["test"] for row in rows if row["outcome"] in ("fail", "error")]
-    return {failure for failure in failures if any(names_test(test, failure) for test in reds)}
+    return {failure for failure in failures if any(failure_mentions(test, failure) for test in reds)}
 
 
 def drop_base_reds(
@@ -46,7 +46,7 @@ def drop_base_reds(
 ) -> list[str]:
     if not jin2(team.m):
         return failures
-    paths = [bare_test(failure).partition(":")[0] for failure in failures]
+    paths = [bare_test_id(failure).partition(":")[0] for failure in failures]
     suspects = _suspects(base_rows(ports, team, rec["base"], paths), failures)
     base_lines = base_failure_lines(ports, team, rec) if suspects else []
     remaining = []

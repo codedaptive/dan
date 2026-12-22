@@ -34,9 +34,6 @@ def folder_at_once(tree: str | Path, folder: str, group: str, *, ports: LandingP
 
     runs = json.dumps([[str(Path(folder) / name), argv(name)] for name in names])
     command = f"python3 -c {shlex.quote(ports.runner)} {ports.parallelism} {shlex.quote(runs)}"
-    # zone-tool test runs it in place, outside the build queue, under the shared hang rule: its `zone-test: HUNG`
-    # line and exit 124 are what step_outcome reads as HUNG. The group is set on zone-tool itself, so its record
-    # names the group, and the scripts inherit it.
     return [(f"{group} tests ({folder})",
              (f"CODETEAM_TEST_GROUP={shlex.quote(group)} GROUP={shlex.quote(group)} "
              f"{shlex.quote(str(ports.bin_dir / 'zone-tool'))} test --key {shlex.quote(f'validate {folder} test-group={group}')}"

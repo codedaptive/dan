@@ -7,6 +7,7 @@ from pathlib import Path
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
 from dan.landing.folders.detached_line import remove_detached
 from dan.landing.folders.guards import require_v55
+from dan.landing.folders.leftover import leftover
 from dan.landing.folders.lock_only import check_dirty_removal
 from dan.landing.folders.retirement import (
     gone_workspace,
@@ -20,7 +21,7 @@ from dan.landing.queue.entries import entry_path
 from dan.landing.shared.cache import cache_shell
 from dan.landing.shared.commands import die
 from dan.landing.shared.findings import raise_security_findings
-from dan.model.errors import JjError
+from dan.model.errors import GitError, JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -98,17 +99,24 @@ def _save_and_discard(ports: LandingPorts, team: Team, tree: Path, rec: dict) ->
     return saved
 
 
-def _remove_folder(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, force: bool, drop: bool) -> None:
+def _remove_folder(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, force: bool, drop: bool) -> str:
     forget_folder(ports, tree)
     checked = force and ports.files.is_dir(tree) and own_work_tree(ports, tree)
     saved = _save_and_discard(ports, team, tree, rec) if checked else None
     if not drop:
         if (not force or checked) and remove_detached(ports, team, rec, tree):
-            return
+            return "git worktree remove ran"
         tip = uncontained_tip(ports.git_history, str(tree), rec["zone"]) if checked else None
+        request = f"req/{rec['zone']}/{rec['workspace']}"
+        try:
+            found = any(w.branch == f"refs/heads/{request}" for w in ports.git_history.worktrees(str(team.repo)))
+        except GitError:
+            found = False
         try:
             ports.history.remove_folder(team.repo, rec["workspace"])
-            return
+            if found:
+                return "ccwuji folder remove answered ok"
+            return f"no git worktree on {request}, so nothing was removed"
         except JjError as error:
             zone, name = re.escape(rec["zone"]), re.escape(rec["workspace"])
             refusal = rf"branch (?:refs/heads/)?req/{zone}/{name}(?: of .+?)? is not contained in (?:refs/heads/)?zone/{zone}"
@@ -125,6 +133,7 @@ def _remove_folder(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, fo
                     raise
         _back_up(ports, tree, rec, tip, saved)
     ports.history.wuji.remove(team.repo, tree, drop=True)
+    return "ccwuji folder remove --drop answered ok"
 
 
 def _back_up(ports: LandingPorts, tree: Path, rec: dict, tip: str | None, saved: Path | None) -> None:
@@ -160,19 +169,23 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     to the zone (a record the request's history tracks rides in the ccwuji join). A folder still there after the
     removal (or made again since, as a test run's cache) that is a real directory inside the team's wo/ folder holding
     only generated entries (cache_shell) is deleted here; any other is kept. If the folder is still there afterwards,
-    this dies, so the caller records the removal only when this returns. Once it is gone, each finding is raised to the orchestrator (raise_security_findings); an unjoined folder was removed
-    without a join, so no publish files its findings: they are raised only."""
+    this exits 5 naming what remains, its git state and the removal outcome. The caller records removal only on
+    return. Once the folder is gone, each finding is raised to the orchestrator (raise_security_findings); an
+    unjoined folder was removed without a join, so no publish files its findings: they are raised only."""
     tree = Path(rec["tree"])
     findings, fails = read_reviews(ports, rec, tree)
     with hold_reviews(ports, team, rec, findings, fails) as states:
         if ports.files.is_dir(tree):
-            # The zone tool's records, not work: they go before the folder's removal.
             for record in ports.files.glob(tree, '.test-record*'):
                 if is_file(record, ports=ports) and not ports.files.is_link(record):
                     ports.files.remove(record)
-        _remove_folder(ports, team, rec, tree, force=force, drop=drop)
-        if cache_shell(ports, tree) and ports.files.resolve(team.root / "wo") in ports.files.resolve(tree).parents:
-            ports.files.remove_tree(tree)
+        reason = _remove_folder(ports, team, rec, tree, force=force, drop=drop)
+        if cache_shell(ports, tree):
+            wo = ports.files.resolve(team.root / "wo")
+            if wo in ports.files.resolve(tree).parents:
+                ports.files.remove_tree(tree)
+            else:
+                reason += f"; outside {wo}"
         if ports.files.is_link(tree) or ports.files.exists(tree):
-            die(ports, f"{rec['wo']}: {tree} is still there; nothing recorded")
+            die(ports, f"{rec['wo']}: {tree} is still there; nothing recorded. {leftover(ports, team, tree, reason)}")
     raise_security_findings(team, rec, findings, states)

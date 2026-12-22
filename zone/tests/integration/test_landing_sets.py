@@ -398,3 +398,26 @@ def test_cut_without_with_includes_all_named_set_partners(named_set_case):
     zone, selected = _cut_zone_and_partners(ports, team, "app", "APP", False, False, None)
     assert zone == "app"
     assert set(selected or []) == {"web", "api"}
+
+
+def test_squash_sources_handles_large_tip_batch(named_set_case):
+    ports, team, git = named_set_case
+    base = git("rev-parse", "main")
+    fake_tips = [f"{(1 << 156) + index:040x}" for index in range(1800)]
+    tips = [base, *fake_tips]
+    records = []
+    parent = base
+    for mark, tip in enumerate(tips, start=1):
+        message = f"squash {mark}\n\nWuji-Squash-Of: {tip}\n"
+        records.append(
+            f"commit refs/heads/zone/app\nmark :{mark}\nauthor Test <test@example.invalid> 1700000000 +0000\n"
+            f"committer Test <test@example.invalid> 1700000000 +0000\ndata {len(message.encode())}\n{message}"
+            f"from {parent}\n\n"
+        )
+        parent = f":{mark}"
+    imported = ports.proc.run(["git", "fast-import"], cwd=team.repo, stdin="".join(records).encode())
+    assert imported.returncode == 0, imported.error_text()
+
+    actual = partners._squash_sources(ports, team.repo, "refs/heads/zone/app")
+
+    assert sorted(actual) == [base]

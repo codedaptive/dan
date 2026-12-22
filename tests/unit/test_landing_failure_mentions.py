@@ -14,10 +14,10 @@ from dan.landing.checks.held_failure import held_failure
     pytest.param("tests/app/test_a.py::test_x", "tests/app/test_b.py:3 test_x", False, id="other-file"),
     pytest.param("", "tests/app/test_a.py:3 test_x", False, id="empty-id"),
 ])
-def test_names_test(test, failure, expected):
-    from dan.landing.checks.names_test import names_test
+def test_failure_mentions(test, failure, expected):
+    from dan.landing.checks.failure_mentions import failure_mentions
 
-    assert names_test(test, failure) is expected
+    assert failure_mentions(test, failure) is expected
 
 
 @pytest.mark.parametrize("lines,expected", [

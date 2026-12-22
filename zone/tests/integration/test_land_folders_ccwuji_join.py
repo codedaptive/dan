@@ -28,6 +28,33 @@ from test_landing_folder_removal import _real_request
 
 
 @pytest.mark.parametrize(
+    "cat_result,tokens",
+    [
+        pytest.param(Result(1, b"", b"fatal: cat-file failed\n"), ("fatal: cat-file failed",), id="stderr"),
+        pytest.param(Result(1, b"", b""), ("exit 1", "stdout: (empty)"), id="exit-without-output"),
+        pytest.param(Result(-9, b"b" * 40 + b" commit\n", b""), ("SIGKILL", "-9", "b" * 40 + " commit"),
+                     id="signal-with-output"),
+    ],
+)
+def test_squash_sources_failure_names_result(tmp_path, capsys, cat_result, tokens):
+    ports = folder_case()
+    tip = "a" * 40
+
+    def git(call):
+        if call.argv[1] == "log":
+            return 0, Result(0, f"{tip}\n".encode())
+        return 0, cat_result
+
+    ports.proc.programs["git"] = git
+    with pytest.raises(SystemExit) as stopped:
+        partners._squash_sources(ports, tmp_path, "refs/heads/zone/app")
+
+    assert stopped.value.code == 1
+    message = capsys.readouterr().err
+    assert all(token in message for token in tokens)
+
+
+@pytest.mark.parametrize(
     "zone,members,partners,changed,expected_exit,expected_locks,expected_with",
     [
         ("app", None, [], None, None, ["zone/app"], ()),

@@ -1,4 +1,4 @@
-"""cmd_tool_check: the tool-check command, tool_check at the git top of the current folder."""
+"""tool-check runs in the folder recorded for --wo, or at the current folder's git top."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from dan.buildq.read_json import read_json
 from dan.landing.checks.base_did_not_build import base_did_not_build
 from dan.landing.checks.context import tool_check_base, tool_check_key
 from dan.landing.checks.did_not_build import did_not_build
+from dan.landing.checks.git_lfs_missing import git_lfs_missing
 from dan.landing.checks.off_merge import off_merge
 from dan.landing.checks.record import record_tool_check
 from dan.landing.checks.tools import (
@@ -25,24 +26,25 @@ from dan.ports.team import LandingTeam as Team
 
 
 def cmd_tool_check(ports: LandingPorts, team: Team, a: object) -> None:
-    """Run tool_check at the git top of the current folder on a.paths, its findings and result recorded under a.wo's
-    key (tool_check_key), and exit with its result. If a.wo has a recorded folder other than the git top, name it
-    and exit 2 without running or recording the check. When git rev-parse fails the check could not run:
-    the last line is "tool-check: REFUSED: the check could not run: <why>" and the exit is 2."""
-    try:
-        git = ports.run_tool(["git", "rev-parse", "--show-toplevel"])
-        why = f"git rev-parse --show-toplevel exited {git.returncode}: {git.stderr.strip()}" if git.returncode else ""
-    except OSError as e:
-        why = f"git rev-parse: {e}"
-    if why:
-        ports.output(f"tool-check: REFUSED: the check could not run: {why}")
-        raise SystemExit(COULD_NOT_RUN)
-    top = Path(git.stdout.strip())
+    """Run tool_check from anywhere in a.wo's recorded folder, taking relative paths from that folder.
+    Without a recorded folder, run at the current folder's git top, refusing with exit 2 if rev-parse fails.
+    Record findings and the result under a.wo's key (tool_check_key) and exit with the result."""
     rec = read_json(ports.files, team.wo_file(a.wo)) if a.wo else None
-    if isinstance(rec, dict) and "tree" in rec and ports.files.resolve(Path(rec["tree"])) != ports.files.resolve(top):
-        ports.output(f"tool-check: REFUSED: {a.wo} runs in its own folder {rec['tree']}; run tool-check there")
-        raise SystemExit(COULD_NOT_RUN)
-    raise SystemExit(tool_check(ports, team, top, a.wo, a.paths))
+    if isinstance(rec, dict) and "tree" in rec:
+        top = Path(rec["tree"])
+        paths = [p if Path(p).is_absolute() else str(top / p) for p in a.paths]
+    else:
+        try:
+            git = ports.run_tool(["git", "rev-parse", "--show-toplevel"])
+            why = f"git rev-parse --show-toplevel exited {git.returncode}: {git.stderr.strip()}" if git.returncode else ""
+        except OSError as e:
+            why = f"git rev-parse: {e}"
+        if why:
+            ports.output(f"tool-check: REFUSED: the check could not run: {why}")
+            raise SystemExit(COULD_NOT_RUN)
+        top = Path(git.stdout.strip())
+        paths = a.paths
+    raise SystemExit(tool_check(ports, team, top, a.wo, paths))
 
 
 # cctao's exit codes (Tao's caller contract, S-15; SPEC-baseline's precedence 1, 5, 3, 4, 6, 0): 0 clean or
@@ -99,7 +101,8 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
     else 2. No findings are recorded when cctao's exit code or report is wrong.
 
     First the root files top lacks (missing_root_files) print as "tool-check: <top> lacks <files> that the repo has";
-    then, under cctao, a missing rule file means the check could not run: "<rules> missing at the repository top".
+    then, under cctao, a missing rule file means the check could not run: "<rules> missing at the repository top"; and
+    under cctao, a tracked file with filter=lfs and git-lfs off PATH means it could not run: "git-lfs not on PATH".
     A named member off its landing set's merge (off_merge) could not run on the right tree: the last line is
     "tool-check: REFUSED: the check could not run: <why>", the exit is 2 and nothing is recorded; a lookup that raises
     is a check that could not run. When cctao's exit 5 says a rule failed on the base (base_did_not_build), retry cctao
@@ -129,6 +132,8 @@ def _check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: li
         ports.output(f"tool-check: {top} lacks {', '.join(lacks)} that the repo has")
     if command is None and not ports.files.exists((top / rules)):
         raise _CouldNotRun(f"{rules} missing at the repository top")
+    if command is None and git_lfs_missing(ports, top):
+        raise _CouldNotRun("git-lfs not on PATH")
     mode = "compare"
     try:
         base = tool_check_base(ports, team, top)

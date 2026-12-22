@@ -96,7 +96,8 @@ def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
     tip = "tip"
     monkeypatch.setattr(gate, "integration_tip", lambda *_: tip)
     path = team.dir / LANDING_FILE
-    team.save_record(path, {"time": "t", "base": "origin", "position": tip, "g7": [{"step": "legacy"}]})
+    team.save_record(path, {"time": "t", "base": "origin", "position": tip, "g7": [{"step": "legacy"}],
+                            "g7_result": {"steps": [{"step": "legacy", "outcome": "PASS"}], "passed": 1, "failed": 0}})
     with pytest.raises(SystemExit) as stop:
         g7.cmd_g7_run(ports, team, None)
     assert stop.value.code == 0
@@ -107,8 +108,8 @@ def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
     assert row["g7_tested"] == tip and row["result_ids"]
 
 
-@pytest.mark.parametrize("scenario", ["plans-and-runs", "empty-plan", "changed-between"],
-                         ids=["plans-and-runs", "empty-plan", "changed-between"])
+@pytest.mark.parametrize("scenario", ["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between"],
+                         ids=["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between"])
 def test_g7_run_plans_missing_steps(case, capsys, scenario):
     ports, team = case
     ports.pid = g7_marker(ports, "live")["g7_pid"]
@@ -131,10 +132,12 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
 
     def shell(invocation):
         runs.append(invocation)
-        return 0, Result(0)
+        if scenario == "runs-and-fails":
+            return 0, Result(1)
+        return 0, Result(0, b"zone-test: PASS (exit 0, 1.0s); record .test-record-0271a3d94d89.json\n")
 
     ports.proc.programs["/bin/sh"] = shell
-    if scenario == "plans-and-runs":
+    if scenario in ("plans-and-runs", "runs-and-fails"):
         ports.zone_steps = lambda *args, **kwargs: [("app", "run tests")]
     elif scenario == "changed-between":
         def zone_steps(*args, **kwargs):
@@ -155,6 +158,16 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
         assert runs[0].cwd == team.root / INTEGRATION_FOLDER
         assert runs[0].argv == ("/bin/sh", "-c", planned[0]["command"])
         assert capsys.readouterr().out.splitlines()[-1] == "g7-run: 1 of 1 steps passed"
+        assert row["g7_result"] == {
+            "steps": [{"step": "app", "outcome": "PASS", "records": [".test-record-0271a3d94d89.json"]}],
+            "passed": 1, "failed": 0,
+        }
+    elif scenario == "runs-and-fails":
+        assert stop.value.code == 3
+        assert row.get("g7_failed") == ["app"]
+        assert row["g7_result"] == {
+            "steps": [{"step": "app", "outcome": "FAIL"}], "passed": 0, "failed": 1,
+        }
     elif scenario == "empty-plan":
         assert stop.value.code == 0
         assert row.get("g7") == [] and "g7_started" not in row

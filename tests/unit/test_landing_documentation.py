@@ -1,8 +1,14 @@
 # codechi:test zit
 """Document policy and squash trailers, independent of the landing entry."""
 
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import pytest
 from dan.fakes.team import RequestTeam
+from dan.landing.documents.squash import cmd_docs_land, request_squash_ref
+from dan.model.errors import JjError
 from dan.landing.approval.squash import with_doc_levels
 from dan.landing.landing.documentation import code_read_docs, doc_fix_crew_docs, doc_fix_crew_refusal
 from dan.testing.landing_folders import folder_case
@@ -238,3 +244,43 @@ def test_review_job(landing_case, verdict):
         assert jobs.record_docs_review(team.root, "tip", path) == (1 if verdict == "FIX" else None)
         item = jobs.docs_next(team.root)
         assert (item["kind"] == "fix" and item["report"] == str(path)) if verdict == "FIX" else item is None
+
+
+@pytest.mark.parametrize("approved, expected_exit", [(True, None), (False, 5)], ids=["approved", "refused"])
+def test_cmd_docs_land_uses_registered_request(landing_case, approved, expected_exit):
+    ports, team = landing_case
+    team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107", "zone_boundary": "base"})
+    calls = []
+
+    def wuji(args, repo):
+        calls.append(args)
+        if args[3] != "rwt-docs-follow-107":
+            raise JjError(f"ccwuji squash refused: orc/{args[3]} is not a request of zone orc")
+        return {"change_id": "change-1", "commit": "commit-1"}
+
+    ports.workflow = SimpleNamespace(codeteam_ccwuji=wuji, zit_lock=lambda *args: nullcontext())
+    ports.commit_header = Mock(return_value=(["parent"], ["Wuji-Squash-Of: source"]))
+    ports.history_git = Mock(side_effect=[SimpleNamespace(stdout=""), SimpleNamespace(stdout="docs: follow squash x\n")])
+    ports.docs_seat_squash = Mock(return_value=approved)
+    ports.output = Mock()
+    exit_code = None
+    try:
+        cmd_docs_land(ports, team, SimpleNamespace(wo="docs-follow-107"))
+    except SystemExit as exc:
+        exit_code = exc.code
+
+    expected_calls = [["squash", "orc", "--only", "rwt-docs-follow-107", "--message=docs: land docs-follow-107"]]
+    if not approved:
+        expected_calls.append(["withdraw", "orc", "--only", "rwt-docs-follow-107"])
+    assert calls == expected_calls
+    assert exit_code == expected_exit
+    assert ports.docs_seat_squash.call_args.args[1] == "docs:docs-follow-107"
+
+
+def test_request_squash_ref_finds_registered_request(landing_case):
+    ports, team = landing_case
+    ports.history_git = Mock(side_effect=[
+        SimpleNamespace(stdout="refs/wuji/request-squash/orc/rwt-docs-follow-107 commit-1\n"),
+        SimpleNamespace(stdout="change-1\n"),
+    ])
+    assert request_squash_ref(ports, team, "docs:docs-follow-107") == ("orc", "commit-1", "change-1")

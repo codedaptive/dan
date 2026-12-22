@@ -24,6 +24,7 @@ def setup(ports, monkeypatch, tmp_path):
     git = Mock(return_value=SimpleNamespace(returncode=0, stdout=str(top) + "\n", stderr=""))
     cctao = Mock(return_value=SimpleNamespace(returncode=0, stdout='{"exit":0,"findings":[]}', stderr=""))
     recorder = Mock(return_value=["W#1"])
+    tool_check_recorder = Mock()
     key = Mock(return_value="W")
     base = Mock(return_value="base-sha")
     monkeypatch.setattr(subject, "tool_check_base", lambda deps, *a, **kw: base(*a, **kw))
@@ -34,11 +35,12 @@ def setup(ports, monkeypatch, tmp_path):
 
     ports.proc.programs["git"] = rev_parse
     ports.proc.run = Mock(wraps=ports.proc.run)
+    ports.which = Mock(return_value="/opt/homebrew/bin/git-lfs")
     ports.missing_root_files = lambda team, top: [
         f for f in team.c("root_files", []) if ports.files.exists(team.repo / f) and not ports.files.exists(top / f)
     ]
     monkeypatch.setattr(subject, "off_merge", lambda *a, **kw: None)
-    monkeypatch.setattr(subject, "record_tool_check", Mock())
+    monkeypatch.setattr(subject, "record_tool_check", tool_check_recorder)
     monkeypatch.setattr(subject, "cctao_check_run", lambda deps, *a, **kw: cctao(*a, **kw))
     monkeypatch.setattr(subject, "tool_check_key", lambda deps, *a, **kw: key(*a, **kw))
     monkeypatch.setattr(subject, "record_tool_findings", lambda deps, *a, **kw: recorder(*a, **kw))
@@ -48,6 +50,7 @@ def setup(ports, monkeypatch, tmp_path):
         git=git,
         cctao=cctao,
         recorder=recorder,
+        tool_check_recorder=tool_check_recorder,
         key=key,
         base=base,
         top=top,
@@ -244,7 +247,7 @@ def test_cctao_runtime_error_cannot_run(setup, capsys):
 
 
 @pytest.mark.parametrize(
-    "missing_rules,missing_root,code,stdout,exit_code,expected,cctao_called",
+    "missing_rules,missing_root,code,stdout,exit_code,expected,cctao_called,lfs,git_lfs",
     [
         pytest.param(
             False,
@@ -257,6 +260,8 @@ def test_cctao_runtime_error_cannot_run(setup, capsys):
                 "tool-check: REFUSED: the check could not run: cctao exited 2",
             ],
             True,
+            False,
+            "/opt/homebrew/bin/git-lfs",
             id="cctao-stdout-reason",
         ),
         pytest.param(
@@ -269,6 +274,8 @@ def test_cctao_runtime_error_cannot_run(setup, capsys):
                 "tool-check: REFUSED: the check could not run: tao.toml missing at the repository top",
             ],
             False,
+            False,
+            "/opt/homebrew/bin/git-lfs",
             id="missing-rules",
         ),
         pytest.param(
@@ -282,6 +289,8 @@ def test_cctao_runtime_error_cannot_run(setup, capsys):
                 "tool-check: clean",
             ],
             True,
+            False,
+            "/opt/homebrew/bin/git-lfs",
             id="missing-root-file",
         ),
         pytest.param(
@@ -295,13 +304,77 @@ def test_cctao_runtime_error_cannot_run(setup, capsys):
                 "tool-check: REFUSED: the check could not run: tao.toml missing at the repository top",
             ],
             False,
+            False,
+            "/opt/homebrew/bin/git-lfs",
             id="missing-rules-and-root",
+        ),
+        pytest.param(
+            False,
+            False,
+            0,
+            '{"exit":0,"findings":[]}',
+            2,
+            [
+                "tool-check: REFUSED: the check could not run: git-lfs not on PATH",
+            ],
+            False,
+            "lfs",
+            None,
+            id="lfs-git-lfs-missing",
+        ),
+        pytest.param(
+            False,
+            False,
+            0,
+            '{"exit":0,"findings":[]}',
+            0,
+            ["tool-check: clean"],
+            True,
+            "lfs",
+            "/opt/homebrew/bin/git-lfs",
+            id="lfs-git-lfs-on-path",
+        ),
+        pytest.param(
+            False,
+            False,
+            0,
+            '{"exit":0,"findings":[]}',
+            0,
+            ["tool-check: clean"],
+            True,
+            "unspecified",
+            None,
+            id="no-lfs-git-lfs-missing",
         ),
     ],
 )
 def test_could_not_run_says_why(
-    ports, setup, capsys, missing_rules, missing_root, code, stdout, exit_code, expected, cctao_called
+    ports,
+    setup,
+    capsys,
+    missing_rules,
+    missing_root,
+    code,
+    stdout,
+    exit_code,
+    expected,
+    cctao_called,
+    lfs,
+    git_lfs,
 ):
+    ports.which.return_value = git_lfs
+    if lfs:
+        setup.git.side_effect = lambda argv: SimpleNamespace(
+            returncode=0,
+            stdout=(
+                "app/a.py\0"
+                if argv == ["git", "ls-files", "-z"]
+                else f"app/a.py\0filter\0{lfs}\0"
+                if argv == ["git", "check-attr", "-z", "--stdin", "filter"]
+                else str(setup.top) + "\n"
+            ),
+            stderr="",
+        )
     if missing_rules:
         ports.files.remove(setup.top / "tao.toml")
     if missing_root:
@@ -315,6 +388,8 @@ def test_could_not_run_says_why(
         setup.cctao.assert_called_once()
     else:
         setup.cctao.assert_not_called()
+    if lfs == "lfs" and git_lfs is None:
+        assert setup.tool_check_recorder.call_args.args[5] == 2
 
 
 @pytest.mark.parametrize("stdout,stderr,retry,mode,crates", [

@@ -1,6 +1,6 @@
 import re
 
-from dan.landing.checks.names_test import names_test
+from dan.landing.checks.failure_mentions import failure_mentions
 from dan.landing.landing.placement import PLACE
 
 
@@ -12,6 +12,6 @@ def held_failure(lines: list[str], failure: str) -> bool:
         recorded = re.match(PLACE, line)
         if place and recorded and recorded.groups() == place.groups():
             return True
-        if names_test(line.partition(": ")[0], failure):
+        if failure_mentions(line.partition(": ")[0], failure):
             return True
     return False

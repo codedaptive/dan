@@ -20,7 +20,6 @@ def alpha_cfg(ports: LandingPorts, team):
         return {"local": True, "path": str(team.repo), "host": "local"}
     a = team.cfg.get("alphallm") or team.cfg.get("validate") or {}
     if not a and "land" in team.m:
-        # Keep validation separate from the work order and recheck trees so later landings cannot change its inputs.
         a = {"local": True, "path": str(team.dir / "validate"), "toolchain": ["true"], "steps": True,
              "suite": f"{shlex.quote(ports.python)} {shlex.quote(str(ports.entry))} "
                       f"{shlex.quote(str(team.manifest))} validate-suite"}
