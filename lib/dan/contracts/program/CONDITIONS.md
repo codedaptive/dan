@@ -58,7 +58,7 @@
 
 ## ccjin
 
-- Private Jin stores separate recording from read-only proof queries — lib/dan/contracts/test_ccjin.py::test_unrecorded
+- A private Jin store proves an unrecorded project at zut and rit with exit 0 and no refusal — lib/dan/contracts/test_ccjin.py::test_unrecorded
 - Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/test_ccjin.py::test_batches
 - Legacy prove refuses implicit selection without running checks — lib/dan/contracts/test_ccjin.py::test_legacy_selection_required
 

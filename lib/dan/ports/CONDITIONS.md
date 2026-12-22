@@ -133,7 +133,7 @@
 - Landing status preserves the selected checks and exit code — lib/dan/contracts/test_ccjin.py::test_landing_status_preserves_exit_and_selection
 - Stream the selected landing checks to their caller — lib/dan/contracts/test_ccjin.py::test_landing_streams_the_selected_checks
 - Refuse an implicit Jin 1 check selection — lib/dan/contracts/test_ccjin.py::test_refuse_implicit_selection
-- Repeated prove attempts leave an unrecorded inventory empty and return exit 3 — lib/dan/contracts/test_ccjin.py::test_unrecorded
+- An unrecorded project's prove exits 0 with no refusal or fault and runs its undeclared test, at zut and at rit — lib/dan/contracts/test_ccjin.py::test_unrecorded
 - Prove changed inputs and query a specific commit without running tests — lib/dan/contracts/test_ccjin.py::test_proof
 - Retain a failed test's ID across a read — lib/dan/contracts/test_ccjin.py::test_failed_check
 - Distinguish an unknown commit from failed tests — lib/dan/contracts/test_ccjin.py::test_unknown_commit

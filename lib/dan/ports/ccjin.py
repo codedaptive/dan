@@ -8,7 +8,7 @@ from dan.model.jin import Proof
 class Jin(Protocol):
     def prove(self, root: Path, *, level: str, base: str | None = None, within: str | None = None,
               env: dict[str, str] | None = None) -> Proof:
-        """Complete the proof, repeating the same command while work remains."""
+        """Run one proof and return its answer; exit 5 (tests left to run) is returned to the caller, not repeated."""
         ...
 
     def start_prove(self, root: Path, *, level: str, env: dict, log: str, nice: int,

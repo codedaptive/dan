@@ -144,3 +144,33 @@ def test_lost(hc_core: Terminals, hc_lost):
     lose(term.address)
     event = _event(stream, term.address, lambda event: event.type == "lost")
     assert event.reason == "signaled"
+
+
+@pytest.mark.parametrize("args,task,send,expected_prompt,exit_code", [
+    (("--session-id", "abc", "--name", "seat"), "first prompt", None, "first prompt", None),
+    ((), None, None, None, None),
+    ((), None, "first line\nsecond line — é", "first line\nsecond line — é", None),
+    ((), None, "exit the editor", "exit the editor", None),
+    ((), None, "   ", "   ", None),
+    ((), None, "/exit", None, 0),
+], ids=["first-prompt", "bare", "one-turn", "exit-prompt", "blank-prompt", "stop"])
+def test_stand_in(hc_core: Terminals, hc_spawn, tmp_path, args, task, send, expected_prompt, exit_code):
+    stream = hc_core.events(idle=5)
+    term = hc_spawn(args=args, task=task)
+    if send is not None:
+        hc_core.send(term.address, send)
+    if exit_code is not None:
+        finished = _event(stream, term.address, lambda event: event.type == "finished")
+        assert finished.exit_code == exit_code
+        return
+    if expected_prompt is None:
+        assert not any(event.terminal == term.address and event.type == "turn" for event in stream)
+        assert hc_core.get(term.address).turn == 0
+        assert not (tmp_path / "stand-in").exists()
+        return
+    _event(stream, term.address, lambda event: event.type == "status" and event.status is not None
+           and event.status.state == "working")
+    turn = _event(stream, term.address, lambda event: event.type == "turn")
+    assert (turn.turn, turn.state) == (1, "done")
+    assert hc_core.get(term.address).state == "live"
+    assert (tmp_path / "stand-in" / "prompt-1").read_text(encoding="utf-8") == expected_prompt

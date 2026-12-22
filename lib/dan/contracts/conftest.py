@@ -42,8 +42,9 @@ from dan.contracts.program.test_patrol import evidence
 from dan.contracts.program.test_proc import mac_births, priority_processes, processes
 from dan.contracts.program.test_session import command, owned
 from dan.contracts.program.test_team import sessions
-from dan.contracts.program.test_terminals import hc_core, hc_floor, hc_live, hc_lost, hc_memory, hc_spawn
+from dan.contracts.program.hc_terminals import hc_core, hc_floor, hc_live, hc_lost, hc_memory, hc_spawn
 from dan.contracts.program.test_tool_command import tool_command
+from dan.contracts.program.test_transport import seat_transport
 from dan.contracts.program.test_wuji import (
     advance_origin, approved, approved_seed, configured_seed, request_seed, wuji_seed,
     broken_wuji,
