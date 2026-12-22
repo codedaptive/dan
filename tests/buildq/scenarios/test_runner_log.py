@@ -6,14 +6,13 @@ import pytest
 
 from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.runner.say import say
-from dan.buildq.runner.serve import serve
+from dan.buildq.runner.serve_loop import serve_loop
 
 
 @pytest.mark.parametrize("errors", [
     pytest.param(2, id="stderr-raises-keeps-looping"),
-    pytest.param(0, id="sigterm-logs-cause"),
 ])
-def test_serve(errors, ports, world, monkeypatch):
+def test_serve_loop(errors, ports, world, monkeypatch):
     calls = []
 
     def tick():
@@ -32,15 +31,10 @@ def test_serve(errors, ports, world, monkeypatch):
     ports.env.pop("CODETEAM_BUILDQ_IDLE_EXIT", None)
     lock = ports.files.lock(world.q / ".runner-lock")
     with monkeypatch.context() as patch:
-        if errors:
-            patch.setattr(sys, "stderr", BrokenStderr())
-        result = serve(SimpleNamespace(ports=ports, tick=tick), world.q, lock, False)
-    assert result == 143
+        patch.setattr(sys, "stderr", BrokenStderr())
+        with pytest.raises(KeyboardInterrupt):
+            serve_loop(SimpleNamespace(ports=ports, tick=tick), world.q, lock, False)
     assert len(calls) == errors + 1
-    if not errors:
-        lines = ports.files.read_text(world.q.parent / "buildq-runner.log").splitlines()
-        assert any(all(token in line for token in ("signal 15", "SIGTERM", "sender unknown", "ppid="))
-                   for line in lines)
 
 
 @pytest.mark.parametrize("case", [

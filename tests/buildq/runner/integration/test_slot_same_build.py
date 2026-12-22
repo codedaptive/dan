@@ -148,7 +148,7 @@ def test_command_joins_queued_job(ports, world, name, args, scenario):
 
 @pytest.mark.parametrize("code,expected", [pytest.param(-15, -15, id="sigterm")])
 def test_served_exit_like_tool(code, expected):
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[4]
     script = "\n".join([
         "import sys",
         "from pathlib import Path",

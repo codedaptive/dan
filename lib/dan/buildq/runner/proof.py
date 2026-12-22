@@ -66,11 +66,23 @@ def _reason(code, report, job):
     if code == 5:
         tries = (job.get("repeats") or 0) + 1
         return f"Jin could not answer: {_refusal(report) or f'ccjin prove still exited 5 after {tries} tries.'}"
+    if code == "unknown" and type(report.get("exit")) is int:
+        return _adopted_reason(report)
     return f"ccjin prove gave no exit of its own (exit {code})."
 
 
+def _adopted_reason(report):
+    parts = [f"Jin's report gave exit {report['exit']}"]
+    if refusal := _refusal(report):
+        parts.append(f"refusal: {refusal}")
+    remaining = report.get("remaining")
+    if type(remaining) is int and remaining > 0:
+        parts.append(f"{remaining} tests remaining")
+    return "; ".join(parts) + "."
+
+
 def proof_fields(files, log, job, code):
-    report = _last_object(files, log, job.get("log_offset") or 0) if code in (0, 1, 3, 4, 5) else {}
+    report = _last_object(files, log, job.get("log_offset") or 0) if code in (0, 1, 3, 4, 5, "unknown") else {}
     if code in (0, 1) and (proof := _proof(report, code)) is not None:
         if code == 0 and _proved_nothing(proof):
             return dict(state="broken", result="SKIPPED", reason=(

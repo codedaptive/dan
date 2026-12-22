@@ -55,6 +55,21 @@ def first_then(first, after):
           job("r1", state="running", worktree="tree", port="python"),
           job("bad", **{"class": "bogus"})], 0.0, [("a", "tree", "r1", "python")]),
     ], None, id="bogus-class"),
+    pytest.param([
+        ([job("a", kind="slot", tool="ccjin", command=["ccjin", "prove"])],
+         0.95, [("a", "lane", None, None)]),
+    ], None, id="lane-hold-line"),
+    pytest.param([
+        ([job("a", kind="slot", tool="ccjin", command=["ccjin", "prove"], submitted=1),
+          job("b", submitted=2), job("r", state="running", cost=8)],
+         0.0, [("a", "lane", None, None), ("b", "budget", None, {"used": 8, "cost": 1, "budget": 8})]),
+    ], None, id="regular-not-behind-lane"),
+    pytest.param([
+        ([job("a", team="team-a", kind="slot", tool="ccjin", command=["ccjin", "prove"],
+              lane_reason="team slot busy"),
+          job("r", team="team-a", state="running", lane="team", kind="slot", tool="ccjin",
+              command=["ccjin", "prove"])], 0.0, [("a", "lane", "r", "team slot busy")]),
+    ], None, id="lane-behind-team-holder"),
 ])
 def test_log_holds(ports, tmp_path, capsys, steps, probe_factory):
     runner = Runner(ports, tmp_path / "queue", tmp_path / "queue.toml")

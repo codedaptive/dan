@@ -1,21 +1,23 @@
-- Main’s slot record reads and rewrites byte for byte with private permissions, lock exclusion and state checks — tests/buildq/runner/test_main_queue.py::test_main_queue
-- Submitting to an existing folder preserves its mode — tests/buildq/runner/test_main_queue.py::test_existing_queue_keeps_its_mode
-- A writer with no deadline keeps the heartbeat moving until the lock is free — tests/buildq/runner/test_main_queue.py::test_unbounded_writer_keeps_beating
-- The queue directory honors the explicit override and home expansion — tests/buildq/runner/test_slot_class.py::test_queue_dir
-- Settlement clears the environment in both the returned and published record — tests/buildq/runner/test_buildq_settled_env.py::test_queue_update_returns_and_writes_empty_settled_env
+- Main’s slot record reads and rewrites byte for byte with private permissions, lock exclusion and state checks — tests/buildq/runner/integration/test_main_queue.py::test_main_queue
+- Submitting to an existing folder preserves its mode — tests/buildq/runner/integration/test_main_queue.py::test_existing_queue_keeps_its_mode
+- A writer with no deadline keeps the heartbeat moving until the lock is free — tests/buildq/runner/integration/test_main_queue.py::test_unbounded_writer_keeps_beating
+- The queue directory honors the explicit override and home expansion — tests/buildq/runner/integration/test_slot_class.py::test_queue_dir
+- Environment filtering drops secret names case-insensitively and the whole GIT_CONFIG_COUNT/KEY_n/VALUE_n/PARAMETERS block, and keeps the exemptions and every name ZONE_TEST_KEY_VARS lists — tests/buildq/scenarios/test_job_env_keep.py::test_job_env_keep
+- A job record excludes secret names but keeps the names its ZONE_TEST_KEY_VARS lists, without changing the caller’s environment — tests/buildq/runner/integration/test_job_env_keep.py::test_store_job_keeps_no_secret_names
+- Settlement clears the environment in both the returned and published record — tests/buildq/runner/integration/test_buildq_settled_env.py::test_queue_update_returns_and_writes_empty_settled_env
 - Process identity uses the job’s earliest applicable start time — tests/buildq/runner/test_buildq_pid_started.py::test_pid_started
-- Retirement stops at the first old label still loaded — tests/buildq/watchdog/test_retire_old_jobs.py::test_retire_old_jobs
-- Zone reports position, output and completion even after the submitter exits — tests/buildq/scenarios/test_zone_clients.py::test_wait_and_orphaned_submit
-- A cached submission prints the direct result without creating a ticket — tests/buildq/scenarios/test_zone_clients.py::test_cached_submit_matches_direct
-- Zone reads a slot exit and nested tools inherit the granted turn — tests/buildq/scenarios/test_zone_clients.py::test_slot_wait_and_inside_job
-- Launch and plist paths expand named accounts — tests/buildq/runner/test_slot_start_runner.py::test_named_home_launch_and_plist
-- The queue installer handles loaded and refused jobs — tests/buildq/runner/test_buildq_install.py::test_install
+- Retirement stops at the first old label still loaded — tests/buildq/watchdog/integration/test_retire_old_jobs.py::test_retire_old_jobs
+- Zone reports position, output and completion even after the submitter exits — tests/buildq/scenarios/integration/test_zone_clients.py::test_wait_and_orphaned_submit
+- A cached submission prints the direct result without creating a ticket — tests/buildq/scenarios/integration/test_zone_clients.py::test_cached_submit_matches_direct
+- Zone reads a slot exit and nested tools inherit the granted turn — tests/buildq/scenarios/integration/test_zone_clients.py::test_slot_wait_and_inside_job
+- Launch and plist paths expand named accounts — tests/buildq/runner/integration/test_slot_start_runner.py::test_named_home_launch_and_plist
+- The queue installer handles loaded and refused jobs — tests/buildq/runner/integration/test_buildq_install.py::test_install
 - A local promotion requests a build queue restart for the changed package paths — tests/unit/test_landing_validation_replay.py::test_only_own_program_refreshes_lanes_and_build_queue
 - A restart marker records the tip and changed package files before the queue consumes it — tests/unit/test_landing_validation_stages.py::test_buildq_consumes_request_once_and_only_for_matching_queue
 - Runner labels match the checkout and expanded queue in plist order — zone/tests/test_codeteam_buildq_labels.py::test_buildq_labels
 - Job ports recheck missing and plain directories until a package appears — zone/tests/test_codeteam_job_port.py::test_job_port_after_the_folder_changes
 - CPU sampling omits excluded subtrees and treats a missing root as unknown — zone/tests/test_hang_rule.py::test_tree_cpu
-- The runner recognizes a cached answer only after leading wait lines — tests/buildq/runner/test_buildq_hang.py::test_answered
+- The runner recognizes a cached answer only after leading wait lines — tests/buildq/runner/integration/test_buildq_hang.py::test_answered
 - Admission preserves class guarantees and the global budget — tests/unit/test_codeteam_pool_admits.py::test_pool_admits
 - The first eligible class wins the next turn — tests/unit/test_codeteam_class_pick.py::test_class_pick
 - Only a matching checkout supplies runner jobs and current labels take precedence — tests/unit/test_codeteam_runner_jobs.py::test_runner_jobs_prefix_selection

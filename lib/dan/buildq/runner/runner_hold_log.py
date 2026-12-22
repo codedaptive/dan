@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 from dan.buildq.runner.constants import CLASSES
 from dan.buildq.runner.hkey import hkey
 from dan.buildq.runner.hold_reason import hold_reason
+from dan.buildq.runner.is_lane_job import is_lane_job
+from dan.buildq.runner.lane_hold import lane_hold
 from dan.buildq.runner.trim_hold_log import trim_hold_log
 
 if TYPE_CHECKING:
@@ -36,8 +38,8 @@ class RunnerHoldLog:
         keeping only lines whose ticket is still in self.jobs (tick has pruned it already, so a line lives while its
         job file does) or whose time is within cfg.retention_hours of now. Hold lines are stamped while the job is
         queued and its file is pruned retention_hours after it finishes, so age alone would drop them first. The
-        config is known only per decision, so the trim runs here rather than at start. Each job's hold_reason and line
-        run through RunnerJobRaise.guarded, so a job that raises there is tied to that job and the others go on."""
+        config is known only per decision, so the trim runs here rather than at start. Lane jobs report their team
+        slot holder and lane reason instead of a class hold. Each job's reason and line run through guarded."""
         log = self.q.parent / "buildq-holds.log"
         self._trim_hold_log(log, cfg)
         jobs = list(self.jobs.values())
@@ -48,7 +50,12 @@ class RunnerHoldLog:
         ok = lambda j: self.ports.rules.startable(j, jobs, guard.hold, warm_now, port_now)  # noqa: E731
         heads = {cls: self.head(cls, jobs, ok) for cls in CLASSES}
         queued = [j for j in jobs if j.get("state") == "queued" and j.get("class") in heads]
-        reason = lambda j: hold_reason(self.ports.rules, j, jobs, heads, cfg, guard, warm_now, port_now)  # noqa: E731
+
+        def reason(j: dict) -> tuple | None:
+            if is_lane_job(j):
+                return lane_hold(j, jobs)
+            return hold_reason(self.ports.rules, j, jobs, heads, cfg, guard, warm_now, port_now)
+
         lines = [line for job in queued if (line := self.guarded(job, lambda j: self._hold_line(j, reason(j))))]
         if lines:
             self.ports.files.append(log, "".join(lines))

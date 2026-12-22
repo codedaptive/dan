@@ -30,7 +30,8 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
     world.write(world.beat, {"beat": ports.clock.now()})
     job_file = world.q / "original.json"
     world.put("original", kind="slot", state="running", tool=name, command=[name, *args],
-              worktree=str(ports.cwd), pid=ports.pid, started=1000.0)
+              worktree=str(ports.cwd), pid=ports.pid, started=1000.0,
+              lane="team", lane_reason="no stored time")
     calls = []
     index_calls = []
     observed = []
@@ -106,6 +107,7 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
         if index_mode == "ready":
             assert index_calls == ["/work/team-x/project", "/work/team-x/project"]
         assert len(observed) == 1
+        assert "lane" not in observed[0] and "lane_reason" not in observed[0]
         assert observed[0]["front"] is True
         assert observed[0]["command"] == [name, *args]
         assert observed[0]["worktree"] == "/work/team-x/project"

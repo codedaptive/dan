@@ -4,6 +4,9 @@ import json
 
 import pytest
 from dan.buildq.runner.main import main
+from dan.buildq.runner.constants import SHARES
+from dan.buildq.runner.guard import Guard
+from dan.model.queue import Config
 from dan.testing.buildq import child, locked
 
 
@@ -136,6 +139,36 @@ def test_estimate_refreshed(world, runner, ports):
     world.files.append(world.history, '{"hkey":"k-est1","cpu_seconds":2,"wall_seconds":5,"finished":1}\n')
     runner.tick()
     assert world.read("E2")["estimated_start"] == pytest.approx(world.read("E1")["started"] + 5, abs=.5)
+
+
+@pytest.mark.parametrize("case", ["queued", "running", "round-robin", "team-finish", "lane-order"])
+def test_lane_forecast_in_queue(world, runner, case):
+    queued = case in ("queued", "round-robin", "lane-order")
+    world.put("lane", kind="slot", tool="ccjin", command=["ccjin", "prove"],
+              state="queued" if queued else "running", submitted=1,
+              started=None if queued else 100, lane=None if queued else "team", jin_estimate_min=10)
+    world.put("regular", submitted=2)
+    if case == "round-robin":
+        world.put("other", team="team-b", submitted=3)
+    if case == "lane-order":
+        world.put("first", kind="slot", tool="ccjin", command=["ccjin", "prove"], submitted=4, front=True)
+    if case == "team-finish":
+        world.put("waiting", kind="slot", tool="ccjin", command=["ccjin", "prove"], jin_estimate_min=10)
+    world.files.append(world.history, '{"hkey":"k-lane","cpu_seconds":2,"wall_seconds":5,"finished":1}\n')
+    runner.jobs = {j["ticket"]: j for j in runner.queue.all()}
+    runner.refresh_queued(Config(budget=8, shares=SHARES, swap_max=0.9, retention_hours=24, slot_cost=1),
+                          Guard(0.0, 0.9))
+    row = world.read("regular")
+    assert row["position"] == 1
+    assert row["estimated_start"] is None
+    if queued:
+        assert world.read("lane")["position"] == (3 if case in ("round-robin", "lane-order") else 2)
+    if case == "lane-order":
+        assert world.read("first")["position"] == 2
+    if case == "round-robin":
+        assert world.read("other")["position"] == 2
+    if case == "team-finish":
+        assert world.read("waiting")["estimated_start"] == 700
 
 
 @pytest.mark.parametrize("ting_wait,expected,tool,team", [

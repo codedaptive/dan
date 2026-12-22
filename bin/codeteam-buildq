@@ -5,9 +5,7 @@ One runner per queue folder (Q, default <checkout>/run/queue). It decides which 
 `zone-tool test` for run jobs as detached children, marks slot jobs (codeteam-slot's builds) running so their
 waiting process execs run_tool.py, which runs its tool, and settles every job from the files alone, so it can die and
 come back at any time. Every read-modify-write of a job file holds flock(Q/.lock) and replaces the file atomically;
-the deck and the clients read only Q/*.json, so everything else in Q is a dot-file. A run job carries the submitter's
-environment (`env`) while it is queued or running, and the runner hands it to the child it starts; the env is emptied
-when the job settles, and the runner empties settled records' env when it starts (D560). The runner's heartbeat is
+the deck and the clients read only Q/*.json, so everything else in Q is a dot-file. The runner's heartbeat is
 Q/../queue-runner.json: budget, use, swap, and each team's running and waiting jobs. A decision lists and reads Q
 once.
 
@@ -21,8 +19,20 @@ once.
     job is left alone. While any stays loaded it exits 1 before any plist is written (lib/dan/buildq/runner/install.py). It
     takes no runner lock.
 """
+import signal
+
+
+def _exit_on_signal(signum, frame):
+    raise SystemExit(128 + signum)
+
+
+_EXIT_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+for _signum in _EXIT_SIGNALS:
+    signal.signal(_signum, _exit_on_signal)
+
 import os
 import sys
+import traceback
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,4 +47,10 @@ if __name__ == "__main__":
         install_service(install, ports)
     else:
         os.chdir("/")
-        sys.exit(main(ports, sys.argv[1:]))
+        try:
+            code = main(ports, sys.argv[1:])
+        except Exception:
+            traceback.print_exc()
+            code = 1
+        signal.pthread_sigmask(signal.SIG_BLOCK, _EXIT_SIGNALS)
+        sys.exit(code)

@@ -106,12 +106,12 @@ START_ROWS = {
          job("f", "team-a", **FULL)], 0.0, [("f", "long")]),
     "long-lane-plain-prove-gets-jin-slot": (
         [job("f", state="running", guarantee="long", **FULL), job("p1", state="running", **PLAIN),
-         job("p2", "team-b", **PLAIN)], 0.0, [("p2", "team")]),
+         job("p2", "team-b", **PLAIN)], 0.0, [("p2", None)]),
     "long-lane-one-at-a-time": (
         [job("f1", state="running", guarantee="long", **FULL), job("f2", "team-b", **FULL)], 0.0, []),
     "share-leaves-out-full-proves": (
         [job("f", state="running", guarantee="long", **FULL), job("p1", state="running", **PLAIN, **{"class": "land"}),
-         job("f2", "team-b", **FULL), job("p2", "team-c", **PLAIN, **{"class": "land"})], 0.0, [("p2", "team")]),
+         job("f2", "team-b", **FULL), job("p2", "team-c", **PLAIN, **{"class": "land"})], 0.0, [("p2", None)]),
     "long-lane-oldest-first": (
         [job("late", "team-a", submitted=9, **FULL), job("early", "team-b", submitted=2, **FULL)],
         0.0, [("early", "long")]),
@@ -139,7 +139,6 @@ def test_start_jobs(ports, setup_runner, row):
                 for i, wall in enumerate(HISTORY[row])]
         ports.files.write_atomic(runner.q.parent / "queue-history.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
     runner.start_jobs(cfg, guard)
-    # A start with no guarantee writes no `guarantee` key at all (absent, not null), in the start and in the file.
     absent = object()
     want = [(ticket, absent if guarantee is None else guarantee) for ticket, guarantee in expected]
     run_want = [(ticket, guarantee) for ticket, guarantee in want if runner.jobs[ticket]["kind"] != "slot"]
@@ -151,6 +150,9 @@ def test_start_jobs(ports, setup_runner, row):
     for ticket, guarantee in started.items():
         assert runner.jobs[ticket].get("guarantee", absent) == guarantee, ticket
         assert json.loads(ports.files.read_text(runner.q / f"{ticket}.json")).get("guarantee", absent) == guarantee, ticket
+    if row in ("long-lane-plain-prove-gets-jin-slot", "share-leaves-out-full-proves"):
+        saved = json.loads(ports.files.read_text(runner.q / "p2.json"))
+        assert (saved["lane"], saved["lane_reason"]) == ("team", "no stored time")
     if row in RUNNING_COST:
         assert sum(j["cost"] for j in runner.jobs.values() if j["state"] == "running") == RUNNING_COST[row]
 

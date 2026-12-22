@@ -1,33 +1,33 @@
-- Disk sweeping preserves active, warm, edited and queued trees — tests/buildq/scenarios/test_disk_and_gate.py::test_disk_and_gate
-- A live landing stage protects its clone across manifest locations — tests/buildq/scenarios/test_disk_and_gate.py::test_stage_five_protects_clone
-- Duplicate and orphan cleanup preserves unrelated jobs — tests/buildq/scenarios/test_queue_sweeper.py::test_sweep_duplicates_and_orphans
+- Disk sweeping preserves active, warm, edited and queued trees — tests/buildq/scenarios/integration/test_disk_and_gate.py::test_disk_and_gate
+- A live landing stage protects its clone across manifest locations — tests/buildq/scenarios/integration/test_disk_and_gate.py::test_stage_five_protects_clone
+- Duplicate and orphan cleanup preserves unrelated jobs — tests/buildq/scenarios/integration/test_queue_sweeper.py::test_sweep_duplicates_and_orphans
 - Queue sweep accepts a home-relative folder — tests/buildq/watchdog/integration/test_check_disk_pass.py::test_sweep_queue_expands_home
 - Capacity failures preserve the remaining disk checks and diagnostics — tests/buildq/watchdog/integration/test_check_disk_pass.py::test_check
 - Unknown capacity prevents emergency deletion — tests/buildq/watchdog/integration/test_disk_emergency_unknown.py::test_disk_emergency
 - An unknown free-space reading skips the disk sweep — tests/buildq/watchdog/integration/test_sweep_disk_unknown.py::test_sweep_disk
-- Incremental cleanup skips active work and preserves unrelated outputs — tests/buildq/watchdog/test_clear_incremental.py::test_clear_incremental
-- Every missing landing service is reported — tests/buildq/watchdog/test_watchdog_check.py::test_check_reports_all_runner_problems_for_land_enabled_team
-- A failed check leaves subsequent checks enabled — tests/buildq/watchdog/test_watchdog_check.py::test_each_part_runs_in_order_when_one_fails
-- Team failures reach the orchestrator — tests/buildq/watchdog/test_watchdog_check.py::test_check_teams_tells_the_orchestrator
-- Each team’s own checkout delivers its note — tests/buildq/watchdog/test_watchdog_check.py::test_the_note_goes_through_the_teams_own_codeteam2_to_its_orchestrator
-- Notification paths accept a home-relative checkout — tests/buildq/watchdog/test_watchdog_check.py::test_tell_orchestrator_expands_checkout_home
-- Both label generations are checked for running services — tests/buildq/watchdog/test_watchdog_check.py::test_runner_problems
-- A placed manifest uses the team’s up marker — tests/buildq/watchdog/test_watchdog_check.py::test_check_teams_respects_up_marker_for_placed_manifest
-- Linked manifests use the target name for service labels — tests/buildq/watchdog/test_watchdog_check.py::test_check_teams_uses_resolved_manifest_stem_for_runner_labels
-- Emergency cleanup observes snapshot and cache thresholds — tests/buildq/watchdog/test_watchdog_disk_emergency.py::test_disk_emergency
-- Cache sizes follow sccache units — tests/buildq/watchdog/test_watchdog_disk_emergency.py::test_size_bytes_reads_sizes_as_sccache_does
-- Cache limits honor configuration — tests/buildq/watchdog/test_watchdog_disk_emergency.py::test_sccache_cap
-- Clone cleanup requires low capacity, inactivity and no hold — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_an_idle_land_clone_loses_its_build_output_only_below_the_red_line_and_never_while_held
-- The installed landing plist identifies the checkout — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_runs_from_reads_the_land_job
-- A restarted loop uses the runner checkout — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_a_dead_loop_starts_with_the_checkout_its_runners_run
-- Other checkouts retain active trees and landing clones — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_the_floor_leaves_another_checkouts_clones_and_queued_trees
-- Capacity is reported in decimal gigabytes — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_free_gb
-- A placed manifest takes precedence — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_manifests_take_the_placed_copy_first
-- Validation settings determine the clone set — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_land_clones_follow_the_validation_tier
-- Active stages protect the matching team’s clones — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_busy_land_clones_are_the_live_stage_5_and_6_runs_by_manifest
-- An inaccessible live process still protects its clone — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_busy_land_clone_with_other_users_process
-- The watchdog publishes its schedule and log destinations only after retirement — tests/buildq/watchdog/test_watchdog_install.py::test_install
-- Old suffixes for this checkout are retired before publication — tests/buildq/watchdog/test_watchdog_install.py::test_install_retires_suffixed_old_job
-- Installation passes the exact label and plist and preserves refusal reasons — tests/buildq/watchdog/test_watchdog_install.py::test_launchd_arguments_and_error
-- Failed cancellation is logged without stopping the sweep — tests/buildq/watchdog/test_watchdog_sweep_queue.py::test_sweep_queue_logs_failed_cancel_and_continues
+- Incremental cleanup skips active work and preserves unrelated outputs — tests/buildq/watchdog/integration/test_clear_incremental.py::test_clear_incremental
+- Every missing landing service is reported — tests/buildq/watchdog/integration/test_watchdog_check.py::test_check_reports_all_runner_problems_for_land_enabled_team
+- A failed check leaves subsequent checks enabled — tests/buildq/watchdog/integration/test_watchdog_check.py::test_each_part_runs_in_order_when_one_fails
+- Team failures reach the orchestrator — tests/buildq/watchdog/integration/test_watchdog_check.py::test_check_teams_tells_the_orchestrator
+- Each team’s own checkout delivers its note — tests/buildq/watchdog/integration/test_watchdog_check.py::test_the_note_goes_through_the_teams_own_codeteam2_to_its_orchestrator
+- Notification paths accept a home-relative checkout — tests/buildq/watchdog/integration/test_watchdog_check.py::test_tell_orchestrator_expands_checkout_home
+- Both label generations are checked for running services — tests/buildq/watchdog/integration/test_watchdog_check.py::test_runner_problems
+- A placed manifest uses the team’s up marker — tests/buildq/watchdog/integration/test_watchdog_check.py::test_check_teams_respects_up_marker_for_placed_manifest
+- Linked manifests use the target name for service labels — tests/buildq/watchdog/integration/test_watchdog_check.py::test_check_teams_uses_resolved_manifest_stem_for_runner_labels
+- Emergency cleanup observes snapshot and cache thresholds — tests/buildq/watchdog/integration/test_watchdog_disk_emergency.py::test_disk_emergency
+- Cache sizes follow sccache units — tests/buildq/watchdog/integration/test_watchdog_disk_emergency.py::test_size_bytes_reads_sizes_as_sccache_does
+- Cache limits honor configuration — tests/buildq/watchdog/integration/test_watchdog_disk_emergency.py::test_sccache_cap
+- Clone cleanup requires low capacity, inactivity and no hold — tests/buildq/watchdog/integration/test_watchdog_floor.py::TestFloor::test_an_idle_land_clone_loses_its_build_output_only_below_the_red_line_and_never_while_held
+- The installed landing plist identifies the checkout — tests/buildq/watchdog/integration/test_watchdog_floor.py::TestFloor::test_runs_from_reads_the_land_job
+- A restarted loop uses the runner checkout — tests/buildq/watchdog/integration/test_watchdog_floor.py::TestFloor::test_a_dead_loop_starts_with_the_checkout_its_runners_run
+- Other checkouts retain active trees and landing clones — tests/buildq/watchdog/integration/test_watchdog_floor.py::TestFloor::test_the_floor_leaves_another_checkouts_clones_and_queued_trees
+- Capacity is reported in decimal gigabytes — tests/buildq/watchdog/integration/test_watchdog_floor.py::TestFloor::test_free_gb
+- A placed manifest takes precedence — tests/buildq/watchdog/integration/test_watchdog_floor.py::TestFloor::test_manifests_take_the_placed_copy_first
+- Validation settings determine the clone set — tests/buildq/watchdog/integration/test_watchdog_floor.py::TestFloor::test_land_clones_follow_the_validation_tier
+- Active stages protect the matching team’s clones — tests/buildq/watchdog/integration/test_watchdog_floor.py::TestFloor::test_busy_land_clones_are_the_live_stage_5_and_6_runs_by_manifest
+- An inaccessible live process still protects its clone — tests/buildq/watchdog/integration/test_watchdog_floor.py::TestFloor::test_busy_land_clone_with_other_users_process
+- The watchdog publishes its schedule and log destinations only after retirement — tests/buildq/watchdog/integration/test_watchdog_install.py::test_install
+- Old suffixes for this checkout are retired before publication — tests/buildq/watchdog/integration/test_watchdog_install.py::test_install_retires_suffixed_old_job
+- Installation passes the exact label and plist and preserves refusal reasons — tests/buildq/watchdog/integration/test_watchdog_install.py::test_launchd_arguments_and_error
+- Failed cancellation is logged without stopping the sweep — tests/buildq/watchdog/integration/test_watchdog_sweep_queue.py::test_sweep_queue_logs_failed_cancel_and_continues
 - Entry imports preserve usage messages and exit codes — tests/program/test_child_entries.py::test_tool_imports
