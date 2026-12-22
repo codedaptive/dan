@@ -1,5 +1,6 @@
 # codechi:test rit
 """Jin chooses tests up to the requested level."""
+import pytest
 
 
 def test_prove(project):
@@ -10,6 +11,18 @@ def test_prove(project):
     failed = jin.prove(root, level="zit", base="HEAD")
     assert failed["exit"] == 1
     assert any(row["outcome"] == "fail" for row in failed["tests"])
+
+
+@pytest.mark.parametrize("level", ["zut", "rit"])
+def test_unrecorded(unrecorded_project, level):
+    jin, root = unrecorded_project
+    proof = jin.prove(root, level=level, base="HEAD")
+    assert proof["exit"] == 0
+    assert proof["refusal"] is None
+    assert proof.get("fault") is None
+    assert proof["ran"] == 1
+    assert len(proof["tests"]) == 1
+    assert proof["tests"][0]["outcome"] == "pass"
 
 
 def test_unknown_level(project):

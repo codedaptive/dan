@@ -2,12 +2,13 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
 from dan.adapters.ccjin import Ccjin
+from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
+from dan.buildq.slot.real_tool_on_path import real_tool_on_path
 from dan.contracts.program.repo import checkout, commit, executable, git
 from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.clock import FakeClock
@@ -23,6 +24,27 @@ def project(request, git_seed, tmp_path, monkeypatch):
             "test_b": Check((), lambda _: False, level="zit"),
         }), tmp_path
     binary = _real_ccjin()
+    root = _project_root(git_seed, tmp_path, monkeypatch)
+    for case, level, result in (("a", "zut", True), ("b", "zit", False)):
+        (root / f"tests/test_{case}.py").write_text(f"# codechi:test {level}\ndef test_{case}(): assert {result}\n")
+    git(root, "add", "tests")
+    _init_ting(root, tmp_path, monkeypatch, request)
+    return Ccjin(ProcAdapter(), binary), root
+
+
+@pytest.fixture(params=["ccjin", "memory"])
+def unrecorded_project(request, git_seed, tmp_path, monkeypatch):
+    if request.param == "memory":
+        return FakeJin(FakeClock(), {"test_a": Check((), lambda _: True, level="zit")}, recorded=False), tmp_path
+    binary = _real_ccjin()
+    root = _project_root(git_seed, tmp_path, monkeypatch)
+    (root / "tests/test_a.py").write_text("def test_a(): assert True\n")
+    git(root, "add", "tests")
+    _init_ting(root, tmp_path, monkeypatch, request)
+    return Ccjin(ProcAdapter(), binary), root
+
+
+def _project_root(git_seed, tmp_path, monkeypatch):
     root = checkout(git_seed, tmp_path, monkeypatch)
     (root / "jin.toml").write_text(f'''levels = ["zut", "zit", "rit"]
 [[zone]]
@@ -36,24 +58,21 @@ roots = ["tests"]
 ''')
     (root / "tests").mkdir()
     commit(root)
-    for case, level, result in (("a", "zut", True), ("b", "zit", False)):
-        (root / f"tests/test_{case}.py").write_text(f"# codechi:test {level}\ndef test_{case}(): assert {result}\n")
-    git(root, "add", "tests")
+    return root
+
+
+def _init_ting(root, tmp_path, monkeypatch, request):
     state = tmp_path / "ting-state"
     monkeypatch.setenv("CCTING_STATE_DIR", str(state))
     subprocess.run([executable("ccting"), "init", "-y", str(root)], check=True, capture_output=True, timeout=120)
     request.addfinalizer(lambda: _stop_ting(state))
-    return Ccjin(ProcAdapter(), binary), root
 
 
 def _real_ccjin():
     executable("ccjin")
-    for folder in os.environ.get("PATH", "").split(os.pathsep):
-        path = Path(folder or ".") / "ccjin"
-        if path.is_file() and os.access(path, os.X_OK):
-            with path.open("rb") as head:
-                if b"codeteam-slot" not in head.read(4096):
-                    return str(path)
+    binary = real_tool_on_path(LocalFiles(), "ccjin", os.environ["PATH"])
+    if binary is not None:
+        return binary
     pytest.fail("only codeteam-slot wrappers of ccjin are on PATH; the contract needs the real ccjin")
 
 

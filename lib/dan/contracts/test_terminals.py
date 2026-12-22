@@ -37,6 +37,7 @@ def test_run_labels(hc_core: Terminals, hc_spawn):
               "herdr.space": "floor", "herdr.tab": "one"}
     created = hc_spawn(labels=labels, env={"DAN_CONTRACT": "contract-value"}, task="contract task")
     assert created.labels == labels
+    assert created.state == "live"
     assert created.argv[-1] == "contract task"
     assert hc_core.get(created.name).labels == labels
     assert any(item.address == created.address and item.labels == labels for item in hc_core.list())
@@ -127,6 +128,7 @@ def test_exit_kill_rm(hc_core: Terminals, hc_spawn, action, code, reason):
     assert finished.reason == reason
     if code is not None:
         assert finished.exit_code == code
+    assert hc_core.get(term.address).state == "finished"
     hc_core.rm(term.address)
     with pytest.raises(TerminalError) as error:
         hc_core.get(term.address)

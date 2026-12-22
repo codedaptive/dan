@@ -75,7 +75,7 @@ def example(statement, allowlist=(), *, source="team"):
     for kind in ("adapters", "ports", "testing", "fakes", "contracts"):
         files[f"{kind}/__init__.py"] = f'KIND = "{kind}"'
     for name in ("team", "lists", "patrol", "scheduler", "deck", "cli", "zone", "hooks",
-                 "buildq", "wujiflow", "runtime", "landing"):
+                 "buildq", "wujiflow", "runtime", "landing", "seat"):
         files[f"{name}/__init__.py"] = 'KIND = "logic"'
     module = "adapters/git" if source == "adapters" else f"{source}/run"
     files[f"{module}.py"] = "def run():\n    " + statement
@@ -120,6 +120,7 @@ def test_dynamic_import(statement):
     ("deck", "scheduler", "cli"), ("cli", "team", "deck"),
     ("hooks", "zone", "buildq"), ("wujiflow", "zone", "hooks"), ("wujiflow", "buildq", "runtime"),
     ("runtime", "wujiflow", "landing"), ("landing", "runtime", "hooks"),
+    ("scheduler", "seat", "deck"), ("runtime", "seat", "landing"), ("team", "seat", "lists"),
 ])
 def test_logic_order(source, lower, refused):
     assert example(f"from .. import {lower}", source=source) == []
@@ -127,7 +128,8 @@ def test_logic_order(source, lower, refused):
     assert "logic -> logic" in error
 
 
-@pytest.mark.parametrize("source,target", [("zone", "hooks"), ("zone", "buildq"), ("buildq", "zone")])
+@pytest.mark.parametrize("source,target", [("zone", "hooks"), ("zone", "buildq"), ("buildq", "zone"),
+                                           ("seat", "scheduler"), ("seat", "runtime"), ("seat", "team")])
 def test_logic_roots_are_independent(source, target):
     error, = example(f"import dan.{target}", source=source)
     assert "logic -> logic" in error
