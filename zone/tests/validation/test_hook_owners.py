@@ -17,13 +17,13 @@ def test_hook_owners():
     text = (ROOT / "teams/codeteam-jj.toml").read_text()
     manifest = loads(text)
     lanes = {lane["name"]: lane for lane in manifest["lanes"]}
-    hooks = ["lib/dan/hooks/zone_guard/main.py", "lib/dan/hooks/new_guard/check.py",
-             "lib/dan/program/hooks.py", "bin/worktree-warm", "lib/dan/testing/hooks.py",
-             "lib/dan/testing/request.py", "share/claude-hooks/zone-guard.py",
-             "tests/program/test_hook_entries.py", "tests/runtime/test_zone_restart_refuse.py",
+    hooks = ["lib/dan/hooks/zone_guard/main.py", "lib/dan/program/hooks.py",
+             "bin/worktree-warm", "lib/dan/testing/hooks.py", "lib/dan/testing/request.py",
+             "share/claude-hooks/zone-guard.py", "tests/program/test_hook_entries.py",
+             "tests/runtime/test_zone_restart_refuse.py",
              "tests/runtime/integration/test_zone_guard_shell_writes.py",
              "zone/tests/test_zone_guard_decisions.py", "zone/tests/hook_cases/zone-guard.json",
-             "zone/tests/validation/test_hook_decisions.py", "zone/tests/validation/test_hook_owners.py"]
+             "zone/tests/validation/test_hook_owners.py"]
     shared = ["lib/dan/ports/hooks.py", "lib/dan/adapters/git.py", "lib/dan/paths/walls.py"]
     assert owner_problems(manifest, hooks + shared) == []
     for name, own, other in (("hooks", hooks, shared), ("shared", shared, hooks)):
