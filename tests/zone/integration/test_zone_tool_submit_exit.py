@@ -14,6 +14,6 @@ from dan.zone.submit_exit import submit_exit
 ])
 def test_submit_exit(zone_ports, tmp_path, code, state, job_exit, ccjin, expected):
     manifest = tmp_path / "team.toml"
-    zone_ports.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
+    zone_ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
     environ = {"CODETEAM_MANIFEST": str(manifest)} if ccjin else {}
     assert submit_exit(code, {"ticket": "T", "state": state, "exit": job_exit}, environ, ports=zone_ports) == expected

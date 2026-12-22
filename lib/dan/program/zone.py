@@ -58,7 +58,8 @@ class LocalZone(LocalGit, ZoneContext):
 
     def job_pid_alive(self, job):
         from dan.buildq.pid_started import pid_started
-        return self.proc.pid_alive(job["pid"], started=pid_started(job))
+        started = pid_started(job)
+        return started is not None and self.proc.pid_alive(job["pid"], started=started)
 
 
 def zone_ports():

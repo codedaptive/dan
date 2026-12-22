@@ -34,15 +34,21 @@ def test_selected_legs(checkout, group, extra, targets, ignored):
     assert calls == targets
 
 
-@pytest.mark.parametrize("target,group,code,command,token", [
-    pytest.param("crates/sink/tests/flush.rs", None, 0, True, None, id="flush-non-jin"),
-    pytest.param("crates/sink/tests/flush.rs", "unit", 0, True, None, id="flush-unit"),
+@pytest.mark.parametrize("target,group,code,command,token,absent", [
+    pytest.param("crates/sink/tests/flush.rs", None, 0, True, None, [], id="flush-non-jin"),
+    pytest.param("crates/sink/tests/flush.rs", "unit", 0, True, None, [], id="flush-unit"),
     pytest.param("crates/sink/src/lib.rs", "unit", 5, False,
-                 "make zone-test-one DIR=crates/sink GROUP=unit", id="lib-unit"),
+                 "DIR=crates/sink GROUP=unit", [], id="lib-unit"),
     pytest.param("crates/sink/src/x_tests.rs", "integration", 5, False,
-                 "make zone-test-one DIR=crates/sink GROUP=integration", id="in-crate-integration"),
+                 "DIR=crates/sink GROUP=unit", ["GROUP=integration"], id="in-crate-integration"),
+    pytest.param("crates/sink", "integration", 5, False,
+                 "DIR=crates/sink GROUP=unit", [], id="crate-integration"),
+    pytest.param("crates/sink/tests/flush.rs", "integration", 5, False,
+                 "DIR=crates/sink GROUP=unit", [], id="flush-integration"),
+    pytest.param("crates/sink/tests/flush.rs", "validation", 5, False,
+                 "DIR=crates/sink GROUP=unit", [], id="flush-validation"),
 ])
-def test_cargo_test_one(checkout, target, group, code, command, token):
+def test_cargo_test_one(checkout, target, group, code, command, token, absent):
     p = checkout.ports
     checkout.write("crates/sink/Cargo.toml", '[package]\nname = "obs-sink"\n')
     checkout.write("crates/sink/tests/flush.rs", "")
@@ -62,3 +68,98 @@ def test_cargo_test_one(checkout, target, group, code, command, token):
     if token:
         assert not p.proc.processes
         assert token in result.stderr
+        assert "GROUP=unit." not in result.stderr
+    for unwanted in absent:
+        assert unwanted not in result.stderr
+
+
+@pytest.mark.parametrize("landing,with_tests,code", [
+    pytest.param(True, True, 0, id="landing-crate-integration"),
+    pytest.param(False, False, 5, id="no-test-file-crate-integration"),
+])
+def test_cargo_crate_integration(checkout, landing, with_tests, code):
+    p = checkout.ports
+    checkout.write("crates/sink/Cargo.toml", '[package]\nname = "obs-sink"\n')
+    checkout.write("crates/sink/src/lib.rs", "")
+    if with_tests:
+        checkout.write("crates/sink/tests/flush.rs", "")
+    p.env["CODETEAM_TEST_GROUP"] = "integration"
+    if landing:
+        p.env["CODETEAM_LANDING"] = "1"
+    calls = []
+    def cargo(call):
+        calls.append(list(call.argv))
+        return 0, Result(0, b"test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
+    p.proc.programs[str(p.root / "bin/cargo")] = cargo
+    result = checkout.run(cmd_test_one, "crates/sink")
+    assert result.returncode == code
+    if landing:
+        assert "no tests" in (result.stdout + result.stderr).lower()
+        assert "REFUSED" not in result.stderr
+        assert calls == []
+    else:
+        assert "REFUSED" in result.stderr
+        assert "There is no Rust test to run in crates/sink" in result.stderr
+        assert "make zone-test-one" not in result.stderr
+
+
+@pytest.mark.parametrize("workspace", [
+    pytest.param(True, id="workspace"),
+    pytest.param(False, id="root-crate"),
+])
+def test_cargo_root_integration(checkout, workspace):
+    p = checkout.ports
+    if workspace:
+        checkout.write("Cargo.toml", '[workspace]\nmembers = ["crates/sink"]\n')
+        checkout.write("crates/sink/Cargo.toml", '[package]\nname = "obs-sink"\n')
+        checkout.write("crates/sink/src/lib.rs", "")
+        checkout.write("crates/sink/tests/flush.rs", "")
+        p.env["CODETEAM_OWNS"] = "crates/sink"
+    else:
+        checkout.write("Cargo.toml", '[package]\nname = "rootc"\n')
+        checkout.write("src/lib.rs", "")
+        checkout.write("tests/flush.rs", "")
+        p.env["CODETEAM_OWNS"] = "src"
+    p.env["CODETEAM_TEST_GROUP"] = "integration"
+    calls = []
+    def cargo(call):
+        calls.append(list(call.argv))
+        return 0, Result(0, b"test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
+    p.proc.programs[str(p.root / "bin/cargo")] = cargo
+    result = checkout.run(cmd_test_one, ".")
+    assert result.returncode == 5
+    assert calls == []
+    if workspace:
+        assert "Run: make zone-test-one DIR=crates/sink GROUP=unit" in result.stderr
+    else:
+        assert "There is no Rust test to run in ." in result.stderr
+        assert "make zone-test-one" not in result.stderr
+
+
+def test_cargo_jin_team(checkout):
+    p = checkout.ports
+    manifest = p.cwd / "team.toml"
+    p.files.write_text(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+    p.env["CODETEAM_MANIFEST"] = str(manifest)
+    checkout.write("crates/sink/Cargo.toml", '[package]\nname = "obs-sink"\n')
+    checkout.write("crates/sink/tests/flush.rs", "")
+    calls = []
+    def cargo(call):
+        calls.append(list(call.argv))
+        return 0, Result(0, b"test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
+    p.proc.programs[str(p.root / "bin/cargo")] = cargo
+    result = checkout.run(cmd_test_one, "crates/sink/tests/flush.rs")
+    assert result.returncode == 5
+    assert calls == []
+    assert "ccjin prove selects no single file" in result.stderr
+
+
+def test_cargo_test_one_root_crate(checkout):
+    p = checkout.ports
+    checkout.write("Cargo.toml", '[package]\nname = "rootc"\n')
+    checkout.write("src/lib.rs", "")
+    p.env["CODETEAM_TEST_GROUP"] = "unit"
+    result = checkout.run(cmd_test_one, "src/lib.rs")
+    assert result.returncode == 5
+    assert not p.proc.processes
+    assert "no Cargo.toml" not in result.stderr

@@ -14,7 +14,7 @@ from dan.zone.exit_on_crash import exit_on_crash
 ])
 def test_exit_on_crash(zone_ports, tmp_path, capsys, ccjin, error, code, stderr):
     manifest = tmp_path / "team.toml"
-    zone_ports.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
+    zone_ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
     environ = {"CODETEAM_MANIFEST": str(manifest)} if ccjin else {}
 
     def command(args):

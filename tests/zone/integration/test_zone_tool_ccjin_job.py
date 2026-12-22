@@ -13,7 +13,7 @@ from dan.zone.run_here import _settle, run_here
 ])
 def test_new_job(zone_ports, tmp_path, ccjin):
     manifest = tmp_path / "team.toml"
-    zone_ports.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
+    zone_ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
     if ccjin:
         zone_ports.env["CODETEAM_MANIFEST"] = str(manifest)
     else:
@@ -33,7 +33,7 @@ def test_new_job(zone_ports, tmp_path, ccjin):
 ])
 def test_settle(zone_ports, tmp_path, ccjin, rc, state, result, exit_reason):
     manifest = tmp_path / "team.toml"
-    zone_ports.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
+    zone_ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
     if ccjin:
         zone_ports.env["CODETEAM_MANIFEST"] = str(manifest)
     else:
@@ -55,7 +55,7 @@ def test_settle(zone_ports, tmp_path, ccjin, rc, state, result, exit_reason):
 
 def test_run_here_child_start_failure_with_zone_tool_error(zone_ports, tmp_path, monkeypatch):
     manifest = tmp_path / "team.toml"
-    zone_ports.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
+    zone_ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
     zone_ports.env["CODETEAM_MANIFEST"] = str(manifest)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "no-python"))
     ticket = "20261202-120000-abcdef"

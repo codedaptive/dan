@@ -116,7 +116,7 @@ def test_group_records(request_ports):
         assert refusal is None if unlocks else "REFUSED" in refusal
         p.files.remove(record_path(root, narrow))
     manifest = root.parent / "ccjin.toml"
-    p.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
+    p.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
     p.env["CODETEAM_MANIFEST"] = str(manifest)
     save(p, "one pkg/test_x.py owns= test-group=integration", "PASS", "2026-01-02T00:00:00", tail=[])
     assert guard_run(root, unit, "test-hash", False, ports=p) is None

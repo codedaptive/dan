@@ -1,6 +1,7 @@
-import os
 from pathlib import Path
+
+from dan.zone.wuji_request_dir import wuji_request_dir
 
 
 def whole_set_in_request(root: Path, *, ports) -> bool:
-    return os.sep + "wo" + os.sep in str(ports.files.resolve(root)) + os.sep
+    return wuji_request_dir(root, ports=ports) is not None

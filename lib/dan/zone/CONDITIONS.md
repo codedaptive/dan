@@ -108,9 +108,10 @@
 - A named Swift suite selects each matching unit and integration target once — tests/zone/unit/test_swift_suites.py::test_swift_plan
 - A Swift child gets its target's group and reports failures or zero executed tests — tests/zone/unit/test_swift_suites.py::test_run_swift
 - A Swift filter miss exits 6 without starting any other test — tests/zone/unit/test_swift_suites.py::test_swift_empty_plan
-- A changed Swift target named by its folder runs by name as a request target only in a request folder — tests/zone/unit/test_swift_suites.py::test_swift_request_target
-- A folder- or file-owned crate's tests/<stem>.rs plans as a unit cargo run on a team without Jin; a landing plans none — tests/zone/integration/test_zone_tool_repo_scripts.py::test_plan_cargo
-- A .rs DIR that plans no test is refused with exit 5, naming its crate run — tests/zone/integration/test_zone_tool_kind_legs.py::test_cargo_test_one
+- A changed Swift target named by its folder runs by name as a request target only in a request folder (by its request record) — tests/zone/unit/test_swift_suites.py::test_swift_request_target
+- Outside the unit group, test-one refuses a crate folder or root workspace (DIR holds Cargo.toml) whose plan has no run: exit 5, except at landing (CODETEAM_LANDING=1), where it records NO TESTS. The refusal says Rust tests run only in the unit group — tests/zone/integration/test_zone_tool_kind_legs.py::test_cargo_crate_integration
+- For a crate folder or root workspace refused outside unit, the refusal lists `make zone-test-one DIR=<crate> GROUP=unit` for each crate whose unit plan holds a cargo run, joining multiple commands with `; ` and never using `DIR=.`. If none qualify, it says there is no Rust test to run there — tests/zone/integration/test_zone_tool_kind_legs.py::test_cargo_crate_integration, tests/zone/integration/test_zone_tool_kind_legs.py::test_cargo_root_integration
+- A `.rs` DIR that plans no run is refused, exit 5, with its true reason: a crate's `tests/<stem>.rs` outside unit runs only in the unit group; any other `.rs` is not a crate's `tests/<stem>.rs`; a file in no crate folder below the worktree root (a root crate included) runs no test under test-one. The same unit-plan pointer rule applies — tests/zone/integration/test_zone_tool_kind_legs.py::test_cargo_test_one
 - A saved sparse request is clean while private edits are dirty — tests/zone/integration/test_request_commit.py::test_commit_state
 - A damaged guard file prevents any check and is preserved — tests/zone/integration/test_review_records.py::test_damaged_guard_file
 - Review findings retain their owner, work order and severity — tests/zone/integration/test_review_records.py::test_review_findings
@@ -193,7 +194,7 @@
 - Checker identity distinguishes quoted text from comments — tests/zone/integration/test_zone_tool_run_check.py::test_words
 - Scope discovery excludes unused Rust ports — tests/zone/integration/test_zone_tool_scope_ports.py::test_scope_dirs_keeps_an_unused_rust_port_out
 - Cancellation clears the queued environment — tests/zone/integration/test_zone_tool_settled_env.py::test_cancel_queued_job_writes_empty_env
-- A stop never signals a reused pid: cancel sends SIGTERM only when the job's pid is alive and started no later than its start stamp, otherwise it writes the stop and says no signal was sent — tests/zone/unit/test_zone_tool_job_line.py::test_job_cancel
+- A stop never signals an unproven pid: cancel sends SIGTERM only when the job's pid is alive and started no later than its start stamp; with no start stamp (every fallback job) it writes the stop, sends no signal and says so ('the runner settles it', or 'the fallback run settles it' for a fallback job); the fallback run itself (in the client's process, or the detached child whether or not its client is alive) reads the stop within a CODETEAM_BUILDQ_TICK, SIGTERMs its test's process tree, SIGKILLs it 10 s later and records the run BROKEN, and the job settles broken with reason cancelled and the test's exit; on a Jin team the fallback run does not yet read the stop — tests/zone/unit/test_zone_tool_job_line.py::test_job_cancel, tests/zone/integration/test_queue_fallback.py::test_fallback_cancel_stops_run
 - Settled jobs discard their environment — tests/zone/integration/test_zone_tool_settled_env.py::test_update_job_settled_state_writes_empty_env
 - Pending and active jobs retain their environment — tests/zone/integration/test_zone_tool_settled_env.py::test_write_unsettled_job_keeps_env
 - Runner overrides accept absolute and home-relative paths — tests/zone/unit/test_zone_tool_start_runner.py::test_start_runner_launch_path
@@ -202,9 +203,14 @@
 - A malformed manifest reports its error once — tests/zone/unit/test_zone_tool_team_manifest.py::test_team_manifest
 - A Jin submit joins a live prove of the same worktree, class and level and never writes a second — tests/zone/unit/test_zone_tool_team_manifest.py::test_jin_submit_joins_proof
 - Waiting reports a runner startup failure — tests/zone/integration/test_zone_tool_wait_dead_job.py::test_wait_reports_runner_could_not_start
+- A runner holding the lock with no beat counts as hung once the wait has lasted CODETEAM_BUILDQ_STALE: a queued job reports 'WAITING: the runner is not responding (no beat)' (exit 4); a missing or dead worker pid gives BROKEN (exit 3); a live pid is unaffected — tests/zone/integration/test_zone_tool_wait_dead_job.py::test_wait_queued_job_reports_runner_state, tests/zone/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job
 - A dead worker receives at most one verdict without rewriting its job — tests/zone/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job
 - A broken job reports the collected exit — tests/zone/integration/test_zone_tool_wait_job.py::test_wait_job_broken_reports_exit
 - A request restricts whole non-unit runs outside a landing — tests/zone/integration/test_zone_tool_whole_set_refused.py::test_whole_set_refused
+- A folder under `/wo/` with no request record does not restrict whole non-unit runs — tests/zone/integration/test_zone_tool_whole_set_refused.py::test_whole_set_refused[wo-no-record]
+- A request record outside `/wo/` still restricts whole non-unit runs outside a landing — tests/zone/integration/test_zone_tool_whole_set_refused.py::test_whole_set_refused[request-outside-wo]
+- A zone record under `/wo/` does not restrict whole non-unit runs — tests/zone/integration/test_zone_tool_whole_set_refused.py::test_whole_set_refused[wo-zone-record]
+- A folder under `/wo/` with a `.git` directory rather than a `.git` file does not restrict whole non-unit runs — tests/zone/integration/test_zone_tool_whole_set_refused.py::test_whole_set_refused[wo-git-directory]
 - Empty folder selections and individual files cannot claim a whole receipt — tests/zone/integration/test_zone_tool_widen_request.py::test_ccjin_all_proven_empty_folder_or_file
 - A request widens before a check takes its snapshot — tests/zone/integration/test_zone_tool_widen_request.py::test_check_widens_before_snapshot_and_hash
 - A submitted request widens before consulting records — tests/zone/integration/test_zone_tool_widen_request.py::test_job_submit_widens_before_snapshot_or_record_hit

@@ -135,9 +135,10 @@ def test_swift_request_target(zone_ports, tmp_path, capsys, run, target, change,
     ports.git.create_branch(main, "zone/zonetool", base)
     ports.git.add_worktree(main, repo, base, branch="request")
     fake_tree(ports.files, request, sources)
-    git_dir = Path(ports.git.git_dir(repo))
-    fake_tree(ports.files, request, {".git": f"gitdir: {git_dir}\n"})
-    fake_tree(ports.files, git_dir, {"wuji-folder.json": '{"kind": "request", "zone": "zonetool"}'})
+    if context != "zwt":
+        git_dir = Path(ports.git.git_dir(repo))
+        fake_tree(ports.files, request, {".git": f"gitdir: {git_dir}\n"})
+        fake_tree(ports.files, git_dir, {"wuji-folder.json": '{"kind": "request", "zone": "zonetool"}'})
     ports.cwd = request
     ports.env.update(GROUP=run, CODETEAM_MANIFEST=str(request / "team.toml"))
     if context == "landing":

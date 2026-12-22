@@ -3,22 +3,34 @@ import pytest
 from dan.zone.whole_set_refused import whole_set_refused
 
 
-@pytest.mark.parametrize("request_folder,landing,group,target,expected", [
-    pytest.param(True, False, "integration", ".", True, id="refused"),
-    pytest.param(True, False, "validation", ".", True, id="validation-root"),
-    pytest.param(True, True, "integration", ".", False, id="landing"),
-    pytest.param(False, False, "integration", ".", False, id="outside-request"),
-    pytest.param(True, False, "unit", ".", False, id="unit"),
-    pytest.param(True, False, "unit", "pkg", False, id="unit-folder"),
-    pytest.param(True, False, "integration", "pkg", True, id="sub-folder"),
-    pytest.param(True, False, "integration", "pkg/test_x.py", False, id="file-target"),
-    pytest.param(True, False, "integration", "~/wo/team", True, id="home-root"),
-    pytest.param(True, False, "integration", "~/wo/team/pkg", True, id="home-folder"),
+@pytest.mark.parametrize("folder,landing,group,target,expected", [
+    pytest.param("request", False, "integration", ".", True, id="refused"),
+    pytest.param("request", False, "validation", ".", True, id="validation-root"),
+    pytest.param("request", True, "integration", ".", False, id="landing"),
+    pytest.param("outside", False, "integration", ".", False, id="outside-request"),
+    pytest.param("request", False, "unit", ".", False, id="unit"),
+    pytest.param("request", False, "unit", "pkg", False, id="unit-folder"),
+    pytest.param("request", False, "integration", "pkg", True, id="sub-folder"),
+    pytest.param("request", False, "integration", "pkg/test_x.py", False, id="file-target"),
+    pytest.param("request", False, "integration", "~/wo/team", True, id="home-root"),
+    pytest.param("request", False, "integration", "~/wo/team/pkg", True, id="home-folder"),
+    pytest.param("missing", False, "integration", ".", False, id="wo-no-record"),
+    pytest.param("outside-record", False, "integration", ".", True, id="request-outside-wo"),
+    pytest.param("zone", False, "integration", ".", False, id="wo-zone-record"),
+    pytest.param("git-directory", False, "integration", ".", False, id="wo-git-directory"),
 ])
-def test_whole_set_refused(zone_ports, tmp_path, capsys, request_folder, landing, group, target, expected):
-    root = tmp_path / ("wo" if request_folder else "lane") / "team"
+def test_whole_set_refused(zone_ports, tmp_path, capsys, folder, landing, group, target, expected):
+    root = tmp_path / ("lane" if folder in ("outside", "outside-record") else "wo") / "team"
     zone_ports.files.ensure_folder(root / "pkg")
     zone_ports.files.write_atomic(root / "pkg" / "test_x.py", "")
+    if folder in ("request", "outside-record", "zone"):
+        gitdir = tmp_path / "gitdirs" / "team"
+        zone_ports.files.ensure_folder(gitdir)
+        zone_ports.files.write_atomic(root / ".git", f"gitdir: {gitdir}\n")
+        kind = "zone" if folder == "zone" else "request"
+        zone_ports.files.write_atomic(gitdir / "wuji-folder.json", f'{{"kind": "{kind}", "zone": "zonetool"}}')
+    if folder == "git-directory":
+        zone_ports.files.ensure_folder(root / ".git")
     zone_ports.env.pop("CODETEAM_LANDING", None)
     zone_ports.env.pop("GROUP", None)
     zone_ports.env["CODETEAM_TEST_GROUP"] = group

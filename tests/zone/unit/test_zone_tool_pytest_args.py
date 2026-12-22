@@ -4,12 +4,13 @@ import pytest
 from dan.zone._pytest_args import _pytest_args
 
 
-@pytest.mark.parametrize("value,words", [
-    pytest.param("-k 'a", None, id="unbalanced-quote"),
-    pytest.param('-k "a or b"', ["-k", "a or b"], id="quoted-expression"),
+@pytest.mark.parametrize("value,words,other", [
+    pytest.param("-k 'a", None, ("sh", "y"), id="unbalanced-quote"),
+    pytest.param('-k "a or b"', ["-k", "a or b"], ("sh", "y"), id="quoted-expression"),
+    pytest.param("-k a", ["-k", "a"], ("cargo", "crates/sink/tests/flush.rs"), id="drops-cargo"),
 ])
-def test_pytest_args(value, words, capsys):
-    runs = [("py", "x"), ("sh", "y")]
+def test_pytest_args(value, words, other, capsys):
+    runs = [("py", "x"), other]
     if words is None:
         with pytest.raises(SystemExit) as exc:
             _pytest_args(runs, {"PYTEST_ARGS": value})
