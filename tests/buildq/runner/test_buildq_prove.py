@@ -52,15 +52,26 @@ def test_proof_job(queued, world, runner, ports, count, passes, code, verdict):
 
 @pytest.mark.parametrize("code,refusal,reason", [
     (3, "Declare tests with # codechi:test zut", "Declare tests with # codechi:test zut"),
-    (3, None, "ccjin prove refused"), (4, "tracer unavailable", "tracer unavailable"),
-    (4, None, "ccjin prove reported an error"), (8, None, "exit 8"), (-9, None, "exit -9"),
-    ("unknown", None, "exit unknown"),
+    (3, None, "ccjin prove refused the run."),
+    (3, {"message": "bad tests", "files": ["a.py", "b.py"]}, "bad tests (files: a.py, b.py)"),
+    (3, {"message": "bad tests"}, "bad tests"),
+    (3, {"message": ""}, "ccjin prove refused the run."),
+    (3, {"files": ["a.py"]}, "ccjin prove refused the run."),
+    (4, "tracer unavailable", "tracer unavailable"),
+    (4, None, "ccjin prove reported an error."),
+    (4, {"message": "bad tests", "files": ["a.py", "b.py"]}, "bad tests (files: a.py, b.py)"),
+    (4, {"message": "bad tests"}, "bad tests"),
+    (4, {"message": ""}, "ccjin prove reported an error."),
+    (4, {"message": "", "files": ["a.py"]}, "ccjin prove reported an error."),
+    (8, None, "ccjin prove gave no exit of its own (exit 8)."),
+    (-9, None, "ccjin prove gave no exit of its own (exit -9)."),
+    ("unknown", None, "ccjin prove gave no exit of its own (exit unknown)."),
 ])
 def test_broken_reasons(ports, tmp_path, code, refusal, reason):
     log = tmp_path / "job.log"
     ports.files.write_text(log, json.dumps({"refusal": refusal}))
     fields = proof_fields(ports.files, log, {}, code)
-    assert fields["state"] == "broken" and reason in fields["reason"] and "result_ids" not in fields
+    assert fields["state"] == "broken" and fields["reason"] == reason and "result_ids" not in fields
 
 
 @pytest.mark.parametrize("body", [

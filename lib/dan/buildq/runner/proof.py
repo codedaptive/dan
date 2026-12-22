@@ -41,13 +41,24 @@ def _ids(report, code):
     return [row["result_id"] for row in proof["tests"] if row["result_id"] is not None]
 
 
+def _refusal_text(refusal):
+    if not isinstance(refusal, dict):
+        return refusal if isinstance(refusal, str) else None
+    message = refusal.get("message")
+    if not isinstance(message, str) or not message:
+        return None
+    files = refusal.get("files")
+    if isinstance(files, list) and files and all(isinstance(path, str) for path in files):
+        return f"{message} (files: {', '.join(files)})"
+    return message
+
+
 def _reason(code, report, tree):
     if code in (0, 1):
         return (f"ccjin prove exited {code} with no readable report: no --json line whose "
                 "tests each carry a result_id.")
     if code in (3, 4):
-        refusal = report.get("refusal")
-        if isinstance(refusal, str) and refusal:
+        if refusal := _refusal_text(report.get("refusal")):
             return refusal
         return "ccjin prove refused the run." if code == 3 else "ccjin prove reported an error."
     if code == 5:
