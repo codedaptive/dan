@@ -2,6 +2,7 @@
 
 One line per accepted change: date and one sentence.
 
+2026-12-22 zone-tool's Jin 2 proof reaches shared's homes: the exit-5 repeat is `dan.model.prove_once`, and a Jin refusal prints through `dan.jin.refusal_text`, so an object refusal reads `ccjin prove refused: <message> (files: a, b)` instead of a raw dict (fix-forward zsmvxsvk#1, Orc #1686).
 2026-12-22 zone-tool's Jin 2 proof repeats a `ccjin prove` that exits 5 once and prints only the final answer; a second exit 5 prints shared's `prove_work_remains` line and returns NO_VERDICT (SPEC-branch-flow-v5.5 §4; fix-forward rvqnprkp#2 and Kong #1673).
 2026-12-21 zone-tool: on a Jin 2 team, an exit-5 proof now reports 'Work remains in <worktree>' and the `ccjin prove --level <level>` command to finish it, instead of 'cannot run'; it still exits with no verdict (2), per SPEC-branch-flow-v5.5 §4 (ff-zonetool-exit5-reason, Orc #1494).
 2026-12-08 zone-tool's ccjin run widen works in a ccwuji request folder: it widens for the run with widen_for_run and narrows after with narrow_folder, with its state and lock in the folder's git dir, and covers are matched by jin's rule (M7 part 2, Orc #26845). The zone_tool test conftest gates validation/ as well as integration/, by folder kind and run_group.test_group() (Kong, voloptoy). INTERFACE lists shared's ccwuji seams (nxutrnpy).

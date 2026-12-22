@@ -46,12 +46,22 @@ def test_proves_tree_only(team, command, args, capsys):
     ("failed", 0, 1, "case  fail", 1),
     ("completed", 1, 0, "case  pass", 2),
     ("remains", 2, NO_VERDICT, "Work remains in {root}", 2),
+    ("refused", 0, NO_VERDICT, "ccjin prove refused: tree is dirty (files: pkg/x, pkg/y)", 1),
 ])
 def test_proof_exit(team, state, pending, code, detail, calls, capsys):
     if state == "empty":
         team.jin.tests.clear()
     elif state == "failed":
         team.jin.files["pkg/x"] = "bad"
+    elif state == "refused":
+        def prove(root, **kw):
+            team.jin.calls.append(("prove", root, kw["level"], None, None, kw["env"]))
+            return {
+                "exit": 3, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+                "tests": [], "refusal": {"message": "tree is dirty", "files": ["pkg/x", "pkg/y"]},
+                "findings": [], "feedback": [],
+            }
+        team.jin.prove = prove
     team.jin.pending = pending
     assert cmd_test(["--", "ignored"], ports=team) == code
     out = capsys.readouterr().out
