@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import sys
 
+from dan.model.closed_question import ClosedQuestion
+from dan.model.question_line import QuestionLine
+from dan.model.question_record import QuestionRecord
+
 from .resources import Resources
 
 LIMITS = {"problem": 400, "option": 200, "pick": 200}
@@ -11,18 +15,25 @@ class Question(Resources):
     LIMITS = LIMITS
 
     def ask_line(self, a, today: str, me: str) -> str:
-        line = f"- {a.id} | {today} {me or 'Bob'} | {self.one_line(a.problem, 'problem')}"
+        text = self.one_line(a.problem, "problem")
         if a.option:
-            if not line.endswith("?"):
+            if not text.endswith("?"):
                 self.die("the problem ends with the question itself, and a question mark")
-            line += " | Options: " + "; ".join(
+            text += " | Options: " + "; ".join(
                 f"({chr(97 + n)}) {self.one_line(o, 'option')}" for n, o in enumerate(a.option)
             )
         if a.pick is not None:
-            line += f" | Recommend: {self.one_line(a.pick, 'pick')}"
+            text += f" | Recommend: {self.one_line(a.pick, 'pick')}"
         if a.detail:
-            line += f" | Detail: {' '.join(a.detail.split())}"
-        return line
+            text += f" | Detail: {' '.join(a.detail.split())}"
+        return QuestionLine.format(QuestionRecord(a.id, today, me or "Bob", text))
+
+    def close_line(self, line: str, outcome: str, today: str, me: str, text: str) -> str:
+        question = QuestionLine.parse(line)
+        assert question is not None
+        return QuestionLine.closed(ClosedQuestion(
+            question, outcome, today, me or "Bob", " ".join(text.split())
+        ))
 
     def die(self, msg):
         print(f"codeteam-question: {msg}", file=self.ports.stderr())
