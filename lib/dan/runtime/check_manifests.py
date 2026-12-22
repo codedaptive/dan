@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from dan.manifest import reader
-from dan.model.errors import FileError, JjError, TextError
+from dan.manifest.branch_lines import branch_lines
+from dan.manifest.branch_lines_mismatch import branch_lines_mismatch
+from dan.model.errors import FileError, JjError, ManifestError, TextError
 from dan.paths.program_name import program_name
 from dan.ports.session import ManifestPorts
-from dan.runtime.check_branches import check_branches
 from dan.runtime.owns_overlaps import owns_overlaps
 
 
@@ -47,7 +49,7 @@ def _check(ports: ManifestPorts, m: Path, overlaps: list[str]) -> str | None:
 
     what = "branches"
     try:
-        check_branches(text)
+        _branches(text)
         what = "history"
         if problem := ports.history_problem(m):
             raise JjError(problem)
@@ -58,3 +60,22 @@ def _check(ports: ManifestPorts, m: Path, overlaps: list[str]) -> str | None:
     except (SystemExit, Exception) as e:
         return _failure(m, what, e)
     return None
+
+
+def _branches(text: str) -> None:
+    m = reader.loads(text)
+    if "branches" not in m:
+        return
+    if re.search(r"^[ \t]*\[{1,2}[ \t]*branches[ \t]*\.[ \t]*lines[ \t]*\]{1,2}", text, re.MULTILINE):
+        raise ManifestError("branches.lines must be an inline array")
+    lines = branch_lines(m)
+    if reason := branch_lines_mismatch(m):
+        raise ManifestError(reason)
+    if sum(line.candidate is not None for line in lines) > 2:
+        raise ManifestError("branches.lines allows at most two candidates")
+    product = str(m.get("product", ""))
+    if product == "dan" or product.startswith("dan-"):
+        return
+    for name in (n for line in lines for n in (line.develop, line.candidate) if n):
+        if re.fullmatch(r"(develop|candidate)-\d+\.x", name):
+            raise ManifestError(f"major-only branch name {name!r} is allowed only for Dan")
