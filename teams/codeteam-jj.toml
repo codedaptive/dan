@@ -299,6 +299,7 @@ owns = ["lib/dan/runtime/api_resume/backup_sweep.py", "lib/dan/runtime/backup_re
         "tests/program/integration/test_runtime_bindings.py",
         "zone/tests/integration/test_statusline.py",
         "tests/runtime/test_orc_pathspec.py",
+        "lib/dan/runtime/own_commits.py",
         ]
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
