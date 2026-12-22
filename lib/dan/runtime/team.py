@@ -5,6 +5,7 @@ from pathlib import Path
 
 from dan.manifest import reader
 from dan.manifest.launch import expand_value
+from dan.manifest.v54_refusal import v54_refusal
 from dan.paths.state_root import state_root
 from dan.runtime.git import flat, short
 
@@ -215,13 +216,14 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
     def __init__(self, manifest):
         self.manifest = self.session.ports.files.resolve(self.session.expand(Path(manifest)))
         m = reader.loads(self.session.ports.files.read_text(self.manifest))
+        if (line := v54_refusal(m)) is not None:
+            sys.exit(line)
         self.m = m
         for key in ("product", "repo", "base"):
             if key not in m:
                 sys.exit(f"manifest {self.manifest} is missing '{key}'")
         self.product = m["product"]
         self.title = self.product[:1].upper() + self.product[1:]
-        # The base checkout: a clone or worktree on `base`, in design/.
         self.repo = self.session.expand(Path(m["repo"]))
         self.base = m["base"]
         self.mode = m.get("mode", "factory")
