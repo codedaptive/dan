@@ -300,6 +300,7 @@ owns = ["lib/dan/runtime/api_resume/backup_sweep.py", "lib/dan/runtime/backup_re
         "zone/tests/integration/test_statusline.py",
         "tests/runtime/test_orc_pathspec.py",
         "lib/dan/runtime/own_commits.py",
+        "lib/dan/runtime/lane_declared.py",
         ]
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
@@ -402,7 +403,8 @@ owns = [
         "lib/dan/zone/zone_python.py",
         "lib/dan/program/zone.py",
         "lib/dan/testing/zone.py",
-        "tests/zone"
+        "tests/zone",
+        "lib/dan/zone/fallback_stop.py",
         ]
 deps = ["shared", "runtime", "buildq", "land", "hooks"]
 job = "Zone tool: bin/zone-tool (test runs and their records), zone/zone.mk and its targets, the type-check bin/py-syntax-check, the zone docs, and their tests."
@@ -675,6 +677,7 @@ owns = [
         "zone/tests/validation/test_hook_*.py",
         "tests/runtime/integration/test_provenance_backporter.py",
         "tests/runtime/integration/test_zone_restart_refuse.py",
+        "tests/program/golden/zone-guard.py.json",
         ]
 deps = ["shared", "buildq", "runtime", "land", "zonetool", "loop"]
 job = "Hooks: lib/dan/hooks and share/claude-hooks, the session hooks (zone-guard, harness-guard, agent-effort and the rest), and their tests."
