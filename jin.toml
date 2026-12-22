@@ -1,5 +1,5 @@
 levels = ["zut", "zit", "rit"]
-caller_env = ["SSH_AUTH_SOCK"]
+caller_env = []
 outside = []
 tools = ["git", "jj", "make", "tmux", "ccwuji", "ccjin", "cctao", "ccting", "cargo", "rustup", "node", "hc"]
 
