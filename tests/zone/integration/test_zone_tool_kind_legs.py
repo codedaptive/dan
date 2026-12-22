@@ -34,20 +34,31 @@ def test_selected_legs(checkout, group, extra, targets, ignored):
     assert calls == targets
 
 
-@pytest.mark.parametrize("mode", ["non-jin", "unit"])
-def test_cargo_test_one(checkout, mode):
+@pytest.mark.parametrize("target,group,code,command,token", [
+    pytest.param("crates/sink/tests/flush.rs", None, 0, True, None, id="flush-non-jin"),
+    pytest.param("crates/sink/tests/flush.rs", "unit", 0, True, None, id="flush-unit"),
+    pytest.param("crates/sink/src/lib.rs", "unit", 5, False,
+                 "make zone-test-one DIR=crates/sink GROUP=unit", id="lib-unit"),
+    pytest.param("crates/sink/src/x_tests.rs", "integration", 5, False,
+                 "make zone-test-one DIR=crates/sink GROUP=integration", id="in-crate-integration"),
+])
+def test_cargo_test_one(checkout, target, group, code, command, token):
     p = checkout.ports
     checkout.write("crates/sink/Cargo.toml", '[package]\nname = "obs-sink"\n')
     checkout.write("crates/sink/tests/flush.rs", "")
     checkout.write("crates/sink/src/lib.rs", "")
-    if mode == "unit":
-        p.env["CODETEAM_TEST_GROUP"] = "unit"
+    checkout.write("crates/sink/src/x_tests.rs", "")
+    if group:
+        p.env["CODETEAM_TEST_GROUP"] = group
     calls = []
     def cargo(call):
         calls.append(list(call.argv))
         return 0, Result(0, b"test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
     p.proc.programs[str(p.root / "bin/cargo")] = cargo
-    result = checkout.run(cmd_test_one, "crates/sink/tests/flush.rs")
-    assert result.returncode == 0
-    assert calls == [[str(p.root / "bin/cargo"), "test", "--manifest-path", "crates/sink/Cargo.toml",
-                      "-p", "obs-sink", "--test", "flush"]]
+    result = checkout.run(cmd_test_one, target)
+    assert result.returncode == code
+    assert calls == ([[str(p.root / "bin/cargo"), "test", "--manifest-path", "crates/sink/Cargo.toml",
+                       "-p", "obs-sink", "--test", "flush"]] if command else [])
+    if token:
+        assert not p.proc.processes
+        assert token in result.stderr

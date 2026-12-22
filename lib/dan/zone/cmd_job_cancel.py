@@ -11,10 +11,10 @@ from dan.zone.update_job import update_job
 def cmd_job_cancel(args, *, ports):
     """zone-tool job cancel <ticket>... | --worktree [PATH]: take queued jobs out of the queue. --worktree: every queued
     job of this worktree (or PATH). Each cancelled job is marked broken, reason "cancelled", with exit "unknown" and
-    exit_reason "cancelled", so a `job wait` on it returns 3. A running run job named by ticket gets SIGTERM on its
-    process tree and `stopped` (monotonic seconds) with reason "cancelled"; the runner kills what is left after its
-    KILL_AFTER and settles it broken; SIGTERM goes out only after that write. A running slot job, or a run job already
-    stopping, is left as it is; --worktree never stops a running job."""
+    exit_reason "cancelled", so a `job wait` on it returns 3. A running run job named by ticket gets SIGTERM only when
+    its pid is alive and started no later than the job's start stamp; the runner kills what is left after its KILL_AFTER
+    and settles it broken. A running slot job, or a run job already stopping, is left as it is; --worktree never stops
+    a running job."""
     q = ports.queue
     by_worktree = args[:1] == ["--worktree"]
     if by_worktree:
@@ -49,7 +49,7 @@ def _stop_running(q, t, ports):
         return _NOT_HERE
     pid = job.get("pid")
     try:
-        if type(pid) is int and pid > 0:
+        if type(pid) is int and pid > 0 and ports.job_pid_alive is not None and ports.job_pid_alive(job):
             ports.proc.kill_tree(pid, signal.SIGTERM)
             return "stopping (SIGTERM sent; the runner settles it)"
     except ProcessError:

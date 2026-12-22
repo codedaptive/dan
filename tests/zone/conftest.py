@@ -50,6 +50,7 @@ def zone_ports(tmp_path):
     from dan.zone.ports import Ports
     ports = fake_ports(tmp_path, {"HOME": str(tmp_path)}, ZoneRules, Ports)
     ports.request_changes = partial(LocalZone.request_changes, ports)
+    ports.job_pid_alive = partial(LocalZone.job_pid_alive, ports)
     return ports
 
 

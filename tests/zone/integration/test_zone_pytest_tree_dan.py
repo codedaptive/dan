@@ -6,7 +6,7 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("case", ["tree", "beside"])
+@pytest.mark.parametrize("case", ["tree", "beside", "unrelated"])
 def test_zone_pytest_imports_dan_from_tree(root, tmp_path, case):
     scratch = tmp_path / case
     scratch.mkdir()
@@ -23,7 +23,10 @@ def test_zone_pytest_imports_dan_from_tree(root, tmp_path, case):
             "    assert os.path.realpath(dan.__file__).startswith(os.path.realpath(expected) + os.sep)\n"
             "    assert hasattr(kinds, 'TREE_MARKER_ZPT')\n"
         )
-    else:
+    elif case == "unrelated":
+        (scratch / "lib/dan").mkdir(parents=True)
+        (scratch / "lib/dan/__init__.py").write_text("")
+    if case != "tree":
         expected = str((root / "lib/dan/__init__.py").resolve())
         body = (
             "import os\nimport dan\n\n"

@@ -7,31 +7,9 @@ from dan.zone._runs_under_pytest import _runs_under_pytest
 from dan.zone.cargo_test_file_command import cargo_test_file_command
 from dan.zone.storage import children, is_dir, is_file, matches, walk
 
-# test-one: the repo-level `make test-one DIR=...` for a repo zone.mk reaches only through
-# MAKEFILES, with no root Makefile of its own.
-# zone.mk defines the make rule only in such a repo and calls this.
-# Folders, besides dot folders, that the search for a Python test file skips before
-# deciding to run pytest on a folder: build output, caches, dependencies. pytest then
-# collects with its own rules. cargo_group_tests' walk for .rs files skips them too.
 TEST_ONE_SKIP_DIRS = {"__pycache__", "node_modules", "cargo-target", ".build"}
-
-
-# The repo's unit, integration and validation test folders and the group each belongs to: the defaults of a
-# manifest's [land] unit_tests, integration_tests and validation_tests, which no team overrides. The landing tool
-# (bin/codeteam-land repo_test_steps) runs every .py and .sh file directly inside one (with changed files, those that
-# reach one), except conftest.py and
-# __init__.py (REPO_TEST_NOT_SCRIPTS): tests/unit in
-# Stage 2's unit step, tests/integration in its integration step and tests/validation in Stage 6's validate-suite.
-# test-one runs the same files, so a lane's receipt covers what the landing tool will run: a .py that is not a pytest
-# file by name runs under pytest when it has test functions and is not a program of its own (_runs_under_pytest, the
-# rule of the zone's jin loops), else as a plain script (Orc-Codeteam-jj #4048,
-# D378: codeteam's land-*.py scripts were skipped as "not a test by name", and the lane's record said PASS with none
-# of them run; #4069, D386: a validation script ran under pytest, whose INTERNALERROR on its sys.exit(0) recorded
-# FAIL; #4074: the exception for conftest.py and __init__.py).
 REPO_TEST_FOLDERS = {"tests/unit": "unit", "tests/integration": "integration", "tests/validation": "validation"}
 REPO_TEST_NOT_SCRIPTS = ("conftest.py", "__init__.py")
-# The kind folders a path's own tests folder may hold, each run as a repo test folder of that group (D501; Bob's
-# V55-23 moves the landing tool's land-*.py scripts to the zone lane's zone/tests/integration, Orc-Codeteam-jj #4420).
 KIND_FOLDERS = ("unit", "integration", "validation")
 
 
@@ -56,12 +34,24 @@ def _repo_script_kind(path, *, ports):
     return None
 
 
-def _py_tests(folder, rel, *, ports):
-    """Yield the Python test files (_is_py_test) anywhere below folder, as paths under rel, lazily so a caller that
-    only asks whether there is one stops at the first."""
+def _test_files(folder, rel, accepts, skip, *, ports):
     for here, dirs, files in walk(folder, ports=ports):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in TEST_ONE_SKIP_DIRS)
-        yield from (str(Path(rel) / Path(here).relative_to(folder) / f) for f in sorted(files) if _is_py_test(f))
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in skip)
+        yield from (Path(rel) / Path(here).relative_to(folder) / f for f in sorted(files) if accepts(f))
+
+
+def _py_tests(folder, rel, *, ports):
+    return map(str, _test_files(folder, rel, _is_py_test, TEST_ONE_SKIP_DIRS, ports=ports))
+
+
+def _cargo_runs(folder, rel, rust_root, group, *, ports):
+    if rust_root is None or group != "unit":
+        return
+    files = _test_files(folder, rel, lambda f: f.endswith(".rs"), TEST_ONE_SKIP_DIRS | {"target"}, ports=ports)
+    for test in sorted(files, key=str):
+        norm = os.path.normpath(test)
+        if _rust_test(test, norm, rust_root, group, ports=ports):
+            yield "cargo", norm
 
 
 def _other_kind(path, norm, group, *, ports):
@@ -78,8 +68,8 @@ def _rust_test(path, norm, rust_root, group, *, ports):
 
 def plan_tests(path, rel, owned, group="unit", kinds=False, *, rust_root: Path | None = None, ports):
     """The runs for one path as [(kind, rel)], kind "py" (pytest), "script" (python3 FILE), "sh" (bash) or
-    "cargo" (crate/tests/<stem>.rs in the unit group with rust_root set to the repo root), plus the skipped
-    paths as [(rel, why)], why "run.sh" or the group a skipped test file belongs to.
+    "cargo" (a .rs test file or a folder's crates' tests/<stem>.rs files, in the unit group with rust_root set
+    to the repo root), plus the skipped paths as [(rel, why)], why "run.sh" or the group a skipped test file belongs to.
     kinds (CODETEAM_KINDS_BY_NAME=1): every other shell test, found in a tests folder, owned or given as DIR, runs
     only when its shell_test_kind is this group or None (a script that reads the group itself); one of another
     kind is skipped with that kind. A script directly inside a repo test folder keeps that folder's gate below.
@@ -108,6 +98,7 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, rust_root: Path |
     if is_dir(path, ports=ports):
         if any(_py_tests(path, rel, ports=ports)):
             runs.append(("py", rel))
+        runs.extend(_cargo_runs(path, rel, rust_root, group, ports=ports))
         shdir = path if path.name == "tests" else path / "tests"
         if is_dir(shdir, ports=ports):
             for sh in sorted(matches(shdir, "*.sh", ports=ports)):

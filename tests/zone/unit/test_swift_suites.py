@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from dan.model.errors import GitError, ProcessError
 from dan.model.process import Result
 from dan.testing.zone import fake_tree
 from dan.zone.cmd_test_one import cmd_test_one
@@ -82,21 +83,40 @@ def test_swift_empty_plan(zone_ports, tmp_path, capsys):
     assert not zone_ports.proc.processes
 
 
-@pytest.mark.parametrize("run,target,change,ran,expected,module,group", [
-    ("integration", "Kit/Tests/Integration/Flows", "committed", 3, 0, "FlowTests", "integration"),
-    ("integration", "Kit/Tests/Integration/Flows", "untracked", 3, 0, "FlowTests", "integration"),
-    ("integration", "Kit/Tests/Integration/Flows", "committed", 0, 6, "FlowTests", "integration"),
-    ("integration", "Kit/Tests/Integration/Other", "committed", 3, 5, None, None),
-    ("integration", "Kit/Tests/Integration", "committed", 3, 5, None, None),
-    ("integration", "Kit/Tests/Integration/Loose", "loose", 3, 5, None, None),
-    ("integration", "Kit/Tests/Validation/Bench", "bench", 3, 0, "Bench", "validation"),
-    ("unit", "Kit/Tests/Integration/Flows", "committed", 3, 0, "FlowTests", "integration"),
-    ("integration", ".", "committed", 3, 5, None, None),
-], ids=["committed", "untracked", "zero-tests", "unchanged", "parent", "undeclared", "validation-run", "unit-run", "root"])
-def test_swift_request_target(zone_ports, tmp_path, capsys, run, target, change, ran, expected, module, group):
+@pytest.mark.parametrize(
+    "run,target,change,ran,expected,module,group,context,raises",
+    [
+        ("integration", "Kit/Tests/Integration/Flows", "committed", 3, 0, "FlowTests", "integration", "wo", None),
+        ("integration", "Kit/Tests/Integration/Flows", "untracked", 3, 0, "FlowTests", "integration", "wo", None),
+        ("integration", "Kit/Tests/Integration/Flows", "committed", 0, 6, "FlowTests", "integration", "wo", None),
+        ("integration", "Kit/Tests/Integration/Other", "committed", 3, 5, None, None, "wo", None),
+        ("integration", "Kit/Tests/Integration", "committed", 3, 5, None, None, "wo", None),
+        ("integration", "Kit/Tests/Integration/Loose", "loose", 3, 5, None, None, "wo", None),
+        ("integration", "Kit/Tests/Validation/Bench", "bench", 3, 0, "Bench", "validation", "wo", None),
+        ("unit", "Kit/Tests/Integration/Flows", "committed", 3, 0, "FlowTests", "integration", "wo", None),
+        ("integration", ".", "committed", 3, 5, None, None, "wo", None),
+        ("integration", "Kit/Tests/Integration/Flows", "committed", 3, 0, "FlowTests", "integration", "landing", None),
+        ("integration", "Kit/Tests/Integration/Flows", "committed", 3, 0, None, None, "zwt", None),
+        pytest.param("integration", "Kit/Tests/Integration/Flows", "committed", 3, 5, None, None, "wo",
+                     GitError("request changes failed"), id="request-changes-git-error"),
+        pytest.param("integration", "Kit/Tests/Integration/Flows", "committed", 3, 5, None, None, "wo",
+                     OSError("request changes failed"), id="request-changes-os-error"),
+        pytest.param("integration", "Kit/Tests/Integration/Flows", "committed", 3, 5, None, None, "wo",
+                     ValueError("request changes failed"), id="request-changes-value-error"),
+        pytest.param("integration", "Kit/Tests/Integration/Flows", "committed", 3, 5, None, None, "wo",
+                     ProcessError("request changes failed"), id="request-changes-process-error"),
+        pytest.param("integration", "Kit/Tests/Integration/Flows", "committed", 3, None, None, None, "wo",
+                     RuntimeError("request changes failed"), id="request-changes-runtime-error"),
+    ],
+    ids=["committed", "untracked", "zero-tests", "unchanged", "parent", "undeclared", "validation-run", "unit-run",
+         "root", "landing", "not-request-folder", "request-changes-git-error", "request-changes-os-error",
+         "request-changes-value-error", "request-changes-process-error", "request-changes-runtime-error"],
+)
+def test_swift_request_target(zone_ports, tmp_path, capsys, run, target, change, ran, expected, module, group, context,
+                              raises):
     ports = zone_ports
     main = str(tmp_path)
-    request = Path("/work/team-x/wo/zonetool/req")
+    request = Path("/work/team-x/zwt/zonetool" if context == "zwt" else "/work/team-x/wo/zonetool/req")
     repo = str(request)
     sources = {
         "team.toml": "[land]\nroot_files = []",
@@ -120,6 +140,8 @@ def test_swift_request_target(zone_ports, tmp_path, capsys, run, target, change,
     fake_tree(ports.files, git_dir, {"wuji-folder.json": '{"kind": "request", "zone": "zonetool"}'})
     ports.cwd = request
     ports.env.update(GROUP=run, CODETEAM_MANIFEST=str(request / "team.toml"))
+    if context == "landing":
+        ports.env["CODETEAM_LANDING"] = "1"
     changed = ("Kit/Tests/Validation/Bench/Bench.swift" if change == "bench" else
                "Kit/Tests/Integration/Loose/Loose.swift" if change == "loose" else
                "Kit/Tests/Integration/Flows/New.swift" if change == "untracked" else
@@ -129,14 +151,25 @@ def test_swift_request_target(zone_ports, tmp_path, capsys, run, target, change,
     if change != "untracked":
         ports.git.stage(repo)
         ports.git.commit(repo, "change")
+    if raises is not None:
+        def request_changes(_root):
+            raise raises
+
+        ports.request_changes = request_changes
     swift = str(ports.root / "bin/swift")
     ports.proc.programs[swift] = lambda call: (0, Result(0, f"Test run with {ran} tests\n".encode()))
 
-    assert cmd_test_one([target], ports=ports) == expected
-    captured = capsys.readouterr()
+    if isinstance(raises, RuntimeError):
+        with pytest.raises(RuntimeError):
+            cmd_test_one([target], ports=ports)
+        return
+    result = cmd_test_one([target], ports=ports)
     calls = [process.invocation for process in ports.proc.processes.values()]
+    captured = capsys.readouterr()
+    assert result == expected
     if expected == 5:
         assert captured.err.startswith("REFUSED")
+    if module is None:
         assert calls == []
     else:
         assert len(calls) == 1
