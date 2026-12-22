@@ -194,7 +194,7 @@ def test_join_protects_sparse_changes_and_jin_records(request_case, monkeypatch,
     from dan.landing.folders import join
 
     team, ports = request_case
-    team.m["land"] = {"root_files": ["jin.toml"] if jin else []}
+    team.m["land"] = {"jin": 2} if jin else {}
     rec = dict(wo="w", zone="app", tree="/tree")
     if workspace:
         rec["workspace"] = "rwt-w"

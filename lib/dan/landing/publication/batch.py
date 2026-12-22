@@ -120,7 +120,7 @@ def _publish_members(
     shared = {
         "base": rec["base"],
         "time": rec["time"],
-        **{k: rec[k] for k in rec.keys() & {"g7_tested", "result_ids"}},
+        **{k: rec[k] for k in rec.keys() & {"g7_tested", "result_ids", "g7_result"}},
     }
     exit_code = None
     for i, member in enumerate(members):

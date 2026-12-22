@@ -66,6 +66,61 @@ def test_refusals_keep_live_record_and_never_remove(case, state, monkeypatch):
     deleted.assert_not_called()
 
 
+@pytest.mark.parametrize("scenario", ["remade", "unregistered", "symlink", "outside-cache", "registered-lock", "drop"])
+def test_remove_request_tree_names_leftovers(tmp_path, monkeypatch, capsys, scenario):
+    repo, ports, team, wuji, tree, base, git = _real_request(tmp_path, monkeypatch)
+    rec = {"wo": "R", "zone": "app", "workspace": "rwt-R", "tree": str(tree), "paths": ["app"]}
+    tokens = []
+    if scenario == "remade":
+        real_remove = ports.history.remove_folder
+
+        def remove_and_remake(*args):
+            real_remove(*args)
+            tree.mkdir(parents=True)
+            (tree / "stray.txt").write_text("left")
+
+        monkeypatch.setattr(ports.history, "remove_folder", remove_and_remake)
+        tokens = ["left: stray.txt", "no branch", "not a registered git worktree",
+                  "removal: ccwuji folder remove answered ok"]
+    elif scenario in ("unregistered", "symlink", "outside-cache"):
+        tree = tmp_path / "outside"
+        rec.update(tree=str(tree), workspace="rwt-missing")
+        if scenario == "symlink":
+            target = tmp_path / "target"
+            target.mkdir()
+            tree.symlink_to(target, target_is_directory=True)
+            tokens = [f"a symlink to {target}"]
+        else:
+            tree.mkdir()
+            if scenario == "outside-cache":
+                (tree / "__pycache__").mkdir()
+                tokens = ["left: __pycache__", f"outside {team.root / 'wo'}"]
+            else:
+                (tree / "stray.txt").write_text("left")
+                (tree / "app").mkdir()
+                tokens = ["left: app, stray.txt"]
+        tokens += ["no branch", "not a registered git worktree",
+                   "removal: no git worktree on req/app/rwt-missing, so nothing was removed"]
+    else:
+        if scenario == "registered-lock":
+            lock = Path(git(tree, "rev-parse", "--absolute-git-dir")) / "index.lock"
+            lock.touch()
+            monkeypatch.setattr(ports.history, "remove_folder", lambda *args: None)
+            tokens = [f"{lock}", "removal: ccwuji folder remove answered ok"]
+        else:
+            monkeypatch.setattr(wuji, "remove", lambda *args, **kwargs: None)
+            tokens = ["removal: ccwuji folder remove --drop answered ok"]
+        tokens += ["left: .git, app", "branch refs/heads/req/app/rwt-R", "registered as a git worktree"]
+    with pytest.raises(SystemExit) as stopped:
+        remove.remove_request_tree(ports, team, rec, drop=scenario == "drop")
+    output = capsys.readouterr().err
+    assert stopped.value.code == 5
+    assert str(tree) in output and "still there; nothing recorded" in output
+    assert not [token for token in tokens if token not in output]
+    if scenario != "registered-lock":
+        assert "index.lock" not in output
+
+
 @pytest.mark.parametrize("state", ["retired", "drop", "missing", "live"])
 def test_success_keeps_original_retirement_or_drop_reason(case, state, monkeypatch):
     team, ports, tree = case

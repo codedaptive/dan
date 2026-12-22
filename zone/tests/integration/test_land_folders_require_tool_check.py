@@ -95,22 +95,32 @@ def test_join_refuses_pass_from_before_in_reach_partner_move(tmp_path, monkeypat
     assert not any(json.loads(line).get("carried_from") == original["tree"] for line in record.read_text().splitlines())
 
 
-def test_tool_check_refuses_other_request_folder(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("cwd,wo,paths,exit_code", [
+    pytest.param("zone", "APP", [], 0, id="wo-from-zone-folder"),
+    pytest.param("web", "APP", [], 0, id="wo-from-other-request-folder"),
+    pytest.param("elsewhere", "APP", [], 0, id="wo-from-non-git-folder"),
+    pytest.param("elsewhere", "APP", ["app"], 0, id="wo-relative-path-from-elsewhere"),
+    pytest.param("zone", None, [], 2, id="no-wo-from-zone-folder"),
+])
+def test_tool_check_from_anywhere(tmp_path, monkeypatch, cwd, wo, paths, exit_code):
     if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
     ports, team, _, _, app, web, _, marker = make_held_set_case(
         tmp_path, monkeypatch, "held", Path(__file__).resolve().parents[3] / "bin")
-    team.m["land"]["check_command"] = [
-        "sh", "-c", 'touch "$1"; printf \'{"exit":0,"findings":[]}\'', "check", str(marker)]
-    monkeypatch.chdir(web)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir({"zone": tmp_path / "zwt/app", "web": web, "elsewhere": elsewhere}[cwd])
     with pytest.raises(SystemExit) as exc:
-        cmd_tool_check(ports, team, SimpleNamespace(wo="APP", paths=[]))
-    assert exc.value.code == 2
-    output = capsys.readouterr().out
-    assert "tool-check: REFUSED" in output
-    assert str(app) in output
-    assert not marker.exists()
-    assert not (team.dir / "checks/APP.jsonl").exists()
+        cmd_tool_check(ports, team, SimpleNamespace(wo=wo, paths=paths))
+    assert exc.value.code == exit_code
+    record = team.dir / "checks/APP.jsonl"
+    if wo is None:
+        assert str(app) not in (record.read_text() if record.exists() else "")
+    else:
+        assert marker.exists()
+        row = json.loads(record.read_text().splitlines()[-1])
+        assert row["exit"] == 0
+        assert row["folder"] == str(app)
 
 
 @pytest.fixture(autouse=True)

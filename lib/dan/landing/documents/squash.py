@@ -23,9 +23,9 @@ def squash_source(parents: list[str], message: list[str]) -> str:
 
 
 def request_squash_ref(ports: LandingPorts, team: Team, key: str) -> tuple[str, str, str] | None:
-    """For a `docs:<request>` key, the request squash at refs/wuji/request-squash/<zone>/<request> as (its zone, its
-    commit, its change ID: the commit's Wuji-Change-Id trailer), read with git in team.repo; None for any other key or
-    when there is no such ref."""
+    """For a `docs:<request>` key, the request squash at refs/wuji/request-squash/<zone>/rwt-<request> (the name wo-cut
+    registers the request under with Wuji) as (its zone, its commit, its change ID: the commit's Wuji-Change-Id
+    trailer), read with git in team.repo; None for any other key or when there is no such ref."""
     if not key.startswith("docs:"):
         return None
     git = ports.history_git
@@ -33,7 +33,7 @@ def request_squash_ref(ports: LandingPorts, team: Team, key: str) -> tuple[str, 
     for line in refs.splitlines():
         ref, commit = line.split()
         zone, _, request = ref.removeprefix("refs/wuji/request-squash/").rpartition("/")
-        if f"docs:{request}" == key:
+        if f"docs:{request.removeprefix('rwt-')}" == key:
             trailer = git(["log", "-1", "--format=%(trailers:key=Wuji-Change-Id,valueonly)", commit], team.repo)
             return zone, commit, trailer.stdout.strip()
     return None
@@ -48,11 +48,12 @@ def _request_subjects(ports: LandingPorts, repo: Path, base: str, source: str) -
 
 
 def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
-    """Squash the staff-as-orc request a.wo alone (`ccwuji squash orc --only <wo>`) under zone/orc's ZIT lock and
-    approve it under the key `docs:<wo>` by the docs-seat rule (docs_seat_squash), which saves the approval, prints
-    it and sends the builder READY. Exit 5 before any ccwuji call unless a.wo is a staff-as-orc cut (zone orc, no goal
-    and no done); exit 5 after withdrawing the request's squash (`ccwuji withdraw orc --only <wo>`) when the rule
-    refuses it; exit 1 for a ccwuji refusal."""
+    """Squash the staff-as-orc request a.wo alone under the name wo-cut registered it with Wuji, its record's
+    workspace (`ccwuji squash orc --only rwt-<wo>`), under zone/orc's ZIT lock, and approve it under the key
+    `docs:<wo>` by the docs-seat rule (docs_seat_squash), which saves the approval, prints it and sends the builder
+    READY. Exit 5 before any ccwuji call unless a.wo is a staff-as-orc cut (zone orc, no goal and no done); exit 5
+    after withdrawing the request's squash (`ccwuji withdraw orc --only rwt-<wo>`) when the rule refuses it; exit 1
+    for a ccwuji refusal."""
     require_v55(ports, "docs-land", team)
     rec = team.wo(a.wo)
     if rec.get("zone") != "orc" or rec.get("goal") or rec.get("done"):
@@ -61,7 +62,7 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
     with jj_failures(ports, what):
         with ports.workflow.zit_lock(team.repo, "zone/orc"):
             answer = ports.workflow.codeteam_ccwuji(
-                ["squash", "orc", "--only", a.wo, f"--message=docs: land {a.wo}"], team.repo
+                ["squash", "orc", "--only", rec["workspace"], f"--message=docs: land {a.wo}"], team.repo
             )
             if answer.get("outcome") == "nothing-to-squash":
                 die(ports, f"{what}: nothing to land: origin already holds the request's work", REFUSED)
@@ -73,7 +74,7 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
         if ports.docs_seat_squash(team, f"docs:{a.wo}", subjects, made):
             return
         with ports.workflow.zit_lock(team.repo, "zone/orc"):
-            ports.workflow.codeteam_ccwuji(["withdraw", "orc", "--only", a.wo], team.repo)
+            ports.workflow.codeteam_ccwuji(["withdraw", "orc", "--only", rec["workspace"]], team.repo)
     die(ports,
         f"{what}: withdrawn, not approved: each commit must be `docs: follow squash ...`, the squash "
         "comment-only, and it must merge onto integration cleanly",

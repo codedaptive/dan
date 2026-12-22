@@ -19,7 +19,7 @@ def landing():
                         find_tool=lambda name: (name, ()))
     team = RequestTeam(ports)
     team.integration = "staging"
-    team.m = {"land": {"root_files": ["jin.toml"]}}
+    team.m = {"land": {"jin": 2}}
     return ports, team
 
 

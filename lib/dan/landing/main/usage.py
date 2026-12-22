@@ -173,8 +173,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              finding CHANGE --same-as ID to agree with one already filed
   codeteam-land MANIFEST findings [CHANGE] [--open] [--zone Z] [--json]   the findings, of one change or feature
   codeteam-land MANIFEST findings-count [--zone Z] [--until TIME] [--json]   the findings counted by kind, Reason: and raiser
-  codeteam-land MANIFEST tool-check [PATH ...] [--wo WO]   the check slot's cctao check, or [land] check_command, at the
-                                             git top, its findings recorded under WO (default: the work order whose
+  codeteam-land MANIFEST tool-check [PATH ...] [--wo WO]   the check slot's cctao check, or [land] check_command.
+                                             With --wo, invoke from any folder: the check runs in the work order's
+                                             recorded folder, with relative PATHs taken from there. Otherwise it runs
+                                             at the git top. Findings are recorded under WO (default: the work order whose
                                              tree it is; in the integration folder, the first squash waiting for a
                                              verdict; else the folder's name) (exit 0: clean, or findings that only
                                              warn: rule, security or covers-nothing; 2: the check could not run; 5:

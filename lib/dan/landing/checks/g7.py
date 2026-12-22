@@ -51,10 +51,9 @@ def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
     folder = team.root / INTEGRATION_FOLDER
     results = step_results(ports, folder, steps, team_env(ports, team, "integration"),
                            on_result=partial(_print_result, ports), keep_text=True)
-    failed = [(name, command) for (name, command), r in zip(steps, results) if step_failed(r["outcome"])]
-    failures = [{"step": name, "check": None, "tests": []} for name, _ in failed]
-    _record_failed(ports, team, rec, [name for name, _ in failed], failures)
+    failed = [r["name"] for r in results if step_failed(r["outcome"])]
     passed = sum(r["outcome"] == "PASS" for r in results)
+    _record_failed(ports, team, rec, failed, results, passed)
     ports.emit(f"g7-run: {passed} of {len(results)} steps passed", flush=True)
     raise SystemExit(FAILED if failed else PASSED)
 
@@ -88,6 +87,7 @@ def _landing(ports: LandingPorts, team: Team) -> dict:
                 "g7_jin_failed",
                 "g7_failed",
                 "g7_failures",
+                "g7_result",
                 "g7_check_again",
                 "result_ids",
             ):
@@ -101,11 +101,17 @@ def _landing(ports: LandingPorts, team: Team) -> dict:
     return rec
 
 
-def _record_failed(ports: LandingPorts, team: Team, ran: dict, failed: list[str], failures: list[dict]) -> None:
-    """Save the names of the failed steps as the waiting record's "g7_failed" ([] when none failed), which
-    land-verdict reads (fail_batch on a fail, _check_rerun on a pass), and their failure entries beside it as
-    "g7_failures" ([] when none failed); re-read under the landing lock, as the steps ran without it. No landing
-    waits any more, or another one (a different "time") waits in its place: nothing is saved."""
+def _record_failed(
+    ports: LandingPorts, team: Team, ran: dict, failed: list[str], results: list[dict], passed: int
+) -> None:
+    """Save g7_failed and g7_failures for land-verdict and g7_result for publication.
+    Re-read under the landing lock and save nothing if the landing disappeared or its time changed."""
+    steps = []
+    for r in results:
+        step = {"step": r["name"], "outcome": r["outcome"]}
+        if "records" in r:
+            step["records"] = r["records"]
+        steps.append(step)
     path = team.dir / LANDING_FILE
     with Lock(ports, team):
         if not is_file(path, ports=ports):
@@ -114,7 +120,8 @@ def _record_failed(ports: LandingPorts, team: Team, ran: dict, failed: list[str]
         if rec.get("time") != ran.get("time"):
             return
         rec["g7_failed"] = failed
-        rec["g7_failures"] = failures
+        rec["g7_failures"] = [{"step": name, "check": None, "tests": []} for name in failed]
+        rec["g7_result"] = {"steps": steps, "passed": passed, "failed": len(failed)}
         save_record(ports, path, rec)
 
 

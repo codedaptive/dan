@@ -236,6 +236,7 @@ def add_to_landed(ports: LandingPorts, team: Team, what: str, change: str | None
             if cleared is not rec:
                 cleared.pop("g7_failed", None)
                 cleared.pop("g7_failures", None)
+                cleared.pop("g7_result", None)
             _add(ports, team, cleared, added)
             return
     if len(ids) == 1:
