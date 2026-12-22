@@ -49,12 +49,6 @@ def _reason(code, report, tree):
         refusal = report.get("refusal")
         if isinstance(refusal, str) and refusal:
             return refusal
-        if isinstance(refusal, dict):
-            message, files = refusal.get("message"), refusal.get("files")
-            if isinstance(message, str) and message:
-                if isinstance(files, list) and files and all(isinstance(p, str) for p in files):
-                    return f"{message} (files: {', '.join(files)})"
-                return message
         return "ccjin prove refused the run." if code == 3 else "ccjin prove reported an error."
     if code == 5:
         return (f"Work remains in {tree}. Run ccjin prove --level <level> there until it no longer exits 5, "

@@ -51,8 +51,8 @@ def test_proof_job(queued, world, runner, ports, count, passes, code, verdict):
 
 
 @pytest.mark.parametrize("code,refusal,reason", [
-    (3, {"message": "record first", "files": ["a", "b"]}, "record first (files: a, b)"),
-    (4, "tracer unavailable", "tracer unavailable"), (3, {}, "ccjin prove refused"),
+    (3, "Declare tests with # codechi:test zut", "Declare tests with # codechi:test zut"),
+    (3, None, "ccjin prove refused"), (4, "tracer unavailable", "tracer unavailable"),
     (4, None, "ccjin prove reported an error"), (8, None, "exit 8"), (-9, None, "exit -9"),
     ("unknown", None, "exit unknown"),
 ])
