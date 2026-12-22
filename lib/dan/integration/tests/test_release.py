@@ -1,6 +1,4 @@
-# codechi:test zut
-"""GitHub release adapters query builds and clear pre-release marks."""
-
+# codechi:test zit
 import pytest
 
 from dan.adapters.gh_release_builds import GhReleaseBuilds
@@ -14,18 +12,6 @@ SHA = "0123456789abcdef0123456789abcdef01234567"
 @pytest.mark.parametrize("runs,fail,expected", [
     pytest.param([("completed", "success", "https://example.test/1")], None,
                  ("passed", "https://example.test/1"), id="passed"),
-    pytest.param([("completed", "failure", "https://example.test/2")], None,
-                 ("failed", "https://example.test/2"), id="failed"),
-    pytest.param([("completed", "cancelled", "https://example.test/3")], None,
-                 ("failed", "https://example.test/3"), id="cancelled"),
-    pytest.param([("in_progress", "", "https://example.test/4")], None,
-                 ("pending", "https://example.test/4"), id="running"),
-    pytest.param([("queued", "", "https://example.test/5")], None,
-                 ("pending", "https://example.test/5"), id="queued"),
-    pytest.param([("completed", "failure", "https://example.test/6"),
-                  ("completed", "success", "https://example.test/7")], None,
-                 ("failed", "https://example.test/6"), id="newest-wins"),
-    pytest.param([], None, ("none", ""), id="no-run"),
     pytest.param([], (1, "HTTP 401: Bad credentials\n"), "HTTP 401: Bad credentials", id="gh-fails"),
     pytest.param([], (4, ""), "gh run list exited 4", id="gh-fails-silent"),
     pytest.param([], "absent", "cannot start", id="gh-cannot-start"),

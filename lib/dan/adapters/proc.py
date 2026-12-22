@@ -10,9 +10,10 @@ import signal
 import struct
 import subprocess
 import threading
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 
 from dan.model.errors import ProcessError
+from dan.model.signal_interrupt import SignalInterrupt
 from dan.model.process import Result
 from dan.ports.parent_walk import parent_walk
 
@@ -161,13 +162,13 @@ class ProcAdapter:
     @contextmanager
     def interrupt_on_term(self):
         def interrupt(signum, frame):
-            raise KeyboardInterrupt()
+            raise SignalInterrupt(signum)
 
-        previous = signal.signal(signal.SIGTERM, interrupt)
-        try:
+        with ExitStack() as restore:
+            for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+                previous = signal.signal(signum, interrupt)
+                restore.callback(signal.signal, signum, previous)
             yield
-        finally:
-            signal.signal(signal.SIGTERM, previous)
 
     def pump_lines(self, pid, receive):
         def pump():
