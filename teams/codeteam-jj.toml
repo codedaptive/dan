@@ -88,6 +88,7 @@ owns = [
         "tests/unit/test_land_queued.py",
         "tests/unit/test_codeteam_step_run_build.py",
         "tests/unit/test_land_repo_tests.py",
+        "tests/unit/test_names_test.py",
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
 job = "Landing: bin/codeteam-land and lib/dan/landing (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
