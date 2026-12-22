@@ -53,9 +53,9 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
         return call(net, tool, arguments, timeout=timeout, caller=caller)
 
     session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output,
-                                                    stderr=lambda: errors),
-                              expand=lambda value: str(home), net=net,
-                              moot_call=call_with_failure if outcome == "failure-text" else call)
+                                                    stderr=lambda: errors,
+                                                    moot_call=call_with_failure if outcome == "failure-text" else call),
+                              expand=lambda value: str(home), net=net)
     team = SimpleNamespace(product="codeteam-jj", home=Path("/team"))
     args = SimpleNamespace(subject=subject, list=False, read=False, text=["cut"])
     if outcome in ("confirmed", "retire-settled"):
@@ -118,8 +118,8 @@ def test_milestone_read(response, expected_output, expected_error, moot_script):
     files.write_text(home / ".claude" / "plugins" / "installed_plugins.json", '{"plugins":{"mootx01@x":{}}}')
     output = StringIO()
     net, call = moot_script(response, clock)
-    session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output),
-                              expand=lambda value: str(home), net=net, moot_call=call)
+    session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output, moot_call=call),
+                              expand=lambda value: str(home), net=net)
     team = SimpleNamespace(product="codeteam-jj", home=Path("/team"))
     args = SimpleNamespace(read=True, text=[])
     if expected_error:
@@ -144,8 +144,8 @@ def test_decide_list(response, expected_error, moot_script):
     files.write_text(home / ".claude" / "plugins" / "installed_plugins.json", '{"plugins":{"mootx01@x":{}}}')
     output = StringIO()
     net, call = moot_script(response, clock)
-    session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output),
-                              expand=lambda value: str(home), net=net, moot_call=call)
+    session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output, moot_call=call),
+                              expand=lambda value: str(home), net=net)
     team = SimpleNamespace(product="codeteam-jj", home=Path("/team"))
     with pytest.raises(SystemExit) as exc:
         cmd_decide(session, team, SimpleNamespace(subject="lanes", list=True, text=[]))
