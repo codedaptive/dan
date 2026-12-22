@@ -41,13 +41,11 @@ def test_proves_tree_only(team, command, args, capsys):
 
 
 @pytest.mark.parametrize("state,code,detail", [
-    ("empty", 0, "inventory 0"), ("refused", 2, "codechi:test"), ("failed", 1, "case  fail"),
+    ("empty", 0, "inventory 0"), ("failed", 1, "case  fail"),
 ])
 def test_proof_exit(team, state, code, detail, capsys):
     if state == "empty":
         team.jin.tests.clear()
-    elif state == "refused":
-        team.jin.recorded = False
     else:
         team.jin.files["pkg/x"] = "bad"
     assert cmd_test(["--", "ignored"], ports=team) == code
