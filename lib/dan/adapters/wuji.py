@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, JjError, ProcessError, TextError, WujiRefused
+from dan.model.lsof_holds import lsof_holds
 from dan.model.wuji import ACTOR, PUBLISH_EVIDENCE, lock_held, supported_version
 
 if TYPE_CHECKING:
@@ -92,30 +93,32 @@ class Wuji:
                 return
         except (FileError, TextError):
             return
-        # Land reports the path as written by the worktree, relative to the caller.
-        target = lock if self.history else lock.absolute()
+        if not self._lock_unheld(cwd, lock, info.inode):
+            return
+        try:
+            if self.files.info(lock) == info:
+                self.files.remove(lock, missing_ok=True)
+                print(f"removed stale {lock}: 0 bytes and no process holds it", file=sys.stderr)
+        except FileError:
+            if self.history:
+                raise
+
+    def _lock_unheld(self, cwd, lock, inode):
         try:
             result = self.proc.run(
-                ["/usr/sbin/lsof", str(target)], cwd=None if self.history else str(cwd),
-                env=self.env, capture="both", stdin=None if self.history else b""
+                ["/usr/sbin/lsof", "-b", "-w", "-n", "-P", "-F", "pi"],
+                cwd=None if self.history else str(cwd), env=self.env, capture="both",
+                stdin=None if self.history else b"", timeout=8,
             )
         except ProcessError as error:
             problem = str(error)
         else:
             if result.returncode == 0:
-                return
-            if result.returncode == 1 and not result.stderr:
-                try:
-                    if self.files.info(lock) == info:
-                        self.files.remove(lock, missing_ok=True)
-                        print(f"removed stale {lock}: 0 bytes and no process holds it", file=sys.stderr)
-                except FileError:
-                    if self.history:
-                        raise
-                return
+                return not lsof_holds(result.text(), inode)
             problem = f"lsof exited {result.returncode}: {result.error_text().strip()}"
         if self.history:
             print(f"left {lock}: could not check whether a process holds it ({problem})", file=sys.stderr)
+        return False
 
     def require_version(self, cwd, *, wait=True):
         return supported_version(self.command(["--version"], cwd, actor=None, wait=wait))

@@ -33,7 +33,8 @@ def test_unknown_level(project):
     assert "unknown" in refusal["refusal"]
 
 
-def test_continue_until_terminal(scripted_jin, tmp_path):
-    jin, calls = scripted_jin
-    assert jin.prove(tmp_path, level="rit", base="main", within="10m")["exit"] == 4
-    assert calls == [("ccjin", "prove", "--level", "rit", "--base", "main", "--within", "10m", "--json")] * 3
+def test_exit_5_returned_once(scripted_jin, tmp_path):
+    jin, calls, expected_call = scripted_jin
+    proof = jin.prove(tmp_path, level="rit", base="main", within="10m")
+    assert proof["exit"] == 5
+    assert calls == [expected_call]

@@ -28,10 +28,7 @@ class Ccjin:
 
     def prove(self, root, *, level, base=None, within=None, env=None) -> Proof:
         words = prove_words(self.binary, level, base=base, within=within)
-        while True:
-            result = self._run(root, words, env)
-            if result.returncode != 5:
-                break
+        result = self._run(root, words, env)
         answer = self._decode(result)
         if answer is None or answer.get("exit") != result.returncode:
             detail = (result.error_text() or result.text()).strip()[:500]

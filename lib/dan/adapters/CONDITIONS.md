@@ -114,7 +114,7 @@
 - Jin startup or malformed output raises JinError — lib/dan/contracts/test_ccjin.py::test_transport_error
 - Legacy discovery, selectors and receipt detail retain their native answers — lib/dan/contracts/test_ccjin.py::test_receipts
 - Ad hoc checks receive their own arguments after the JSON option — lib/dan/contracts/test_ccjin.py::test_command_check
-- Jin 2 refuses unrecorded projects without automatically recording them — lib/dan/contracts/test_ccjin.py::test_unrecorded
+- Jin 2 does not refuse an unrecorded project: it proves its undeclared tests and exits 0 when they pass — lib/dan/contracts/test_ccjin.py::test_unrecorded
 - Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/test_ccjin.py::test_batches
 - Legacy prove refuses implicit selection without running checks — lib/dan/contracts/test_ccjin.py::test_legacy_selection_required
 

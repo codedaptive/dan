@@ -108,7 +108,7 @@
 
 ## ccjin
 
-- Repeated prove attempts leave an unrecorded inventory empty and return exit 3 — lib/dan/contracts/test_ccjin.py::test_unrecorded
+- An unrecorded project's prove exits 0 with no refusal or fault and runs its undeclared test, at zut and at rit — lib/dan/contracts/test_ccjin.py::test_unrecorded
 - Jin evaluates covered files and keeps old commit answers separate from working inputs — lib/dan/contracts/test_ccjin.py::test_proof
 - Failed checks retain their result until inputs change — lib/dan/contracts/test_ccjin.py::test_failed_check
 - An ad hoc command evaluates its own inputs — lib/dan/contracts/test_ccjin.py::test_command_check

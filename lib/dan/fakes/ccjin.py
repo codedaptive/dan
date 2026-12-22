@@ -80,9 +80,12 @@ class FakeJin:
                                        f"tool fault: unknown-level; slower path: {slower}")
             refused["fault"] = {"reason": "unknown-level", "slower_path": slower}
             return refused
-        if self.recorded:
-            return self._proof(self.files, levels[:levels.index(level) + 1])
-        return self._proof(self.files, levels)
+        proof = self._proof(self.files, levels[:levels.index(level) + 1] if self.recorded else levels)
+        if self.pending:
+            proof["exit"] = 5
+            proof["remaining"] = self.pending
+            self.pending -= 1
+        return proof
 
     def _refusal(self, code, reason):
         return Proof(

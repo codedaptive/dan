@@ -1,5 +1,7 @@
 # codechi:test zit
 """Exercise the public protocol only. The program fixtures own the external state."""
+import subprocess
+
 import pytest
 
 from dan.model.errors import JjError, WujiRefused
@@ -192,6 +194,20 @@ def test_stale_index(stale_request, capsys):
     assert w.save(folder, ("a/file",), "edited")["written"]
     assert not lock.exists()
     assert capsys.readouterr().err == f"removed stale {lock}: 0 bytes and no process holds it\n"
+
+
+def test_held_index(stale_request, capsys):
+    w, folder, lock = stale_request
+    with lock.open("rb") as stream:
+        holder = subprocess.Popen(["/bin/sleep", "60"], stdin=stream)
+    try:
+        with pytest.raises(JjError):
+            w.save(folder, ("a/file",), "edited")
+    finally:
+        holder.kill()
+        holder.wait()
+    assert lock.exists()
+    assert "removed stale" not in capsys.readouterr().err
 
 
 def test_nonempty_index(stale_request):

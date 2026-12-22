@@ -69,8 +69,11 @@ def _init_ting(root, tmp_path, monkeypatch, request):
 
 
 def _real_ccjin():
+    path = os.environ.get("PATH")
+    if not path:
+        pytest.skip("PATH is unset or empty; the contract needs the real ccjin on PATH")
     executable("ccjin")
-    binary = real_tool_on_path(LocalFiles(), "ccjin", os.environ["PATH"])
+    binary = real_tool_on_path(LocalFiles(), "ccjin", path)
     if binary is not None:
         return binary
     pytest.fail("only codeteam-slot wrappers of ccjin are on PATH; the contract needs the real ccjin")
@@ -88,17 +91,23 @@ def _stop_ting(state):
             pass
 
 
-@pytest.fixture
-def scripted_jin():
+@pytest.fixture(params=["ccjin", "memory"])
+def scripted_jin(request, tmp_path):
+    if request.param == "memory":
+        jin = FakeJin(FakeClock(), {"test_a": Check((), lambda _: True)})
+        jin.pending = 1
+        yield jin, jin.calls, ("prove", tmp_path, "rit", "main", "10m", None)
+        return
+
     proc = FakeProc(FakeClock())
     calls = []
 
     def run(call):
         calls.append(call.argv)
-        code = 5 if len(calls) <= 2 else 4
+        code = 5 if len(calls) == 1 else 4
         body = dict(exit=code, inventory=None, answered=0, ran=0, remaining=int(code == 5),
                     tests=[], refusal="cannot run" if code == 4 else None, findings=[], feedback=[])
         return 0, Result(code, json.dumps(body).encode())
 
     proc.programs["ccjin"] = run
-    return Ccjin(proc, "ccjin"), calls
+    yield Ccjin(proc, "ccjin"), calls, ("ccjin", "prove", "--level", "rit", "--base", "main", "--within", "10m", "--json")

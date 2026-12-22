@@ -89,7 +89,7 @@
 ## ccjin
 
 - The program contract fixture selects the first executable `ccjin` on PATH whose first 4096 bytes do not contain `codeteam-slot`; if only queue wrappers are found, it fails rather than skipping. If no `ccjin` is installed, the fixture skips — lib/dan/contracts/program/test_ccjin.py::_real_ccjin
-- Repeated prove attempts leave an unrecorded inventory empty and return exit 3 — lib/dan/contracts/test_ccjin.py::test_unrecorded
+- An unrecorded project's prove exits 0 with no refusal or fault and runs its undeclared test, at zut and at rit — lib/dan/contracts/test_ccjin.py::test_unrecorded
 - Jin 2 and its fake exercise one proof contract — lib/dan/contracts/test_ccjin.py::test_proof
 - The receipt extension runs against legacy ccjin and its own fake — lib/dan/contracts/test_ccjin.py::test_receipts
 - Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/test_ccjin.py::test_batches
