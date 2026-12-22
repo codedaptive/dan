@@ -59,22 +59,25 @@ def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
     assert plan_tests(plan_tree / rel, rel, owned, group, ports=zone_ports) == (runs, skipped)
 
 
-@pytest.mark.parametrize("target,group,is_request", [
-    pytest.param("tests/integration/test_x.py", None, False, id="python-unset"),
-    pytest.param("pkg/tests/integration/test_x.py", None, False, id="python-nested-unset"),
-    pytest.param("tests/integration/test_x.py", "integration", False, id="python-integration"),
-    pytest.param("crates/x/tests/stamp_tests", None, False, id="rust-target-unset"),
-    pytest.param("crates/x/tests/stamp_tests", None, True, id="rust-target-request"),
-    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "integration", False, id="rust-file-integration"),
+@pytest.mark.parametrize("target,group,record_group,child_group", [
+    pytest.param("tests/integration/test_x.py", None, "integration", "integration", id="python-unset"),
+    pytest.param("pkg/tests/integration/test_x.py", None, "integration", "integration", id="python-nested-unset"),
+    pytest.param("tests/integration/test_x.py", "integration", "integration", "integration", id="python-integration"),
+    pytest.param("crates/x/tests/stamp_tests", None, "integration", "integration", id="rust-target-unset"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "integration", "integration", "integration", id="rust-file-integration"),
+    pytest.param("tests/unit", None, "unit", None, id="root-cargo-python-unit"),
 ])
-def test_dir_group_record(real_zone, target, group, is_request):
+def test_dir_group_record(real_zone, target, group, record_group, child_group):
     repo, env, run = real_zone
     if group:
         env["GROUP"] = group
-    if is_request:
-        gitdir = (repo / ".git").read_text().strip().removeprefix("gitdir: ")
-        (repo / gitdir / "wuji-folder.json").write_text('{"kind":"request"}')
-    if target.startswith("crates/"):
+    if target == "tests/unit":
+        (repo / "Makefile").write_text("test-one:\n\t@true\n")
+        (repo / "Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
+        for kind, name in (("integration", "x"), ("unit", "y")):
+            (repo / "tests" / kind).mkdir(parents=True)
+            (repo / "tests" / kind / f"test_{name}.py").write_text(f"def test_{name}(): pass\n")
+    elif target.startswith("crates/"):
         (repo / "Makefile").write_text("test-one:\n\t@true\n")
         (repo / "crates/x/tests/stamp_tests").mkdir(parents=True)
         (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
@@ -89,28 +92,33 @@ def test_dir_group_record(real_zone, target, group, is_request):
     result = run("test", "--scope", target, "--", sys.executable, "-c", program)
     assert result.returncode == 0, result.stdout + result.stderr
     record = json.loads(next(repo.glob(".test-record*.json")).read_text())
-    assert record["group"] == "integration"
+    assert record["group"] == record_group
     child_groups = json.loads((repo / "ran.json").read_text())
-    assert child_groups[1] == "integration"
-    if group is None and target.endswith(".py"):
-        assert child_groups[0] == "integration"
+    if child_group:
+        assert child_groups == [child_group, "integration"]
 
 
-@pytest.mark.parametrize("group,code", [
-    pytest.param(None, 0, id="unset"),
-    pytest.param("unit", 5, id="unit-refused"),
-    pytest.param("integration", 0, id="integration"),
+@pytest.mark.parametrize("target,group,code", [
+    pytest.param("tests/integration/test_x.py", None, 0, id="unset"),
+    pytest.param("tests/integration/test_x.py", "unit", 5, id="unit-refused"),
+    pytest.param("tests/integration/test_x.py", "integration", 0, id="integration"),
+    pytest.param("crates/x/tests/stamp_tests", None, 5, id="rust-target-unset"),
 ])
-def test_one_dir_group(real_zone, group, code):
+def test_one_dir_group(real_zone, target, group, code):
     repo, env, run = real_zone
-    target = "tests/integration/test_x.py"
-    (repo / target).parent.mkdir(parents=True)
-    (repo / target).write_text(
-        "import os\nfrom pathlib import Path\ndef test_x():\n"
-        "    Path('started').write_text('yes')\n"
-        "    assert os.environ['CODETEAM_TEST_GROUP'] == 'integration'\n"
-        "    assert os.environ['GROUP'] == 'integration'\n"
-    )
+    if target.startswith("crates/"):
+        (repo / "Makefile").write_text("test-one:\n\t@true\n")
+        (repo / target).mkdir(parents=True)
+        (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
+        (repo / target / "main.rs").write_text("fn main() {}\n")
+    else:
+        (repo / target).parent.mkdir(parents=True)
+        (repo / target).write_text(
+            "import os\nfrom pathlib import Path\ndef test_x():\n"
+            "    Path('started').write_text('yes')\n"
+            "    assert os.environ['CODETEAM_TEST_GROUP'] == 'integration'\n"
+            "    assert os.environ['GROUP'] == 'integration'\n"
+        )
     if group:
         env["GROUP"] = group
     result = run("test-one", target)

@@ -56,7 +56,7 @@ def cmd_test(args, *, ports):
     cached, single = opts["--cached"], opts["--single"]
     key, salt, scope_arg = " ".join(opts["--key"].split()), opts["--salt"], opts["--scope"]
     root = Path(ports.git.root(str(ports.cwd)))
-    ports, key, refusal = run_dir_group(root, scope_arg, key, ports=ports)
+    ports, key, refusal = run_dir_group(root, scope_arg, key, entry="test", ports=ports)
     if not refusal and whole_set_refused(root, scope_arg or _zone_dir(ports=ports), ports=ports):
         return REFUSED
     if not refusal and jin_team(ports.env, ports=ports):
