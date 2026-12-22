@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import sys
 
-from dan.model.closed_question import ClosedQuestion
-from dan.model.question_line import QuestionLine
 from dan.model.question_record import QuestionRecord
 
 from .resources import Resources
@@ -14,7 +12,7 @@ LIMITS = {"problem": 400, "option": 200, "pick": 200}
 class Question(Resources):
     LIMITS = LIMITS
 
-    def ask_line(self, a, today: str, me: str) -> str:
+    def ask_line(self, a, today: str, me: str) -> QuestionRecord:
         text = self.one_line(a.problem, "problem")
         if a.option:
             if not text.endswith("?"):
@@ -26,14 +24,7 @@ class Question(Resources):
             text += f" | Recommend: {self.one_line(a.pick, 'pick')}"
         if a.detail:
             text += f" | Detail: {' '.join(a.detail.split())}"
-        return QuestionLine.format(QuestionRecord(a.id, today, me or "Bob", text))
-
-    def close_line(self, line: str, outcome: str, today: str, me: str, text: str) -> str:
-        question = QuestionLine.parse(line)
-        assert question is not None
-        return QuestionLine.closed(ClosedQuestion(
-            question, outcome, today, me or "Bob", " ".join(text.split())
-        ))
+        return QuestionRecord(a.id, today, me or "Bob", text)
 
     def die(self, msg):
         print(f"codeteam-question: {msg}", file=self.ports.stderr())

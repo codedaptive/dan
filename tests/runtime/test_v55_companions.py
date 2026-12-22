@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import pytest
 from dan.model.jobs import OLD_PREFIX, PREFIX
 from dan.model.process import Result
+from dan.model.question_record import QuestionRecord
 from dan.runtime.check_team.setup import runner_checks
 from dan.runtime.check_team.versions import tool_versions
 from dan.runtime.continue_tool import owner_refused
@@ -95,8 +96,8 @@ def test_wait_retries_interrupted_child(runtime_session, status, expected):
 def test_question_options_and_recommendation(runtime_session):
     question = Question(runtime_session.ports)
     args = SimpleNamespace(id="7", problem="Which\n one?", option=["one", "two"], pick="two", detail="see  notes")
-    assert question.ask_line(args, "today", "") == (
-        "- 7 | today Bob | Which one? | Options: (a) one; (b) two | Recommend: two | Detail: see notes")
+    assert question.ask_line(args, "today", "") == QuestionRecord(
+        "7", "today", "Bob", "Which one? | Options: (a) one; (b) two | Recommend: two | Detail: see notes")
 
 
 @pytest.mark.parametrize("text", ["  ", "x|y", "a" * 201])

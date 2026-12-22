@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test zut
 """The session uses the process port even when signalling is denied."""
 from types import SimpleNamespace
 
