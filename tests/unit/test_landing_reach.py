@@ -77,11 +77,16 @@ def test_nested_package_and_dependency_depth(mode, expected):
     assert reach(ports, team, TREE, ["B/x"]) == ["A", "B"]
 
 
-@pytest.mark.parametrize("answer,expected", [(None, ["a", "b", "c"]), ({"c"}, ["c"]), (set(), [])])
-def test_unscoped_lock_uses_base_and_unknown_answer_runs_present_zones(answer, expected):
+@pytest.mark.parametrize("answer,files,expected", [
+    (None, ["Cargo.lock"], []),
+    (None, ["Cargo.lock", "b/x"], ["b"]),
+    ({"c"}, ["Cargo.lock"], ["c"]),
+    (set(), ["Cargo.lock"], []),
+])
+def test_unscoped_lock_uses_base_and_unknown_answer_reaches_no_extra_zones(answer, files, expected):
     ports, team = workspace({name: [name] for name in "abcd"}, ["a/x", "b/x", "c/x"], dict.fromkeys("abcd", []))
     ports.unscoped_reach.return_value = answer
-    assert reach(ports, team, TREE, ["Cargo.lock"], base="tip") == expected
+    assert reach(ports, team, TREE, files, base="tip") == expected
     assert ports.unscoped_reach.call_args.args[:4] == (TREE, "Cargo.lock", "tip", (".md",))
 
 

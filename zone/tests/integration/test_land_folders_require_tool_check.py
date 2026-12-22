@@ -53,11 +53,12 @@ def test_require_tool_check(tmp_path, monkeypatch, capsys, rows, ccjin, expected
         assert checks.require_tool_check(ports, team, {"wo": "w", "tree": str(tmp_path)}) == expected
 
 
-def test_join_carries_pass_past_held_partner_move(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("case", ["held_partner_moved_after_pass", "held_partner_moved_shared"])
+def test_join_carries_pass_past_held_partner_move(tmp_path, monkeypatch, capsys, case):
     if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
     ports, team, _, _, _, _, _, marker = make_held_set_case(
-        tmp_path, monkeypatch, "held_partner_moved_after_pass", Path(__file__).resolve().parents[3] / "bin")
+        tmp_path, monkeypatch, case, Path(__file__).resolve().parents[3] / "bin")
     record = team.dir / "checks/APP.jsonl"
     original = json.loads(record.read_text().splitlines()[0])
     assert original["exit"] == 0
@@ -65,8 +66,12 @@ def test_join_carries_pass_past_held_partner_move(tmp_path, monkeypatch, capsys)
     marker.unlink()
     capsys.readouterr()
 
-    joining.cmd_join(ports, team, SimpleNamespace(wo="APP"))
-
+    exit_code = None
+    try:
+        joining.cmd_join(ports, team, SimpleNamespace(wo="APP"))
+    except SystemExit as exc:
+        exit_code = exc.code
+    assert exit_code is None
     assert "joined APP" in capsys.readouterr().out
     rows = [json.loads(line) for line in record.read_text().splitlines()]
     assert any(row.get("carried_from") == original["tree"] for row in rows[1:])

@@ -112,9 +112,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              rest of the batch lands again); pass publishes to base and moves every zone onto it
                                              (exit 3: publish refused); a comment-only squash
                                              needs no verdict
-  codeteam-land MANIFEST g7-run                  [land] v55: run the waiting landing's G7 steps side by side
-                                             (one after another on a ccjin team) through the build
-                                             queue (exit 3: a step failed)
+  codeteam-land MANIFEST g7-run [--step STEP]    [land] v55: run the waiting landing's G7 steps side by side
+                                             through the build queue (exit 3: a step failed).
+                                             --step reruns one step on the staged tip and saves its result
+                                             beside the others. A ccjin (jin 2) team refuses --step.
   codeteam-land MANIFEST back-out [--hold CHANGE --because TEXT ...]   [land] v55: take every member off the
                                              landing in flight and put integration back on its base, holding
                                              each --hold squash as land-hold does, after the reset; approvals stand.

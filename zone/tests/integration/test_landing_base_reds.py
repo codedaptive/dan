@@ -1,5 +1,6 @@
 # codechi:test zit
 import json
+import shlex
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -48,10 +49,13 @@ def base_case():
     git, repo = ports.git_history, str(team.repo)
     git.init(repo)
     git.working(repo).files["src"] = b"base"
+    git.working(repo).files["tests/unit/test_x.py"] = b"def test_a(): pass\n"
+    git.working(repo).files["tests/unit/test_other.py"] = b"def test_d(): pass\n"
     git.stage(repo)
     base = git.commit(repo, "base")
     git.create_branch(repo, "develop", base)
     git.working(repo).files["src"] = b"zone"
+    git.working(repo).files["tests/unit/test_missing.py"] = b"def test_c(): pass\n"
     git.stage(repo)
     tip = git.commit(repo, "zone")
     for folder in (Path("/request"), Path("/zone")):
@@ -117,17 +121,20 @@ def test_g4_base_reds(base_case, base_red):
     pytest.param(("a",), ("a",), (), None, id="base-red-only"),
     pytest.param(("b",), (), ("b",), None, id="new-red"),
     pytest.param(("a", "b"), ("a",), ("b",), None, id="both"),
+    pytest.param(("a", "d"), ("a",), ("d",), None, id="different-files"),
+    pytest.param(("a", "c"), ("a",), ("c",), None, id="file-missing-on-base"),
     pytest.param(("a",), ("a",), (), "PASS", id="regression-unnamed-pass-step"),
     pytest.param(("a",), ("a",), (), "HUNG", id="regression-unnamed-hung-step"),
     pytest.param(("a",), ("a",), (), "alone", id="regression-alone-base-red"),
     pytest.param(("a",), ("a",), (), "same", id="regression-unnamed-hung-same-step"),
+    pytest.param(("a",), (), ("a",), "lane-test", id="lane-test-not-narrowed"),
 ])
 def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new_failed, extra):
     ports, team, base, tip = base_case
     team.m["land"]["jin"] = 0
-    team.m["lanes"] = [{"name": "app", "test": "make zone-test-one"}]
+    team.m["lanes"] = [{"name": "app", "test": "make zone-test-one"} if extra in ("same", "lane-test") else {"name": "app"}]
+    ports.files.ensure_folder(Path("/zone/tests/unit"))
     if extra in ("PASS", "HUNG"):
-        team.m["lanes"] = [{"name": "app"}]
         team.zones["app"] = ["tests/first", "tests/second"]
         for path in team.zones["app"]:
             ports.files.ensure_folder(Path("/zone") / path)
@@ -148,11 +155,16 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
         ports.proc.programs["git"] = lambda invocation: (
             0, Result(0, (tip + "\n").encode() if invocation.argv[1] == "rev-parse" else b""))
     ids = {name: f"tests/unit/test_x.py::test_{name}" for name in ("a", "b")}
+    ids["c"] = "tests/unit/test_missing.py::test_c"
+    ids["d"] = "tests/unit/test_other.py::test_d"
     runs = []
+    base_invocations = []
 
     def run(invocation):
         folder = Path(invocation.cwd)
         runs.append((folder, ports.git_history.resolve(str(folder))))
+        if folder != Path("/zone"):
+            base_invocations.append(invocation)
         second = extra in ("PASS", "HUNG") and "DIR=tests/second" in invocation.argv[-1]
         failed = () if second else zone_failed if folder == Path("/zone") else base_failed
         verdict = extra if second and folder == Path("/zone") else "FAIL" if failed else "PASS"
@@ -190,6 +202,11 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
             assert all(ids[name] not in cause for name in base_failed)
         else:
             assert cause is None
+        if extra == "lane-test":
+            assert base_invocations == []
+            assert list(all_findings(team, ports=ports)) == []
+            assert team.notifications == []
+            return
         if extra == "alone":
             rows = [row for row in read_landing_rows(team, ports=ports) if row.get("zit") == "zone/app"]
             assert (rows[-1]["commit"], rows[-1]["passed"]) == (tip, True)
@@ -207,6 +224,13 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
         assert text.startswith(f"FIX-FORWARD {rows[0]['id']} |")
     else:
         assert rows == [] and team.notifications == []
-    assert [commit for folder, commit in runs if folder != Path("/zone")] == [base] * repeats
+    expected_files = {ids[name].split("::", 1)[0] for name in zone_failed if name != "c"}
+    selected = [[word for word in shlex.split(invocation.argv[-1]) if word.startswith("DIR=")]
+                for invocation in base_invocations]
+    assert all(len(words) == 1 for words in selected)
+    assert sorted(words[0] for words in selected) == sorted(f"DIR={path}" for path in expected_files for _ in range(repeats))
+    assert all(invocation.argv[-1] != "make zone-test-one" for invocation in base_invocations)
+    assert all(invocation.env.get("CODETEAM_TEST_GROUP") == "integration" for invocation in base_invocations)
+    assert [commit for folder, commit in runs if folder != Path("/zone")] == [base] * len(base_invocations)
     assert [commit for folder, commit in runs if folder == Path("/zone")] == [tip] * repeats
     assert [call.args[2] for call in slow.call_args_list] == [Path("/zone")] * repeats

@@ -22,9 +22,11 @@ def accepted_publications(
     first-parent line from the recorded base (exclusive) to the new base, oldest first, the row publish_landing
     gives it (published_row, appended to PUBLISHED_FILE), print `published <change_id> to <base> at <target>
     (accept-positions)` and close the findings it fixes (close_published_fixes). File the squash's FIX-FORWARD lines
-    and clear the zone's squash ref if it still points to that squash. A recorded base that is missing or
+    and clear the zone's squash ref if it points to that squash or a void rework. A recorded base that is missing or
     not an ancestor of the new base reads only the new base commit. A change already in PUBLISHED_FILE gets no
     second row. Callers hold the landing lock."""
+    from dan.landing.positions.clear_void_squash_ref import clear_void_squash_ref
+
     base = team.m.get("base", "main")
     target = current.get(f"refs/heads/{base}", "")
     old = (recorded or {}).get(f"refs/heads/{base}", "")
@@ -42,6 +44,7 @@ def accepted_publications(
         ports.close_published_fixes(team, rec["change_id"], target, rec["commit"])
         file_squash_fix_forwards(ports, team, team.repo, rec, row)
         _clear_squash_ref(ports, str(team.repo), rec)
+        clear_void_squash_ref(ports, team, rec["zone"], rec["commit"], "accept-positions")
 
 
 def _first_parent_line(ports: LandingPorts, repo: Path, old: str, target: str) -> list[str]:

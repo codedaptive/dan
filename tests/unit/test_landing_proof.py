@@ -311,6 +311,7 @@ def test_join_proves_each_moved_tree_before_join(
     ports, team = case
     team.save_wo({"wo": "R", "zone": "app", "bookmark": "zone/app", "tree": str(team.repo),
                   "workspace": "R", "zone_boundary": "old"})
+    ports.git_history.init(str(team.repo))
     ports.history.zit_lock = lambda *_: nullcontext()
     ports.join_base = lambda base: {}
     ports.not_joined = lambda *_: False

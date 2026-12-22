@@ -1,12 +1,42 @@
 # codechi:test zit
 """Validation chooses the requested jobs and uses the team's validation environment."""
+import hashlib
+import json
+import os
+import shlex
+import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 from dan.landing.review import validation
+from dan.landing.validation.remote_check import REMOTE_CHECK
 from dan.testing.landing_jobs import isolate
+from dan.testing.landing_queue import queue_ports
 from dan.testing.landing_review import review_case
+
+
+@pytest.mark.parametrize('env,expected', [
+    pytest.param({}, """/opt/homebrew/bin/python3 -c runner 3 '[["suite/a.py", ["/opt/homebrew/bin/python3", "suite/a.py"]], ["suite/run.sh", ["sh", "suite/run.sh"]], ["suite/test_one.py", ["/opt/homebrew/bin/python3", "-m", "pytest", "-q", "suite/test_one.py"]]]'""", id='default'),
+    pytest.param({'ZONE_PYTHON': '/opt/lab py/bin/python3'}, """'/opt/lab py/bin/python3' -c runner 3 '[["suite/a.py", ["/opt/lab py/bin/python3", "suite/a.py"]], ["suite/run.sh", ["sh", "suite/run.sh"]], ["suite/test_one.py", ["/opt/lab py/bin/python3", "-m", "pytest", "-q", "suite/test_one.py"]]]'""", id='python-path-with-space'),
+])
+def test_folder_at_once(env, expected):
+    tree = Path('/tree')
+    ports = queue_ports(tree / 'suite')
+    ports.runner = 'runner'
+    ports.parallelism = 3
+    ports.bin_dir = Path('/bin')
+    ports.environment = lambda: env
+    for name in ('a.py', 'run.sh', 'test_one.py'):
+        ports.files.write_text(tree / 'suite' / name, '')
+    steps = validation.folder_at_once(tree, 'suite', 'integration', ports=ports)
+    assert len(steps) == 1
+    assert steps[0][0] == 'integration tests (suite)'
+    assert shlex.split(steps[0][1]) == [
+        'CODETEAM_TEST_GROUP=integration', 'GROUP=integration', '/bin/zone-tool', 'test',
+        '--key', 'validate suite test-group=integration', '--', 'sh', '-c', expected,
+    ]
 
 
 @pytest.mark.parametrize('only,expected,code', [
@@ -57,6 +87,29 @@ def test_heartbeat_lists_only_pending_steps_and_stops(shared_files, capsys, monk
     ports.clock.sleep(5)
     assert capsys.readouterr().out.splitlines() == [
         "waiting: one, two (5 s)", "two finished", "waiting: one (10 s)", "one finished"]
+
+
+@pytest.mark.parametrize('suite,expected', [
+    pytest.param("echo 'validate-suite: nothing selected'; exit 8", 'no checks', id='nothing-selected'),
+    pytest.param('exit 1', 'fail', id='failure'),
+    pytest.param('exit 0', 'pass', id='success'),
+])
+def test_land_check_suite_outcome(tmp_path, suite, expected):
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    home = tmp_path / 'home'
+    home.mkdir()
+    env = os.environ | {'HOME': str(home), 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull}
+    subprocess.run(['git', 'init', '-q', str(repo)], env=env, check=True)
+    subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                    'commit', '-q', '--allow-empty', '-m', 'initial'], env=env, check=True)
+    fingerprint = hashlib.sha1(b'').hexdigest()[:16]
+    completed = subprocess.run(['sh', '-c', REMOTE_CHECK, 'land-check', 'HEAD', suite, 'true', fingerprint],
+                               cwd=repo, env=env, text=True, capture_output=True, check=True)
+    result = json.loads(completed.stdout.strip().splitlines()[-1])
+    assert result['result'] == expected
+    if expected == 'no checks':
+        assert 'nothing selected' in result['detail']
 
 
 @pytest.fixture(autouse=True)

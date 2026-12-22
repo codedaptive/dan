@@ -7,11 +7,13 @@ from unittest.mock import Mock
 import pytest
 
 from dan.fakes.ccjin import FakeJin
+from dan.integration.serial_results import serial_results
 from dan.landing.checks import comparison, g7
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE, POSITIONS_FILE
 from dan.landing.landing import failure, verdict
 from dan.landing.publication import gate
 from dan.landing.review.findings import all_findings
+from dan.model.errors import JinError
 from dan.model.process import Result
 from dan.testing.g7_marker import g7_marker
 
@@ -154,9 +156,12 @@ def test_g7_fail_verdict_after_stop(base_red_case, monkeypatch, capsys, tests, f
                      id="own-name-extends-base-red"),
         pytest.param(["tests/app/test_own.py:3 test_own_red"], "pass", "tests/app/test_own.py:3 test_own_red",
                      False, 0, id="no-base-receipt"),
+        pytest.param(["tests/app/test_red.py:12 test_base_red"], "queue-unavailable",
+                     "tests/app/test_red.py:12 test_base_red", False, 0, id="queue-unavailable"),
     ],
 )
-def test_fail_landing_base_reds(base_red_case, monkeypatch, failures, fresh_outcome, own_red, base_red, prove_count):
+def test_fail_landing_base_reds(base_red_case, monkeypatch, capsys, failures, fresh_outcome, own_red, base_red,
+                                prove_count):
     ports, team, rec, folder = base_red_case
     monkeypatch.setattr(ports.jin, "prove", Mock(return_value={
         "exit": int(fresh_outcome == "fail"), "inventory": 1, "answered": 0, "ran": 1, "remaining": 0,
@@ -164,10 +169,20 @@ def test_fail_landing_base_reds(base_red_case, monkeypatch, failures, fresh_outc
                    "message": "assert 1 == 2", "seconds": 0, "disputed": False, "answered": False,
                    "result_id": "fresh-result"}], "refusal": None, "findings": [], "feedback": [],
     }))
+    if fresh_outcome == "queue-unavailable":
+        monkeypatch.setattr(ports.jin, "tests_for", Mock(side_effect=JinError(
+            "ccjin tests-for exited 1: build queue unavailable")))
+    exited = None
     try:
         failure.fail_landing(ports, team, rec, folder, failures)
+    except SystemExit as exc:
+        exited = exc.code
     except RuntimeError as exc:
         assert str(exc) == "publish reached"
+    assert exited is None
+    if fresh_outcome == "queue-unavailable":
+        captured = capsys.readouterr()
+        assert "build queue unavailable" in captured.out + captured.err
 
     requests = [text for to, kind, text in team.notifications
                 if to == "Coord-app" and kind == "REQUEST" and not text.startswith("FIX-FORWARD")]
@@ -194,6 +209,58 @@ def test_fail_landing_base_reds(base_red_case, monkeypatch, failures, fresh_outc
     if prove_count:
         assert ports.jin.prove.call_args.kwargs["level"] == "rit"
         assert ports.jin.prove.call_args.kwargs["base"] == rec["position"]
+
+
+@pytest.mark.parametrize("case,rerun_result,expected_count", [
+    pytest.param("base-red", "FAIL", 0, id="base-red"),
+    pytest.param("passes-on-base", "PASS", 1, id="passes-on-base"),
+    pytest.param("unmappable", "FAIL", 0, id="unmappable"),
+    pytest.param("lane-test", "FAIL", 0, id="lane-test"),
+    pytest.param("unnamed-fail", "FAIL", 0, id="unnamed-fail"),
+])
+def test_base_run(base_red_case, monkeypatch, case, rerun_result, expected_count):
+    ports, team, rec, folder = base_red_case
+    team.m["land"]["jin"] = 0
+    if case == "lane-test":
+        team.m["lanes"] = [{"name": "app", "test": "make lane-app-tests"}]
+    step = "tests app (tests/app)"
+    command = "make lane-app-tests" if case == "lane-test" else "make --no-print-directory zone-test-one DIR=tests/app CLASS=land"
+    test = "tests/app/gone.py::test_x" if case == "unmappable" else "tests/app/test_red.py::test_base_red"
+    rec["g7"] = [{"step": step, "command": command}]
+    rec["g7_failures"] = [{"step": step, "check": None, "tests": []}]
+    rec["g7_result"] = {"steps": [{"step": step, "outcome": "FAIL", "records": [".test-record-g7.json"]}],
+                        "passed": 0, "failed": 1}
+    ports.files.ensure_folder(folder / "tests/app")
+    ports.files.write(folder / "tests/app/test_red.py", "def test_base_red(): pass\n")
+    ports.files.write(folder / "g7.log", f"FAILED {test}\n")
+    ports.files.write(folder / ".test-record-g7.json", json.dumps(
+        {"key": "g7", "log": "g7.log", "counts": [], "result": "FAIL"}))
+    monkeypatch.setattr(comparison.publication_reset, "reset_landing", Mock(return_value=rec["base"]))
+    commands = []
+
+    def run(invocation):
+        commands.append(invocation.argv[-1])
+        root = Path(invocation.cwd)
+        ports.files.write(root / "base.log", f"FAILED {test}\n" if rerun_result == "FAIL" and case != "unnamed-fail" else "")
+        record = root / ".test-record-base.json"
+        ports.files.write(record, json.dumps(
+            {"key": "base", "log": "base.log", "counts": [], "result": rerun_result}))
+        ports.files.set_times(record, (2000000000, 2000000000))
+        code = int(rerun_result == "FAIL")
+        return 0, Result(code, f"zone-test: {rerun_result} (exit {code}); record {record}\n".encode())
+
+    ports.proc.programs["/bin/sh"] = run
+    ports.serial_results = serial_results
+    passing, backed = comparison.base_run(ports, team, rec, folder)
+    assert backed is True
+    if case in ("unmappable", "lane-test"):
+        assert commands == [command]
+    else:
+        assert commands and all("DIR=tests/app/test_red.py" in cmd for cmd in commands)
+        assert all(cmd != command and "DIR=tests/app " not in cmd for cmd in commands)
+    assert len(passing) == expected_count
+    if expected_count:
+        assert passing[0]["step"] == step
 
 
 @pytest.mark.parametrize("outcome", ["fails-on-base", "one-out-sends-back", "none-clears"])

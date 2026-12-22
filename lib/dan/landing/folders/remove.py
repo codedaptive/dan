@@ -22,6 +22,7 @@ from dan.landing.shared.cache import cache_shell
 from dan.landing.shared.commands import die
 from dan.landing.shared.findings import raise_security_findings
 from dan.model.errors import GitError, JjError
+from dan.paths.sparse import in_sparse
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -94,7 +95,10 @@ def _save_and_discard(ports: LandingPorts, team: Team, tree: Path, rec: dict) ->
     saved = save_unsaved_diff(ports, team, rec)
     ports.emit(f"{rec['wo']}: unsaved work saved to {saved}")
     paths = tuple(rec.get("paths") or ["."])
-    history.restore(str(tree), paths)
+    tracked = history.status(str(tree), untracked="no")
+    held = tuple(p for p in paths if any(in_sparse(path, (p,)) for path in tracked))
+    if held:
+        history.restore(str(tree), held)
     history.clean(str(tree), paths)
     return saved
 
@@ -115,7 +119,7 @@ def _remove_folder(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, fo
         try:
             ports.history.remove_folder(team.repo, rec["workspace"])
             if found:
-                return "ccwuji folder remove answered ok"
+                return "ccwuji folder remove answered ok, and the folder was still there after it"
             return f"no git worktree on {request}, so nothing was removed"
         except JjError as error:
             zone, name = re.escape(rec["zone"]), re.escape(rec["workspace"])

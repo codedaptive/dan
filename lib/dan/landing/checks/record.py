@@ -8,6 +8,8 @@ from pathlib import Path
 
 from dan.buildq.read_json import read_json
 from dan.landing.checks.context import tool_check_base, tool_check_key
+from dan.landing.checks.own_commit_sides import own_commit_sides
+from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.folders.changes import uncommitted
 from dan.landing.records.lines import append_row
 from dan.landing.shared.commands import git, now
@@ -21,6 +23,7 @@ def record_tool_check(
 ) -> None:
     """Append {"tree": top's HEAD^{tree}, "folder": str(top),
     "own_diff": own_diff_hash against tool_check_base, given the record's paths,
+    "own_patch": hash of the request's sorted stable patch IDs,
     "exit": code, "mode": mode, "commit": HEAD, "time": now()} to the work order's tool-check record (append_tool_check) under
     tool_check_key(team, top, wo). A path-limited check counts only if its paths cover every non-deleted file in
     the request's own diff. Nothing is recorded when the key names no work order record (team.wo_file; a zone folder
@@ -40,6 +43,7 @@ def record_tool_check(
             "tree": git_stdout(ports, top, "rev-parse", "HEAD^{tree}"),
             "folder": str(top),
             "own_diff": own_diff_hash(ports, team, top, base, rec_paths),
+            "own_patch": own_patch_hash(ports, team, top, base),
             "exit": code,
             "mode": mode,
             **({"did_not_build": did_not_build} if did_not_build else {}),
@@ -69,8 +73,7 @@ def append_tool_check(ports: LandingPorts, team: Team, wo: str, row: dict) -> No
 def own_commit_files(ports: LandingPorts, team: Team, top: Path, base: str, paths: list[str] | None) -> list[str]:
     """Return the git pathspecs shared by the request's diff fingerprint and tool-check coverage."""
     files = ["."]
-    if paths and (merges := git_stdout(ports, top, "rev-list", "--merges", "--parents", f"{base}..HEAD")):
-        sides = [side for line in merges.splitlines() for side in line.split()[2:]]
+    if paths and (sides := own_commit_sides(ports, top, base)):
         own = git_stdout(
             ports, top, "log", "-z", "--no-merges", "--name-only", "--format=", "HEAD", "--not", base, *sides
         )

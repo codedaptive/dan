@@ -54,6 +54,7 @@ def test_tool_check(ports, tmp_path, monkeypatch, check_exit, kind, rule, path, 
         ],
     )
     monkeypatch.setattr(results, "own_diff_hash", lambda *args: "h" * 64)
+    monkeypatch.setattr(results, "own_patch_hash", lambda *args: "p" * 64, raising=False)
     monkeypatch.setattr(command, "record_tool_findings", lambda *args, **kwargs: [])
 
     assert command.tool_check(ports, team, tmp_path, "w", paths) == expected
@@ -65,6 +66,7 @@ def test_tool_check(ports, tmp_path, monkeypatch, check_exit, kind, rule, path, 
                 "folder": str(tmp_path),
                 "commit": "C1",
                 "own_diff": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+                "own_patch": "p" * 64,
                 "exit": expected,
                 "mode": "check_command",
                 "time": "2026-12-10T00:00:00Z",

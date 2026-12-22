@@ -2,6 +2,7 @@
 """A request can leave its folder only after the relevant work has been preserved."""
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -81,7 +82,7 @@ def test_remove_request_tree_names_leftovers(tmp_path, monkeypatch, capsys, scen
 
         monkeypatch.setattr(ports.history, "remove_folder", remove_and_remake)
         tokens = ["left: stray.txt", "no branch", "not a registered git worktree",
-                  "removal: ccwuji folder remove answered ok"]
+                  "removal: ccwuji folder remove answered ok, and the folder was still there after it"]
     elif scenario in ("unregistered", "symlink", "outside-cache"):
         tree = tmp_path / "outside"
         rec.update(tree=str(tree), workspace="rwt-missing")
@@ -106,7 +107,7 @@ def test_remove_request_tree_names_leftovers(tmp_path, monkeypatch, capsys, scen
             lock = Path(git(tree, "rev-parse", "--absolute-git-dir")) / "index.lock"
             lock.touch()
             monkeypatch.setattr(ports.history, "remove_folder", lambda *args: None)
-            tokens = [f"{lock}", "removal: ccwuji folder remove answered ok"]
+            tokens = [f"{lock}", "removal: ccwuji folder remove answered ok, and the folder was still there after it"]
         else:
             monkeypatch.setattr(wuji, "remove", lambda *args, **kwargs: None)
             tokens = ["removal: ccwuji folder remove --drop answered ok"]
@@ -334,7 +335,7 @@ def test_contained_folder_uses_plain_remove_only(request_tree, monkeypatch, chan
     assert BACKUP not in history.refs(team.repo) and "drop_reason" not in rec
 
 
-def _real_request(tmp_path, monkeypatch, *, lock=False):
+def _real_request(tmp_path, monkeypatch, *, lock=False, extra=False):
     binary = shutil.which("ccwuji")
     if binary is None:
         pytest.skip("ccwuji is not on PATH")
@@ -362,6 +363,10 @@ def _real_request(tmp_path, monkeypatch, *, lock=False):
     if lock:
         (repo / "app/Cargo.lock").write_text("original lock\n")
     git(repo, "add", "app")
+    if extra:
+        (repo / "other").mkdir()
+        (repo / "other/x.txt").write_text("outside\n")
+        git(repo, "add", "other")
     git(repo, "commit", "-m", "base")
     base = git(repo, "rev-parse", "HEAD")
     remote = tmp_path / "origin.git"
@@ -450,8 +455,47 @@ def test_folder_remove_off_zone_request(tmp_path, monkeypatch, capsys, scenario)
             assert any("unsaved edit" in path.read_text() for path in (team.dir / "discarded").rglob("*.diff"))
     else:
         assert not request.exists()
-        assert not dropped
+        refs = git(repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/wuji/dropped/").splitlines()
+        assert len(refs) == 1
+        assert re.fullmatch(r"refs/wuji/dropped/app/rwt-R/[^/]+/branch " + tip, refs[0])
         assert "drop_reason" not in json.loads(retired.read_text())
+
+
+@pytest.mark.parametrize("paths,setup", [
+    (["app", "app/planned.txt"], "not-in-head"),
+    (["app", "other/x.txt"], "outside-cone"),
+    (["app/planned.txt"], "untracked-only"),
+    (["app", "app/staged.txt"], "staged-only"),
+], ids=["not-in-head", "outside-cone", "untracked-only", "staged-only"])
+def test_forced_drop_restores_only_held_paths(tmp_path, monkeypatch, paths, setup):
+    repo, ports, team, wuji, request, base, git = _real_request(tmp_path, monkeypatch, extra=setup == "outside-cone")
+    if setup == "outside-cone":
+        assert git(request, "ls-files", "-t", "--", "other/x.txt") == "S other/x.txt"
+    (request / "app/own.txt").write_text("request change\n")
+    wuji.save(request, ("app/own.txt",), "request change")
+    team.save_wo({"wo": "R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
+                  "tree": str(request), "zone_boundary": base, "paths": paths})
+    if setup == "untracked-only":
+        (request / "app/planned.txt").write_text("planned\n")
+    else:
+        (request / "app/own.txt").write_text("unsaved edit\n")
+    if setup == "staged-only":
+        (request / "app/staged.txt").write_text("staged\n")
+        git(request, "add", "app/staged.txt")
+    try:
+        remove.cmd_folder_remove(ports, team, SimpleNamespace(wo="R", force=True, drop=True, reason="abandoned"))
+        outcome = None
+    except (SystemExit, GitError) as error:
+        outcome = error
+    assert outcome is None
+    assert not request.exists()
+    retired = team.wo_file("R").with_suffix(".retired.json")
+    assert json.loads(retired.read_text())["drop_reason"] == "abandoned"
+    diffs = list((team.dir / "discarded").rglob("*.diff"))
+    assert len(diffs) == 1
+    assert ("planned" if setup == "untracked-only" else "unsaved edit") in diffs[0].read_text()
+    if setup == "staged-only":
+        assert "+staged\n" in diffs[0].read_text()
 
 
 @pytest.mark.parametrize("scenario", ["lock-only", "lock-and-other", "never-joined-lock-only"])

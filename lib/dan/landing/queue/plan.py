@@ -8,6 +8,7 @@ from dan.landing.shared.commands import run
 from dan.ports.landing import LandingPorts
 from dan.zone.plan import REPO_TEST_NOT_SCRIPTS
 from dan.zone.storage import is_file
+from dan.zone.zone_python import zone_python
 
 
 def make_has_check(returncode: int, stderr: str) -> bool:
@@ -69,12 +70,12 @@ def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_to
                     if fnmatch.fnmatch(name, "test_*.py") or fnmatch.fnmatch(name, "*_test.py")]
     pytest_args = " ".join(shlex.quote(str(Path(folder) / name)) for name in pytest_files) if narrowed \
         else shlex.quote(folder)
-    commands = [f"python3 -m pytest -q {pytest_args}"] if pytest_files else []
-    commands.extend(f"{'python3' if name.endswith('.py') else 'sh'} {shlex.quote(str(Path(folder) / name))}"
+    python = shlex.quote(zone_python(ports.environment()))
+    commands = [f"{python} -m pytest -q {pytest_args}"] if pytest_files else []
+    commands.extend(f"{python if name.endswith('.py') else 'sh'} {shlex.quote(str(Path(folder) / name))}"
                     for name in chosen if name not in pytest_files)
     if not commands:
         return []
-    # Keep running after a failure so one folder's record covers every runnable test.
     inner = "rc=0; " + "; ".join(f"{command} || rc=1" for command in commands) + "; exit $rc"
     key = f"repo {folder} test-group={group}" + (f" only={','.join(chosen)}" if narrowed else "")
     return [(f"{group} tests ({folder})", f"{shlex.quote(zone_tool)} job submit --class {cls} --wait 0 --key "

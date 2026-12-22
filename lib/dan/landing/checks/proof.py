@@ -8,7 +8,7 @@ from dan.landing.folders.ting_index import forget_folder, index_folder
 from dan.landing.landing.workspace import team_env
 from dan.landing.queue.followups import report_proof_time
 from dan.landing.shared.commands import GATE, die
-from dan.model.errors import JinError
+from dan.model.errors import GitError, JinError
 from dan.model.jin import Proof, TestResult
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam
@@ -91,18 +91,32 @@ def prove_commit(ports: LandingPorts, team: LandingTeam, commit: str, *, faults:
 def prove_at(
     ports: LandingPorts, team: LandingTeam, commit: str, *, level: str, base: str | None, faults: bool = False
 ) -> Proof:
+    repo = str(team.repo)
+    ports.git_history.prune_worktrees(repo)
     scratch = Path(ports.files.temporary_folder(prefix="dan-proof-"))
     tree = scratch / "tree"
     try:
-        ports.git_history.add_worktree(str(team.repo), str(tree), commit, detached=True)
+        ports.git_history.add_worktree(repo, str(tree), commit, detached=True)
         try:
             index_folder(ports, tree)
             return gate(ports, team, tree, level=level, base=base, faults=faults)
         finally:
             forget_folder(ports, tree)
-            ports.git_history.remove_worktree(str(team.repo), str(tree), force=1)
+            _remove_proof_tree(ports, repo, tree)
     finally:
         ports.files.discard_folder(scratch)
+
+
+def _remove_proof_tree(ports: LandingPorts, repo: str, tree: Path) -> None:
+    try:
+        ports.git_history.remove_worktree(repo, str(tree), force=1)
+    except GitError as error:
+        warning = f"Proof worktree cleanup failed: {error}"
+        try:
+            ports.git_history.prune_worktrees(repo)
+        except GitError as prune_error:
+            warning += f"; prune failed: {prune_error}"
+        ports.emit(" ".join(warning.splitlines()), file=ports.stderr())
 
 
 def _cannot_run(ports, team, detail):

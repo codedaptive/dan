@@ -58,6 +58,7 @@ from dan.landing.review.reports import cmd_first_time
 from dan.landing.review.reviewed import cmd_reviewed
 from dan.landing.review.validation import cmd_validate_suite
 from dan.landing.runners.service import cmd_service
+from dan.landing.shared.exit_on_term import exit_on_term
 from dan.landing.v2_move.migrate import cmd_migrate
 from dan.landing.validation.bisect import cmd_alpha_bisect
 from dan.landing.validation.install import cmd_alpha_install
@@ -78,6 +79,11 @@ def native_errors(errors, job, ports, *args, **kwargs):
         if error.__cause__ is not None:
             raise error.__cause__ from None
         raise
+
+
+def _proof_command(job, ports, team, a):
+    with ports.term_handlers(exit_on_term):
+        return native_errors((FileError, ProcessError), job, ports, team, a)
 
 
 def commands(ports):
@@ -113,8 +119,8 @@ def commands(ports):
         "zone-moves": partial(cmd_zone_moves, ports),
         DRAIN_CHECK: partial(cmd_drain_check, ports),
         "set": partial(cmd_set, ports),
-        "join": partial(native_errors, (FileError, ProcessError), cmd_join, ports),
-        "zit": partial(native_errors, (FileError, ProcessError), cmd_zit, ports),
+        "join": partial(_proof_command, cmd_join, ports),
+        "zit": partial(_proof_command, cmd_zit, ports),
         "squash": partial(cmd_squash, ports),
         "squash-withdraw": partial(cmd_squash_withdraw, ports),
         "show": partial(cmd_show, ports),

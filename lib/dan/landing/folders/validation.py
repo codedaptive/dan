@@ -8,18 +8,16 @@ from errno import ENOENT
 from pathlib import Path
 
 from dan.landing.folders.failed_ids import failed_ids
-from dan.landing.folders.paths import zone_folder_paths
+from dan.landing.folders.g4_pass_stands import g4_pass_stands
 from dan.landing.folders.roots import missing_root_files
 from dan.landing.folders.timings import zit_log_lines, zit_slow_tests
 from dan.landing.landing.checks import zone_tests
+from dan.landing.landing.file_tests import file_tests
 from dan.landing.landing.roots import lane_rec, test_folder, test_folders
 from dan.landing.landing.steps import no_check_judge, run_steps
 from dan.landing.landing.workspace import team_env
 from dan.landing.queue.units import root_run_step, unit_plan
-from dan.landing.reach.paths import touches_zone
-from dan.landing.review.records import read_landing_rows
 from dan.landing.shared.commands import BUILD_OUTPUT_DIRS, now
-from dan.landing.validation.changes import changed_since
 from dan.paths.moves import folder_kind
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -28,18 +26,9 @@ from dan.zone.storage import children
 
 
 def standing_zit_pass(ports: LandingPorts, team: Team, zone: str, tip: str) -> str | None:
-    """The commit P of landed.log's last G4 row for zone/<zone> (a row with "passed") when that row passed and the
-    files changed from P to tip touch nothing G4 ran on, the zone folder's paths (zone_folder_paths: the whole tree
-    for orc) (SPEC v5.5 §1 principle 7, §6 step 5); else None, also when git cannot say what changed."""
-    key = f"zone/{zone}"
-    row = next((row for row in reversed(read_landing_rows(team, ports=ports))
-                if row.get("zit") == key and "passed" in row), None)
-    if not row or row["passed"] is not True:
-        return None
-    changed = changed_since(ports, team, row["commit"], tip)
-    if changed is None or touches_zone({zone: zone_folder_paths(ports, team, zone)}, changed, zone):
-        return None
-    return row["commit"]
+    """The last G4 commit if the zone passed alone and that pass still covers tip, else None."""
+    row = g4_pass_stands(ports, team, zone, tip)
+    return row["commit"] if row is not None and "with" not in row else None
 
 
 def zone_run_tip(ports: LandingPorts, folder: Path, zone: str) -> str:
@@ -65,7 +54,7 @@ def plain_zit_run(
     if failed is not None:
         failed.extend(ids)
     if not merge:
-        team.log({"time": now(ports), "zit": f"zone/{zone}", "commit": tip, "passed": passed})
+        team.log({"time": now(ports), "zit": f"zone/{zone}", "commit": tip, "tip": tip, "passed": passed})
     return passed
 
 
@@ -74,16 +63,15 @@ _MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 
 
 def zit_passes(
-    ports: LandingPorts, team: Team, folder: Path, zone: str, *, failed: list[str] | None = None, slow: bool = True
+    ports: LandingPorts, team: Team, folder: Path, zone: str, *, failed: list[str] | None = None, slow: bool = True,
+    files: list[str] | None = None,
 ) -> bool:
-    """The zone's integration steps, run in folder through the build queue as class post: a named zone's zone_zit_steps;
-    for one the manifest does not name (orc, SPEC v5.5 §2), the tests in roots no named zone owns (_unowned_roots). No
-    step: G4 selected nothing (selected_nothing), which fails only a zone holding an integration test file. Each lack
-    (_could_not_start) prints `could not start` and fails. failed receives ids only if every failed step names tests."""
-    if zone in team.zones:
-        steps = zone_zit_steps(ports, team, folder, zone)
+    """Run the supplied files for a base comparison, otherwise the zone's integration steps.
+    Orc's unowned roots exclude validation folders. failed receives ids only if every failed step names tests."""
+    if files is not None:
+        steps = file_tests(ports, team, zone, "post", files)
     else:
-        steps = zone_tests(ports, team, folder, zone, "post", group="integration", roots=_unowned_roots(ports, team, folder))
+        steps = zone_zit_steps(ports, team, folder, zone)
     if not steps:
         return selected_nothing(ports, team, folder, zone)
     lacks = _could_not_start(ports, team, folder)
@@ -192,7 +180,8 @@ def _holds(d: str, owned: list[str]) -> bool:
 def _print_records(
     ports: LandingPorts, folder: Path, start: float
 ) -> tuple[list[str | None], list[str]]:
-    """Print each test record in folder written at or after start, by key: `    no tests` for a NO TESTS record, else
+    """Print each test record in folder written at or after start, by key: `    no tests` for a NO TESTS record, its
+    reason (the REFUSED: line) for a REFUSED record, else
     its log's lines from zit_log_lines (plain summaries, then each failing file of a FAIL), or, when the log is missing,
     its counts and then a `failing: <file>` line for each of its failing_files. A record that is not JSON is skipped.
     Return results and keys missing a test-one target."""
@@ -210,6 +199,9 @@ def _print_records(
         results.append(record.get("result"))
         if record.get("result") == "NO TESTS":
             print("    no tests")
+            continue
+        if record.get("result") == "REFUSED":
+            print(f"    {record['reason']}")
             continue
         failed = record.get("result") == "FAIL"
         try:
@@ -229,12 +221,12 @@ def _print_records(
 
 
 def zone_zit_steps(ports: LandingPorts, team: Team, folder: Path, zone: str) -> list[tuple[str, str]]:
-    """A named zone's G4 steps. With CODETEAM_KINDS_BY_NAME on, a lane with no `test` command of its own that owns
-    test files in none of its integration roots (loose_owned_tests) gets the root run at class post (root_run_step),
-    so zone-tool runs each owned test in the integration group, integration_module markers included. A loose file
-    counts when zone-tool's integration plan lists a run for it and its folder kind (folder_kind) is not unit or
-    validation: those are no ZITs, while an unnamed pytest file is left to the run's probe. Otherwise zone_tests'
-    integration steps."""
+    """Select G4 integration steps for a named zone or the unowned roots outside validation."""
+    if zone not in team.zones:
+        return zone_tests(
+            ports, team, folder, zone, "post", group="integration",
+            roots=[d for d in _unowned_roots(ports, team, folder) if folder_kind(f"{d}/_") != "validation"],
+        )
     if not kinds_by_name(getattr(team, "m", {}).get("env", {})) or lane_rec(team, zone).get("test"):
         return zone_tests(ports, team, folder, zone, "post", group="integration")
     plan = unit_plan("integration", ports=ports)

@@ -26,6 +26,9 @@ def base_rows(ports: LandingPorts, team: LandingTeam, base: str, paths: list[str
             index_folder(ports, tree)
             return ports.jin.tests_for(tree, paths, env=team_env(ports, team, None))
         except JinError as error:
+            if "build queue unavailable" in str(error):
+                ports.emit(f"G7 base comparison at {base} skipped: build queue unavailable", file=ports.stderr())
+                return []
             message = f"Jin cannot run, for creator: G7 base comparison at {base}: {error}"
             team.notify("creator", "NOTE", message)
             die(ports, message, 1)

@@ -13,6 +13,7 @@ import dan.landing.publication.rows as publication_rows
 from dan.landing.findings.squash import file_squash_fix_forwards
 from dan.landing.documents.queue import queue_docs_job
 from dan.landing.land_files import SETS_FILE
+from dan.landing.positions.clear_void_squash_ref import clear_void_squash_ref
 from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
@@ -72,7 +73,8 @@ def publish_landing(
     published (set_published), the set ends (_end_published_set), so a batch's last member ends it. Then §9: the
     findings and slow-tests follow-ups the change fixes are closed, then those of every earlier published change whose
     entry is still in FIXES_FILE (close_published_fixes; a failed close is one stderr line), the zone's
-    held security findings are filed on the change as fix-forwards (file_held_findings, which never raises), each zone
+    held security findings are filed on the change as fix-forwards (file_held_findings, which never raises),
+    void rework is withdrawn when possible, each zone
     that reach names for the changed list from the record's base, other than the publishing one, gets a NOTE at its
     coordinator (a failed reach is one stderr line), and the reviewers after publish are asked to read it (ask_review,
     which never raises). With moves=False, publish_batch handles the moves
@@ -146,6 +148,7 @@ def publish_landing(
     publication_followups.close_published_fixes(ports, team, rec["change_id"], target, rec["commit"])
     file_held_findings(ports, team, rec["zone"], row)
     file_squash_fix_forwards(ports, team, folder, rec, row)
+    clear_void_squash_ref(ports, team, rec["zone"], rec["commit"], "publish")
     notify_dependents(ports, team, folder, rec, base, target)
     ask_review(ports, team, rec, base, target)
     if moves:

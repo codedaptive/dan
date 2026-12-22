@@ -6,9 +6,13 @@ from dan.ports.team import LandingTeam as Team
 from dan.timefmt.display import clock_text
 
 
+def reservation_held(ports: LandingPorts, host: str) -> dict | None:
+    return ports.reservations(ports.root / "run").held(host, ports.clock.now())
+
+
 def host_reserved(ports: LandingPorts, host: str, C: str) -> dict | None:
     """The live reservation of Stage 6's host (D510), said once per reservation and commit in the runner's log."""
-    held = ports.reservations(ports.root / "run").held(host, ports.clock.now())
+    held = reservation_held(ports, host)
     if held and (key := (host, held.get("by"), held.get("since"), C)) not in ports.reservation_said:
         ports.reservation_said.add(key)
         until = clock_text(ports.localtime(float(held["until"])))

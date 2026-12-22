@@ -31,6 +31,7 @@ def cmd_join(ports: LandingPorts, team, a):
     rec = team.wo(a.wo)
     if "workspace" not in rec:
         die(ports, f"{a.wo} is not a request folder")
+    ports.git_history.prune_worktrees(str(team.repo))
     if dirty := uncommitted(ports, rec, except_records=not runs_ccjin(team)):
         die(ports, f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (ccwuji save) first\n{dirty[:800]}")
     rebase_only = False
@@ -79,15 +80,19 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                      GATE)
         zone_before = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
         current = jin2(team.m)
+        missing_base = f"not-joined {wo}: ccwuji status gave no request merge base"
+        proof_base = ports.wuji_base(rec["tree"]) if current and partners else zone_before
+        if current and partners and not proof_base:
+            die(ports, missing_base, GATE)
         rebase_first = behind_zone(ports, rec)
         if rebase_only and not rebase_first:
             row, rebase_only = require_tool_check(ports, team, rec), False
         if not rebase_first:
             rec["zone_boundary"] = zone_boundary(ports, rec, zone_before)
             if current:
-                request_gate(ports, team, rec, zone_before)
+                request_gate(ports, team, rec, proof_base)
         before = _partner_status(ports, rec["tree"]) if partners and not current else None
-        if before is not None and row is None:
+        if row is None and (before is not None or (current and partners and not rebase_only)):
             row = passing_tool_check(ports, team, rec)
 
         def join():
@@ -99,10 +104,13 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                                             with_=tuple(ports.wuji_partner(word) for word in partners),
                                             **ports.join_base(rec.get("base")))
             finally:
-                if partners and (base := ports.wuji_base(tree)):
+                base = ports.wuji_base(tree) if partners else None
+                if base:
                     rec["base"] = base
                     if not rebase_first:
                         rec["zone_boundary"] = base
+            if current and partners and answer.status == "moved" and not base:
+                die(ports, missing_base, GATE)
             if answer.status in ("moved", "conflicted"):
                 rec["rebases"] = rec.get("rebases", 0) + 1
             if not partners and answer.status == "moved" and not answer.conflicts:
@@ -129,7 +137,7 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                     if rebase_only:
                         break
                     carried = carry_tool_check(ports, team, rec, row)
-                    tip = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
+                    tip = rec["base"] if partners else git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
                     request_gate(ports, team, rec, tip)
                     team.save_wo(rec)
                     if attempt or not carried:

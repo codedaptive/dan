@@ -13,9 +13,13 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.publication.reset as publication_reset
+from dan.landing.checks.bare_test_id import bare_test_id
 from dan.landing.checks.jin_again import jin_again
 from dan.landing.checks.jin_base_run import jin_base_run
+from dan.landing.folders.failed_ids import failed_ids
+from dan.landing.landing.held_out import held_out
 from dan.manifest.landing import jin2
+from dan.ports.files import is_file
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -27,6 +31,13 @@ def _rerun(ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: li
 
 def base_run(ports: LandingPorts, team: Team, rec: dict, folder: Path) -> tuple[list[dict], bool]:
     entries = rec["g7_failures"]
+    rows = {row["step"]: row for row in rec.get("g7_result", {}).get("steps", [])}
+    for entry in entries:
+        if entry["tests"] or entry["check"] is not None or entry["step"] not in rows:
+            continue
+        ids = failed_ids(ports, folder, [rows[entry["step"]]])
+        if all(is_file(ports.files, folder / bare_test_id(test).partition("::")[0]) for test in ids):
+            entry["tests"] = ids
     publication_reset.reset_landing(ports, team, rec, folder)
     again = _rerun(ports, team, folder, rec, entries)
     return [entry for entry in entries if entry not in again], True
@@ -87,11 +98,16 @@ def _one_out(
     groups: list[list[dict]],
     *, again=None,
 ) -> list[str] | None:
-    """Try removing each group in order, stopping when all base passes pass again."""
+    """Exclude holds and their partners from every trial, then remove one eligible group at a time."""
     members = landing_membership.landing_members(rec)
+    held, back = held_out(ports, team, members, ())
+    excluded = held | back.keys()
+    members = [member for member in members if member["change_id"] not in excluded]
     runs = []
     for group in groups:
         out = [member["change_id"] for member in group]
+        if not excluded.isdisjoint(out):
+            continue
         rest = [member for member in members if member["change_id"] not in out]
         where, landed = landing_assemble.land_batch(
             ports, team, [m["change_id"] for m in rest], zones={m["change_id"]: m["zone"] for m in rest}

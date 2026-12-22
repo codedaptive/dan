@@ -270,13 +270,6 @@ def test_unowned_failure_on_ting_tree(landing_case, codegraph_db):
         assert "CodeGraph index" not in lines[0]
 
 
-def test_failure_includes_set_partners():
-    members = [dict(change_id="A", v55_set="s"), dict(change_id="B", v55_set="s"), dict(change_id="C")]
-    owned = {"A": ["a.py:1"]}
-    failure._add_partners(members, owned)
-    assert owned == {"A": ["a.py:1"], "B": []}
-
-
 def test_removed_name_precedes_owner(landing_case, monkeypatch):
     ports, team = landing_case
     monkeypatch.setattr(
@@ -400,6 +393,7 @@ def test_drain_json(landing_case, monkeypatch, capsys):
 @pytest.mark.parametrize("enabled,loose", [(False, True), (True, True), (True, False)])
 def test_zit_kind_selection(landing_case, monkeypatch, enabled, loose):
     ports, team = landing_case
+    team.zones["app"] = ["app"]
     team.m["env"] = {"CODETEAM_KINDS_BY_NAME": str(int(enabled))}
     ports.loose_owned_tests = Mock(return_value=loose)
     monkeypatch.setattr(validation, "lane_rec", lambda *a: {})

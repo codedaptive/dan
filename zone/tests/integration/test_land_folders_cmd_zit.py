@@ -1,5 +1,6 @@
 # codechi:test zit
 """Unit tests for the zone integration test command."""
+import json
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +12,36 @@ from dan.fakes.team import RequestTeam
 from dan.model.errors import JjError
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
+
+
+@pytest.mark.parametrize("reason", [pytest.param(
+    "REFUSED: the type-check failed; fix it and run again", id="refused")])
+def test_zit_passes_prints_refusal(monkeypatch, tmp_path, capsys, reason):
+    ports = folder_case(no_check_judge=lambda team, zone, files, then: then,
+                        BUILD_OUTPUT_DIRS=("cargo-target", "target", ".build", "DerivedData", "node_modules"))
+    isolate(monkeypatch, validation, "no_check_judge", "run_steps", "team_env", "zone_tests")
+    repo = tmp_path / "repo"
+    ports.files.ensure_folder(repo)
+    team = SimpleNamespace(m={}, zones={"land": []}, repo=repo, c=lambda key, default: default)
+    ports.zone_tests = Mock(return_value=[("tests land", "test command")])
+    ports.team_env = Mock(return_value={"GROUP": "integration"})
+    monkeypatch.setattr(validation, "zit_slow_tests", Mock())
+
+    def run(*args, **kwargs):
+        ports.files.write(tmp_path / "refused.log", reason + "\n")
+        record = tmp_path / ".test-record-refused.json"
+        ports.files.write(record, json.dumps({"key": "land integration", "result": "REFUSED", "reason": reason,
+                                             "exit": 2, "log": "refused.log", "tail": reason,
+                                             "counts": [], "failing_files": []}))
+        ports.files.set_times(record, (2000000000, 2000000000))
+        return False, ["FAIL steps"]
+
+    ports.run_steps = Mock(side_effect=run)
+    ids = []
+    assert validation.zit_passes(ports, team, tmp_path, "land", failed=ids) is False
+    assert ids == []
+    assert capsys.readouterr() == ("FAIL steps\n  ran land integration:\n"
+                                  "    REFUSED: the type-check failed; fix it and run again\n", "")
 
 
 @pytest.mark.parametrize("failure", ["widen-busy", "widen-other"])
@@ -165,6 +196,7 @@ def test_zit_names_failure(monkeypatch, capsys, answer, restore_fails, expected,
             raise JjError("E")
 
     ports.history.refresh_with = refresh
+    ports.history_report = Mock(return_value=SimpleNamespace(stdout="app-tip\n"))
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
     with pytest.raises(SystemExit) as failure:
         zit.cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
@@ -213,6 +245,7 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, capsys):
 
     ports.history.zit_lock = lock
     ports.history.refresh_with = refresh
+    ports.history_report = Mock(return_value=SimpleNamespace(stdout="app-tip\n"))
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(zit, "plain_zit_run", run)
     args = SimpleNamespace(zone="app", fresh=False)

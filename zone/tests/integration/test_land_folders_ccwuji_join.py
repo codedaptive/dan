@@ -72,6 +72,7 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
                          expected_exit, expected_locks, expected_with):
     ports = folder_case(now=lambda: "now")
     team = RequestTeam(ports, tmp_path)
+    ports.git_history.init(str(team.repo))
     team.save_wo({"wo": "wo1", "zone": zone, "tree": str(tmp_path / "tree"),
                   "workspace": "wo1", "bookmark": f"zone/{zone}", "partners": partners})
     sets_file = team.dir / "sets.json"
@@ -165,6 +166,7 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
 def test_join_names_reason(tmp_path, monkeypatch, capsys, status, warning, tokens):
     ports = folder_case(now=lambda: "now")
     team = RequestTeam(ports, tmp_path)
+    ports.git_history.init(str(team.repo))
     team.save_wo({"wo": "wo1", "zone": "app", "tree": str(tmp_path / "tree"),
                   "workspace": "wo1", "bookmark": "zone/app", "partners": []})
     ports.history.zit_lock = lambda *_: nullcontext()

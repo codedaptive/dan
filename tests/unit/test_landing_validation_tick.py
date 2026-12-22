@@ -185,6 +185,8 @@ def test_v54_promotion_accepts_load_row():
 @pytest.mark.parametrize('rows,target,expected', [
     ([{'commit': 'old', 'result': 'unproven'}], 'old', False),
     ([{'commit': 'old', 'result': 'unproven'}], 'new', True),
+    pytest.param([{'commit': 'old', 'result': 'no checks'}], 'old', False, id='no-checks-same-tip'),
+    pytest.param([{'commit': 'old', 'result': 'no checks'}], 'new', True, id='no-checks-new-tip'),
 ])
 def test_validate_due_unproven(rows, target, expected):
     assert history.validate_due(rows, target, 1000, 60) is expected

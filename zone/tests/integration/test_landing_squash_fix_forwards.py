@@ -7,11 +7,14 @@ from types import SimpleNamespace
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.findings.squash import file_squash_fix_forwards
+from dan.landing.land_files import LANDING_FILE
 from dan.landing.positions.accept import accepted_publications
 from dan.landing.publication.followups import close_published_fixes
 from dan.landing.publication.rows import published_row
 from dan.landing.review.publications import published_rows
+from dan.model.git import Commit
 from dan.model.process import Result
+from dan.program.wujiflow import LandingHistory
 from dan.paths.landing import PUBLISHED_FILE
 from dan.testing.landing_folders import folder_case
 
@@ -198,7 +201,8 @@ def test_block_stops_before_joined_requests(publication, prefix, capsys):
 @pytest.mark.parametrize("case", [
     "accept-files-once", "accept-rerun-files-nothing", "publish-after-accept-adds-nothing",
     "verb-files-once", "hand-row-not-duplicated", "verb-unknown", "verb-not-landed",
-    "squash-ref-at-published-removed", "squash-ref-at-newer-kept", "squash-ref-absent-noop",
+    "squash-ref-at-published-removed", "squash-ref-unpublished-change-kept", "squash-ref-absent-noop",
+    "squash-ref-void-rework-withdrawn", "squash-ref-void-but-waiting-kept",
 ])
 def test_accept_and_file_fix_forwards(publication, case):
     publish, team, messages, findings, _ = publication
@@ -206,16 +210,43 @@ def test_accept_and_file_fix_forwards(publication, case):
     repo = str(team.repo)
     store = ports.git_history.init(repo)
     ref = "refs/wuji/squash/a"
+    wuji = ports.history.wuji
+    wuji.git = ports.git_history
+    wuji.config = (team.repo, "main", "integration", team.zones, "origin", (), ())
+    ports.history = LandingHistory(ports.git_history, ports.git_history, wuji, ports.files, ports.clock,
+                                   lambda: "", lambda: (123, "test"))
+    ports.files.ensure_folder(team.repo / ".git")
     if case == "squash-ref-at-published-removed":
         store.refs[ref] = "s1"
-    elif case == "squash-ref-at-newer-kept":
-        store.refs[ref] = "newer"
+    elif case in ("squash-ref-unpublished-change-kept", "squash-ref-void-rework-withdrawn",
+                  "squash-ref-void-but-waiting-kept"):
+        commit = "newer" if case == "squash-ref-unpublished-change-kept" else "rework"
+        change = "second" if commit == "newer" else "first"
+        trailer = f"Wuji-Change-Id: {change}"
+        messages[commit] = ["subject", "", trailer]
+        store.commits[commit] = Commit(commit, "tree", (), 100, "Dan", f"subject\n\n{trailer}\n", "", (trailer,))
+        store.refs[ref] = commit
+        wuji.squashes["a"] = {"change_id": change, "commit": commit}
+    if case == "squash-ref-void-but-waiting-kept":
+        team.save_record(team.dir / LANDING_FILE, {"batch": [{"change_id": "first", "zone": "a"}]})
+    if case == "squash-ref-void-rework-withdrawn":
+        ports.files.ensure_folder(team.dir / "approvals")
+        team.save_record(team.dir / "approvals/rework.json", {"commit_id": "rework", "zone": "a"})
+        team.save_record(team.dir / "approvals/s1.json", {"commit_id": "s1", "zone": "a", "published": True})
     ports.output = print
     ports.published_row = partial(published_row, ports)
     ports.close_published_fixes = partial(close_published_fixes, ports)
-    ports.proc.programs["git"] = lambda invocation: (
-        0, Result(0, b"main1\n" if "rev-list" in invocation.argv else b"")
-    )
+
+    def git(invocation):
+        args = invocation.argv
+        if "update-ref" in args:
+            index = args.index("update-ref")
+            ports.git_history.update_ref(repo, args[index + 1], args[index + 2])
+        if "--is-ancestor" in args and "rework" in args:
+            return 0, Result(1, b"")
+        return 0, Result(0, b"main1\n" if "rev-list" in args else b"")
+
+    ports.proc.programs["git"] = git
     ports.history_git = lambda args, folder: SimpleNamespace(
         stdout="base\nsubject\nWuji-Squash-Of: source\n" if "-1" in args else ""
     )
@@ -258,8 +289,22 @@ def test_accept_and_file_fix_forwards(publication, case):
     else:
         accepted_publications(ports, team, old, current)
     if case.startswith("squash-ref-"):
-        expected = {ref: "newer"} if case == "squash-ref-at-newer-kept" else {}
+        expected = {
+            "squash-ref-unpublished-change-kept": {ref: "newer"},
+            "squash-ref-void-but-waiting-kept": {ref: "rework"},
+        }.get(case, {})
         assert ports.git_history.refs(repo, (ref,)) == expected
+        if case == "squash-ref-void-rework-withdrawn":
+            assert ports.git_history.refs(repo, ("refs/archive/squash/first",)) == {
+                "refs/archive/squash/first": "rework"
+            }
+            assert json.loads(team.files.read_text(team.dir / "withdrawn/first.json"))["commit_id"] == "rework"
+            assert not team.files.exists(team.dir / "approvals/rework.json")
+            assert team.files.exists(team.dir / "approvals/s1.json")
+        elif case in ("squash-ref-unpublished-change-kept", "squash-ref-void-but-waiting-kept"):
+            change = "second" if case == "squash-ref-unpublished-change-kept" else "first"
+            assert not ports.git_history.refs(repo, (f"refs/archive/squash/{change}",))
+            assert not team.files.exists(team.dir / "withdrawn" / f"{change}.json")
     rows = json.loads(team.files.read_text(findings)) if team.files.exists(findings) else []
     if case == "hand-row-not-duplicated":
         assert rows[:1] == [hand]

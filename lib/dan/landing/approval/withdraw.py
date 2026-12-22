@@ -3,13 +3,13 @@ from __future__ import annotations
 from contextlib import ExitStack, nullcontext
 from functools import partial
 
-import dan.landing.approval.accept as approval_accept
 import dan.landing.approval.storage as approval_storage
 import dan.landing.moves.locks as moves_locks
+from dan.landing.approval.keep_squash import keep_squash
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.zones import existing_zone_folder
 from dan.landing.review.fixes import drop_fixes
-from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
+from dan.landing.shared.commands import CONFLICT, GATE, die
 from dan.ports.landing import LandingPorts
 
 
@@ -75,46 +75,17 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
                 f"squash-withdraw {a.zone}: {change_id} is on integration waiting for its verdict: land-verdict "
                 f"{change_id} pass|fail first",
             )
-        ref = f"refs/archive/squash/{change_id}"
         approved, saved = None, None
 
         def keep(commit):
-            nonlocal approved, saved
-            with moves_locks.approvals_lock(ports, team):
-                if approval_accept.commit_on_base(ports, team, commit, f"squash-withdraw {a.zone}"):
-                    die(
-                        ports,
-                        f"squash-withdraw {a.zone}: {change_id} at {commit} is published to {origin}; a published "
-                        "squash is never withdrawn",
-                    )
-                approved = approval_storage.approved_commit(ports, team, a.zone, commit)
-                approval_storage.save_withdrawal(
-                    ports,
-                    team,
-                    {
-                        "change_id": change_id,
-                        "commit_id": commit,
-                        "zone": a.zone,
-                        "reason": a.reason,
-                        "time": now(ports),
-                        "ref": ref,
-                        "approved": approved,
-                    },
-                )
-                saved = commit
-            # The ref keeps the archived commit (the squash's pre-withdraw commit) reachable once its change ID is
-            # retired. Written before any library write: a failure here finds the squash still out, so the record is
-            # removed and its review stands for a rerun.
-            r = git(ports, team.repo, "update-ref", ref, commit, check=False)
-            if r.returncode != 0:
-                die(
-                    ports,
-                    f"squash-withdraw {a.zone}: could not keep {commit} as {ref}: {r.stderr.strip()}; nothing is "
-                    f"withdrawn: {change_id} is still out and its review stands; withdraw again",
-                    1,
-                )
+            def on_saved(previous):
+                nonlocal approved, saved
+                approved, saved = previous, commit
 
-        # The ZIT lock is held here and its flock is not re-entrant, so the withdraw is told not to take it again.
+            keep_squash(
+                ports, team, a.zone, change_id, commit, a.reason, step=f"squash-withdraw {a.zone}", on_saved=on_saved
+            )
+
         try:
             made = ports.history.withdraw(team.repo, folder, origin, key, lock=lambda path: nullcontext(), keep=keep)
         except BaseException as e:
@@ -132,7 +103,6 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
                 )
             raise
         approval_storage.drop_squash_review(ports, team, a.zone, made.commit_id, change_id)
-        # Caught here: jj_failures would turn a ValueError into exit 1, saying the withdraw that happened failed.
         try:
             drop_fixes(ports, team, change_id, a.zone)
         except (OSError, ValueError) as e:

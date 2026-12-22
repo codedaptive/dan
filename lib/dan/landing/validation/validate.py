@@ -6,7 +6,7 @@ from dan.landing.bisect.search import bisect_blame
 from dan.landing.checks.proof import failures, live_tests, prove_commit, result_ids
 from dan.landing.checks.proof_cause import proof_cause
 from dan.landing.checks.tool_fault import ToolFault
-from dan.landing.records.lines import append_row
+from dan.landing.records.lines import append_row, read_rows
 from dan.landing.review.reports import tell_bob
 from dan.landing.shared.commands import now
 from dan.landing.validation.reruns import sort_failures
@@ -25,7 +25,7 @@ from .tool_fault_notice import tool_fault_notice
 
 
 def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
-    """Record validation of C unless Jin could not run, leaving C due on a tool fault.
+    """Record validation of C, suppressing repeated identical tool faults and leaving C due on a fault.
 
     Jin proofs run once. Land-check retries an unfinished run once and sorts load failures
     before recording. Only completed runs update findings.
@@ -35,12 +35,22 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
             return _validate_proof(ports, team, a, C)
         row = _validate_one_row(ports, team, a, C)
     except ToolFault as exc:
-        tool_fault_notice(ports, team, C, str(exc))
-        return {"commit": C, "result": "tool fault", "detail": str(exc), "tests": []}
+        detail = str(exc)
+        tool_fault_notice(ports, team, C, detail)
+        row = {"time": now(ports), "commit": C, "result": "could not run", "detail": detail, "tests": []}
+        path = team.dir / "validation-results.jsonl"
+        last = next((r for r in reversed(read_rows(ports.files, path, missing_ok=True)) if r.get("commit") == C), {})
+        if (last.get("result"), last.get("detail")) != (row["result"], detail):
+            append_row(ports.files, path, row)
+        return row
+    if row["result"] == "pass" and not row["tests"]:
+        row |= {"result": "could not run", "detail": "ran nothing: the suite recorded no test"}
+        _record(ports, team, C, row)
+        return row
     if row["result"] in ("fail", "hung"):
         sort_failures(ports, team, a, C, row)
     _record(ports, team, C, row)
-    if row["result"] not in ("broken", "unproven", "error", "toolchain"):
+    if row["result"] not in ("broken", "unproven", "no checks", "error", "toolchain"):
         tests = [test for test in row["tests"] if test["result"] != "load"]
         apply_validation_findings(ports, team, C, tests, row["time"], blame=bisect_blame(ports, team, a, row))
     return row

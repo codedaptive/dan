@@ -74,7 +74,7 @@ def test_dirty_checkout_reports_owed_restarts(monkeypatch, team):
                ("changed.py", "codeteam2 loops", "landing runners", "build queue", "checkout --detach main"))
 
 
-@pytest.mark.parametrize("started, waited", [(1, "set A"), (2, "no job running"), (3, "no job running")])
+@pytest.mark.parametrize("started, waited", [(1, "after its job ended: set A"), (2, "no job running"), (3, "no job running")])
 def test_restart_consumed_once_at_job_boundary(team, started, waited, capsys):
     ports = validation_inputs()
     path = team.dir / "restart" / "queue-run.json"

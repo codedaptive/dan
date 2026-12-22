@@ -194,6 +194,7 @@ def test_join_protects_sparse_changes_and_jin_records(request_case, monkeypatch,
     from dan.landing.folders import join
 
     team, ports = request_case
+    ports.git_history.init(str(team.repo))
     team.m["land"] = {"jin": 2} if jin else {}
     rec = dict(wo="w", zone="app", tree="/tree")
     if workspace:

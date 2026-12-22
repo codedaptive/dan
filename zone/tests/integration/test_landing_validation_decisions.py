@@ -40,8 +40,9 @@ def test_unfinished_run_retries_once_and_keeps_final_verdict(team, ports, monkey
     assert run.call_count == 2 and result["result"] == last and result["v54"] is True
 
 
-@pytest.mark.parametrize("result", ["broken", "unproven", "toolchain", "error"])
-def test_repeated_incomplete_results_recorded_without_duplicate_notices(team, ports, monkeypatch, result):
+@pytest.mark.parametrize("result,notices", [("broken", 1), ("unproven", 1), ("toolchain", 1), ("error", 1),
+                                            ("no checks", 0)])
+def test_repeated_incomplete_results_recorded_without_duplicate_notices(team, ports, monkeypatch, result, notices):
     row = {"time": "now", "commit": "C", "result": result, "detail": "why", "tests": []}
     monkeypatch.setattr(validate, "_validate_one_row", Mock(return_value=row))
     monkeypatch.setattr(validate, "tell_bob", Mock())
@@ -49,10 +50,41 @@ def test_repeated_incomplete_results_recorded_without_duplicate_notices(team, po
     monkeypatch.setattr(validate, "bisect_blame", Mock(side_effect=AssertionError))
     for _ in range(2):
         validate.validate_one(ports, team, {}, "C")
-    assert team.notify.call_count == 1
+    assert team.notify.call_count == notices
+    if result == "no checks":
+        validate.tell_bob.assert_not_called()
     path = team.dir / "validation-results.jsonl"
     assert [json.loads(line) for line in ports.files.read_text(path).splitlines()] == [row, row]
     assert history.last_validated([{"commit": "previous", "result": "pass"}, row]) == "previous"
+
+
+@pytest.mark.parametrize("log,result,detail,tests,passed,due", [
+    pytest.param("suite started\n", "could not run", "ran nothing: the suite recorded no test", [], False, True,
+                 id="ran-nothing"),
+    pytest.param("PASS t (1 s)\n", "pass", None, [{"name": "t", "result": "pass", "seconds": 1.0}], True, False,
+                 id="ran-a-test"),
+])
+def test_validate_one_steps_evidence(team, ports, monkeypatch, log, result, detail, tests, passed, due):
+    monkeypatch.setattr(validate, "check_at", Mock(return_value={
+        "result": "pass", "time": "2026-12-21T00:00:00+00:00", "seconds": 1,
+    }))
+    findings, blame = Mock(), Mock()
+    monkeypatch.setattr(validate, "apply_validation_findings", findings)
+    monkeypatch.setattr(validate, "bisect_blame", blame)
+    ports.files.ensure_folder(ports.home / "land-check-logs")
+    ports.files.write_text(ports.home / "land-check-logs" / "C.log", log)
+    validate.validate_one(ports, team, {"local": True, "steps": True}, "C")
+    rows = history.validation_rows(ports, team)
+    assert len(rows) == 1
+    assert rows[0]["commit"] == "C"
+    assert rows[0]["result"] == result
+    assert rows[0].get("detail") == detail
+    assert rows[0]["tests"] == tests
+    assert history.stage6_passed(rows, "C") is passed
+    assert history.validate_due(rows, "C", ports.clock.now(), 3600) is due
+    if not passed:
+        findings.assert_not_called()
+        blame.assert_not_called()
 
 
 @pytest.mark.parametrize("fault", ["jin-exit-4", "jin-error", "land-check-tail"])
@@ -93,9 +125,11 @@ def test_validate_tool_fault_stays_due(monkeypatch, fault):
             exits.append(exc.code)
     assert exits == []
     path = team.dir / "validation-results.jsonl"
-    assert not ports.files.exists(path) or not any(
-        json.loads(line).get("commit") == commit for line in ports.files.read_text(path).splitlines()
-    )
+    rows = [json.loads(line) for line in ports.files.read_text(path).splitlines()] if ports.files.exists(path) else []
+    rows = [row for row in rows if row.get("commit") == commit]
+    assert len(rows) == 1
+    assert rows[0]["result"] == "could not run"
+    assert "ting-not-ready" in rows[0]["detail"]
     findings.assert_not_called()
     blame.assert_not_called()
     team.notify.assert_called_once()
@@ -276,8 +310,8 @@ def test_validate_bisect_tool_fault_stays_due_without_finding(monkeypatch, fault
     assert len(team.notifications) == 1
     assert team.notifications[0][0] == "creator"
     assert "ting-not-ready" in team.notifications[0][2]
-    rows = ports.files.read_text(team.dir / "validation-results.jsonl").splitlines()
-    assert all(json.loads(row).get("commit") != candidate for row in rows)
+    rows = [json.loads(row) for row in ports.files.read_text(team.dir / "validation-results.jsonl").splitlines()]
+    assert [row["result"] for row in rows if row.get("commit") == candidate] == ["could not run"]
     assert history.validate_due(history.validation_rows(ports, team), candidate, ports.clock.now(), 3600)
 
 

@@ -13,6 +13,7 @@ import dan.landing.landing.placement as landing_placement
 import dan.landing.landing.unapproved as landing_unapproved
 import dan.landing.publication.reset as publication_reset
 from dan.landing.findings.fix_forward import fix_forward
+from dan.landing.landing.held_out import held_out
 from dan.landing.owners.paths import fix_forward_owner, specific_owner
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
@@ -20,8 +21,7 @@ from dan.ports.team import LandingTeam as Team
 
 
 def fail_batch(ports: LandingPorts, team: Team, rec: dict, folder: Path, failures: list[str]) -> None:
-    """Prove failures with failed base receipts afresh at the base. File only those that fail there too for
-    fix-forward and route the rest of the batch as before."""
+    """Recheck base failures for fix-forward. Re-stage only members clear of failures, holds and returning partners."""
     failures = base_red_filter.drop_base_reds(ports, team, rec, folder, failures)
     if not failures:
         return
@@ -34,37 +34,47 @@ def fail_batch(ports: LandingPorts, team: Team, rec: dict, folder: Path, failure
         checks_comparison.off_path_failure(ports, team, rec, folder, "land-verdict", unowned, fresh)
         return
     members = landing_membership.landing_members(rec)
+    held, back = held_out(ports, team, members, failing)
+    returning = failing.keys() | back.keys()
     position = publication_reset.reset_landing(ports, team, rec, folder)
+    rest = []
     for member in members:
-        if member["change_id"] in failing:
-            if failing[member["change_id"]]:
-                approval_storage.drop_approval(ports, team, member["zone"], member["commit"])
-            team.notify(
-                folders_coordinators.zone_coordinator(team, member["zone"]), "REQUEST", _told(member, members, failing)
-            )
-            ports.emit(f"failed {member['change_id']}: integration back on {position}; back to zone/{member['zone']}")
-    rest = [member for member in members if member["change_id"] not in failing]
+        cid = member["change_id"]
+        if cid in returning:
+            _send_back(ports, team, member, members, failing, back, held)
+            ports.emit(f"failed {cid}: integration back on {position}; back to zone/{member['zone']}")
+        elif cid not in held:
+            rest.append(member)
     if not (rest and landing_unapproved.reland_rest(ports, team, rest)):
         checks_owed.file_placeless(ports, team, rec)
 
 
-def _told(member: dict, members: list[dict], failing: dict[str, list[str]]) -> str:
-    """What a member going back is told: its own failures, or, for a set partner with none, the set members that
-    failed."""
-    if failing[member["change_id"]]:
-        return (
-            f"{member['change_id']} failed: {'; '.join(failing[member['change_id']])}; it comes back to the zone "
+def _send_back(
+    ports: LandingPorts, team: Team, member: dict, members: list[dict],
+    failing: dict[str, list[str]], back: dict[str, list[str]], held: set[str],
+) -> None:
+    """Keep approval only for partners protected by a set and tell the coordinator why the member returns."""
+    cid = member["change_id"]
+    zone = member["zone"]
+    if cid in failing or not (member.get("v55_set") or ports.zone_set(team, zone)):
+        approval_storage.drop_approval(ports, team, zone, member["commit"])
+    if cid in failing:
+        message = (
+            f"{cid} failed: {'; '.join(failing[cid])}; it comes back to the zone "
             "with the same change ID to fix and squash again"
         )
-    return (
-        f"{member['change_id']} comes back with its set {member['v55_set']}: "
-        + ", ".join(
-            other["change_id"]
-            for other in members
-            if other.get("v55_set") == member["v55_set"] and failing.get(other["change_id"])
+    else:
+        zones = {other["change_id"]: other["zone"] for other in members}
+        message = (
+            f"{cid} comes back with its partner "
+            + ", ".join(
+                f"{zones[pcid]} {pcid}: "
+                + ("held" if pcid in held else "failed at G7" if pcid in failing else "returned with its partner")
+                for pcid in back[cid]
+            )
+            + "; it lands again with its partners once they are fixed and squashed again"
         )
-        + " failed at G7; the set lands again whole once that is fixed and squashed again"
-    )
+    team.notify(folders_coordinators.zone_coordinator(team, zone), "REQUEST", message)
 
 
 def failing_members(
@@ -77,9 +87,7 @@ def failing_members(
     counts it placed, and says where the other placeless ones go). Any other failure
     `<path>:<line> ...` goes to the member whose zone is its path's specific owner (specific_owner); when the path has
     none or that zone has no squash in the landing, to the members whose changed lines lie on its path
-    (unowned_failure).
-    A member with failures of its own brings each batch member with the same "v55_set" (its landing set, §17: the set
-    goes back whole) into the first list with an empty failure list."""
+    (unowned_failure)."""
     members = landing_membership.landing_members(rec)
     by_zone = {member["zone"]: member["change_id"] for member in members}
     owned: dict[str, list[str]] = {}
@@ -90,19 +98,10 @@ def failing_members(
             unmatched.append(failure)
         for change_id in change_ids:
             owned.setdefault(change_id, []).append(failure)
-    _add_partners(members, owned)
     return (
         {member["change_id"]: owned[member["change_id"]] for member in members if member["change_id"] in owned},
         unmatched,
     )
-
-
-def _add_partners(members: list[dict], owned: dict[str, list[str]]) -> None:
-    """Give each member sharing a "v55_set" with a member in owned an entry in owned, empty when it has none."""
-    sets = {member["v55_set"] for member in members if member["change_id"] in owned and "v55_set" in member}
-    for member in members:
-        if member.get("v55_set") in sets:
-            owned.setdefault(member["change_id"], [])
 
 
 def _routed(

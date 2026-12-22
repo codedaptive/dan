@@ -242,7 +242,8 @@ def parser():
         action="append",
         help="fail: one failure, as <file:line what>, or a text that names no place (filed to orc once)",
     )
-    sp.add_parser("g7-run")
+    p = sp.add_parser("g7-run")
+    p.add_argument("--step", metavar="STEP", help="rerun only this G7 step on the staged tip")
     p = sp.add_parser("back-out")
     p.add_argument("--hold", action="append", metavar="CHANGE")
     p.add_argument("--because", action="append", metavar="REASON", help="the reason for the --hold in the same place")

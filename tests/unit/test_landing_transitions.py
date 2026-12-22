@@ -228,6 +228,7 @@ def test_drop_latest_round_only(landing_case):
 @pytest.mark.parametrize("held", [False, True])
 def test_withdraw_guard(landing_case, monkeypatch, held):
     from contextlib import nullcontext
+    from dan.landing.approval import accept as approval_accept
     from dan.landing.approval import withdraw
 
     ports, team = landing_case
@@ -236,7 +237,7 @@ def test_withdraw_guard(landing_case, monkeypatch, held):
     ports.history.withdraw = Mock(side_effect=lambda *a, **kw: kw["keep"]("tip"))
     if held:
         team.save_record(team.dir / LANDING_FILE, dict(change_id="A"))
-    monkeypatch.setattr(withdraw.approval_accept, "commit_on_base", lambda *a: True)
+    monkeypatch.setattr(approval_accept, "commit_on_base", lambda *a: True)
     with pytest.raises(SystemExit) as error:
         withdraw._withdraw_under_zit_lock(
             ports, team, SimpleNamespace(zone="app", reason="later"), team.repo, "main"

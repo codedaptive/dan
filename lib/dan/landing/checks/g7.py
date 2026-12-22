@@ -27,8 +27,13 @@ PASSED, FAILED = 0, 3
 
 def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
     require_v55(ports, "g7-run", team)
+    step = getattr(a, "step", None)
     if not jin2(team.m):
         _plan_missing(ports, team)
+    if step is not None:
+        from dan.landing.checks.g7_step import g7_step
+
+        return g7_step(ports, team, step)
     rec = _landing(ports, team)
     if jin2(team.m):
         ok = prove_landing(ports, team, team.root / INTEGRATION_FOLDER, rec)

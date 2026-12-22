@@ -57,6 +57,9 @@ def _record(ports, folder, name, key, log, counts=(), result=None):
     pytest.param(tuple(f"{d}/Cargo.toml" for d in ("crates/land", "crates/land/sub", "crates/cli", "cargo-target/a",
                                                    "node_modules/a", ".build/a", "other/deep/too/far", "other/a")),
                  ["crates/lan*"], ["crates/cli", "other/a", "other/deep/too/far"], id="owned-and-build-outputs-skipped"),
+    pytest.param(("crates/land/Cargo.toml", "crates/cli/Cargo.toml", "validation/rit/Cargo.toml",
+                  "checks/validation/Cargo.toml"), ["crates/land"], ["crates/cli"],
+                 id="validation-kind-roots-left-out"),
 ])
 def test_orc_discovers_unowned_roots(ports, monkeypatch, tmp_path, capsys, files, owned, roots):
     for file in files:
