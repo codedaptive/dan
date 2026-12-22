@@ -54,7 +54,7 @@
 - The heartbeat, hold log and history match the records written by main byte for byte — tests/buildq/runner/test_main_queue.py::test_main_runner_files
 - A stalled settlement keeps the original exit even when another ticket acquires the same pid — tests/buildq/scenarios/test_restart.py::test_exit_survives_pid_reuse
 
-- A Jin 2 job proves in its worktree, repeats exit 5 once and settles without record history — tests/buildq/runner/test_buildq_prove.py::test_proof_job
+- A Jin 2 job proves in its worktree, repeats exit 5 once and settles; a repeat that exits 5 again settles broken with the work-remains reason, without record history — tests/buildq/runner/test_buildq_prove.py::test_proof_job
 - A broken proof names the refusal, error or unexpected exit — tests/buildq/runner/test_buildq_prove.py::test_broken_reasons
 - Malformed, incomplete and previous batch reports cannot give a verdict — tests/buildq/runner/test_buildq_prove.py::test_invalid_or_previous_report
 - A trailing diagnostic preserves the entire large report — tests/buildq/runner/test_buildq_prove.py::test_full_report_before_diagnostic

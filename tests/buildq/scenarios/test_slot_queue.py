@@ -21,7 +21,7 @@ def cargo(ports, tmp_path):
     ports.files.ensure_folder(tool.parent)
     ports.files.write_atomic(tool, "cargo", mode=0o700)
     ports.env.update(PATH=str(tool.parent), CODETEAM_BUILDQ_TICK="0.1")
-    ports.cwd = tmp_path / "team-x/proj"
+    ports.cwd = Path("/work/team-x/proj")
     ports.git.init(str(ports.cwd))
     return str(tool)
 

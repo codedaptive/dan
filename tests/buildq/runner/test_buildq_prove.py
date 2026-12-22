@@ -19,11 +19,11 @@ def queued(world, ports):
                      test_flags=["--scope", "ignored"], command=["pytest"])
 
 
-@pytest.mark.parametrize("count,passes,code,verdict", [
-    (0, True, 0, "PASS"), (1, True, 0, "PASS"), (1, False, 1, "FAIL"),
-    (2, True, 0, "PASS"), (2, False, 1, "FAIL"), (3, True, 0, "PASS"),
+@pytest.mark.parametrize("count,passes,code,verdict,calls", [
+    (0, True, 0, "PASS", 1), (1, True, 0, "PASS", 1), (1, False, 1, "FAIL", 1),
+    (2, True, 0, "PASS", 2), (2, False, 1, "FAIL", 2), (3, True, 5, None, 2),
 ])
-def test_proof_job(queued, world, runner, ports, count, passes, code, verdict):
+def test_proof_job(queued, world, runner, ports, count, passes, code, verdict, calls):
     ports.jin.tests = {f"case{i}": Check((), lambda files: passes) for i in range(count)}
     ports.jin.pending = max(0, count - 1)
     world.write(queued["record"], {"result": "FAIL", "exit": 42})
@@ -35,19 +35,23 @@ def test_proof_job(queued, world, runner, ports, count, passes, code, verdict):
     assert call.new_session and call.env["CODETEAM_BUILDQ_TICKET"] == "T"
     assert call.env["PATH"] == "/team" and call.env["CODETEAM_SLOT_HELD"] == "1"
     runner.reconcile_run(first, {})
-    for _ in range(count - 1):
+    for _ in range(calls - 1):
         second = world.read("T")
         assert second["repeated"] and second["log_offset"] > 0 and second["pid"] != first["pid"]
         runner.reconcile_run(second, {})
     job = world.read("T")
     assert job["exit"] == code and not job["env"] and not runner.children and not runner.exits
-    assert len(ports.jin.calls) == max(count, 1)
+    assert len(ports.jin.calls) == calls
     assert not ports.files.exists(world.history)
     if verdict:
         assert (job["state"], job["result"]) == ("done", verdict)
         assert job["result_ids"] == [row[0] for row in ports.jin.results.values()]
     else:
-        assert job["state"] == "broken" and "Work remains" in job["reason"] and "result_ids" not in job
+        assert job["state"] == "broken" and "result_ids" not in job
+        assert job["reason"] == (
+            f"Work remains in {queued['worktree']}. Run ccjin prove --level <level> there until it no longer exits 5, "
+            "then submit again."
+        )
 
 
 @pytest.mark.parametrize("code,refusal,reason", [

@@ -72,7 +72,7 @@ class RunnerReconcile(RunnerSettleOver):
             return
         over, rc = self.ended(job)
         if over:
-            if rc == 5 and job.get("stopped") is None and job_jin(self.ports, job):
+            if rc == 5 and not job.get("repeated") and job.get("stopped") is None and job_jin(self.ports, job):
                 self.start_child(job | {"jin2": True}, repeat=True)
                 return
             self.finish_run(job, rc)
