@@ -36,7 +36,7 @@ def cmd_test_one(args, *, ports):
     root = Path(ports.git.root(str(ports.cwd)))
     if comma_dir_refused(root, target, ports=ports):
         return 2
-    ports, _, refusal = run_dir_group(root, target, ports=ports)
+    ports, _, refusal = run_dir_group(root, target, entry="test-one", ports=ports)
     if refusal:
         print(refusal, file=sys.stderr)
         return REFUSED
