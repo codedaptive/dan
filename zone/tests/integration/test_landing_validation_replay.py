@@ -100,12 +100,18 @@ def test_failed_checkout_restores_index_and_kept_content(team, monkeypatch):
     assert ports.files.read_bytes(path) == b"original"
 
 
-def test_missing_manifest_does_not_prevent_other_restart_requests(team):
+@pytest.mark.parametrize("error", [OSError("gone"), SystemExit(5)], ids=["missing", "refused"])
+def test_missing_manifest_does_not_prevent_other_restart_requests(team, error):
     jobs = [(Path("/gone"), "recheck-run"), (team.manifest, "queue-run"), (Path("/other"), "validate-run")]
-    ports = validation_inputs(runner_jobs=Mock(return_value=jobs),
-                              team=Mock(side_effect=[OSError("gone"), team]))
-    services.request_runner_restarts(ports, team, "tip", {team.manifest, Path("/gone")})
-    assert "gone" in team.notify.call_args.args[-1]
+    ports = validation_inputs(runner_jobs=Mock(return_value=jobs), team=Mock(side_effect=[error, team]))
+    try:
+        services.request_runner_restarts(ports, team, "tip", {team.manifest, Path("/gone")})
+    except SystemExit as exc:
+        pytest.fail(f"refused sibling stopped restarts: {exc.code}")
+    if isinstance(error, OSError):
+        assert "gone" in team.notify.call_args.args[-1]
+    else:
+        team.notify.assert_not_called()
     assert ports.team.call_count == 2
     assert json.loads(ports.files.read_text(team.dir / "restart/queue-run.json"))["tip"] == "tip"
     assert not ports.files.exists(team.dir / "restart/validate-run.json")

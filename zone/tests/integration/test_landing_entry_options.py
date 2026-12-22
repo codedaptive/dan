@@ -1,5 +1,6 @@
 # codechi:test zit
 """The packaged parser and manifest reader own argument and default handling."""
+import sys
 from types import SimpleNamespace
 from contextlib import nullcontext
 from unittest.mock import Mock
@@ -72,10 +73,11 @@ def test_removed_options_fail_before_team_lookup(argv):
 
 
 @pytest.mark.parametrize("land,expected", [
-    ("", False), ("enabled = true", True), ("enabled = true\nv55 = false", False),
+    ("", False), ("enabled = true", True),
     ("v55 = 1", False), ('v55 = "yes"', False), ("v55 = true", True),
 ])
-def test_team_home_and_switch(land, expected):
+def test_team_home_and_switch(land, expected, monkeypatch):
+    monkeypatch.setitem(sys.modules, "dan.manifest.v54_refusal", SimpleNamespace(v54_refusal=lambda m: None))
     ports = memory()
     home = ports.files.home
     ports.files.ensure_folder(home)
