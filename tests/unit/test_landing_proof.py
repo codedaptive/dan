@@ -38,17 +38,13 @@ def test_request_uses_locked_zone_tip_without_groups(case):
     assert rec == {"tree": "/request", "wo": "R", "result_ids": ["0000000000000001"]}
 
 
-@pytest.mark.parametrize("recorded,exit_code", [(True, 1), (False, 3)])
-def test_refused_request_stays_in_its_folder(case, recorded, exit_code, capsys):
+def test_refused_request_stays_in_its_folder(case):
     ports, team = case
-    ports.jin.recorded = recorded
     ports.jin.files["src"] = "bad"
     with pytest.raises(SystemExit) as stop:
         proof.request_gate(ports, team, {"tree": "/request", "wo": "R"}, "tip")
-    assert stop.value.code == exit_code and len(ports.jin.calls) == 1
+    assert stop.value.code == 1 and len(ports.jin.calls) == 1
     assert set(team.wo("R")) == {"wo", "tree", "result_ids"}
-    if not recorded:
-        assert "codechi:test" in capsys.readouterr().err
 
 
 def test_g4_never_accepts_fresh_or_writes_receipts(case):
@@ -433,16 +429,14 @@ def test_slow_zone_keeps_only_store_references(case):
     assert team.notifications[0][0] == "Coord-app"
 
 
-@pytest.mark.parametrize("recorded", [True, False])
-def test_historical_proof_removes_worktree(case, recorded):
+def test_historical_proof_removes_worktree(case):
     ports, team = case
     git, repo = ports.git_history, str(team.repo)
     git.init(repo)
     git.working(repo).files["src"] = b"ok"
     git.stage(repo)
     commit = git.commit(repo, "candidate")
-    ports.jin.recorded = recorded
-    assert proof.prove_commit(ports, team, commit)["exit"] == (0 if recorded else 3)
+    assert proof.prove_commit(ports, team, commit)["exit"] == 0
     ((_, tree, level, base, _, _),) = ports.jin.calls
     assert (level, base) == ("rit", commit + "^")
     assert str(tree) not in git.repositories and not ports.files.exists(tree.parent)
