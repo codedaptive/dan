@@ -13,8 +13,10 @@ from dan.landing.checks.slots import check_slot_steps
 from dan.landing.folders import zit
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.publication import gate
+from dan.landing.shared.commands import GATE
 from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
+from landing_cases import PROOF_0, PROOF_3, PROOF_5, ScriptedJin
 
 
 @pytest.fixture
@@ -26,6 +28,44 @@ def case():
     ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
     ports.jin.files["src"] = "ok"
     return ports, team
+
+
+@pytest.mark.parametrize(
+    "script, expected_exit, expected_calls, expected_message",
+    [
+        ([PROOF_5, PROOF_0], 0, 2, None),
+        ([PROOF_5, PROOF_5], 5, 2, "Work remains in /request"),
+        ([PROOF_3], 3, 1, "Jin refused: unable to run tests"),
+    ],
+    ids=["5-then-0", "5-then-5", "3"],
+)
+def test_gate_repeats_exit_5(case, capsys, script, expected_exit, expected_calls, expected_message):
+    ports, team = case
+    ports.jin = ScriptedJin(ports.clock, script)
+    result = proof.gate(ports, team, Path("/request"), level="zut", base="base")
+    assert result["exit"] == expected_exit
+    assert len(ports.jin.calls) == expected_calls
+    assert [call[:4] for call in ports.jin.calls] == [
+        ("prove", Path("/request"), "zut", "base")
+    ] * expected_calls
+    stderr = capsys.readouterr().err
+    assert (expected_message in stderr) if expected_message else "Work remains" not in stderr
+
+
+@pytest.mark.parametrize(
+    "script, expected_code, expected_calls",
+    [([PROOF_3], GATE, 1), ([PROOF_5, PROOF_5], 1, 2)],
+    ids=["3", "5-then-5"],
+)
+def test_request_gate_saves_failed_proof(case, script, expected_code, expected_calls):
+    ports, team = case
+    ports.jin = ScriptedJin(ports.clock, script)
+    rec = {"tree": "/request", "wo": "R"}
+    with pytest.raises(SystemExit) as stop:
+        proof.request_gate(ports, team, rec, "base")
+    assert stop.value.code == expected_code
+    assert len(ports.jin.calls) == expected_calls
+    assert team.wo("R") == {"tree": "/request", "wo": "R", "result_ids": []}
 
 
 def test_request_uses_locked_zone_tip_without_groups(case):
@@ -141,91 +181,6 @@ def test_proven_tip_is_published_under_approval_lock(case, monkeypatch, move, co
     token = ports.files.lock(team.dir / "approvals.lock", timeout=0)
     assert token is not None
     ports.files.unlock(token)
-
-
-def test_legacy_g7_marker_cannot_authorize_switched_publish(case, monkeypatch):
-    ports, team = case
-    tip = "tip"
-    monkeypatch.setattr(gate, "integration_tip", lambda *_: tip)
-    with pytest.raises(SystemExit) as stop:
-        gate.publish(
-            ports,
-            team,
-            {"g7_tested": tip},
-            team.repo,
-            "base",
-            recheck=True,
-            passed=True,
-            comments=False,
-            no_new_failure=False,
-        )
-    assert stop.value.code == 3 and not ports.jin.calls
-
-
-@pytest.mark.parametrize("passed", [True, False])
-def test_queue_requires_proof_before_returning_empty_steps(case, monkeypatch, passed):
-    from dan.landing.recheck import results
-
-    ports, team = case
-    if not passed:
-        ports.jin.files["src"] = "bad"
-    tip = "tip"
-    monkeypatch.setattr(results, "out", lambda *_: tip)
-    if passed:
-        assert results.recheck_steps(team, team.repo, (), ports=ports) == ([], [])
-    else:
-        with pytest.raises(SystemExit) as stop:
-            results.recheck_steps(team, team.repo, (), ports=ports)
-        assert stop.value.code == 3
-    stored = json.loads(ports.files.read_text(team.dir / "integration-results.jsonl"))
-    assert stored["M"] == tip and set(stored) == {"time", "M", "result_ids"}
-    assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "rit")]
-
-
-def test_join_proves_each_moved_tree_before_join(case, monkeypatch):
-    from contextlib import nullcontext
-    from types import SimpleNamespace
-
-    from dan.landing.folders import join
-
-    ports, team = case
-    rec = {"wo": "R", "zone": "app", "bookmark": "zone/app", "tree": str(team.repo)}
-    tips = {"zone/app": "base", "HEAD": "request"}
-    ports.history.zit_lock = lambda *_: nullcontext()
-    ports.join_base = lambda base: {}
-    ports.not_joined = lambda *_: False
-    monkeypatch.setattr(join, "_join_view", lambda *_: ([], ["app"], None))
-    monkeypatch.setattr(join, "git", lambda p, tree, op, ref: SimpleNamespace(stdout=tips[ref]))
-    monkeypatch.setattr(join, "carry_tool_check", lambda *_: True)
-
-    def move(*args, **kwargs):
-        assert ports.jin.calls[-1][:4] == ("prove", team.repo, "zut", tips["zone/app"])
-        if tips["zone/app"] == "base":
-            tips["zone/app"] = "next"
-            return SimpleNamespace(status="moved", conflicts={})
-        return SimpleNamespace(status="joined", conflicts={})
-
-    ports.history.join = move
-    assert join._join_under_locks(ports, team, rec, {}).status == "joined"
-    assert [call[3] for call in ports.jin.calls] == ["base", "next"]
-    assert rec["rebases"] == 1
-
-
-def test_slow_zone_keeps_only_store_references(case):
-    ports, team = case
-
-    def slow(inputs):
-        ports.clock.sleep(901)
-        return True
-
-    ports.jin = FakeJin(ports.clock, {"tests::slow": Check((), slow)})
-    assert not proof.gate(ports, team, team.repo, level="zit", timing=("G4", "commit", "app"))["exit"]
-    (entry,) = json.loads(ports.files.read_text(team.dir / "slow-tests.json"))
-    assert entry["zone"] == "app" and entry["result_ids"] == ["0000000000000001"]
-    assert "total_s" not in entry and entry["steps"] == [{"step": "tests::slow"}]
-    row = json.loads(ports.files.read_text(team.dir / "landed.log"))
-    assert set(row) == {"time", "stage", "commit", "result_ids"}
-    assert team.notifications[0][0] == "Coord-app"
 
 
 @pytest.mark.parametrize(
@@ -384,6 +339,7 @@ def test_queue_requires_proof_before_returning_empty_steps(case, monkeypatch, pa
     assert stored["M"] == tip and set(stored) == {"time", "M", "result_ids"}
     assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "rit")]
 
+
 def test_join_proves_each_moved_tree_before_join(case, monkeypatch):
     from contextlib import nullcontext
     from types import SimpleNamespace
@@ -411,6 +367,7 @@ def test_join_proves_each_moved_tree_before_join(case, monkeypatch):
     assert join._join_under_locks(ports, team, rec, {}).status == "joined"
     assert [call[3] for call in ports.jin.calls] == ["base", "next"]
     assert rec["rebases"] == 1
+
 
 def test_slow_zone_keeps_only_store_references(case):
     ports, team = case

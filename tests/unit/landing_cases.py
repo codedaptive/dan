@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+from dan.fakes.ccjin import FakeJin
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.launchd import FakeLaunchctl
@@ -44,3 +45,27 @@ def scope_team(selector=None):
         cfg={},
         c=lambda key, default=None: values.get(key, default),
     )
+
+
+class ScriptedJin(FakeJin):
+    def __init__(self, clock, proofs):
+        super().__init__(clock, {})
+        self.proofs = iter(proofs)
+
+    def prove(self, root, *, level, base=None, within=None, env=None):
+        self.calls.append(("prove", root, level, base, within, env))
+        return next(self.proofs)
+
+
+PROOF_0 = {
+    "exit": 0, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+    "tests": [], "refusal": None, "findings": [], "feedback": [],
+}
+PROOF_3 = {
+    "exit": 3, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+    "tests": [], "refusal": "unable to run tests", "findings": [], "feedback": [],
+}
+PROOF_5 = {
+    "exit": 5, "inventory": 0, "answered": 0, "ran": 0, "remaining": 1,
+    "tests": [], "refusal": None, "findings": [], "feedback": [],
+}
