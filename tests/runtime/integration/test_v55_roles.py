@@ -16,7 +16,7 @@ def lab_roles(runtime_session):
             lab=lab,
             base="main",
             integration="integration",
-            m={"land": {"enabled": True, "v55": False}, "seats": {"reviewer": "Kong", "lander": "Nagatha"}},
+            m={"land": {"enabled": True}, "seats": {"reviewer": "Kong", "lander": "Nagatha"}},
             guard="Kong",
             orc_name=lambda: "Orc",
             ledger=lambda name: Path("ledgers") / name,
