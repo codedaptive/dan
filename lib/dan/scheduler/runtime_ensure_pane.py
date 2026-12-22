@@ -3,7 +3,7 @@ from dan.manifest.seats import loop_seat_name
 from dan.manifest.tab_of import tab_of
 from dan.model.team import Session
 
-from dan.team.orchestrator_display import orchestrator_display
+from dan.scheduler.orchestrator_display import orchestrator_display
 
 
 def _rename_legacy_tab(herdr, ws, display):

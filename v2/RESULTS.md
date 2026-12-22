@@ -959,3 +959,14 @@ both read as no token.
 Verdict: the identity reader and the start-time reader match what herdr and the kernel return.
 
 Cleanup: the server was stopped, and `pgrep` found no probe process left.
+
+## Seat end to end on a real hc (2026-12-22)
+
+Work order seat-end-to-end-test (loop), SPEC herdr-core §11.4. `v2/tests/integration/test_scheduler_seat_end_to_end.py`
+starts a throwaway team's orc seat from its real launch script in a scratch hc (own HC_SESSION, scratch XDG), with
+CODETEAM_CLAUDE_BIN set to shared's stand-in (`lib/dan/contracts/program/status_agent.py`). It checks the five labels,
+the first turn end from events, one multi-line mail delivered through the terminals transport with the exact prompt
+text, that turn's end from events, the delivered mark, and /exit giving a finished event with exit code 0. Every wait
+is bounded and named.
+
+Verdict: 1 passed in 3.83s (make zone-test-one, GROUP=integration). The multi-line prompt arrived byte for byte.

@@ -1,5 +1,5 @@
 """Runtime.workspace: name a new workspace's first tab after the orchestrator's display name."""
-from dan.team.orchestrator_display import orchestrator_display
+from dan.scheduler.orchestrator_display import orchestrator_display
 
 
 def workspace(self, create=True):

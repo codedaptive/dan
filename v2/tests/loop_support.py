@@ -8,10 +8,6 @@ from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
 from dan.testing.scheduler_panes import FakeHerdr, owned as owned, seed_owned as seed_owned
 from dan.testing.scheduler_team import FakeTeam
-from dan.fakes.clock import FakeClock
-from dan.fakes.panes import FakePanes
-from dan.model.team import Session
-from dan.scheduler.runtime import Runtime
 
 from dan.scheduler.plan import plan  # noqa: E402
 from dan.team.team import Team
@@ -260,43 +256,6 @@ class PermissionPromptPane:
         elif key in ("1", "2", "3") and self.mode in ("select", "select-stays"):
             self.text = self.text.replace("❯ 1.", "  1.").replace(f"   {key}.", f" ❯ {key}.")
         return self.text
-
-def runtime(herdr=None):
-    herdr = herdr or FakePanes(FakeClock())
-    team = SimpleNamespace(
-        product="dan-2x",
-        data=SimpleNamespace(
-            assistants={
-                "Director-Dan2x": {"agent": "director"},
-                "Designer-Dan2x": {"role": "designer"},
-                "Nagatha": {"agent": "integration-builder"},
-                "Kong": {"agent": "spec-guard", "role": "guard"},
-            },
-            manifest={"seats": {"lander": "Nagatha"}},
-            root=Path("/team"),
-        ),
-        team_json=lambda: {},
-        ports=SimpleNamespace(
-            seats=SimpleNamespace(
-                launch_target=lambda team_json, key: SimpleNamespace(
-                    display={"orc": "Orc-Dan2x"}.get(key, key)
-                )
-            )
-        ),
-    )
-    rt = Runtime.__new__(Runtime)
-    rt.team = team
-    rt.herdr = herdr
-    return rt, herdr
-
-
-def session(key, kind, agent):
-    return Session(key, key, kind, agent, Path("/team"))
-
-
-def tab_label(herdr, workspace, pane):
-    pane_tab = next(row["tab_id"] for row in herdr.panes(workspace) if row["pane_id"] == pane)
-    return next(row["label"] for row in herdr.tabs(workspace) if row["tab_id"] == pane_tab)
 
 
 def loop_screen():

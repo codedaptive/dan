@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 import pytest
 from types import SimpleNamespace
 

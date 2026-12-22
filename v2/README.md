@@ -131,7 +131,9 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
   loop’s rules. `test_loop.py` runs the loop against a fake herdr; `test_herdr.py`, `test_herdr_client.py`: herdr; `test_plugin_layer.py`,
   `test_wake_run.py`: the plugin; `test_store_store.py`: `real_mail`; `integration/test_store_sqlite.py`: the store on a real sqlite file; `test_team_launch.py`: launch parity with v1;
   `test_team_roles.py`: the role rewrites; `test_cmd_entry_point.py`: the entry point; `test_v2.py`: screen, patrol and
-  task-list focus. `tests/integration/` holds the ones that cross parts.
+  task-list focus. `tests/integration/` holds the ones that cross parts; `integration/test_scheduler_tab.py` and
+  `integration/test_scheduler_timed_wake.py` run the loop's real Runtime for seat tabs and the timed wake, and
+  `integration/test_scheduler_seat_end_to_end.py` runs a seat end to end on a real hc.
 - `teams/smoke.toml`, `smoke/claude/`: the smoke team (sandbox only).
 - `smoke/run.py` (steps in `smoke/smoke_run/`): a repeatable smoke run (fresh project and team, one task, checked end to end;
   `--herdr-session` runs it away from real teams).
