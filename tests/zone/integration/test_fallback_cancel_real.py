@@ -62,7 +62,7 @@ def test_fallback_cancel_stops_process_tree(tmp_path):
               launchd=local.launchd, tree_cpu=local.tree_cpu,
               request_changes=local.request_changes, job_pid_alive=local.job_pid_alive)
     args = ["--", str(script)]
-    job = new_job(root, {"class": "dev", "key": "", "cmd": [str(script)], "flags": []}, ports=p)
+    job = new_job(root, {"class": "dev", "key": "", "cmd": [str(script)], "flags": [], "wait": None}, ports=p)
     ticket = job["ticket"]
     (queue / f"{ticket}.json").write_text(json.dumps(job))
     assert claim_fallback(queue, ticket, "queue unavailable", root / ".test-record.json", ports=p) is True

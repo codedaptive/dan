@@ -19,7 +19,7 @@ def test_new_job(zone_ports, tmp_path, ccjin):
     else:
         zone_ports.env.pop(env_name("CODETEAM_MANIFEST"), None)
     zone_ports.env[env_name("CODETEAM_WARMING")] = "1"
-    job = new_job(tmp_path, {"class": "dev", "key": "", "cmd": ["test"], "flags": []}, ports=zone_ports)
+    job = new_job(tmp_path, {"class": "dev", "key": "", "cmd": ["test"], "flags": [], "wait": None}, ports=zone_ports)
     assert job["record"] == (None if ccjin else str(tmp_path / ".test-record.json"))
 
 
