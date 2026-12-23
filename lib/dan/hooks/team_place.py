@@ -51,7 +51,5 @@ class TeamPlace:
         except (OSError, ValueError, RuntimeError):
             return {}
 
-    def pick_args(self) -> tuple[Team, str, Path, str, Path]:
-        manifest = self.read_manifest()
-        return (manifest, self.manifest, self.team_root / "team",
-                manifest.get("product") or Path(self.manifest).stem, self.home)
+    def pick_args(self) -> tuple[Team, str, Path, Path]:
+        return self.read_manifest(), self.manifest, self.team_root / "team", self.home
