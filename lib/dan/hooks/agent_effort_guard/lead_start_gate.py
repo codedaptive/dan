@@ -10,7 +10,7 @@ def lead_start_gate(ctx: Session, tool_input: dict, dirty_folders: Callable | No
     try:
         if ctx.TEAM_ROOT is None:
             raise ValueError("TEAM_ROOT is unset")
-        folders = dirty_folders(ctx.ports.files, ctx.TEAM_ROOT / "wo", {})
+        folders = dirty_folders(ctx.ports.files, ctx.TEAM_ROOT / "wo")
     except Exception as error:
         print(f"Dirty-folders check could not run: {error}. Allowing the lead start.", file=ctx.stderr)
         return False
