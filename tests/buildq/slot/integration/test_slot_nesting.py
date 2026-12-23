@@ -75,6 +75,39 @@ def test_ccjin_uses_held_ticket(ports, world, marker, pid, kind, waits):
         assert argv == ["/tools/ccjin", *args]
 
 
+def test_parallel_clippy_tickets_nested_check_held(ports, world, tmp_path):
+    stub = tmp_path / "stub"
+    ports.files.ensure_folder(stub)
+    cargo = str(stub / "cargo")
+    ports.files.write_atomic(Path(cargo), "cargo", mode=0o755)
+    ports.env.update({"PATH": str(stub), "CODETEAM_QUEUE_DIR": str(world.q), "CODETEAM_BUILDQ_TICK": "0.1"})
+    world.files.lock(world.q / ".runner.lock")
+    world.write(world.beat, {"beat": ports.clock.now()})
+    start = dict(ports.env)
+
+    def grant():
+        for path in world.files.glob(world.q, "*.json"):
+            row = world.read(path.stem)
+            if row["state"] == "queued":
+                world.write(path, row | {"state": "running", "started": ports.clock.now()})
+
+    held = {}
+    for pid, folder in [(501, "/work/team-x/a"), (502, "/work/team-x/b")]:
+        ports.env, ports.pid, ports.cwd = dict(start), pid, Path(folder)
+        ports.git.init(folder)
+        ports.ticket_suffix = lambda pid=pid: f"p{pid}"
+        ports.clock.call_later(.1, grant)
+        assert command(ports, "cargo", ["clippy"])[3:] == [cargo, "clippy"]
+        held[pid] = dict(ports.env)
+    rows = sorted((r["pid"], r["command"], r["state"]) for r in map(world.read, (p.stem for p in world.files.glob(world.q, "*.json"))))
+    assert rows == [(501, ["cargo", "clippy"], "running"), (502, ["cargo", "clippy"], "running")]
+    for pid, env in held.items():
+        ports.env, ports.pid = dict(env), pid
+        assert command(ports, "cargo", ["check"]) == [cargo, "check"]
+        assert ports.env["CARGO_BUILD_JOBS"] == "4"
+    assert len(world.files.glob(world.q, "*.json")) == 2
+
+
 def test_ccjin_plan_estimate_is_stored(ports, world):
     from dan.model.process import Result
 

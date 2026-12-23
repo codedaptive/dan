@@ -83,21 +83,22 @@ START_ROWS = {
         [job("p1", state="running", **POST), job("p2", state="running", **POST), job("t", "team-tessera", **POST)],
         0.0, [("t", "team")]),
     "class-loop-start-has-no-guarantee": ([job("m", state="running"), job("next")], 0.0, [("next", None)]),
-    "quick-lane-cargo-slot-over-budget": (
-        full_moot() + [job("q", kind="slot", tool="cargo")], 0.0, [("q", "quick")]),
+    "cargo-slot-build-not-quick": (
+        full_moot() + [job("q", kind="slot", tool="cargo", command=["cargo", "build"])], 0.0, []),
+    "cargo-slot-check-not-quick": (
+        full_moot() + [job("q", kind="slot", tool="cargo", command=["cargo", "check"])], 0.0, []),
     "quick-lane-run-three-history": (full_moot() + [job("q")], 0.0, [("q", "quick")]),
     "quick-lane-run-two-history": (full_moot() + [job("q")], 0.0, []),
     "quick-lane-run-median-sixty": (full_moot() + [job("q")], 0.0, []),
     "quick-lane-four-running": (
         full_moot() + [job("quick" + str(i), state="running", guarantee="quick") for i in range(4)]
-        + [job("q", kind="slot", tool="cargo")], 0.0, []),
+        + [job("q")], 0.0, []),
     "quick-lane-pool-excludes-quick": (
         [job("quick" + str(i), state="running", guarantee="quick") for i in range(8)] + [job("q")],
         0.0, [("q", None)]),
     "quick-lane-oldest-first": (
         full_moot() + [job("quick" + str(i), state="running", guarantee="quick") for i in range(3)]
-        + [job("a-late", submitted=9, kind="slot", tool="cargo"),
-           job("z-early", submitted=2, kind="slot", tool="cargo")], 0.0, [("z-early", "quick")]),
+        + [job("a-late", submitted=9), job("z-early", submitted=2)], 0.0, [("z-early", "quick")]),
     "jin-slots-full-plain-prove-waits": (
         [job("p1", state="running", **PLAIN), job("p2", state="running", **PLAIN),
          job("p3", "team-b", **PLAIN)], 0.0, []),
@@ -118,9 +119,11 @@ START_ROWS = {
 }
 
 HISTORY = {
-    "quick-lane-run-three-history": [20, 30, 90],
-    "quick-lane-run-two-history": [20, 30],
-    "quick-lane-run-median-sixty": [20, 60, 90],
+    "quick-lane-run-three-history": {"q": [20, 30, 90]},
+    "quick-lane-run-two-history": {"q": [20, 30]},
+    "quick-lane-run-median-sixty": {"q": [20, 60, 90]},
+    "quick-lane-four-running": {"q": [20, 30, 40]},
+    "quick-lane-oldest-first": {"a-late": [20, 30, 40], "z-early": [20, 30, 40]},
 }
 
 
@@ -135,8 +138,8 @@ def test_start_jobs(ports, setup_runner, row):
     queued = [j["ticket"] for j in jobs if j["state"] == "queued"]
     runner, cfg, guard, starts = setup_runner(jobs, swap)
     if row in HISTORY:
-        rows = [{"hkey": "k-q", "class": "dev", "cpu_seconds": wall, "wall_seconds": wall, "finished": i}
-                for i, wall in enumerate(HISTORY[row])]
+        rows = [{"hkey": "k-" + ticket, "class": "dev", "cpu_seconds": wall, "wall_seconds": wall, "finished": i}
+                for ticket, walls in HISTORY[row].items() for i, wall in enumerate(walls)]
         ports.files.write_atomic(runner.q.parent / "queue-history.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
     runner.start_jobs(cfg, guard)
     absent = object()

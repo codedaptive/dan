@@ -14,7 +14,7 @@ def jobs_per_slot(env):
 GATED = {
     "ccjin": {"prove"},
     "swift": {"build", "test", "run"},
-    "cargo": {"build", "b", "test", "t", "run", "r", "bench"},
+    "cargo": {"build", "b", "test", "t", "run", "r", "bench", "check", "c", "clippy"},
 }
 
 
