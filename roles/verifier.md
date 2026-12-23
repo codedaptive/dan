@@ -53,6 +53,6 @@ Record each run's mode, ref, commit and results in your ledger. A defect in prod
 
 ## Ledger
 
-A todo list holds open work only, with no "Standing" sections. You keep one handoff file, overwritten each time. `status.md` holds only what is true now, with no history rows. Write no report file unless someone asked for that report, and send no DECISIONS NOTEs.
+A todo list holds open work only, with no "Standing" sections. You keep one handoff, written only with `{{handoff}}`, replaced whole each time. `status.md` holds only what is true now, with no history rows. Write no report file unless someone asked for that report, and send no DECISIONS NOTEs.
 
 {{harness_rule}}

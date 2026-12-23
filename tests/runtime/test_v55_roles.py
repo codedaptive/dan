@@ -1,4 +1,5 @@
 # codechi:test zit
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -155,3 +156,54 @@ def test_zone_squash_findings(lab_roles, approval, review, lab):
     assert "spec, architecture, boundary, layer, security, test, comment, convention or other" in text
     assert ("Kong" in text) == (approval == "kong")
     assert "send-back" not in text and "in his approval" not in text
+
+
+def test_all_role_templates_render_without_placeholders(runtime_session, shared_files, lab_roles, monkeypatch):
+    roles = Path(__file__).resolve().parents[2] / "roles"
+    templates = {runtime_session.ROLES_DIR / path.relative_to(roles) for path in roles.rglob("*.md")}
+    for path in templates:
+        shared_files.ensure_folder(path.parent)
+        shared_files.write_text(path, (roles / path.relative_to(runtime_session.ROLES_DIR)).read_text())
+
+    read = shared_files.read_text
+    seen = set()
+
+    def track(path, **kwargs):
+        seen.add(Path(path))
+        return read(path, **kwargs)
+
+    monkeypatch.setattr(shared_files, "read_text", track)
+    assistants = {
+        name: {"role": name} for name in
+        ("backporter", "designer", "kong", "model-coordinator", "nagatha", "perkins", "unknown")
+    }
+    assistants["docs"] = {"agent": "docs"}
+    lanes = {
+        name: {"role": name, "path": name, "job": "", "guide": "guide"}
+        for name in ("zone", "owner", "verifier")
+    }
+    for land, selected_lanes in [({}, lanes),
+                                 ({"enabled": True, "v55": True, "approval": "kong"}, {"zone": lanes["zone"]}),
+                                 ({"enabled": True, "v55": True, "approval": "scripted"}, {}),
+                                 ({"enabled": True, "v55": False}, {})]:
+        t = lab_roles.team(False)
+        t.m = {"land": land}
+        t.assistants, t.links, t.lane_specs = assistants, [], []
+        t.batch, t.local_only, t.prefix, t.repo_name = 0, False, "lane/", "repo"
+        t.staff = lambda: ["orc", *assistants]
+        t.tier_of = lambda name: "design" if name == "orc" else None
+        t.tiers = lambda: []
+        t.tier_wt = lambda tier: t.repo
+        t.tier_branch = lambda tier: t.base
+        t.managed = lambda name: False
+        t.assistant_home = lambda name: t.home / name
+        t.assistant_cwd = lambda name: t.home / name
+        t.assistant_links = lambda name: []
+        t.lane_dir = lambda name: t.root / "workcrews" / name
+        t.lane_channel = lambda name: t.root / "channels" / name
+        t.lane_class_of = lambda name: ("", "", "coder")
+        t.unit_wt = lambda name, feature: t.root / "unit" / name / feature
+        runtime_session.render_roles(t, {"lanes": selected_lanes})
+        for path in shared_files.glob(t.home / "roles", "*.md"):
+            assert not re.findall(r"\{\{\w+\}\}", read(path)), str(path)
+    assert templates <= seen, sorted(templates - seen)

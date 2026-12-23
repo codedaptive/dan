@@ -40,6 +40,6 @@ Run `{{land}} docs-next` and work the queue until it is empty; then end your tur
 
 ## Ledger
 
-A todo list holds open work only. You keep one handoff file, overwritten each time. Write no report file unless someone asked for that report.
+A todo list holds open work only. You keep one handoff, written only with `{{handoff}}`, replaced whole each time. Write no report file unless someone asked for that report.
 
 {{harness_rule}}
