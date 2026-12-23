@@ -6,46 +6,6 @@ from types import SimpleNamespace
 import pytest
 
 
-@pytest.fixture
-def lab_roles(runtime_session):
-    def team(lab):
-        return SimpleNamespace(
-            manifest="example.toml",
-            lab=lab,
-            base="main",
-            integration="integration",
-            m={"land": {"enabled": True, "v55": False}},
-            guard="Kong",
-            orc_name=lambda: "Orc",
-            ledger=lambda name: Path("ledgers") / name,
-            cmd=lambda name: f"codeteam {name}",
-            root=Path("team"),
-            assistants={},
-            session_links={},
-            tier_of=lambda name: None,
-            scratchpad=lambda name: Path("scratch") / name,
-            product="Example",
-            title="Example",
-            exchange="exchange",
-            general="general",
-            repo=Path("repo"),
-            int_wt=lambda: Path("int"),
-            ex_wt=lambda: Path("ex"),
-            builder="Nagatha",
-            spec_authors=lambda: ["Orc"],
-            designers=lambda: [],
-            assistant_channel=lambda name: f"ch-{name}",
-            rulings=Path("rulings"),
-            home=Path("home"),
-            target="main",
-            guard_per="land",
-            backup=False,
-            mirror_remote="",
-        )
-
-    return SimpleNamespace(cl=runtime_session, team=team)
-
-
 @pytest.mark.parametrize("lab,branches,extra,absent", [
     (True, ("`main`",), "codeteam-land example.toml validate-run", ("Stage 7", "`integration`", "`landing`", "migrate-v54")),
     (False, ("`main`", "`integration`", "`landing`"), "codeteam-land example.toml migrate-v54", ()),
@@ -158,7 +118,7 @@ def test_zone_squash_findings(lab_roles, approval, review, lab):
     assert "send-back" not in text and "in his approval" not in text
 
 
-def test_all_role_templates_render_without_placeholders(runtime_session, shared_files, lab_roles, monkeypatch):
+def test_all_role_templates_render_without_placeholders(runtime_session, shared_files, render_team, monkeypatch):
     roles = Path(__file__).resolve().parents[2] / "roles"
     templates = {runtime_session.ROLES_DIR / path.relative_to(roles) for path in roles.rglob("*.md")}
     for path in templates:
@@ -167,17 +127,13 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
 
     read = shared_files.read_text
     seen = set()
+    carried = set()
 
     def track(path, **kwargs):
         seen.add(Path(path))
         return read(path, **kwargs)
 
     monkeypatch.setattr(shared_files, "read_text", track)
-    assistants = {
-        name: {"role": name} for name in
-        ("backporter", "designer", "kong", "model-coordinator", "nagatha", "perkins", "unknown")
-    }
-    assistants["docs"] = {"agent": "docs"}
     lanes = {
         name: {"role": name, "path": name, "job": "", "guide": "guide"}
         for name in ("zone", "owner", "verifier")
@@ -186,24 +142,16 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
                                  ({"enabled": True, "v55": True, "approval": "kong"}, {"zone": lanes["zone"]}),
                                  ({"enabled": True, "v55": True, "approval": "scripted"}, {}),
                                  ({"enabled": True, "v55": False}, {})]:
-        t = lab_roles.team(False)
-        t.m = {"land": land}
-        t.assistants, t.links, t.lane_specs = assistants, [], []
-        t.batch, t.local_only, t.prefix, t.repo_name = 0, False, "lane/", "repo"
-        t.staff = lambda: ["orc", *assistants]
-        t.tier_of = lambda name: "design" if name == "orc" else None
-        t.tiers = lambda: []
-        t.tier_wt = lambda tier: t.repo
-        t.tier_branch = lambda tier: t.base
-        t.managed = lambda name: False
-        t.assistant_home = lambda name: t.home / name
-        t.assistant_cwd = lambda name: t.home / name
-        t.assistant_links = lambda name: []
-        t.lane_dir = lambda name: t.root / "workcrews" / name
-        t.lane_channel = lambda name: t.root / "channels" / name
-        t.lane_class_of = lambda name: ("", "", "coder")
-        t.unit_wt = lambda name, feature: t.root / "unit" / name / feature
+        t = render_team(land)
         runtime_session.render_roles(t, {"lanes": selected_lanes})
+        handoff = runtime_session.common_values(t)["handoff"]
         for path in shared_files.glob(t.home / "roles", "*.md"):
-            assert not re.findall(r"\{\{\w+\}\}", read(path)), str(path)
+            text = read(path)
+            assert not re.findall(r"\{\{\w+\}\}", text), str(path)
+            if "You keep one handoff, written only with" in text:
+                carried.add(path)
+                assert f"You keep one handoff, written only with `{handoff}`" in text, str(path)
+            assert "handoff file" not in text, str(path)
+            assert "handoff.md" not in text, str(path)
     assert templates <= seen, sorted(templates - seen)
+    assert carried
