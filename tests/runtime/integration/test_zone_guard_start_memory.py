@@ -1,5 +1,4 @@
 # codechi:test rit
-import json
 from io import StringIO
 from pathlib import Path
 
@@ -15,7 +14,6 @@ def test_mode_start_files_memory(tmp_path):
     team = tmp_path / "team-x"
     home = team / "team"
     home.mkdir(parents=True)
-    (home / "team.json").write_text(json.dumps({"lanes": {"widget": {"path": "packages/widget"}}}))
     manifest = tmp_path / "example.toml"
     manifest.write_text('product = "example"\n[memory]\nbackend = "files"\n')
     TeamMemoryFiles(LocalFiles(), home).write_handoff(Handoff("widget", "2026-12-15", "stored handoff"))
