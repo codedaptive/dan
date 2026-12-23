@@ -96,6 +96,7 @@ name = "runtime"
 path = "."
 role = "zone"
 owns = ["lib/dan/runtime/api_resume/backup_sweep.py", "lib/dan/runtime/backup_remote.py", "lib/dan/runtime/backup_target.py", "lib/dan/runtime/mirror_target.py", "lib/dan/runtime/sweep_plan.py", "tests/runtime/integration/test_backup_private_mirror.py", "tests/runtime/test_mirror_target.py", 
+        "share/codex-marketplace",
         "lib/dan/testing/runtime.py",
         "tests/program/golden/codeteam-continue.json",
         "tests/program/golden/codeteam-mail-forward.json",
@@ -446,6 +447,7 @@ path = "."
 role = "zone"
 owns = [
         "v2/tests/loop_support.py",
+        "v2/tests/fixtures/codex",
         "tests/program/golden/codeteam2.json",
         "lib/dan/cli",
         "lib/dan/plugin",
