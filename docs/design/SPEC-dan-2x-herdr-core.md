@@ -335,7 +335,9 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   (`lib/dan/scheduler/runtime_idle_clear.py`).
 - The session-start brief and the after-compaction text (`mode_start.py`) also read the seat's open questions and the
   team's decisions through it, and name no handoff file on any backend: they point the seat at
-  `codeteam2 handoff <manifest> --read`.
+  `codeteam2 handoff <manifest> --read`. For the brief's seat key, the hook looks up `CODETEAM_SESSION` through
+  `HookPorts.team.session` and uses the returned session's key. If the name is absent, no session matches, or the team
+  cannot be built or read, it falls back to the hook's lane value.
 - Role text names only the verbs. The agent catalog is creator's, so the designer asks creator for that change when
   the verbs land.
 
