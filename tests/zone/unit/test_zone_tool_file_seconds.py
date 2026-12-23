@@ -37,7 +37,47 @@ from dan.zone._file_seconds import _file_seconds
     pytest.param([
         "test-one: run /p -m pytest pkg", "0.20s call pkg/test_b.py::t1",
     ], {"pkg/test_b.py": 0.20}, id="no-rootdir"),
+    pytest.param(["0.20s call pkg/test_b.py::t1"], {"pkg/test_b.py": 0.20}, id="without-leg"),
+    pytest.param([
+        "0.20s call pkg/test_b.py::t1", "test-one: run /p -m pytest --rootdir=sub sub",
+        "0.30s call test_b.py::t1",
+    ], {"sub/test_b.py": 0.30, "pkg/test_b.py": 0.20}, id="before-later-leg"),
     pytest.param([], {}, id="no-legs"),
 ])
 def test_file_seconds(tmp_path, lines, expected):
     assert list(_file_seconds(lines, tmp_path).items()) == list(expected.items())
+
+
+@pytest.mark.parametrize("lines,expected", [
+    pytest.param([
+        "test-one: run /p -m pytest --rootdir=. pkg",
+        "0.01s setup pkg/test_a.py::t1", "0.10s call pkg/test_a.py::t1",
+        "0.02s teardown pkg/test_a.py::t1", "0.604s call pkg/test_a.py::t2",
+        "0.206s call pkg/test_a.py::t3",
+    ], {"pkg/test_a.py::t2": 0.60, "pkg/test_a.py::t3": 0.21, "pkg/test_a.py::t1": 0.13},
+       id="phases-rounded-largest-first"),
+    pytest.param([
+        "test-one: run /p -m pytest --rootdir=. pkg", "0.14s call pkg/test_a.py::t1",
+        "test-one: run /p -m pytest --rootdir=. pkg", "0.22s teardown pkg/test_a.py::t1",
+    ], {"pkg/test_a.py::t1": 0.36}, id="same-test-two-legs"),
+    pytest.param([
+        "test-one: run /p -m pytest --rootdir=. --rootdir sub sub", "0.20s call test_b.py::t1",
+    ], {"sub/test_b.py::t1": 0.20}, id="last-rootdir"),
+    pytest.param([
+        "test-one: run /p tests/unit/land-a.py", "ok   tests/unit/land-a.py (1.5 s)",
+        "test-one: run bash zone/tests/x.sh", "FAIL zone/tests/x.sh (exit 1, 2.25 s)",
+    ], {}, id="script-and-shell"),
+    pytest.param([
+        "test-one: run /p -m pytest pkg", "0.20s call pkg/test_a.py::TestX::test_y[a-b]",
+    ], {"pkg/test_a.py::TestX::test_y[a-b]": 0.20}, id="class-param-id"),
+    pytest.param(["0.20s call pkg/test_b.py::t1"], {"pkg/test_b.py::t1": 0.20}, id="without-leg"),
+    pytest.param([
+        "0.20s call pkg/test_b.py::t1", "test-one: run /p -m pytest --rootdir=sub sub",
+        "0.30s call test_b.py::t1",
+    ], {"sub/test_b.py::t1": 0.30, "pkg/test_b.py::t1": 0.20}, id="before-later-leg"),
+    pytest.param([], {}, id="no-lines"),
+])
+def test_test_seconds(tmp_path, lines, expected):
+    from dan.zone._test_seconds import _test_seconds
+
+    assert list(_test_seconds(lines, tmp_path).items()) == list(expected.items())
