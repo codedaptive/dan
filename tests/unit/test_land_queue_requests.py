@@ -12,7 +12,7 @@ from dan.testing.landing_queue import queue_ports
 
 
 def team():
-    return SimpleNamespace(dir=Path("/unused"), manifest="team.toml", zones={"cli": ["bin"]},
+    return SimpleNamespace(dir=Path("/unused"), manifest="team.toml", m={}, zones={"cli": ["bin"]},
                            c=lambda key, default: "Orchestrator", notify=Mock(), log=Mock())
 
 
@@ -32,7 +32,7 @@ def test_report_slow_tests_uses_requested_text_for_opened_followup(monkeypatch):
     ports.slow_followup_request = Mock(side_effect=AssertionError)
     report_slow_tests(t, flag(), 'zit zone/cli', 'G4', {'wo': 'zone/cli'}, request=request, ports=ports)
     request.assert_called_once_with(t, entry)
-    assert t.notify.call_args_list == [call("Coord-cli", "REQUEST", "TEXT"),
+    assert t.notify.call_args_list == [call("Coordinator-cli", "REQUEST", "TEXT"),
                                        call("Orchestrator", "NOTE", "NOTE TEXT")]
 
 

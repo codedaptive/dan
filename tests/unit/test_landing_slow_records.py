@@ -41,7 +41,7 @@ def test_repeat_window_uses_landed_report_and_slowest_step(case, age, opened):
         assert row["seen_again"] == [dict(when=later, total_s=1080, **{"from": source})]
 
 
-@pytest.mark.parametrize("zone,recipient", [("cli", "Coord-cli"), ("orc", "orc")])
+@pytest.mark.parametrize("zone,recipient", [("cli", "Coordinator-cli"), ("orc", "orc")])
 def test_first_report_requests_once_and_each_observation_notifies(case, zone, recipient):
     team, ports, source, flag = case
     source["zone"] = zone

@@ -6,6 +6,7 @@ from dan.landing.api_delta.declarations import api_delta
 from dan.landing.comment_only.changes import no_build_kind
 from dan.landing.comment_only.entries import entry_members, queue_entry
 from dan.landing.comment_only.labels import member_label, set_label
+from dan.landing.folders.coordinators import zone_coordinator
 from dan.landing.folders.guards import refuse_request_folder
 from dan.landing.interface_changes.callers import interface_changes
 from dan.landing.queue.changes import check_work_order
@@ -104,16 +105,17 @@ def queue_notices(team, rec: dict, a, *, ports: LandingPorts) -> None:
     rec["interface"] = interface_changes(ports, team, rec)
     try:
         rec["api"] = api_delta(ports, team, rec)
-    except Exception as e:               # informational: never stops a landing
+    except Exception as e:
         rec["api"] = {"removed": [], "changed": [], "added": [], "error": f"{type(e).__name__}: {e}"}
     told = set(rec.get("interface_told", []))
     for sym, zones in rec["interface"].items():
         for z in zones:
             if f"{sym}|{z}" in told:
-                continue                # a retry must not repeat an interface notice
+                continue
             told.add(f"{sym}|{z}")
-            team.notify(f"Coord-{z}", "NOTE", f"Interface change coming from zone {rec['zone']} ({rec['wo']}): {sym}. "
-                                              "Do not add callers to the old form; your work continues.")
+            team.notify(zone_coordinator(team, z), "NOTE",
+                        f"Interface change coming from zone {rec['zone']} ({rec['wo']}): {sym}. "
+                        "Do not add callers to the old form; your work continues.")
     rec["interface_told"] = sorted(told)
     tag_wo(team, rec, getattr(a, "feature", None), getattr(a, "fixes", None), replace=True, ports=ports)
     if getattr(a, "doc_level", None):

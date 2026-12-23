@@ -185,7 +185,7 @@ def test_paused_move_notifies_once(landing_case, monkeypatch):
     for _ in range(2):
         report.report_moved_zone(ports, team, "zone/app", move, "main", None, None)
     ((who, kind, text),) = team.notifications
-    assert (who, kind) == ("Coord-app", "REQUEST")
+    assert (who, kind) == ("Coordinator-app", "REQUEST")
     assert "tip: a.py" in text and "paused in" in text
 
 
@@ -375,8 +375,8 @@ def test_publish_notifies_other_zones(landing_case, monkeypatch, capsys, unavail
         assert not team.notifications and "publish NOTEs not sent: offline" in capsys.readouterr().err
     else:
         assert [who for who, kind, text in team.notifications if kind == "NOTE" and "a.py, b.py" in text] == [
-            "Coord-web",
-            "Coord-core",
+            "Coordinator-web",
+            "Coordinator-core",
         ]
 
 

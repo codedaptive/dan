@@ -8,6 +8,7 @@ from pathlib import Path
 from dan.landing.checks.proof import prove_commit
 from dan.landing.docs_pass.promotion import stamp_docs
 from dan.landing.docs_pass.targets import StampFailed
+from dan.landing.folders.coordinators import zone_coordinator
 from dan.landing.landing.workspace import Lock, integration_holders
 from dan.landing.positions.guard import record_positions
 from dan.landing.reach.dependencies import reach
@@ -206,7 +207,7 @@ def promotion_coordinators(ports: LandingPorts, team: Team, files: list[str]) ->
     open_zones = {rec["zone"] for _, rec in open_records(ports, team)}
     coordinators = {}
     for zone in sorted(open_zones & reached):
-        to = team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}"
+        to = zone_coordinator(team, zone)
         coordinators.setdefault(to, []).append(zone)
     return coordinators
 

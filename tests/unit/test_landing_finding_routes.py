@@ -70,7 +70,8 @@ def test_individual_fix_names_the_order_and_never_batches(case, where, kind, sev
     else:
         routing.route_finding(ports, team, row, "Kong")
     [notice] = team.notify.call_args_list
-    assert notice.args[:2] == ("Coord-app", "REQUEST")
+    expected = "Coordinator-app" if backlog else ports.zone_coordinator(team, "app")
+    assert notice.args[:2] == (expected, "REQUEST")
     text = notice.args[2]
     assert text.startswith("FIX-FORWARD feat#1")
     assert ("land <wo> --fixes feat#1" if backlog else "squash app --fixes feat#1") in text

@@ -10,6 +10,7 @@ from dan.landing.shared.commands import now
 from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
 from dan.review.findings import REPEAT_HOURS, reported_repeat
+from dan.manifest.seat_display import seat_display
 
 
 def slow_tests_path(team) -> Path:
@@ -27,7 +28,7 @@ def load_slow_tests(team, *, ports: LandingPorts) -> list[dict]:
 
 def zone_session(team, zone: str) -> str:
     """The session that takes a zone's work: the orchestrator for "orc", else the zone's coordinator (R-26)."""
-    return team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}"
+    return team.c("orchestrator", "orc") if zone == "orc" else seat_display(team.m, zone, (zone,))
 
 
 def designer_session(team) -> str:
