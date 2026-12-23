@@ -11,11 +11,11 @@ from dan.hooks.team_place import TeamPlace
 @pytest.mark.parametrize("contents, expected", [
     pytest.param('product = "named-team"\n',
                  ({"product": "named-team"}, "/config/example.toml", Path("/team-x/team"),
-                  "named-team", Path("/home/test")), id="product"),
+                  Path("/home/test")), id="product"),
     pytest.param("", ({}, "/config/example.toml", Path("/team-x/team"),
-                      "example", Path("/home/test")), id="empty"),
+                      Path("/home/test")), id="empty"),
     pytest.param(None, ({}, "/config/example.toml", Path("/team-x/team"),
-                        "example", Path("/home/test")), id="absent"),
+                        Path("/home/test")), id="absent"),
 ])
 def test_team_place_pick_args(contents, expected):
     env = {
