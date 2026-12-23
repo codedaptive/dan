@@ -44,7 +44,7 @@ COMMANDS = {
     ],
     "bin/codeteam-buildq": ["--once"],
     "bin/codeteam-watchdog": ["--help"],
-    "bin/codeteam-statusline": ["--help", "questions.md"],
+    "bin/codeteam-statusline": ["--help", "team"],
     "bin/codeteam-start": ["--help", "sample"],
     "bin/codeteam-stop": ["--help", "sample"],
     "bin/codeteam-continue": ["--help"],

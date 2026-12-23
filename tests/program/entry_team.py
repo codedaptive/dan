@@ -45,8 +45,9 @@ def entry_environment(home, repo, entry, args):
         tree = home / "team-sample" / "workcrews" / "sample" / "repo"
         tree.mkdir(parents=True)
         env.update(CODETEAM_SESSION="sample", CODETEAM_ZONE="sample", CODETEAM_SWT=str(tree))
-    if args == "questions.md":
-        (repo / args).write_text("- q1 | First?\n- unformatted\n")
+    if args == "team":
+        (repo / "team").mkdir()
+        (repo / "team/questions.md").write_text("- q1 | First?\n- unformatted\n")
     if args == "--registry sessions.json status":
         (repo / "sessions.json").write_text('{"sessions":{"sample":{"state":"idle","pid":123}}}')
     return env

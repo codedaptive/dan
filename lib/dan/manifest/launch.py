@@ -21,7 +21,7 @@ def launch_settings(ledger: Path, home: Path, tool: Path, compact, ttl, environm
     settings = {"autoMemoryDirectory": str(ledger / "memory/auto"),
                 "worktree": {"baseRef": "head"},
                 "statusLine": {"type": "command",
-                               "command": f"'{tool / 'bin/codeteam-statusline'}' '{home / 'questions.md'}'"}}
+                               "command": f"'{tool / 'bin/codeteam-statusline'}' '{home}'"}}
     if compact:
         settings["autoCompactWindow"] = compact
     settings["promptCacheTtl"] = ttl
