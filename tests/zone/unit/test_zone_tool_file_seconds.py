@@ -2,6 +2,7 @@
 """Per-file seconds parsed from test-one leg output."""
 import pytest
 from dan.zone._file_seconds import _file_seconds
+from dan.zone.read_test_seconds import read_test_seconds
 
 
 @pytest.mark.parametrize("lines,expected", [
@@ -78,6 +79,4 @@ def test_file_seconds(tmp_path, lines, expected):
     pytest.param([], {}, id="no-lines"),
 ])
 def test_test_seconds(tmp_path, lines, expected):
-    from dan.zone._test_seconds import _test_seconds
-
-    assert list(_test_seconds(lines, tmp_path).items()) == list(expected.items())
+    assert list(read_test_seconds(lines, tmp_path).items()) == list(expected.items())

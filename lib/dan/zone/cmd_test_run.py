@@ -5,7 +5,7 @@ from pathlib import Path
 
 from dan.zone.ports import local_time
 from dan.model.files import record_text
-from dan.zone._file_seconds import DURATION_LINE, DURATIONS_HEADER
+from dan.zone.read_duration_rows import DURATION_LINE, DURATIONS_HEADER
 from dan.zone._test_options import _test_options
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
