@@ -1,21 +1,44 @@
 """Recover the caller's text without the generated request list and trailers."""
 import re
 
+from dan.model.errors import JjError
+
 _WUJI_TRAILER = re.compile(r"Wuji-[\w-]+: ")
+_REQUEST = re.compile(r"- \S+: \S.*")
+
+
+def _split_squash(squash_message: str) -> tuple[str, list[str], list[str]]:
+    text = squash_message.strip()
+    paragraphs = text.split("\n\n")
+    tail = paragraphs.pop().splitlines()
+    if not tail or not _WUJI_TRAILER.match(tail[-1]):
+        return text, [], []
+    while tail and _WUJI_TRAILER.match(tail[-1]):
+        tail.pop()
+    head = paragraphs[-1].splitlines() if paragraphs else []
+    if head and all(line.startswith("- ") for line in head):
+        paragraphs.pop()
+    else:
+        head = []
+    marked = head + [line for line in tail if line.startswith("- ")]
+    lines = [line for line in marked if _REQUEST.fullmatch(line)]
+    malformed = [line for line in marked if not _REQUEST.fullmatch(line)]
+    for block in (head, tail):
+        kept = [line for line in block if not _REQUEST.fullmatch(line)]
+        if kept:
+            paragraphs.append("\n".join(kept))
+    return "\n\n".join(paragraphs), lines, malformed
 
 
 def caller_text(squash_message):
-    # ccwuji's squash message is the caller's text (or, with none, ccwuji's default subject "<zone>: <n> requests"),
-    # then a paragraph of "- <request>: <subject>" lines, then a paragraph of Wuji-<Key> trailers (`ccwuji help
-    # squash`). Only a last paragraph made wholly of those trailers is ccwuji's, so a caller's own last paragraph (a
-    # Doc-Level line, or the whole text when there is one paragraph) is kept. A message of trailers alone gives an
-    # empty text; a default subject comes back as it is, and rework leaves it out.
-    paragraphs = squash_message.strip().split("\n\n")
-    if all(_WUJI_TRAILER.match(line) for line in paragraphs[-1].splitlines()):
-        paragraphs.pop()
-        if paragraphs and all(line.startswith("- ") and ": " in line for line in paragraphs[-1].splitlines()):
-            paragraphs.pop()
-    return "\n\n".join(paragraphs)
+    return _split_squash(squash_message)[0]
+
+
+def request_lines(squash_message):
+    _, lines, malformed = _split_squash(squash_message)
+    if malformed:
+        raise JjError(f"malformed request lines: {'; '.join(malformed)}")
+    return lines
 
 
 def default_message(name, current):
