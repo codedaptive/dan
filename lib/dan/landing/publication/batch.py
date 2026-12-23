@@ -12,6 +12,7 @@ import dan.landing.publication.followups as publication_followups
 import dan.landing.publication.journal as publication_journal
 import dan.landing.publication.reset as publication_reset
 import dan.landing.publication.single as publication_single
+from dan.landing.folders.partners_out import partners_out
 from dan.landing.land_files import LANDING_FILE
 from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
@@ -38,7 +39,7 @@ def publish_batch(
     base has moved), the review is read again and, when no member left it, base moves once, to integration, only if
     it is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn
     or reworked after it landed (unapproved_members), base does not move; once the lock is released that member and
-    its set partners (the batch's members with its "v55_set") leave (_without) and the rest land again from G6
+    its partners (sets and head partners, transitively) leave (_without) and the rest land again from G6
     (reland_rest: they wait for a second G7), or, with no rest or none of it landing again, the publish refuses
     (exit 3). Moved, the new position is recorded, each member zone is marked published in the moves record
     (mark_published_moves), so every member zone that moves (zone_movers: a zwt folder or a zone/<zone> branch) moves
@@ -150,24 +151,27 @@ def _publish_members(
 def _without(
     ports: LandingPorts, team: Team, rec: dict, left: list[dict], folder: Path, expected: str | None, step: str
 ) -> None:
-    """The members in left and their set partners (members with the same "v55_set", §17: the set goes back whole)
+    """The members in left and their partners (sets and head partners, transitively)
     leave the batch: integration goes back to the recorded base (reset_landing, which owes rec's "g7_placeless" in
     OWED_FILE first), each leaving member's zone is told (_told) and one line printed per member, then the rest
-    (members of no leaving set) land again from G6 (reland_rest, under step) and wait for a second G7 on their new tip
+    land again from G6 (reland_rest, under step) and wait for a second G7 on their new tip
     (SPEC v5.5 §8 step 4); the owed failures wait for the next filing. No rest, or none of it lands again: the owed
     failures are filed to orc (file_placeless; a failed filing is one stderr line) and the publish refuses (exit 3),
     nothing left to publish."""
     members = landing_membership.landing_members(rec)
     sent = {member["change_id"] for member in left}
-    sets = {member["v55_set"] for member in left if member.get("v55_set")}
-    leaving = [member for member in members if member["change_id"] in sent or member.get("v55_set") in sets]
+    partners = partners_out(ports, team, members, sent)
+    leaving = sent | partners.keys()
     position = publication_reset.reset_landing(ports, team, rec, folder, origin=expected or None, step=step)
-    for member in leaving:
-        team.notify(folders_coordinators.zone_coordinator(team, member["zone"]), "NOTE", _told(member, left))
+    for member in members:
+        cid = member["change_id"]
+        if cid not in leaving:
+            continue
+        team.notify(folders_coordinators.zone_coordinator(team, member["zone"]), "NOTE", _told(cid, partners.get(cid)))
         ports.emit(
             f"not published {member['change_id']}: integration back on {position}; back to zone/{member['zone']}"
         )
-    rest = [member for member in members if member not in leaving]
+    rest = [member for member in members if member["change_id"] not in leaving]
     if rest and landing_unapproved.reland_rest(ports, team, rest, step=step):
         return
     checks_owed.file_placeless(ports, team, rec)
@@ -184,19 +188,16 @@ def _without(
     )
 
 
-def _told(member: dict, left: list[dict]) -> str:
-    """What a leaving member's coordinator is told: why it was not published, or, for a set partner of a member in
-    left, that it comes back with its set and which of its set's members left."""
-    if any(other["change_id"] == member["change_id"] for other in left):
+def _told(cid: str, partners: list[str] | None) -> str:
+    """Tell the coordinator why the member left or which partners it comes back with."""
+    if partners is None:
         return (
-            f"{member['change_id']} was not published: it was sent back, withdrawn, or reworked and approved "
+            f"{cid} was not published: it was sent back, withdrawn, or reworked and approved "
             "again at another commit after it landed. Sent back, it lands again once Kong approves it again; "
             "withdrawn, it is retired and the zone's next squash is a new change; reworked, its new commit "
             "lands at the next batch"
         )
     return (
-        f"{member['change_id']} comes back with its set {member['v55_set']}: "
-        + ", ".join(other["change_id"] for other in left if other.get("v55_set") == member["v55_set"])
-        + " was sent back, withdrawn or reworked after it landed; the set lands again whole once that member is "
-        "approved again or the set is ended"
+        f"{cid} comes back with {', '.join(partners)} because a member was sent back, withdrawn or reworked "
+        "after landing. It lands again once that member is approved again or the set is ended."
     )

@@ -18,13 +18,17 @@ def set_case(tmp_path, monkeypatch):
         tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin"
     )
     web_tip = git(web, "rev-parse", "HEAD")
+    if "Wuji-Request: rwt-WEB" not in git(web, "log", "-1", "--format=%B", web_tip) and "Wuji-Request: WEB" not in git(web, "log", "-1", "--format=%B", web_tip):
+        web_tip = git(repo, "commit-tree", git(repo, "rev-parse", f"{web_tip}^{{tree}}"),
+                      "-p", git(repo, "rev-parse", "main"), "-m", "web work\n\nWuji-Request: WEB")
     git(web, "merge", "--no-edit", git(app, "rev-parse", "HEAD"))
+    team.save_wo({**team.wo("WEB"), "base": git(web, "rev-list", "--merges", "-n", "1", "HEAD")})
     assert tool_check(ports, team, app, "APP", []) == 0
     assert tool_check(ports, team, web, "WEB", []) == 0
     app_tree = git(app, "rev-parse", "HEAD:app")
     tree = subprocess.run(["git", "mktree"], cwd=repo, input=f"040000 tree {app_tree}\tapp\n",
                           check=True, capture_output=True, text=True).stdout.strip()
-    app_tip = git(repo, "commit-tree", tree, "-p", git(repo, "rev-parse", "main"), "-m", "app work")
+    app_tip = git(repo, "commit-tree", tree, "-p", git(repo, "rev-parse", "main"), "-m", "app work\n\nWuji-Request: APP")
     git(repo, "update-ref", "refs/heads/zone/app", app_tip)
     git(repo, "update-ref", "refs/heads/zone/web", web_tip)
     tool = tmp_path / "external-bin"
@@ -39,13 +43,14 @@ def set_case(tmp_path, monkeypatch):
 
 
 class Jin:
-    def __init__(self, fail=False):
+    def __init__(self, fail=False, names=("app", "web")):
         self.calls = []
         self.fail = fail
+        self.names = names
 
     def prove(self, folder, *, level, base=None, env=None):
         self.calls.append(folder)
-        has_both = all((folder / name / "file").is_file() for name in ("app", "web"))
+        has_both = all((folder / name / "file").is_file() for name in self.names)
         failed = self.fail or not has_both
         return {"exit": 3 if failed else 0, "inventory": 1, "answered": 1, "ran": 0, "remaining": 0,
                 "tests": [{"test": "set", "result_id": "set-result", "outcome": "fail" if failed else "pass",
@@ -54,11 +59,20 @@ class Jin:
 
 
 @pytest.mark.parametrize("jin", [0, 2])
-@pytest.mark.parametrize("outcome", ["pass", "fail", "no-merge"])
+@pytest.mark.parametrize("outcome", ["pass", "fail", "no-merge", "unnamed", "named-joins"])
 def test_set_zit(set_case, monkeypatch, capsys, jin, outcome):
     ports, team, git, repo = set_case
     team.m["land"]["jin"] = jin
-    ports.jin = Jin(fail=outcome == "fail")
+    if outcome in ("unnamed", "named-joins"):
+        tip = git(repo, "rev-parse", "zone/app")
+        tree = git(repo, "rev-parse", f"{tip}^{{tree}}")
+        tip = git(repo, "commit-tree", tree, "-p", git(repo, "rev-parse", "main"), "-m", "unrelated work")
+        if outcome == "named-joins":
+            tip = git(repo, "commit-tree", tree, "-p", tip, "-m", "named work\n\nWuji-Request: APP")
+        git(repo, "update-ref", "refs/heads/zone/app", tip)
+    if outcome == "unnamed":
+        team.m["lanes"][0]["test"] = "test -f app/file"
+    ports.jin = Jin(fail=outcome == "fail", names=("app",) if outcome == "unnamed" else ("app", "web"))
     if outcome == "fail" and jin == 0:
         for lane in team.m["lanes"]:
             lane["test"] += " && false"
@@ -75,7 +89,7 @@ def test_set_zit(set_case, monkeypatch, capsys, jin, outcome):
 
     monkeypatch.setattr(ports.history, "refresh_with", refresh_set)
     origin = git(repo, "rev-parse", "main")
-    for zone, partner in (("app", "web"), ("web", "app")):
+    for zone, partner in (("app", "web"),) if outcome in ("unnamed", "named-joins") else (("app", "web"), ("web", "app")):
         before = len(read_landing_rows(team, ports=ports))
         try:
             cmd_zit(ports, team, SimpleNamespace(zone=zone, fresh=False))
@@ -83,7 +97,7 @@ def test_set_zit(set_case, monkeypatch, capsys, jin, outcome):
             exit_code = stopped.code
         else:
             exit_code = 0
-        assert exit_code == (0 if outcome == "pass" else 3)
+        assert exit_code == (3 if outcome in ("fail", "no-merge") else 0)
         output = capsys.readouterr().out
         rows = read_landing_rows(team, ports=ports)[before:]
         if outcome == "no-merge":
@@ -91,17 +105,22 @@ def test_set_zit(set_case, monkeypatch, capsys, jin, outcome):
             assert not ports.jin.calls
             assert not (ports.here / "ran").exists()
             continue
-        assert ("PASS" if outcome == "pass" else "FAIL") in output
+        assert ("FAIL" if outcome == "fail" else "PASS") in output
         assert len(rows) == 1
         row = rows[0]
         assert row["zit"] == f"zone/{zone}"
         assert row.get("tip") == git(repo, "rev-parse", f"zone/{zone}")
-        assert row.get("with") == {partner: git(repo, "rev-parse", f"zone/{partner}")}
-        assert row["commit"] == merged[-1][0]
-        assert row.get("origin") == origin
-        assert row.get("passed") is (outcome == "pass")
-        git(repo, "merge-base", "--is-ancestor", git(repo, "rev-parse", f"zone/{zone}"), row["commit"])
-        git(repo, "merge-base", "--is-ancestor", row["with"][partner], row["commit"])
+        assert row.get("passed") is (outcome != "fail")
+        if outcome == "unnamed":
+            assert not merged
+            assert "with" not in row and "origin" not in row
+            assert row["commit"] == git(repo, "rev-parse", "zone/app")
+        else:
+            assert row.get("with") == {partner: git(repo, "rev-parse", f"zone/{partner}")}
+            assert row["commit"] == merged[-1][0]
+            assert row.get("origin") == origin
+            git(repo, "merge-base", "--is-ancestor", git(repo, "rev-parse", f"zone/{zone}"), row["commit"])
+            git(repo, "merge-base", "--is-ancestor", row["with"][partner], row["commit"])
         if jin == 2:
             assert row["result_ids"] == ["set-result"]
     if outcome == "pass":
@@ -128,31 +147,58 @@ def test_lone_zit_does_not_carry_set_pass(set_case):
 
 
 @pytest.mark.parametrize("jin", [0, 2])
-@pytest.mark.parametrize("case", ["fresh", "outside-partner", "missing", "lone", "failed", "partners", "partner-moved", "origin-moved", "rework-moved", "not-in-set"])
+@pytest.mark.parametrize("case", ["fresh", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "lone-unmet", "behind-base", "missing-at-base", "missing-off-base", "behind-base-missing", "missing", "lone", "failed", "partners", "partner-moved", "partner-changed", "origin-moved", "rework-moved", "not-in-set", "unnamed-lone", "unnamed-merge", "unnamed-stale", "unnamed-missing"])
 def test_set_member_squash(set_case, capsys, jin, case):
     ports, team, git, repo = set_case
     team.m["land"]["jin"] = jin
     web = git(repo, "rev-parse", "zone/web")
     origin = git(repo, "rev-parse", "main")
     partners = {"web": web}
-    if case == "outside-partner":
+    if case.startswith("unnamed-"):
+        tip = git(repo, "rev-parse", "zone/app")
+        tree = git(repo, "rev-parse", f"{tip}^{{tree}}")
+        tip = git(repo, "commit-tree", tree, "-p", origin, "-m", "unrelated work")
+        git(repo, "update-ref", "refs/heads/zone/app", tip)
+    if case in ("outside-partner", "mixed-fresh", "mixed-edges-moved"):
         git(repo, "update-ref", "refs/heads/zone/other", origin)
         tip = git(repo, "rev-parse", "zone/app")
         tree = git(repo, "rev-parse", f"{tip}^{{tree}}")
         joined = git(repo, "commit-tree", tree, "-p", tip, "-m", "outside work\n\nWuji-Request: OUT")
         git(repo, "update-ref", "refs/heads/zone/app", joined)
         team.save_wo({"wo": "OUT", "zone": "app", "joined": joined, "partners": ["other"]})
+    if case in ("all-at-base", "missing-at-base"):
+        git(repo, "update-ref", "refs/heads/zone/web", origin)
     merge, _ = ports.history.refresh_with(team.root / "zwt/app", ("web",))
     ports.history.refresh_with(team.root / "zwt/app", ())
     if case == "outside-partner":
         partners["other"] = origin
+    if case in ("mixed-fresh", "mixed-edges-moved"):
+        git(repo, "update-ref", "refs/heads/zone/edges", web)
+        partners["edges"] = web
     row = {"zit": "zone/app", "commit": merge, "with": partners, "origin": origin, "passed": True}
+    if case in ("all-at-base", "lone-unmet", "behind-base", "unnamed-lone", "unnamed-stale"):
+        tip = git(repo, "rev-parse", "zone/app")
+        row = {"zit": "zone/app", "commit": tip, "tip": tip, "passed": True}
+    if case == "unnamed-stale":
+        app_sub = git(repo, "rev-parse", f"{tip}:app")
+        mktree = lambda listing: subprocess.run(["git", "mktree"], cwd=repo, input=listing, check=True,
+                                                capture_output=True, text=True).stdout.strip()
+        sub = mktree(f"100644 blob {git(repo, 'rev-parse', f'{tip}:app/file')}\tfile\n040000 tree {app_sub}\tmore\n")
+        changed = git(repo, "commit-tree", mktree(f"040000 tree {sub}\tapp\n"), "-p", tip, "-m", "unrelated change")
+        git(repo, "update-ref", "refs/heads/zone/app", changed)
+    if case in ("missing-at-base", "missing-off-base", "behind-base-missing"):
+        row.update(commit=git(repo, "rev-parse", "zone/app"), **{"with": {}})
+    if case in ("behind-base", "behind-base-missing"):
+        origin = web
+        git(repo, "update-ref", "refs/heads/main", origin)
+        if case == "behind-base-missing":
+            row["origin"] = origin
     args = SimpleNamespace(zone="app", message=None, fixes=[])
     if case == "not-in-set":
         from dan.landing.land_files import SETS_FILE
         from dan.landing.shared.records import save_record
         save_record(ports, team.dir / SETS_FILE, {})
-    if case != "missing":
+    if case not in ("missing", "unnamed-missing"):
         if case == "lone":
             del row["with"]
         if case == "failed":
@@ -163,15 +209,30 @@ def test_set_member_squash(set_case, capsys, jin, case):
     if case == "rework-moved":
         cmd_squash(ports, team, args)
         capsys.readouterr()
-    if case in ("partner-moved", "rework-moved", "origin-moved"):
+    if case in ("partner-moved", "partner-changed", "rework-moved", "origin-moved"):
         tip = origin if case == "origin-moved" else web
         tree = git(repo, "rev-parse", f"{tip}^{{tree}}")
+        if case in ("partner-changed", "rework-moved"):
+            folder = team.root / "wo/web/rwt-WEB"
+            (folder / "web/extra").write_text("changed\n")
+            git(folder, "add", "web/extra")
+            tree = git(folder, "write-tree")
         moved = git(repo, "commit-tree", tree, "-p", tip, "-m", "moved")
         git(repo, "update-ref", "refs/heads/main" if case == "origin-moved" else "refs/heads/zone/web", moved)
+    if case == "mixed-edges-moved":
+        tree = git(repo, "rev-parse", f"{web}^{{tree}}")
+        moved = git(repo, "commit-tree", tree, "-p", web, "-m", "edges moved")
+        git(repo, "update-ref", "refs/heads/zone/edges", moved)
     ref = "refs/wuji/squash/app"
     before = ports.git_history.refs(str(repo), (ref,))
-    if case in ("fresh", "outside-partner", "not-in-set"):
-        cmd_squash(ports, team, args)
+    if case in ("fresh", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "missing-at-base", "partner-moved", "unnamed-lone"):
+        try:
+            cmd_squash(ports, team, args)
+        except SystemExit as stopped:
+            exit_code = stopped.code
+        else:
+            exit_code = 0
+        assert exit_code == 0
         assert ports.git_history.refs(str(repo), (ref,)) != before
         assert "squash " in capsys.readouterr().out
     else:

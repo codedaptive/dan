@@ -9,6 +9,7 @@ from pathlib import Path
 
 from dan.landing.folders.failed_ids import failed_ids
 from dan.landing.folders.g4_pass_stands import g4_pass_stands
+from dan.landing.folders.partners_at_base import partners_at_base
 from dan.landing.folders.roots import missing_root_files
 from dan.landing.folders.timings import zit_log_lines, zit_slow_tests
 from dan.landing.landing.checks import zone_tests
@@ -37,13 +38,14 @@ def zone_run_tip(ports: LandingPorts, folder: Path, zone: str) -> str:
 
 
 def plain_zit_run(
-    ports: LandingPorts, team: Team, folder: Path, zone: str, merge: str | None, *,
+    ports: LandingPorts, team: Team, folder: Path, zone: str, merge: str | None, *, partners: list[str] | None = None,
     failed: list[str] | None = None, reds: Callable[[set[str], str], set[str]] | None = None,
 ) -> bool:
     """G4 without ccjin. Carry a standing zone pass or log the verdict after filtering base reds in landed.log.
     Set runs filter the same failures but neither carry nor log. failed receives the remaining ids."""
     tip = merge or zone_run_tip(ports, folder, zone)
-    if not merge and (carried := standing_zit_pass(ports, team, zone, tip)):
+    carried = None if merge else standing_zit_pass(ports, team, zone, tip)
+    if carried and (not partners or partners_at_base(ports, team, partners, carried)):
         print(f"zit {zone}: carried from {carried}: nothing in the zone's reach changed")
         return True
     ids: list[str] = []

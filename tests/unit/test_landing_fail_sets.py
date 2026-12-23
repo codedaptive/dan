@@ -26,7 +26,7 @@ def test_fail_batch_keeps_partner_sets(base_red_case, monkeypatch, case):
            "result_ids": original["result_ids"], "changed": []}
     ports.zone_set = partial(membership.zone_set, ports)
     pairs = [(0, 1), (2, 3), (4, 5), (6, 7)]
-    if case in ("stamp", "transitive", "held"):
+    if case in ("stamp", "transitive", "held", "none-whole"):
         for pair, (left, right) in enumerate(pairs):
             members[left]["v55_set"] = members[right]["v55_set"] = f"pair{pair}"
     if case == "transitive":
@@ -72,7 +72,11 @@ def test_fail_batch_keeps_partner_sets(base_red_case, monkeypatch, case):
         requests = [text for to, kind, text in team.notifications if to == f"Coord-{zones[i]}" and kind == "REQUEST"]
         assert len(requests) == 1 and ids[i] in requests[0] and failures[i] in requests[0]
 
-    returned = [(1, 0), (3, 2)]
+    returned = [] if case == "sets-file" else [(1, 0), (3, 2)]
+    if case == "sets-file":
+        for i in (1, 3):
+            assert ports.files.exists(team.dir / "approvals" / f"squash-{ids[i]}.json")
+            assert not any(to == f"Coord-{zones[i]}" for to, _, _ in team.notifications)
     if case == "transitive":
         returned.extend([(4, 1), (5, 4)])
     if case == "none-whole":
@@ -93,7 +97,8 @@ def test_fail_batch_keeps_partner_sets(base_red_case, monkeypatch, case):
         )
         assert reason in requests[0]
         assert any(f"failed {ids[i]}:" in line and f"back to zone/{zones[i]}" in line for line in emitted)
-    expected = {"none-whole": [], "transitive": [["G", "H"]], "held": [["E", "F"]]}
+    expected = {"sets-file": [["B", "D", "E", "F", "G", "H"]], "none-whole": [],
+                "transitive": [["G", "H"]], "held": [["E", "F"]]}
     assert landings == expected.get(case, [["E", "F", "G", "H"]])
 
 

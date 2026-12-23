@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
-from dan.landing.shared.records import request_names
+from dan.landing.folders.request_commits import request_commits
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -22,19 +21,10 @@ def head_partners(ports: LandingPorts, team: Team, zone: str, *, via: dict[str, 
 
 
 def _request_commits(ports: LandingPorts, team: Team, zone: str) -> dict[str, str]:
-    branch = f"refs/heads/zone/{zone}"
     try:
-        commits = ports.git_history.log(
-            str(team.repo), (branch,), exclude=(f"refs/heads/{team.m.get('base', 'main')}",)
-        )
+        return request_commits(ports, team, zone)
     except GitError:
         return {}
-    requests: dict[str, str] = {}
-    for commit in commits:
-        for wo in request_names(commit.message):
-            if wo and Path(wo).name == wo:
-                requests.setdefault(wo, commit.oid)
-    return requests
 
 
 def _cut_partners(ports: LandingPorts, team: Team, zone: str, wo: str) -> list[str]:
