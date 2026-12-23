@@ -4,8 +4,8 @@ import shlex
 from collections.abc import Iterator
 from pathlib import Path
 
-DURATION_LINE = re.compile(r"^\s*(\d+(?:\.\d+)?)s\s+(setup|call|teardown)\s+(\S.*?)::")
-DURATIONS_HEADER = re.compile(r"^=+ slowest (?:\d+ )?durations =+$")
+from dan.zone.read_duration_line import read_duration_line
+
 LEG_LINE = "test-one: run "
 LEG_END = re.compile(r"^(?:ok  |FAIL) (\S+) \((?:exit -?\d+, )?(\d+(?:\.\d+)?) s\)$")
 
@@ -31,8 +31,8 @@ def read_duration_rows(lines: list[str], root: Path) -> Iterator[tuple[str, str,
         if line.startswith(LEG_LINE):
             words = _pytest_words(shlex.split(line[len(LEG_LINE):]))
             leg = "" if words is None else _rootdir(words, root)
-        elif leg and (m := DURATION_LINE.match(line)):
-            path = os.path.relpath(os.path.join(leg, m.group(3)), root)
-            yield path, line[m.end(3):], float(m.group(1))
+        elif leg and (row := read_duration_line(line)):
+            seconds, file_part, suffix = row
+            yield os.path.relpath(os.path.join(leg, file_part), root), suffix, seconds
         elif not leg and (m := LEG_END.match(line)):
             yield os.path.normpath(m.group(1)), "", float(m.group(2))
