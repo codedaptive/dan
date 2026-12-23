@@ -127,7 +127,6 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
 
     read = shared_files.read_text
     seen = set()
-    carried = set()
 
     def track(path, **kwargs):
         seen.add(Path(path))
@@ -145,13 +144,12 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
         t = render_team(land)
         runtime_session.render_roles(t, {"lanes": selected_lanes})
         handoff = runtime_session.common_values(t)["handoff"]
-        for path in shared_files.glob(t.home / "roles", "*.md"):
+        rendered = shared_files.glob(t.home / "roles", "*.md")
+        assert rendered, str(t.home / "roles")
+        for path in rendered:
             text = read(path)
             assert not re.findall(r"\{\{\w+\}\}", text), str(path)
-            if "You keep one handoff, written only with" in text:
-                carried.add(path)
-                assert f"You keep one handoff, written only with `{handoff}`" in text, str(path)
+            assert f"`{handoff}`" in text, str(path)
             assert "handoff file" not in text, str(path)
             assert "handoff.md" not in text, str(path)
     assert templates <= seen, sorted(templates - seen)
-    assert carried
