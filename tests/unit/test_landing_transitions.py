@@ -2,6 +2,7 @@
 """Decision points between approval, the integration check and publication."""
 
 import json
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -9,7 +10,8 @@ import pytest
 
 from dan.landing.approval import verify
 from dan.landing.checks import comparison, plan, timing
-from dan.landing.land_files import LANDING_FILE
+from dan.landing.folders import membership
+from dan.landing.land_files import LANDING_FILE, SETS_FILE
 from dan.landing.landing import backout, documentation, waiting
 from dan.landing.moves import locks, report, review, save
 from dan.landing.publication import batch, followups, single
@@ -264,6 +266,46 @@ def test_refused_publish_resets_to_new_origin(landing_case, monkeypatch, grouped
             single.publish_landing(ports, team, "A", rec, team.repo, step)
     assert exc.value.code == 3
     reset.assert_called_once_with(ports, team, rec, team.repo, origin="new-origin", step=step)
+
+
+@pytest.mark.parametrize("how", ["stamp", "sets-file", "sets-file-stamp", "head-partner"])
+def test_publish_batch_sends_partners_out(landing_case, monkeypatch, how):
+    ports, team = landing_case
+    members = [dict(change_id=cid, zone=zone, commit=f"squash-{cid}") for cid, zone in zip("ABC", ("alpha", "bravo", "charlie"))]
+    team.zones = {member["zone"]: [] for member in members}
+    ports.zone_set = partial(membership.zone_set, ports)
+    if how in ("stamp", "sets-file-stamp"):
+        members[0]["v55_set"] = members[1]["v55_set"] = "pair"
+    if how in ("sets-file", "sets-file-stamp"):
+        team.save_record(team.dir / SETS_FILE, {"pair": {"members": [{"zone": "alpha", "wo": "wo-A"},
+                                                                     {"zone": "bravo", "wo": "wo-B"}]}})
+    if how == "head-partner":
+        git, repo = ports.git_history, str(team.repo)
+        git.init(repo)
+        base = git.commit(repo, "base", allow_empty=True)
+        git.update_ref(repo, "refs/heads/main", base)
+        git.update_ref(repo, "refs/heads/zone/bravo",
+                       git.commit_tree(repo, git.write_tree(repo), (base,), "joined\n\nRequest: wo-B"))
+        team.save_record(team.wo_file("wo-B"), {"zone": "bravo", "joined": "now", "partners": ["alpha"]})
+    rec = {"batch": members, "base": "base", "position": "position"}
+    monkeypatch.setattr(batch.gate, "publish", lambda *a, **kw: ([members[0]], None, None))
+    monkeypatch.setattr(batch.publication_reset, "reset_landing", Mock(return_value="base"))
+    relanded = []
+    monkeypatch.setattr(batch.landing_unapproved, "reland_rest",
+                        lambda p, t, rest, step: relanded.append([m["change_id"] for m in rest]) or True)
+    emitted = []
+    ports.emit = emitted.append
+    batch.publish_batch(ports, team, rec, team.repo)
+    notes = [text for to, kind, text in team.notifications if to == "Coord-bravo" and kind == "NOTE"]
+    if how == "sets-file":
+        assert notes == []
+        assert not any(line.startswith("not published B:") for line in emitted)
+        assert relanded == [["B", "C"]]
+    else:
+        assert len(notes) == 1 and "B" in notes[0] and "A" in notes[0]
+        assert any(line.startswith("not published B:") for line in emitted)
+        assert relanded == [["C"]]
+    assert not any(to == "Coord-charlie" for to, _, _ in team.notifications)
 
 
 @pytest.mark.parametrize("previous", [None, {"change_id": "B", "zone": "web", "commit": "prior", "base": "base"}])

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.landing.approval.squash import cmd_squash
 from dan.landing.checks.command import tool_check
 from dan.landing.folders import join as joining
 from dan.landing.folders.zit import cmd_zit
@@ -14,7 +15,7 @@ from test_landing_sets_held import make_held_set_case
 
 
 @pytest.mark.parametrize("partner", [True, False], ids=["with-partner", "no-partner"])
-def test_zit_with_request_partner(tmp_path, monkeypatch, partner):
+def test_zit_with_request_partner(tmp_path, monkeypatch, capsys, partner):
     ports, team, git, repo, app, web, wo, _ = make_held_set_case(
         tmp_path, monkeypatch, "on_full_merge" if partner else "outside_set",
         Path(__file__).resolve().parents[3] / "bin",
@@ -26,27 +27,189 @@ def test_zit_with_request_partner(tmp_path, monkeypatch, partner):
     assert tool_check(ports, team, web, "WEB", []) == 0
     joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
     joining.cmd_join(ports, team, SimpleNamespace(wo="WEB"))
-    web_tip = git(repo, "rev-parse", "zone/web")
+    refresh_with = ports.history.refresh_with
+    merges = []
+
+    def refresh(folder, partners=(), *, wait=True):
+        if partners:
+            merges.append(partners)
+        return refresh_with(folder, partners, wait=wait)
+
+    monkeypatch.setattr(ports.history, "refresh_with", refresh)
     tool = tmp_path / "external-bin"
     tool.mkdir()
     runner = tool / "zone-tool"
     runner.write_text('#!/bin/sh\nshift 9\nexec "$@"\n')
     runner.chmod(0o755)
     ports.here = tool
-    team.m["lanes"][0]["test"] = "test -f app/file" + (" && test -f web/file" if partner else "")
+    team.m["lanes"][0]["test"] = "test -f app/file"
+    capsys.readouterr()
     try:
         cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
     except SystemExit as stopped:
         exit_code = stopped.code
     else:
         exit_code = 0
-    assert exit_code == 0
-    row = read_landing_rows(team, ports=ports)[-1]
+    output = capsys.readouterr().out
+    assert exit_code == 0, output
+    assert "zit app: PASS" in output
+    assert not merges
+    rows = read_landing_rows(team, ports=ports)
+    assert len(rows) == 1
+    row = rows[0]
     assert row["zit"] == "zone/app"
     assert row["passed"] is True
-    if partner:
-        assert row["with"] == {"web": web_tip}
-        git(repo, "merge-base", "--is-ancestor", git(repo, "rev-parse", "zone/app"), row["commit"])
-        git(repo, "merge-base", "--is-ancestor", web_tip, row["commit"])
+    assert row["commit"] == git(repo, "rev-parse", "zone/app")
+    assert "with" not in row and "origin" not in row
+
+
+@pytest.mark.parametrize("case", ["at-base", "behind-base", "partner-moved-joined"])
+def test_zit_set_partner_at_tested_tip(tmp_path, monkeypatch, capsys, case):
+    ports, team, git, repo, app, web, _, _ = make_held_set_case(
+        tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin"
+    )
+    base = git(repo, "rev-parse", "main")
+    app_tip = git(repo, "commit-tree", git(app, "rev-parse", "HEAD^{tree}"), "-p", base,
+                  "-m", "app work\n\nWuji-Request: APP")
+    git(repo, "update-ref", "refs/heads/zone/app", app_tip)
+    web_tip = base
+    if case == "behind-base":
+        web_tip = git(repo, "commit-tree", git(web, "rev-parse", "HEAD^{tree}"), "-p", base, "-m", "web work")
+        git(repo, "update-ref", "refs/heads/main", web_tip)
+    git(repo, "update-ref", "refs/heads/zone/web", web_tip)
+    save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
+        {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
+    ]}})
+    team.m["land"]["jin"] = 0
+    team.m["lanes"][0]["test"] = "true"
+    tool = tmp_path / "external-bin"
+    tool.mkdir()
+    runner = tool / "zone-tool"
+    runner.write_text('#!/bin/sh\ntouch "$(dirname "$0")/ran"\nshift 9\nexec "$@"\n')
+    runner.chmod(0o755)
+    ports.here = tool
+    refresh_with = ports.history.refresh_with
+    calls = []
+
+    def refresh(folder, partners=(), *, wait=True):
+        answer = refresh_with(folder, partners, wait=wait)
+        if partners:
+            calls.append((list(partners), answer))
+            if case == "behind-base" and answer[0] is not None:
+                return None, ()
+        return answer
+
+    monkeypatch.setattr(ports.history, "refresh_with", refresh)
+    capsys.readouterr()
+    try:
+        cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
+    except SystemExit as stopped:
+        exit_code = stopped.code
     else:
-        assert "with" not in row
+        exit_code = 0
+    output = capsys.readouterr().out
+    rows = read_landing_rows(team, ports=ports)
+    assert [partners for partners, _ in calls] == [["web"]]
+    if case == "behind-base":
+        assert exit_code == 3, output
+        assert "zit app: FAIL: no landing set merge" in output
+        assert not (tool / "ran").exists()
+        assert not any(row.get("passed") for row in rows)
+        return
+    assert calls[0][1][0] is None
+    assert exit_code == 0, output
+    assert "zit app: PASS" in output
+    assert (tool / "ran").exists()
+    assert rows[-1]["passed"] is True
+    assert rows[-1]["commit"] == git(repo, "rev-parse", "zone/app")
+    assert rows[-1]["zit"] == "zone/app"
+    assert "with" not in rows[-1] and "origin" not in rows[-1]
+    if case == "at-base":
+        return
+    assert rows[-1]["tip"] == app_tip
+    web_tip = git(repo, "commit-tree", git(web, "rev-parse", "HEAD^{tree}"), "-p", base, "-m", "web work")
+    git(repo, "update-ref", "refs/heads/zone/web", web_tip)
+    tree = git(repo, "merge-tree", "--write-tree", app_tip, web_tip)
+    joined = git(repo, "commit-tree", tree, "-p", app_tip, "-p", web_tip, "-m", "join web")
+    git(repo, "update-ref", "refs/heads/zone/app", joined)
+    (tool / "ran").unlink()
+    cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
+    output = capsys.readouterr().out
+    assert (tool / "ran").exists(), output
+    assert "zit app: PASS" in output
+    assert "carried from" not in output
+    new_rows = read_landing_rows(team, ports=ports)
+    assert len(new_rows) == len(rows) + 1
+    assert new_rows[-1]["zit"] == "zone/app"
+    assert new_rows[-1]["commit"] == git(repo, "rev-parse", "zone/app") == joined
+    assert new_rows[-1]["passed"] is True
+    assert "with" not in new_rows[-1] and "origin" not in new_rows[-1]
+    ref = "refs/wuji/squash/app"
+    before = ports.git_history.refs(str(repo), (ref,))
+    cmd_squash(ports, team, SimpleNamespace(zone="app", message=None, fixes=[]))
+    assert ports.git_history.refs(str(repo), (ref,)) != before
+    assert "squash " in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("word", "reverted", "members", "expected"),
+    [
+        pytest.param("other", False, ["app", "web"], ["web"], id="cut-zone"),
+        pytest.param("other", True, ["app", "web"], ["web"], id="reverted-cut-zone"),
+        pytest.param("other/OTHERWO", False, ["app", "web"], ["web"], id="cut-request"),
+        pytest.param(None, False, ["app", "other", "web"], ["other", "web"], id="set-order"),
+    ],
+)
+def test_zit_set_partners_only(tmp_path, monkeypatch, capsys, word, reverted, members, expected):
+    ports, team, git, repo, app, web, _, _ = make_held_set_case(
+        tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin"
+    )
+    team.m["lanes"].append({"name": "other", "path": "other"})
+    team.zones["other"] = ["other"]
+    ports.history.wuji.initialize(repo, "main", "integration", team.zones, replace=True)
+    base = git(repo, "rev-parse", "main")
+    web_tree = git(web, "rev-parse", "HEAD^{tree}")
+    for zone in ("web", "other"):
+        tip = git(repo, "commit-tree", web_tree, "-p", base, "-m", f"{zone} work")
+        git(repo, "update-ref", f"refs/heads/zone/{zone}", tip)
+    app_tip = git(repo, "commit-tree", git(app, "rev-parse", "HEAD^{tree}"), "-p", base,
+                  "-m", "app work\n\nWuji-Request: APP")
+    if reverted:
+        app_tip = git(repo, "commit-tree", git(repo, "rev-parse", "main^{tree}"), "-p", app_tip,
+                      "-m", "revert app work")
+    git(repo, "update-ref", "refs/heads/zone/app", app_tip)
+    team.save_wo({**team.wo("APP"), "joined": "2026-12-15", "partners": [word] if word else []})
+    save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
+        {"zone": zone, "wo": {"app": "APP", "web": "WEB", "other": "OTHERWO"}[zone]}
+        for zone in members
+    ]}})
+    team.m["land"]["jin"] = 0
+    team.m["lanes"][0]["test"] = "true"
+    tool = tmp_path / "external-bin"
+    tool.mkdir()
+    runner = tool / "zone-tool"
+    runner.write_text('#!/bin/sh\nshift 9\nexec "$@"\n')
+    runner.chmod(0o755)
+    ports.here = tool
+    refresh_with = ports.history.refresh_with
+    merges = []
+
+    def refresh(folder, partners=(), *, wait=True):
+        if partners:
+            merges.append(list(partners))
+        return refresh_with(folder, partners, wait=wait)
+
+    monkeypatch.setattr(ports.history, "refresh_with", refresh)
+    capsys.readouterr()
+    try:
+        cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
+    except SystemExit as stopped:
+        exit_code = stopped.code
+    else:
+        exit_code = 0
+    captured = capsys.readouterr()
+    assert merges == [expected]
+    assert exit_code == 0, captured.out + captured.err
+    row = read_landing_rows(team, ports=ports)[-1]
+    assert row["passed"] is True
+    assert row["with"] == {zone: git(repo, "rev-parse", f"zone/{zone}") for zone in expected}

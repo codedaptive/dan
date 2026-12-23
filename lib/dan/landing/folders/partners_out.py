@@ -1,7 +1,7 @@
 from collections import defaultdict
 from collections.abc import Iterable
 
-from dan.landing.folders.zit_partners import zit_partners
+from dan.landing.folders.head_partners import head_partners
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam
 
@@ -14,7 +14,7 @@ def partners_out(
     if not returning or len(members) < 2:
         return {}
     partners = {
-        member["change_id"]: _linked(member, members, set(zit_partners(ports, team, member["zone"])))
+        member["change_id"]: _linked(member, members, set(head_partners(ports, team, member["zone"])))
         for member in members if member["change_id"] not in returning
     }
     _include_dependents(partners, returning)

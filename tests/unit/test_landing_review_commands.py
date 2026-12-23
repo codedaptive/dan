@@ -101,6 +101,7 @@ def test_squash_message(landing_case, monkeypatch, existing, message):
     flow.squash = Mock(return_value=Args(change_id="A", commit_id="tip"))
     flow.rework = Mock(return_value=flow.squash.return_value)
     monkeypatch.setattr(squash, "existing_zone_folder", lambda *args: team.repo)
+    monkeypatch.setattr(squash, "set_member", lambda *args: False)
     monkeypatch.setattr(squash, "member_descriptions", lambda *args: "")
     monkeypatch.setattr(squash.landing_membership, "squash_member_subjects", lambda *args: [])
     monkeypatch.setattr(squash.landing_membership, "docs_seat_squash", lambda *args: False)

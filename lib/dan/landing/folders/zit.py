@@ -11,7 +11,9 @@ from dan.landing.checks.proof import failures, gate, result_ids
 from dan.landing.checks.proof_cause import proof_cause
 from dan.landing.checks.zit_reds_at import zit_reds_at
 from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.partners_at_base import partners_at_base
 from dan.landing.folders.paths import zone_folder_paths
+from dan.landing.folders.set_member import set_member
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
 from dan.landing.folders.zit_partners import zit_partners
 from dan.landing.folders.zones import ccwuji_folder_retry, existing_zone_folder
@@ -25,13 +27,16 @@ from dan.ports.team import LandingTeam as Team
 def cmd_zit(ports: LandingPorts, team, a):
     require_v55(ports, "zit", team)
     folder = existing_zone_folder(ports, team, "zit", a.zone)
-    partners = zit_partners(ports, team, a.zone)
+    partners = zit_partners(ports, team, a.zone) if set_member(ports, team, a.zone) else []
     owed = {_refresh_back: None} if partners else {}
     try:
         with jj_failures(ports, f"zit {a.zone}"):
             lock, merged = _folder_lock(ports, team, folder, a.zone, partners)
             with lock:
-                cause = _gate(ports, team, folder, a.zone, merged, owed)
+                at_base = merged[0] is None and bool(partners) and partners_at_base(
+                    ports, team, partners, zone_run_tip(ports, folder, a.zone))
+                cause = _gate(ports, team, folder, a.zone, merged, owed,
+                              at_base_partners=partners if at_base else None)
     finally:
         for step, refused in owed.items():
             _after_lock(ports, team, folder, a.zone, step, refused)
@@ -57,12 +62,13 @@ def _folder_lock(ports: LandingPorts, team: Team, folder: Path, zone: str, partn
     return ccwuji_folder_retry(ports, attempt, f"zit {zone}")
 
 
-def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tuple, owed: dict) -> str | None:
+def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tuple, owed: dict, *,
+          at_base_partners: list[str] | None = None) -> str | None:
     merge, tips = merged
     row = {}
     cause = "no landing set merge"
     try:
-        if _refresh_back in owed:
+        if _refresh_back in owed and not at_base_partners:
             if not merge:
                 return cause
             row = {"zit": f"zone/{zone}", "commit": merge, "tip": zone_run_tip(ports, folder, zone),
@@ -73,7 +79,7 @@ def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tupl
             row.update(zit=f"zone/{zone}", commit=commit, result_ids=result_ids(answer))
             cause = _jin_cause(ports, team, zone, commit, answer)
         else:
-            cause = _plain_cause(ports, team, folder, zone, merge)
+            cause = _plain_cause(ports, team, folder, zone, merge, at_base_partners)
     finally:
         _settle(ports, owed, _refresh_back, folder)
         if _refresh_back in owed:
@@ -99,13 +105,14 @@ def _jin_cause(ports: LandingPorts, team: Team, zone: str, commit: str, answer: 
     return None
 
 
-def _plain_cause(ports: LandingPorts, team: Team, folder: Path, zone: str, merge: str | None) -> str | None:
+def _plain_cause(ports: LandingPorts, team: Team, folder: Path, zone: str, merge: str | None,
+                 partners: list[str] | None) -> str | None:
     def reds(ids: set[str], commit: str) -> set[str]:
         return base_reds(ports, team, ids, key=f"zone-{zone}", commit=commit,
                          prove=partial(zit_reds_at, ports, team, zone, ids=ids))
 
     failed: list[str] = []
-    if plain_zit_run(ports, team, folder, zone, merge, failed=failed, reds=reds):
+    if plain_zit_run(ports, team, folder, zone, merge, failed=failed, reds=reds, partners=partners):
         return None
     message = "zone integration steps did not pass"
     return message + ": " + ", ".join(failed) if failed else message

@@ -10,7 +10,8 @@ from dan.landing.approval.set_g4_stale import set_g4_stale
 from dan.landing.docs_pass.versions import DOC_LEVEL, LEVELS
 from dan.landing.folders.g4_pass_stands import g4_pass_stands
 from dan.landing.folders.guards import jj_failures, require_v55
-from dan.landing.folders.validation import zone_run_tip
+from dan.landing.folders.set_member import set_member
+from dan.landing.folders.validation import standing_zit_pass, zone_run_tip
 from dan.landing.folders.zones import existing_zone_folder, widen_zone_folder
 from dan.landing.queue.followups import load_slow_tests, slow_tests_path
 from dan.landing.review.findings import find_finding
@@ -49,11 +50,12 @@ def cmd_squash(ports: LandingPorts, team, a):
     key = f"zone/{a.zone}"
     origin = team.m.get("base", "main")
     with jj_failures(ports, f"squash {a.zone}"), ports.history.zit_lock(team.repo, key):
-        if set_g4_stale(ports, team, a.zone):
+        member = set_member(ports, team, a.zone)
+        if member and set_g4_stale(ports, team, a.zone):
             ports.emit(f"{key}: landing set G4 pass missing or stale; run land zit {a.zone} again")
             raise SystemExit(GATE)
         tip = zone_run_tip(ports, folder, a.zone)
-        if g4_pass_stands(ports, team, a.zone, tip) is None:
+        if (g4_pass_stands if member else standing_zit_pass)(ports, team, a.zone, tip) is None:
             ports.emit(f"{a.zone}: G4 pass missing or stale at {tip}; run land zit {a.zone} again")
             raise SystemExit(GATE)
         members = member_descriptions(ports, team, origin, key)
