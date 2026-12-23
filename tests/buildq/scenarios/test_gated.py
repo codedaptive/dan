@@ -33,3 +33,22 @@ LEVELS = ["zut", "zit", "rit"]
 ])
 def test_gated_ccjin(args, levels, expected):
     assert gated("ccjin", args, levels) is expected
+
+
+@pytest.mark.parametrize("args, expected", [
+    pytest.param(["check"], True, id="check-gated"),
+    pytest.param(["c"], True, id="c-gated"),
+    pytest.param(["clippy"], True, id="clippy-gated"),
+    pytest.param(["+stable", "clippy"], True, id="stable-clippy-gated"),
+    pytest.param(["clippy", "--all-targets", "--", "-D", "warnings"], True, id="clippy-all-targets-gated"),
+    pytest.param(["check", "--manifest-path", "x/Cargo.toml"], True, id="check-manifest-path-gated"),
+    pytest.param(["check", "--", "--version"], True, id="check-version-after-separator-gated"),
+    pytest.param(["build"], True, id="build-gated"),
+    pytest.param(["check", "--help"], False, id="check-help-ungated"),
+    pytest.param(["clippy", "--version"], False, id="clippy-version-ungated"),
+    pytest.param(["check", "-V"], False, id="check-short-version-ungated"),
+    pytest.param(["metadata"], False, id="metadata-ungated"),
+    pytest.param(["locate-project", "--workspace"], False, id="locate-project-ungated"),
+])
+def test_gated_cargo(args, expected):
+    assert gated("cargo", args) is expected
