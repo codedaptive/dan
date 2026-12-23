@@ -814,6 +814,7 @@ owns = [
         "zone/tests/test_move_zones_docs.py",
         "zone/tests/test_codeteam_*",
         "zone/tests/test_hang_rule.py",
+        "zone/tests/integration/test_hang_rule.py",
         "zone/tests/test_jj_*",
         "zone/tests/test_launchd.py",
         "tests/unit/conftest.py",
