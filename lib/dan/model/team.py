@@ -61,11 +61,14 @@ class RuntimeSettings(TypedDict):
 
 @dataclass
 class Session:
-    key: str            # "orc", an assistant's name, or a lane's name
-    display: str        # Orc-Smoke, Kong, Coord-alpha
-    kind: str           # "staff" or "lane"
-    agent: str          # herdr agent name, also the pane label
+    key: str
+    display: str
+    kind: str
+    agent: str
     cwd: Path
+
+    def answers(self, name: str) -> bool:
+        return name in (self.key, self.display, self.agent) or name.lower() == self.display.lower()
 
 
 @dataclass(frozen=True)

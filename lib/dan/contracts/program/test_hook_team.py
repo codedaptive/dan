@@ -3,11 +3,20 @@ import json
 
 import pytest
 
-from v2.codeteam2.program import open_team
+from dan.fakes.hook_team import FakeHookTeam
+from dan.model.team import Session
 
 
-@pytest.fixture(params=["program"])
-def hook_team(tmp_path, monkeypatch):
+@pytest.fixture(params=["program", "fake"])
+def hook_team(request, tmp_path, monkeypatch):
+    if request.param == "fake":
+        return FakeHookTeam([
+            Session(key="alpha", display="Coord-alpha", kind="lane", agent="fixture-alpha", cwd=tmp_path / "base"),
+            Session(key="orc", display="Orc-Fixture", kind="staff", agent="fixture-orc", cwd=tmp_path / "repo"),
+        ])
+
+    from v2.codeteam2.program import open_team
+
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("CODETEAM_CLAUDE_JSON", "~/custom.json")
     monkeypatch.setenv("CT_LANE_CAP", "7")
