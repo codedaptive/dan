@@ -57,11 +57,11 @@ def test_lists_match_launch_overlays(tmp_path, team_inputs):
     var = "CLAUDE_CODE_TASK_LIST_ID"
     team = Team(*team_inputs(tmp_path, lanes=["alpha"], assistants={"design": {"role": "Designer"}},
                              cfg={"status_lists": True, "session_env": {
-                                 "Coord-alpha": {var: "first"}, "fixture-alpha": {var: "{root}/list"},
-                                 "Orc-Fixture": {var: ""}}}))
+                                 "Coordinator-alpha": {var: "first"}, "fixture-alpha": {var: "{root}/list"},
+                                 "Orchestrator": {var: ""}}}))
     assert seat_list_ids(team) == {"alpha": f"{tmp_path}/list", "design": "fixture-milestones"}
     assert team.keep_awake() == {"orc", "design"}
-    assert team.resolve_recipient("unknown", "coord-alpha").key == "alpha"
+    assert team.resolve_recipient("unknown", "coordinator-alpha").key == "alpha"
     assert team.resolve_recipient(None, None).key == "orc"
     assert team.is_user(" The User ")
 

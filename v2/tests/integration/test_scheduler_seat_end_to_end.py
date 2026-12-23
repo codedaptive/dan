@@ -56,7 +56,7 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stan
             terminals, session.agent, str(repo), str(script), team.product, "staff", tab))
         assert terminals.get(address).labels == {
             "dan.team": "e2eteam", "dan.zone": "staff", "dan.seat": "e2eteam-orc",
-            "herdr.space": "e2eteam", "herdr.tab": "Orc-E2eteam",
+            "herdr.space": "e2eteam", "herdr.tab": "Orchestrator",
         }
         first = bounded("first turn end", lambda: TurnEnd.read(terminals, stream, address, 0))
         assert first is not None and first.state == "done"
