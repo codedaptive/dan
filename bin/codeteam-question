@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Literal
 
 from dan.manifest import reader
+from dan.manifest.seats import seat_name
 from dan.model.errors import JjError
 from dan.model.question_line import QuestionLine
 from dan.model.question_record import QuestionRecord
@@ -58,7 +59,7 @@ def main(argv):
     read_only = a.cmd in ("list", "check")
     me = "" if read_only else _writer(m, questions)
     try:
-        memory = team_memory(m, str(mpath), root / "team", mpath.stem, Path.home())
+        memory = team_memory(m, str(mpath), root / "team", Path.home())
         if read_only:
             return _status(a, memory)
         return _update(a, questions, memory, me)
@@ -69,7 +70,9 @@ def main(argv):
 def _writer(m, questions: Question) -> str:
     me = os.environ.get("CODETEAM_SESSION", "")
     designers = [x.get("name") for x in m.get("assistants", []) if x.get("role") == "designer"]
-    if me and me not in designers and not (not designers and me in ("orc", m.get("orc_name", ""))) and me != "codeteam":
+    if not me or me == "codeteam" or me in designers:
+        return me
+    if designers or me not in ("orc", seat_name(m, "orchestrator")):
         questions.die(f"{me} does not keep the questions file; send the question to {' or '.join(designers) or 'the orchestrator'}")
     return me
 

@@ -5,7 +5,7 @@ from dan.ports.session import Session
 from dan.runtime.lanes import Lanes
 from dan.runtime.output import Output
 from dan.runtime.records import Records
-from dan.runtime.roles import Roles
+from dan.seat.seat_display import seat_display
 
 from dan.runtime.git import (
     _git_env,
@@ -35,7 +35,8 @@ def cmd_link_guides(session: Session, t, args):
             Output.say_line(session, f"{n}: worktree has uncommitted changes; skipped")
             continue
         ports.files.symlink(link_path, 'AGENTS.md')
-        env = dict(_git_env(ports), GIT_AUTHOR_NAME=Roles.coord_name(n), GIT_COMMITTER_NAME=Roles.coord_name(n))
+        coord = seat_display(t.m, n, team["lanes"])
+        env = dict(_git_env(ports), GIT_AUTHOR_NAME=coord, GIT_COMMITTER_NAME=coord)
         rel = str(link_path.relative_to(wt))
         ports.proc.checked(['git', '-C', str(wt), 'add', rel], env=env)
         ports.proc.checked(['git', '-C', str(wt), 'commit', '-q', '-m', f'docs({n}): CLAUDE.md links to the lane guide'], env=env)

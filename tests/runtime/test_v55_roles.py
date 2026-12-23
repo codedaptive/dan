@@ -143,6 +143,8 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
                                  ({"enabled": True, "v55": False}, {})]:
         t = render_team(land)
         runtime_session.render_roles(t, {"lanes": selected_lanes})
+        if "zone" in selected_lanes:
+            assert "Coordinator-zone" in read(t.home / "roles/zone.md")
         handoff = runtime_session.common_values(t)["handoff"]
         rendered = shared_files.glob(t.home / "roles", "*.md")
         assert rendered, str(t.home / "roles")

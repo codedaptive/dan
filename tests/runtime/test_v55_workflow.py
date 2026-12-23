@@ -9,6 +9,7 @@ from dan.model.process import Result
 from dan.runtime.doors import accept
 from dan.runtime.doors.integration import read_picks
 from dan.runtime.doors.ready import require_ready
+from dan.runtime.team import Team
 from dan.runtime.watch import Watch
 
 
@@ -86,8 +87,26 @@ def test_feature_wait_notifies_once_and_preserves_other_waits(runtime_session, t
     for _ in range(2):
         runtime_session.tell_waiting_lanes(team, record, "one", "Coord-b")
     runtime_session.post.assert_called_once_with(
-        team, team.root / "a", "Coord-b", "NOTE", "Coord-a", "feature one is on exchange: run pull-down")
+        team, team.root / "a", "Coord-b", "NOTE", "Coordinator-a", "feature one is on exchange: run pull-down")
     assert runtime_session.awaited(team, "a") == {"two"}
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("a", {"a", "Coordinator-a"}), ("kong", {"kong", "Coordinator-kong"}), ("orc", {"orc", "Orchestrator"}),
+], ids=["seat-display-a", "seat-display-kong", "seat-display-orc"])
+def test_own_names(runtime_session, name, expected):
+    team = Team.__new__(Team)
+    team.m = {"product": "demo"}
+    assert runtime_session.own_names(team, name) == expected
+
+
+@pytest.mark.parametrize("name,seats,expected", [
+    ("a", {}, "Coordinator-a"), ("kong", {}, "kong"),
+    ("orc", {"orchestrator": "Conductor"}, "Conductor"),
+], ids=["seat-display-lane", "seat-display-assistant", "seat-display-orchestrator"])
+def test_tab_of(runtime_session, team, name, seats, expected):
+    team.m = {"product": "demo", "seats": seats}
+    assert runtime_session.tab_of(team, {"lanes": {"a": {}}}, name) == expected
 
 
 @pytest.mark.parametrize("line,expected", [
