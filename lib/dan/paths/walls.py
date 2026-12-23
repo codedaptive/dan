@@ -3,6 +3,7 @@ import os
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from dan.paths.clean_owns import clean_owns
 from dan.paths.patterns import generated_matches, lane_area as _area, path_matches as _matches
 
 
@@ -58,7 +59,7 @@ class Walls:
         (touches_zone): a "." lane with owns has exactly its owns, a "." lane without owns the whole
         repo, any other lane its zone folder and its owns. Unlike in_area it neither walls off other
         lanes' areas nor asks refused_by."""
-        zone, owns = self.zone.strip("/") or ".", [o.strip("/") for o in self.owns]
+        zone, owns = self.zone.strip("/") or ".", list(clean_owns(self.owns))
         dirs = owns if zone == "." and owns else [zone, *owns]
         return any(d in (".", "") or _matches(rel, d) for d in dirs)
 
