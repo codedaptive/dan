@@ -1,6 +1,10 @@
 # codechi:test zit
 """Process promises shared by the local and simulated program runners."""
+import os
 import signal
+import sys
+import time
+from pathlib import Path
 
 import pytest
 
@@ -9,11 +13,17 @@ from dan.model.process import Result
 
 
 @pytest.mark.parametrize("mode", [pytest.param("capture", id="capture"), pytest.param("stdout", id="stdout-log"),
-                                  pytest.param("stderr", id="stderr-log")])
+                                  pytest.param("stderr", id="stderr-log"),
+                                  pytest.param("large", id="large-round-trip")])
 def test_run(processes, mode):
     words = [processes.echo, "not $expanded *", "17"]
     env = {"KEY": "set"}
     expected = (processes.folder + "\nset\nnot $expanded *\n").encode()
+    if mode == "large":
+        big = b"nontrivial\x00\xff" * 100_000
+        result = processes.proc.run([processes.echo, words[1], "3"], cwd=processes.folder, env=env, stdin=big)
+        assert result == Result(3, expected + big, b"diagnostic\n")
+        return
     if mode == "stderr":
         stderr_log = processes.folder + "/stderr.log"
         result = processes.proc.run(words, cwd=processes.folder, env=env, stdin=b"", stdout_log=processes.log,
@@ -38,6 +48,37 @@ def test_run(processes, mode):
     assert processes.proc.run(words, cwd=processes.folder, env=env, capture="stdout") == Result(17, expected)
     for capture in ("discard", "inherit", "stderr"):
         assert processes.proc.run(words, cwd=processes.folder, env=env, capture=capture) == Result(17)
+
+
+@pytest.mark.parametrize("case", [pytest.param("full", id="both-pipes-full"),
+                                  pytest.param("grandchild", id="grandchild-holds-pipe")])
+def test_run_deadline(processes, case):
+    if not processes.real:
+        pytest.skip("deadline cases require real processes")
+    pid_file = Path(processes.folder) / "grandchild.pid"
+    if case == "full":
+        argv = [sys.executable, "-c", "import os, time; os.write(1, b'x' * 1_200_000); time.sleep(30)"]
+    else:
+        argv = ["/bin/sh", "-c", '/bin/sleep 30 & echo $! > "$1"; wait', "sh", str(pid_file)]
+    try:
+        start = time.monotonic()
+        with pytest.raises(ProcessError) as failure:
+            processes.proc.run(argv, timeout=2, stdin=b"input-pattern" * 100_000)
+        elapsed = time.monotonic() - start
+        assert failure.value.timeout == 2
+        if case == "grandchild":
+            pid = int(pid_file.read_text())
+            until = time.monotonic() + 2
+            while processes.proc.pid_alive(pid) and time.monotonic() < until:
+                time.sleep(.02)
+            assert not processes.proc.pid_alive(pid), f"grandchild {pid} survived timeout"
+        assert elapsed < 10, f"run took {elapsed:.2f}s for a 2s timeout"
+    finally:
+        if pid_file.exists():
+            try:
+                os.kill(int(pid_file.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
 
 def test_failures(processes):
