@@ -7,7 +7,7 @@ from dan.model.errors import JjError
 from dan.model.history import ZIT_LOCK_PREFIX, Refusal, ZoneMove
 from dan.model.wuji import lock_held
 
-from .message import caller_text, default_message
+from .message import default_message, request_lines
 
 # ccwuji's lines for a zone it left in place, paused in its zone folder at the tip or (no folder, or one not at the
 # tip) not; one line per conflicted file follows either, up to the next line starting _ENDS.
@@ -223,9 +223,8 @@ def _request_counts(self, repo, revisions):
 
 def _held_back(self, repo, origin, key, squash, *, message) -> tuple[str, ...]:
     try:
-        requests = message.strip().removeprefix(caller_text(message)).strip().partition("\n\n")[0]
-        lines = [line for line in requests.splitlines() if line.strip()]
-        if not lines or not all(line.startswith("- ") and ": " in line for line in lines):
+        lines = request_lines(message)
+        if not lines:
             raise JjError(f"squash {squash} has no readable request lines")
         carried = {line[2:].partition(": ")[0] for line in lines}
         source = self.git.trailer(repo, squash, "Wuji-Squash-Of")
