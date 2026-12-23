@@ -5,6 +5,7 @@ from typing import Protocol
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.git import GitHistory, GitIndex, GitRefs, GitRemotes, GitWorktrees
+from dan.ports.hook_team import HookTeam
 from dan.ports.proc import Proc
 from dan.ports.team_memory import TeamMemory
 
@@ -22,3 +23,4 @@ class HookPorts(Protocol):
     generated_key: Callable
     generated_crossing: Callable
     team_memory: TeamMemory
+    team: HookTeam
