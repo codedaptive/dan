@@ -63,8 +63,9 @@ The record of why is ADR 2011.
 
    - `families`: the families this team allows. A model of any other family is refused, even in a harness its row
      allows. When absent, every family is allowed.
-   - `agy_roles`: the roles that must run in agy, refused in any other harness. `agy_role_model`: the one model they
-     run on. When absent, no role is bound to agy.
+   - `agy_roles`: the roles that must run in agy, refused in any other harness. When absent, no role is bound to agy.
+   - `agy_role_model`: the one model those roles run on. When absent, they still run only in agy, on any agy model
+     the team allows.
    - `fallback_families`: the families a fallback may use. When absent, it is `families`.
    - A family name rule 1 doesn't list is a manifest error, named at read time. A list can only take away.
 
@@ -84,6 +85,10 @@ The record of why is ADR 2011.
   effort mode. A model the seat may not run stops that seat and is reported. The loop doesn't change it back on its
   own.
 - **At a retry, resume or fallback:** the new launch line goes through the launch check.
+  - A fallback model named in a launch line, such as `--fallback-model`, runs in that launch's harness. So it must be
+    a model that harness allows, and route refuses it otherwise.
+  - A harness switch (Appendix C, rule 2) is not an in-line fallback. It is a new launch in the other harness, with
+    its own line, checked on its own here.
 - **The policy is pure code:** the family table and the route check (Appendix A: the route, settings
   and launch checks) go in one pure package, in shared's walls, called by the runtime, the hooks
   and the loop. The agy launcher is an adapter behind the processes port. Appendix B's cases become its unit
@@ -131,7 +136,8 @@ that started this one, or none for an independent seat.
 JSON) through every nested table and list. Each key is lowercased, with `-` read as `_`.
 - A key `model`, `fallback`, `fallbackmodel` or `primary`, or one ending `_model` or `_fallback`, gives
   `route("claude", value)`. So `CLAUDE_CODE_SUBAGENT_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL` are checked.
-- A key `availablemodels`, `allowedmodels` or `models` must hold a list, else "unrecognized model list". Each entry
+- A key `availablemodels`, `available_models`, `allowedmodels`, `allowed_models` or `models` must hold a list
+  (so `available-models` and `allowed-models` are checked too), else "unrecognized model list". Each entry
   gives `route("claude", entry)`.
 - Any other value is walked in turn.
 

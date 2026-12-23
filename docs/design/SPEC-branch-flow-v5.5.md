@@ -1402,6 +1402,9 @@ it with no file of ours.
        under this rule. A name the manifest sets is not the same as the default: a mail to a peer team by its
        orchestrator's name `"Orchestrator"` finds only a team whose manifest sets that name itself, never every team
        left to the default.
+     - **An empty value is not a name** (Orc-Dan2x #2643). A `[seats]` key set to `""` reads as unset: `seat_name`
+       gives the default and `seat_is_set` answers no, as for a missing key. Mail can't be sent to an empty name, so
+       no seat is ever called `""`, and nothing that writes a manifest writes one.
    - **Old keys.** `orc_name`, `guard` and `builder` are replaced by `[seats]` (`orchestrator`, `reviewer` and
      `lander`) and read no more.
    - **A name is not a permission** (Orc-Dan #33047, land #33046). A `[seats]` name says where mail goes and what a
