@@ -5,6 +5,7 @@ from dan.landing.folders.guards import integration_builder
 from dan.landing.shared.commands import die
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+from dan.manifest.seat_display import seat_display
 
 
 def v55_zones(team: Team) -> list[str]:
@@ -23,9 +24,10 @@ def zone_for_squash(ports: LandingPorts, team: Team, change_id: str, what: str) 
 
 
 def zone_coordinator(team: Team, zone: str) -> str:
-    """The session that gets a zone's mail: the orchestrator for orc and for a `docs:<request>` key (the docs seat
-    works as orc), Coord-<zone> for every other zone."""
-    return team.c("orchestrator", "orc") if zone == "orc" or zone.startswith("docs:") else f"Coord-{zone}"
+    """Route orc and docs requests to the orchestrator and every other zone to its coordinator."""
+    if zone == "orc" or zone.startswith("docs:"):
+        return team.c("orchestrator", "orc")
+    return seat_display(team.m, zone, (zone,))
 
 
 def v54_orc_refusal(ports: LandingPorts, team: Team, wos: list[str]) -> str | None:

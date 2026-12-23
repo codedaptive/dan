@@ -72,7 +72,7 @@ def test_notify_nonsecurity_still_routes_as_before(setup):
     team, _, _, _ = setup
     args = SimpleNamespace(wo=["W1"], zone="app", where="a.py:3", severity=2, kind="spec", what="broken", belongs=None)
     notify_finding(team, args, "feat#1", "Kong")
-    team.notify.assert_called_once_with("Coord-app", "REQUEST", "FIX-FORWARD feat#1 | zone app | work orders W1 | sev 2 spec | a.py:3: broken | from Kong. Route as a work order; it lands with codeteam-land team.toml land <wo> --fixes feat#1. Not real: codeteam-land team.toml finding-drop feat#1 --reason <why>.")
+    team.notify.assert_called_once_with("Coordinator-app", "REQUEST", "FIX-FORWARD feat#1 | zone app | work orders W1 | sev 2 spec | a.py:3: broken | from Kong. Route as a work order; it lands with codeteam-land team.toml land <wo> --fixes feat#1. Not real: codeteam-land team.toml finding-drop feat#1 --reason <why>.")
 
 
 @pytest.fixture(autouse=True)

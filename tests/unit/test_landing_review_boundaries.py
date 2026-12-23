@@ -134,7 +134,7 @@ def test_api_notices_go_once_to_affected_zone_and_replace_fixes(shared_files, mo
     tag.assert_called_with(team, rec, None, ["F#1"], replace=True, ports=ports)
     assert rec["api"]["removed"] == ["fn open"]
     team.notify.assert_called_once()
-    assert team.notify.call_args.args[:2] == ("Coord-B", "NOTE")
+    assert team.notify.call_args.args[:2] == ("Coordinator-B", "NOTE")
 
 
 def test_security_change_waits_for_guard(shared_files, monkeypatch):

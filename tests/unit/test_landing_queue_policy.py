@@ -293,5 +293,5 @@ def test_open_recheck_finding_routes_version_specific_fix(team, v55, command):
     open_recheck_finding(team, row, {"zone": "app", "feature": "feature"},
                          {"name": "tests", "result": "fail", "tail": ["assertion failed"]}, "now", ports=ports)
     recipient, kind, text = team.notify.call_args.args
-    assert (recipient, kind) == ("Coord-app", "REQUEST")
+    assert (recipient, kind) == ("Coordinator-app", "REQUEST")
     assert f"codeteam-land <manifest> {command} --fixes feature#1" in text

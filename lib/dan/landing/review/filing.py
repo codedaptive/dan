@@ -1,5 +1,6 @@
 """Filing for landing reviews."""
 from dan.landing.findings.store import change_finding
+from dan.landing.folders.coordinators import zone_coordinator
 from dan.landing.records.notices import finding_receipt
 from dan.landing.review.batches import daily_fix_forward, docs_fix_forward
 from dan.landing.review.routing import spec_doc
@@ -75,7 +76,7 @@ def notify_finding(team, a, fid: str, me: str) -> None:
     to = team.c("orchestrator", "orc")
     route = f"Route to Coord-{a.zone} as a work order"
     if me == guard and a.kind != "security":
-        to = to if a.zone == "orc" else f"Coord-{a.zone}"
+        to = zone_coordinator(team, a.zone)
         route = "Route as a work order"
     if a.kind == "security":
         route = (f"It holds nothing (rule 12): the work it was found in lands and promotes as normal. Route to "

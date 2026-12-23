@@ -57,7 +57,7 @@ def test_slow_zone_keeps_only_store_references(case):
     assert "total_s" not in entry and entry["steps"] == [{"step": "tests::slow"}]
     row = json.loads(ports.files.read_text(team.dir / "landed.log"))
     assert set(row) == {"time", "stage", "commit", "result_ids"}
-    assert team.notifications[0][0] == "Coord-app"
+    assert team.notifications[0][0] == "Coordinator-app"
 
 
 def test_historical_proof_removes_worktree(case):

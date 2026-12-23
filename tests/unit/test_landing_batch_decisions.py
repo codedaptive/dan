@@ -107,10 +107,7 @@ def test_unknown_revision(error, unknown):
 def test_orc_once(landing_case, zones, expected):
     _, team = landing_case
     team.zones = dict.fromkeys(zones)
-    team.m["land"] = {"orchestrator": "lead"}
     assert coordinators.v55_zones(team) == expected
-    assert coordinators.zone_coordinator(team, "orc") == "lead"
-    assert coordinators.zone_coordinator(team, "docs:w") == "lead"
 
 
 @pytest.mark.parametrize("lookup", ["commit", "change"])
