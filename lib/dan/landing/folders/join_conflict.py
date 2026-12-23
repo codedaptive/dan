@@ -1,0 +1,2 @@
+class JoinConflict(SystemExit):
+    pass

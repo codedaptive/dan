@@ -6,6 +6,7 @@ from dan.landing.checks.command import tool_check
 from dan.landing.findings.counts import aware_time
 from dan.landing.folders.changes import live_cwd_pid, uncommitted
 from dan.landing.folders.join import cmd_join
+from dan.landing.folders.join_conflict import JoinConflict
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.retirement import retire_request
 from dan.landing.shared.commands import GATE, git, now
@@ -127,7 +128,8 @@ def _finish_ended_folders_join(team, rec, *, ports: LandingPorts):
         cmd_join(ports, team, SimpleNamespace(wo=rec["wo"]))
     except SystemExit as ex:
         print(f"kept {rec['wo']}: join exit {ex.code}")
-        if ex.code == GATE and git(ports, rec["tree"], "rev-parse", "HEAD").stdout.strip() != before:
+        if isinstance(ex, JoinConflict) or (ex.code == GATE and git(
+                ports, rec["tree"], "rev-parse", "HEAD").stdout.strip() != before):
             moved = team.wo(rec["wo"])
             moved["finish_moved"] = now(ports)
             team.save_wo(moved)

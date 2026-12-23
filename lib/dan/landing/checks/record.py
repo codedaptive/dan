@@ -19,7 +19,7 @@ from dan.ports.team import LandingTeam as Team
 
 def record_tool_check(
     ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str], code: int, mode: str = "compare",
-    *, did_not_build: list[str] | None = None,
+    *, did_not_build: list[str] | None = None, checked_head: str | None = None,
 ) -> None:
     """Append {"tree": top's HEAD^{tree}, "folder": str(top),
     "own_diff": own_diff_hash against tool_check_base, given the record's paths,
@@ -28,12 +28,17 @@ def record_tool_check(
     tool_check_key(team, top, wo). A path-limited check counts only if its paths cover every non-deleted file in
     the request's own diff. Nothing is recorded when the key names no work order record (team.wo_file; a zone folder
     or the integration folder), or when the folder holds an uncommitted change inside the record's paths (uncommitted,
-    the zone tool's root test records aside). A row that cannot be written prints one stderr line; the
-    check's exit stands either way."""
+    the zone tool's root test records aside). Nothing is recorded either when checked_head, the HEAD read before the
+    check ran, is not HEAD now: the row would name a tree the check never judged. A row that cannot be written, or a
+    HEAD that moved, prints one stderr line; the check's exit stands either way."""
     try:
         key = tool_check_key(ports, team, top, wo)
         rec = read_json(ports.files, team.wo_file(key))
         if not isinstance(rec, dict) or _dirty(ports, team, top, rec):
+            return
+        commit = git_stdout(ports, top, "rev-parse", "HEAD")
+        if checked_head is not None and commit != checked_head:
+            ports.error(f"tool-check: result not recorded: HEAD moved from {checked_head} to {commit} during the check")
             return
         base = tool_check_base(ports, team, top)
         rec_paths = rec.get("paths")
@@ -47,7 +52,7 @@ def record_tool_check(
             "exit": code,
             "mode": mode,
             **({"did_not_build": did_not_build} if did_not_build else {}),
-            "commit": git_stdout(ports, top, "rev-parse", "HEAD"),
+            "commit": commit,
             "time": now(ports),
         }
         append_tool_check(ports, team, key, row)

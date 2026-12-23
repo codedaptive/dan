@@ -11,6 +11,7 @@ from dan.landing.checks.context import tool_check_base, tool_check_key
 from dan.landing.checks.did_not_build import did_not_build
 from dan.landing.checks.git_lfs_missing import git_lfs_missing
 from dan.landing.checks.off_merge import off_merge
+import dan.landing.checks.record as check_record
 from dan.landing.checks.record import record_tool_check
 from dan.landing.checks.tools import (
     cctao_check_run,
@@ -112,6 +113,7 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
         ports.output(f"tool-check: REFUSED: the check could not run: {why}")
         return COULD_NOT_RUN
     crates = None
+    head = _head(ports, top)
     try:
         code, mode = _check(ports, team, top, wo, paths)
     except _CouldNotRun as e:
@@ -119,8 +121,15 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
             ports.output(f"  {line}")
         ports.output(f"tool-check: REFUSED: the check could not run: {e.why}")
         code, mode, crates = e.code, e.mode, e.crates
-    record_tool_check(ports, team, top, wo, paths, code, mode, did_not_build=crates)
+    record_tool_check(ports, team, top, wo, paths, code, mode, did_not_build=crates, checked_head=head)
     return code
+
+
+def _head(ports: LandingPorts, top: Path) -> str | None:
+    try:
+        return check_record.git_stdout(ports, top, "rev-parse", "HEAD")
+    except RuntimeError:
+        return None
 
 
 def _check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str]) -> tuple[int, str]:

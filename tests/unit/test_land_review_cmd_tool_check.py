@@ -34,6 +34,7 @@ def setup(ports, monkeypatch, tmp_path):
         return 0, Result(result.returncode, result.stdout.encode(), result.stderr.encode())
 
     ports.proc.programs["git"] = rev_parse
+    ports.git = Mock(return_value=SimpleNamespace(returncode=0, stdout="head\n", stderr=""))
     ports.proc.run = Mock(wraps=ports.proc.run)
     ports.which = Mock(return_value="/opt/homebrew/bin/git-lfs")
     ports.missing_root_files = lambda team, top: [
