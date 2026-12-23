@@ -370,6 +370,7 @@ owns = [
         "lib/dan/zone/snapshot.py",
         "lib/dan/zone/storage.py",
         "lib/dan/zone/submit_exit.py",
+        "lib/dan/zone/swift_*",
         "lib/dan/zone/update_job.py",
         "lib/dan/zone/usage_error.py",
         "lib/dan/zone/wait_*",
