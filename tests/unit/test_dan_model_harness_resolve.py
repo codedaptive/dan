@@ -27,6 +27,8 @@ def test_family_of(model, expected):
     pytest.param([Setting("seat", A, "neon")], {}, ALL, None, A, "neon", id="neon-agy"),
     pytest.param([Setting("seat", A, "helium")], {}, ALL, None, A, "helium", id="helium-agy"),
     pytest.param([Setting("seat", C, "neon")], {}, ALL, "route", C, "neon", id="neon-claude"),
+    pytest.param([Setting("seat", C, "helium")], {}, ALL, "route", C, "helium", id="helium-claude"),
+    pytest.param([Setting("seat", C, "opus"), Setting("/model", X, "opus")], {}, ALL, None, X, "opus", id="harness-precedence"),
     pytest.param([Setting("seat", X, "helium")], {}, ALL, "route", X, "helium", id="helium-codex"),
     pytest.param([Setting("seat", X, "claude-opus-5-5")], {"other": {X}}, ALL, None, X, "claude-opus-5-5", id="other-narrow-codex"),
     pytest.param([Setting("seat", model="claude-opus-5-5")], {}, ALL, None, C, "claude-opus-5-5", id="other-default"),
@@ -53,6 +55,7 @@ def test_resolve(settings, narrow, available, rule, harness, model):
 @pytest.mark.parametrize("selection,narrow,available,rule,harness,model", [
     pytest.param(Selection(C, "gpt-6.1-sol"), {}, ALL, None, X, "gpt-6.1-sol", id="openai-to-codex"),
     pytest.param(Selection(C, "opus"), {"other": {C, G}}, ALL, None, G, "opus", id="other-narrow-to-grok"),
+    pytest.param(Selection(C, "opus"), {}, ALL, "no-allowed-harness", None, "opus", id="other-no-manifest-stays"),
     pytest.param(Selection(A, "neon"), {}, ALL, "no-allowed-harness", None, "neon", id="neon-no-alternative"),
     pytest.param(Selection(C, "gpt-6.1-sol"), {}, {C, A}, "no-allowed-harness", None, "gpt-6.1-sol", id="openai-no-available-alternative"),
 ])
@@ -75,6 +78,8 @@ def test_fallback(selection, narrow, available, rule, harness, model):
     pytest.param(Selection(C, "opus"), [Setting("helper", X, "gpt-6.1-sol")], None, X, "gpt-6.1-sol", True, id="peer-explicit-codex"),
     pytest.param(Selection(G, "opus"), [Setting("helper", model="gpt-6.1-sol")], None, C, "gpt-6.1-sol", True, id="peer-default-claude"),
     pytest.param(Selection(C, "opus"), [Setting("helper", model="neon")], "route", C, "neon", None, id="peer-neon-default-refused"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="grok-4")], None, C, "grok-4", True, id="unknown-vendor-is-peer"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", X, "sonnet")], None, X, "sonnet", True, id="same-vendor-other-harness-is-peer"),
 ])
 def test_delegate(parent, helper, rule, harness, model, peer):
     result = delegate(parent, helper, {}, ALL)
