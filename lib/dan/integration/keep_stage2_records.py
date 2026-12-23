@@ -10,14 +10,14 @@ from pathlib import Path
 
 from dan.zone.storage import is_file
 
-STAGE2_RECORDS_KEPT = 200       # folders kept, the newest by mtime; older ones are removed
+STAGE2_RECORDS_KEPT = 200
 
 
 def keep_stage2_records(land_dir: str | Path, key: str, rows: list[dict], *, ports) -> list[dict]:
     """New rows whose "records" name copies under land_dir/stage2-records/key/, each named
     "<row index>-<step slug>-<file name>"; a record file that no longer exists is dropped, a row without "records"
     comes back equal, and a row whose copy fails keeps its paths and gains "records_error". The rows given are not
-    changed. Keeps the newest STAGE2_RECORDS_KEPT folders, never key's own. Never raises."""
+    changed. Never raises."""
     root = Path(land_dir) / "stage2-records"
     kept = [_keep_row(ports, root / key, index, row) for index, row in enumerate(rows)]
     _prune(ports, root, root / key)
@@ -45,13 +45,19 @@ def _copy(ports, folder: Path, index: int, step: str, source: Path) -> str:
     return str(target)
 
 
+def _family(name: str) -> str:
+    match = re.fullmatch(r"(g7|batch)-[0-9a-f]{10}", name)
+    return match.group(1) if match else "per-request"
+
+
 def _prune(ports, root: Path, current: Path) -> None:
-    """Remove all but the newest STAGE2_RECORDS_KEPT folders under root, counting current, which stays."""
+    family = _family(current.name)
     try:
-        others = sorted((path for path in ports.files.entries(root) if ports.files.is_dir(path) and path != current),
+        others = sorted((path for path in ports.files.entries(root)
+                         if path != current and _family(path.name) == family and ports.files.is_dir(path)),
                         key=lambda path: ports.files.info(path).mtime, reverse=True)
         keep = STAGE2_RECORDS_KEPT - 1 if ports.files.is_dir(current) else STAGE2_RECORDS_KEPT
         for old in others[keep:]:
             ports.files.remove_tree(old)
-    except OSError:     # retention is housekeeping: a landing's records stand without it
+    except OSError:
         pass
