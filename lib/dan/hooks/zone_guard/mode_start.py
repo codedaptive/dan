@@ -1,5 +1,4 @@
 import os
-import time
 from pathlib import Path
 
 from dan.hooks.zone_guard.active import active
@@ -12,6 +11,7 @@ from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.rule_text import rule_text
 from dan.hooks.zone_guard.save_state import save_state
+from dan.hooks.zone_guard.start_memory import start_memory
 
 
 def _owns_doc(ctx, rel):
@@ -20,7 +20,7 @@ def _owns_doc(ctx, rel):
     return lane_rule(ctx).owns_doc(rel)
 
 
-def _zone_brief(ctx, source):
+def _zone_spec(ctx):
     zdir = Path(ctx.SWT) / ctx.ZONE
     spec = ""
     for f in (zdir / "docs" / "SPEC.md", zdir / "README.md"):
@@ -35,10 +35,17 @@ def _zone_brief(ctx, source):
             docs += sorted(f"{sub}/{f.name}" for f in map(Path, ctx.ports.files.glob(str(ref / "*.md"))) if _owns_doc(ctx, f"{sub}/{f.name}"))
     if docs:
         spec += ("\n\n" if spec else "") + "Your zone's SPEC and INTERFACE: " + ", ".join(f"`{d}`" for d in docs) + "."
-    handoff = ctx.LANE_DIR / "ledger" / "reports" / "handoff.md"
-    hand = (f"Your handoff file: `{handoff}` (written "
-            f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(ctx.ports.files.info(handoff).mtime))})."
-            if ctx.ports.files.exists(handoff) else "No handoff file yet.")
+    return spec
+
+
+def _recovery(ctx):
+    return ("have just compacted. Before anything else, do steps 1-3 of "
+            ".claude/commands/recover-from-compact.md (read your handoff with "
+            f"`codeteam2 handoff {ctx.manifest} --read`, walk back if needed, check the repo), "
+            "then carry on with the work in progress")
+
+
+def _zone_brief(ctx, source):
     try:
         parked = ctx.ports.files.exists(ctx.PENDING_MOOT) and ctx.ports.files.read_text(ctx.PENDING_MOOT, errors='ignore').strip()
     except OSError:   # an unreadable park file must not break the brief
@@ -55,16 +62,13 @@ def _zone_brief(ctx, source):
     parts = [f"## Your zone: `{ctx.ZONE}` ({ctx.LANE} lane, team {product})",
              "You are this zone's expert: its code, its SPEC and INTERFACE, its history in the moot memory "
              "chain and its place in the product. The repo is checked out whole only so the zone can build.",
-             rule_text(ctx), spec, hand,
+             rule_text(ctx), _zone_spec(ctx), *start_memory(ctx),
              f"Moot pairs are parked in `{ctx.PENDING_MOOT}`: they wait for moot. File them when moot answers, "
              "then empty the file." if parked else "",
              "Notes: keep the moot memory chain as your role file directs: a moot memory pair for every request "
              "you close, and when codeteam prompts you at 70% of the compaction window, " + steps]
     if source == "compact":
-        parts.append("You have just compacted. Before anything else, do steps 1-3 of "
-                     ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check "
-                     "the repo), then carry on with the work in progress. Step 4's 'wait' does not apply to a "
-                     "lane session.")
+        parts.append(f"You {_recovery(ctx)}. Step 4's 'wait' does not apply to a lane session.")
     return "\n\n".join(p for p in parts if p)
 
 
@@ -87,9 +91,5 @@ def mode_start(ctx, d):
     if active(ctx):
         ctx.output(_zone_brief(ctx, source))
     elif source == "compact":
-        handoff = ctx.LANE_DIR / "ledger" / "reports" / "handoff.md"
-        ctx.output(f"You ({ctx.LANE} lane) have just compacted. Before anything else, do steps 1-3 of "
-              ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check the "
-              f"repo), then carry on with the work in progress; step 4's 'wait' does not apply to a lane "
-              f"session. Your handoff file: `{handoff}`.")
+        ctx.output(f"You ({ctx.LANE} lane) {_recovery(ctx)}; step 4's 'wait' does not apply to a lane session.")
     log(ctx, "brief", source)
