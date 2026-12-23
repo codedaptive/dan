@@ -1,4 +1,6 @@
 # codechi:test zut
+from types import SimpleNamespace
+
 import pytest
 
 from dan.hooks.session import Session
@@ -11,8 +13,19 @@ from dan.model.team_memory_error import TeamMemoryError
 from dan.testing.hooks import FailingMemoryPorts, hook_inputs
 
 
+class _UnbuiltTeamPorts(SimpleNamespace):
+    @property
+    def team(self):
+        raise SystemExit("bad manifest")
+
+
+class _UnreadableTeam:
+    def session(self, name):
+        raise OSError("unreadable")
+
+
 @pytest.mark.parametrize("case", [
-    "handoff", "absent", "questions", "decisions", "zero", "ordered", "seat",
+    "handoff", "absent", "questions", "decisions", "zero", "ordered", "seat", "no-seat", "team-unbuilt", "team-unread",
     "memory-pick", "memory-read", "jj-pick", "jj-read", "os-pick", "os-read",
     "compact-active", "compact-inactive",
 ])
@@ -22,19 +35,27 @@ def test_mode_start_memory(case):
         "CODETEAM_MANIFEST": "/config/example.toml", "CODETEAM_SESSION": "widget",
         "CODETEAM_ZONE": "packages/widget", "CODETEAM_SWT": "/team-x/workcrews/widget/repo",
     }
-    if case == "seat":
+    if case in ("seat", "no-seat", "team-unbuilt", "team-unread"):
         env["CODETEAM_SESSION"] = "Coord-widget"
     if case == "compact-inactive":
         env["CODETEAM_ZONE"] = "."
     inputs = hook_inputs(env)
     files = inputs["ports"].files
-    files.ensure_folder("/team-x/team")
-    files.write_text("/team-x/team/team.json", '{"lanes": {"widget": {"path": "packages/widget"}}}')
+    if case in ("seat", "no-seat"):
+        inputs["ports"].team = SimpleNamespace(
+            session=lambda name: SimpleNamespace(key="widget") if case == "seat" and name == "Coord-widget" else None
+        )
+    elif case == "team-unbuilt":
+        inputs["ports"] = _UnbuiltTeamPorts(**{k: v for k, v in vars(inputs["ports"]).items() if k != "team"})
+    elif case == "team-unread":
+        inputs["ports"].team = _UnreadableTeam()
     files.ensure_folder("/config")
     files.write_text("/config/example.toml", 'product = "named-team"\n')
     memory = inputs["ports"].team_memory
     if case in ("handoff", "seat", "ordered"):
         memory.write_handoff(Handoff("widget", "2026-12-15", "private handoff text"))
+    if case in ("no-seat", "team-unbuilt", "team-unread"):
+        memory.write_handoff(Handoff("Coord-widget", "2026-12-15", "private handoff text"))
     if case in ("questions", "ordered"):
         memory.ask(QuestionRecord("q1", "2026-12-01", "widget", "first"))
         memory.ask(QuestionRecord("q2", "2026-12-02", "widget", "second"))
@@ -55,7 +76,7 @@ def test_mode_start_memory(case):
     handoff = "codeteam2 handoff /config/example.toml --read"
     assert result is None
     assert "reports/handoff.md" not in text
-    if case in ("handoff", "seat", "ordered"):
+    if case in ("handoff", "seat", "ordered", "no-seat", "team-unbuilt", "team-unread"):
         assert "Your handoff (2026-12-15)" in text
         assert handoff in text
     elif case.startswith("compact"):
