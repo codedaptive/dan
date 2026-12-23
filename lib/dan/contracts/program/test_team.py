@@ -52,6 +52,9 @@ effort = "medium"
 [land]
 v55 = {str(v55).lower()}
 enabled = {str(v55).lower()}
+[seats]
+orchestrator = "Orc-Fixture"
+coordinator = "Coord"
 [env]
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "50"
 EXAMPLE = "~/base"

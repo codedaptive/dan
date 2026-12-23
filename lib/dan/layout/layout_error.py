@@ -1,0 +1,2 @@
+class LayoutError(ValueError):
+    pass

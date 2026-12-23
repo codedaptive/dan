@@ -15,6 +15,7 @@ _DEFAULTS = {
     "security_reviewer": "Security reviewer",
     "coordinator": "Coordinator",
     "docs": "Docs",
+    "docs_review": "docs-review",
 }
 
 
@@ -22,10 +23,16 @@ def seat_name(manifest: Mapping, seat: str, zone: str | None = None) -> str:
     """Return the seat's name from `manifest["seats"]` or its default; `coordinator` with a zone gets `-<zone>`."""
     if seat not in _DEFAULTS:
         raise ValueError(f"unknown seat key: {seat!r}")
-    name = manifest.get("seats", {}).get(seat, _DEFAULTS[seat])
+    name = manifest.get("seats", {}).get(seat) or _DEFAULTS[seat]
     if seat == "coordinator" and zone is not None:
         return f"{name}-{zone}"
     return name
+
+
+def seat_is_set(manifest: Mapping, seat: str) -> bool:
+    if seat not in _DEFAULTS:
+        raise ValueError(f"unknown seat key: {seat!r}")
+    return bool(manifest.get("seats", {}).get(seat))
 
 
 def loop_seat_name(m: Mapping, seat: str, zone: str | None = None) -> str:

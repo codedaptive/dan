@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.manifest.seats import seat_name
+from dan.manifest.seats import seat_is_set, seat_name
 
 
 @pytest.mark.parametrize("manifest,seat,zone,expected", [
@@ -23,10 +23,14 @@ from dan.manifest.seats import seat_name
     pytest.param({}, "coordinator", "shared", "Coordinator-shared", id="default-coordinator-zone"),
     pytest.param({}, "docs", None, "Docs", id="default-docs"),
     pytest.param({"seats": {"docs": "Scribe"}}, "docs", None, "Scribe", id="set-docs"),
+    pytest.param({}, "docs_review", None, "docs-review", id="default-docs-review"),
+    pytest.param({"seats": {"docs_review": "Second look"}}, "docs_review", None, "Second look", id="set-docs-review"),
     pytest.param({}, "docs", "shared", "Docs", id="docs-zone-ignored"),
     pytest.param({"orc_name": "Orc-X", "guard": "Kong"}, "orchestrator", None, "Orchestrator", id="ignore-orc-name"),
     pytest.param({"orc_name": "Orc-X", "guard": "Kong"}, "reviewer", None, "Reviewer", id="ignore-guard"),
     pytest.param({"seats": {"designer": "Design"}}, "reviewer", None, "Reviewer", id="missing-seat-key"),
+    pytest.param({"seats": {"orchestrator": ""}}, "orchestrator", None, "Orchestrator", id="empty-orchestrator"),
+    pytest.param({"seats": {"coordinator": ""}}, "coordinator", "shared", "Coordinator-shared", id="empty-coordinator-zone"),
 ])
 def test_seat_name(manifest, seat, zone, expected):
     assert (seat_name(manifest, seat) if zone is None else seat_name(manifest, seat, zone)) == expected
@@ -35,3 +39,20 @@ def test_seat_name(manifest, seat, zone, expected):
 def test_seat_name_unknown():
     with pytest.raises(ValueError):
         seat_name({}, "unknown")
+
+
+@pytest.mark.parametrize("manifest,seat,expected", [
+    pytest.param({"seats": {"docs": "Scribe"}}, "docs", True, id="set"),
+    pytest.param({"seats": {"docs": ""}}, "docs", False, id="empty-docs"),
+    pytest.param({"seats": {"orchestrator": ""}}, "orchestrator", False, id="empty-orchestrator"),
+    pytest.param({"seats": {"docs_review": "Second look"}}, "docs_review", True, id="set-docs-review"),
+    pytest.param({"seats": {"designer": "Design"}}, "docs", False, id="key-left-out"),
+    pytest.param({}, "docs", False, id="no-seats-table"),
+])
+def test_seat_is_set(manifest, seat, expected):
+    assert seat_is_set(manifest, seat) is expected
+
+
+def test_seat_is_set_unknown():
+    with pytest.raises(ValueError):
+        seat_is_set({"seats": {"unknown": "X"}}, "unknown")

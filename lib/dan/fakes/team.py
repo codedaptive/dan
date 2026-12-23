@@ -5,6 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.manifest import launch, reader
+from dan.manifest.seat_display import seat_display
 from dan.model.team import (
     LanePaths,
     LaunchConfig,
@@ -97,8 +98,7 @@ class FakeSeats:
         model = m.get("model", "")
         mode = m.get("lane_permission_mode", m.get("permission_mode", ""))
         if key == "orc":
-            product = m["product"]
-            display = m.get("orc_name") or f"Orc-{product[:1].upper()}{product[1:]}"
+            display = seat_display(m, key, team["lanes"])
             cwd, folder = self._tier("design"), root / "design" / display
             agent, model = m.get("orc_agent", ""), m.get("orc_model", model)
             mode = m.get("orc_permission_mode", m.get("permission_mode", ""))
@@ -119,7 +119,7 @@ class FakeSeats:
         else:
             cwd, folder = self._lane_cwd(key, team["lanes"][key]), self.data.workcrews / key
             spec = self._lane_class(key) or {}
-            display, agent = f"Coord-{key}", spec.get("coder", m.get("lane_coder", "bilby-mid"))
+            display, agent = seat_display(m, key, team["lanes"]), spec.get("coder", m.get("lane_coder", "bilby-mid"))
             model = spec.get("model", m.get("lane_model", model))
         slug = re.sub("[^A-Za-z0-9]", "-", str(cwd))
         transcript = self._path("~/.claude/projects") / slug / f"{resume_sid}.jsonl" if resume_sid else None

@@ -44,7 +44,7 @@ def _create(files: Files, path: Path, backend: str) -> str:
         files.unlock(token)
 
 
-def team_memory(manifest: Team, manifest_path: str, team_home: Path, team: str, user_home: Path) -> TeamMemory:
+def team_memory(manifest: Team, manifest_path: str, team_home: Path, user_home: Path) -> TeamMemory:
     key = MemoryBackend.key(manifest, manifest_path)
     files = LocalFiles()
     path = team_home / _BACKEND_FILE
@@ -57,4 +57,5 @@ def team_memory(manifest: Team, manifest_path: str, team_home: Path, team: str, 
     memory = TeamMemoryFiles(files, team_home)
     if backend == "files":
         return memory
+    team = manifest.get("product") or Path(manifest_path).stem
     return MootTeamMemory(HttpNet(), team, manifest.get("product", ""), memory)
