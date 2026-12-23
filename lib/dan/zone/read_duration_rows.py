@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 DURATION_LINE = re.compile(r"^\s*(\d+(?:\.\d+)?)s\s+(setup|call|teardown)\s+(\S.*?)::")
+DURATIONS_HEADER = re.compile(r"^=+ slowest (?:\d+ )?durations =+$")
 LEG_LINE = "test-one: run "
 LEG_END = re.compile(r"^(?:ok  |FAIL) (\S+) \((?:exit -?\d+, )?(\d+(?:\.\d+)?) s\)$")
 
@@ -24,7 +25,7 @@ def _rootdir(words: list[str], root: Path) -> str:
     return os.path.normpath(root / rootdir)
 
 
-def _duration_rows(lines: list[str], root: Path) -> Iterator[tuple[str, str, float]]:
+def read_duration_rows(lines: list[str], root: Path) -> Iterator[tuple[str, str, float]]:
     leg = str(root)
     for line in lines:
         if line.startswith(LEG_LINE):
@@ -35,7 +36,3 @@ def _duration_rows(lines: list[str], root: Path) -> Iterator[tuple[str, str, flo
             yield path, line[m.end(3):], float(m.group(1))
         elif not leg and (m := LEG_END.match(line)):
             yield os.path.normpath(m.group(1)), "", float(m.group(2))
-
-
-def _ranked_seconds(seconds: dict[str, float]) -> dict[str, float]:
-    return dict(sorted(((p, round(s, 2)) for p, s in seconds.items()), key=lambda item: -item[1]))
