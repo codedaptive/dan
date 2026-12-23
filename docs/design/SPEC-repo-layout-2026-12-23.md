@@ -52,7 +52,8 @@ output = ["scratchpad/**", "**/__pycache__/**"]
 ```
 
 - **`top`:** every entry allowed at the repository's top level, files and folders by name. Any other top-level entry
-  is outside the layout.
+  is outside the layout. A file at the top level that `top` names is inside the layout on its own, with no glob. A
+  folder `top` names only lets the folder exist: the files in it go by their root's globs, as below.
 - **`[[root]]`:** a place and what may live in it. `path` is a glob naming one or more folders; each folder it matches
   is a root. The other keys are kinds: `sources`, `tests`, `docs`, `scripts`, `data` and `output`. Each holds globs
   for the files of that kind, relative to the root.
@@ -113,7 +114,9 @@ House design rule 1: the lowest kit that covers every caller.
 - **The callers:** land (G1 through `tool-check`, G4, G6, and the `layout` verb), hooks (the zone guard's write and
   after-call checks) and loop (patrol's daily drift report). Each reads the file through its own `Files` port and
   lists paths through its own git port.
-- **One contract test suite** for the matcher's rules: the deepest root, no fallback, `top`, the glob forms, `output`.
+- **Unit tests (ZUTs) for the matcher's rules:** the deepest root, no fallback, `top`, the glob forms and `output`,
+  in `tests/unit/test_dan_layout_rules.py`. The matcher is pure code with one implementation and no interface, so it
+  has no fake and no contract suite.
 
 ## 6. Done
 
