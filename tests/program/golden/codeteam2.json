@@ -21,7 +21,7 @@
   },
   "watch w0.toml orc --now": {
     "exit": 0,
-    "stdout": "nothing waiting for Orc-Sample. Messages arrive as prompts beginning with [codeteam]; no watcher is needed.\n",
+    "stdout": "nothing waiting for Orchestrator. Messages arrive as prompts beginning with [codeteam]; no watcher is needed.\n",
     "stderr": ""
   },
   "lists w0.toml": {

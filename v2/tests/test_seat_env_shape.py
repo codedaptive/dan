@@ -11,7 +11,7 @@ from dan.team.constants import CT_HOME
 from dan.team.team import Team
 
 
-@pytest.mark.parametrize("key,kind,display", [("orc", "staff", "Orc-Fixture"), ("alpha", "lane", "Coord-alpha")])
+@pytest.mark.parametrize("key,kind,display", [("orc", "staff", "Orchestrator"), ("alpha", "lane", "Coordinator-alpha")])
 def test_seat_env_shape(tmp_path, team_inputs, key, kind, display):
     team = Team(*team_inputs(tmp_path, lanes=["alpha"], manifest={
         "orc_agent": "test-agent", "lane_coder": "test-agent", "permission_mode": "acceptEdits",
@@ -24,7 +24,7 @@ def test_seat_env_shape(tmp_path, team_inputs, key, kind, display):
     assert result["flags"][:len(prefix)] == prefix
     assert result["flags"][len(prefix)] == "--settings"
     assert json.loads(result["flags"][len(prefix) + 1]) == result["settings"]
-    folder = "design/Orc-Fixture" if kind == "staff" else "workcrews/alpha"
+    folder = "design/Orchestrator" if kind == "staff" else "workcrews/alpha"
     assert result["settings"] == {
         "autoMemoryDirectory": str(tmp_path / folder / "ledger/memory/auto"),
         "worktree": {"baseRef": "head"},

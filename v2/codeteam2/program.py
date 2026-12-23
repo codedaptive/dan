@@ -55,7 +55,7 @@ def open_team(manifest, *, session=None):
     team.mirror = Mirror(legacy.repo, legacy.m, legacy.prefix, legacy.exchange, legacy.integration,
                          legacy.base, legacy.lab)
     team.memory = LazyTeamMemory(partial(team_memory, team.data.manifest, team.manifest, team.home,
-                                         team.product, Path.home()))
+                                         Path.home()))
     return team
 
 

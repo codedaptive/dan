@@ -17,6 +17,7 @@ def teams(tmp_path):
     loop.files.write(tmp_path / "aaa.toml", b"\xff\xfe")
     loop.files.write(tmp_path / "moot.toml", 'product = "moot"\n[seats]\norchestrator = "Boss"\n')
     loop.files.write(tmp_path / "tessera.toml", 'product = "tessera"\n[seats]\norchestrator = "Chief"\n')
+    loop.files.write(tmp_path / "empty-seat.toml", 'product = "empty-seat"\n[seats]\norchestrator = ""\n')
     return {
         "tessera": SimpleNamespace(product="tessera", manifest=str(tmp_path / "tessera.toml"),
                                    t=SimpleNamespace(m={"seats": {"orchestrator": "Chief"}})),
@@ -43,7 +44,7 @@ def teams(tmp_path):
     pytest.param("tessera", "Orc-Ting", "NOTE", "teams/ting-team.toml", id="checkout-peer"),
     pytest.param("tessera", "Boss", "NOTE", "moot.toml", id="peer-seat"),
     pytest.param("tessera", "boss", "NOTE", "moot.toml", id="peer-seat-case-insensitive"),
-    pytest.param("tessera", "Orchestrator", "NOTE", None, id="peer-default-is-not-address"),
+    pytest.param("tessera", "Orchestrator", "NOTE", None, id="peer-default-and-blank-orchestrator-are-not-address"),
     pytest.param("tessera", "Orchestrator", "NOTE", "explicit-default.toml", id="peer-explicit-default-seat"),
     pytest.param("tessera", "Chief", "NOTE", None, id="own-seat"),
 ])

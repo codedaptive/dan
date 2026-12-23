@@ -30,7 +30,7 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
     settings = words[words.index("--settings") + 1]
     auto = json.dumps(["$defaults"] + list(team.ports.seats.environment)).replace(str(tmp_path), "<TMP>").replace(str(CT_HOME), "<CT_HOME>")
     settings = settings.replace(auto, "<AUTO_MODE>")
-    location = "workcrews/alpha" if key == "alpha" else "design/Orc-Fixture"
+    location = "workcrews/alpha" if key == "alpha" else "design/Orchestrator"
     expected_settings = (
         '{"autoMemoryDirectory": "<TMP>/team/' + location + '/ledger/memory/auto", '
         '"worktree": {"baseRef": "head"}, "statusLine": {"type": "command", "command": '
@@ -41,7 +41,7 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
     script = script.replace(shlex.quote(settings.replace("<AUTO_MODE>", auto)), "<SETTINGS>")
     if key == "alpha":
         display, cwd, extra_env, agent, add_dir = (
-            "Coord-alpha", "<TMP>/team/workcrews/alpha/fixture-exchange-alpha/pkg/alpha",
+            "Coordinator-alpha", "<TMP>/team/workcrews/alpha/fixture-exchange-alpha/pkg/alpha",
             "export CLAUDE_CODE_TASK_LIST_ID=fixture-alpha\nexport ADDED=overlay\n"
             "export CLAUDE_CODE_RETRY_WATCHDOG=1\nexport CODETEAM_ZONE=pkg/alpha\n"
             "export ZONE_TEST='make check'\nexport CODETEAM_OWNS=pkg/a:pkg/b\n"
@@ -52,7 +52,7 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
         remove = ""
     else:
         display, cwd, extra_env, agent, add_dir = (
-            "Orc-Fixture", "<TMP>/repo", "export CLAUDE_CODE_TASK_LIST_ID=fixture-orc\n"
+            "Orchestrator", "<TMP>/repo", "export CLAUDE_CODE_TASK_LIST_ID=fixture-orc\n"
             "export CLAUDE_CODE_RETRY_WATCHDOG=1\n", "", "<TMP>/team")
         remove = "export REMOVE_ME=original\n"
     expected = (

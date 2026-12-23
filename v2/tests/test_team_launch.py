@@ -1,6 +1,7 @@
 # codechi:test rit
 """Launch export, resume and home isolation rules with in-memory sessions."""
 import os
+import pwd
 import re
 import shlex
 import uuid
@@ -50,7 +51,11 @@ def test_write_launch_script_uses_isolated_home(tmp_path, team_inputs, check):
     if check == "env-expanded":
         assert f"export EXAMPLE_PATH={home / 'e'}" in script
     else:
-        assert os.path.expanduser("~") not in script.replace(str(tmp_path), "")
+        script = script.replace(str(tmp_path), "")
+        no_real_home = pwd.getpwuid(os.getuid()).pw_dir not in script
+        no_process_home = os.path.expanduser("~") not in script
+        assert no_real_home
+        assert no_process_home
 
 
 def launch_exports(team_inputs, d, key, land=False, env=None):
