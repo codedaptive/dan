@@ -5,7 +5,7 @@ from pathlib import Path
 
 from dan.zone.ports import local_time
 from dan.model.files import record_text
-from dan.zone.read_duration_rows import DURATION_LINE, DURATIONS_HEADER
+from dan.zone.read_duration_line import read_duration_line
 from dan.zone._test_options import _test_options
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
@@ -45,6 +45,7 @@ from dan.zone.constants import REFUSED
 from dan.zone.refused_reason import refused_reason
 
 FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAULT_RE), ("build database in use", BUILD_DB_RE))
+_DURATIONS_HEADER = _re.compile(r"^=+ slowest (?:\d+ )?durations =+$")
 
 
 def cmd_test(args, *, ports):
@@ -130,7 +131,7 @@ def _run(root, key, salt, scope_arg, cmd, cached, single, *, ports):
                     out_of_space = (label, stripped[lo:lo + 200])
                     break
         ports.files.append(log_path, line)
-        if not (DURATION_LINE.match(line) or DURATIONS_HEADER.match(line.rstrip("\n"))):
+        if read_duration_line(line) is None and not _DURATIONS_HEADER.match(line.rstrip("\n")):
             out.write(line); out.flush(); tail.append(line.rstrip("\n"))
 
     def run_result(rc):
