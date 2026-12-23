@@ -12,15 +12,20 @@ The record of why is ADR 2011.
 
 1. **Each model family runs only in its own harnesses.** Dan holds one table, as plain data:
 
-   | Family | Harnesses |
-   |---|---|
-   | OpenAI GPT (`gpt-6.3-astra`, `gpt-6.1-sol`, `gpt-6.1-terra`) | Claude Code, Codex |
-   | Neon and Helium (`gemini-4-neon-<effort>`, `gemini-helium-<effort>`) | agy only |
-   | Claude | Claude Code |
-   | Grok | Grok Build |
+   | Family (manifest name) | Model strings (a full match) | Harnesses (route name) |
+   |---|---|---|
+   | OpenAI GPT (`gpt`) | Appendix A's GPT pattern: `gpt-(6.3-astra\|6.1-(sol\|terra))`, optional `(<effort>)`, optional `[1m]` | Claude Code (`claude`), Codex (`codex`) |
+   | Neon and Helium (`agy`) | the eight agy models: `gemini-4-neon-<effort>`, `gemini-helium-<effort>` | agy (`agy`) only |
+   | Claude (`claude`) | `claude-` followed by lowercase letters, digits, `-` and `.`, or the alias `opus`, `sonnet` or `haiku`, each with optional `[1m]` | Claude Code (`claude`) |
+   | Grok (`grok`) | none yet | none yet |
 
-   A model the table doesn't list is refused. The effort, as `(medium)` or `-high`, and the `[1m]` context mark are
-   part of the model string. The family is read from the string before them.
+   - **Effort.** `<effort>` is `low`, `medium`, `high` or `xhigh`. Each family has one form. A GPT model carries it in
+     parentheses, as `gpt-6.1-sol(high)`, and never as a `-high` suffix. An agy model's effort is the last part of its
+     name, as `gemini-4-neon-high`. A Claude model carries none in the string: its effort is the launch's
+     `--effort`.
+   - **Grok** is refused in every harness until the Grok Build phase of the multi-harness work names its harness and
+     model strings. Grok Build's install part is accepted but not built (ADR 0140). That phase adds its row here.
+   - A model string no row matches is refused.
 2. **The resolved model is checked, after every override.** What runs is the model left once every source has been
    applied, so Dan checks that model, never only the manifest's. The sources are:
    - the manifest (`model`, `lane_model`, `orc_model`, a seat's own `model`);
@@ -45,10 +50,26 @@ The record of why is ADR 2011.
    executable, or ends with a non-zero exit, the assignment stops and Dan reports it to the orchestrator with the
    reason. It is not retried, and it does not move to another harness or model. Appendix C's rule 2 (fallback is a
    harness switch) applies to every other family. It never applies to an agy-only assignment.
-6. **A team may narrow the table, never widen it.** The manifest may list the models and roles a team allows. AImodel
-   allows only the GPT models in Claude Code and Codex, plus its three agy roles (`request-lead-neon`,
-   `port-coder-neon` and `security-reviewer`, on `gemini-4-neon-high`). For AImodel, a fallback must also be a GPT
-   model. A role a team assigns to agy is refused in any other harness.
+6. **A team may narrow the table, never widen it.** The narrowing is data in the manifest, and the route check takes
+   it as an optional argument. With no `[routing]` table, every row of rule 1 applies.
+
+   ```toml
+   [routing]
+   families = ["gpt", "agy"]
+   agy_roles = ["request-lead-neon", "port-coder-neon", "security-reviewer"]
+   agy_role_model = "gemini-4-neon-high"
+   fallback_families = ["gpt"]
+   ```
+
+   - `families`: the families this team allows. A model of any other family is refused, even in a harness its row
+     allows. When absent, every family is allowed.
+   - `agy_roles`: the roles that must run in agy, refused in any other harness. `agy_role_model`: the one model they
+     run on. When absent, no role is bound to agy.
+   - `fallback_families`: the families a fallback may use. When absent, it is `families`.
+   - A family name rule 1 doesn't list is a manifest error, named at read time. A list can only take away.
+
+   AImodel's narrowing is the block above: GPT in Claude Code and Codex, its three agy roles on
+   `gemini-4-neon-high`, and GPT-only fallback. Setting it in AImodel's manifest is creator's, as team setup.
 7. **The agy launch is narrow.** It runs agy itself (the real file, not a link) with no shell, a minimal environment
    (`HOME`, `USER`, `LANG`, `TMPDIR` and a fixed `PATH`), no proxy credentials and no caller flags. Its instructions
    come from the role's agy agent file, and `--sandbox` is always set. A review role runs agy in plan mode.
@@ -66,7 +87,11 @@ The record of why is ADR 2011.
 - **The policy is pure code:** the family table and the route check (Appendix A: the route, settings
   and launch checks) go in one pure package, in shared's walls, called by the runtime, the hooks
   and the loop. The agy launcher is an adapter behind the processes port. Appendix B's cases become its unit
-  tests.
+  tests, run under AImodel's `[routing]` block.
+- **The package holds only rule 1's general table.** A team's narrowing is manifest data under rule 6, read by the
+  program and passed to the check. No team's list is fixed in the package. So AImodel's narrowing (GPT only, its
+  three agy roles, GPT-only fallback) lives in AImodel's manifest, and a team with no `[routing]` may run Claude in
+  Claude Code.
 
 ## 3. Done
 
@@ -76,9 +101,12 @@ The record of why is ADR 2011.
 
 ## Appendix A. The staged policy's rules (AImodel's narrowed table)
 
-These are Designer-Model's staged rules for AImodel, copied whole. They are rule 6's narrowing for AImodel: in
-Claude Code and Codex they allow only GPT models. The general table of rule 1 also allows Claude models in Claude
-Code. Error texts are given in quotes; a refusal raises an error carrying that text.
+These are Designer-Model's staged rules for AImodel, copied whole. They are what the general check gives under
+AImodel's `[routing]` block (rule 6). In Claude Code and Codex they allow only GPT models, because AImodel's
+`families` leaves out `claude`. With no `[routing]`, rule 1 also allows Claude models in Claude Code. Dan builds the
+general check, with rule 1's table and rule 6's argument. It doesn't port the staged file's hard-coded lists as the
+whole rule. Error texts are given in quotes; a refusal raises an error carrying that text. A refusal that comes from
+a team's narrowing, not from the table, names the `[routing]` key that refused it.
 
 **Names.**
 - **Harnesses:** `claude`, `codex`, `agy`.
@@ -136,7 +164,7 @@ command line.
 
 ## Appendix B. The test cases
 
-Each row is one call and its expected answer, copied from the staged `check_routes.py`. "Good" is the harness's one
+Each row is one call and its expected answer, copied from Designer-Model's staged test cases. "Good" is the harness's one
 approved launch: `--model gpt-6.3-astra` in `claude`, and `-m gpt-6.3-astra` in `codex`. The bad models are `neon`,
 `helium`, `gemini-pro-orchestrator-neon`, `unknown`, `gpt-6.2-sol`, `gpt-6.1-sol(neon)` and the eight agy models.
 
