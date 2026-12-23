@@ -134,6 +134,5 @@ House design rule 1: the lowest kit that covers every caller.
 3. G1, G4 and G6 refuse a change that adds a file outside the layout, naming the allowed places.
 4. Patrol writes the drift report, and `codeteam-land layout` prints it.
 5. dan-2x has its own `layout.toml`, written by the designer from the current tree, and the report on `develop-2.x`
-   is empty or each line has a conversion order. Written 2026-12-23: its only drift is the 21 work reports under
-   `docs/reports/` and `zone/docs/reports/`, which are left out because work products stay out of the repository
-   (Bob, 2026-12-23).
+   is empty or each line has a conversion order. Work reports are excluded from the layout because work products
+   stay out of the repository (Bob, 2026-12-23); the reports formerly under `docs/reports/` have been removed.
