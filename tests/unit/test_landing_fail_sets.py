@@ -8,7 +8,7 @@ from dan.landing.checks import comparison
 from dan.landing.folders import membership
 from dan.landing.land_files import HOLDS_FILE, SETS_FILE
 from dan.landing.landing import failure, unapproved
-from test_landing_g7_base_reds import base_red_case
+from dan.testing.base_red_case import base_red_case  # noqa: F401
 
 
 @pytest.mark.parametrize("case", ["stamp", "sets-file", "head-partner", "transitive", "none-whole", "held"])
@@ -102,9 +102,10 @@ def test_fail_batch_keeps_partner_sets(base_red_case, monkeypatch, case):
     assert landings == expected.get(case, [["E", "F", "G", "H"]])
 
 
-def test_off_path_fail_keeps_held_out(base_red_case, monkeypatch):
+@pytest.mark.parametrize("case", ["held-out", "partner-request", "partner-approval", "partner-output", "all-skipped"])
+def test_off_path_fail_keeps_held_out(base_red_case, monkeypatch, case):
     ports, team, original, folder = base_red_case
-    zones = ["alpha", "bravo", "charlie", "delta"]
+    zones = ["alpha", "bravo"] if case == "all-skipped" else ["alpha", "bravo", "charlie", "delta"]
     members = [dict(change_id=change, zone=zone, commit=f"squash-{change}", position=original["position"])
                for change, zone in zip("ABCD", zones)]
     team.zones = {zone: [f"tests/{zone}"] for zone in zones}
@@ -113,13 +114,14 @@ def test_off_path_fail_keeps_held_out(base_red_case, monkeypatch):
                          {"commit_id": member["commit"], "zone": member["zone"]})
     rec = {"batch": members, "base": original["base"], "position": original["position"],
            "result_ids": original["result_ids"], "changed": []}
-    team.save_record(team.dir / HOLDS_FILE, {"C": {"zone": "charlie", "by": "Nagatha",
+    held_id, held_zone = ("A", "alpha") if case == "all-skipped" else ("C", "charlie")
+    team.save_record(team.dir / HOLDS_FILE, {held_id: {"zone": held_zone, "by": "Nagatha",
                      "at": "2026-12-22T06:00:00-06:00", "because": "awaiting review"}})
     ports.zone_set = partial(membership.zone_set, ports)
     git, repo = ports.git_history, str(team.repo)
     commit = git.commit_tree(repo, git.write_tree(repo), (rec["base"],), "joined\n\nRequest: wo-B")
     git.update_ref(repo, "refs/heads/zone/bravo", commit)
-    team.save_record(team.wo_file("wo-B"), {"zone": "bravo", "joined": "now", "partners": ["charlie"]})
+    team.save_record(team.wo_file("wo-B"), {"zone": "bravo", "joined": "now", "partners": [held_zone]})
     ports.jin.tests_for = Mock(return_value=[])
     ports.jin.prove = Mock(return_value={
         "exit": 0, "inventory": 1, "answered": 0, "ran": 1, "remaining": 0,
@@ -136,10 +138,29 @@ def test_off_path_fail_keeps_held_out(base_red_case, monkeypatch):
 
     monkeypatch.setattr(comparison.landing_assemble, "land_batch", land_batch)
     monkeypatch.setattr(comparison.publication_reset, "reset_landing", Mock(return_value=rec["base"]))
-    monkeypatch.setattr(comparison.landing_waiting, "wait_for_verdict", Mock())
-    failure.fail_batch(ports, team, rec, folder, ["test_something_red"])
+    wait = Mock()
+    monkeypatch.setattr(comparison.landing_waiting, "wait_for_verdict", wait)
+    if case == "all-skipped":
+        runs = comparison._one_out(ports, team, rec, folder, "land-verdict", ["test_something_red"],
+                                   [[members[0]], [members[1]]])
+        assert runs == ["without A: held A", "without B: held A"]
+        return
 
+    failure.fail_batch(ports, team, rec, folder, ["test_something_red"])
     assert landings
     assert all("C" not in changes and "B" not in changes for changes in landings)
     assert ports.files.exists(team.dir / "approvals" / "squash-C.json")
     assert emitted.count("held C: awaiting review; not re-staged") == 1
+    assert not any(to == "Coord-charlie" and kind == "REQUEST" for to, kind, _ in team.notifications)
+    if case != "held-out":
+        wait.assert_called_once()
+    if case == "partner-request":
+        requests = [text for to, kind, text in team.notifications if to == "Coord-bravo" and kind == "REQUEST"]
+        assert len(requests) == 1
+        assert "B comes back with its partner charlie C: held" in requests[0]
+        assert "it lands again with its partners once they are fixed and squashed again" in requests[0]
+    elif case == "partner-approval":
+        assert not ports.files.exists(team.dir / "approvals" / "squash-B.json")
+    elif case == "partner-output":
+        assert emitted.count("returned B: with its partner C; back to zone/bravo") == 1
+        assert not any(line.startswith("failed B:") for line in emitted)

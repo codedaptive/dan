@@ -5,12 +5,12 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 
-import dan.landing.landing.failure as landing_failure
 import dan.landing.landing.membership as landing_membership
 from dan.landing.land_files import (
     LANDING_FILE,
     OWED_FILE,
 )
+from dan.landing.landing.g7_fix_forward import g7_fix_forward
 from dan.landing.landing.placement import PLACE
 from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
@@ -34,7 +34,7 @@ def off_path_fix_forward(
     while entries:
         failure = entries[0]["failures"][0]
         where = re.match(PLACE, failure)
-        landing_failure.g7_fix_forward(ports, team, entries[0]["landing"], where and where.group(0), failure)
+        g7_fix_forward(ports, team, entries[0]["landing"], where and where.group(0), failure)
         del entries[0]["failures"][0]
         if not entries[0]["failures"]:
             del entries[0]

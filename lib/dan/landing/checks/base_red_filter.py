@@ -2,12 +2,12 @@ import re
 from pathlib import Path
 
 import dan.landing.checks.off_path as off_path
-import dan.landing.landing.failure as landing_failure
 from dan.landing.checks.bare_test_id import bare_test_id
 from dan.landing.checks.base_failure_lines import base_failure_lines
-from dan.landing.checks.held_failure import held_failure
 from dan.landing.checks.failure_mentions import failure_mentions
+from dan.landing.checks.held_failure import held_failure
 from dan.landing.folders.ting_index import forget_folder, index_folder
+from dan.landing.landing.g7_fix_forward import g7_fix_forward
 from dan.landing.landing.placement import PLACE
 from dan.landing.landing.workspace import team_env
 from dan.landing.shared.commands import die
@@ -46,9 +46,9 @@ def _suspects(rows: list[dict[str, str]], failures: list[str]) -> set[str]:
 
 def drop_base_reds(
     ports: LandingPorts, team: LandingTeam, rec: dict, folder: Path, failures: list[str]
-) -> list[str]:
+) -> tuple[list[str], list[str] | None]:
     if not jin2(team.m):
-        return failures
+        return failures, None
     paths = [bare_test_id(failure).partition(":")[0] for failure in failures]
     suspects = _suspects(base_rows(ports, team, rec["base"], paths), failures)
     base_lines = base_failure_lines(ports, team, rec) if suspects else []
@@ -56,9 +56,9 @@ def drop_base_reds(
     for failure in failures:
         if failure in suspects and held_failure(base_lines, failure):
             where = re.match(PLACE, failure)
-            landing_failure.g7_fix_forward(ports, team, rec, where and where.group(0), failure)
+            g7_fix_forward(ports, team, rec, where and where.group(0), failure)
         else:
             remaining.append(failure)
     if not remaining:
         off_path.off_path_no_new_failure(ports, team, rec, folder, "land-verdict", False, [])
-    return remaining
+    return remaining, base_lines if suspects else None
