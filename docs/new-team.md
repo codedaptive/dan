@@ -85,7 +85,7 @@ shows how to name the program and its test directories.
 Set `levels = ["zut", "zit", "rit"]` in `jin.toml`. Declare each test file with a
 `codechi:test <level>` comment before its code. Check the plan with
 `ccjin prove --level zut --plan`. Use `zut` in requests, `zit` in zones and `rit`
-at landing. Repeat the same proof while it exits 5.
+at landing. If the proof exits 5, repeat the same command once; a second exit 5 fails the gate with a `Work remains in <folder>. Run ccjin prove there until it no longer exits 5.` message.
 
 ## 8. Prepare the agents
 
