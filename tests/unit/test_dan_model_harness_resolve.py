@@ -13,9 +13,10 @@ ALL = {C, X, A, G}
     pytest.param("neon", "neon", id="neon"),
     pytest.param("neon-2(xhigh)", "neon", id="neon-effort"),
     pytest.param("helium-1", "helium", id="helium"),
-    pytest.param("claude-opus-5-5", None, id="claude"),
-    pytest.param("opus", None, id="opus"),
-    pytest.param("fable(max)", None, id="fable-effort"),
+    pytest.param("claude-opus-5-5", "anthropic", id="claude"),
+    pytest.param("opus", "anthropic", id="opus"),
+    pytest.param("fable(max)", "anthropic", id="fable-effort"),
+    pytest.param("grok-4", None, id="grok-unknown"),
 ])
 def test_family_of(model, expected):
     assert family_of(model) == expected
@@ -79,6 +80,8 @@ def test_fallback(selection, narrow, available, rule, harness, model):
     pytest.param(Selection(G, "opus"), [Setting("helper", model="gpt-6.1-sol")], None, C, "gpt-6.1-sol", True, id="peer-default-claude"),
     pytest.param(Selection(C, "opus"), [Setting("helper", model="neon")], "route", C, "neon", None, id="peer-neon-default-refused"),
     pytest.param(Selection(C, "opus"), [Setting("helper", model="grok-4")], None, C, "grok-4", True, id="unknown-vendor-is-peer"),
+    pytest.param(Selection(G, "grok-4"), [Setting("helper")], None, G, "grok-4", False, id="unknown-inherits-parent-model"),
+    pytest.param(Selection(G, "grok-4"), [Setting("helper", model="grok-4")], None, G, "grok-4", False, id="unknown-same-model-subagent"),
     pytest.param(Selection(C, "opus"), [Setting("helper", X, "sonnet")], None, X, "sonnet", True, id="same-vendor-other-harness-is-peer"),
 ])
 def test_delegate(parent, helper, rule, harness, model, peer):
