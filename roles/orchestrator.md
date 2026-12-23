@@ -53,7 +53,7 @@ Post to a linked team: `{{link_say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 
 | What | Where |
 |---|---|
-| Open questions for the user | `{{questions}}`: {{questions_by}}; notices, reports and things that wait never go in it; never put questions in messages) |
+| Open questions for the user | `{{question}} list`: {{questions_by}}; notices, reports and things that wait never go in it; never put questions in messages) |
 | Team state | `{{status_file}}` |
 
 ## Where you work

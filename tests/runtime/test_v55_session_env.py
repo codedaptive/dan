@@ -80,11 +80,17 @@ def test_land_template_missing_files_returns_none(runtime_session, team, tmp_pat
 
 
 
-def script_text(session, team):
+def script_text(session, team, recover=False):
     path = session.write_launch_script(
-        team, "orc", team.root, "Orc-Test", "", team.root / "role.md", "", "model", "sid", False,
+        team, "orc", team.root, "Orc-Test", "", team.root / "role.md", "", "model", "sid", False, recover,
     )
     return session.ports.files.read_text(path)
+
+
+def test_recover_launch_prompt_reads_handoff(runtime_session, team):
+    script = script_text(runtime_session, team, recover=True)
+    assert f"{runtime_session.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} handoff {team.manifest} --read" in script
+    assert "reports/handoff.md" not in script
 
 
 def test_v55_path_and_jj_config(runtime_session, team):

@@ -13,9 +13,8 @@ effort="$(printf '%s' "$input" | jq -r '.effort.level // empty' 2>/dev/null)"
 if [ -n "$effort" ]; then
     line="${line:+$line  }Effort: ${effort}"
 fi
-if [ -n "$q" ] && [ -f "$q" ] && counts="$(
+if [ -n "$q" ] && [ -d "$q" ] && counts="$(
     PYTHONPATH="$(dirname "$0")${PYTHONPATH:+:$PYTHONPATH}" /opt/homebrew/bin/python3 -c '
-import os
 import sys
 from pathlib import Path
 from dan.adapters.files import LocalFiles
@@ -25,7 +24,7 @@ class Lenient(LocalFiles):
     def read_text(self, path, *, errors="replace") -> str:
         return super().read_text(path, errors=errors)
 
-memory = TeamMemoryFiles(Lenient(), Path(os.path.dirname(sys.argv[1])))
+memory = TeamMemoryFiles(Lenient(), Path(sys.argv[1]))
 print(len(memory.open_questions()), len(memory.stray_lines()))
 ' "$q" 2>/dev/null
 )"; then

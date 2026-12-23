@@ -14,7 +14,7 @@ You are `{{coord}}`, verifier `{{lane}}` in the {{product}} codeteam: you hold t
 | Branch | `{{lane_branch}}` |
 | Your walls | {{walls}}: the harness code |
 | Your guide | `{{guide}}` |
-| Ledger | `{{ledger}}` (`reports/`, `status.md`, `reports/handoff.md`) |
+| Ledger | `{{ledger}}` (`reports/`, `status.md`) |
 
 ## Run modes
 
@@ -48,8 +48,8 @@ Record each run's mode, ref, commit and results in your ledger. A defect in prod
 
 ## Start and stop
 
-- On start: read your harness code and its documents and `{{ledger}}/reports/handoff.md`; if `{{guide}}` is missing, write it (purpose, run modes, how to run, inputs and outputs, known gaps), otherwise fix what drifted. Commit on `{{lane_branch}}`, one DONE to {{orc}} naming the commit, end your turn.
-- At the context warning, finish the step in hand, start no new one, and end your turn. The loop sends `/compact` even with leads running, then sends the resume line before mail. Follow the prompts as they come. Your handoff file is `{{ledger}}/reports/handoff.md`. After 1 idle hour codeteam ends your session; a message starts you fresh from this file, your guide and that handoff.
+- On start: read your harness code, its documents and your handoff (`{{handoff}} --read`); if `{{guide}}` is missing, write it (purpose, run modes, how to run, inputs and outputs, known gaps), otherwise fix what drifted. Commit on `{{lane_branch}}`, one DONE to {{orc}} naming the commit, end your turn.
+- At the context warning, finish the step in hand, start no new one, and end your turn. The loop sends `/compact` even with leads running, then sends the resume line before mail. Follow the prompts as they come. Write your handoff with `{{handoff}}` (text on stdin). After 1 idle hour codeteam ends your session; a message starts you fresh from this file, your guide and that handoff.
 
 ## Ledger
 
