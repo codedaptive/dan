@@ -1,11 +1,14 @@
 import json, time
+from collections.abc import Callable
+from io import TextIOBase
 
+from dan.hooks.agent_effort_guard.lead_start_gate import lead_start_gate
 from dan.hooks.tool_kind import tool_kind
 
 _CODEX_NAMES = {"agent_type": "subagent_type", "task_name": "description", "reasoning_effort": "effort"}
 
 
-def main(stdin, session):
+def main(stdin: TextIOBase, session: Callable, dirty_folders: Callable | None = None) -> int:
     try:
         d = json.load(stdin)
     except ValueError:
@@ -15,7 +18,10 @@ def main(stdin, session):
     given = d.get("tool_input") or {}
     names = {} if d["tool_name"] in ("Agent", "Task") else _CODEX_NAMES
     inp = {names.get(k, k): v for k, v in given.items()}
-    return _judge(session(), d, inp, given, names)
+    ctx = session()
+    if lead_start_gate(ctx, inp, dirty_folders):
+        return 0
+    return _judge(ctx, d, inp, given, names)
 
 
 def _set_keys(inp):
