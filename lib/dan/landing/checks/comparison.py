@@ -13,43 +13,39 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.publication.reset as publication_reset
-from dan.landing.checks.bare_test_id import bare_test_id
 from dan.landing.checks.jin_again import jin_again
 from dan.landing.checks.jin_base_run import jin_base_run
-from dan.landing.folders.failed_ids import failed_ids
-from dan.landing.landing.held_out import held_out
+from dan.landing.checks.placed_ids import placed_ids
+from dan.landing.checks.trial_holds import TrialHolds
 from dan.manifest.landing import jin2
-from dan.ports.files import is_file
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def _rerun(ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict]) -> list[dict]:
+def _rerun(
+    ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict], *, exact: bool = False
+) -> list[dict]:
     run = checks_failures.rerun_g7_steps(ports, team, folder, rec, entries)
-    return checks_failures.failing_entries(entries, run)
+    return checks_failures.failing_entries(entries, run, exact=exact)
 
 
 def base_run(ports: LandingPorts, team: Team, rec: dict, folder: Path) -> tuple[list[dict], bool]:
-    entries = rec["g7_failures"]
-    rows = {row["step"]: row for row in rec.get("g7_result", {}).get("steps", [])}
-    for entry in entries:
-        if entry["tests"] or entry["check"] is not None or entry["step"] not in rows:
-            continue
-        ids = failed_ids(ports, folder, [rows[entry["step"]]])
-        if all(is_file(ports.files, folder / bare_test_id(test).partition("::")[0]) for test in ids):
-            entry["tests"] = ids
+    comparable = placed_ids(ports, team, folder, rec)
     publication_reset.reset_landing(ports, team, rec, folder)
-    again = _rerun(ports, team, folder, rec, entries)
-    return [entry for entry in entries if entry not in again], True
+    matched = _rerun(ports, team, folder, rec, comparable, exact=True) if comparable else []
+    if matched:
+        ports.emit(f"G7 on the base: {_named(matched)} fail there too")
+    return [entry for entry in rec["g7_failures"] if entry not in matched], True
 
 
 def off_path_failure(
-    ports: LandingPorts, team: Team, rec: dict, folder: Path, step: str, unowned: list[str], placeless: list[str]
+    ports: LandingPorts, team: Team, rec: dict, folder: Path, step: str, unowned: list[str], placeless: list[str],
+    *, base_lines: list[str] | None = None,
 ) -> None:
     """Compare failures on the base, then remove one landing group at a time."""
     again = None
     if jin2(team.m):
-        passing, backed = jin_base_run(ports, team, rec, folder, [*unowned, *placeless])
+        passing, backed = jin_base_run(ports, team, rec, folder, [*unowned, *placeless], base_lines=base_lines)
         again = partial(jin_again, ports, team, rec)
     else:
         passing, backed = base_run(ports, team, rec, folder)
@@ -99,16 +95,14 @@ def _one_out(
     *, again=None,
 ) -> list[str] | None:
     """Exclude holds and their partners from every trial, then remove one eligible group at a time."""
-    members = landing_membership.landing_members(rec)
-    held, back = held_out(ports, team, members, ())
-    excluded = held | back.keys()
-    members = [member for member in members if member["change_id"] not in excluded]
+    holds = TrialHolds(ports, team, landing_membership.landing_members(rec))
     runs = []
     for group in groups:
         out = [member["change_id"] for member in group]
-        if not excluded.isdisjoint(out):
+        if skipped := holds.skipped_run(out):
+            runs.append(skipped)
             continue
-        rest = [member for member in members if member["change_id"] not in out]
+        rest = [member for member in holds.eligible if member["change_id"] not in out]
         where, landed = landing_assemble.land_batch(
             ports, team, [m["change_id"] for m in rest], zones={m["change_id"]: m["zone"] for m in rest}
         )
@@ -120,6 +114,7 @@ def _one_out(
         failed = again(where, passing) if again else _rerun(ports, team, where, rec, passing)
         if not failed:
             _send_back(ports, team, group, passing)
+            holds.send_partners_back(ports, team)
             landing_waiting.wait_for_verdict(
                 ports, team, None if "batch" in landed else landed["change_id"], landed, where, step
             )
@@ -155,6 +150,8 @@ def _send_back(ports: LandingPorts, team: Team, group: list[dict], passing: list
 
 def _named(entries: list[dict] | list[str]) -> str:
     return "; ".join(
-        entry if isinstance(entry, str) else ", ".join(entry["tests"]) or entry["check"] or entry["step"]
+        entry if isinstance(entry, str) else
+        f"{', '.join(entry['unplaced']) or entry['step']} (not compared on the base)" if "unplaced" in entry else
+        ", ".join(entry["tests"]) or entry["check"] or entry["step"]
         for entry in entries
     )

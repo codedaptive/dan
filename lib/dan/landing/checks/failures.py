@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 
 from dan.failures.integration import step_failed
@@ -15,47 +16,61 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def failing_entries(entries: list[dict], run: list[dict]) -> list[dict]:
-    """The entries ({"step", "check", "tests"}, as g7_test_failures gives them) that fail in run, a run's failure
-    entries: an entry with tests when each of its tests fails in run under the same step; one with no tests by its
-    check when it has one (run holds that check under the same step), else by its step (run holds any failure of that
-    step). A step run fails whole (check None, tests []) names no test, so it fails no entry that names tests."""
+def failing_entries(entries: list[dict], run: list[dict], *, exact: bool = False) -> list[dict]:
+    """Exact (the base comparison): named tests by every ID the run names, other failures by the same outcome of
+    their step. Otherwise (a trial): any failure of the step, and a run naming no test fails every test it ran."""
     failed = (
-        {(r["step"], "step") for r in run}
+        {(r["step"], "outcome", r.get("outcome", "FAIL")) for r in run}
         | {(r["step"], "check", r["check"]) for r in run}
-        | {(r["step"], "test", test) for r in run for test in r["tests"]}
+        | {(r["step"], "test", test) for r in run
+           for test in (r["tests"] or ([] if exact else r.get("requested", [])))}
     )
-    return [entry for entry in entries if failed.issuperset(_keys(entry))]
+    if not exact:
+        failed |= {(r["step"], "step") for r in run}
+    return [entry for entry in entries if failed.issuperset(_keys(entry, exact))]
 
 
-def _keys(entry: dict) -> set[tuple]:
+def _keys(entry: dict, exact: bool) -> set[tuple]:
     if entry["tests"]:
         return {(entry["step"], "test", test) for test in entry["tests"]}
     if entry["check"] is not None:
         return {(entry["step"], "check", entry["check"])}
+    if exact:
+        return {(entry["step"], "outcome", entry.get("outcome", "FAIL"))}
     return {(entry["step"], "step")}
 
 
 def _rerun_plan(ports: LandingPorts, team: Team, rec: dict, entries: list[dict]) -> dict[tuple[str, str], list[str]]:
     recorded = {step["step"]: step["command"] for step in rec["g7"]}
     steps: dict[tuple[str, str], list[str]] = {}
+    crates: dict[str, list[str]] = {}
     whole = {entry["step"] for entry in entries if not entry["tests"]}
     for entry in entries:
         name = entry["step"]
         if name in whole:
             steps[name, recorded[name]] = []
             continue
-        zone = step_owner(team, name, ports=ports) if is_test_step(name) else "orc"
-        if lane_rec(team, zone).get("test"):
-            steps.setdefault((name, recorded[name]), []).extend(entry["tests"])
+        if entry.get("crate"):
+            crates.setdefault(name, []).extend(entry["tests"])
             continue
-        by_file: dict[str, list[str]] = {}
-        for test in entry["tests"]:
-            by_file.setdefault(bare_test_id(test).partition("::")[0], []).append(test)
-        commands = file_tests(ports, team, zone, "land", by_file)
-        for ids, (_, cmd) in zip(by_file.values(), commands, strict=True):
+        for cmd, ids in _test_commands(ports, team, name, recorded[name], entry["tests"]):
             steps.setdefault((name, cmd), []).extend(ids)
+    for name, ids in crates.items():
+        steps[name, recorded[name] + " CARGO_TEST_ARGS=" + shlex.quote("-- --exact " + " ".join(ids))] = ids
     return steps
+
+
+def _test_commands(ports: LandingPorts, team: Team, name: str, command: str, tests: list[str]):
+    zone = step_owner(team, name, ports=ports) if is_test_step(name) else "orc"
+    if lane_rec(team, zone).get("test"):
+        yield command, tests
+        return
+    by_file: dict[str, list[str]] = {}
+    for test in tests:
+        by_file.setdefault(bare_test_id(test).partition("::")[0], []).append(test)
+    commands = file_tests(ports, team, zone, "land", by_file)
+    for ids, (_, cmd) in zip(by_file.values(), commands, strict=True):
+        yield cmd, ids
 
 
 def rerun_g7_steps(ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict]) -> list[dict]:
@@ -66,6 +81,6 @@ def rerun_g7_steps(ports: LandingPorts, team: Team, folder: Path, rec: dict, ent
         name = result["name"]
         ports.emit(f"G7 rerun in {folder}: {name}: {result['outcome']}")
         if step_failed(result["outcome"]):
-            failed.append({"step": name, "check": None,
-                           "tests": requested and (failed_ids(ports, folder, [result]) or requested)})
+            failed.append({"step": name, "check": None, "outcome": result["outcome"], "requested": requested,
+                           "tests": failed_ids(ports, folder, [result]) if requested else []})
     return failed

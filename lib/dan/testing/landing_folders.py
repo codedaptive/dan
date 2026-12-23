@@ -2,6 +2,8 @@
 import sys
 from types import SimpleNamespace
 
+import pytest
+
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
@@ -20,3 +22,11 @@ def folder_case(*roots, **services):
     return SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, clock=clock, files=files, proc=FakeProc(clock, files=files),
                            git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
                            GATE=3, CONFLICT=2, **services)
+
+
+@pytest.fixture
+def landing_case():
+    from dan.fakes.team import RequestTeam
+
+    ports = folder_case()
+    return ports, RequestTeam(ports)
