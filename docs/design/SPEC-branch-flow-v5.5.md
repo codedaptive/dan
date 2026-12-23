@@ -44,6 +44,12 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 | Full build and test | Every test, including slow and validation tests, on alphaLLM |
 | squash | One commit holding a zone's finished work, on top of origin, with a permanent jj change ID |
 
+**A test's group is its folder** (Orc-Dan2x #2817, from shared's squash vvytsmkp). A test file's group is the
+deepest folder in its path named `unit`, `integration` or `validation` (`dan.paths.moves.folder_kind`). A file under
+none of these folders runs as a unit test. A marker in the file never sets its group, so a suite in a folder with no
+group name, such as `lib/dan/contracts/`, runs as unit tests whatever it is marked. To run a test as a zone
+integration test, put it in an `integration` folder; never mark it.
+
 ## 3. Folders and indexes
 
 One jj repository per team on this Mac, colocated with the existing git repository. Every folder below is a jj workspace on it, so commits are shared without pushing or pulling.
@@ -100,7 +106,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - Tests fail: back to the coders.
 3. Move the zone forward to the request's last commit (`jj bookmark move <zone> --to <request tip>`). No push: the zone only moves forward.
    - **Nothing to join** (shared's join-no-commits-not-joined, Kong #33405, Orc-Dan #33407). A request with no commits of its own has nothing to move. The join answers `not-joined`, the zone stays where it is, and step 4 does not run: the folder and its branch are kept. The folder may hold edits the lead never saved, and removing it would lose them. The lead saves and joins again, or gives the folder up with `folder-remove --drop` (step 4).
-4. The join removes the RWT and its build output as soon as step 3 succeeds (`jj workspace remove <RWT>`): its commits are in the zone by then, so nothing is lost. A request that is closed or withdrawn has its RWT removed the same way. On a team whose history is `ccwuji`, Wuji refuses to remove a request folder whose work never joined, since its branch is not in the zone. Such a folder, given up, is removed with `codeteam-land <manifest> folder-remove <wo> --drop --reason <why>` (creator #28913, Orc-Codeteam-jj #28916, Coord-land #29274). That runs `ccwuji folder remove <path> --drop`, which keeps the branch's tip under `refs/wuji/dropped/` (Wuji ADR 0071), so nothing is lost. The reason is kept in the request's retired record. Without `--drop` the folder is refused, as before. The tool does this, and no agent is told (Bob, 2026-11-23, creator #14918 part 4 and #14925: "work is done and committed, then pushed to the zone worktree, and it's gone").
+4. The join removes the RWT and its build output as soon as step 3 succeeds (`jj workspace remove <RWT>`): its commits are in the zone by then, so nothing is lost. It first runs `make zone-clean` there (§28 step 2). The removal is part of the join, in the same step, never a later sweep (Bob, 2026-12-15, creator #35013: "Disk is workflow, not a sweeper: when a request joins, its folder and its build output are removed in the same step"; Dan 1.x ADR 0158, ported by creator #2738). When the removal fails, the join still stands: it prints `kept <wo>: <reason>; folder-remove <wo> removes it` and exits 6 (joined, folder kept). The folder stays until `codeteam-land <manifest> folder-remove <wo>` removes it. No zone integration test run removes joined folders. A request that is closed or withdrawn has its RWT removed the same way. On a team whose history is `ccwuji`, Wuji refuses to remove a request folder whose work never joined, since its branch is not in the zone. Such a folder, given up, is removed with `codeteam-land <manifest> folder-remove <wo> --drop --reason <why>` (creator #28913, Orc-Codeteam-jj #28916, Coord-land #29274). That runs `ccwuji folder remove <path> --drop`, which keeps the branch's tip under `refs/wuji/dropped/` (Wuji ADR 0071), so nothing is lost. The reason is kept in the request's retired record. Without `--drop` the folder is refused, as before. The tool does this, and no agent is told (Bob, 2026-11-23, creator #14918 part 4 and #14925: "work is done and committed, then pushed to the zone worktree, and it's gone").
 5. A lead joins finished, committed work at once, even if something else is not ready: the zone's squash is what waits. A folder whose lead has ended without joining is joined by the tool if its work is committed, and abandoned otherwise; no message wakes anyone for it (Bob, creator #14925).
 
 ## 6. Stage 3: Zone integration tests
@@ -112,6 +118,13 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - **A failed receipt answers no verdict here either** (creator #29792, REQUIRED, from moot #29753, #29755, #29775 and #29783 and Orc-Jin #8183; Orc-Codeteam-jj #29801; creator #26919 item B). On a team that tests through ccjin, a check whose last receipt records `failed` or `broken` (ccjin's record of a fault of the machine), or `flaky` where flaky does not count, is not answered from it: G4 runs that check again with `ccjin run --fresh <check>`, as G7 does (§8 step 3, rule 2). A `proven` receipt still answers. `codeteam-land <manifest> zit <zone> --fresh` runs fresh each check G4 selects whose last receipt is anything but `proven`, a counted `flaky` included, for a fault of the machine rather than the code (a full disk, memory run out). A `proven` receipt answers even under `--fresh`: the charter's always-true 7 runs a check again only when the files it covers have changed or its last run failed (Bob, 2026-12-10, via creator #30157, decision 3 of the Dan gap list; Orc-Codeteam-jj #30163). At moot on 12-10, a check that failed on a machine fault was answered from its failed receipt at each zit ("nothing it covers has changed; not run again"), with no way to run it again, and moot's develop Rust fix waited behind it.
 3. Fail: the same request lead is resumed with the records, in a new RWT made at the zone's newest commit (Stage 1 step 1), which holds its joined commits; its old RWT went at its join (Stage 2 step 4; Bob, creator #14925).
 4. Pass: the zone may send its work to Kong (Stage 4).
+   - **A pass stands when the restore after it fails** (creator #2821, porting Dan 1.x's SPEC v5.5 §28 step 3 and
+     its ADR 0199).
+     - A zone integration test run's pass is recorded as soon as its tests pass, for the commit they ran on.
+     - The folder restore that follows waits on a held lock and tries again, as every lock wait in this spec does.
+     - Any other refusal it meets is a named tool fault, reported on its own line and never as a test result.
+     - Neither takes the pass back. The pass is about the tested commit, not the folder's later state, and erasing it
+       would rerun the zone's tests for a tool fault (§1 principle 7).
 5. If the ZWT was moved onto a new origin since its last ZIT pass (Stage 6 step 3), G4 runs again before Stage 4, for the checks whose inputs the move changed (§1 principle 7). A move that changed nothing in the zone's reach leaves G4's record standing, and nothing runs.
 
 ## 7. Stage 4: Approval
@@ -1657,3 +1670,105 @@ at promote or publish (step 5).
    - `docs_hold = "promote"` holds `codeteam promote` until the queue reaches the commit, and `never` holds nothing;
    - with `docs_review = true`, a landed docs commit gets one review and one row in `docs-review.jsonl`, a FIX report
      becomes the docs seat's next job, and the count prints each team's `GOOD` and `FIX` totals.
+
+## 27. Words people read
+
+Bob, 2026-12-23, through creator (dan-2x #2697, #2698, #2722): reports, command output and status use descriptive
+words, not numbered shorthand.
+1. **Name the action.** Everything Dan writes for a person to read names the action, never a gate or stage number.
+   That covers reports, mail, transcripts, status lines, dashboards, command help, command output, errors and next
+   steps, and the prompts and role text Dan generates. ZUT (zone unit tests) and ZIT (zone integration tests) stay.
+2. **The names.** The gates of §12, in its order, are named request tests, change review, join, zone integration
+   tests, approval, landing, combined integration tests, publication and validation run. A stage is named by its
+   section heading (§4 to §10): request, join, zone integration tests, approval, landing and combined integration
+   tests, after publication, validation run. Zone integration tests and combined integration tests are never both
+   called "integration tests", and review, landing and publication are named apart.
+3. **An update stands on its own.** A report, message or status line names the change, what ran, the result, what
+   is blocked and who acts next, so a reader who saw nothing before it can act on it.
+4. **Commands.** A command whose name carries a number gets a descriptive name (`g7-run` becomes
+   `combined-tests-run`). The old spelling stays as an alias that help and output never show. A reader-facing table
+   that Dan writes holds no numbered label.
+5. **What does not change.** What each gate checks, its order and its exit codes; machine-read formats (JSON keys,
+   record fields, file names, exit codes); and history: landed commits, old reports, ADRs and earlier specs keep the
+   words they were written with. This spec's own sections use the numbers until each is next edited for another
+   reason; §12's table pairs each with its action.
+6. **One fix for both Dans** (creator #2738). Dan 1.x makes the wording fix in its own `lib/dan`, and Dan 2.x ports
+   it. Dan 2.x builds only the output that 1.x does not have.
+
+## 28. Clean before new work
+
+Bob, 2026-12-23 (creator #43321 to Dan 1.x, top priority; ported to Dan 2.x by creator #2738): "Dan must enforce
+removing build artifacts, and block new work until earlier landed work is clean. Every folder in this project has a
+Makefile with "make clean" for exactly this. (1) When a request joins, lands or is retired, Dan runs "make clean" in
+its folder (and in its workcrews copies), then removes the folder. (2) A gate: before Dan cuts a new request, starts a
+lead, or lets a team land, it checks that the team's earlier landed, joined and retired requests are clean, meaning no
+folder left and no build output (target, cargo-target, .build, DerivedData, node_modules, __pycache__ and so on). If
+any isn't, Dan refuses with the list of dirty folders and the make clean command to fix them. No override except an
+explicit "kept on purpose" ledger line, which patrol reports daily. (3) Zone folders run make clean after each zit and
+G7 run. (4) Patrol reports disk use per team."
+
+This section is Dan 1.x's SPEC v5.5 §29 (its ADRs 0182, 0183, 0186 and 0188), carried over in the same words except
+where Dan 2.x differs. A dirty earlier folder stops new work until it is cleaned or kept on purpose.
+
+1. **The clean command is `make zone-clean`.** It is Dan's target in `zone/zone.mk`, and every worktree of every team
+   reads it through `MAKEFILES`. That is the "make clean" of Bob's order. Dan adds no `clean` alias, because a
+   repository's own `clean` target would clash with it.
+   - It removes the build output named in one list, kept once in shared, at any depth: `target`, `cargo-target`,
+     `.build`, `DerivedData`, `node_modules`, `__pycache__` and the rest of that list.
+   - A folder with one of those names that holds a git-tracked file is source, not build output. `make zone-clean`
+     keeps it, and step 3's check does not list it. Both read one predicate, kept once in shared beside the list
+     (house design rule 1), so the gate never waits on a folder that the clean keeps.
+   - It works only under its own resolved zone or request root. On any doubt it refuses before removing anything.
+   - It prints the bytes it freed.
+2. **On join, landing and retirement.** When a request joins, its change lands, or its work order is retired, Dan
+   runs `make zone-clean` in its folder and in its `wo/<zone>/agent-*` copies, then removes the folder (§5 step 4).
+   - **A lead's agent copy** (`wo/<zone>/agent-<id>`) is cleaned and removed only when three things hold: no process
+     has its working folder there, it has no unsaved files, and every commit in it is carried. Otherwise it is kept,
+     and the step names it. No record links a copy to its request, so a kept copy does not hold the gate in step 3.
+   - Every path that removes a folder finds it by exact zone and request identity (`zone:wo`, or a name unique across
+     the team). On any ambiguity it refuses before touching anything, naming the candidates.
+3. **The gate.** Three steps first ask shared's dirty-folders check:
+   - `wo-cut` and the landing (`land-change`);
+   - a request lead's start, which the hooks refuse.
+
+   The check lists each of the team's landed, joined or retired requests whose folder is still on disk or holds
+   build output. A folder with a kept-on-purpose line (step 4) is left out. While the list is not empty, the step
+   refuses, naming each folder and the command that cleans it.
+   - **Presence is the test.** Step 2 removes such a folder, so one still on disk is listed for being there, whatever
+     it holds. The check looks for build output only directly under the folder and under its named package roots, so
+     it stays inside the hook's time budget. `make zone-clean` is what removes build output at any depth (step 1).
+   - **An unreadable record** is a tool fault: it neither passes unseen nor stops work by itself. The check writes one
+     fault line naming the record, and its NOTE goes to the record's owner. It then looks at the disk: a request
+     folder there that no readable record accounts for is listed, with the reason `unreadable-record`, and is cleaned
+     or kept as any other. When no such folder is on disk, nothing is listed for it.
+4. **Kept on purpose.** The only override is one line per folder, in the ledger file of the seat that keeps it: the
+   zone coordinator's `.ledger.md`, or the orchestrator's for zone `orc`. The line reads
+   `kept: <folder path> <YYYY-MM-DD> <reason>`. Shared's check reads these lines. Removing the line ends the keep.
+5. **Zone folders.** A zone folder runs `make zone-clean` after each zone integration test run (§6) and each combined
+   integration test run (§8).
+6. **Patrol.** Each day, patrol lists every kept-on-purpose line, with its date. Disk use per team, item (4) of Bob's
+   order, is a separate order (creator #2738) and is not part of this section.
+7. **What stays.** A publication cleans nothing (ADR 0039; SPEC-build-output-clean §2). The idle clean of open
+   folders stays as SPEC-build-output-clean §4 gives it.
+8. **One build for both Dans.** Dan 1.x builds this first, and Dan 2.x ports its code rather than building its own.
+
+## 29. Lock waits and tool faults
+
+Coord-land #2864, porting Dan 1.x's zone folder restore (creator #2821). Dan 1.x's SPEC v5.5 §28 ("Only a failing
+test or a failing build stops work") governs these waits there. This section brings over only the two parts that the
+port needs: the lock-wait row of its step 3 and its step 5. The rest of that section is not part of Dan 2.x.
+
+1. **A lock wait never ends, and says when it is long.**
+   - A wait for a lock in Dan's tools is never killed, and never gives up while the lock is held. That is what "with
+     no deadline" means wherever this spec says it of a lock wait.
+   - The team's lock-wait deadline is `[land] lock_wait_deadline_s`, in seconds, 1800 (30 min) by default. Once a
+     wait passes it, the wait writes one tool-fault line (step 2) naming the lock's holder at that moment, and goes on
+     waiting. A wait that ends sooner writes none. A wait that ends on a successful try at or past the deadline still
+     writes its one line, naming the last holder it saw.
+   - The zone folder restore after a zone integration test run (§6 step 4) uses it first. Dan 2.x's other lock waits
+     take it up as Dan 1.x ports them, each to the same rule.
+2. **Every tool fault is logged once.**
+   - One shared log for all the code-chi tools, `~/.local/state/code-chi/tool-faults.log`, takes one line per fault:
+     the time, the tool, its version, the reason, the folder and the minutes lost.
+   - A tool that writes its own line is not logged again by its caller.
+   - A tool fault is never a test result. It neither passes nor fails a run, and it sends nothing back to a zone.

@@ -4,14 +4,18 @@ Designer-CodeteamJJ, 2026-11-28 (Bob, through creator). Disk is the tools' job. 
 cleans a team's build output, and what removing a request folder takes with it.
 
 ## 1. Who cleans
-1. The landing tool cleans. A lane, a coordinator or a lead never runs a clean target for disk's sake.
+1. The landing tool cleans. A lane, a coordinator or a lead never runs a clean target for disk's sake. The one
+   exception is the command a refusal under SPEC-branch-flow-v5.5 §28 step 3 names for a dirty folder.
 
 ## 2. After each publish
 1. A publish cleans nothing (Bob, 2026-12-01, creator hotfix 5). Zone folders keep their build output across a
    publish, so each zone's next build starts warm. The landing tool runs no `make clean` and no `make clean-builds`
    after a publish, in any folder.
 2. Every team keeps the idle clean (section 4) on its zone folders and request folders, whether or not its Makefile
-   has a `clean` target. It is the only clean of a zone folder.
+   has a `clean` target. A zone folder is also cleaned after each zone integration test run and each combined
+   integration test run (SPEC-branch-flow-v5.5 §28 step 5, 2026-12-23).
+3. A request folder that joins, lands or is retired is cleaned and removed at once (SPEC-branch-flow-v5.5 §28 step
+   2). Sections 3 and 4 still cover open request folders.
 
 ## 3. Request folders
 1. Every team keeps the idle clean (section 4) on its open request folders, whether or not its Makefile has a

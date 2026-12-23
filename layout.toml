@@ -1,0 +1,61 @@
+top = [
+    ".gitattributes", ".gitignore", "AI_START_HERE.md", "CONTRIBUTING.md", "LICENSE", "README.md", "conftest.py",
+    "jin.toml", "layout.toml", "llms.txt", "mcp.json", "pyproject.toml", "tao.toml", "windows.toml",
+    "bin", "docs", "lib", "roles", "scripts", "share", "tao", "teams", "tests", "v2", "zone",
+]
+
+[[root]]
+path = "bin"
+scripts = ["*", "buildq/**/*.py", "sccache-wt/*"]
+
+[[root]]
+path = "docs"
+docs = ["*.md", "adr/*.md", "design/*.md", "design/*.html", "interfaces/*.md", "lanes/*.md"]
+data = ["assets/*.png", "examples/*.toml"]
+
+[[root]]
+path = "lib/dan"
+sources = ["**/*.py", "deck/**/*.js", "deck/**/*.css", "deck/**/*.html", "deck/**/package.json"]
+docs = ["**/SPEC.md", "**/README.md", "**/CONDITIONS.md", "**/MIGRATION.md", "**/MEASUREMENTS.md", "**/zone-spec.md"]
+data = ["layers_allowlist.txt"]
+
+[[root]]
+path = "roles"
+docs = ["*.md", "assistants/*.md"]
+
+[[root]]
+path = "scripts"
+scripts = ["*.py", "dan", "interface/*.py"]
+
+[[root]]
+path = "share"
+scripts = ["claude-hooks/*.py", "claude-hooks/*.sh"]
+data = ["*.plist", "*.json"]
+
+[[root]]
+path = "tao"
+data = ["*.ini"]
+
+[[root]]
+path = "teams"
+data = ["*.toml"]
+
+[[root]]
+path = "tests"
+tests = ["**/*.py"]
+data = ["**/*.json", "**/*.golden"]
+docs = ["*.md"]
+
+[[root]]
+path = "v2"
+sources = ["codeteam2/**/*.py", "tools/**/*.py", "bin/codeteam2", "plugin/*"]
+tests = ["tests/**", "smoke/**"]
+docs = ["*.md"]
+data = [".gitignore", "teams/*.toml"]
+
+[[root]]
+path = "zone"
+scripts = ["zone.mk"]
+data = ["*.json"]
+docs = ["docs/*.md"]
+tests = ["tests/**"]

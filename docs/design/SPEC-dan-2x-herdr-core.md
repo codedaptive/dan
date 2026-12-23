@@ -240,7 +240,7 @@ team's folder, and the manifest picks one.
 | `codeteam2 decisions <manifest> [<words>] [--replaced]` | Lists the decisions whose subject holds the words, newest first. `--replaced` adds the replaced ones. | Searching moot's facts. |
 | `codeteam2 milestone-status <manifest> [<text>]` | With text, sets the team's milestone status, replacing it. Without text, prints it. | The interim moot fact `milestone status <team>`. |
 
-- Each verb records who called it, from `CODETEAM_SESSION`, as `say` does. A seat writes only its own handoff.
+- Each verb records who called it, from `CODETEAM_SESSION` read through `session_key` (§10.5), as `say` does. A seat writes only its own handoff.
 - `decide` is the name of 1.x's interim verb. If 1.x's verb ships first, 2.x keeps its arguments. It also keeps 1.x's
   file location and line format for the files adapter, so nothing moves at the switch.
 - `decisions` lists by date, newest first. Within one date, the only order it promises is along one subject: that
@@ -314,6 +314,8 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   every verb. A caller with no `CODETEAM_SESSION` is a person at a terminal, and is recorded as `Bob`, as an asker
   with no session is today. A line closed before this has no `by <who>`, and is read with who unknown.
 - **The moot subjects are the interim agent file's.** Facts filed during the interim are read as they are.
+- **`<team>` in the moot subjects** is the manifest's `product` when it is set and not empty, else the manifest
+  file's name without `.toml` (`lib/dan/program/team_memory.py`). dan-2x's is `dan-2x`, its `product`.
 - **A files-adapter write** takes the file's lock and replaces the file whole, as `codeteam-question` does.
 
 ### 10.5 What moves behind the port
@@ -345,7 +347,8 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
     The orc's working directory is the expanded manifest `repo` when present, otherwise the team root; assistants
     and lanes use the team root. A `team.json` that is not an object with `lanes` is refused.
   - `dan.model.session_key.session_key(environ)` returns the nonempty `CODETEAM_SESSION` value, or `None` when it
-    is unset or empty. `dan.manifest.seat_display.seat_display(manifest, key, lanes)` is pure, and takes every name from
+    is unset or empty. It is the one reader of `CODETEAM_SESSION`: every verb, hook and brief takes the caller's
+    seat from it and never reads the variable itself. `dan.manifest.seat_display.seat_display(manifest, key, lanes)` is pure, and takes every name from
     `seat_name` (SPEC v5.5 §24.3, one function): for `orc`, it returns the `orchestrator` seat's name; for a key in
     the resolved lane names it returns `<coordinator>-<key>`; otherwise it returns the key unchanged. It reads no
     `orc_name`, which §24.3 retires.

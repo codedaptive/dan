@@ -54,6 +54,10 @@ output = ["scratchpad/**", "**/__pycache__/**"]
 - **`top`:** every entry allowed at the repository's top level, files and folders by name. Any other top-level entry
   is outside the layout. A file at the top level that `top` names is inside the layout on its own, with no glob. A
   folder `top` names only lets the folder exist: the files in it go by their root's globs, as below.
+  - **`top` alone decides a top-level file.** No root's glob reaches one: a root `.` with `*` among its globs
+    neither admits a top-level file that `top` doesn't name, nor is needed for one it does. Inside a root, `*`
+    matches only files directly in that root, never one in a folder below it (Orc-Dan2x #2817, from shared's
+    `place.py`).
 - **`[[root]]`:** a place and what may live in it. `path` is a glob naming one or more folders; each folder it matches
   is a root. The other keys are kinds: `sources`, `tests`, `docs`, `scripts`, `data` and `output`. Each holds globs
   for the files of that kind, relative to the root.
@@ -130,4 +134,6 @@ House design rule 1: the lowest kit that covers every caller.
 3. G1, G4 and G6 refuse a change that adds a file outside the layout, naming the allowed places.
 4. Patrol writes the drift report, and `codeteam-land layout` prints it.
 5. dan-2x has its own `layout.toml`, written by the designer from the current tree, and the report on `develop-2.x`
-   is empty or each line has a conversion order.
+   is empty or each line has a conversion order. Written 2026-12-23: its only drift is the 21 work reports under
+   `docs/reports/` and `zone/docs/reports/`, which are left out because work products stay out of the repository
+   (Bob, 2026-12-23).
