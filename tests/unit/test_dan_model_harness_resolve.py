@@ -29,7 +29,9 @@ def test_family_of(model, expected):
     pytest.param([Setting("seat", A, "helium")], {}, ALL, None, A, "helium", id="helium-agy"),
     pytest.param([Setting("seat", C, "neon")], {}, ALL, "route", C, "neon", id="neon-claude"),
     pytest.param([Setting("seat", C, "helium")], {}, ALL, "route", C, "helium", id="helium-claude"),
-    pytest.param([Setting("seat", C, "opus"), Setting("/model", X, "opus")], {}, ALL, None, X, "opus", id="harness-precedence"),
+    pytest.param([Setting("seat", C, "opus"), Setting("/model", X, "opus")], {}, ALL, "manifest-narrow", X, "opus", id="other-codex-no-list-refused"),
+    pytest.param([Setting("seat", A, "claude-opus-5-5")], {}, ALL, "manifest-narrow", A, "claude-opus-5-5", id="other-agy-no-list-refused"),
+    pytest.param([Setting("seat", G, "grok-4")], {}, ALL, "manifest-narrow", G, "grok-4", id="unknown-grok-no-list-refused"),
     pytest.param([Setting("seat", X, "helium")], {}, ALL, "route", X, "helium", id="helium-codex"),
     pytest.param([Setting("seat", X, "claude-opus-5-5")], {"other": {X}}, ALL, None, X, "claude-opus-5-5", id="other-narrow-codex"),
     pytest.param([Setting("seat", model="claude-opus-5-5")], {}, ALL, None, C, "claude-opus-5-5", id="other-default"),
@@ -39,7 +41,7 @@ def test_family_of(model, expected):
     pytest.param([Setting("seat", A, "neon")], {}, {C}, "harness-unavailable", A, "neon", id="unavailable-no-substitute"),
     pytest.param([Setting("seat", C, "opus"), Setting("CLAUDE_CODE_SUBAGENT_MODEL", model="sonnet")], {}, ALL, None, C, "sonnet", id="subagent-override"),
     pytest.param([Setting("seat", C, "opus"), Setting("CLAUDE_CODE_SUBAGENT_MODEL", model="sonnet"), Setting("/model", model="fable")], {}, ALL, None, C, "fable", id="model-switch"),
-    pytest.param([Setting("seat", G, "opus"), Setting("docs", model="sonnet")], {}, ALL, None, G, "sonnet", id="model-keeps-harness"),
+    pytest.param([Setting("seat", G, "opus"), Setting("docs", model="sonnet")], {"other": {C, G}}, ALL, None, G, "sonnet", id="model-keeps-harness"),
     pytest.param([Setting("seat", C, "neon"), Setting("docs", model="opus")], {}, ALL, None, C, "opus", id="only-final-valid"),
     pytest.param([Setting("seat", C, "opus"), Setting("retry", model="neon")], {}, ALL, "route", C, "neon", id="only-final-invalid"),
 ])
@@ -85,7 +87,7 @@ def test_fallback(selection, narrow, available, rule, harness, model):
     pytest.param(Selection(C, "opus"), [Setting("helper", X, "sonnet")], None, X, "sonnet", True, id="same-vendor-other-harness-is-peer"),
 ])
 def test_delegate(parent, helper, rule, harness, model, peer):
-    result = delegate(parent, helper, {}, ALL)
+    result = delegate(parent, helper, {"other": ALL}, ALL)
     if rule is None:
         assert isinstance(result, Selection)
         assert (result.harness, result.model, result.peer) == (harness, model, peer)
