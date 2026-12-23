@@ -330,6 +330,9 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 - The handoff readers read and write through it: `lib/dan/hooks/zone_guard/mode_start.py`,
   `lib/dan/team/team_write_launch_script.py`, `lib/dan/runtime/scripts.py` and idle clear
   (`lib/dan/scheduler/runtime_idle_clear.py`).
+- The session-start brief and the after-compaction text (`mode_start.py`) also read the seat's open questions and the
+  team's decisions through it, and name no handoff file on any backend: they point the seat at
+  `codeteam2 handoff <manifest> --read`.
 - Role text names only the verbs. The agent catalog is creator's, so the designer asks creator for that change when
   the verbs land.
 
@@ -339,6 +342,9 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   `next review <team>` in moot. Bob's five verbs do not name them, so they stay as the interim file says until he
   does.
 - Moving a team's records from one adapter to the other.
+- A lane's parked moot notes, `ledger/memory/pending-moot.md`. They hold the coordinator's request memories while moot
+  does not answer, which are not one of the port's records (§10.4), so the start brief and the stop hook keep reading
+  that file directly.
 
 ### 10.7 Done
 
