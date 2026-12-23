@@ -8,8 +8,8 @@ import pytest
 
 
 @pytest.mark.parametrize("key, caller", [
-    pytest.param("widget", "Coord-widget", id="coordinator-display"),
-    pytest.param("widget-tools", "cOoRd-WiDgEt-ToOlS", id="case-insensitive-display"),
+    pytest.param("widget", "Coordinator-widget", id="coordinator-display"),
+    pytest.param("widget-tools", "cOoRdInAtOr-WiDgEt-ToOlS", id="case-insensitive-display"),
 ])
 def test_rit_hooks_seat_key_loop_team_session_key_open_team(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str, caller: str,
@@ -22,7 +22,6 @@ def test_rit_hooks_seat_key_loop_team_session_key_open_team(
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("CODETEAM_CLAUDE_JSON", str(home / ".claude.json"))
 
-    from codeteam2.program import open_team
     from dan.hooks.session import Session
     from dan.hooks.zone_guard.seat_key import seat_key
     from dan.program.hooks import LocalPorts
@@ -46,7 +45,6 @@ def test_rit_hooks_seat_key_loop_team_session_key_open_team(
         "CODETEAM_ZONE": ".", "CODETEAM_SWT": str(root / "workcrews" / key / "repo"),
     }
     ports = LocalPorts(env)
-    ports.team = open_team(manifest)
     ctx = Session(
         ports, env, root=Path(__file__).resolve().parents[2], cwd=str(tmp_path),
         python="python3", parent_pid=123,
