@@ -5,9 +5,10 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from dan.paths.clean_owns import clean_owns
 from dan.paths.patterns import generated_matches, lane_area as _area, path_matches as _matches
+from dan.paths.refusal import ORCHESTRATOR
+from dan.paths.refusal_of import refusal_of
 
 
-ORCHESTRATOR = "orchestrator"
 LOCKFILES = frozenset({"Cargo.lock", "Package.resolved"})   # change with a zone's own builds, anywhere
 # A zone's SPEC, INTERFACE and their public copies live in these folders, named for the zone.
 OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference", "docs/internal/reference")
@@ -81,9 +82,6 @@ class Walls:
         with no other lane's area owns the whole repo. A zoned lane's area is its zone folder
         and its `owns`, compared exactly."""
         if self.walled():
-            # The longest owned entry holding rel wins (as path_owner and longest_owners judge): another lane's
-            # folder entry ("tests") does not take a file this lane lists by a longer entry
-            # ("tests/test_x.py"), existing or new (creator 12-09, aimodel #29373, #28025).
             own = max((len(p) for p in self.owns if _matches(rel, p)), default=-1)
             return not any(len(pat) >= own and _matches(rel.casefold(), pat.casefold())
                            for _, pat in self.others())
@@ -132,62 +130,9 @@ class Walls:
 
 
 def refused_by(rel: str, walls: Walls) -> str | None:
-    """None when walls.lane may edit rel; else the name of what owns it.
-
-    It returns the owner, not a bool, because push-up lists each refused path with the lane,
-    or the orchestrator, that owns it; the guard needs only None against not None.
-
-    The orchestrator owns, ahead of every rule below (own area, own `owns`, own reference docs,
-    lockfiles), any path that matches an entry of walls.orchestrator_owns (S-8) the way `owns`
-    matches (the folder and what is under it, an exact file, or a glob), or matches one with
-    case folded on both sides (Walls.orchestrator_owned). This holds for every lane: zoned,
-    walled or whole-repo.
-
-    Next, every lane (zoned, walled or whole-repo) may edit a path that matches an entry of
-    walls.lane_shared the same way, case exact (Walls.lane_shared_path), ahead of every rule
-    below: so a listed path is let through even when it is a reference doc another lane's name
-    claims (S-7) or lies in another lane's area.
-
-    Otherwise allowed: a lockfile anywhere, a path in the lane's area, the lane's own reference docs. A
-    walled lane's area does not include a reference doc named for another lane (S-7): that
-    goes to the owner, found by rule a below.
-    The owner of anything else, first that applies:
-      a. a reference doc: the lane whose zone is the one zone_docs names for it (the
-         orchestrator when no lane has that zone), else the lane whose zone name it carries;
-      b. the first lane, in team.json order, whose area (zone folder and `owns`) matches rel;
-      c. the first whose area matches with case folded on both sides (rel is a case-only
-         match, refused whatever the lane);
-      d. the orchestrator: no lane owns it.
-    A walled lane (zone "." with other lanes' areas) is never its own owner: b and c skip it.
-    A zoned lane may be named by c (`V2/x` for the lane whose zone is `v2`)."""
-    if walls.orchestrator_owned(rel):
-        return ORCHESTRATOR
-    if walls.lane_shared_path(rel):
-        return None
-    claim = walls._doc_claim(rel)
-    if walls.lockfile(rel) or walls.owns_doc(rel):
-        return None
-    # A walled lane's area is everything but the others' entries at least as long as its own longest
-    # matching entry, so in_area alone would let it into a reference doc named for another lane (S-7);
-    # a claimed doc goes to the claim's owner.
-    if walls.in_area(rel) and not (claim is not None and walls.walled()):
-        return None
-    if claim is not None:
-        kind, who = claim
-        if kind == "lane":
-            return who
-        return next((n for n, r in walls.lanes.items()
-                     if isinstance(r, dict) and str(r.get("path", "")).strip("/") == who), ORCHESTRATOR)
-    skip_self = walls.walled()
-    areas = [(n, _area(r)) for n, r in walls.lanes.items()
-             if isinstance(r, dict) and not (skip_self and n == walls.lane)]
-    for n, pats in areas:
-        if any(_matches(rel, p) for p in pats):
-            return n
-    for n, pats in areas:
-        if any(_matches(rel.casefold(), p.casefold()) for p in pats):
-            return n
-    return ORCHESTRATOR
+    """Return the owner from refusal_of, or None for an allowed path."""
+    r = refusal_of(rel, walls)
+    return None if r is None else r.owner
 
 
 def generated_crossing(changed: Iterable[str], walls: Walls,
