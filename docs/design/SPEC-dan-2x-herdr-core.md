@@ -318,6 +318,8 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 - `bin/codeteam-question` writes through the port.
 - The status bar (`bin/codeteam-statusline`) and the questions view (`lib/dan/plugin/cmd_questions.py`) read through
   it.
+  - The status bar always uses the files adapter for its count, whatever the team's backend. Questions are in the
+    files under both adapters (§10.4), so it counts the same store, and its count never waits on moot.
 - The handoff readers read and write through it: `lib/dan/hooks/zone_guard/mode_start.py`,
   `lib/dan/team/team_write_launch_script.py`, `lib/dan/runtime/scripts.py` and idle clear
   (`lib/dan/scheduler/runtime_idle_clear.py`).
