@@ -24,6 +24,8 @@
 - A detached fallback completes and writes its result — tests/program/test_child_entries.py::test_detached_zone_fallback
 - Recorded test output retains the result — tests/zone/integration/test_record_output.py::test_record_result
 - Durations are summed per file across test legs — tests/zone/unit/test_zone_tool_file_seconds.py::test_file_seconds
+- Durations are summed per test node across phases and legs — tests/zone/unit/test_zone_tool_file_seconds.py::test_test_seconds
+- A non-Jin single-file test-one runs only the selected file — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs[single-file-non-jin]
 - A cached record must match the selected group — tests/zone/integration/test_zone_tool_kinds.py::test_record_hit_requires_matching_kind_in_both_branches
 - The innermost named group determines collection — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs
 - Explicit pytest paths respect group selection — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs
