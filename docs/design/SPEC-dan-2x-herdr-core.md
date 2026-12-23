@@ -251,9 +251,6 @@ team's folder, and the manifest picks one.
 
 ### 10.3 The port
 
-`HookPorts.team` is a `HookTeam`: `session(key, /)` returns the `dan.model.team.Session` named by the key, or
-`None`. The loop's `Team` satisfies the protocol.
-
 - **The port:** `lib/dan/ports/team_memory.py`, with the reads and writes behind the five verbs. It takes and returns
   plain records (a question, a handoff, a decision, a milestone status), whose types live in `lib/dan/model/`.
 - **Two adapters:** `lib/dan/adapters/team_memory_files.py` and `lib/dan/adapters/team_memory_moot.py`.
@@ -335,9 +332,12 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   (`lib/dan/scheduler/runtime_idle_clear.py`).
 - The session-start brief and the after-compaction text (`mode_start.py`) also read the seat's open questions and the
   team's decisions through it, and name no handoff file on any backend: they point the seat at
-  `codeteam2 handoff <manifest> --read`. For the brief's seat key, the hook looks up `CODETEAM_SESSION` through
-  `HookPorts.team.session` and uses the returned session's key. If the name is absent, no session matches, or the team
-  cannot be built or read, it falls back to the hook's lane value.
+  `codeteam2 handoff <manifest> --read`.
+  - The hook finds the seat through `HookPorts.team`, a `HookTeam` (`lib/dan/ports/hook_team.py`):
+    `session(key, /)` returns the `dan.model.team.Session` the key names, or `None`. The loop's `Team` satisfies it.
+  - For the brief's seat key, the hook looks up `CODETEAM_SESSION` through `HookPorts.team.session` and uses the
+    returned session's key. If the name is absent, no session matches, or the team cannot be built or read, it falls
+    back to the hook's lane value.
 - Role text names only the verbs. The agent catalog is creator's, so the designer asks creator for that change when
   the verbs land.
 
