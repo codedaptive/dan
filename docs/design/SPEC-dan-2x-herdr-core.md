@@ -321,6 +321,12 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   it.
   - The status bar always uses the files adapter for its count, whatever the team's backend. Questions are in the
     files under both adapters (§10.4), so it counts the same store, and its count never waits on moot.
+  - The status bar takes the team home folder as its one argument, and the launch script passes it. The launch script
+    and the status bar ship together, so a seat started by this Dan always passes the folder.
+- **A handoff written before the switch is kept.** When `codeteam2 handoff --read` finds no handoff for a seat
+  through the port, and the seat's own `ledger/reports/handoff.md` exists, it files that text through the port as the
+  seat's handoff, once, and prints it. A seat that compacts just after the switch does not start cold. The old file
+  is left where it is.
 - The handoff readers read and write through it: `lib/dan/hooks/zone_guard/mode_start.py`,
   `lib/dan/team/team_write_launch_script.py`, `lib/dan/runtime/scripts.py` and idle clear
   (`lib/dan/scheduler/runtime_idle_clear.py`).
