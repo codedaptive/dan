@@ -337,6 +337,11 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
     `session(key, /)` returns the `dan.model.team.Session` the key names, or `None`. The loop's `Team` satisfies it.
     `Session.answers(name)` matches the session's key or agent exactly, or its display name without regard to case.
     `FakeHookTeam` uses this rule on its seeded sessions and returns the first match, or `None`.
+    `dan.team.team_hook.team_hook(files, manifest)` builds a lightweight `HookTeam` by reading the manifest and
+    `<team root>/team/team.json` through `Files`, without opening the full runtime team or writing files. Its sessions
+    comprise the orc, non-external assistants and the lanes in `team.json`; it returns the first matching session.
+    The orc's working directory is the expanded manifest `repo` when present, otherwise the team root; assistants
+    and lanes use the team root. A `team.json` that is not an object with `lanes` is refused.
   - `dan.model.session_key.session_key(environ)` returns the nonempty `CODETEAM_SESSION` value, or `None` when it
     is unset or empty. `dan.seat.seat_display.seat_display(manifest, key, lanes)` is pure, and takes every name from
     `seat_name` (SPEC v5.5 §24.3, one function): for `orc`, it returns the `orchestrator` seat's name; for a key in
