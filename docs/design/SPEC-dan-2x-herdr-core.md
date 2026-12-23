@@ -335,6 +335,12 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   `codeteam2 handoff <manifest> --read`.
   - The hook finds the seat through `HookPorts.team`, a `HookTeam` (`lib/dan/ports/hook_team.py`):
     `session(key, /)` returns the `dan.model.team.Session` the key names, or `None`. The loop's `Team` satisfies it.
+    `Session.answers(name)` matches the session's key or agent exactly, or its display name without regard to case.
+    `FakeHookTeam` uses this rule on its seeded sessions and returns the first match, or `None`.
+  - `dan.model.session_key.session_key(environ)` returns the nonempty `CODETEAM_SESSION` value, or `None` when it
+    is unset or empty. `dan.seat.seat_display.seat_display(manifest, key, lanes)` is pure: for `orc`, it returns a
+    nonempty string `orc_name`, or `Orc-` followed by the product with its first letter uppercased; for a key in the
+    resolved lane names it returns `Coord-` followed by the key; otherwise it returns the key unchanged.
   - For the brief's seat key, the hook looks up `CODETEAM_SESSION` through `HookPorts.team.session` and uses the
     returned session's key. If the name is absent, no session matches, or the team cannot be built or read, it falls
     back to the hook's lane value.

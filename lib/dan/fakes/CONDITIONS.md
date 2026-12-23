@@ -50,6 +50,10 @@
 - Rendering writes the orchestrator role under the team home — lib/dan/contracts/test_team.py::test_session_roles
 - Each session warning is delivered once with its text intact — lib/dan/contracts/test_team.py::test_session_warning
 
+## hook team
+
+- A seeded session answers to its key or agent name exactly, or its display name in any case; an unknown name gives `None` — lib/dan/contracts/test_hook_team.py::test_session
+
 ## patrol
 
 - Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/test_patrol.py::test_lead_tree_search_order
