@@ -266,6 +266,7 @@ team's folder, and the manifest picks one.
   - The run never posts to the team's moot address. The adapter is given the scratch server's address, and reads
     the `estate_id` from `moot_estate_status` at the start of the run.
 - **Only the program picks the adapter,** from the manifest. No other Dan code names the files or the moot subjects.
+  The one exception is the status bar's count, which always uses the files adapter (§10.5).
   The handoff key `seat/<product>/<seat key>/handoff` is a moot subject, so it lives in the moot adapter.
 - **Moot's wire:** building a moot `tools/call` request and reading its answer is pure code, in
   `lib/dan/adapters/moot/` (kind `pure`), as hc's decoders are in `lib/dan/adapters/hc/`. Moot's address and headers
@@ -340,7 +341,8 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 2. The five verbs work on a team on each adapter. A team with no `[memory]` key keeps its first pick after the
    memory plugin is installed or removed.
 3. The readers named in §10.5 go through the port. No Dan code outside the two adapters names the files or the moot
-   subjects.
+   subjects. The status bar's use of the files adapter for its count (§10.5) is the one place a program picks an
+   adapter other than from the manifest.
 
 ## 11. One seat end to end (step 2)
 
