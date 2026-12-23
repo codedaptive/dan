@@ -10,6 +10,7 @@ from dan.landing.folders.changes import uncommitted
 from dan.landing.folders.checks import carry_tool_check, passing_tool_check, require_tool_check
 from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.join_conflict import JoinConflict
 from dan.landing.folders.join_view import join_view
 from dan.landing.folders.rebase import pass_stands
 from dan.landing.folders.missing_partner_sides import missing_partner_sides
@@ -192,7 +193,7 @@ def _conflicted(ports: LandingPorts, heading: str, conflicts: dict) -> None:
     print(heading)
     for commit, paths in conflicts.items():
         print(f"  {commit} {', '.join(paths)}")
-    sys.exit(CONFLICT)
+    raise JoinConflict(CONFLICT)
 
 
 def zone_boundary(ports: LandingPorts, rec: dict, zone: str) -> str:
