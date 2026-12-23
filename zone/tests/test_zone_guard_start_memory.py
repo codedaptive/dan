@@ -1,6 +1,4 @@
 # codechi:test zut
-from pathlib import Path
-
 import pytest
 
 from dan.hooks.session import Session
@@ -10,13 +8,13 @@ from dan.model.errors import JjError
 from dan.model.handoff import Handoff
 from dan.model.question_record import QuestionRecord
 from dan.model.team_memory_error import TeamMemoryError
-from dan.testing.hooks import hook_inputs
+from dan.testing.hooks import FailingMemoryPorts, hook_inputs
 
 
 @pytest.mark.parametrize("case", [
     "handoff", "absent", "questions", "decisions", "zero", "ordered", "seat",
-    "pick-product", "pick-stem", "pick-unreadable", "memory-pick", "memory-read",
-    "jj-pick", "jj-read", "compact-active", "compact-inactive",
+    "memory-pick", "memory-read", "jj-pick", "jj-read", "os-pick", "os-read",
+    "compact-active", "compact-inactive",
 ])
 def test_mode_start_memory(case):
     env = {
@@ -32,11 +30,9 @@ def test_mode_start_memory(case):
     files = inputs["ports"].files
     files.ensure_folder("/team-x/team")
     files.write_text("/team-x/team/team.json", '{"lanes": {"widget": {"path": "packages/widget"}}}')
-    if case != "pick-unreadable":
-        files.ensure_folder("/config")
-        files.write_text("/config/example.toml", 'product = "named-team"\n' if case != "pick-stem" else "")
-    pick = inputs["ports"].team_memory
-    memory = pick.memory
+    files.ensure_folder("/config")
+    files.write_text("/config/example.toml", 'product = "named-team"\n')
+    memory = inputs["ports"].team_memory
     if case in ("handoff", "seat", "ordered"):
         memory.write_handoff(Handoff("widget", "2026-12-15", "private handoff text"))
     if case in ("questions", "ordered"):
@@ -44,13 +40,15 @@ def test_mode_start_memory(case):
         memory.ask(QuestionRecord("q2", "2026-12-02", "widget", "second"))
     if case in ("decisions", "ordered"):
         memory.decide(Decision("scope", "2026-12-03", "widget", "decided"))
-    if case in ("memory-pick", "jj-pick"):
-        pick.error = (TeamMemoryError if case == "memory-pick" else JjError)("memory unavailable")
-    if case in ("memory-read", "jj-read"):
-        error = (TeamMemoryError if case == "memory-read" else JjError)("memory unavailable")
-        def fail_read(*args):
-            raise error
-        memory.open_questions = fail_read
+    if case in ("memory-pick", "jj-pick", "os-pick", "memory-read", "jj-read", "os-read"):
+        error = {"memory": TeamMemoryError, "jj": JjError, "os": OSError}[case.split("-")[0]]("memory unavailable")
+        if case.endswith("pick"):
+            ports = {key: value for key, value in vars(inputs["ports"]).items() if key != "team_memory"}
+            inputs["ports"] = FailingMemoryPorts(**ports, error=error)
+        else:
+            def fail_read(*args):
+                raise error
+            memory.open_questions = fail_read
     ctx = Session(**inputs)
     result = mode_start(ctx, {"source": "compact" if case.startswith("compact") else "startup"})
     text = inputs["stdout"].getvalue()
@@ -62,7 +60,7 @@ def test_mode_start_memory(case):
         assert handoff in text
     elif case.startswith("compact"):
         assert handoff in text
-    elif case.endswith("pick") and case.startswith(("memory", "jj")) or case.endswith("read"):
+    elif case.endswith(("pick", "read")):
         assert text.count("Could not read the team's memory (memory unavailable)") == 1
         assert handoff in text
         assert "No handoff yet." not in text
@@ -82,9 +80,3 @@ def test_mode_start_memory(case):
     if case == "ordered":
         assert text.index("Your handoff (") < text.index("Open questions for Bob:") < text.index("Team decisions:")
         assert "\n\nOpen questions for Bob:" in text and "\n\nTeam decisions:" in text
-    if case.startswith("pick-") and not case.endswith("unreadable"):
-        assert pick.calls == [({} if case == "pick-stem" else {"product": "named-team"},
-                               "/config/example.toml", Path("/team-x/team"),
-                               "example" if case == "pick-stem" else "named-team", Path("/home/test"))]
-    if case == "pick-unreadable":
-        assert pick.calls == [({}, "/config/example.toml", Path("/team-x/team"), "example", Path("/home/test"))]
