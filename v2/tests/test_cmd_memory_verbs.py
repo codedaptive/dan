@@ -1,5 +1,6 @@
 # codechi:test zut
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -21,13 +22,18 @@ from dan.testing import scheduler as loop
     ("read-display", "orc", "Kong"),
     ("read-own", "kong", ""),
     ("read-missing", "orc", "kong"),
+    ("read-cutover", "orc", "kong"),
     ("down-write", "orc", None),
     ("down-read", "orc", "kong"),
 ])
 def test_cmd_handoff(memory_verbs, case, session, read):
     s = memory_verbs(session, down=case.startswith("down"))
-    if case.startswith("read-") and case != "read-missing":
+    if case.startswith("read-") and case not in ("read-missing", "read-cutover"):
         s.team.memory.write_handoff(Handoff("kong", "2025-12-31", "Kong's handoff"))
+    if case in ("read-key", "read-cutover"):
+        old_file = s.team.ports.seats.launch_target(None, "kong").session_dir / "ledger" / "reports" / "handoff.md"
+        loop.write(old_file, "Old file handoff", mtime=1_764_547_200)
+        s.team.memory.write_handoff = Mock(wraps=s.team.memory.write_handoff)
     args = SimpleNamespace(read=read, text="body\nsecond line")
     if case.startswith("down") or case in ("missing-caller", "unknown-caller"):
         with pytest.raises(SystemExit) as exc:
@@ -37,6 +43,9 @@ def test_cmd_handoff(memory_verbs, case, session, read):
             assert isinstance(exc.value.code, str) and "store down" in exc.value.code
         else:
             assert s.team.memory.handoff("orc") is None
+            if case == "unknown-caller":
+                assert "CODETEAM_SESSION=outsider names no session of team" in exc.value.code
+                assert "nothing was written" in exc.value.code
         assert not s.output
         assert not loop.files.list_folder(loop.root)
         s.ports.post.assert_not_called()
@@ -45,8 +54,25 @@ def test_cmd_handoff(memory_verbs, case, session, read):
         cmd_handoff(s.ports, s.team, None, args)
         if case == "write":
             assert s.team.memory.handoff("orc") == Handoff("orc", "2026-01-01", "body\nsecond line")
+        elif case == "read-missing":
+            assert s.output == ["No handoff for Kong."]
+        elif case == "read-cutover":
+            assert s.output == ["Old file handoff"]
+            assert s.team.memory.handoff("kong") == Handoff("kong", "2026-01-01", "Old file handoff")
+            assert loop.files.read_text(old_file) == "Old file handoff"
+            loop.files.write_text(old_file, "Changed file handoff")
+            cmd_handoff(s.ports, s.team, None, args)
+            assert s.output == ["Old file handoff", "Old file handoff"]
+            assert s.team.memory.handoff("kong") == Handoff("kong", "2026-01-01", "Old file handoff")
+            assert loop.files.read_text(old_file) == "Changed file handoff"
+            s.team.memory.write_handoff.assert_called_once_with(Handoff("kong", "2026-01-01", "Old file handoff"))
+        elif case == "read-key":
+            assert s.output == ["Kong's handoff"]
+            assert s.team.memory.handoff("kong") == Handoff("kong", "2025-12-31", "Kong's handoff")
+            assert loop.files.read_text(old_file) == "Old file handoff"
+            s.team.memory.write_handoff.assert_not_called()
         else:
-            assert ("No handoff" if case == "read-missing" else "Kong's handoff") in "\n".join(s.output)
+            assert "Kong's handoff" in "\n".join(s.output)
 
 
 @pytest.mark.parametrize("case,session,by,who", [
@@ -63,8 +89,10 @@ def test_cmd_decide(memory_verbs, case, session, by, who):
         s.team.memory.decide(Decision("scope", "2025-12-31", "Bob", "old choice"))
     args = SimpleNamespace(subject="scope", text=["new", "choice"], by=by)
     if case == "unknown-caller-override":
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit) as exc:
             cmd_decide(s.ports, s.team, None, args)
+        assert "CODETEAM_SESSION=outsider names no session of team" in exc.value.code
+        assert "nothing was written" in exc.value.code
         assert s.team.memory.decisions(replaced=True) == []
     elif case == "down":
         with pytest.raises(SystemExit) as exc:

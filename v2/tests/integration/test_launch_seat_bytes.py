@@ -28,14 +28,13 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
     script = script.replace("exec claude", "exec <CLAUDE_BIN>")
     words = shlex.split(next(line for line in script.splitlines() if line.startswith("exec ")))
     settings = words[words.index("--settings") + 1]
-    # v1's auto mode prose is v1's text, not this test's subject: only its place in the settings is pinned.
     auto = json.dumps(["$defaults"] + list(team.ports.seats.environment)).replace(str(tmp_path), "<TMP>").replace(str(CT_HOME), "<CT_HOME>")
     settings = settings.replace(auto, "<AUTO_MODE>")
     location = "workcrews/alpha" if key == "alpha" else "design/Orc-Fixture"
     expected_settings = (
         '{"autoMemoryDirectory": "<TMP>/team/' + location + '/ledger/memory/auto", '
         '"worktree": {"baseRef": "head"}, "statusLine": {"type": "command", "command": '
-        '"\'<CT_HOME>/bin/codeteam-statusline\' \'<TMP>/team/team/questions.md\'"}, "promptCacheTtl": "1h", '
+        '"\'<CT_HOME>/bin/codeteam-statusline\' \'<TMP>/team/team\'"}, "promptCacheTtl": "1h", '
         '"autoMode": {"environment": <AUTO_MODE>}}'
     )
     assert settings == expected_settings
