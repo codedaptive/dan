@@ -251,6 +251,9 @@ team's folder, and the manifest picks one.
 
 ### 10.3 The port
 
+`HookPorts.team` is a `HookTeam`: `session(key, /)` returns the `dan.model.team.Session` named by the key, or
+`None`. The loop's `Team` satisfies the protocol.
+
 - **The port:** `lib/dan/ports/team_memory.py`, with the reads and writes behind the five verbs. It takes and returns
   plain records (a question, a handoff, a decision, a milestone status), whose types live in `lib/dan/model/`.
 - **Two adapters:** `lib/dan/adapters/team_memory_files.py` and `lib/dan/adapters/team_memory_moot.py`.
