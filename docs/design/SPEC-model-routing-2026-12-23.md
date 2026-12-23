@@ -89,6 +89,10 @@ The record of why is ADR 2011.
     a model that harness allows, and route refuses it otherwise.
   - A harness switch (Appendix C, rule 2) is not an in-line fallback. It is a new launch in the other harness, with
     its own line, checked on its own here.
+- **Built so far:** `dan.model.model_families.MODEL_FAMILIES`, `dan.model.route.route`,
+  `dan.model.validate_settings.validate_settings` and `dan.model.validate_launch.validate_launch` provide the pure
+  family, route, settings and launch checks. The three checks accept optional `routing=` manifest data. The agy
+  launcher and the call sites in this section are separate work; the pure checks alone do not enforce launches.
 - **The policy is pure code:** the family table and the route check (Appendix A: the route, settings
   and launch checks) go in one pure package, in shared's walls, called by the runtime, the hooks
   and the loop. The agy launcher is an adapter behind the processes port. Appendix B's cases become its unit

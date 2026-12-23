@@ -110,7 +110,12 @@ House design rule 1: the lowest kit that covers every caller.
 - **The reading and matching:** a pure package, `lib/dan/layout/` (kind `pure`), in shared's walls. It reads a
   layout file's text into a plain record, whose type is in `lib/dan/model/`, and answers one question: is this path
   inside, and if not, which rule and which allowed places. It reads no file and runs no git: callers pass the text
-  and the paths.
+  and the paths. `parse_layout(text)` returns a `Layout` and raises `LayoutError` for invalid TOML, wrong types or
+  unknown keys. `place(layout, path)` returns a `Placement` with `inside`, the broken `rule`, the deepest `root`,
+  its `allowed` kinds and globs, and `output`. Entries matching the same root combine their kinds in file order;
+  `output` is true if an output glob of any containing root matches, even when a deeper root governs placement.
+- **Built so far:** the pure reader and matcher have landed. The guard, landing checks and drift reporting below are
+  not supplied by this matcher alone.
 - **The callers:** land (G1 through `tool-check`, G4, G6, and the `layout` verb), hooks (the zone guard's write and
   after-call checks) and loop (patrol's daily drift report). Each reads the file through its own `Files` port and
   lists paths through its own git port.

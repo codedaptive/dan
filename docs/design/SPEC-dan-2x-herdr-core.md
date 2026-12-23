@@ -292,6 +292,8 @@ The manifest chooses: `[memory] backend = "moot"` or `"files"`.
   - Only the program's pick names that file.
 - A key, when set, always wins over the file.
 - The choice holds for the whole team. Nothing switches backend on its own.
+- The moot adapter's team name is the manifest's nonempty `product`, or the manifest file's stem when `product` is
+  absent or empty. The program derives it when constructing the adapter; callers do not pass a separate team name.
 
 The backend picker is built, but the §10.5 callers have not yet been wired to it. It checks the first pick under
 `ledger/memory-backend.lock`; a concurrent loser reads the winner's word. A malformed plugin record also counts as
@@ -338,7 +340,7 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
     `Session.answers(name)` matches the session's key or agent exactly, or its display name without regard to case.
     `FakeHookTeam` uses this rule on its seeded sessions and returns the first match, or `None`.
   - `dan.model.session_key.session_key(environ)` returns the nonempty `CODETEAM_SESSION` value, or `None` when it
-    is unset or empty. `dan.seat.seat_display.seat_display(manifest, key, lanes)` is pure, and takes every name from
+    is unset or empty. `dan.manifest.seat_display.seat_display(manifest, key, lanes)` is pure, and takes every name from
     `seat_name` (SPEC v5.5 §24.3, one function): for `orc`, it returns the `orchestrator` seat's name; for a key in
     the resolved lane names it returns `<coordinator>-<key>`; otherwise it returns the key unchanged. It reads no
     `orc_name`, which §24.3 retires.
