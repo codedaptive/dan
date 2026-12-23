@@ -6,6 +6,7 @@ from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.git import GitHistory, GitIndex, GitRefs, GitRemotes, GitWorktrees
 from dan.ports.proc import Proc
+from dan.ports.team_memory import TeamMemory
 
 
 class HookGit(GitRefs, GitHistory, GitIndex, GitWorktrees, GitRemotes, Protocol):
@@ -20,3 +21,4 @@ class HookPorts(Protocol):
     guarded: HookGit
     generated_key: Callable
     generated_crossing: Callable
+    team_memory: TeamMemory
