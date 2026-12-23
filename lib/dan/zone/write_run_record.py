@@ -7,7 +7,7 @@ from typing import Protocol
 from dan.zone.ports import local_time
 from dan.failures.failing_files import lane_failing_files
 from dan.zone._file_seconds import _file_seconds
-from dan.zone._test_seconds import _test_seconds
+from dan.zone.read_test_seconds import read_test_seconds
 from dan.zone.append_commit_record import append_commit_record
 from dan.zone.load_span import LoadSpan
 from dan.zone.record_path import record_path
@@ -40,7 +40,7 @@ def write_run_record(root: Path, key: str, ident: dict, started: tuple[datetime,
         "counts": ports.rules.lane_count_lines(tail),
         "failing_files": lane_failing_files(log) if result == "FAIL" else [],
         "file_seconds": _file_seconds(lines, root),
-        "test_seconds": _test_seconds(lines, root),
+        "test_seconds": read_test_seconds(lines, root),
     } | ident | {
         "result": result,
         "reason": reason,
