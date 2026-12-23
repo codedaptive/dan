@@ -1648,3 +1648,29 @@ at promote or publish (step 5).
    - `docs_hold = "promote"` holds `codeteam promote` until the queue reaches the commit, and `never` holds nothing;
    - with `docs_review = true`, a landed docs commit gets one review and one row in `docs-review.jsonl`, a FIX report
      becomes the docs seat's next job, and the count prints each team's `GOOD` and `FIX` totals.
+
+## 28. Only a failing test or a failing build stops work
+
+Bob, 2026-12-18 13:0x (house rule 3, creator #36310, required; METHOD-no-false-stops-2026-12-18): "Only a failing test
+or a failing build may stop work." Anything else a tool hits is a tool fault. It takes a labelled slower path, and work
+goes on. Where an earlier line of this spec says that a step refuses with a hard error or waits with no deadline, this
+section governs. ADR 0169 records the calls made here.
+
+1. **Two kinds of exit.** A Dan step ends in one of two ways:
+   - a real stop: a failing test or a failing build;
+   - a tool fault, named by a reason word.
+
+   A caller never treats a tool fault as a stop. It takes the step's slower path, or it reports the fault while other
+   work goes on. Missing evidence never counts as a pass.
+
+3. **Every wait and every run has a deadline.**
+   - Each team sets its own deadlines in its manifest, and long builds set longer ones.
+   - Past its deadline, a step takes its slower path or reports a tool fault.
+   - Nothing waits inside a held queue slot.
+   - This replaces SPEC-time-limits §1, and every "no deadline" in this spec, for the waits and runs of Dan's tools.
+
+5. **Every tool fault is logged.**
+   - One shared log for all the code-chi tools takes one line per fault: the time, the tool, its version, the reason
+     word, the folder and the minutes lost.
+   - When the same reason appears twice in an hour, it goes to the owning team's orchestrator as a fast fix.
+   - A daily table is made from the log.

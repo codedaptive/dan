@@ -5,20 +5,10 @@ from dan.ports.landing import LandingPorts
 
 
 def git_lfs_missing(ports: LandingPorts, top: Path) -> bool:
-    if ports.which("git-lfs") is not None:
-        return False
     try:
-        tracked = ports.proc.run(["git", "ls-files", "-z"], cwd=str(top))
-        if tracked.returncode:
+        if ports.which("git-lfs") is not None:
             return False
-        attributes = ports.proc.run(
-            ["git", "check-attr", "-z", "--stdin", "filter"],
-            cwd=str(top),
-            stdin=tracked.stdout,
-        )
+        tracked = ports.proc.run(["git", "ls-files", "-z", ":(attr:filter=lfs)"], cwd=str(top))
     except (OSError, ProcessError):
         return False
-    if attributes.returncode:
-        return False
-    fields = attributes.stdout.split(b"\0")
-    return any(fields[index] == b"lfs" for index in range(2, len(fields), 3))
+    return tracked.returncode == 0 and bool(tracked.stdout)

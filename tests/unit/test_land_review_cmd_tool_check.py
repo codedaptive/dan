@@ -367,10 +367,8 @@ def test_could_not_run_says_why(
         setup.git.side_effect = lambda argv: SimpleNamespace(
             returncode=0,
             stdout=(
-                "app/a.py\0"
-                if argv == ["git", "ls-files", "-z"]
-                else f"app/a.py\0filter\0{lfs}\0"
-                if argv == ["git", "check-attr", "-z", "--stdin", "filter"]
+                ("app/a.py\0" if lfs == "lfs" else "")
+                if argv == ["git", "ls-files", "-z", ":(attr:filter=lfs)"]
                 else str(setup.top) + "\n"
             ),
             stderr="",
