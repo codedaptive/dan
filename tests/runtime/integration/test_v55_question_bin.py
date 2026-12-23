@@ -31,6 +31,22 @@ def setup_question(tmp_path: Path, session: str, manifest_extra: str, backend: s
 
 
 @pytest.mark.parametrize("session,manifest_extra,backend,questions,steps", [
+    pytest.param("orc", "", "", "", [
+        (["ask", "--id", "q1", "--problem", "We keep x."], 0,
+         "q1: asked; the status bar now shows 1", "", ""),
+    ], id="writer-orc"),
+    pytest.param("Orchestrator", "", "", "", [
+        (["ask", "--id", "q1", "--problem", "We keep x."], 0,
+         "q1: asked; the status bar now shows 1", "", ""),
+    ], id="writer-default-orchestrator"),
+    pytest.param("Conductor", '[seats]\norchestrator = "Conductor"\n', "", "", [
+        (["ask", "--id", "q1", "--problem", "We keep x."], 0,
+         "q1: asked; the status bar now shows 1", "", ""),
+    ], id="writer-seats-orchestrator"),
+    pytest.param("Orchestrator", '[seats]\norchestrator = "Conductor"\n', "", "", [
+        (["ask", "--id", "q1", "--problem", "We keep x."], 2, "",
+         "Orchestrator does not keep the questions file; send the question to the orchestrator", ""),
+    ], id="writer-default-refused-when-set"),
     pytest.param("codeteam", "", "", "", [
         (["ask", "--id", "q1", "--problem", "We keep x."], 0,
          "q1: asked; the status bar now shows 1", "", ""),

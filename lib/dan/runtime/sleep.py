@@ -5,6 +5,7 @@ import sys
 
 from dan.runtime.doors.checks import check_feature
 from dan.runtime.git import _git_env
+from dan.seat.seat_display import seat_display
 
 from .resources import Resources
 from .team import Team
@@ -119,7 +120,7 @@ class Sleep(Resources):
         return tabs
 
     def tab_of(self, t, team, n):
-        return self.coord_name(n) if n in team["lanes"] else t.display(n)
+        return seat_display(t.m, n, team["lanes"])
 
     def tell_waiting_lanes(self, t, team, feature, by):
         for lane in team["lanes"]:
@@ -133,7 +134,7 @@ class Sleep(Resources):
                     t.lane_channel(lane),
                     by,
                     "NOTE",
-                    self.coord_name(lane),
+                    seat_display(t.m, lane, team["lanes"]),
                     f"feature {feature} is on {t.target}: run pull-down",
                 )
                 have.discard(feature)

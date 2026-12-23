@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import sys
 
+from dan.seat.seat_display import seat_display
+
 from .resources import Resources
 from .team import Team
 
@@ -183,7 +185,7 @@ class Watch(Resources):
     def own_names(self, t, name):
         if name == "orc":
             return {t.orc_name(), "orc"}
-        return {name, self.coord_name(name)}
+        return {name, seat_display(t.m, name, (name,))}
 
     def watch_channels(self, t, team, name):
         if name == "orc":

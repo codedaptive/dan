@@ -5,10 +5,10 @@ from dan.ports.session import Session
 from dan.runtime.lanes import Lanes
 from dan.runtime.output import Output
 from dan.runtime.records import Records
-from dan.runtime.roles import Roles
 from dan.runtime.say import Say
 from dan.runtime.sleep import Sleep
 from dan.runtime.worktrees import Worktrees
+from dan.seat.seat_display import seat_display
 
 import sys
 from datetime import datetime
@@ -90,13 +90,14 @@ def cmd_push_up(session: Session, t, args):
         rec["state"] = t.base
     Records.save_json(session, t.team_file, team)
     sha = new[:10]
-    Say.post(session, t, t.lane_channel(args.lane), Roles.coord_name(args.lane), "PUSHED", t.orc_name(),
+    coord = seat_display(t.m, args.lane, team["lanes"])
+    Say.post(session, t, t.lane_channel(args.lane), coord, "PUSHED", t.orc_name(),
          f"{sha} feature {f}: {args.message}")
-    Say.post(session, t, t.general, Roles.coord_name(args.lane), "PUSHED", t.orc_name(),
+    Say.post(session, t, t.general, coord, "PUSHED", t.orc_name(),
          f"{args.lane} pushed feature {f} to {tgt} as {sha}; lanes waiting on it run pull-down")
-    Sleep.tell_waiting_lanes(session, t, team, f, Roles.coord_name(args.lane))
+    Sleep.tell_waiting_lanes(session, t, team, f, coord)
     if t.guard and t.guard in t.assistants and t.guard_per == "push":
-        Say.post(session, t, t.assistant_channel(t.guard), Roles.coord_name(args.lane), "REQUEST", t.guard,
+        Say.post(session, t, t.assistant_channel(t.guard), coord, "REQUEST", t.guard,
              f"review {sha} on {t.exchange}: lane {args.lane}, feature {f}: {args.message}")
     # The pushed work is accepted on exchange: its request worktrees go now, not at the hourly sweep.
     start_sweep(ports, t, args.lane)

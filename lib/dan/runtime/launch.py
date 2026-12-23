@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import sys
 
+from dan.seat.seat_display import seat_display
+
 from .resources import Resources
 from .team import Team
 
@@ -121,10 +123,9 @@ class Launch(Resources):
                 a.get("model", self.docs_model(t) if a.get("agent") == "docs" else t.model),
             )
         r = team["lanes"][name]
-        # The lane session is its class's coder: it writes the code and uses subagents.
         return (
             self.lane_cwd(t, name, r),
-            self.coord_name(name),
+            seat_display(t.m, name, team["lanes"]),
             t.lane_class_of(name)[2],
             roles / f"{name}.md",
             t.lane_permission_mode,

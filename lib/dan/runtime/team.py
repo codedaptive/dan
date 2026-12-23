@@ -6,6 +6,7 @@ from pathlib import Path
 from dan.manifest import reader
 from dan.manifest.launch import expand_value
 from dan.runtime.git import flat, short
+from dan.seat.seat_display import seat_display
 
 
 class _TeamPaths:
@@ -133,12 +134,10 @@ class _TeamSessions:
         return ["orc", *[a for a in self.assistants if self.managed(a)]]
 
     def orc_name(self):
-        """The orchestrator's session name: the manifest's orc_name when set, else Orc-<Title>."""
-        v = self.m.get("orc_name")
-        return v if v else f"Orc-{self.title}"
+        return seat_display(self.m, "orc", ())
 
     def display(self, name):
-        return self.orc_name() if name == "orc" else name
+        return seat_display(self.m, name, ())
 
     @property
     def repo_name(self):

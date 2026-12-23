@@ -7,6 +7,7 @@ from pathlib import Path
 from dan.manifest.landing import land_v55, landing
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
+from dan.seat.seat_display import seat_display
 
 from .resources import Resources
 
@@ -20,11 +21,6 @@ class Roles(Resources):
         external backporter is told on its own channel instead (cmd_promote)."""
         ships = [x for x, a in t.assistants.items() if t.managed(x) and a.get("role", x).lower() == "backporter"]
         return ",".join([self.tier_recipient(t), *ships])
-
-    @staticmethod
-    def coord_name(lane):
-        """Lane sessions are coordinators; the team has one orchestrator."""
-        return f"Coord-{lane}"
 
     @staticmethod
     def deciders(t):
@@ -293,7 +289,7 @@ class Roles(Resources):
                             if r.get("workdir")
                             else ""
                         ),
-                        "coord": self.coord_name(n),
+                        "coord": seat_display(t.m, n, lanes),
                         "sleep_cmd": t.cmd("sleep"),
                         "ledger": str(t.ledger(n)),
                         "coder": t.lane_class_of(n)[2],
