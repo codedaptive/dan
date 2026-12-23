@@ -590,6 +590,7 @@ owns = [
         "bin/worktree-warm",
         "bin/hook-*.py",
         "lib/dan/testing/hooks.py",
+        "lib/dan/testing/hooks_*.py",
         "lib/dan/testing/request.py",
         "tests/program/test_hook_entries.py",
         "tests/program/golden/*-guard.py.json",
