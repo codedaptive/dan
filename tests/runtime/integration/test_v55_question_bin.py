@@ -32,24 +32,38 @@ def setup_question(tmp_path: Path, session: str, manifest_extra: str, backend: s
 
 @pytest.mark.parametrize("session,manifest_extra,backend,questions,steps", [
     pytest.param("codeteam", "", "", "", [
-        (["ask", "--id", "q1", "--problem", "We keep x."], 0, "", "", ""),
-        (["answered", "q1", "fine"], 0, "", "", " answered by codeteam: fine"),
+        (["ask", "--id", "q1", "--problem", "We keep x."], 0,
+         "q1: asked; the status bar now shows 1", "", ""),
+        (["answered", "q1", "fine"], 0,
+         "q1: answered; the status bar now shows 0", "", " answered by codeteam: fine"),
         (["ask", "--id", "q1", "--problem", "Again."], 2, "", "q1 is already used", ""),
     ], id="closed-id"),
     pytest.param("codeteam", "", "", "", [
-        (["ask", "--id", "q1", "--problem", "We keep x."], 0, "", "", ""),
+        (["ask", "--id", "q1", "--problem", "We keep x."], 0,
+         "q1: asked; the status bar now shows 1", "", ""),
         (["ask", "--id", "q1", "--problem", "Again."], 2, "", "q1 is already used", ""),
     ], id="open-id"),
     pytest.param("", "", "", "", [
-        (["ask", "--id", "q3", "--problem", "We keep x."], 0, "", "", ""),
-        (["answered", "q3", "take  b"], 0, "", "", " answered by Bob: take b"),
+        (["ask", "--id", "q3", "--problem", "We keep x."], 0,
+         "q3: asked; the status bar now shows 1", "", ""),
+        (["answered", "q3", "take  b"], 0,
+         "q3: answered; the status bar now shows 0", "", " answered by Bob: take b"),
     ], id="default-closer"),
     pytest.param("codeteam", "", "", "", [
         (["ask", "--id", "q2", "--problem", "Ship it?", "--option", "x", "--option", "y",
-          "--pick", "yes", "--detail", "r.md"], 0, "", "", ""),
+          "--pick", "yes", "--detail", "r.md"], 0,
+         "q2: asked; the status bar now shows 1", "", ""),
         (["withdraw", "q2", "--reason", "moot  now"], 0,
          "q2: withdraw; the status bar now shows 0", "", " withdrawn by codeteam: moot now"),
     ], id="withdraw"),
+    pytest.param("codeteam", "", "", "", [
+        (["ask", "--id", "q 1", "--problem", "We keep x."], 2, "",
+         "codeteam-question: the id is letters, digits, '.', '_' and '-' only", ""),
+    ], id="invalid-id"),
+    pytest.param("codeteam", "", "", "", [
+        (["ask", "--id", "q1", "--problem", "Ship it?", "--option", "x"], 2, "",
+         "codeteam-question: a question gives at least two options (--option twice or more)", ""),
+    ], id="one-option"),
     pytest.param("codeteam", "", "", "", [
         (["answered", "qX", "fine"], 2, "", "no open question qX", ""),
     ], id="not-open"),
@@ -60,7 +74,8 @@ def setup_question(tmp_path: Path, session: str, manifest_extra: str, backend: s
         (["ask", "--id", "q1", "--problem", "We keep x."], 2, "", "nope", ""),
     ], id="invalid-backend-manifest"),
     pytest.param("codeteam", "", "", "", [
-        (["ask", "--id", "q1", "--problem", "We keep x."], 0, "", "", ""),
+        (["ask", "--id", "q1", "--problem", "We keep x."], 0,
+         "q1: asked; the status bar now shows 1", "", ""),
         (["list"], 0, "1 open question for the user", "", ""),
     ], id="list"),
     pytest.param("reader", "", "", "", [
@@ -75,8 +90,14 @@ def test_question_bin(tmp_path, setup_question, steps) -> None:
     for args, code, stdout, stderr, closed in steps:
         result = subprocess.run(command + args, env=env, capture_output=True, text=True)
         assert result.returncode == code, result.stderr
-        assert stdout in result.stdout
-        assert stderr in result.stderr
+        if stdout:
+            assert all(line in result.stdout.splitlines() for line in stdout.splitlines())
+        else:
+            assert result.stdout == ""
+        if stderr:
+            assert stderr in result.stderr
+        else:
+            assert result.stderr == ""
         assert "Traceback" not in result.stderr
         if closed:
             lines = (tmp_path / "team/questions-closed.md").read_text().splitlines()

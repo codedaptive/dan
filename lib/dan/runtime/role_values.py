@@ -98,11 +98,11 @@ class RoleValues(Resources):
             "watch": t.cmd("watch"),
             "cmd_await": t.cmd("await"),
             "link_say": f"{self.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {t.manifest}",
+            "handoff": f"{self.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} handoff {t.manifest}",
             "spec_authors": ", ".join(t.spec_authors()),
             "designer": (t.designers() or [t.orc_name()])[0],
             "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
             "deciders": ", ".join(self.deciders(t)),
-            "questions": t.home / "questions.md",
             "question": question,
             "open_route": (
                 f" Send the choice to {t.designers()[0]} as one line on `{t.assistant_channel(t.designers()[0])}`, "
@@ -118,8 +118,7 @@ class RoleValues(Resources):
                 "the problem naming what was checked and `--pick` your recommendation. The problem is one plain "
                 "sentence saying what the team will do if the user does not answer, or, with options (two or "
                 "more, only where they help), a problem ending in the question; detail goes in a report named "
-                "with `--detail`. The status bar counts those lines, and "
-                f"`{t.home / 'questions.md'}` is never edited by hand"
+                f"with `--detail`. The status bar counts those lines, which are kept only through `{question}`"
             ),
             "questions_by": (
                 f"the designer's, written only with `{question}` (you send a question to the designer"

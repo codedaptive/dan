@@ -95,8 +95,8 @@ class Scripts(Resources):
             flags += [
                 "--session-id",
                 sid,
-                f"You are starting fresh. Run /recover-from-compact to pick up your handoff "
-                f"(a copy is in {t.ledger(name) / 'reports' / 'handoff.md'}). Then run "
+                "You are starting fresh. If you wrote a handoff before, read it first: "
+                f"`{self.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} handoff {t.manifest} --read`. Then run "
                 f"`{t.cmd('watch')} {name} --now` and carry out the requests it prints, as your role file directs. "
                 f"When the work is done or waiting on others, end your turn.",
             ]

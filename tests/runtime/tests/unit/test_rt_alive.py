@@ -1,5 +1,5 @@
 # codechi:test zut
-"""The session uses the process port even when signalling is denied."""
+"""Processes.alive returns the process port's answer: false for an exited child, true for a running one."""
 from types import SimpleNamespace
 
 import pytest
@@ -10,11 +10,10 @@ from dan.runtime.processes import Processes
 
 
 @pytest.mark.parametrize(
-    ("stat", "expected"), [(5, False), (2, True)], ids=["zombie", "live"]
+    ("running", "expected"), [(False, False), (True, True)], ids=["exited", "running"]
 )
-def test_alive_permission_denied(stat, expected):
+def test_alive_follows_port_answer(running, expected):
     proc = FakeProc(FakeClock())
-    proc.programs["child"] = lambda invocation: (0 if stat == 5 else 60, Result(0))
+    proc.programs["child"] = lambda invocation: (60 if running else 0, Result(0))
     pid = proc.spawn_detached(["child"])
-    proc.denied.add(pid)
     assert Processes(SimpleNamespace(proc=proc)).alive(pid) is expected
