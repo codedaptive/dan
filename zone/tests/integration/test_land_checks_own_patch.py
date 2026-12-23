@@ -1,12 +1,45 @@
 # codechi:test zit
 import json
+import os
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from dan.adapters.proc import ProcAdapter
 from dan.landing.checks.command import tool_check
+from dan.landing.checks.git_lfs_missing import git_lfs_missing
 from dan.landing.folders.checks import carry_tool_check
 from test_landing_sets_held import make_held_set_case
+
+
+@pytest.mark.parametrize("filtered,installed,large,expected", [
+    pytest.param(True, False, False, True, id="tracked-lfs"),
+    pytest.param(False, False, False, False, id="no-lfs-attribute"),
+    pytest.param(True, True, False, False, id="git-lfs-installed"),
+    pytest.param(True, False, True, True, id="large-index"),
+])
+def test_git_lfs_missing(tmp_path, monkeypatch, filtered, installed, large, expected):
+    for key in tuple(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitattributes").write_text("*.lfs filter=lfs\n" if filtered else "")
+    subprocess.run(["git", "add", ".gitattributes"], cwd=tmp_path, check=True)
+    blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=tmp_path,
+                          input="", text=True, capture_output=True, check=True).stdout.strip()
+    paths = [f"ordinary-tracked-file-number-{i:05}.txt" for i in range(2500)] if large else []
+    paths.append("zzzz-deep-file.lfs")
+    if large:
+        assert sum(len(path.encode()) + 1 for path in paths) > 65536
+    index = "".join(f"100644 {blob}\t{path}\n" for path in paths)
+    subprocess.run(["git", "update-index", "--index-info"], cwd=tmp_path,
+                   input=index, text=True, check=True)
+    ports = SimpleNamespace(proc=ProcAdapter(), which=lambda name: "/usr/bin/git-lfs" if installed else None)
+    assert git_lfs_missing(ports, tmp_path) is expected
 
 
 @pytest.mark.parametrize("case,expected", [

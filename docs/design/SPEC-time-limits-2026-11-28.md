@@ -3,6 +3,10 @@
 Designer-CodeteamJJ, 2026-11-29, from Bob's order of 2026-11-28 (through creator). A reliable command run in the
 foreground runs to the end, and its caller waits. This file says which time limits codeteam's tools keep.
 
+**Status:** §1 is replaced for the waits and runs of Dan's tools by SPEC-branch-flow-v5.5 §28 step 3 (Bob,
+2026-12-18, house rule 3; ADR 0169). Every wait and every run has a deadline, and each team sets its own in its
+manifest. Past its deadline, a step takes its slower path or reports a tool fault. §2 to §4 stand.
+
 ## 1. Local commands have no limit
 1. jj, git, make, cargo, test runs and folder-widen run to the end with no time limit. So does every other local
    program the tools run, such as ps, launchctl, tmutil and osascript.

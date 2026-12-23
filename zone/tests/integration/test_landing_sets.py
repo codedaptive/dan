@@ -1,6 +1,9 @@
 # codechi:test zit
 """Zone checks and landing set records."""
 import json
+import os
+import shlex
+import shutil
 import subprocess
 import unittest
 from functools import partial
@@ -23,6 +26,7 @@ from dan.landing.land_files import HOLDS_FILE, SETS_FILE
 from dan.landing.landing import batch
 from dan.landing.publication import single
 from dan.landing.queue import plan
+from dan.paths.fault_log import fault_log_path
 from dan.paths.landing import PUBLISHED_FILE
 from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
@@ -403,7 +407,7 @@ def test_cut_without_with_includes_all_named_set_partners(named_set_case):
 def test_squash_sources_handles_large_tip_batch(named_set_case):
     ports, team, git = named_set_case
     base = git("rev-parse", "main")
-    fake_tips = [f"{(1 << 156) + index:040x}" for index in range(1800)]
+    fake_tips = [f"{(1 << 156) + index:040x}" for index in range(4000)]
     tips = [base, *fake_tips]
     records = []
     parent = base
@@ -420,4 +424,29 @@ def test_squash_sources_handles_large_tip_batch(named_set_case):
 
     actual = partners._squash_sources(ports, team.repo, "refs/heads/zone/app")
 
-    assert sorted(actual) == [base]
+    assert actual == [base]
+
+
+def test_squash_sources_stalled_child(named_set_case, tmp_path, monkeypatch, capsys):
+    from dan.landing.folders import commit_objects
+
+    ports, team, git = named_set_case
+    ports.home = tmp_path
+    base = git("rev-parse", "main")
+    git("checkout", "zone/app")
+    git("commit", "--allow-empty", "-m", f"squash\n\nWuji-Squash-Of: {base}")
+    real_git = shutil.which("git")
+    wrapper = tmp_path / "git"
+    wrapper.write_text(f'#!/bin/sh\nif [ "$1" = cat-file ]; then exec sleep 20; fi\nexec {shlex.quote(real_git)} "$@"\n')
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(commit_objects, "DEADLINE_S", 1)
+    branch = "refs/heads/zone/app"
+    with pytest.raises(SystemExit) as error:
+        partners._squash_sources(ports, team.repo, branch)
+    assert error.value.code == 1
+    stderr = capsys.readouterr().err
+    assert "git cat-file" in stderr and branch in stderr
+    lines = fault_log_path(ports.home).read_text().splitlines()
+    assert len(lines) == 1
+    assert "git cat-file" in json.loads(lines[0])["reason"]

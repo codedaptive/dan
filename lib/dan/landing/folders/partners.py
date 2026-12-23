@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import json
 import re
-import signal
 from pathlib import Path
 
 import dan.landing.folders.sets as folders_sets
-from dan.landing.shared.commands import die, git
+from dan.landing.folders.commit_objects import commit_objects
+from dan.landing.shared.commands import git
 from dan.model.history import JoinResult
-from dan.model.process import Result
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -82,29 +81,7 @@ def _squash_sources(ports: LandingPorts, repo: Path, branch: str) -> list[str]:
     """Keep only squash tips still available as commits, even after Git has pruned old history."""
     history = git(ports, repo, "log", "--format=%(trailers:key=Wuji-Squash-Of,valueonly)", branch, "--")
     tips = {line for line in history.stdout.splitlines() if re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", line)}
-    if not tips:
-        return []
-    objects = ports.proc.run(
-        ["git", "cat-file", "--batch-check=%(objectname) %(objecttype)"],
-        cwd=repo,
-        stdin=("\n".join(sorted(tips)) + "\n").encode(),
-    )
-    if objects.returncode:
-        die(ports, f"cannot check squash sources for {branch}: {_failure(objects)}", 1)
-    return [line.removesuffix(" commit") for line in objects.text().splitlines() if line.endswith(" commit")]
-
-
-def _failure(result: Result) -> str:
-    reason = result.error_text().strip()
-    if reason:
-        return reason
-    code = result.returncode
-    if code < 0:
-        name = next((s.name for s in signal.Signals if s == -code), f"signal {-code}")
-        ended = f"killed by {name} (exit {code})"
-    else:
-        ended = f"exit {code}"
-    return f"git cat-file {ended}; stdout: {result.text().strip()[-500:] or '(empty)'}"
+    return commit_objects(ports, repo, list(tips), branch)
 
 
 def open_request(ports: LandingPorts, record: dict, zone: str) -> bool:
