@@ -9,8 +9,9 @@ import selectors
 import signal
 import struct
 import subprocess
+import tempfile
 import threading
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext, suppress
 
 from dan.model.errors import ProcessError
 from dan.model.signal_interrupt import SignalInterrupt
@@ -25,6 +26,43 @@ _STREAMS = {
     "inherit": (None, None),
     "discard": (subprocess.DEVNULL, subprocess.DEVNULL),
 }
+
+
+def _run_input(stack, stdin):
+    if stdin is None:
+        return None
+    if not stdin:
+        return subprocess.DEVNULL
+    source = stack.enter_context(tempfile.TemporaryFile())
+    source.write(stdin.encode("utf-8") if isinstance(stdin, str) else stdin)
+    source.seek(0)
+    return source
+
+
+def _run_outputs(stack, capture, log, stdout_log, stderr_log):
+    if stdout_log is not None:
+        out, err = stack.enter_context(open(stdout_log, "wb")), subprocess.PIPE
+    elif log is not None:
+        out, err = stack.enter_context(open(log, "ab")), subprocess.STDOUT
+    else:
+        out, err = _STREAMS[capture]
+    if stderr_log is not None:
+        err = stack.enter_context(open(stderr_log, "wb"))
+    return tuple(stack.enter_context(tempfile.TemporaryFile()) if stream == subprocess.PIPE else stream
+                 for stream in (out, err))
+
+
+def _captured(stream):
+    if stream is None or isinstance(stream, int) or not stream.readable():
+        return b""
+    fd = stream.fileno()
+    size = os.fstat(fd).st_size
+    chunks = []
+    offset = 0
+    while offset < size and (chunk := os.pread(fd, size - offset, offset)):
+        chunks.append(chunk)
+        offset += len(chunk)
+    return b"".join(chunks)
 
 
 class ProcAdapter:
@@ -49,21 +87,30 @@ class ProcAdapter:
 
     def run(self, argv, *, cwd=None, env=None, timeout=None, capture="both", stdin=b"", new_session=False,
             log=None, stdout_log: str | None = None, stderr_log: str | None = None) -> Result:
+        group = {}
+        if new_session:
+            group["start_new_session"] = True
+        elif timeout is not None:
+            group["process_group"] = 0
         try:
-            if stdout_log is not None:
-                output, err = open(stdout_log, "wb"), subprocess.PIPE
-            elif log is not None:
-                output, err = open(log, "ab"), subprocess.STDOUT
-            else:
-                out, err = _STREAMS[capture]
-                output = nullcontext(out)
-            with output as out, (open(stderr_log, "wb") if stderr_log is not None else nullcontext(err)) as errors:
-                r = (self._runner or subprocess.run)(argv, check=False, cwd=cwd, env=env, timeout=timeout, input=stdin,
-                                   stdout=out, stderr=errors, start_new_session=new_session)
-                return Result(r.returncode, r.stdout or b"", r.stderr or b"")
-        except subprocess.TimeoutExpired as e:
-            raise ProcessError(str(e), timeout=e.timeout, output=e.output or b"", stderr=e.stderr or b"") from e
-        except (OSError, ValueError, IndexError, KeyError) as e:
+            with ExitStack() as stack:
+                out, err = _run_outputs(stack, capture, log, stdout_log, stderr_log)
+                child = subprocess.Popen(argv, cwd=cwd, env=env, stdin=_run_input(stack, stdin),
+                                         stdout=out, stderr=err, **group)
+                try:
+                    child.wait(timeout=timeout)
+                except BaseException as e:
+                    with suppress(ProcessLookupError):
+                        if group:
+                            os.killpg(child.pid, signal.SIGKILL)
+                        else:
+                            child.kill()
+                    child.wait()
+                    if not isinstance(e, subprocess.TimeoutExpired):
+                        raise
+                    raise ProcessError(str(e), timeout=timeout, output=_captured(out), stderr=_captured(err)) from e
+                return Result(child.returncode, _captured(out), _captured(err))
+        except (OSError, ValueError, IndexError, KeyError, subprocess.SubprocessError) as e:
             raise ProcessError(str(e)) from e
 
     def spawn_detached(self, argv, *, cwd=None, env=None, log=None, pass_fds=(), nice=None):
