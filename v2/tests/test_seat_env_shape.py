@@ -29,7 +29,7 @@ def test_seat_env_shape(tmp_path, team_inputs, key, kind, display):
         "autoMemoryDirectory": str(tmp_path / folder / "ledger/memory/auto"),
         "worktree": {"baseRef": "head"},
         "statusLine": {"type": "command", "command":
-                       f"'{CT_HOME}/bin/codeteam-statusline' '{tmp_path}/team/questions.md'"},
+                       f"'{CT_HOME}/bin/codeteam-statusline' '{tmp_path}/team'"},
         "autoCompactWindow": 123456, "promptCacheTtl": "5m",
         "autoMode": {"environment": ["$defaults", *auto_mode_environment(tmp_path, CT_HOME)]}}
     exports = result["exports"]

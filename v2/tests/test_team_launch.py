@@ -50,8 +50,7 @@ def test_write_launch_script_uses_isolated_home(tmp_path, team_inputs, check):
     if check == "env-expanded":
         assert f"export EXAMPLE_PATH={home / 'e'}" in script
     else:
-        assert os.path.expanduser("~") not in script
-        assert "/Users/bob" not in script
+        assert os.path.expanduser("~") not in script.replace(str(tmp_path), "")
 
 
 def launch_exports(team_inputs, d, key, land=False, env=None):

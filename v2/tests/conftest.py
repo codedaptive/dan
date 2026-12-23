@@ -296,6 +296,10 @@ def memory_verbs():
         env = {} if session is None else {"CODETEAM_SESSION": session}
         ports = commands(env=env, out=output.append)
         team = SayTeam()
+        team.team_json = lambda: team.t.m
+        team.ports.seats.launch_target = lambda team, key, resume_sid=None: SimpleNamespace(
+            session_dir=loop.root / "launch-target" / f"{key}-session"
+        )
         team.memory = DownMemory() if down else memory if memory is not None else FakeTeamMemory()
         return SimpleNamespace(ports=ports, team=team, output=output)
 
