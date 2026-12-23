@@ -55,13 +55,16 @@ class Session:
         return self.expanded(Path(self.env.get("CODETEAM_EFFORT_STATE", "~/.cache/codeteam/effort-mode")))
 
     @cached_property
-    def ORC(self):
-        from dan.manifest.seats import seat_name
+    def TEAM(self) -> dict:
         try:
-            team = self.ports.files.read_manifest(self.manifest, binary=True)
+            return self.ports.files.read_manifest(self.manifest, binary=True)
         except (OSError, ValueError, RuntimeError):
-            team = {}
-        return seat_name(team, "orchestrator")
+            return {}
+
+    @cached_property
+    def ORC(self) -> str:
+        from dan.manifest.seats import seat_name
+        return seat_name(self.TEAM, "orchestrator")
 
     def output(self, text):
         print(text, file=self.stdout)

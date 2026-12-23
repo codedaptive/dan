@@ -11,6 +11,11 @@ class LocalPorts(LocalGit):
         self.env = env
 
     @cached_property
+    def team_memory(self):
+        from dan.program.team_memory import team_memory
+        return team_memory
+
+    @cached_property
     def guarded(self):
         from dan.adapters.git import GitAdapter
         return GitAdapter(self.proc, self.files, env=self.env, guarded=True)
