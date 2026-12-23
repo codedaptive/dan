@@ -8,7 +8,7 @@ import uuid
 import pytest
 
 from dan.model.team import Session
-from dan.team.constants import CT_HOME
+from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
 
 
@@ -18,9 +18,6 @@ def test_write_launch_script_resume_requires_transcript_at_launch_cwd(tmp_path, 
     team = Team(*team_inputs(tmp_path, manifest={"lanes": [{"name": "alpha", "path": ".", "workdir": str(cwd)}]}))
     files = team.ports.files
     other_cwd = tmp_path / "old-cwd"
-    handoff = tmp_path / "workcrews/alpha/ledger/reports/handoff.md"
-    files.ensure_folder(handoff.parent)
-    files.write_text(handoff, "handoff")
     slug = re.sub("[^A-Za-z0-9]", "-", str(cwd if transcript_at_launch_cwd else other_cwd))
     transcript = tmp_path / ".claude/projects" / slug / "sid-old.jsonl"
     files.ensure_folder(transcript.parent)
@@ -40,7 +37,8 @@ def test_write_launch_script_resume_requires_transcript_at_launch_cwd(tmp_path, 
         assert words[words.index("--session-id") + 1] == sid
         assert str(uuid.UUID(sid)) == sid
         assert sid != "sid-old"
-        assert str(handoff) in words[-1]
+        assert f"{CODETEAM2} handoff {team.manifest} --read" in words[-1]
+        assert "reports/handoff.md" not in words[-1]
 
 
 @pytest.mark.parametrize("check", ["env-expanded", "no-real-home"])

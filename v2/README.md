@@ -71,6 +71,14 @@ $V2/bin/codeteam2 say <manifest> [--no-wake] general Bob NOTE <name> "..."
                                          # `codeteam2 say <its manifest> general <sender> <TYPE> Orc-<name> "<text>"`;
                                          # a link:<team> message that forwards successfully also appends v1's line to
                                          # the link log (team-links/<a>--<b>.log)
+$V2/bin/codeteam2 handoff <manifest> [--read [SEAT]]   # write your seat's handoff from standard input;
+                                         # --read prints a seat's handoff (yours by default)
+$V2/bin/codeteam2 decide <manifest> <subject> <text...> [--by WHO]   # record the decision on a subject;
+                                         # the one it replaces is kept as replaced
+$V2/bin/codeteam2 decisions <manifest> [words...] [--replaced]   # the matching decisions, newest first
+$V2/bin/codeteam2 milestone-status <manifest> [text...]   # set the milestone status, or print it with no text
+                                         # (these four go through the team's memory, moot or files
+                                         #  as the manifest picks; a store that does not answer exits non-zero)
 $V2/bin/codeteam2 tail <manifest>        # follow the team's messages live
 $V2/bin/codeteam2 deck [teams...] [--json|--pane|--web [--port N]] [--no-motion]   # read-only live dashboard of every team
 herdr session attach codeteam            # watch it all live (ctrl+b q detaches; everything keeps running);

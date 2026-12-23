@@ -10,10 +10,12 @@ from dan.model.scheduler import Mirror
 from dan.model.team import TeamSettings
 from dan.ports.team import TeamPorts
 from dan.program.session import open_session, runtime_ports
+from dan.program.team_memory import team_memory
 from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
 from dan.team.install import install_record
 
+from .lazy_team_memory import LazyTeamMemory
 from .machine import machine, open_panes
 
 
@@ -26,7 +28,8 @@ def loop_manifest(session):
     class LoopManifest(session.Team):
         """Render only the verbs owned by the loop with the v2 executable."""
         def cmd(self, verb):
-            if verb in {"say", "watch", "await", "launch", "sleep", "status", "nudge", "compact-now"}:
+            if verb in {"say", "watch", "await", "launch", "sleep", "status", "nudge", "compact-now",
+                        "handoff", "decide", "decisions", "milestone-status"}:
                 return f"{CODETEAM2} {verb} {self.manifest}"
             return super().cmd(verb)
 
@@ -46,12 +49,13 @@ def open_team(manifest, *, session=None):
     try:
         record = install_record(files=files)
     except Exception as error:
-        # Report a broken installer only when a session requests trust.
         record = error.with_traceback(None)
     config = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json")).expanduser()
     team = Team(path, TeamSettings(os.environ.get("CT_LANE_CAP", "16"), config, record), ports)
     team.mirror = Mirror(legacy.repo, legacy.m, legacy.prefix, legacy.exchange, legacy.integration,
                          legacy.base, legacy.lab)
+    team.memory = LazyTeamMemory(partial(team_memory, team.data.manifest, team.manifest, team.home,
+                                         team.product, Path.home()))
     return team
 
 
