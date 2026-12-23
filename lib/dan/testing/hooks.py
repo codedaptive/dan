@@ -10,17 +10,10 @@ from dan.fakes.proc import FakeProc
 from dan.fakes.team_memory import FakeTeamMemory
 
 
-class MemoryPick:
-    def __init__(self):
-        self.memory = FakeTeamMemory()
-        self.calls = []
-        self.error = None
-
-    def __call__(self, manifest, manifest_path, team_home, team, user_home):
-        self.calls.append((manifest, manifest_path, team_home, team, user_home))
-        if self.error:
-            raise self.error
-        return self.memory
+class FailingMemoryPorts(SimpleNamespace):
+    @property
+    def team_memory(self):
+        raise self.error
 
 
 def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None):
@@ -29,7 +22,7 @@ def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None):
     git = FakeGit(clock)
     env = {"HOME": "/home", **(env or {})}
     ports = SimpleNamespace(clock=clock, files=files, proc=FakeProc(clock, cwd=cwd, env=env), git=git, guarded=git,
-                            team_memory=MemoryPick())
+                            team_memory=FakeTeamMemory())
     return dict(ports=ports, env=env, cwd=cwd, root=Path(root), python="python3", parent_pid=123,
                 stdin=StringIO(raw), stdout=StringIO(), stderr=StringIO())
 

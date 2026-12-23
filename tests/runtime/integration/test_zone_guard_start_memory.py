@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test rit
 import json
 from io import StringIO
 from pathlib import Path

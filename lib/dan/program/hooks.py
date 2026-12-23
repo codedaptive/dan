@@ -2,8 +2,13 @@
 import os
 import sys
 from functools import cached_property
+from typing import TYPE_CHECKING
 
+from dan.hooks.team_place import TeamPlace
 from dan.program.local_git import LocalGit
+
+if TYPE_CHECKING:
+    from dan.ports.team_memory import TeamMemory
 
 
 class LocalPorts(LocalGit):
@@ -11,9 +16,13 @@ class LocalPorts(LocalGit):
         self.env = env
 
     @cached_property
-    def team_memory(self):
+    def place(self) -> TeamPlace:
+        return TeamPlace.of(self.env, self.files)
+
+    @cached_property
+    def team_memory(self) -> "TeamMemory":
         from dan.program.team_memory import team_memory
-        return team_memory
+        return team_memory(*self.place.pick_args())
 
     @cached_property
     def guarded(self):
@@ -40,5 +49,8 @@ def session(*, worktree=False):
     env.setdefault("HOME", str(Path.home()))
     if worktree:
         env["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + env.get("PATH", "")
-    return Session(LocalPorts(env), env, root=root, cwd=os.getcwd(), python=sys.executable,
-                   parent_pid=os.getppid(), stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
+    ports = LocalPorts(env)
+    ctx = Session(ports, env, root=root, cwd=os.getcwd(), python=sys.executable,
+                  parent_pid=os.getppid(), stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
+    ports.place = ctx.place
+    return ctx

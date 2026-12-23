@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from dan.hooks.session import Session
 from dan.hooks.zone_guard.seat_key import seat_key
 from dan.model.errors import JjError
@@ -7,13 +5,9 @@ from dan.model.team_memory_error import TeamMemoryError
 
 
 def start_memory(ctx: Session) -> list[str]:
-    manifest = ctx.TEAM
     read = f"`codeteam2 handoff {ctx.manifest} --read`"
     try:
-        memory = ctx.ports.team_memory(
-            manifest, ctx.manifest, ctx.TEAM_ROOT / "team",
-            manifest.get("product") or Path(ctx.manifest).stem, ctx.HOME,
-        )
+        memory = ctx.ports.team_memory
         handoff = memory.handoff(seat_key(ctx))
         questions = len(memory.open_questions())
         decisions = len(memory.decisions())
