@@ -388,12 +388,14 @@ def _check_config_write(setup, command, refused):
         for seat in ("kong", "docs")
         for form, command in (
             ("variable", "G=git; $G -c include.path=f status"),
+            ("quoted", 'G=git; "$G" -c include.path=f status'),
             ("equals", "=git -c include.path=f status"),
             ("runner-variable", 'G=git; frob "$G -c include.path=f status"'),
         )
     ],
     *[
-        pytest.param("kong", command, "`!` alias", id=f"kong-rewritten-shell-alias-{form}")
+        pytest.param(seat, command, "`!` alias", id=f"{seat}-rewritten-shell-alias-{form}")
+        for seat in ("kong", "docs", "orc")
         for form, command in (
             ("variable", "G=git; echo patch | $G -c alias.zap='!git apply' zap"),
             ("equals", "echo patch | =git -c alias.zap='!git apply' zap"),
