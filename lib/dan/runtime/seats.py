@@ -40,7 +40,7 @@ class Seats(Resources):
                 if v54_refusal(m) is not None:
                     continue
                 settings = runtime_settings(m.get("v2") or {}, m.get("session_cache_ttl", "1h"))
-            except (OSError, ValueError, TypeError, OverflowError):
+            except (OSError, ValueError, TypeError, OverflowError, AttributeError):
                 continue
             product = m.get("product") or manifest.stem
             root = self.expand(Path(reader.session_root({**m, "product": product})))
