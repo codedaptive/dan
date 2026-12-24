@@ -179,6 +179,18 @@ def check_config_write(setup, command, refused):
     pytest.param("kong", "parallel '$G config --global x.y z' ::: a", True, id="kong-parallel-variable"),
     pytest.param("orc", "G=git; $G config --global --get user.name", False, id="orc-variable-read-control"),
     pytest.param("orc", "parallel 'sh -c \"git config --global x.y z\"' ::: a", True, id="orc-parallel-nested-shell"),
+    *[
+        pytest.param(seat, command, refused, id=f"ff-sec-rbash-{seat}-{name}")
+        for seat in ("kong", "docs", "zoned")
+        for name, command, refused in (
+            ("pipe", "echo x | rbash", REMOTE),
+            ("file", "rbash -s < script.sh", REMOTE),
+            *((f"pipe-{shell}", f"echo 'git config --global x.y z' | {shell} -s", REMOTE)
+              for shell in ("rzsh", "yash", "posh", "rksh")),
+            ("version", "rbash --version", False),
+        )
+    ],
+    pytest.param("zoned", "rbash -c 'git branch -D zone/x'", "zone/x", id="ff-sec-rbash-zoned-branch"),
     pytest.param("orc", "echo 'git config --global x.y z' | sh", REMOTE, id="orc-pipe-sh"),
     pytest.param("kong", "echo 'git config --global x.y z' | sh", REMOTE, id="kong-pipe-sh"),
     pytest.param("packages-lane", "echo 'git config --global x.y z' | sh", True, id="packages-pipe-sh"),
