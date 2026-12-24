@@ -4,7 +4,7 @@ import json
 import pytest
 from dan.paths.env_name import env_name
 from dan.zone.new_job import new_job
-from dan.zone.run_here import _settle, run_here
+from dan.zone.run_here import _settle, fallback_child, run_here
 
 
 @pytest.mark.parametrize("ccjin", [
@@ -73,3 +73,48 @@ def test_run_here_child_start_failure_with_zone_tool_error(zone_ports, tmp_path)
     assert saved["state"] == "broken"
     assert saved["exit"] == 2
     assert "could not start" in saved["reason"]
+
+
+@pytest.mark.parametrize("proof,expected_rc,expected_lines", [
+    pytest.param(
+        {"exit": 0, "inventory": 1, "answered": 0, "ran": 1, "remaining": 0,
+         "tests": [{"test": "unit/example", "outcome": "pass", "result_id": "result-pass",
+                    "seconds": 0.1, "answered": False, "disputed": False}],
+         "refusal": None, "findings": [], "feedback": []},
+        0, ["ccjin prove --level zut", "unit/example  pass  result-pass",
+            "ccjin prove: exit 0, inventory 1, answered 0, ran 1, remaining 0"], id="pass-exit-0"),
+    pytest.param(
+        {"exit": 1, "inventory": 1, "answered": 0, "ran": 1, "remaining": 0,
+         "tests": [{"test": "unit/example", "outcome": "fail", "result_id": "result-fail",
+                    "seconds": 0.1, "answered": False, "disputed": False}],
+         "refusal": None, "findings": [], "feedback": []},
+        1, ["ccjin prove --level zut", "unit/example  fail  result-fail",
+            "ccjin prove: exit 1, inventory 1, answered 0, ran 1, remaining 0"], id="fail-exit-1"),
+    pytest.param(
+        {"exit": 3, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+         "tests": [], "refusal": "not declared", "findings": [], "feedback": []},
+        2, ["ccjin prove --level zut", "ccjin prove: exit 3, inventory 0, answered 0, ran 0, remaining 0",
+            "ccjin prove refused: not declared"], id="refused-exit-3"),
+])
+def test_fallback_child_prints_ccjin_proof(zone_ports, tmp_path, monkeypatch, capsys, proof, expected_rc, expected_lines):
+    p = zone_ports
+    p.proc.files = p.files
+    manifest = tmp_path / "team.toml"
+    p.files.write_atomic(manifest, '[land]\njin = 2\n')
+    p.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
+    ticket = "20261202-120000-abcdef"
+    p.env[env_name("CODETEAM_BUILDQ_TICKET")] = ticket
+    q = p.queue
+    p.files.ensure_folder(q)
+    job = {"ticket": ticket, "kind": "run", "class": "dev", "state": "running", "submitted": 1,
+           "key": "k", "command": [], "worktree": str(p.cwd), "test_flags": [], "record": None,
+           "fallback": True, "pid": p.pid, "pid_stamp": p.clock.now()}
+    p.files.write_atomic(q / f"{ticket}.json", json.dumps(job))
+    monkeypatch.setattr(p.jin, "prove", lambda *args, **kwargs: proof)
+    rc = fallback_child(str(q), ticket, ["--", "true"], ports=p)
+    output = capsys.readouterr().out.splitlines()
+    log = q / f"{ticket}.log"
+    log_lines = p.files.read_text(log).splitlines() if p.files.exists(log) else []
+    assert rc == expected_rc
+    assert output == expected_lines
+    assert not any(line.startswith("{") for line in output + log_lines)

@@ -1,7 +1,10 @@
+from dataclasses import dataclass
 from pathlib import Path
 
+from dan.paths.env_name import env_name
 from dan.zone.package_of import package_of
 from dan.zone.read_changed_paths import read_changed_paths
+from dan.zone.run_group import test_group
 from dan.zone.storage import is_dir, is_file
 from dan.zone.swift_targets import GROUP_FOLDERS, in_folder, swift_targets
 from dan.zone.whole_set_in_request import whole_set_in_request
@@ -23,14 +26,42 @@ def _declared(package: Path, path: Path, *, ports) -> tuple[str, str] | None:
     return None
 
 
-def whole_set_swift_target(root: Path, target: str, *, ports) -> tuple[str, str, str] | None:
+@dataclass(frozen=True)
+class _SwiftTarget:
+    package: str
+    names: tuple[str, ...]
+    group: str
+    package_root: bool
+
+
+def _package_root(manifest: Path, relative: str, in_request: bool, *, ports) -> _SwiftTarget | None:
+    if ports.env.get("SWIFT_TEST_ARGS", "").strip():
+        return None
+    if in_request and ports.env.get(env_name("CODETEAM_LANDING")) != "1":
+        return None
+    group = test_group(ports.env)
+    if group not in GROUP_FOLDERS:
+        return None
+    names = tuple(dict.fromkeys(
+        name for name, declared in swift_targets(ports.files.read_text(manifest, errors="replace"))
+        if name and in_folder(declared, GROUP_FOLDERS[group])
+    ))
+    return _SwiftTarget(relative, names, group, package_root=True) if names else None
+
+
+def whole_set_swift_target(root: Path, target: str, *, ports) -> _SwiftTarget | None:
     try:
-        if not whole_set_in_request(root, ports=ports):
-            return None
         resolved = ports.files.resolve(root)
         expanded = ports.expand(target)
         path = ports.files.resolve(root / expanded)
-        if resolved not in path.parents or not is_dir(path, ports=ports):
+        relative = path.relative_to(resolved).as_posix()
+        if not is_dir(path, ports=ports):
+            return None
+        in_request = whole_set_in_request(root, ports=ports)
+        manifest = path / "Package.swift"
+        if is_file(manifest, ports=ports):
+            return _package_root(manifest, relative, in_request, ports=ports)
+        if not in_request or path == resolved:
             return None
         package = package_of(root, expanded, ports=ports) or resolved
         found = _declared(package, path, ports=ports)
@@ -38,8 +69,8 @@ def whole_set_swift_target(root: Path, target: str, *, ports) -> tuple[str, str,
         return None
     if found is None:
         return None
-    relative = path.relative_to(resolved).as_posix()
     changed = read_changed_paths(root, ports=ports)
     if changed and any(in_folder(item, relative) for item in changed):
-        return package.relative_to(resolved).as_posix(), *found
+        name, group = found
+        return _SwiftTarget(package.relative_to(resolved).as_posix(), (name,), group, package_root=False)
     return None

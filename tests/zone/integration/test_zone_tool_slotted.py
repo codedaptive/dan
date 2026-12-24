@@ -1,7 +1,9 @@
 # codechi:test zit
 """Zone checks and fallback runs take a build slot."""
 import sys
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
+from io import StringIO
 
 import pytest
 from dan.model.process import Result
@@ -19,6 +21,7 @@ from dan.zone.run_here import fallback_child, run_here
     pytest.param("check", "local", 0, 0, id="check-local-bin"),
     pytest.param("check", "make", 0, 0, id="check-make"),
     pytest.param("check", "target", 0, 0, id="check-target"),
+    pytest.param("check", "target-fault", 7, 7, id="check-target-fault"),
     pytest.param("check", "fault", 7, 7, id="check-slot-7"),
     pytest.param("check", "fault", 2, 7, id="check-slot-2"),
     pytest.param("check", "fault", 4, 7, id="check-slot-4"),
@@ -36,12 +39,14 @@ def test_type_check_slotted(check_repo, live_zone_pid, operation, mode, code, ex
     checkout, folder, log, status = check_repo
     p = replace(checkout.ports, cwd=folder)
     checkout.ports = p
+    no_fallback = env_name("CODETEAM_SLOT_NO_FALLBACK")
+    p.env.pop(no_fallback, None)
     queue = QueueRunner(checkout)
     p.files.ensure_folder(p.queue)
     p.files.lock(p.queue / ".runner.lock")
     queue.beat()
     slot = str(p.home / ".local/bin/codeteam-slot") if mode == "local" else "/tools/codeteam-slot"
-    lookups, calls, inner = [], [], []
+    lookups, calls, inner, envs = [], [], [], []
 
     def which(name, path=None):
         lookups.append((name, path))
@@ -62,6 +67,7 @@ def test_type_check_slotted(check_repo, live_zone_pid, operation, mode, code, ex
 
     def sh(call):
         inner.append(call.argv)
+        envs.append(dict(call.env))
         return shell(call)
 
     def slot_program(call):
@@ -74,16 +80,25 @@ def test_type_check_slotted(check_repo, live_zone_pid, operation, mode, code, ex
     p.proc.programs[slot] = slot_program
     if mode == "make":
         p.env.pop("ZONE_CHECK_CMD")
-        p.proc.programs["make"] = lambda call: (inner.append(call.argv) or 0, Result(0))
-    if mode == "target":
+        p.proc.programs["make"] = lambda call: (inner.append(call.argv) or envs.append(dict(call.env)) or 0, Result(0))
+    if mode in ("target", "target-fault"):
         p.env["ZONE_CHECK_TARGET"] = "x86_64-unknown-linux-gnu"
         p.proc.programs["rustc"] = lambda call: (0, Result(0, b"rustc 1.88\n"))
-        p.proc.programs[str(p.root / "bin/cargo")] = lambda call: (inner.append(call.argv) or 0, Result(0))
+        p.proc.programs[str(p.root / "bin/cargo")] = lambda call: (
+            inner.append(call.argv) or envs.append(dict(call.env)) or 0,
+            Result(code, stderr=b"ccdan slot: queue folder not writable; ARGV did not start\n" if code else b""))
 
     result = (checkout.run(cmd_check, "pkg") if operation == "check" else
               checkout.run(cmd_job_submit, "--key", "one pkg", "--", "true"))
     output = result.stdout + result.stderr
     assert result.returncode == expected
+    if mode == "target-fault":
+        assert "ccdan slot: queue folder not writable; ARGV did not start\n" in output
+        assert "did not run" in output
+    if mode in ("target", "target-fault"):
+        assert len(envs) == 1 and envs[0].get(no_fallback) == "1"
+    if operation == "check" and mode in ("slot", "make", "held"):
+        assert envs and all(no_fallback not in env for env in envs)
     if operation == "submit":
         jobs = list(queue.jobs().values())
         assert len(jobs) == (1 if mode == "slot" else 0)
@@ -102,7 +117,7 @@ def test_type_check_slotted(check_repo, live_zone_pid, operation, mode, code, ex
         assert calls == []
         assert inner == [("sh", "-c", 'check-args "$@"', "zone-check", "pkg/test_a.py", "--wo", "r1")]
         return
-    if mode == "target":
+    if mode in ("target", "target-fault"):
         assert calls == []
         assert inner == [(str(p.root / "bin/cargo"), "check", "--manifest-path", "pkg/Cargo.toml",
                           "--all-targets", "--target", "x86_64-unknown-linux-gnu")]
@@ -121,20 +136,23 @@ def test_type_check_slotted(check_repo, live_zone_pid, operation, mode, code, ex
         assert "FAILS" in output
 
 
-@pytest.mark.parametrize("mode,code,expected,state", [
-    pytest.param("spawn", 0, 0, "done", id="spawn-argv"),
-    pytest.param("fault", 7, 7, "broken", id="slot-7"),
-    pytest.param("fault", 2, 7, "broken", id="slot-2"),
-    pytest.param("fault", 4, 7, "broken", id="slot-4"),
-    pytest.param("child", 3, 3, "done", id="child-3"),
-    pytest.param("missing", 0, 2, "broken", id="no-slot"),
-    pytest.param("no-ticket", 3, 3, None, id="no-ticket"),
+@pytest.mark.parametrize("ticketed,mode,code,expected,state", [
+    pytest.param(True, "spawn", 0, 0, "done", id="spawn-argv"),
+    pytest.param(True, "fault", 7, 7, "broken", id="slot-7"),
+    pytest.param(True, "fault", 2, 7, "broken", id="slot-2"),
+    pytest.param(True, "fault", 4, 7, "broken", id="slot-4"),
+    pytest.param(True, "child", 3, 3, "done", id="child-3"),
+    pytest.param(True, "missing", 0, 2, "broken", id="no-slot"),
+    pytest.param(False, "child", 3, 3, None, id="no-ticket"),
+    pytest.param(False, "output", 0, 0, None, id="no-ticket-output"),
+    pytest.param(False, "fault", 7, 7, None, id="no-ticket-slot-7"),
+    pytest.param(False, "missing", 0, 2, None, id="no-ticket-no-slot"),
 ])
-def test_fallback_slotted(runner, live_zone_pid, capsys, mode, code, expected, state):
+def test_fallback_slotted(runner, live_zone_pid, capsys, ticketed, mode, code, expected, state):
     p = runner.p
     p.proc.files = p.files
     q = p.queue
-    ticket = None if mode == "no-ticket" else "20990101-000000-abcdef"
+    ticket = "20990101-000000-abcdef" if ticketed else None
     ticket_key = env_name("CODETEAM_BUILDQ_TICKET")
     p.env[ticket_key] = "stale-parent-ticket"
     p.files.ensure_folder(q)
@@ -152,7 +170,7 @@ def test_fallback_slotted(runner, live_zone_pid, capsys, mode, code, expected, s
 
     def probe(call):
         probes.append(call)
-        return 0, Result(code if mode in ("child", "no-ticket") else 0)
+        return 0, Result(code if mode == "child" else 0)
 
     def python(call):
         children.append(call)
@@ -160,7 +178,13 @@ def test_fallback_slotted(runner, live_zone_pid, capsys, mode, code, expected, s
         if ticket:
             rc = fallback_child(call.argv[2], call.argv[3], list(call.argv[4:]), ports=child_ports)
         else:
-            rc = cmd_test(list(call.argv[3:]), ports=child_ports)
+            out, err = StringIO(), StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                if mode == "output":
+                    print("child stdout line")
+                    print("child stderr line", file=sys.stderr)
+                rc = cmd_test(list(call.argv[3:]), ports=child_ports)
+            return 0, Result(rc, out.getvalue().encode(), err.getvalue().encode())
         return 0, Result(rc)
 
     def slot_program(call):
@@ -177,6 +201,11 @@ def test_fallback_slotted(runner, live_zone_pid, capsys, mode, code, expected, s
     captured = capsys.readouterr()
     output = captured.out + captured.err
     assert rc == expected
+    if mode == "output":
+        assert any(stream == 1 and b"child stdout line\n" in chunk for stream, chunk in p.proc.forwarded)
+        assert any(stream == 2 and b"child stderr line\n" in chunk for stream, chunk in p.proc.forwarded)
+    if not ticket and mode == "fault":
+        assert "zone-tool: the fallback run got no build slot (codeteam-slot exited 7): ccdan slot: no build slot; it did not run" in captured.err
     if ticket:
         job = runner.jobs()[ticket]
         assert job["state"] == state

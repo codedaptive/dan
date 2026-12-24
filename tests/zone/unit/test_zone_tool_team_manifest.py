@@ -4,9 +4,12 @@ from dan.zone import configured_manifest as module
 
 import pytest
 from dan.fakes.ccjin import Check
+from dan.model.errors import JinError
+from dan.testing.zone import Checkout
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_test_one import cmd_test_one
 from dan.zone.cmd_test_run import cmd_test
+from dan.zone.cmd_test_status import cmd_test_status
 from dan.zone.new_job import new_job
 from dan.zone.read_jobs import read_jobs
 
@@ -129,3 +132,51 @@ def test_jin_submit_joins_proof(zone_ports, capsys, case, joins, wait):
         assert output.splitlines()[-1] == f"WAITING: zone-tool job wait {ticket}"
     else:
         assert (output == ticket) == joins
+
+
+@pytest.mark.parametrize("case,code", [
+    pytest.param("proven", 0, id="proven"),
+    pytest.param("not-proven", 1, id="not-proven"),
+    pytest.param("fault", 2, id="fault"),
+    pytest.param("rev-other", 2, id="rev-other"),
+    pytest.param("rev-head-clean", 1, id="rev-head-clean"),
+    pytest.param("rev-head-dirty", 2, id="rev-head-dirty"),
+    pytest.param("proven-bare", 0, id="proven-bare"),
+])
+def test_jin_team_status(zone_ports, capsys, monkeypatch, case, code):
+    p = zone_ports
+    path = p.cwd / "team.toml"
+    p.files.write_text(path, "[land]\njin = 2\n")
+    p.env.update({env_name("CODETEAM_MANIFEST"): str(path), env_name("CODETEAM_ZONE"): "pkg", "PATH": "/job/tools"})
+    if case == "proven":
+        p.jin.proven_answer.update(exit=0, findings=[], receipts=["receipt abc"])
+    if case == "proven-bare":
+        p.jin.proven_answer = {"exit": 0, "findings": []}
+    if case == "fault":
+        def fail(*args, **kwargs):
+            raise JinError("read unavailable")
+        monkeypatch.setattr(p.jin, "proven", fail, raising=False)
+    if case in ("rev-head-clean", "rev-head-dirty"):
+        checkout = Checkout(p, {"pkg/x": "ok"})
+        if case == "rev-head-dirty":
+            p.git.working(checkout.repo).files["pkg/x"] = b"changed"
+        else:
+            p.jin.proven_answer["receipts"] = ["receipt abc"]
+    args = ["HEAD"] if case.startswith("rev-head-") else ["nosuch"] if case == "rev-other" else []
+    assert cmd_test_status(args, ports=p) == code
+    output = capsys.readouterr()
+    lines = (output.out + output.err).splitlines()
+    assert not any(call[0] == "prove" for call in p.jin.calls)
+    if case in ("proven", "not-proven", "rev-head-clean"):
+        assert p.jin.calls == [("proven", p.cwd, "zut", None, p.env)]
+        assert output.out.splitlines()[0] == ("proven" if case == "proven" else "not proven")
+        assert ("receipt abc" if case == "proven" else "not proven: no receipt") in output.out
+        if case == "rev-head-clean":
+            assert output.out.splitlines() == ["not proven", "receipt abc", "not proven: no receipt"]
+    elif case == "proven-bare":
+        assert p.jin.calls == [("proven", p.cwd, "zut", None, p.env)]
+        assert output.out.splitlines() == ["proven"]
+    else:
+        assert len(lines) == 1
+        assert ("read unavailable" if case == "fault" else "clean tree" if case == "rev-head-dirty" else "nosuch") in lines[0]
+        assert not p.jin.calls

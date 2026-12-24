@@ -43,6 +43,8 @@ def _execute(root, d, shared, cmd, shown, every_group, slotted, *, ports):
     argv = run_slot_argv(cmd, ports=ports) if slotted else cmd
     print(f"zone-test: type-check first: {shown}", flush=True)
     env = dict(ports.env, DIR="." if shared is not None else d or ".")
+    if not slotted:
+        env[env_name("CODETEAM_SLOT_NO_FALLBACK")] = "1"
     if every_group:
         env.pop("GROUP", None)
     else:

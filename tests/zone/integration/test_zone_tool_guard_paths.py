@@ -23,7 +23,6 @@ MULTI_TAIL = [
 MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_TAIL) + "\n"
 
 
-# files: the FAIL record's failing_files. clearing: the command a refused submit prints on a line of its own.
 @pytest.mark.parametrize("key,tail,files,passed,allowed,clearing", [
     pytest.param("one pk/A group=unit", "FAIL {abs} (exit 1)", [], "one pk/A/test_a.py group=unit", True, None,
                  id="absolute-tail-relative-pass"),
@@ -36,24 +35,19 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
                  id="pytest-failure-in-log-cleared"),
     pytest.param("one pk/A", (MULTI_TAIL, MULTI_LOG), [], "one pk/A/tests/guard.sh", False, CLEAR,
                  id="passing-script-pass-does-not-clear"),
-    # A FAIL that names no existing path under DIR does not lock: no clearing command could be printed for it.
     pytest.param("one pk/A", "boom", [], None, True, None, id="unnamed-failure"),
-    # failing_files name paths too, and a pass of the one printed clears it.
     pytest.param("one pk/A", "boom", FILES, None, False, CLEAR, id="failing-files-only"),
     pytest.param("one pk/A", "boom", FILES, "one pk/A/test_a.py", True, None, id="failing-files-only-cleared"),
     pytest.param("one pk/A group=integration test-group=integration", TAIL, [], None, False,
                  f"GROUP=integration {env_name('CODETEAM_TEST_GROUP')}=integration " + CLEAR, id="existing-failure-groups"),
-    # D353: an env: word is not a filter, so the run is still whole, and a pass without it unlocks nothing.
     pytest.param("one pk/A env:MOOT_X=1", TAIL, [], None, False, "MOOT_X=1 " + CLEAR, id="env-word-is-whole"),
     pytest.param("one pk/A env:MOOT_X=1", TAIL, [], "one pk/A/test_a.py", False, "MOOT_X=1 " + CLEAR,
                  id="env-word-off-pass"),
     pytest.param("one pk/A --filter T env:MOOT_X=1", TAIL, [], None, True, None, id="filter-beside-env-word"),
-    # A pass of the same DIR whose only extra word is env: is whole too (no filter), so it unlocks nothing.
     pytest.param("one pk/A env:MOOT_X=1", TAIL, [], "one pk/A   env:MOOT_X=1", False, "MOOT_X=1 " + CLEAR,
                  id="env-word-pass-is-not-a-filter"),
     pytest.param("one pk/A env:MOOT_X=1", TAIL, [], "one pk/A --filter T env:MOOT_X=1", True, None,
                  id="filtered-pass-with-env-word"),
-    # The group words compare sorted: the same words in another order are the same groups.
     pytest.param("one pk/A group=integration env:MOOT_X=1", TAIL, [], "one pk/A/test_a.py env:MOOT_X=1 group=integration",
                  True, None, id="group-words-in-any-order"),
     pytest.param(f"one pk/A env:{env_name('CODETEAM_KINDS_BY_NAME')}=1", "FAIL pk/A/integration/test_i.py (exit 1)", [],
@@ -66,11 +60,27 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
     pytest.param(f"one pk/A group=integration env:{env_name('CODETEAM_KINDS_BY_NAME')}=1", "FAIL pk/A/tests/guard.sh (exit 1)", [],
                  None, False, f"{env_name('CODETEAM_KINDS_BY_NAME')}=1 GROUP=integration make zone-test-one DIR=pk/A/tests/guard.sh",
                  id="other-kind-group-script"),
+    pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
+                 (None, True), False,
+                 "make zone-test-one DIR=crates/folders/tests/folders CARGO_TEST_ARGS=repeat::",
+                 id="rust-nested-own-makefile"),
+    pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
+                 ("one crates/folders/tests/folders repeat::", True), True, None, id="rust-nested-cleared"),
+    pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
+                 (None, False), True, None, id="rust-nested-no-makefile"),
+    pytest.param("one crates/folders", "FAIL crates/folders/tests/repeat.rs (exit 1)", [],
+                 (None, True), False, "make zone-test-one DIR=crates/folders/tests/repeat.rs",
+                 id="rust-top-level-own-makefile"),
 ])
 def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed, clearing):
     repo, env = checkout.root, checkout.ports.env
     env.update({"ZONE_CHECK": "0", env_name("CODETEAM_BUILDQ_LAUNCH"): "/nonexistent"})
     failure = repo / "pk/A/test_a.py"
+    if isinstance(passed, tuple):
+        passed, own_makefile = passed
+        checkout.write(tail.split()[1], "test\n")
+        if own_makefile:
+            checkout.write("Makefile", "test-one:\n\t@true\n")
     if isinstance(tail, str) and "pk/A/integration/test_i.py" in tail:
         checkout.write("pk/A/integration/test_i.py", "test\n")
     if isinstance(tail, tuple) or "pk/A/tests/guard.sh" in tail:
@@ -96,6 +106,8 @@ def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed,
     assert ("command-ran" in result.stdout.splitlines()) == allowed
     if clearing:
         assert f"  {clearing}" in result.stdout.splitlines(), result.stdout
+    if isinstance(tail, str) and "crates/folders/tests/folders/repeat.rs" in tail:
+        assert "DIR=crates/folders/tests/folders/repeat.rs" not in result.stdout
     if clearing and isinstance(tail, str) and "pk/A/integration/test_i.py" in tail:
         narrow = "make zone-test-one DIR=pk/A/integration/test_i.py"
         if f"env:{env_name('CODETEAM_KINDS_BY_NAME')}=1" in key:

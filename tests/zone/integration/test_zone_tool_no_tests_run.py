@@ -19,6 +19,8 @@ PYTEST = [sys.executable, "-m", "pytest", "-q"]
 @pytest.mark.parametrize("files,scope,command,result,code,message", [
     pytest.param({"crates/x/Cargo.toml": '[package]\nname = "x"\n', "crates/x/src/lib.rs": ""},
                  None, [*TEST_ONE, "crates/x"], "REFUSED", 5, "", id="crate-integration-refused"),
+    pytest.param({"crates/x/Cargo.toml": '[package]\nname = "x"\n', "crates/x/src/lib.rs": ""},
+                 None, [*TEST_ONE, "crates/x/src/lib.rs"], "REFUSED", 5, "REFUSED:", id="cargo-source-refused"),
     pytest.param({"test_s.py": SKIP}, None, [*TEST_ONE, "test_s.py"], "NO TESTS", 0, "", id="test-one-all-skipped"),
     pytest.param({"test_m.py": "def test_present(): pass\n"}, None, [*TEST_ONE, "test_m.py::test_missing"], "NO TESTS", 0, "",
                  id="test-one-missing-test-id"),
@@ -50,12 +52,39 @@ def test_record_result(checkout, files, scope, command, result, code, message):
             "REFUSED: integration has no run for crates/x, since Rust tests run only in the unit group. "
             "There is no Rust test to run in crates/x under the unit group either."
         )
+    if command[-1] == "crates/x/src/lib.rs":
+        assert "crates/x/src/lib.rs" in record["reason"]
+        assert "tests/<stem>.rs" in record["reason"]
+        assert record["reason"].startswith("REFUSED:")
+        assert record["reason"] in run.stdout.splitlines()
     if "ran no test" in " ".join(command):
         if code == 1:
             assert record["reason"] == "ran no test: tests/test_a.py"
         else:
             assert "zone-test: FAIL: ran no test" not in run.stdout
             assert record["reason"] is None
+
+
+@pytest.mark.parametrize("guard,token", [
+    pytest.param("whole-set", "integration", id="whole-set-refused"),
+    pytest.param("ccjin", "ccjin prove", id="ccjin-unselected"),
+])
+def test_outer_refusal_has_no_record(checkout, guard, token):
+    checkout.write("pkg/test_x.py", "def test_x(): pass\n")
+    if guard == "whole-set":
+        checkout.files.remove_tree(checkout.root / ".git")
+        checkout.files.ensure_folder(checkout.root / "request-git")
+        checkout.files.write_atomic(checkout.root / ".git", "gitdir: request-git\n")
+        checkout.files.write_atomic(checkout.root / "request-git/wuji-folder.json", '{"kind": "request"}')
+        checkout.ports.env[env_name("CODETEAM_TEST_GROUP")] = "integration"
+    else:
+        checkout.write("team.toml", "[land]\njin = 2\n")
+        checkout.ports.env[env_name("CODETEAM_MANIFEST")] = str(checkout.root / "team.toml")
+    run = checkout.run(cmd_test, "--key", "k", "--scope", "pkg", "--", *TEST_ONE, "pkg/test_x.py")
+    assert run.returncode == 5, run.stdout + run.stderr
+    assert run.stderr.startswith("REFUSED:")
+    assert token in run.stderr
+    assert not checkout.files.exists(record_path(checkout.root, "k"))
 
 
 @pytest.mark.parametrize("variables,command,expected", [

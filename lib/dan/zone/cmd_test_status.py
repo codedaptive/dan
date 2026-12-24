@@ -1,17 +1,12 @@
-"""Show current local test records or ask Jin to prove the worktree."""
+"""Show current local test records, or on a Jin team Jin's proven answer for the worktree."""
 import datetime as dt
 import json
 from pathlib import Path
 
-from dan.model.errors import GitError
 from dan.zone.code_hash import code_hash
-
-# The results a reader counts as passing. NO TESTS (a run that ran no test) fails nothing: zit reads it as "none" and
-# fails only a run that could not start (S-34). It is a result of its own because a zone folder missing its crates
-# recorded PASS with no test run (wo-zone-v55-zit-runs-zits).
 from dan.zone.constants import PASSING
 from dan.zone.jin_team import jin_team
-from dan.zone.proof import prove
+from dan.zone.ccjin_proven import ccjin_proven
 from dan.zone.record_current import record_current
 from dan.zone.snapshot import snapshot
 from dan.zone.storage import matches
@@ -20,15 +15,7 @@ from dan.zone.storage import matches
 def cmd_test_status(args, *, ports):
     root = Path(ports.git.root(str(ports.cwd)))
     if jin_team(ports.env, ports=ports):
-        if not args:
-            return prove(root, ports=ports)
-        revision = args[0]
-        try:
-            commit = ports.git.resolve(str(root), f"{revision}^{{commit}}")
-        except GitError:
-            print(f"test-status: not proven at {revision}")
-            return 2
-        return prove(root, commit=commit, ports=ports)
+        return ccjin_proven(root, args, ports=ports)
     recs = sorted(matches(root, ".test-record*.json", ports=ports), key=lambda p: ports.files.info(p).mtime, reverse=True)
     if not recs:
         print("no record: run make zone-test or make zone-test-one")

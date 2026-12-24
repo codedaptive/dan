@@ -2,7 +2,7 @@
   "--help": {
     "exit": 1,
     "stdout": "",
-    "stderr": "usage: zone-tool test | test-one | jin-team | job | grant | check | test-status | commit-record | covered | warm | warm-zone | init-docs | changelog | ledger | backlog | comment-review-due | comment-review-done\n"
+    "stderr": "usage: zone-tool test | test-one | jin-team | env-names | job | grant | check | clean | test-status | commit-record | covered | warm | warm-zone | init-docs | changelog | ledger | backlog | comment-review-due | comment-review-done\n"
   },
   "test-status": {
     "exit": 2,

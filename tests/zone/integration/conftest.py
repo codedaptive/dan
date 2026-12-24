@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.zone import Checkout, fake_tree
 
 
@@ -68,3 +69,50 @@ def live_zone_pid(zone_ports):
     call = Invocation(("zone-tool",), str(p.cwd), {}, b"", False)
     p.proc.processes[42] = Process(call, p.clock.now_ns() // 1000, 1, 1, p.clock.monotonic() + 10000)
     return p
+
+
+@pytest.fixture
+def request_tree(zone_ports, tmp_path):
+    p = zone_ports
+    root = tmp_path / "team/wo/z/request-42"
+    fake_tree(p.files, tmp_path, {
+        "team/wo/z/request-42/.git": "gitdir: ../../../../gitdirs/request-42\n",
+        "team/land/wo/request-42.json": "invalid json",
+        "m/team.toml": '[land]\nhistory = "ccwuji"\n',
+    })
+    p.files.ensure_folder(tmp_path / "gitdirs/request-42")
+    p.env = {env_name("CODETEAM_MANIFEST"): str(tmp_path / "m/team.toml"), "HOME": str(tmp_path)}
+    p.expand = lambda path: str(tmp_path / path[2:]) if path.startswith("~/") else path
+    p.git.init(str(root))
+    return root, tmp_path / "m/team.toml"
+
+
+def _observe_land(p, root, manifest, *, check=1, result=Result(0)):
+    command = [str(p.root / "bin/codeteam-land"), str(manifest), "folder-widen", root.name, "--tree", str(root)]
+    calls = []
+    run = p.proc.run
+
+    def observe(argv, **kw):
+        checking = argv[-1] == "--check"
+        assert argv == command + (["--check"] if checking else [])
+        assert kw == {"capture": "both" if checking else "stdout", "stdin": None, "env": p.env}
+        assert kw["env"] is not p.env
+        calls.append("check" if checking else "widen")
+        return run(argv, **kw)
+
+    def land(call):
+        answer = check if call.argv[-1] == "--check" else result
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, int):
+            answer = Result(answer, b"check output\n")
+        return 0, answer() if callable(answer) else answer
+
+    p.proc.run = observe
+    p.proc.programs[command[0]] = land
+    return calls
+
+
+@pytest.fixture
+def observe_land():
+    return _observe_land

@@ -2,12 +2,14 @@
 import contextlib
 from pathlib import Path
 
+from dan.failures.bounded_lock import bounded_lock
+from dan.paths.fault_log import fault_log_path
 from dan.zone.guard_file import GUARD_FILE
-from dan.zone.storage import locked
 
 
 @contextlib.contextmanager
 def guards_lock(folder, *, ports):
     """The guard lock in the worktree Git directory, held for one read-modify-write of the guard file only."""
-    with locked(Path(ports.git.git_dir(str(folder))) / f"{GUARD_FILE}.lock", follow=False, ports=ports):
+    path = Path(ports.git.git_dir(str(folder))) / f"{GUARD_FILE}.lock"
+    with bounded_lock(ports.files, ports.clock, path, log=fault_log_path(ports.files.expanduser("~")), follow=False):
         yield

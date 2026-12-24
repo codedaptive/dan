@@ -14,10 +14,12 @@ from dan.program.zone import zone_ports
 from dan.zone.cmd_backlog import cmd_backlog
 from dan.zone.cmd_changelog import cmd_changelog
 from dan.zone.cmd_check import cmd_check
+from dan.zone.cmd_clean import cmd_clean
 from dan.zone.cmd_comment_review_done import cmd_comment_review_done
 from dan.zone.cmd_comment_review_due import cmd_comment_review_due
 from dan.zone.cmd_commit_record import cmd_commit_record
 from dan.zone.cmd_covered import cmd_covered
+from dan.zone.cmd_env_names import cmd_env_names
 from dan.zone.cmd_grant import cmd_grant
 from dan.zone.cmd_init_docs import cmd_init_docs
 from dan.zone.cmd_jin_team import cmd_jin_team
@@ -45,9 +47,11 @@ COMMANDS = {
     "test": cmd_test,
     "test-one": cmd_test_one,
     "jin-team": cmd_jin_team,
+    "env-names": cmd_env_names,
     "job": cmd_job,
     "grant": cmd_grant,
     "check": cmd_check,
+    "clean": cmd_clean,
     "test-status": cmd_test_status,
     "commit-record": cmd_commit_record,
     "covered": cmd_covered,

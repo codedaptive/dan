@@ -9,7 +9,6 @@ from dan.zone.cmd_commit_record import cmd_commit_record
 from dan.zone.cmd_covered import cmd_covered
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_test_run import cmd_test
-from dan.zone.cmd_test_status import cmd_test_status
 from dan.zone.job_line import job_line
 from dan.zone.print_done import print_done
 from dan.zone.read_jobs import read_jobs
@@ -53,11 +52,10 @@ def test_proof_exit(team, state, code, detail, capsys):
     assert detail in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("reader", [cmd_commit_record, cmd_test_status])
 @pytest.mark.parametrize("state,code", [
     ("clean", 0), ("failed", 1), ("disputed", 1), ("empty", 0),
 ])
-def test_commit_proof(team, reader, state, code, capsys):
+def test_commit_proof(team, state, code, capsys):
     repo = Checkout(team, {"pkg/x": "bad" if state == "failed" else "ok"})
     tip = repo.git.resolve(repo.repo)
     jin = team.jin
@@ -68,8 +66,7 @@ def test_commit_proof(team, reader, state, code, capsys):
         proof = jin.prove(repo.root, level="zut")
         jin.disputed.add(proof["tests"][0]["result_id"])
         jin.calls.clear()
-    args = ["HEAD", "--key", "unused"] if reader is cmd_commit_record else []
-    assert reader(args, ports=team) == code
+    assert cmd_commit_record(["HEAD", "--key", "unused"], ports=team) == code
     assert jin.calls == [("prove", repo.root, "zut", None, None, team.env)]
     if state != "empty":
         assert "0000000000000001" in capsys.readouterr().out

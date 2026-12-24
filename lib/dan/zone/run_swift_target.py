@@ -9,9 +9,10 @@ from dan.zone.run_stream_leg import stream_leg
 from dan.zone.selection import child_environment
 
 
-def run_swift_target(root: Path, target: str, package: str, name: str, group: str, *, ports) -> int:
-    """Run the whole named Swift test target as one leg of its folder's group; a run that executed no test is NO_RUN."""
-    argv = [str(ports.root / "bin/swift"), "test", "--package-path", package, "--filter", rf"^{re.escape(name)}[./]"]
+def run_swift_target(root: Path, target: str, package: str, names: tuple[str, ...], group: str, *, ports) -> int:
+    """Run the named Swift test targets as one leg of their group; a run that executed no test is NO_RUN."""
+    argv = [str(ports.root / "bin/swift"), "test", "--package-path", package, "--filter",
+            rf"^(?:{'|'.join(map(re.escape, names))})[./]"]
     print(f"test-one: run GROUP={group} {shlex.join(argv)}", flush=True)
     rc, lines = stream_leg(argv, root, {**child_environment(ports.env), "GROUP": group, env_name("CODETEAM_TEST_GROUP"): group},
                            ports=ports)
@@ -19,5 +20,5 @@ def run_swift_target(root: Path, target: str, package: str, name: str, group: st
         return 1
     if tests_ran(lines, ports=ports):
         return 0
-    print(f"test-one: {target}: the {name} test target ran no test", flush=True)
+    print(f"test-one: {target}: the {', '.join(names)} test target{'s' if len(names) > 1 else ''} ran no test", flush=True)
     return NO_RUN

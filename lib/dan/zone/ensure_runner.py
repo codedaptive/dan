@@ -1,8 +1,8 @@
 """Start the runner when nobody holds its lock, then wait for one that is alive."""
 
 from dan.paths.env_name import env_name
+from dan.paths.runner_beat_age import runner_beat_age
 from dan.timefmt.env_seconds import env_seconds
-from dan.zone.beat_age import beat_age
 from dan.zone.pause_until import pause_until
 from dan.zone.run_beating import run_beating
 from dan.zone.runner_held import runner_held
@@ -19,7 +19,7 @@ def ensure_runner(q, deadline=None, *, ports):
     if deadline is not None:
         until = min(until, deadline)
     while True:
-        if run_beating(runner_held(q, ports=ports), beat_age(q, ports=ports), stale):
+        if run_beating(runner_held(q, ports=ports), runner_beat_age(q, ports=ports), stale):
             return None
         if ports.clock.now() >= until:
             return "the runner is not alive"

@@ -21,48 +21,6 @@ def test_argv_batches():
     assert argv_batches(["é", "a", "huge path", "b"], budget=5) == [["é", "a"], ["huge path"], ["b"]]
 
 
-@pytest.fixture
-def request_tree(zone_ports, tmp_path):
-    p = zone_ports
-    root = tmp_path / "team/wo/z/request-42"
-    fake_tree(p.files, tmp_path, {
-        "team/wo/z/request-42/.git": "gitdir: ../../../../gitdirs/request-42\n",
-        "team/land/wo/request-42.json": "invalid json",
-        "m/team.toml": '[land]\nhistory = "ccwuji"\n',
-    })
-    p.files.ensure_folder(tmp_path / "gitdirs/request-42")
-    p.env = {env_name("CODETEAM_MANIFEST"): str(tmp_path / "m/team.toml"), "HOME": str(tmp_path)}
-    p.expand = lambda path: str(tmp_path / path[2:]) if path.startswith("~/") else path
-    p.git.init(str(root))
-    return root, tmp_path / "m/team.toml"
-
-
-def observe_land(p, root, manifest, *, check=1, result=Result(0)):
-    command = [str(p.root / "bin/codeteam-land"), str(manifest), "folder-widen", root.name, "--tree", str(root)]
-    calls = []
-    run = p.proc.run
-
-    def observe(argv, **kw):
-        checking = argv[-1] == "--check"
-        assert argv == command + (["--check"] if checking else [])
-        assert kw == {"capture": "both" if checking else "stdout", "stdin": None, "env": p.env}
-        assert kw["env"] is not p.env
-        calls.append("check" if checking else "widen")
-        return run(argv, **kw)
-
-    def land(call):
-        answer = check if call.argv[-1] == "--check" else result
-        if isinstance(answer, Exception):
-            raise answer
-        if isinstance(answer, int):
-            answer = Result(answer, b"check output\n")
-        return 0, answer() if callable(answer) else answer
-
-    p.proc.run = observe
-    p.proc.programs[command[0]] = land
-    return calls
-
-
 @pytest.mark.parametrize("root, environ", [
     (FOLDER, {}),
     (FOLDER, {env_name("CODETEAM_MANIFEST"): ""}),
@@ -82,7 +40,7 @@ def test_skipped_roots_and_environments_do_not_run(root, environ, zone_ports):
     pytest.param({}, "", 0, id="home-manifest-check"),
     pytest.param({}, "", 1, id="home-manifest-widen"),
 ])
-def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, extra, stdout, home_call, request_tree, zone_ports):
+def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, extra, stdout, home_call, request_tree, zone_ports, observe_land):
     root, manifest = request_tree
     zone_ports.env.update(extra)
     if home_call is not None:
@@ -101,7 +59,7 @@ def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, extra,
     pytest.param(2, True, id="check-failed"),
     pytest.param(ProcessError("cannot start check"), True, id="check-os-error"),
 ])
-def test_check_outcomes(capsys, request_tree, zone_ports, outcome, should_widen):
+def test_check_outcomes(capsys, request_tree, zone_ports, outcome, should_widen, observe_land):
     root, manifest = request_tree
     calls = observe_land(zone_ports, root, manifest, check=outcome, result=Result(0, b"folder widened\n"))
     assert widen_request(root, zone_ports.env, ports=zone_ports) is None
@@ -110,7 +68,7 @@ def test_check_outcomes(capsys, request_tree, zone_ports, outcome, should_widen)
     assert not zone_ports.files.exists(zone_ports.root / "gitdirs/request-42/codeteam-widen.json")
 
 
-def test_default_runner_is_proc(request_tree, zone_ports):
+def test_default_runner_is_proc(request_tree, zone_ports, observe_land):
     root, manifest = request_tree
     calls = observe_land(zone_ports, root, manifest)
     assert widen_request(root, zone_ports.env, ports=zone_ports) is None
@@ -123,7 +81,7 @@ def test_default_runner_is_proc(request_tree, zone_ports):
     pytest.param("", False, ["check", "widen"], id="empty"),
     pytest.param("20990101-000000-abcdef", True, [], id="verified"),
 ])
-def test_build_ticket_widens_unless_verified(request_tree, zone_ports, live_zone_pid, ticket, verified, expected_calls):
+def test_build_ticket_widens_unless_verified(request_tree, zone_ports, live_zone_pid, ticket, verified, expected_calls, observe_land):
     root, manifest = request_tree
     zone_ports.env[env_name("CODETEAM_BUILDQ_TICKET")] = ticket
     if verified:
@@ -140,7 +98,7 @@ def test_build_ticket_widens_unless_verified(request_tree, zone_ports, live_zone
 
 
 @pytest.mark.parametrize("git_kind", ["touch", "mkdir"])
-def test_git_request_folder_history(tmp_path, zone_ports, git_kind, monkeypatch):
+def test_git_request_folder_history(tmp_path, zone_ports, git_kind, monkeypatch, observe_land):
     root = tmp_path / "request-42"
     manifest = tmp_path / "team.toml"
     zone_ports.files.ensure_folder(root)
@@ -167,7 +125,7 @@ def test_git_request_folder_history(tmp_path, zone_ports, git_kind, monkeypatch)
     pytest.param("missing", True, 1, True, ["check", "widen"], id="set-member-excludes-partner"),
 ])
 def test_ccwuji_widen_record(initial, boundary, check_exit, merge_parents, expected_calls,
-                             request_tree, zone_ports, tmp_path, capsys):
+                             request_tree, zone_ports, tmp_path, capsys, observe_land):
     root, manifest = request_tree
     files, git, repo = zone_ports.files, zone_ports.git, str(root)
     tree = git.working(repo).files
@@ -206,6 +164,10 @@ def test_ccwuji_widen_record(initial, boundary, check_exit, merge_parents, expec
         zone_ports.clock.sleep(1)
 
     def land():
+        if initial in ("own", "manifest", "commit"):
+            lock = record.with_name(record.name + ".lock")
+            assert files.exists(lock)
+            assert files.lock(lock, timeout=0) is None
         commit("after-widen.py")
         return Result(0)
 
@@ -222,23 +184,6 @@ def test_ccwuji_widen_record(initial, boundary, check_exit, merge_parents, expec
         assert files.info(record).mtime_ns == before
 
 
-@pytest.mark.parametrize("outcome, tail", [
-    pytest.param(ProcessError("cannot start child"), "cannot start child", id="os-error"),
-    pytest.param(Result(7),
-                 "exit 7 (the widen's stderr is above)", id="exit-7"),
-    pytest.param(Result(3),
-                 "exit 3 (the widen's stderr is above)", id="exit-3"),
-])
-def test_failure_prints_one_stderr_line_without_raising(capsys, request_tree, zone_ports, outcome, tail):
-    root, manifest = request_tree
-    calls = observe_land(zone_ports, root, manifest, result=outcome)
-    assert widen_request(root, zone_ports.env, ports=zone_ports) is None
-    assert calls == ["check", "widen"]
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err == f"zone-tool: request folder not widened: {tail}\n"
-
-
 def test_unreadable_manifest_skips_history_and_widen(zone_ports, monkeypatch):
     read = Mock(wraps=zone_ports.files.read_manifest)
     zone_ports.files.read_manifest = read
@@ -246,39 +191,6 @@ def test_unreadable_manifest_skips_history_and_widen(zone_ports, monkeypatch):
     zone_ports.proc.run = pytest.fail
     widen_request(FOLDER, {env_name("CODETEAM_MANIFEST"): MANIFEST}, ports=zone_ports)
     read.assert_called_once_with(MANIFEST)
-
-
-@pytest.mark.parametrize("case,expected", [
-    ("matching", 0),
-    ("own-file", 1),
-    ("manifest", 1),
-    ("commit", 1),
-])
-def test_widen_once(request_tree, zone_ports, case, expected):
-    root, manifest = request_tree
-    git, repo = zone_ports.git, str(root)
-    tree = git.working(repo).files
-    tree["pkg/a.py"] = b"value = 1\n"
-    git.stage(repo)
-    base = git.commit(repo, "initial")
-    zone_ports.files.write_atomic(zone_ports.root / "team/land/wo/request-42.json", json.dumps({"base": base}))
-    calls = observe_land(zone_ports, root, manifest)
-    if case == "commit":
-        tree["pkg/a.py"] = b"value = 2\n"
-    widen_request(root, zone_ports.env, ports=zone_ports)
-    assert calls == ["check", "widen"]
-    if case == "own-file":
-        tree["pkg/new.py"] = b"new = True\n"
-    elif case == "manifest":
-        zone_ports.files.append(manifest, "# changed\n")
-    elif case == "commit":
-        git.stage(repo)
-        git.commit(repo, "edit a")
-    calls.clear()
-    widen_request(root, zone_ports.env, ports=zone_ports)
-    assert calls.count("widen") == expected
-    if case == "matching":
-        assert calls == []
 
 
 @pytest.mark.parametrize("case, expected", [

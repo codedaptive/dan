@@ -34,7 +34,7 @@ def guard_run(root, key, tree_hash, joined, *, ports):
             "  Fix every failure it lists in one round, get `make zone-check` clean, then run only the failing tests;",
             "  the whole zone runs once after they pass. The failing run's last lines:",
             *[f"  | {l}" for l in (rec.get("tail") or [])[-20:]],
-            f"  Any one of these passing clears it (or, in the same groups, any filtered run of {d} or a whole run of a DIR above it):",
+            f"  Any one of these passing clears it (or, in the same groups, any filtered run of {d}, a whole run of a Rust test target printed below, or a whole run of a DIR above it):",
             *[f"  {c}" for c in clears],
         ]))
     if "/requests/" in str(root) or "/wo/" in str(root):

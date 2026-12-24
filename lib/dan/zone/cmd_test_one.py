@@ -43,9 +43,17 @@ def cmd_test_one(args, *, ports):
         if ccjin_unselected(root, target, ports=ports):
             return REFUSED
         return prove(root, ports=ports)
-    if allowed is not None:
-        return run_swift_target(root, target, *allowed, ports=ports)
-    return _run_paths(root, target, ports=ports)
+    return _run_target(root, target, allowed, ports=ports)
+
+
+def _run_target(root: Path, target: str, allowed, *, ports) -> int:
+    if allowed is None:
+        return _run_paths(root, target, ports=ports)
+    swift_rc = run_swift_target(root, target, allowed.package, allowed.names, allowed.group, ports=ports)
+    if not allowed.package_root:
+        return swift_rc
+    paths_rc = _run_paths(root, target, ports=ports)
+    return swift_rc or paths_rc
 
 
 def _run_paths(root: Path, target: str, *, ports) -> int:

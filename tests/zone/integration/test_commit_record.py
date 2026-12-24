@@ -1,8 +1,13 @@
 # codechi:test zit
 """zone-tool test's commit log and commit-record's answer in git and sparse-checkout repositories."""
 import json
+from pathlib import Path
 
 import pytest
+from dan.failures.parse_fault_line import parse_fault_line
+from dan.model.lock_wait_bound import LOCK_WAIT_BOUND
+from dan.paths.fault_log import fault_log_path
+from dan.zone.append_commit_record import append_commit_record
 from dan.zone.cmd_commit_record import cmd_commit_record
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.cmd_test_status import cmd_test_status
@@ -18,6 +23,24 @@ def sparse_repo(checkout, request):
     checkout.git.working(checkout.repo).sparse = ("src",)
     checkout.write("cargo-target/debug/out", "build output\n")
     return checkout
+
+
+def test_append_commit_record_lock_wait(checkout):
+    ports, root = checkout.ports, checkout.root
+    path = Path(ports.git.git_dir(str(root))) / "zone-test-commits.jsonl"
+    holder = ports.files.lock(path)
+    assert holder is not None
+    ports.files.write_locked(holder, '{"pid": 4242}\n')
+    ports.clock.call_later(LOCK_WAIT_BOUND + 1, lambda: ports.files.unlock(holder))
+    append_commit_record(root, "waited", {"commit": "abc", "clean": True, "group": "unit",
+                                          "result": "PASS", "time": "now"}, ports=ports)
+    log = fault_log_path(ports.files.expanduser("~"))
+    lines = ports.files.read_text(log).splitlines() if ports.files.exists(log) else []
+    assert len(lines) == 1
+    fault = parse_fault_line(lines[0])
+    assert fault is not None
+    assert (fault.tool, fault.reason, fault.folder, fault.minutes_lost) == ("ccdan", "lock-wait", f"{path} pid 4242", 30.0)
+    assert json.loads(ports.files.read_text(path).splitlines()[-1])["key"] == "waited"
 
 
 SKIPPED = (".test-record.json", ".test-record-extra.log", ".ledger.md", ".ledger-closed", ".comment-review")

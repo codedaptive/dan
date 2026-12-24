@@ -47,8 +47,7 @@ BODIES = {
      [("script", "zone/tests/integration/land-main.py")], []),
     ("zone/tests/integration/land-exit.py", True, "integration",
      [("script", "zone/tests/integration/land-exit.py")], []),
-    # integration/ outside a tests folder is no kind folder; only the path's own tests folder counts, not a deeper one.
-    ("zone/integration/land-not-kind.py", False, "unit", [("py", "zone/integration/land-not-kind.py")], []),
+    ("zone/integration/land-not-kind.py", False, "unit", [], [("zone/integration/land-not-kind.py", "helper")]),
     ("zone/sub", True, "integration", [("script", "zone/sub/tests/integration/land-deep.py")], []),
 ])
 def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):

@@ -1,11 +1,18 @@
 ifndef ZONE_MK_LOADED
 ZONE_MK_LOADED := 1
-ZONE        ?= $(CODETEAM_ZONE)
+ZONE_MK_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ZONE_ENV_TOOL ?= $(abspath $(ZONE_MK_DIR)../bin/zone-tool)
+ZONE_ENV_NAMES = $(eval ZONE_ENV_NAMES := $(or $(shell "$(ZONE_ENV_TOOL)" env-names \
+	CODETEAM_HOME CODETEAM_ZONE CODETEAM_EXCHANGE CODETEAM_SWT CODETEAM_OWNS CODETEAM_KINDS_BY_NAME \
+	CODETEAM_RIT_SELECTOR CODETEAM_TEST_GROUP CODETEAM_MANIFEST),$(error $(ZONE_ENV_TOOL) env-names printed no names)))$(ZONE_ENV_NAMES)
+zone_env_name = $(patsubst $(1)=%,%,$(filter $(1)=%,$(ZONE_ENV_NAMES)))
+zone_env = $($(call zone_env_name,$(1)))
+ZONE        ?= $(call zone_env,CODETEAM_ZONE)
 ZONE_ROOT   := $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
-ZONE_TOOL   ?= $(CODETEAM_HOME)/bin/zone-tool
+ZONE_TOOL   ?= $(call zone_env,CODETEAM_HOME)/bin/zone-tool
 ZONE_TEST   ?= $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE) && $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE)/rust
-EXCHANGE    ?= $(CODETEAM_EXCHANGE)
-WARM_FROM   ?= $(or $(CODETEAM_SWT),$(EXCHANGE),$(ZONE_ROOT))
+EXCHANGE    ?= $(call zone_env,CODETEAM_EXCHANGE)
+WARM_FROM   ?= $(or $(call zone_env,CODETEAM_SWT),$(EXCHANGE),$(ZONE_ROOT))
 WARM_DIRS   ?= cargo-target
 ZONE_TEST_FLAGS ?=
 CLASS ?=
@@ -21,22 +28,22 @@ ZONE_JOB_WAIT ?= auto
 # the leading undashed flag word or a single-dash word.
 zone_skip_no_exec = skip=; first=1; for w in $$MAKEFLAGS; do case "$$w" in --|*=*) break;; --just-print|--dry-run|--recon|--touch|--question) skip=1;; --*) ;; -*[ntq]*) skip=1;; [!-]*[ntq]*|[ntq]*) test -n "$$first" && skip=1;; esac; first=; done; if test -n "$$skip"; then echo "$@: not recorded under make -n, -t or -q"; exit 0; fi;
 
-ZONE_TEST_KINDS_WORD = $(if $(filter 1,$(strip $(CODETEAM_KINDS_BY_NAME))),env:CODETEAM_KINDS_BY_NAME=1)
-ZONE_TEST_RIT_WORD = $(if $(strip $(CODETEAM_RIT_SELECTOR)),env:CODETEAM_RIT_SELECTOR=$(strip $(CODETEAM_RIT_SELECTOR)))
-ZONE_TEST_ENV_WORDS = $(strip $(filter-out $(ZONE_TEST_KINDS_WORD),$(foreach v,$(filter-out CODETEAM_RIT_SELECTOR,$(ZONE_TEST_KEY_VARS)),$(if $(strip $($(v))),env:$(v)=$(strip $($(v)))))) $(ZONE_TEST_KINDS_WORD) $(ZONE_TEST_RIT_WORD))
-ZONE_TEST_SALT = $(if $(ZONE_ROOT_MAKEFILE),$(if $(ZONE_TEST_ENV_WORDS),--salt "$(ZONE_TEST_ENV_WORDS)"),--salt "owns=$(CODETEAM_OWNS)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))")
+ZONE_TEST_KINDS_WORD = $(if $(filter 1,$(strip $(call zone_env,CODETEAM_KINDS_BY_NAME))),env:$(call zone_env_name,CODETEAM_KINDS_BY_NAME)=1)
+ZONE_TEST_RIT_WORD = $(if $(strip $(call zone_env,CODETEAM_RIT_SELECTOR)),env:$(call zone_env_name,CODETEAM_RIT_SELECTOR)=$(strip $(call zone_env,CODETEAM_RIT_SELECTOR)))
+ZONE_TEST_ENV_WORDS = $(strip $(filter-out $(ZONE_TEST_KINDS_WORD),$(foreach v,$(filter-out $(call zone_env_name,CODETEAM_RIT_SELECTOR),$(ZONE_TEST_KEY_VARS)),$(if $(strip $($(v))),env:$(v)=$(strip $($(v)))))) $(ZONE_TEST_KINDS_WORD) $(ZONE_TEST_RIT_WORD))
+ZONE_TEST_SALT = $(if $(ZONE_ROOT_MAKEFILE),$(if $(ZONE_TEST_ENV_WORDS),--salt "$(ZONE_TEST_ENV_WORDS)"),--salt "owns=$(call zone_env,CODETEAM_OWNS)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))")
 
 zone-test:
-	@test -n "$(ZONE)" || { echo "zone-test: set CODETEAM_ZONE"; exit 2; }
+	@test -n "$(ZONE)" || { echo "zone-test: set $(call zone_env_name,CODETEAM_ZONE)"; exit 2; }
 	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),full) --wait $(ZONE_JOB_WAIT) $(ZONE_TEST_SALT) $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
 
 ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile $(ZONE_ROOT)/Makefile)
 ZONE_TEST_DIR_REL = $(patsubst $(ZONE_ROOT)/%,%,$(DIR))
-ZONE_TEST_RUN_GROUP = $(or $(strip $(CODETEAM_TEST_GROUP)),$(strip $(GROUP)),unit)
+ZONE_TEST_RUN_GROUP = $(or $(strip $(call zone_env,CODETEAM_TEST_GROUP)),$(strip $(GROUP)),unit)
 ZONE_TEST_FILE_KIND = $(if $(and $(ZONE_TEST_KINDS_WORD),$(if $(ZONE_ROOT_MAKEFILE),,1),$(filter %.py %.sh,$(ZONE_TEST_DIR_REL)),$(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)),$(if $(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)/.),,1)),$(filter-out $(ZONE_TEST_RUN_GROUP),$(lastword $(filter unit integration validation,$(subst /, ,$(dir $(ZONE_TEST_DIR_REL)))))))
-ZONE_TEST_GROUP_KEY = $(if $(ZONE_TEST_FILE_KIND),$(if $(filter-out unit,$(ZONE_TEST_FILE_KIND)), test-group=$(ZONE_TEST_FILE_KIND)),$(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(filter-out unit,$(CODETEAM_TEST_GROUP)), test-group=$(CODETEAM_TEST_GROUP)))
+ZONE_TEST_GROUP_KEY = $(if $(ZONE_TEST_FILE_KIND),$(if $(filter-out unit,$(ZONE_TEST_FILE_KIND)), test-group=$(ZONE_TEST_FILE_KIND)),$(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(filter-out unit,$(call zone_env,CODETEAM_TEST_GROUP)), test-group=$(call zone_env,CODETEAM_TEST_GROUP)))
 ZONE_TEST_ARGS_KEY = $(if $(strip $(PYTEST_ARGS)), pytest=$(strip $(PYTEST_ARGS)))$(if $(strip $(PYTEST_ADDOPTS)), pytest-addopts=$(strip $(PYTEST_ADDOPTS)))
-ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))$(ZONE_TEST_ARGS_KEY)$(ZONE_TEST_GROUP_KEY)$(ZONE_TEST_CMD_KEY)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))
+ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(call zone_env,CODETEAM_OWNS)))$(ZONE_TEST_ARGS_KEY)$(ZONE_TEST_GROUP_KEY)$(ZONE_TEST_CMD_KEY)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))
 ZONE_TEST_ONE_FLAGS ?= --cached --single
 ZONE_TEST_ONE_DEFAULT_CMD = $(MAKE) --no-print-directory test-one DIR=$(DIR)
 ZONE_TEST_ONE_CMD ?= $(ZONE_TEST_ONE_DEFAULT_CMD)
@@ -46,10 +53,10 @@ define zone_nl
 endef
 $(eval define ZONE_TEST_ONE_TEAM_CMD$(zone_nl)$(value ZONE_TEST_ONE_CMD)$(zone_nl)endef)
 zone_jin_result = $(if $(filter failed,$(firstword $(1))),$(error zone-tool jin-team $(1)),$(1))
-ZONE_JIN_TEAM = $(eval ZONE_JIN_TEAM := $(if $(CODETEAM_MANIFEST),$(call zone_jin_result,$(shell \
+ZONE_JIN_TEAM = $(eval ZONE_JIN_TEAM := $(if $(call zone_env,CODETEAM_MANIFEST),$(call zone_jin_result,$(shell \
 	MAKEFLAGS='$(subst ','\'',$(MAKEFLAGS))'; { $(zone_skip_no_exec) } >/dev/null; \
-	grep -qs 'jin[.]toml' "$(patsubst ~/%,$(HOME)/%,$(CODETEAM_MANIFEST))" || exit 0; \
-	out=$$(CODETEAM_MANIFEST="$(CODETEAM_MANIFEST)" $(ZONE_TOOL) jin-team); rc=$$?; \
+	grep -qs 'jin[.]toml' "$(patsubst ~/%,$(HOME)/%,$(call zone_env,CODETEAM_MANIFEST))" || exit 0; \
+	out=$$($(call zone_env_name,CODETEAM_MANIFEST)="$(call zone_env,CODETEAM_MANIFEST)" $(ZONE_TOOL) jin-team); rc=$$?; \
 	if test "$$rc" = 0 && test "$$out" = jin-team; then echo jin-team; \
 	elif test "$$rc" != 1; then printf 'failed with exit %s: %s\n' "$$rc" "$$out"; fi))))$(ZONE_JIN_TEAM)
 override ZONE_TEST_ONE_CMD = $(if $(filter jin-team,$(ZONE_JIN_TEAM)),$(ZONE_TOOL) test-one $(DIR),$(ZONE_TEST_ONE_TEAM_CMD))
@@ -60,8 +67,8 @@ ZONE_TEST_SUBMIT_ENV = $(if $(strip $(ZONE_TEST_KEY_VARS)),ZONE_TEST_KEY_VARS='$
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
 	@test $(words $(DIR)) -eq 1 || { echo 'zone-test-one: DIR takes one path; got: $(subst ','\'',$(DIR))' >&2; exit 2; }
-	@$(if $(and $(ZONE_TEST_FILE_KIND),$(filter command line,$(origin CODETEAM_TEST_GROUP))),echo 'zone-test-one: a CODETEAM_TEST_GROUP on the command line would override the file'\''s kind in the job; run CODETEAM_TEST_GROUP=$(ZONE_TEST_FILE_KIND) make zone-test-one DIR=$(subst ','\'',$(DIR))' >&2; exit 2,:)
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(if $(ZONE_TEST_FILE_KIND),CODETEAM_TEST_GROUP=$(ZONE_TEST_FILE_KIND) )$(ZONE_TEST_SUBMIT_ENV)$(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
+	@$(if $(and $(ZONE_TEST_FILE_KIND),$(filter command line,$(origin $(call zone_env_name,CODETEAM_TEST_GROUP)))),echo 'zone-test-one: a $(call zone_env_name,CODETEAM_TEST_GROUP) on the command line would override the file'\''s kind in the job; run $(call zone_env_name,CODETEAM_TEST_GROUP)=$(ZONE_TEST_FILE_KIND) make zone-test-one DIR=$(subst ','\'',$(DIR))' >&2; exit 2,:)
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(if $(ZONE_TEST_FILE_KIND),$(call zone_env_name,CODETEAM_TEST_GROUP)=$(ZONE_TEST_FILE_KIND) )$(ZONE_TEST_SUBMIT_ENV)$(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
 
 zone-check:
 	@cd $(ZONE_ROOT) && ZONE_CHECK_TARGET='$(if $(filter command line,$(origin TARGET)),$(subst ','\'',$(TARGET)))' $(ZONE_TOOL) check $(if $(filter command line,$(origin GROUP) $(origin TARGET)),,--all-groups )$(DIR)
@@ -81,19 +88,25 @@ WARM_BUILD ?= 1
 
 CLEAN_DIRS ?= cargo-target target .build DerivedData
 zone-clean:
-	@cd $(ZONE_ROOT) && for d in $(CLEAN_DIRS); do if [ -d "$$d" ]; then du -sh "$$d" | sed 's/^/removing /'; rm -rf "$$d"; fi; done; echo "zone-clean: done"
+	@$(ZONE_TOOL) clean "$(ZONE_ROOT)"
+zone_hash := \#
+ZONE_ROOT_CLEAN := $(if $(ZONE_ROOT_MAKEFILE),$(shell grep -Eqs '^(([^$(zone_hash):=[:space:]][^$(zone_hash):=]*)?[[:space:]])?clean([[:space:]][^$(zone_hash):=]*)?::?([^:=]|$$)' $(ZONE_ROOT_MAKEFILE) && echo 1))
+ifeq ($(ZONE_ROOT_CLEAN),)
+.PHONY: clean
+clean: zone-clean
+endif
 warm:
 	@cd $(ZONE_ROOT) && for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done
 	@if [ "$(WARM_BUILD)" = 1 ] && [ -n "$(ZONE)" ] && [ "$(ZONE)" != "." ]; then $(MAKE) --no-print-directory -C $(ZONE_ROOT) warm-build; fi
 
 warm-build:
-	@if [ -z "$(ZONE)" ] || [ "$(ZONE)" = "." ]; then echo "warm-build: no zone (CODETEAM_ZONE)"; exit 0; fi
+	@if [ -z "$(ZONE)" ] || [ "$(ZONE)" = "." ]; then echo "warm-build: no zone ($(call zone_env_name,CODETEAM_ZONE))"; exit 0; fi
 	@cd $(ZONE_ROOT); \
 	if [ -f "$(ZONE)/rust/Cargo.toml" ]; then echo "warm: compiling $(ZONE)/rust tests"; \
 	  $(MAKE) --no-print-directory test-one DIR=$(ZONE)/rust CARGO_TEST_ARGS=--no-run || exit $$?; fi; \
 	if [ -f "$(ZONE)/Package.swift" ]; then echo "warm: compiling $(ZONE) Swift tests"; \
 	  if [ "$$MOOT_SWIFT_XCODE" = 1 ]; then \
-	    helper=scripts/moot-test-xcode.py; [ -f $$helper ] || helper="$(CODETEAM_HOME)/bin/swift-test-xcode"; \
+	    helper=scripts/moot-test-xcode.py; [ -f $$helper ] || helper="$(call zone_env,CODETEAM_HOME)/bin/swift-test-xcode"; \
 	    [ -f "$$helper" ] || { echo "warm: FAILED: MOOT_SWIFT_XCODE=1 but neither scripts/moot-test-xcode.py nor ccdan's swift-test-xcode is here; not running swift build (it would build into $(ZONE)/.build)" >&2; exit 2; }; \
 	    python3 "$$helper" "$(ZONE)" --build-only || exit $$?; \
 	  else (cd "$(ZONE)" && swift build --build-tests) || exit $$?; fi; fi

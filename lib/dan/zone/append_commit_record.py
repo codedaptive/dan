@@ -2,9 +2,10 @@
 import json
 from pathlib import Path
 
+from dan.failures.bounded_lock import bounded_lock
+from dan.paths.fault_log import fault_log_path
 from dan.zone.constants import PASSING
 from dan.zone.record_path import record_path
-from dan.zone.storage import locked
 
 
 def append_commit_record(root: Path, key: str, rec: dict, answered: bool = False, *, ports) -> None:
@@ -15,7 +16,6 @@ def append_commit_record(root: Path, key: str, rec: dict, answered: bool = False
                  record=record_path(root, key).name)
     if answered:
         entry["answered"] = True
-    # Different keys can finish together; keep their JSON lines separate in this worktree's private log.
     path = Path(ports.git.git_dir(str(root))) / "zone-test-commits.jsonl"
-    with locked(path, mode=0o666, ports=ports):
+    with bounded_lock(ports.files, ports.clock, path, log=fault_log_path(ports.files.expanduser("~")), mode=0o666):
         ports.files.append(path, json.dumps(entry) + "\n")

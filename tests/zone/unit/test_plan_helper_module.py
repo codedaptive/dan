@@ -71,6 +71,14 @@ ZONE_TREE = {
     pytest.param(LAND_HELPERS, "tests", True, "integration", [], [
         ("tests/unit/land_review_cases.py", "helper"), ("tests/unit/landing_cases.py", "helper"),
         ("tests/integration/stub_tmutil.py", "helper")], id="land-helpers-named-integration"),
+    pytest.param({"tools/check.py": "def test_x(): pass\n"}, "tools/check.py", False, "unit",
+                 [("py", "tools/check.py")], [], id="non-kind-file-test-functions-pytest"),
+    pytest.param({"tools/check.py": "import os\nassert os.sep\n"}, "tools/check.py", False, "unit",
+                 [("script", "tools/check.py")], [], id="non-kind-file-top-level-assert-script"),
+    pytest.param({"tools/check.py": "import os\n\ndef helper():\n    return os.sep\n"}, "tools/check.py", False, "unit",
+                 [], [("tools/check.py", "helper")], id="non-kind-file-neither-no-leg"),
+    pytest.param({"tools/check.py": "assert True\n\ndef test_x(): pass\n"}, "tools/check.py", False, "unit",
+                 [("py", "tools/check.py")], [], id="non-kind-file-both-pytest"),
 ])
 def test_plan_helper_module(tmp_path, zone_ports, files, rel, owned, group, runs, skipped):
     root = fake_tree(zone_ports.files, tmp_path, files)

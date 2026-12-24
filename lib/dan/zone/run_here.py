@@ -82,19 +82,28 @@ def _settle_fault(q, ticket, rc, fault, *, ports):
 
 
 def _run_unqueued(test_args, *, ports):
-    """The test as `zone-tool test` in a slotted child, its output written through: its exit, 7 when it got no
+    """The test as `zone-tool test` in a slotted child, its output passed on as it comes: its exit, 7 when it got no
     build slot, 2 when codeteam-slot is not found or the child cannot start."""
+    sys.stdout.flush()
+    sys.stderr.flush()
     try:
-        r = ports.proc.run(run_slot_argv([sys.executable, str(ports.root / "bin/zone-tool"), "test", *test_args],
-                                         ports=ports), cwd=str(ports.cwd), env=ports.env, stdin=None)
+        child = ports.proc.start_job(
+            run_slot_argv([sys.executable, str(ports.root / "bin/zone-tool"), "test", *test_args], ports=ports),
+            cwd=str(ports.cwd), env=ports.env, watch=True)
     except (RunSlotMissing, ProcessError) as e:
         _not_started(e)
         return 2
-    sys.stdout.write(r.text())
-    sys.stderr.write(r.error_text())
-    if fault := _slot_fault_line(r.returncode, r.error_text()):
+    errors, more = b"", True
+    try:
+        while more:
+            more, chunks = ports.proc.pump(child, 0.5)
+            errors += b"".join(data for stream, data in chunks if stream == 2)
+    finally:
+        ports.proc.close_output(child)
+    rc = ports.proc.wait(child)
+    if fault := _slot_fault_line(rc, errors.decode("utf-8", "replace")):
         print(fault, file=sys.stderr, flush=True)
-    return COULD_NOT_RUN if fault else r.returncode
+    return COULD_NOT_RUN if fault else rc
 
 
 def _spawn(q, ticket, test_args, *, ports):

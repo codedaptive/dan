@@ -2,11 +2,14 @@
 import hashlib
 import json
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
+from dan.failures.bounded_lock import bounded_lock
 from dan.manifest.reader import team_history
 from dan.model.errors import GitError, ProcessError
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 from dan.zone.storage import write_in_place
 
 
@@ -92,30 +95,16 @@ def widen_needed(state, *, ports):
         return True
 
 
-def widen_request(root, environ, *, ports):
-    if not environ.get(env_name("CODETEAM_MANIFEST")) or environ.get(env_name("CODETEAM_LANDING")) == "1":
-        return
-    if env_name("CODETEAM_BUILDQ_TICKET") in environ and ports.held_ticket is not None and ports.held_ticket(environ):
-        return
-    manifest = ports.expand(environ[env_name("CODETEAM_MANIFEST")])
+def _paths_missing(root, command, environ, *, ports):
+    if not widen_needed(widen_state(root, ports=ports), ports=ports):
+        return False
     try:
-        team = ports.files.read_manifest(manifest)
-    except (OSError, ValueError):
-        return
-    team_history(team, manifest)
-    if not ports.files.exists(root / ".git"):
-        return
-    command = [str(ports.root / "bin/codeteam-land"), manifest, "folder-widen", root.name, "--tree", str(root)]
-    state = widen_state(root, ports=ports)
-    if state is not None:
-        if not widen_needed(state, ports=ports):
-            return
-        try:
-            check = ports.proc.run([*command, "--check"], capture="both", stdin=None, env=dict(environ))
-            if not check.returncode:
-                return
-        except ProcessError:
-            pass
+        return ports.proc.run([*command, "--check"], capture="both", stdin=None, env=dict(environ)).returncode != 0
+    except ProcessError:
+        return True
+
+
+def _widen(root, command, environ, *, ports):
     state = widen_state(root, ports=ports)
     try:
         result = ports.proc.run(command, capture="stdout", stdin=None, env=dict(environ))
@@ -132,3 +121,31 @@ def widen_request(root, environ, *, ports):
             write_in_place(state[0], json.dumps(state[1]), ports=ports)
         except OSError as error:
             print(f"zone-tool: widen record not written: {error}", file=sys.stderr)
+
+
+def widen_request(root, environ, *, ports):
+    if not environ.get(env_name("CODETEAM_MANIFEST")) or environ.get(env_name("CODETEAM_LANDING")) == "1":
+        return
+    if env_name("CODETEAM_BUILDQ_TICKET") in environ and ports.held_ticket is not None and ports.held_ticket(environ):
+        return
+    manifest = ports.expand(environ[env_name("CODETEAM_MANIFEST")])
+    try:
+        team = ports.files.read_manifest(manifest)
+    except (OSError, ValueError):
+        return
+    team_history(team, manifest)
+    if not ports.files.exists(root / ".git"):
+        return
+    command = [str(ports.root / "bin/codeteam-land"), manifest, "folder-widen", root.name, "--tree", str(root)]
+    state = widen_state(root, ports=ports)
+    if state is None:
+        _widen(root, command, environ, ports=ports)
+        return
+    lock = state[0].with_name(state[0].name + ".lock")
+    with ExitStack() as held:
+        try:
+            held.enter_context(bounded_lock(ports.files, ports.clock, lock, log=fault_log_path(ports.home)))
+        except OSError as error:
+            print(f"zone-tool: request folder not widened: {error}", file=sys.stderr)
+        if _paths_missing(root, command, environ, ports=ports):
+            _widen(root, command, environ, ports=ports)

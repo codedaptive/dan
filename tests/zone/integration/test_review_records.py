@@ -1,12 +1,38 @@
 # codechi:test zit
 """Review records and damaged guard files with the Git and files fakes."""
+import json
+from pathlib import Path
+
 import pytest
+from dan.failures.parse_fault_line import parse_fault_line
+from dan.model.lock_wait_bound import LOCK_WAIT_BOUND
+from dan.paths.fault_log import fault_log_path
 from dan.zone.cmd_check import cmd_check
 from dan.zone.cmd_grant import cmd_grant
 from dan.zone.cmd_job_submit import cmd_job_submit
+from dan.zone.guard_file import GUARD_FILE
 from dan.zone.guard_run import guard_run
 from dan.zone.record_review import record_review
 from dan.zone.review_findings import review_findings
+
+
+def test_record_review_lock_wait(checkout):
+    ports, root = checkout.ports, checkout.root
+    git_dir = Path(ports.git.git_dir(str(root)))
+    path = git_dir / f"{GUARD_FILE}.lock"
+    holder = ports.files.lock(path)
+    assert holder is not None
+    ports.files.write_locked(holder, '{"pid": 4242}')
+    ports.clock.call_later(LOCK_WAIT_BOUND + 1, lambda: ports.files.unlock(holder))
+    record_review(root, {"unit": "waited", "review": "counted", "verdict": "PASS", "findings": []},
+                  zone="zonetool", wo="agent-abc", ports=ports)
+    log = fault_log_path(ports.files.expanduser("~"))
+    lines = ports.files.read_text(log).splitlines() if ports.files.exists(log) else []
+    assert len(lines) == 1
+    fault = parse_fault_line(lines[0])
+    assert fault is not None
+    assert (fault.tool, fault.reason, fault.folder, fault.minutes_lost) == ("ccdan", "lock-wait", f"{path} pid 4242", 30.0)
+    assert json.loads(ports.files.read_text(git_dir / GUARD_FILE))["reviews"][0]["unit"] == "waited"
 
 
 @pytest.mark.parametrize(

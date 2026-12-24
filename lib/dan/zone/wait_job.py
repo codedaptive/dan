@@ -2,8 +2,8 @@
 import sys
 
 from dan.paths.env_name import env_name
+from dan.paths.runner_beat_age import runner_beat_age
 from dan.zone.answer_gone_job import answer_gone_job
-from dan.zone.beat_age import beat_age
 from dan.zone.ensure_runner import ensure_runner
 from dan.timefmt.env_seconds import env_seconds
 from dan.zone.job_process_gone import job_process_gone
@@ -102,7 +102,7 @@ def wait_job(q, ticket, max_s, runs_here=False, deadline=None, *, ports):
         if (code := _settled(q, job, ports=ports)) is not None:
             return code, job
         held = runner_held(q, ports=ports)
-        reason = run_hung(q, held, beat_age(q, ports=ports), stale, ports=ports)
+        reason = run_hung(q, held, runner_beat_age(q, ports=ports), stale, ports=ports)
         hung = reason is not None
         gone = _gone_since(q, job, gone, hung, ports=ports)
         if gone and _report_gone(job, gone, hung, ports=ports):

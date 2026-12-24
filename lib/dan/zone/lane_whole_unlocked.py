@@ -3,7 +3,8 @@
 The FAIL locks the next whole run only when its last lines or failing_files name an existing path under DIR
 (whole_rerun_clears, lib/dan/zone/whole_rerun_clears.py, decides that; a FAIL naming none does not lock). It
 unlocks when, after the FAIL and in the same groups, any filtered pass of DIR, a pass of a narrower DIR the failure
-named, or a whole pass of a wider DIR is recorded, or when every test file the failure named (its
+named, or a whole pass of a wider DIR is recorded; when a later pass in any group with matching env: words runs
+one of the Cargo targets whole_rerun_clears printed for DIR; or when every test file the failure named (its
 failing_files and last lines) is deleted. zone-tool's guard_run (lib/dan/zone/guard_run.py) refuses the rerun
 otherwise; its record_hit (record_hit.py) never answers an unlocked rerun from the FAIL.
 The narrower DIRs it accepts are read from the record's "tail" only, not its failing_files; whole_rerun_clears passes
@@ -14,24 +15,46 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+from dan.zone.cargo_runnable_paths import cargo_runnable_paths
 from dan.zone.lane_failures_gone import lane_failures_gone
 from dan.zone.storage import matches
 
 
-def _unlocks(r2: dict, d: str, named: set[str], since: dt.datetime, groups: tuple, root: Path,
-             key_parts: Callable, key_groups: Callable, *, ports) -> bool:
-    """Whether record r2 is a later PASS in the same groups that covers the failing tests of DIR d."""
+def _targets(nested: dict[str, tuple[str, str]]) -> dict[str, set[str]]:
+    targets: dict[str, set[str]] = {}
+    for target, filt in nested.values():
+        targets.setdefault(target, set()).add(filt)
+    return targets
+
+
+def _env_words(groups: tuple) -> tuple[str, ...]:
+    return tuple(word for word in groups if word.startswith("env:"))
+
+
+def _target_pass(d2: str, filters: list[str], targets: dict[str, set[str]]) -> bool:
+    return d2 in targets and (not filters or any(filters == [filt] for filt in targets[d2]))
+
+
+def _covers(d: str, d2: str, filters: list[str], named: set[str]) -> bool:
+    if d2 == d:
+        return bool(filters)
+    if d2 in named and (d == "." or d2.startswith(d + "/")):
+        return True
+    return not filters and (d2 == "." or d.startswith(d2 + "/"))
+
+
+def _unlocks(r2: dict, d: str, named: set[str], targets: dict[str, set[str]], since: dt.datetime,
+             groups: tuple, root: Path, key_parts: Callable, key_groups: Callable, *, ports) -> bool:
+    """Whether record r2 is a later PASS that covers the failing tests of DIR d: of the printed Cargo target DIR in
+    any group, else in the same groups."""
     _, d2, f2 = key_parts(r2.get("key") or "")
-    if not d2 or r2.get("result") != "PASS" or key_groups(r2.get("key") or "") != groups \
-            or dt.datetime.fromisoformat(r2["time"]) <= since:
+    if not d2 or r2.get("result") != "PASS" or dt.datetime.fromisoformat(r2["time"]) <= since:
         return False
     d2 = ports.rules.lane_rel_path(d2, root)
-    # S-38: a filtered pass of DIR; a pass of a narrower DIR the failing run named (one test file: Q-23.1,
-    # codegraph's Makefile refuses filters), as a whole word of its last lines, not a substring ('zone' is not
-    # 'bin/zone-tool'); or a whole pass of a wider DIR. Paths compare in lane_rel_path's spelling.
-    narrower = d2 != d and (d == "." or d2.startswith(d + "/")) and d2 in named
-    wider = not f2 and d2 != d and (d2 == "." or d.startswith(d2 + "/"))
-    return bool(d2 == d and f2) or narrower or wider
+    groups2 = key_groups(r2.get("key") or "")
+    if _target_pass(d2, f2, targets):
+        return _env_words(groups2) == _env_words(groups)
+    return groups2 == groups and _covers(d, d2, f2, named)
 
 
 def lane_whole_unlocked(root: Path, key: str, d: str, rec: dict, key_parts: Callable, key_groups: Callable, *, ports) -> bool:
@@ -42,11 +65,13 @@ def lane_whole_unlocked(root: Path, key: str, d: str, rec: dict, key_parts: Call
         return True
     since = dt.datetime.fromisoformat(rec["time"])
     d, named, groups = ports.rules.lane_rel_path(d, root), ports.rules.lane_tail_paths(tail, root), key_groups(key)
+    _, nested = cargo_runnable_paths(root, d, named, ports=ports)
+    targets = _targets(nested)
     for p in matches(root, ".test-record-*.json", ports=ports):
         try:
             r2 = json.loads(ports.files.read_text(p))
         except (OSError, ValueError):
             continue
-        if _unlocks(r2, d, named, since, groups, root, key_parts, key_groups, ports=ports):
+        if _unlocks(r2, d, named, targets, since, groups, root, key_parts, key_groups, ports=ports):
             return True
     return False

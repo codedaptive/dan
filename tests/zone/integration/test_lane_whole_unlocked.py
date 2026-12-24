@@ -14,11 +14,11 @@ def key_parts(key):
     w = key.split()
     if len(w) < 2 or w[0] != "one":
         return None, None, []
-    return w[0], w[1], [x for x in w[2:] if not x.startswith("group=")]
+    return w[0], w[1], [x for x in w[2:] if not x.startswith(("owns=", "group=", "test-group=", "cmd=", "env:"))]
 
 
 def key_groups(key):
-    return tuple(sorted(w for w in key.split() if w.startswith("group=")))
+    return tuple(sorted(w for w in key.split() if w.startswith(("group=", "test-group=", "env:"))))
 
 
 @pytest.fixture
@@ -49,17 +49,39 @@ def repo(tmp_path, zone_ports):
     ("one pk/A/test_a.py", "PASS", LATER, "one .", ".", "FAIL {root}/pk/A/test_a.py (exit 1)", [], False, False, True),
     ("one pk/A -k x", "PASS", FAIL_TIME, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False),
     (None, "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/deleted.py (exit 1)", ["pk/A/test_a.py"], False, False, False),
+    ("one crates/folders/tests/folders repeat::", "PASS", LATER, "one crates/folders", "crates/folders",
+     "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [], False, False, True),
+    ("one crates/folders/tests/folders other::", "PASS", LATER, "one crates/folders", "crates/folders",
+     "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [], False, False, False),
+    ("one crates/folders/tests/folders", "PASS", LATER, "one crates/folders", "crates/folders",
+     "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [], False, False, True),
+    ("one crates/folders/tests/folders repeat:: group=integration", "PASS", LATER, "one crates/folders", "crates/folders",
+     "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [], False, False, True),
+    ("one crates/folders/tests/other repeat:: group=integration", "PASS", LATER, "one crates/folders", "crates/folders",
+     "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [], False, False, False),
+    ("one crates/other/tests/t x:: group=integration", "PASS", LATER, "one crates/folders", "crates/folders",
+     "FAIL crates/other/tests/t/x.rs (exit 1)", [], False, False, False),
+    ("one crates/folders/tests/folders repeat:: group=integration env:CODETEAM_KINDS_BY_NAME=1", "PASS", LATER,
+     "one crates/folders", "crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [], False, False, False),
 ], ids=["filtered", "narrow", "dot-narrow", "absolute-narrow", "absolute-tail", "other-file", "wider", "root", "dot-wider",
         "filtered-wider", "deleted", "other-group", "same-group", "earlier", "later-fail", "no-pass", "bad-record",
-        "root-absolute-tail", "same-time", "existing-recorded"])
+        "root-absolute-tail", "same-time", "existing-recorded", "rust-nested-match", "rust-nested-other-filter",
+        "rust-nested-whole-target", "rust-nested-target-integration", "rust-nested-other-dir-integration",
+        "rust-target-outside-dir", "rust-nested-target-other-env"])
 def test_lane_whole_unlocked(zone_ports, repo, pass_key, result, time, key, directory, tail, failing_files, delete, bad, expected):
+    if directory == "crates/folders":
+        zone_ports.files.ensure_folder(repo / "crates/folders/tests/folders")
+        zone_ports.files.write_atomic(repo / "crates/folders/tests/folders/repeat.rs", "test")
+        zone_ports.files.ensure_folder(repo / "crates/other/tests/t")
+        zone_ports.files.write_atomic(repo / "crates/other/tests/t/x.rs", "test")
+        zone_ports.files.write_atomic(repo / "Makefile", "test-one:\n\t@true\n")
     if pass_key is not None:
         zone_ports.files.write_atomic(repo / ".test-record-p.json", json.dumps({"key": pass_key.format(root=repo), "result": result, "time": time}))
     if delete:
         zone_ports.files.remove(repo / "pk/A/test_a.py")
     if bad:
         zone_ports.files.write_atomic(repo / ".test-record-bad.json", "{not json")
-    rec = {"key": "one ." if directory == "." else "one pk/A", "result": "FAIL", "time": FAIL_TIME, "tail": [tail.format(root=repo)]}
+    rec = {"key": key, "result": "FAIL", "time": FAIL_TIME, "tail": [tail.format(root=repo)]}
     if failing_files:
         rec["failing_files"] = failing_files
     assert lane_whole_unlocked(repo, key, directory, rec, key_parts, key_groups, ports=zone_ports) is expected
