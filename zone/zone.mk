@@ -14,7 +14,8 @@ ZONE_MK_LOADED := 1
 ZONE        ?= $(CODETEAM_ZONE)
 # Every target runs from the worktree root, so it works from any folder in it.
 ZONE_ROOT   := $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
-ZONE_TOOL   ?= $(CODETEAM_HOME)/bin/zone-tool
+ZONE_MK_HOME := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
+ZONE_TOOL   ?= $(or $(CODETEAM_HOME),$(ZONE_MK_HOME))/bin/zone-tool
 ZONE_TEST   ?= $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE) && $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE)/rust
 EXCHANGE    ?= $(CODETEAM_EXCHANGE)
 # With neither (an orchestrator's or a staff session's work order tree), the tree itself: zone-tool warm keeps a

@@ -18,15 +18,16 @@ def test_make_tingclean_and_clean(tmp_path):
     (tmp_path / "ccting").symlink_to(stub)
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "HOME": str(home), "TMPDIR": str(tmp_path),
-        "PYTHONPATH": str(repo / "lib"), "CODETEAM_CCTING": str(stub), "TING_LOG": str(log),
+        "CODETEAM_CCTING": str(stub), "TING_LOG": str(log),
         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
     }
-    checkouts = [tmp_path / name for name in ("A", "B", "C", "D")]
+    assert not {"MAKEFILES", "CODETEAM_HOME", "ZONE_TOOL", "PYTHONPATH"} & env.keys()
+    checkouts = [tmp_path / name for name in ("A", "B", "C", "D", "E")]
     for checkout in checkouts:
         checkout.mkdir()
         subprocess.run(["git", "init", "-q", str(checkout)], env=env, check=True, capture_output=True, timeout=20)
 
-    a, b, c, d = checkouts
+    a, b, c, d, e = checkouts
     child = subprocess.Popen([sys.executable, "-c", "pass"], env=env)
     assert child.wait(timeout=20) == 0
     for checkout in (a, b):
@@ -58,10 +59,10 @@ def test_make_tingclean_and_clean(tmp_path):
     state.mkdir(parents=True)
     (state / "state").write_bytes(b"home")
 
-    def make(checkout, target):
+    def make(checkout, target, *, from_outside=False):
         return subprocess.run(
-            ["make", "-f", str(repo / "zone/zone.mk"), target, f"ZONE_TOOL={repo / 'bin/zone-tool'}"],
-            cwd=checkout, env=env, capture_output=True, text=True, timeout=20,
+            ["make", *(["-C", str(checkout)] if from_outside else []), "-f", str(repo / "zone/zone.mk"), target],
+            cwd=tmp_path if from_outside else checkout, env=env, capture_output=True, text=True, timeout=20,
         )
 
     first = make(a / "subfolder", "tingclean")
@@ -108,3 +109,25 @@ def test_make_tingclean_and_clean(tmp_path):
     ) for p in (a / ".ccting").rglob("*")} == fresh
     assert {p.name: p.read_bytes() for p in (b / ".ccting").iterdir()} == before_b
     assert log.read_text().splitlines() == [f"project remove {a}"]
+
+    (e / ".ccting").mkdir()
+    writer = json.dumps({"pid": child.pid, "mode": "builder", "root": str(e), "stateDir": "state"})
+    assert len(writer) <= 512
+    (e / ".ccting/writer.pid").write_text(writer.ljust(512), encoding="utf-8")
+    (e / ".ccting/ccting.db").write_bytes(b"123456")
+    (e / ".ccting/.gitignore").write_bytes(b"*")
+    (e / ".ccting/notes").write_bytes(b"keep")
+    (e / "target").mkdir()
+    (e / "target/product").write_bytes(b"build")
+    outside_tingclean = make(e, "tingclean", from_outside=True)
+    assert outside_tingclean.returncode == 0, outside_tingclean.stderr
+    assert f"tingclean: 518 bytes reclaimed from {e / '.ccting'}" in outside_tingclean.stdout
+    print("outside make tingclean reclaimed 518 bytes")
+    kept = {p.name: p.read_bytes() for p in (e / ".ccting").iterdir()}
+    assert kept == {".gitignore": b"*", "notes": b"keep"}
+    assert (e / "target/product").read_bytes() == b"build"
+    outside_clean = make(e, "clean", from_outside=True)
+    assert outside_clean.returncode == 0, outside_clean.stderr
+    assert not (e / "target").exists()
+    assert {p.name: p.read_bytes() for p in (e / ".ccting").iterdir()} == kept
+    assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}"]
