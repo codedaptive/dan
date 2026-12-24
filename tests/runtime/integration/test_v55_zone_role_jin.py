@@ -1,33 +1,10 @@
 # codechi:test zit
-import re
-from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
 
+from assert_make_with_lead import assert_make_with_lead
 from seat_role_team import seat_role_team
-
-
-def _assert_make_with_lead(lines):
-    walls = next(line for line in lines if "every agent you start" in line)
-    assert "on the lead's granted turn" in walls
-    assert "normally through its test-runner" in walls
-    assert "never run tests or checks of their own" in walls
-    for line in lines:
-        if re.search(r"make zone-(test-one|check|test(?![-\w]))", line):
-            assert "the lead" in line.lower()
-            assert "test-runner" in line
-            assert not re.search(r"\b(writer|coder)s? (may|can|also|will|runs?|starts?)\b", line)
-
-
-@pytest.mark.parametrize("line,expectation", [
-    pytest.param("test-writers may run make zone-test-one through the lead's test-runner", pytest.raises(AssertionError), id="modal"),
-    pytest.param("the lead's test-runner runs make zone-test-one", nullcontext(), id="lead"),
-])
-def test_make_with_lead_guard(line, expectation):
-    walls = "every agent you start on the lead's granted turn normally through its test-runner never run tests or checks of their own"
-    with expectation:
-        _assert_make_with_lead([walls, line])
 
 
 @pytest.mark.parametrize("switched", [
@@ -85,7 +62,7 @@ def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched):
     assert "partner" in join
     assert "--force --drop --reason" in folder_row
     assert "--force --drop --reason" in folder_step
-    _assert_make_with_lead(lines)
+    assert_make_with_lead(lines)
 
 
 def test_zone_role_keeps_make_with_the_lead(runtime_session, seat_role_team):
@@ -98,7 +75,7 @@ def test_zone_role_keeps_make_with_the_lead(runtime_session, seat_role_team):
     ), "fixture"))
     template = Path(__file__).resolve().parents[3] / "roles" / "zone.md"
     lines = runtime_session.render(template.read_text(), values).splitlines()
-    _assert_make_with_lead(lines)
+    assert_make_with_lead(lines)
 
 
 @pytest.mark.parametrize("jin", [0, 2], ids=["jin-0", "jin-2"])
