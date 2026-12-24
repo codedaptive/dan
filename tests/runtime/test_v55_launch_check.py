@@ -3,8 +3,7 @@ import json
 
 import pytest
 
-from dan.runtime.launch_check import check_launch
-from dan.runtime.launch_refused import LaunchRefused
+from dan.model.model_refused import ModelRefused
 
 
 ROUTING = {
@@ -62,7 +61,7 @@ def test_write_launch_script_checks_route(runtime_session, team, shared_files, s
         assert runtime_session.write_launch_script(*args) == script
         assert shared_files.exists(script)
         return
-    with pytest.raises(LaunchRefused) as error:
+    with pytest.raises(ModelRefused) as error:
         runtime_session.write_launch_script(*args)
     assert not shared_files.exists(script)
     text = str(error.value)
@@ -86,22 +85,10 @@ def test_write_launch_script_checks_route(runtime_session, team, shared_files, s
         assert "agy" in text
 
 
-def test_check_launch_refuses_without_model_when_env_is_invalid(team, shared_files):
-    with pytest.raises(LaunchRefused) as error:
-        check_launch(
-            files=shared_files, home=team.home, argv=["--model", "claude-opus-5-5"],
-            env={"CLAUDE_CODE_SUBAGENT_MODEL": "gemini-helium-high"}, settings={},
-            cwd=team.root / "work", isolate=True, routing=None,
-            name="seat", display="Display-Seat", model=None,
-        )
-    text = str(error.value)
-    assert text == "Display-Seat (seat): refused --model: model not allowed in this harness"
-
-
 def test_write_launch_script_checks_inline_settings(runtime_session, team, shared_files, monkeypatch):
     monkeypatch.setattr(runtime_session, "launch_settings", lambda *args: {"model": "gemini-helium-high"})
     args = (team, "seat", team.root, "Display-Seat", "", team.root / "role.md", "", "claude-opus-5-5", "sid", False)
-    with pytest.raises(LaunchRefused) as error:
+    with pytest.raises(ModelRefused) as error:
         runtime_session.write_launch_script(*args)
     text = str(error.value)
     for token in ("Display-Seat", "gemini-helium-high", "--settings (model)", "agy"):

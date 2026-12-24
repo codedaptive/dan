@@ -8,8 +8,9 @@ from pathlib import Path
 
 from dan.manifest import launch
 from dan.manifest.landing import land_v55
+from dan.model.check_launch import check_launch
 
-from .launch_check import check_launch
+from .settings_files import settings_files
 from .resources import Resources
 from dan.ports.files import is_file
 
@@ -101,8 +102,8 @@ class Scripts(Resources):
             flags += ["--session-id", sid, "Start your first task."]
         argv = [self.CLAUDE_BIN, *flags]
         exports = self.launch_exports(t, name, display, model)
-        check_launch(self.ports.files, self.home(), argv=argv, env=dict(exports), settings=settings, cwd=cwd,
-                     isolate=t.isolate, routing=t.m.get("routing"), name=name, display=display, model=model)
+        check_launch(f"{display} ({name})", argv, dict(exports), settings, routing=t.m.get("routing"), role=name,
+                     settings_files=settings_files(self.ports.files, self.home(), cwd, t.isolate))
         cmd = " ".join(shlex.quote(str(f)) for f in argv)
         manifest_env = len(self.session_env(t))
         env = (

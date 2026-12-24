@@ -1,2 +1,0 @@
-class LaunchRefused(Exception):
-    pass
