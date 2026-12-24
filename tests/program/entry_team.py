@@ -53,8 +53,6 @@ def entry_environment(home, repo, entry, args):
 
 
 def entry_path(home, entry):
-    # These ignore argv and resolve state relative to the entry or buildq/repo_root.py.
-    # Give both an empty checkout, with only their code and no teams, sessions or job state.
     if entry not in ("bin/codeteam-watchdog", "bin/codeteam-continue"):
         return ROOT / entry
     checkout = home / "tool"
@@ -66,4 +64,6 @@ def entry_path(home, entry):
                         ignore=shutil.ignore_patterns("__pycache__", "tests"))
     else:
         (checkout / "v2").symlink_to(ROOT / "v2")
+        (checkout / "teams").mkdir()
+        (checkout / "teams/sample.toml").write_text('product = "sample"\n[v2]\nherdr_session = "dan-w0-test"\n')
     return checkout / entry
