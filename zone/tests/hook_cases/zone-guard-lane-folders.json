@@ -6,6 +6,7 @@
         "HOME": "/home",
         "CODETEAM_MANIFEST": "/home/devlop/fixture/zoned.toml",
         "CODETEAM_SWT": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit",
+        "CODETEAM_X": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit",
         "CODETEAM_HOME": "/dan",
         "CODETEAM_SESSION": "AKit"
       },
@@ -82,6 +83,32 @@
           "tool_name": "Bash",
           "tool_input": {
             "command": "echo y > /home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/AKit/x"
+          },
+          "cwd": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo y > $CODETEAM_SWT/packages/kits/AKit/x"
+          },
+          "cwd": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo y > $CODETEAM_X/packages/kits/AKit/x"
           },
           "cwd": "/home/devlop/fixture/zoned/team-x/workcrews/AKit/repo-AKit"
         },
@@ -486,7 +513,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/cli/zone/x` is in another lane's folder. You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/cli/zone/x` is in the cli lane's folder. You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
       },
       {
         "mode": "pretool",
@@ -786,7 +813,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x` is in another lane's folder. You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x` is in the cli lane's folder. You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
       },
       {
         "mode": "pretool",

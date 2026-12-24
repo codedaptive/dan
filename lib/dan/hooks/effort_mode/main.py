@@ -1,5 +1,7 @@
 import json
 
+from dan.paths.env_name import env_name
+
 
 def main(stdin, session):
     d = json.load(stdin)
@@ -19,7 +21,7 @@ def main(stdin, session):
     ctx.ports.files.ensure_folder(ctx.STATE); sf = ctx.STATE / f"{sid}.json"
     st = json.loads(ctx.ports.files.read_text(sf)) if ctx.ports.files.exists(sf) else {}
     if ev == "SessionStart":
-        level = ctx.env.get("CODETEAM_EFFORT", ""); fam = family(d.get("model") or ctx.env.get("CODETEAM_MODEL"))
+        level = ctx.env.get(env_name("CODETEAM_EFFORT"), ""); fam = family(d.get("model") or ctx.env.get(env_name("CODETEAM_MODEL")))
         r = rung(L, role, fam, level)
         if not r: return 0
         ctx.ports.files.write(sf, json.dumps({"level": level, "family": fam, "mode": r["mode"]}))
@@ -30,7 +32,7 @@ def main(stdin, session):
                   "additionalContext": f"Current mode: {st['mode']} (effort {st['level']}). End your turn with [Mode: {st['mode']}]."}}))
     elif ev == "Stop":
         level = ((d.get("effort") or {}).get("level") or ctx.env.get("CLAUDE_EFFORT") or "").lower()
-        fam = family(model_from_transcript(ctx, d.get("transcript_path", "")) or ctx.env.get("CODETEAM_MODEL")) or st.get("family", "")
+        fam = family(model_from_transcript(ctx, d.get("transcript_path", "")) or ctx.env.get(env_name("CODETEAM_MODEL"))) or st.get("family", "")
         if not level or (level == st.get("level") and fam == st.get("family")):
             return 0
         r = rung(L, role, fam, level)

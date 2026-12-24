@@ -4,8 +4,6 @@ from dan.hooks.words.runner_command import RUNNER_COMMAND
 from dan.hooks.words.tokens import tokens
 from dan.hooks.words.wrapper_options import wrapper_options
 
-# The line of a shell that reads its commands from stdin, which the guard cannot see: one word holding `$`, which
-# check_command_word refuses as a command word in a lane session.
 SHELL_STDIN = "$SHELL_STDIN"
 # The script operands that name stdin.
 _STDIN = ("-", "/dev/stdin", "/dev/fd/0")

@@ -1,5 +1,6 @@
 # codechi:test zit
 """The pretool hook records request activity for land's live-lead check."""
+from dan.paths.env_name import env_name
 import json
 from pathlib import Path
 import shlex
@@ -29,7 +30,7 @@ def test_pretool_lead_heartbeat(request_tree, case):
     if case == "outside":
         payload.update(tool_name="Bash", tool_input={"command": "printf %s outside"})
     if case == "packages-only":
-        env["CODETEAM_ZONE"] = "."
+        env[env_name('CODETEAM_ZONE')] = "."
         files.write(team / "team.toml", 'product = "codeteam"\n[[lanes]]\nname = "zone"\npath = "."\n')
     if case == "refresh":
         files.write(record, json.dumps({"session": "session-one", "pid": 1, "since": 1000, "beat": 1000}))

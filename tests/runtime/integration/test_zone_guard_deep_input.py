@@ -1,12 +1,12 @@
 # codechi:test rit
 """Deep input is refused by zone pretool (lane and packages-only) and harness pretool."""
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import os
 from pathlib import Path
 import sys
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 @pytest.mark.parametrize("guard,session", [
@@ -14,18 +14,18 @@ from test_zone_guard_run_hook import run_hook
     pytest.param("zone", "Kong-X", id="deep-zone-packages-only"),
     pytest.param("harness", "lane", id="deep-harness"),
 ])
-def test_deep_input_refused(tmp_path, guard, session):
+def test_deep_input_refused(run_hook, tmp_path, guard, session):
     home = tmp_path / "home"
     repo = home / "devlop/team-x/workcrews/Widget/repo-Widget"
     repo.mkdir(parents=True)
     manifest = home / "team.toml"
     manifest.write_text('product = "example"\n')
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update(HOME=str(home), CODETEAM_HOME=str(home / "devlop/codeteam"),
-               CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION=session)
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update(HOME=str(home), **{env_name('CODETEAM_HOME'): str(home / "devlop/codeteam")},
+               **{env_name('CODETEAM_MANIFEST'): str(manifest)}, **{env_name('CODETEAM_SESSION'): session})
     if session == "lane":
-        env.update(CODETEAM_ZONE="app", CODETEAM_SWT=str(repo))
+        env.update(**{env_name('CODETEAM_ZONE'): "app"}, **{env_name('CODETEAM_SWT'): str(repo)})
     hooks = Path(__file__).resolve().parents[3] / "share/claude-hooks"
     command = [sys.executable, str(hooks / f"{guard}-guard.py")]
     if guard == "zone":

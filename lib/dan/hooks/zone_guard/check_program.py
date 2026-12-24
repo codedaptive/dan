@@ -4,6 +4,7 @@ from dan.hooks.zone_guard.active import active
 from dan.hooks.zone_guard.cargo_publish_refusal import cargo_publish_refusal
 from dan.hooks.zone_guard.cd_move import cd_move
 from dan.hooks.zone_guard.check_ccwuji_landing import check_ccwuji_landing
+from dan.hooks.zone_guard.check_disk_space import check_disk_space
 from dan.hooks.zone_guard.check_package_manager import check_package_manager
 from dan.hooks.zone_guard.check_test_route import check_test_route
 from dan.hooks.zone_guard.jin_team import jin_team
@@ -17,6 +18,7 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
                   envs: dict, shell_vars: dict, passed: dict, stdin: object, process: bool,
                   tool_env: dict) -> str | None:
     cmd = os.path.basename(words[0])
+    check_disk_space(cmd)
     args = words[1:]
     if cmd in ("cd", "pushd"):
         return cd_move(ctx, args, prefix, cwd)

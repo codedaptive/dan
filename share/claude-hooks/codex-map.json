@@ -1,0 +1,27 @@
+{
+  "codex": "0.179.0",
+  "entry": "share/claude-hooks/codex-hook.py",
+  "entries": [
+    {"hook": "zone-guard.py", "args": ["start"], "event": "SessionStart", "matcher": null, "timeout": 10},
+    {"hook": "codex-thread.py", "args": [], "event": "SessionStart", "matcher": null, "timeout": 10},
+    {"hook": "zone-guard.py", "args": ["subagent"], "event": "SubagentStart", "matcher": null, "timeout": 10},
+    {"hook": "zone-guard.py", "args": ["pretool"], "event": "PreToolUse", "matcher": "^(Bash|apply_patch)$", "timeout": 10},
+    {"hook": "harness-guard.py", "args": [], "event": "PreToolUse", "matcher": "^(Bash|apply_patch)$", "timeout": 10},
+    {"hook": "agent-effort-guard.py", "args": [], "event": "PreToolUse", "matcher": "^(collaborationspawn_agent|spawn_agent)$", "timeout": 10},
+    {"hook": "provenance.py", "args": [], "event": "PreToolUse", "matcher": "^Bash$", "timeout": 10},
+    {"hook": "shell-loop-guard.py", "args": [], "event": "PreToolUse", "matcher": "^Bash$", "timeout": 10},
+    {"hook": "zone-guard.py", "args": ["context"], "event": "PostToolUse", "matcher": null, "timeout": 10},
+    {"hook": "provenance.py", "args": [], "event": "PostToolUse", "matcher": "^(Bash|apply_patch)$", "timeout": 10},
+    {"hook": "zone-guard.py", "args": ["stop"], "event": "Stop", "matcher": null, "timeout": 15},
+    {"hook": "zone-guard.py", "args": ["subagent-stop"], "event": "SubagentStop", "matcher": null, "timeout": 10},
+    {"hook": "review-record.py", "args": [], "event": "SubagentStop", "matcher": null, "timeout": 10}
+  ],
+  "not_mapped": [
+    {"hook": "effort-mode.py", "why": "Codex sends no agent_type on SessionStart, Stop or UserPromptSubmit, so a Codex seat's effort comes from its profile."},
+    {"hook": "worktree-create.py", "why": "Codex has no WorktreeCreate event and its seats never use --worktree (SPEC v5.5 §33 step 5)."},
+    {"hook": "worktree-remove.py", "why": "Codex has no WorktreeRemove event and its seats never use --worktree (SPEC v5.5 §33 step 5)."},
+    {"hook": "capture-metrics.sh", "why": "It is a Claude Code status line, not a hook; the loop reads a Codex seat's pane instead (SPEC v5.5 §33 step 7)."},
+    {"hook": "ccwuji-snapshot-run.py", "why": "zone-guard.py subagent-stop starts it; it is not an event hook."},
+    {"hook": "gate-push.sh", "why": "No Dan seat's Claude Code settings wire it."}
+  ]
+}

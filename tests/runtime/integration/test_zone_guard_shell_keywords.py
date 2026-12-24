@@ -115,7 +115,6 @@ def test_substitution_budget(guard, monkeypatch, command):
     pytest.param("diff {af} <(cp {af} {bf})", "f", id="b-process-in"),
     pytest.param("echo x | patch -p0", "message:patch -i", id="c-pipe-other"),
     pytest.param("echo x | git apply", "message:git apply reading a pipe", id="c-git-apply-pipe"),
-    pytest.param("cd {b} && patch -r /dev/null -V t -z /../../../AKit/app/g Cargo.lock", "Cargo.lock.~1~", id="c-patch-numbered"),
 ])
 @pytest.mark.usefixtures("shallow_stack")
 def test_shell_lines(guard, command, refused):
@@ -133,8 +132,9 @@ def test_shell_lines(guard, command, refused):
 
 @pytest.mark.parametrize("diff,command,refused", [
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", 'echo "$(patch -p0 < {d})"', "f", id="u1-double-quoted-patch"),
+    pytest.param("--- Cargo.lock\n+++ Cargo.lock\n", "cd {b} && patch -r /dev/null -V t -z /../../../AKit/app/g Cargo.lock < {d}", "Cargo.lock.~1~", id="c-patch-numbered"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", 'echo "$(patch -p0 < {di})"', None, id="u1-double-quoted-patch-inside"),
-    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", 'cat {d} | echo "$(patch -p0)"', "message:cannot read the diff", id="u1-pipe-into-double-quoted"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", 'cat {d} | echo "$(patch -p0)"', "f", id="u1-pipe-into-double-quoted"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "f() {{ patch -p0; }}; cat {d} | f", "message:patch -i", id="u2-function-pipe"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "f() {{ patch -p0 < {di}; }}; cat {d} | f", None, id="u2-function-own-redirect-inside"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "function f {{ patch -p0; }}; f < {d}", "message:patch -i", id="u2-function-keyword-redirect"),
@@ -186,8 +186,14 @@ def test_shell_lines(guard, command, refused):
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", 'bash -c \'cat /dev/null "|" && patch -p0\' < {d}', "f", id="d-literal-pipe-and"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", 'bash -c \'cat /dev/null "|" ; patch -p0\' < {d}', "f", id="d-literal-pipe-semicolon"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo $(true; patch -p0)", "f", id="d-pipe-dollar-substitution"),
-    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo `true; patch -p0`", "f", id="d-pipe-backtick-substitution"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo `true; patch -p0`", "message:strip count", id="d-pipe-backtick-substitution"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo <(true; patch -p0)", "f", id="d-pipe-process-substitution"),
+    pytest.param("--- f\n+++ f\n", "cat {d} | echo $(patch -p0)", None, id="d-pipe-dollar-inside"),
+    pytest.param("--- f\n+++ f\n", "cat {d} | echo <(patch -p0)", None, id="d-pipe-process-inside"),
+    pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo `patch -p0`", "f", id="d-pipe-backtick-outside"),
+    pytest.param("--- f\n+++ f\n", "git log | echo $(patch -p0)", "message:cannot read the diff", id="d-pipe-dollar-unknown"),
+    pytest.param("--- f\n+++ f\n", "git log | echo <(patch -p0)", "message:cannot read the diff", id="d-pipe-process-unknown"),
+    pytest.param("--- f\n+++ f\n", "git log | cat <<EOF; cat {d} | echo\n$(patch -p0)\nEOF", "message:cannot read the diff", id="d-pipe-heredoc-dollar-unknown"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | (<(true; patch -p0))", "f", id="d-pipe-glued-process-substitution"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} |<(true; patch -p0)", "message:patch -i", id="d-pipe-glued-pipe-process-substitution"),
 ])

@@ -1,12 +1,12 @@
 # codechi:test rit
 """Orchestrator git commands against a real manifest and package."""
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -32,9 +32,9 @@ def built(tmp_path_factory):
     manifest = root / "team.toml"
     manifest.write_text(f"worktree_root = {json.dumps(str(root))}\nrepo = {json.dumps(str(repo))}\n")
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_SESSION": "orc", "CODETEAM_MANIFEST": str(manifest)})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_SESSION'): "orc", env_name('CODETEAM_MANIFEST'): str(manifest)})
     return tmp, repo, env
 
 
@@ -48,7 +48,7 @@ def team(built):
     return repo, dict(env), tmp
 
 
-def _pretool(team, command, subdir):
+def _pretool(run_hook, team, command, subdir):
     """The hook's run on command from the row's folder: the repo (False), its docs (True), the tree's folder
     ("outside") or the named folder under the repo; {repo}, {tmp} and {other} name the trees."""
     repo, env, tmp = team
@@ -146,11 +146,11 @@ def _pretool(team, command, subdir):
     ('git --work-tree="{other}" clean -fd', False, False, 2, "git clean in `{repo}`"),
     ('git -C "{other}" --work-tree="{repo}" clean -fd', False, False, 2, "git clean in `{other}`"),
 ])
-def test_pretool_orc_git(team, command, subdir, existing, exit_code, token):
+def test_pretool_orc_git(run_hook, team, command, subdir, existing, exit_code, token):
     repo, _, tmp = team
     if existing:
         (repo / "crates/cli/src/main.rs").write_text("existing file\n")
-    result = _pretool(team, command, subdir)
+    result = _pretool(run_hook, team, command, subdir)
     assert result.returncode == exit_code
     if exit_code:
         assert "`crates/cli` is a code package folder" in result.stderr
@@ -170,7 +170,7 @@ def owner_team(tmp_path_factory):
     (root / "team/team.json").write_text(json.dumps({"lanes": {
         "land": {"path": ".", "owns": ["tests/integration/test_land_*.py", "lib/land",
                                         "tests/unit/test_land_*.py"]},
-        "hooks": {"path": ".", "owns": ["lib/hooks"]},
+        "hooks": {"path": ".", "owns": ["lib/hooks", "tests/unit"]},
     }}))
     manifest = root / "team.toml"
     manifest.write_text('orchestrator_owns = ["tests/integration"]\n')
@@ -179,27 +179,40 @@ def owner_team(tmp_path_factory):
         (repo / path).parent.mkdir(parents=True, exist_ok=True)
         (repo / path).write_text("x\n")
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SWT": str(repo), "CODETEAM_ZONE": "."})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SWT'): str(repo), env_name('CODETEAM_ZONE'): "."})
     return repo, env
 
 
 @pytest.mark.parametrize("lane,tool,value,expected", [
     pytest.param("land", "Bash", "git mv tests/unit/test_land_x.py tests/integration/test_land_x.py",
-                 "is owned by the orchestrator", id="land-git-mv-orchestrator"),
-    pytest.param("land", "Edit", "tests/integration/test_land_x.py", "is owned by the orchestrator",
+                 "is owned by the orchestrator (the team manifest's orchestrator_owns names it)",
+                 id="land-git-mv-orchestrator"),
+    pytest.param("land", "Edit", "tests/integration/test_land_x.py",
+                 ("is owned by the orchestrator (the team manifest's orchestrator_owns names it)",
+                  "`tests/integration`", "`tests/integration/test_land_*.py`"),
                  id="land-edit-orchestrator"),
     pytest.param("hooks", "Bash", "git add lib/land/x.py", "is in the land lane's folder",
                  id="hooks-git-add-land"),
     pytest.param("hooks", "Edit", "lib/land/x.py", "is in the land lane's folder", id="hooks-edit-land"),
+    pytest.param("hooks", "Edit", "{root}/zwt/land/lib/land/x.py", "is in the land lane's folder",
+                 id="hooks-edit-land-worktree"),
+    pytest.param("hooks", "Edit", "{root}/zwt/land/tests/integration/test_land_x.py",
+                 "is owned by the orchestrator (the team manifest's orchestrator_owns names it)",
+                 id="hooks-edit-orchestrator-in-land-worktree"),
+    pytest.param("hooks", "Edit", "tests/unit/test_land_x.py",
+                 ("is in the land lane's folder", "`tests/unit/test_land_*.py`", "`tests/unit`"),
+                 id="hooks-edit-land-longer-entry"),
 ])
-def test_pretool_walled_refusal_names_owner(owner_team, lane, tool, value, expected):
+def test_pretool_walled_refusal_names_owner(run_hook, owner_team, lane, tool, value, expected):
     repo, base_env = owner_team
-    env = dict(base_env, CODETEAM_SESSION=lane)
+    env = dict(base_env, **{env_name('CODETEAM_SESSION'): lane})
+    value = value.format(root=repo.parents[2])
     tool_input = {"command": value} if tool == "Bash" else {"file_path": str(repo / value)}
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
     result = run_hook(HOOK, ["pretool"], input=json.dumps(payload), env=env)
     assert result.returncode == 2, result.stderr
-    assert expected in result.stderr, result.stderr
+    for token in (expected,) if isinstance(expected, str) else expected:
+        assert token in result.stderr, result.stderr
     assert f"({lane} lane)" not in result.stderr

@@ -1,4 +1,6 @@
 # codechi:test zit
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import importlib
 import json
 import os
@@ -10,7 +12,6 @@ import pytest
 from dan.hooks.session import Session
 from dan.hooks.words.glob_matches import glob_matches
 from dan.testing.hooks import hook_inputs
-from test_zone_guard_run_hook import run_hook
 
 
 def test_glob_matches_recursive_relative_slash(tmp_path, shared_files):
@@ -211,7 +212,7 @@ def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, gran
     pytest.param('rm `echo {package}`', 2, id="orc-new-backtick-rm-package"),
     pytest.param('echo $(date) > {own}', 0, id="orc-new-substitution-read-redirect-allowed"),
 ])
-def test_pretool_orc_nul_write_words(tmp_path, command, expected):
+def test_pretool_orc_nul_write_words(run_hook, tmp_path, command, expected):
     home = tmp_path / "home"
     repo = home / "devlop/repo"
     repo.mkdir(parents=True)
@@ -225,9 +226,9 @@ def test_pretool_orc_nul_write_words(tmp_path, command, expected):
     manifest = home / "team.toml"
     manifest.write_text(f'repo = {json.dumps(str(repo))}\n')
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
-    env.update(HOME=str(home), CODETEAM_HOME=str(home / "devlop/codeteam"),
-               CODETEAM_SESSION="orc", CODETEAM_MANIFEST=str(manifest))
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON"))}
+    env.update(HOME=str(home), **{env_name('CODETEAM_HOME'): str(home / "devlop/codeteam")},
+               **{env_name('CODETEAM_SESSION'): "orc"}, **{env_name('CODETEAM_MANIFEST'): str(manifest)})
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
     hook = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     result = run_hook(hook, ("pretool",), input=json.dumps(payload), env=env)

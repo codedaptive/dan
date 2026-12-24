@@ -1,12 +1,12 @@
 # codechi:test rit
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
 import shlex
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py"
@@ -31,9 +31,9 @@ def built(tmp_path_factory):
     manifest = base / "moot.toml"
     manifest.write_text(f'product = "moot"\nworktree_root = "{paths["W"]}"\n')
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+           if not key.startswith((*INHERITED_PREFIXES, "HERDR_", "GIT_"))}
     env.pop("NOPE_UNSET_VAR", None)
-    env.update(HOME=str(paths["home"]), CODETEAM_MANIFEST=str(manifest), CODETEAM_HOME=str(paths["R"]))
+    env.update(HOME=str(paths["home"]), **{env_name('CODETEAM_MANIFEST'): str(manifest)}, **{env_name('CODETEAM_HOME'): str(paths["R"])})
     return paths, env
 
 
@@ -50,7 +50,7 @@ def harness(built):
     return paths, dict(env)
 
 
-def guard_decision(harness, command):
+def guard_decision(run_hook, harness, command):
     paths, env = harness
     result = run_hook(HOOK, input=json.dumps({
         "tool_name": "Bash",
@@ -114,8 +114,8 @@ def guard_decision(harness, command):
     pytest.param("cat > {R}/x.md <<'EOF'\n$NOPE_UNSET_VAR/f\nEOF",
                  "deny", id="quoted-heredoc-target-harness"),
 ])
-def test_harness_non_target_words(harness, command, expected):
-    assert guard_decision(harness, command) == expected
+def test_harness_non_target_words(run_hook, harness, command, expected):
+    assert guard_decision(run_hook, harness, command) == expected
 
 
 @pytest.mark.parametrize("command,link,expected", [
@@ -123,7 +123,7 @@ def test_harness_non_target_words(harness, command, expected):
     pytest.param(r"touch \{{a,b\}}/f", True, "deny", id="escaped-brace-link-harness"),
     pytest.param("touch '{{a,b}}/f'", False, "allow", id="quoted-brace-real-directory"),
 ])
-def test_harness_literal_brace_directory(harness, command, link, expected):
+def test_harness_literal_brace_directory(run_hook, harness, command, link, expected):
     paths, _ = harness
     (paths["O"] / "a").mkdir()
     (paths["O"] / "b").mkdir()
@@ -132,4 +132,4 @@ def test_harness_literal_brace_directory(harness, command, link, expected):
         literal.symlink_to(paths["R"], target_is_directory=True)
     else:
         literal.mkdir()
-    assert guard_decision(harness, command) == expected
+    assert guard_decision(run_hook, harness, command) == expected

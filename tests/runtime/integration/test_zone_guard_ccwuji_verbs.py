@@ -1,11 +1,12 @@
 # codechi:test rit
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
+from dan.paths.program_name import program_name
 import json
 import os
 from pathlib import Path
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -14,12 +15,17 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 @pytest.mark.parametrize("history,cwd,command,expected", [
     ("ccwuji", "own", "ccwuji status", 0),
     ("ccwuji", "own", 'ccwuji save "fix the thing"', 0),
+    ("ccwuji", "own", 'ccwuji save-push "fix the thing"', 0),
+    ("ccwuji", "own", 'ccwuji save-push "fix the thing" --path lib/a.py --path lib/b.py --json', 0),
+    ("ccwuji", "own", "ccwuji save-push --json", 0),
+    ("ccwuji", "own", "ccwuji save-push", 0),
     ("ccwuji", "own", "ccwuji need zone/a.py", 2),
     ("ccwuji", "own", "ccwuji undo", 2),
     ("ccwuji", "own", "ccwuji resolve", 0),
     ("ccwuji", "own", "ccwuji absorb", 0),
     ("ccwuji", "other", "ccwuji status", 2),
     ("ccwuji", "other", 'ccwuji save "fix the thing"', 2),
+    ("ccwuji", "other", 'ccwuji save-push "fix the thing"', 2),
     ("ccwuji", "other", "ccwuji need zone/a.py", 2),
     ("ccwuji", "other", "ccwuji undo", 2),
     ("ccwuji", "other", "ccwuji resolve", 2),
@@ -56,16 +62,19 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     ("ccwuji", "own", "ccwuji status --actor me", 0),
     ("ccwuji", "own", "ccwuji log --actor me", 0),
     ("ccwuji", "own", "ccwuji save --actor me", 2),
+    ("ccwuji", "own", "ccwuji save-push --actor me", 2),
     ("ccwuji", "own", "ccwuji absorb --actor me", 2),
     ("ccwuji", "own", "ccwuji resolve --actor me", 2),
     pytest.param("ccwuji", "zone-record", "ccwuji resolve --actor me", 0, id="zone-record-resolve-actor"),
     pytest.param("ccwuji", "request-record", "ccwuji resolve --actor me", 2, id="request-record-resolve-actor"),
     pytest.param("ccwuji", "zone-record", "ccwuji save --actor me", 2, id="zone-record-save-actor"),
+    pytest.param("ccwuji", "zone-record", "ccwuji save-push --actor me", 2, id="zone-record-save-push-actor"),
     pytest.param("ccwuji", "zone-record", "ccwuji absorb --actor me", 2, id="zone-record-absorb-actor"),
     pytest.param("ccwuji", "zone-plain", "ccwuji resolve --actor me", 2, id="zone-no-record-resolve-actor"),
     pytest.param("ccwuji", "zone-plain", "ccwuji resolve", 0, id="zone-no-record-resolve"),
     pytest.param("ccwuji", "zone-plain", "ccwuji status", 0, id="zone-no-record-status"),
     ("ccwuji", "own", "ccwuji save --actor=me", 2),
+    ("ccwuji", "own", "ccwuji save-push --actor=me", 2),
     ("ccwuji", "other", "ccwuji log --actor me", 0),
     ("ccwuji", "other", "ccwuji stats --actor me", 0),
     ("ccwuji", "other", "ccwuji help --actor me", 0),
@@ -95,7 +104,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
                  2, id="message-substitution-land"),
     pytest.param("ccwuji", "own", 'parallel "ccwuji land abc" ::: x', 2, id="runner-argument-land"),
 ])
-def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
+def test_pretool_ccwuji_verbs(run_hook, tmp_path, history, cwd, command, expected):
     home = tmp_path / "home"
     team = home / "devlop/team-example"
     request = team / "wo/zone/request-one"
@@ -113,11 +122,11 @@ def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
         (gitdir / "wuji-folder.json").write_text(json.dumps({"kind": cwd.removesuffix("-record"), "zone": "zone"}))
     (team / "team.toml").write_text('[land]\nhistory = "ccwuji"\n' if history == "ccwuji" else "")
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
-    env.update({"HOME": str(home), "CODETEAM_SWT": str(team / "workcrews/zone/swt"),
-                "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
-                "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(team / "team.toml")})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_SWT'): str(team / "workcrews/zone/swt"),
+                env_name('CODETEAM_SESSION'): "zone", env_name('CODETEAM_ZONE'): "zone", env_name('CODETEAM_OWNS'): "zone",
+                env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_MANIFEST'): str(team / "team.toml")})
     payload = {"tool_name": "Bash", "tool_input": {"command": command},
                "cwd": str(folder)}
     result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
@@ -164,7 +173,7 @@ def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
     pytest.param("orc", "ccwuji -h land abc", "", 0, id="orc-short-help"),
     pytest.param("orc", "ccwuji publish --version", "", 0, id="orc-version"),
 ])
-def test_pretool_ccwuji_landing_sessions(tmp_path, session, command, agent_id, expected):
+def test_pretool_ccwuji_landing_sessions(run_hook, tmp_path, session, command, agent_id, expected):
     home = tmp_path / "home"
     team = home / "devlop/team-example"
     repo = team / "workcrews/Widget/repo-Widget"
@@ -177,11 +186,11 @@ def test_pretool_ccwuji_landing_sessions(tmp_path, session, command, agent_id, e
         '[[assistants]]\nname = "Designer"\nrole = "designer"\nagent = "repo-designer"\n'
     )
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): session})
     if session == "Widget":
-        env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
+        env.update({env_name('CODETEAM_ZONE'): ".", env_name('CODETEAM_SWT'): str(repo)})
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
     if agent_id:
         payload["agent_id"] = agent_id
@@ -190,4 +199,4 @@ def test_pretool_ccwuji_landing_sessions(tmp_path, session, command, agent_id, e
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected
     if expected == 2:
-        assert "codeteam-land" in result.stderr
+        assert program_name("codeteam-land") in result.stderr

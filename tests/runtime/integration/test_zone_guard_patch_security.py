@@ -1,0 +1,85 @@
+# codechi:test rit
+from dan.paths.env_name import env_name
+import json
+import os
+from pathlib import Path
+import shlex
+
+import pytest
+
+
+@pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("tilde", 'patch -d "~/x" -p0 < {d}', "BKit/app/~/x", id="quoted-double-tilde-directory"),
+    pytest.param("tilde", "patch -d '~/x' -p0 < {d}", "BKit/app/~/x", id="quoted-single-tilde-directory"),
+    pytest.param("tilde", r"patch -d \~/x -p0 < {d}", "BKit/app/~/x", id="escaped-tilde-directory"),
+    pytest.param("tilde", 'patch -p0 -i "~/x/f" {af}', "BKit/app/~/x", id="quoted-tilde-input"),
+    pytest.param("tilde", "patch -d ~/x -p0 < {d}", None, id="unquoted-tilde-directory"),
+    pytest.param("lane", "patch -p$N -i {d}", "strip count", id="strip-dollar"),
+    pytest.param("lane", "patch -p`true` -i {d}", "strip count", id="strip-backtick"),
+    pytest.param("staff", "patch -p$N -i {d}", "strip count", id="staff-strip-dollar"),
+    pytest.param("lane", "exec 0< {e}; patch README.md", "cannot read the diff", id="file-inherited-stdin"),
+    pytest.param("lane", "patch -e -i {d} f", "ed script", id="ed-short"),
+    pytest.param("lane", "patch --ed -i {d} f", "ed script", id="ed-long"),
+    pytest.param("lane", "parallel 'patch -e -i {d} f' ::: x", "ed script", id="ed-nested-runner"),
+    pytest.param("lane", '{{ echo "$(git apply -p0 -)"; }} < {d}', "cannot read the diff", id="nested-apply-stdin"),
+    pytest.param("staff", '{{ echo "$(git apply -p0)"; }} < {d}', "cannot read the diff", id="staff-nested-apply-stdin"),
+    pytest.param("lane", 'echo "$(git apply -p0 < {d})"', "cannot read the diff", id="nested-apply-own-redirect"),
+    pytest.param("lane", "git apply -p0 < {d}", None, id="top-level-apply-stdin"),
+    pytest.param("staff", "patch '/abs/$X' -i {d}", "holding `$` or a backtick", id="staff-absolute-dollar-file"),
+    pytest.param("staff", "patch '../$X' -i {d}", "holding `$` or a backtick", id="staff-climbing-dollar-file"),
+    pytest.param("staff", "patch -o '/abs/`x`' -i {d} f", "holding `$` or a backtick", id="staff-absolute-backtick-output"),
+    pytest.param("staff", "patch -o '../`x`' -i {d} f", "holding `$` or a backtick", id="staff-climbing-backtick-output"),
+    pytest.param("lane", "./cat {d} | patch -p0", "patch reading a pipe", id="relative-cat-pipe"),
+    pytest.param("lane", "PATH=./bin cat {d} | patch -p0", "patch reading a pipe", id="path-cat-pipe"),
+    pytest.param("lane", "cat {d} | patch -p0", None, id="bare-cat-pipe"),
+    pytest.param("lane", "/bin/cat {d} | patch -p0", None, id="bin-cat-pipe"),
+    pytest.param("lane", "cat {d} | sh -c 'exec 0< {e}; patch -p0'", "patch reading a pipe", id="pipe-sh-exec-stdin"),
+    pytest.param("lane", "cat {d} | bash -c 'patch -p0'", "patch reading a pipe", id="pipe-bash"),
+    pytest.param("lane", "cat {d} | eval 'patch -p0'", "patch reading a pipe", id="pipe-eval"),
+    pytest.param("lane", "cat {d} | coproc patch -p0", "patch reading a pipe", id="pipe-coproc"),
+    pytest.param("lane", "cat {d} | exec patch -p0", "patch reading a pipe", id="pipe-exec"),
+    pytest.param("lane", "{{ while true; do patch -p0; done < {e}; }} < {d}", "BKit/app/f", id="loop-closer-stdin"),
+    pytest.param("lane", "{{ echo done < {e}; patch -p0; }} < {d}", None, id="done-argument-not-closer"),
+    pytest.param("lane", "setsid patch -d ~/devlop/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/app -p0 < {d}", "BKit/app", id="review-setsid-tilde"),
+    pytest.param("tilde", '''sh -c 'patch -d ~"/x" -p0 < {d}' ''', "BKit/app/~", id="review-sh-partial-tilde"),
+    pytest.param("lane", "{{ exec 0< {e}; patch -p0; }} < {d}", "BKit/app/f", id="review-group-exec-stdin"),
+    pytest.param("lane", "sh -c 'exec 0< {e}; patch -p0' < {d}", "BKit/app/f", id="review-sh-exec-stdin"),
+    pytest.param("lane", "cat {d} | {{ exec 0< {e}; patch -p0; }}", "patch reading a pipe", id="review-pipe-group-exec-stdin"),
+    pytest.param("lane", '''cat {d} | env -S 'sh -c "exec 0< {e}; patch -p0"' ''', "patch reading a pipe", id="review-pipe-env-s"),
+    pytest.param("lane", "cat {d} | sudo -s 'exec 0< {e}; patch -p0'", "patch reading a pipe", id="review-pipe-sudo-s"),
+    pytest.param("lane", "PATH=./bin; cat {d} | patch -p0", "patch reading a pipe", id="review-path-before-pipe"),
+    pytest.param("lane", "export PATH=./bin; cat {d} | patch -p0", "patch reading a pipe", id="review-export-path-before-pipe"),
+    pytest.param("lane", "cat() {{ true; }}; cat {d} | patch -p0", "patch reading a pipe", id="review-cat-function-before-pipe"),
+    pytest.param("lane", "cat {d} | coproc NAME {{ patch -p0; }}", "patch reading a pipe", id="review-pipe-coproc-group"),
+    pytest.param("lane", "{{ if true; then patch -p0; fi < {e}; }} < {d}", "BKit/app/f", id="review-fi-stdin"),
+    pytest.param("lane", "{{ case x in x) patch -p0;; esac < {e}; }} < {d}", "BKit/app/f", id="review-esac-stdin"),
+    pytest.param("lane", "{{ if true; then while true; do patch -p0; done < {e}; fi; }} < {d}", "BKit/app/f", id="review-nested-done-stdin"),
+])
+def test_patch_security(guard, run_hook, seat, command, refused):
+    a, b = guard.a, guard.b
+    inside = "--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n"
+    (a / "d").write_text(inside)
+    (a / "e").write_text("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n@@ -1 +1 @@\n-old\n+new\n")
+    (guard.home / "x").mkdir()
+    absolute = f"--- {a}/f\n+++ {a}/f\n@@ -1 +1 @@\n-old\n+new\n"
+    (guard.home / "x" / "f").write_text(absolute)
+    (b / "~" / "x").mkdir(parents=True)
+    (b / "~" / "x" / "f").write_text(absolute)
+    paths = {"d": a / "d", "e": a / "e", "af": a / "f"}
+    command = command.format(**{k: shlex.quote(str(v)) for k, v in paths.items()})
+    if seat == "staff":
+        manifest = guard.home / "devlop/team-x/team.toml"
+        manifest.write_text('[[assistants]]\nname = "Kong"\nagent = "spec-guard"\n')
+        env = dict(os.environ, **{env_name('CODETEAM_SESSION'): "Kong"}, **{env_name('CODETEAM_MANIFEST'): str(manifest)})
+        env.pop(env_name('CODETEAM_ZONE'), None)
+        env.pop(env_name('CODETEAM_SWT'), None)
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(guard.outside / "w")}
+        result = run_hook(Path("zone-guard.py"), ("pretool",), input=json.dumps(payload), env=env, cwd=guard.outside / "w")
+        result = result.stderr if result.returncode else None
+    else:
+        result = guard.decide("Bash", {"command": command}, str(b if seat == "tilde" else a))
+    if refused is None:
+        assert result is None
+    else:
+        assert result is not None
+        assert refused in result

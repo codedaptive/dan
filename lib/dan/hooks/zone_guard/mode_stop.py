@@ -24,11 +24,7 @@ def mode_stop(ctx, d):
         return
     lines = turn_lines(ctx.read_tail(tr, _TAIL_BYTES) or [])
     s = load_state(ctx)
-    # 1. The handoff is written: codeteam runs /compact, then the resume line.
     if s.get("prompted") and not s.get("compact_sent"):
-        # The hook can run before Claude Code has written the turn's last reply to the transcript (Kong, tessera
-        # #6931, 2026-11-11: the handoff ended 'Run /compact now', the hook saw the reply before it, and /compact
-        # never ran). Take the reply from the hook's input when given; otherwise read again for up to 3 s.
         last_text = str(d.get("last_assistant_message") or "") or last_reply(lines)
         deadline = ctx.ports.clock.now() + 3
         while "Run /compact now" not in last_text and ctx.ports.clock.now() < deadline:
@@ -40,9 +36,6 @@ def mode_stop(ctx, d):
             log(ctx, "compact_now", "handoff posted")
             ctx.ports.proc.spawn_detached([ctx.CT_BIN, "compact-now", ctx.manifest, ctx.LANE, tr])
             return
-    # 2. Work went out this turn with no moot note, and no park in the pending moot file, after it:
-    # back once to file it. Work went out means a command that runs a push or a ledger close
-    # (runs_push), not text that names one. A park is a Write, Edit or MultiEdit of PENDING_MOOT.
     if d.get("stop_hook_active") or not lane_session(ctx):
         return
     pending = ctx.ports.files.realpath(ctx.PENDING_MOOT) if ctx.PENDING_MOOT else None

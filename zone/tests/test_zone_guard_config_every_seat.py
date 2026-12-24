@@ -1,5 +1,7 @@
 # codechi:test zit
+from dan.paths.env_name import env_name
 import json
+from pathlib import Path
 
 import pytest
 
@@ -9,20 +11,24 @@ from dan.model.errors import Denied
 from dan.testing.hooks import hook_inputs
 
 
+REMOTE = "ssh host sh -s < script.sh"
+
+
 def _seat(tmp_path, seat):
     swt = tmp_path / "team-x" / "workcrews" / "Widget" / "repo"
     manifest = tmp_path / "team.toml"
     lanes = {"zoned", "walled", "orc-only", "packages-lane"}
     names = {"orc": "orc", "kong": "Kong-X", "designer": "Designer-X", "docs": "Docs-X"}
-    env = {"CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": names.get(seat, "Widget")}
+    env = {env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): names.get(seat, "Widget")}
     if seat in lanes:
-        env.update(CODETEAM_SWT=str(swt), CODETEAM_ZONE="hooks" if seat == "zoned" else ".")
+        env.update(**{env_name('CODETEAM_SWT'): str(swt)}, **{env_name('CODETEAM_ZONE'): "hooks" if seat == "zoned" else "."})
     cwd = swt if seat in lanes else tmp_path
     ctx = Session(**hook_inputs(env, cwd=str(cwd)))
     files = ctx.ports.files
     files.ensure_folder(cwd)
     text = 'orchestrator_owns = ["teams"]\n' if seat == "orc-only" else ""
     text += '[[lanes]]\nname = "Widget"\npath = "."\n'
+    text += '[[assistants]]\nname = "Kong-X"\nagent = "spec-guard"\n'
     text += '[[assistants]]\nname = "Designer-X"\nrole = "designer"\n'
     text += '[[assistants]]\nname = "Docs-X"\nagent = "docs"\n'
     files.write_text(manifest, text)
@@ -36,7 +42,52 @@ def _seat(tmp_path, seat):
     return ctx, str(cwd), seat in {"packages-lane", "kong", "designer", "docs"}
 
 
+def _check_config_write(setup, command, refused):
+    ctx, cwd, packages_only = setup
+    ctx.ports.files.write_text(Path(cwd) / "script.sh", "true\n")
+    try:
+        if packages_only:
+            check_command(ctx, command, cwd, packages_only=True)
+        else:
+            ctx.check_command(ctx, command, cwd)
+        refusal = None
+    except Denied as error:
+        refusal = str(error)
+    if refused:
+        assert refusal is not None
+        assert (refused if isinstance(refused, str) else "git config write outside the clone") in refusal
+    else:
+        assert refusal is None
+
+
 @pytest.mark.parametrize("seat,command,refused", [
+    *[
+        pytest.param(seat, command, "`!` alias", id=f"r4-1-{seat}-{form}")
+        for seat in ("kong", "docs")
+        for form, command in (
+            ("env-count-shell-alias", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0='!echo hi' git zap"),
+            ("env-parameters-shell-alias", 'GIT_CONFIG_PARAMETERS="\'alias.zap=!echo hi\'" git zap'),
+        )
+    ],
+    *[
+        pytest.param(seat, f'{variable}=/tmp/x git status', variable, id=f"r4-4-{seat}-{variable.lower()}")
+        for seat in ("kong", "docs")
+        for variable in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG", "HOME", "XDG_CONFIG_HOME")
+    ],
+    *[
+        pytest.param(seat, f'export {variable}=/tmp/x; git status', variable,
+                     id=f"r4-4-{seat}-export-{variable.lower()}")
+        for seat in ("kong", "docs")
+        for variable in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG", "HOME", "XDG_CONFIG_HOME")
+    ],
+    *[
+        pytest.param(seat, f"GIT_CONFIG_COUNT='{count}' GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status",
+                     "include.path", id=f"r4-5-{seat}-{name}")
+        for seat in ("kong", "docs")
+        for name, count in (("space", " 1"), ("plus", "+1"))
+    ],
+    pytest.param("kong", "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f; git status",
+                 "include.path", id="r4-2-kong-export-include"),
     pytest.param("zoned", "git config --global x.y z", True, id="zoned-write"),
     pytest.param("zoned", "git config --global --get user.name", False, id="zoned-read"),
     pytest.param("walled", "git config --global x.y z", True, id="walled-write"),
@@ -61,21 +112,252 @@ def _seat(tmp_path, seat):
     pytest.param("orc", "awk 'BEGIN{system(\"git config --global x.y z\")}'", True, id="orc-awk-config"),
     pytest.param("orc", "parallel git branch -D zone/x ::: a", False, id="orc-parallel-branch"),
     pytest.param("kong", "parallel git config --global x.y z ::: a", True, id="kong-parallel-config"),
-    pytest.param("orc", "parallel 'git config --global x.y z\necho \"' ::: a", True, id="orc-parallel-unclosed"),
+    pytest.param("orc", "parallel 'git config --global x.y z\necho \"' ::: a", "could not read this command line",
+                 id="orc-parallel-unclosed"),
     pytest.param("kong", "parallel 'git config --global x.y z\necho \"' ::: a", True, id="kong-parallel-unclosed"),
+    pytest.param("orc", "awk 'BEGIN{c=\"git config --global x.y z\"; system(c)}'", True, id="orc-awk-variable"),
+    pytest.param("kong", "awk 'BEGIN{c=\"git config --global x.y z\"; system(c)}'", True, id="kong-awk-variable"),
+    pytest.param("packages-lane", "awk 'BEGIN{c=\"git config --global x.y z\"; system(c)}'", True, id="packages-awk-variable"),
+    pytest.param("orc", "awk 'BEGIN{system(\"g\" \"it config --global x.y z\")}'", True, id="orc-awk-concat"),
+    pytest.param("kong", "awk 'BEGIN{system(\"g\" \"it config --global x.y z\")}'", True, id="kong-awk-concat"),
+    pytest.param("orc", "awk 'BEGIN{system(\"\\147it config --global x.y z\")}'", True, id="orc-awk-octal"),
+    pytest.param("kong", "awk 'BEGIN{system(\"\\147it config --global x.y z\")}'", True, id="kong-awk-octal"),
+    pytest.param("orc", "awk 'BEGIN{c=\"git config --global x.y z\"; c | getline}'", True, id="orc-awk-getline"),
+    pytest.param("kong", "awk 'BEGIN{c=\"git config --global x.y z\"; c | getline}'", True, id="kong-awk-getline"),
+    pytest.param("orc", "awk 'BEGIN{system(\"echo hi\")}'", False, id="orc-awk-literal-control"),
+    pytest.param("orc", r"\git config --global x.y z", True, id="orc-escaped-git"),
+    pytest.param("kong", r"\git config --global x.y z", True, id="kong-escaped-git"),
+    pytest.param("orc", "G=git; $G config --global x.y z", True, id="orc-variable-command"),
+    pytest.param("kong", "G=git; $G config --global x.y z", True, id="kong-variable-command"),
+    pytest.param("packages-lane", "G=git; $G config --global x.y z", True, id="packages-variable-command"),
+    pytest.param("orc", "$(which git) config --global x.y z", True, id="orc-substitution-command"),
+    pytest.param("kong", "$(which git) config --global x.y z", True, id="kong-substitution-command"),
+    pytest.param("orc", "parallel '$G config --global x.y z' ::: a", True, id="orc-parallel-variable"),
+    pytest.param("kong", "parallel '$G config --global x.y z' ::: a", True, id="kong-parallel-variable"),
+    pytest.param("orc", "G=git; $G config --global --get user.name", False, id="orc-variable-read-control"),
+    pytest.param("orc", "parallel 'sh -c \"git config --global x.y z\"' ::: a", True, id="orc-parallel-nested-shell"),
+    pytest.param("orc", "echo 'git config --global x.y z' | sh", REMOTE, id="orc-pipe-sh"),
+    pytest.param("kong", "echo 'git config --global x.y z' | sh", REMOTE, id="kong-pipe-sh"),
+    pytest.param("packages-lane", "echo 'git config --global x.y z' | sh", True, id="packages-pipe-sh"),
+    pytest.param("orc", "echo 'git config --global x.y z' | bash -s", True, id="orc-pipe-bash-stdin"),
+    pytest.param("kong", "echo 'git config --global x.y z' | bash -s", True, id="kong-pipe-bash-stdin"),
+    pytest.param("packages-lane", "echo 'git config --global x.y z' | bash -s", True, id="packages-pipe-bash-stdin"),
+    pytest.param("orc", "awk 'BEGIN{print \"git config --global x.y z\" | \"sh\"}'", True, id="orc-awk-pipe-sh"),
+    pytest.param("kong", "awk 'BEGIN{print \"git config --global x.y z\" | \"sh\"}'", True, id="kong-awk-pipe-sh"),
+    pytest.param("packages-lane", "awk 'BEGIN{print \"git config --global x.y z\" | \"sh\"}'", True, id="packages-awk-pipe-sh"),
+    pytest.param("orc", "sh -c 'git status'", False, id="orc-sh-command"),
+    pytest.param("kong", "sh -c 'git status'", False, id="kong-sh-command"),
+    pytest.param("orc", "bash script.sh", False, id="orc-bash-script"),
+    pytest.param("kong", "bash script.sh", False, id="kong-bash-script"),
+    pytest.param("orc", "parallel sh ::: x", False, id="orc-parallel-sh"),
+    pytest.param("kong", "parallel sh ::: x", False, id="kong-parallel-sh"),
+    pytest.param("zoned", "echo 'git config --global x.y z' | sh", REMOTE, id="zoned-pipe-sh"),
+    pytest.param("orc", "echo 'git config --global x.y z' | busybox sh -s", True, id="orc-pipe-busybox-sh"),
+    pytest.param("kong", "echo 'git config --global x.y z' | busybox sh -s", True, id="kong-pipe-busybox-sh"),
+    pytest.param("orc", "echo 'git config --global x.y z' | $SHELL", True, id="orc-pipe-shell-variable"),
+    pytest.param("kong", "echo 'git config --global x.y z' | $SHELL", True, id="kong-pipe-shell-variable"),
+    pytest.param("orc", "echo 'git config --global x.y z' | \"$SHELL\" -s", True, id="orc-pipe-quoted-shell-stdin"),
+    pytest.param("kong", "echo 'git config --global x.y z' | \"$SHELL\" -s", True, id="kong-pipe-quoted-shell-stdin"),
+    pytest.param("orc", "awk 'BEGIN{print \"git config --global x.y z\" | \"$SHELL\"}'", True, id="orc-awk-pipe-shell-variable"),
+    pytest.param("kong", "awk 'BEGIN{print \"git config --global x.y z\" | \"$SHELL\"}'", True, id="kong-awk-pipe-shell-variable"),
+    pytest.param("orc", "echo 'git config --global x.y z' | parallel --pipe sh -s", True, id="orc-pipe-parallel-sh-stdin"),
+    pytest.param("orc", "parallel 'echo git config --global x.y z | sh; true' ::: a", True, id="orc-parallel-nested-pipe-sh"),
+    pytest.param("orc", "parallel --pipe sh ::: x", False, id="orc-parallel-pipe-sh"),
+    pytest.param("kong", "parallel --pipe sh ::: x", False, id="kong-parallel-pipe-sh"),
+    pytest.param("zoned", "parallel --pipe sh ::: x", False, id="zoned-parallel-pipe-sh"),
+    pytest.param("zoned", "parallel sh ::: x", False, id="zoned-parallel-sh"),
+    pytest.param("zoned", 'pgrep -fl "cctao check.*share/claude-hooks"', False, id="zoned-pgrep-pattern"),
+    pytest.param("zoned", 'pgrep "cctao a*"', False, id="zoned-pgrep-glob-pattern"),
+    pytest.param("zoned", "parallel 'foo g*' ::: branch", "git `$RUNNER_INPUT`", id="zoned-refeed-glob-refused"),
+    pytest.param("zoned", "parallel '{} -D' ::: 'git branch zone/x'", "command word `$RUNNER_INPUT`",
+                 id="zoned-refeed-placeholder-program-refused"),
+    pytest.param("zoned", "git $SUB branch", "git `$SUB`", id="zoned-rewritten-subcommand-refused"),
+    pytest.param("zoned", 'codeteam say t.toml loop loop REQUEST Orc "is it done?"', "git `$RUNNER_INPUT`",
+                 id="zoned-say-question-refused-until-bob-rules"),
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", True, id=f"{seat}-fed-{n}")
+        for seat in ("orc", "kong", "designer", "docs", "packages-lane")
+        for n, form in enumerate((
+            "sudo -s", "sudo -i", "doas -s", "sudo -s --", "env sudo -s",
+            "env -S 'sudo -s'", "env -S 'sudo -i'",
+        ), 1)
+    ],
+    *[
+        pytest.param(seat, "sudo -s <<< 'git config --global x.y z'", True, id=f"{seat}-here-string")
+        for seat in ("orc", "kong", "designer", "docs", "packages-lane")
+    ],
+    *[
+        pytest.param(seat, form, False, id=f"{seat}-stdin-control-{n}")
+        for seat in ("orc", "kong")
+        for n, form in enumerate((
+            "xargs -I{} echo {}", "env -S 'git status'", "xargs sh -c 'git status'",
+            "xargs -I{} sudo -s", "sudo -s",
+        ), 1)
+    ],
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", True, id=f"{seat}-stdin-pin-{n}")
+        for seat in ("orc", "kong", "packages-lane")
+        for n, form in enumerate(("env -S 'sh'", "xargs -I{} sh -c '{}'"), 1)
+    ],
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | parallel --pipe {form} -s", True,
+                     id=f"{seat}-parallel-pipe-{form}")
+        for seat in ("orc", "kong", "designer", "docs", "packages-lane")
+        for form in ("sudo", "doas")
+    ],
+    *[
+        pytest.param(seat, "S=sudo; echo 'git config --global x.y z' | $S -s", True,
+                     id=f"{seat}-variable-sudo-stdin")
+        for seat in ("orc", "kong")
+    ],
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
+                     id=f"{seat}-one-rule-pipe-{name}")
+        for seat in ("zoned", "walled")
+        for name, form in (
+            ("sudo-s", "sudo -s"), ("sudo-i", "sudo -i"), ("doas-s", "doas -s"),
+            ("env-sudo", "env -S 'sudo -s'"), ("parallel-sudo", "parallel --pipe sudo -s"),
+            ("busybox", "busybox sh -s"), ("ssh", "ssh host sh -s"),
+        )
+    ],
+    *[
+        pytest.param(seat, f"{form} < script.sh", True, id=f"{seat}-one-rule-file-{name}")
+        for seat in ("zoned", "walled")
+        for name, form in (("sudo", "sudo -s"), ("busybox", "busybox sh -s"))
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"{seat}-one-rule-remote-{name}")
+        for seat in ("zoned", "walled", "orc", "kong", "designer", "docs", "packages-lane")
+        for name, command in (("file", REMOTE), ("cat", "cat script.sh | ssh host sh -s"))
+    ],
+    *[
+        pytest.param(seat, "echo 'git config --global x.y z' | ssh host sh -s", REMOTE,
+                     id=f"{seat}-one-rule-pipe-ssh")
+        for seat in ("orc", "kong", "designer", "docs", "packages-lane")
+    ],
+    *[
+        pytest.param(seat, "echo 'git config --global x.y z' | sudo -s", REMOTE,
+                     id=f"{seat}-one-rule-pipe-sudo-s")
+        for seat in ("orc", "kong")
+    ],
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | parallel --pipe {form} ::: a", REMOTE,
+                     id=f"{seat}-rewritten-runner-{name}")
+        for seat in ("orc", "kong")
+        for name, form in (("bare", "$SHELL -s"), ("quoted", '"$SHELL" -s'), ("single", "'$SHELL -s'"))
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"{seat}-rewritten-control-{name}")
+        for seat in ("orc", "kong")
+        for name, command in (("python", "echo x | python3 t.py $F"),
+                              ("cat", "echo x | parallel --pipe cat ::: $HOME"))
+    ],
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | parallel --pipe sh ::: {arg}", REMOTE,
+                     id=f"{seat}-parallel-item-{name}")
+        for seat in ("zoned", "orc", "kong")
+        for name, arg in (("stdin-option", "-s"), ("stdin-dash", "-"))
+    ],
+    *[
+        pytest.param(seat, "echo x | parallel --pipe sh ::: x", False, id=f"{seat}-parallel-item-control")
+        for seat in ("zoned", "orc", "kong")
+    ],
+    *[
+        pytest.param(seat, command, REMOTE, id=f"{seat}-remote-nonfile-{name}")
+        for seat in ("zoned", "orc", "kong")
+        for name, command in (("stdin", "ssh host sh -s < /dev/stdin"),
+                              ("cat-stdin", "echo 'git config --global x.y z' | cat /dev/stdin | ssh host sh -s"),
+                              ("missing", "ssh host sh -s < nofile.sh"))
+    ],
+    *[
+        pytest.param(seat, command, REMOTE, id=f"{seat}-ssh-option-{name}")
+        for seat in ("zoned", "orc", "kong")
+        for name, command in (("local", "echo 'git config --global x.y z' | ssh -o 'LocalCommand=sh -s' -o PermitLocalCommand=yes host true"),
+                              ("proxy", "ssh -o 'ProxyCommand=sh -s' host true < script.sh"),
+                              ("known-hosts", "echo x | ssh -oKnownHostsCommand=sh host true"),
+                              ("after-host", "echo x | ssh host -o 'ProxyCommand=sh -s' true"))
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"{seat}-ssh-option-control-{name}")
+        for seat in ("zoned", "orc", "kong")
+        for name, command in (("proxy", "ssh -o 'ProxyCommand=nc %h %p' host true"),
+                              ("batch", "ssh -o BatchMode=yes host sh -s < script.sh"))
+    ],
+    *[
+        pytest.param(seat, "echo 'git config --global x.y z' | parallel --pipe $(which sh) -s ::: a", token,
+                     id=f"{seat}-substitution-stdin-pin")
+        for seat, token in (("zoned", "is rewritten by the shell"), ("orc", True))
+    ],
+    *[
+        pytest.param(seat, "bash -s < script.sh", REMOTE, id=f"{seat}-file-bash-stdin")
+        for seat in ("orc", "kong")
+    ],
+    *[
+        pytest.param("zoned", command, False, id=f"zoned-one-rule-control-{name}")
+        for name, command in (("ssh", "ssh host sh -s"), ("man", "man bash"), ("sudo", "sudo -s"))
+    ],
+    *[
+        pytest.param(seat, command, "a `!` alias the guard cannot follow", id=f"{seat}-runner-{runner}-shell-alias")
+        for seat in ("kong", "docs", "orc")
+        for runner, command in (
+            ("parallel", "echo patch | parallel --pipe sh -c \"git -c alias.zap='!git apply' zap\" ::: x"),
+            ("frob", "echo patch | frob \"git -c alias.zap='!git apply' zap\""),
+            ("rg-pre", "echo patch | rg --pre \"git -c alias.zap='!git apply' zap\" x"),
+        )
+    ],
+    pytest.param("orc", 'echo patch | frob "git -c alias.zap=status -c include.path=f zap"',
+                 "include.path", id="orc-runner-frob-include"),
+    *[
+        pytest.param(seat, 'echo patch | frob "git -c alias.a=b -c alias.b=status a"', False,
+                     id=f"{seat}-runner-readable-status")
+        for seat in ("kong", "orc")
+    ],
+    pytest.param("designer", "echo patch | frob \"git -c alias.zap='!git apply' zap\"", False,
+                 id="designer-runner-shell-alias"),
+    *[
+        pytest.param(seat, command, "include.path", id=f"{seat}-rewritten-include-{form}")
+        for seat in ("kong", "docs")
+        for form, command in (
+            ("variable", "G=git; $G -c include.path=f status"),
+            ("equals", "=git -c include.path=f status"),
+            ("runner-variable", 'G=git; frob "$G -c include.path=f status"'),
+        )
+    ],
+    *[
+        pytest.param("kong", command, "`!` alias", id=f"kong-rewritten-shell-alias-{form}")
+        for form, command in (
+            ("variable", "G=git; echo patch | $G -c alias.zap='!git apply' zap"),
+            ("equals", "echo patch | =git -c alias.zap='!git apply' zap"),
+        )
+    ],
+    pytest.param("designer", "G=git; $G -c include.path=f status", False, id="designer-rewritten-include"),
+    *[
+        pytest.param(seat, command, token, id=f"{seat}-environment-include-{form}")
+        for seat in ("kong", "docs")
+        for form, command, token in (
+            ("count", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status", "include.path"),
+            ("parameters", 'GIT_CONFIG_PARAMETERS="\'include.path\'=\'f\'" git status', "include.path"),
+            ("conditional", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=includeIf.gitdir:foo.path GIT_CONFIG_VALUE_0=f git status", "includeIf"),
+        )
+    ],
+    pytest.param("kong", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=x git status",
+                 False, id="kong-environment-user-name"),
+    pytest.param("designer", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status",
+                 False, id="designer-environment-include"),
+    pytest.param("kong", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0='!echo hi'; export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0; git zap", "`!` alias", id="r4r-R3-kong-assignment-export"),
+    pytest.param("kong", 'f() { git zz; }; eval "export GIT_CONFIG_GLOBAL=g.cfg"; f', "GIT_CONFIG_GLOBAL", id="r5-kong-function-eval-export"),
+    pytest.param("kong", "f() { git zz; }; GIT_CONFIG_GLOBAL=g.cfg f", "GIT_CONFIG_GLOBAL", id="r5-kong-function-prefix"),
+    pytest.param("kong", 'trap \'git zz\' EXIT; eval "export GIT_CONFIG_GLOBAL=g.cfg"', "GIT_CONFIG_GLOBAL", id="r5-kong-trap-eval-export"),
+    pytest.param("kong", 'V=GIT_CONFIG_GLOBAL; export "$V=g.cfg"; git zz', "GIT_CONFIG_GLOBAL", id="r5-kong-dynamic-export"),
+    pytest.param("kong", ". ./pre.sh; git zz", "GIT_CONFIG_GLOBAL", id="r5-kong-source-unknown"),
+    pytest.param("kong", "HOME=/tmp/x; git status", "HOME", id="r5-kong-home-assignment"),
+    pytest.param("kong", "read HOME < f; git status", "HOME", id="r5-kong-home-read"),
+    pytest.param("kong", "export GIT_CONFIG_GLOBAL+=g.cfg; git status", "GIT_CONFIG_GLOBAL", id="r5r-kong-append-export"),
+    pytest.param("kong", 'V=GIT_CONFIG_GLOBAL; read "$V" <<< g.cfg; git status', "GIT_CONFIG_GLOBAL", id="r5r-kong-dynamic-read"),
+    pytest.param("kong", 'eval "echo hi"; git status', False, id="r5-kong-allow-eval-literal"),
+    pytest.param("kong", 'frob "git -c alias.zap=\'!git apply\' zap"', "`!` alias", id="kong-runner-no-stdin-shell-alias"),
+    pytest.param("kong", 'frob "git -c alias.zap=\'-c include.path=f status\' zap"', "include.path",
+                 id="kong-runner-no-stdin-expansion-include"),
 ])
 def test_config_write_every_seat(tmp_path, seat, command, refused):
-    ctx, cwd, packages_only = _seat(tmp_path, seat)
-    try:
-        if packages_only:
-            check_command(ctx, command, cwd, packages_only=True)
-        else:
-            ctx.check_command(ctx, command, cwd)
-        refusal = None
-    except Denied as error:
-        refusal = str(error)
-    if refused:
-        assert refusal is not None
-        assert "git config write outside the clone" in refusal
-    else:
-        assert refusal is None
+    _check_config_write(_seat(tmp_path, seat), command, refused)

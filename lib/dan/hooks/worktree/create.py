@@ -6,6 +6,8 @@ lane ~/devlop/team-<x>/workcrews/<lane>/requests/<name>. Claude Code's default
 (<repo>/.claude/worktrees) put them inside the store: 88 worktrees, 118 GB on
 2026-10-21. Everything else: Claude Code's default place, <toplevel>/.claude/worktrees/<name>.
 Same branch name (worktree-<name>), from the session's HEAD. Prints only the path."""
+from dan.paths.env_name import env_name
+from dan.paths.program_name import program_name
 from dan.paths.worktree import worktree_team
 import json
 from pathlib import Path
@@ -24,12 +26,12 @@ def create(ctx, data):
         except (OSError, ValueError):
             landing = False
         if landing:
-            zone = ctx.env.get("CODETEAM_SESSION") or "orc"
+            zone = ctx.env.get(env_name("CODETEAM_SESSION")) or "orc"
             result = ctx.ports.proc.run([str(ctx.root / "bin/codeteam-land"), manifest, "wo-cut", zone, name,
                                    "--staff-as-orc"], env=ctx.env)
             if result.returncode:
                 ctx.stderr.write(result.error_text())
-                raise SystemExit(f"worktree-create: codeteam-land wo-cut {zone} {name} failed")
+                raise SystemExit(f"worktree-create: {program_name('codeteam-land')} wo-cut {zone} {name} failed")
             return result.text().strip().splitlines()[-1]
     try:
         top = ctx.ports.git.root(cwd)
@@ -55,9 +57,9 @@ def create(ctx, data):
     mark = common / "worktree-hook"
     ctx.ports.files.ensure_folder(mark)
     ctx.ports.files.write(mark / name, head + "\n")
-    zone = ctx.env.get("CODETEAM_ZONE", "")
+    zone = ctx.env.get(env_name("CODETEAM_ZONE"), "")
     if team and ((zone not in ("", ".") and ctx.env.get("MOOT_SWIFT_XCODE") == "1")
-                 or ctx.env.get("CODETEAM_WARM") == "1"):
+                 or ctx.env.get(env_name("CODETEAM_WARM")) == "1"):
         _warm(ctx, dest)
     return dest
 
@@ -71,14 +73,14 @@ def _warm(ctx, dest):
         try:
             pid = ctx.ports.proc.spawn_detached([ctx.python, str(ctx.root / "bin/worktree-warm"),
                                            str(dest), str(log)], pass_fds=(ctx.ports.files.lock_descriptor(token),),
-                                          env=dict(ctx.env, CODETEAM_WARMING="1"))
+                                          env=dict(ctx.env, **{env_name("CODETEAM_WARMING"): "1"}))
             try:
                 rec_team = worktree_team(dest)
-                row = {"pid": pid, "team": rec_team, "session": ctx.env.get("CODETEAM_SESSION") or None,
+                row = {"pid": pid, "team": rec_team, "session": ctx.env.get(env_name("CODETEAM_SESSION")) or None,
                        "worktree": str(dest), "tool": "warm", "since": int(ctx.ports.clock.now())}
                 ctx.ports.files.write_locked(token, json.dumps(row) + "\n")
             except Exception:
-                pass  # The holder record is best effort.
+                pass
         finally:
             ctx.ports.files.unlock(token)
     except (OSError, GitError, ProcessError) as error:

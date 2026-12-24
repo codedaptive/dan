@@ -1,4 +1,6 @@
 # codechi:test rit
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
@@ -134,7 +136,7 @@ def guard(monkeypatch, request, tmp_path, session_for_guard):
     home = tmp_path.resolve()
     scenario = request.node.callspec.params["scenario"]
     for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "GIT_")):
+        if key.startswith((*INHERITED_PREFIXES, "GIT_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("HOME", str(home))
     team = home / "devlop/team-x"
@@ -148,18 +150,18 @@ def guard(monkeypatch, request, tmp_path, session_for_guard):
     b = wt / "packages/kits/BKit/app"
     a.mkdir(parents=True)
     b.mkdir(parents=True)
-    monkeypatch.setenv("CODETEAM_ZONE", "packages/kits/AKit")
-    monkeypatch.setenv("CODETEAM_HOME", str(wt))
+    monkeypatch.setenv(env_name('CODETEAM_ZONE'), "packages/kits/AKit")
+    monkeypatch.setenv(env_name('CODETEAM_HOME'), str(wt))
     if scenario.startswith("orc-"):
         wt = home / "devlop/x/repo"
         a = wt / "app"
         a.mkdir(parents=True)
         (wt / ".git").mkdir()
-        monkeypatch.setenv("CODETEAM_SESSION", "orc")
-        monkeypatch.setenv("CODETEAM_MANIFEST", str(home / "manifest.toml"))
+        monkeypatch.setenv(env_name('CODETEAM_SESSION'), "orc")
+        monkeypatch.setenv(env_name('CODETEAM_MANIFEST'), str(home / "manifest.toml"))
     else:
-        monkeypatch.setenv("CODETEAM_SESSION", "AKit")
-        monkeypatch.setenv("CODETEAM_SWT", str(wt))
+        monkeypatch.setenv(env_name('CODETEAM_SESSION'), "AKit")
+        monkeypatch.setenv(env_name('CODETEAM_SWT'), str(wt))
 
     cwd, root = a, None
     if scenario in ("allowed", "orc-allowed", "override", "global"):

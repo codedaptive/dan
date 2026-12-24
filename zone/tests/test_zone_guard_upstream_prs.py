@@ -1,4 +1,5 @@
 # codechi:test zit
+from dan.paths.env_name import env_name
 import pytest
 
 from dan.hooks.session import Session
@@ -8,6 +9,11 @@ from dan.testing.hooks import hook_inputs
 
 @pytest.mark.parametrize("marked,setup,folder,command,allowed", [
     pytest.param(True, "plain", "scratchpad", "git commit -m x", True, id="marked-commit"),
+    pytest.param(True, "plain", "swt", "git --namespace=x -C {clone} commit -m m", True, id="namespace-glued"),
+    pytest.param(True, "plain", "swt", "git --namespace x -C {clone} commit -m m", True, id="namespace-separate"),
+    pytest.param(True, "plain", "swt", "git --attr-source=HEAD -C {clone} commit -m m", True, id="attr-source-glued"),
+    pytest.param(True, "plain", "swt", "git --attr-source HEAD -C {clone} commit -m m", True, id="attr-source-separate"),
+    pytest.param(True, "plain", "scratchpad", "env -S '' git commit -m x", False, id="env-empty-split-depth"),
     pytest.param(True, "plain", "scratchpad", "git push fork main", True, id="marked-push"),
     pytest.param(True, "plain", "swt", "git -C {clone} push fork main", True, id="marked-push-C"),
     pytest.param(True, "plain", "scratchpad",
@@ -59,8 +65,8 @@ def test_upstream_prs(tmp_path, marked, setup, folder, command, allowed):
     ledger = lane / "ledger" / "pr"
     cwd = {"swt": swt, "scratchpad": clone, "ledger": ledger}[folder]
     manifest = tmp_path / "team.toml"
-    env = {"CODETEAM_SESSION": "upstream-prs", "CODETEAM_ZONE": "hooks",
-           "CODETEAM_SWT": str(swt), "CODETEAM_MANIFEST": str(manifest)}
+    env = {env_name('CODETEAM_SESSION'): "upstream-prs", env_name('CODETEAM_ZONE'): "hooks",
+           env_name('CODETEAM_SWT'): str(swt), env_name('CODETEAM_MANIFEST'): str(manifest)}
     ctx = Session(**hook_inputs(env, cwd=str(cwd)))
     files, git = ctx.ports.files, ctx.ports.git
     files.ensure_folder(swt)

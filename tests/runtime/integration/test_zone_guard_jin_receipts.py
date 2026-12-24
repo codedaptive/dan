@@ -1,13 +1,13 @@
 # codechi:test rit
 """Receipt writes through the real zone guard hook."""
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -47,16 +47,16 @@ def lane_tree(tmp_path_factory):
     pytest.param("staff", "jin", "Edit", "{plain}/validation/jin/receipt.json", 2, id="staff-jin-edit-plain"),
     pytest.param("staff", "no-jin", "Edit", "validation/jin/receipt.json", 0, id="staff-no-jin-edit"),
 ])
-def test_integration_zone_guard_jin_receipts(lane_tree, session, manifest, tool, path, exit_code):
+def test_integration_zone_guard_jin_receipts(run_hook, lane_tree, session, manifest, tool, path, exit_code):
     tree = lane_tree
     (tree.home / ".claude/audit/hook-events.log").unlink(missing_ok=True)
     env = {key: val for key, val in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(tree.home), "CODETEAM_HOME": str(tree.home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(tree.manifests[manifest]),
-                "CODETEAM_SESSION": "Widget" if session == "lane" else "Kong-X"})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(tree.home), env_name('CODETEAM_HOME'): str(tree.home / "devlop/codeteam"),
+                env_name('CODETEAM_MANIFEST'): str(tree.manifests[manifest]),
+                env_name('CODETEAM_SESSION'): "Widget" if session == "lane" else "Kong-X"})
     if session == "lane":
-        env.update({"CODETEAM_ZONE": "validation", "CODETEAM_SWT": str(tree.repo)})
+        env.update({env_name('CODETEAM_ZONE'): "validation", env_name('CODETEAM_SWT'): str(tree.repo)})
     path = path.format(plain=tree.plain)
     tool_input = {"command": "ccjin receipts"} if tool == "Bash" else {"file_path": str(tree.repo / path)}
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(tree.repo)}

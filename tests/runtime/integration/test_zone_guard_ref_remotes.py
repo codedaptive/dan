@@ -1,6 +1,8 @@
 # codechi:test rit
 """Remote refspecs through the zone guard's pretool interface."""
 # Over 150 lines: the case table and the module-scoped repo fixture stay with the cases they serve (small-files 3).
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
@@ -8,8 +10,6 @@ import shlex
 from types import SimpleNamespace
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -34,10 +34,10 @@ def built(tmp_path_factory):
     manifest = team / "team.toml"
     manifest.write_text('product = "codeteam"\n\n[[lanes]]\nname = "Widget"\npath = "packages/Widget"\n')
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1", "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": "Widget",
-                "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo)})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1", env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): "Widget",
+                env_name('CODETEAM_ZONE'): "packages/Widget", env_name('CODETEAM_SWT'): str(repo)})
     (repo / ".git").mkdir()
     (repo / ".git/config").touch()
     return SimpleNamespace(home=home, repo=repo, inside=inside, outside=outside, env=env,
@@ -71,6 +71,7 @@ def scratch(built):
     pytest.param("git fetch --refmap='+refs/heads/*:refs/heads/*' origin main", None, True, "--refmap", id="fetch-refmap"),
     pytest.param("git config remote.origin.fetch '+refs/heads/*:refs/heads/*'", None, True, "remote.origin.fetch", id="config-fetch"),
     pytest.param("git config set remote.origin.fetch '+refs/heads/*:refs/heads/*'", None, True, "remote.origin.fetch", id="config-set-fetch"),
+    pytest.param("git config remote.origin.push 'HEAD:refs/heads/prior-1.x'", None, True, "refs/heads/prior-1.x", id="prior-config-push"),
     pytest.param("git config remote.origin.push 'HEAD:refs/heads/zone/x'", None, True, "remote.origin.push", id="config-push"),
     pytest.param("git -c 'remote.origin.push=HEAD:refs/heads/zone/x' push origin", None, True, "remote.origin.push", id="push-config-option"),
     pytest.param("git push --all origin", None, True, "--all", id="push-all"),
@@ -122,7 +123,7 @@ def scratch(built):
     pytest.param("git rebase -x 'git status' HEAD~1", None, False, None, id="r5-rebase-allowed"),
     pytest.param("git rebase -x 'git status' HEAD~1; touch {outside}", None, True, "packages/Other/file", id="r5-rebase-allowed-outside"),
 ])
-def test_git_remote_ref_moves(scratch, command, fetch_map, refused, token):
+def test_git_remote_ref_moves(run_hook, scratch, command, fetch_map, refused, token):
     home, repo, inside, outside, env = scratch.home, scratch.repo, scratch.inside, scratch.outside, scratch.env
     if fetch_map:
         with (repo / ".git/config").open("a") as config:

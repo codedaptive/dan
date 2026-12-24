@@ -1,4 +1,6 @@
 # codechi:test rit
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 
@@ -9,7 +11,7 @@ import pytest
 def guard(monkeypatch, request, tmp_path, session_for_guard):
     home = tmp_path.resolve()
     for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "GIT_")):
+        if key.startswith((*INHERITED_PREFIXES, "GIT_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("HOME", str(home))
     team = home / "devlop/team-x"
@@ -22,10 +24,10 @@ def guard(monkeypatch, request, tmp_path, session_for_guard):
     }}))
     cwd = wt / "packages/kits/AKit/app"
     cwd.mkdir(parents=True)
-    monkeypatch.setenv("CODETEAM_ZONE", "packages/kits/AKit")
-    monkeypatch.setenv("CODETEAM_SESSION", "AKit")
-    monkeypatch.setenv("CODETEAM_SWT", str(wt))
-    monkeypatch.setenv("CODETEAM_HOME", str(wt))
+    monkeypatch.setenv(env_name('CODETEAM_ZONE'), "packages/kits/AKit")
+    monkeypatch.setenv(env_name('CODETEAM_SESSION'), "AKit")
+    monkeypatch.setenv(env_name('CODETEAM_SWT'), str(wt))
+    monkeypatch.setenv(env_name('CODETEAM_HOME'), str(wt))
     from dan.hooks.zone_guard.mode_pretool import mode_pretool as judge
 
     def mode_pretool(*args):

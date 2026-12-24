@@ -7,6 +7,8 @@ DIRECTOR_REFUSAL = (
     "to your orchestrator, a designer, Bob or creator."
 )
 
+_TING_TOOLS = {"explore", "search", "callers", "impact", "affected"}
+
 _MOOT_TOOLS = {
     "moot_write_journal", "moot_file_fact", "moot_retire_fact",
     "moot_memory_get", "moot_memory_list", "moot_memory_recall_transcript",
@@ -28,8 +30,8 @@ def _moot_allowed(name: str) -> bool:
 
 def _ting_allowed(name: str) -> bool:
     match name.split("__"):
-        case ["mcp", server, _] if "ccting" in server:
-            return True
+        case ["mcp", server, tool] if "ccting" in server:
+            return tool in _TING_TOOLS
     return False
 
 

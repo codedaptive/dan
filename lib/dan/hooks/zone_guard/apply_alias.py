@@ -1,0 +1,69 @@
+from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.alias_chain import alias_chain
+from dan.hooks.zone_guard.config_alias import config_alias
+from dan.hooks.zone_guard.docs_seat import docs_seat
+from dan.hooks.zone_guard.git_apply_args import git_apply_args
+from dan.hooks.zone_guard.lane_session import lane_session
+from dan.hooks.zone_guard.option_aliases import config_includes, option_aliases, sets_alias
+from dan.hooks.zone_guard.spec_guard_seat import spec_guard_seat
+from dan.hooks.zone_guard.unread_diff_refused import unread_diff_refused
+from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
+
+
+def _unread_config_env(name: str, unknown: list[str]) -> None:
+    deny(f"git `{name}` reading stdin with {', '.join(f'`{u}`' for u in unknown)}, "
+         "an alias the guard cannot read: use git apply FILE")
+
+
+def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str | None,
+                *, reads_stdin: bool) -> tuple[list[str], str | None, str] | None:
+    if i >= len(args):
+        return None
+    aliases, unknown = option_aliases(args[:i], envs)
+    includes = config_includes(args[:i], envs)
+    guarded = unread_diff_refused(ctx)
+    reading = guarded and reads_stdin
+    staff_lookup = not reads_stdin and (docs_seat(ctx) or spec_guard_seat(ctx))
+    missing = None
+
+    def lookup(name: str, extra: list[str]) -> str | None:
+        nonlocal missing
+        if staff_lookup and unknown:
+            return None
+        if unknown:
+            _unread_config_env(name, unknown)
+        if staff_lookup or lane_session(ctx):
+            return config_alias(ctx, name, folder or ctx.SWT, args, envs, extra)
+        missing = name
+        return None
+
+    resolve = lookup if reading or staff_lookup else None
+    chain = alias_chain(args[i:], aliases, envs, resolve, unknown, includes)
+    refuse_shell = guarded and (reads_stdin or not lane_session(ctx))
+    result = _inspect(chain, args[i], reading, includes, unknown, refuse_shell, envs if staff_lookup else {})
+    if missing is not None:
+        deny(f"git `{missing}` reading stdin runs an alias from git config the guard cannot read: use git apply FILE")
+    return result
+
+
+def _check_unknown(name, unknown, reading, staff_envs):
+    unread = [source for source in unknown if sets_alias(source, name)]
+    if reading and unread:
+        _unread_config_env(name, unread)
+    for source in unread:
+        if source.endswith("=GIT_CONFIG_COUNT") and not source.startswith("--config-env="):
+            continue
+        if source.rpartition("=")[2] in staff_envs:
+            deny(f"git `{name}` with `{source}`: the guard cannot read the alias: use git apply FILE")
+
+
+def _inspect(chain, subcommand, reading, includes, unknown, refuse_shell, staff_envs):
+    for words in chain:
+        if reading and includes:
+            _unread_config_env(words[0], includes)
+        if words[0] in GIT_BUILTINS:
+            return git_apply_args(words[1:]) if words[0] == "apply" else None
+        _check_unknown(words[0], unknown, reading, staff_envs)
+        if refuse_shell and words[0].startswith("!"):
+            deny(f"git `{subcommand}` runs a `!` alias the guard cannot follow: use git apply FILE")
+    return None

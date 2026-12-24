@@ -28,7 +28,7 @@ def segments(cmd: str) -> list[tuple[str, list[str], str]]:
     try:
         lex = shlex.shlex(_escape_redirects(cmd), posix=True, punctuation_chars=";&|")
         lex.whitespace_split = True
-        lex.commenters = ""             # a mid-word '#' must not hide what follows (Nagatha, codeteam-jj #3849)
+        lex.commenters = ""
         tokens = list(lex)
     except ValueError:
         return _fallback(cmd)

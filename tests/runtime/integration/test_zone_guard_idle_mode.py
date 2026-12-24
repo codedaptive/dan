@@ -1,12 +1,12 @@
 # codechi:test rit
 """The context hook's handoff instructions follow the team's idle mode."""
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -24,7 +24,7 @@ COMPACT_ORDER = ("/refocus", "/prepare-for-compact", "/compact", "/recover-from-
     pytest.param(b"", COMPACT_REQUIRED, "start-clean", COMPACT_ORDER, id="unset"),
     pytest.param(b'idle_mode = "clear"\n# \xff', COMPACT_REQUIRED, "start-clean", COMPACT_ORDER, id="unreadable"),
 ])
-def test_context_idle_mode(tmp_path, idle_mode, required, forbidden, order):
+def test_context_idle_mode(run_hook, tmp_path, idle_mode, required, forbidden, order):
     home = tmp_path
     repo = home / "devlop/team-x/workcrews/Widget/repo-Widget"
     repo.mkdir(parents=True)
@@ -35,11 +35,11 @@ def test_context_idle_mode(tmp_path, idle_mode, required, forbidden, order):
         "input_tokens": 10, "cache_read_input_tokens": 149990, "output_tokens": 0,
     }}}) + "\n")
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SWT": str(repo),
-                "CODETEAM_SESSION": "Widget", "CODETEAM_ZONE": "packages/Widget",
-                "CODETEAM_CTX_WINDOW": "200000"})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SWT'): str(repo),
+                env_name('CODETEAM_SESSION'): "Widget", env_name('CODETEAM_ZONE'): "packages/Widget",
+                env_name('CODETEAM_CTX_WINDOW'): "200000"})
     result = run_hook(HOOK, ("context",),
                             input=json.dumps({"session_id": "test", "transcript_path": str(transcript)}),
                             cwd=repo, env=env)

@@ -1,0 +1,95 @@
+# codechi:test zit
+import pytest
+
+from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
+
+
+@pytest.mark.parametrize("seat,command,refused", [
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
+                     id=f"{seat}-round2-shell-{name}")
+        for seat in ("orc", "kong")
+        for name, form in (
+            ("quoted", '"$SHELL" -s foo'),
+            ("bare", "$SHELL -s t.sh"),
+            ("find", 'find . -exec "$SHELL" -s {} +'),
+            ("xargs", 'xargs "$SHELL" -s'),
+            ("xargs-replace", 'xargs -I{} "$SHELL" -s {}'),
+            ("nested", "sh -c '$SHELL -s foo'"),
+        )
+    ],
+    *[
+        pytest.param(seat, 'echo x | xargs "$SHELL"', False, id=f"{seat}-round2-xargs-file-control")
+        for seat in ("orc", "kong")
+    ],
+    *[
+        pytest.param("zoned", f"echo 'git config --global x.y z' | {form}", REMOTE,
+                     id=f"zoned-round2-runner-{name}")
+        for name, form in (
+            ("frob-line", "frob '$SHELL -s'"),
+            ("frob-words", 'frob "$SHELL" -s'),
+            ("rg-pre", "rg --pre '$SHELL -s' x"),
+        )
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"{seat}-round2-data-{name}")
+        for seat in ("orc", "kong", "zoned")
+        for name, command in (
+            ("parallel", 'echo x | parallel echo ::: "$SHELL" -s'),
+            ("python", "echo x | python3 t.py $F -v"),
+        )
+    ],
+    *[
+        pytest.param(seat, 'echo \'git config --global x.y z\' | parallel -j 4 "$SHELL" -s ::: a', REMOTE,
+                     id=f"{seat}-round2-parallel-program-safety")
+        for seat in ("orc", "kong")
+    ],
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
+                     id=f"{seat}-round2-ssh-remote-{name}")
+        for seat in ("orc", "kong", "zoned")
+        for name, form in (("shell", 'ssh host "$SHELL" -s'), ("bare", 'ssh host "$SHELL"'))
+    ],
+    *[
+        pytest.param(seat, "echo 'git config --global x.y z' | parallel '{}' ::: '$SHELL -s'", token,
+                     id=f"{seat}-round2-template-item")
+        for seat, token in (("orc", True), ("kong", "cannot tell what `parallel` runs"), ("zoned", REMOTE))
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"{seat}-round2-{name}")
+        for seat in ("orc", "kong", "zoned")
+        for name, command in (("ssh-remote-file", 'ssh host "$SHELL" -s < script.sh'),
+                              ("bare-script", "echo x | python3 $SCRIPT"))
+    ],
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
+                     id=f"{seat}-target-first-{name}")
+        for seat in ("orc", "kong", "zoned")
+        for name, form in (
+            ("docker", 'docker exec ctr "$SHELL" -s'),
+            ("docker-i", 'docker exec -i ctr "$SHELL" -s'),
+            ("podman", 'podman exec ctr "$SHELL" -s'),
+            ("kubectl", 'kubectl exec pod -- "$SHELL" -s'),
+            ("kubectl-it", 'kubectl exec -it pod -- "$SHELL" -s'),
+            ("docker-bare", "docker exec ctr $SHELL -s"),
+            ("docker-file", 'docker exec ctr "$SHELL" -s foo'),
+            ("docker-valued", 'docker exec -u root -w /x ctr "$SHELL" -s'),
+            ("kubectl-valued", 'kubectl exec -n ns pod -c c -- "$SHELL" -s'),
+            ("docker-container", 'docker container exec ctr "$SHELL" -s'),
+            ("docker-compose", 'docker compose exec svc "$SHELL" -s'),
+            ("podman-container", 'podman container exec ctr "$SHELL" -s'),
+            ("unlisted-double-dash", 'frob -- host "$SHELL" -s'),
+        )
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"{seat}-target-first-control-{name}")
+        for seat in ("orc", "kong", "zoned")
+        for name, command in (
+            ("python", "echo x | docker exec ctr python3 t.py $F -v"),
+            ("unfed-docker", 'docker exec ctr "$SHELL" -s'),
+            ("unfed-kubectl", 'kubectl exec pod -- "$SHELL" -s'),
+        )
+    ],
+])
+def test_config_write_round2(tmp_path, seat, command, refused):
+    _check_config_write(_seat(tmp_path, seat), command, refused)

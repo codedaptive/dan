@@ -6,11 +6,14 @@ def _closing(words, k):
     return next((j for j in range(k + 1, len(words)) if words[j].count("`") % 2), k)
 
 
-def runner_arguments(cmd, words):
-    """The (argument, words after it) pairs of the command `words` (its basename `cmd`) that it may run, for
-    inner_git. rg runs only its --pre value (`--pre X` or `--pre=X`); --pre-glob's value names files. Any other
-    command may run each of its arguments, a backtick span the tokenizer split across words (`` `which git` ``) taken
-    as one argument, its words joined, with the words after its closing backtick."""
+def runner_arguments(cmd: str, words: list[str]) -> list[tuple[str, list[str]]]:
+    """The (argument, words after it) pairs inner_git judges. rg runs only its --pre value (`--pre X` or
+    `--pre=X`); --pre-glob's value names files. Other runners keep all arguments for git checks, joining a
+    backtick span the tokenizer split across words (`` `which git` ``). For rewritten stdin checks,
+    runner_positions marks every ssh argument and rg --pre value. Target-first runners count the subcommand
+    and target before the remote command. Except for ssh and rg, marking stops after the command word or before
+    an input marker, unless a replacement string in program position makes all later words programs.
+    An option and the word directly after it do not count as the command word."""
     if cmd == "rg":
         pairs = [(words[k + 1], words[k + 2:]) for k in range(len(words) - 1) if words[k] == "--pre"]
         return pairs + [(w.removeprefix("--pre="), words[k + 1:]) for k, w in enumerate(words) if w.startswith("--pre=")]

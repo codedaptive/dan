@@ -1,5 +1,6 @@
 # codechi:test zit
 """Exact status line and effort-mode transitions, with private state and a fixed clock."""
+from dan.paths.env_name import env_name
 import json
 
 import pytest
@@ -28,7 +29,7 @@ def test_status_totals(now_ns, ts):
 
 
 def test_mode_changes_once():
-    env = dict(CODETEAM_EFFORT_STATE="~/state", CODETEAM_EFFORT="high", CODETEAM_EFFORT_LADDERS="/modes")
+    env = dict(**{env_name('CODETEAM_EFFORT_STATE'): "~/state"}, **{env_name('CODETEAM_EFFORT'): "high"}, **{env_name('CODETEAM_EFFORT_LADDERS'): "/modes"})
     files = hook_inputs()["ports"].files
     files.write("/modes", json.dumps({"_aliases": {"sonnet": "opus"}, "lead": {"opus": {
         "high": {"mode": "build", "text": "Build."}, "medium": {"mode": "read", "text": "Read."}}}}))

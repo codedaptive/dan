@@ -1,5 +1,5 @@
-AGENT_VERBS = frozenset({"status", "save", "resolve", "absorb"})
-WRITE_VERBS = frozenset({"save", "absorb", "resolve"})
+AGENT_VERBS = frozenset({"status", "save", "save-push", "resolve", "absorb"})
+WRITE_VERBS = frozenset({"save", "save-push", "absorb", "resolve"})
 READ_VERBS = frozenset({"log", "stats", "help"})
 HELP_FLAGS = frozenset({"--help", "-h", "--version"})
 LANDING_VERBS = frozenset({"land", "publish", "publish-hotfix"})

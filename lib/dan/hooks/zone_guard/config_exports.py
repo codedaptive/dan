@@ -1,0 +1,88 @@
+from os.path import basename
+
+from dan.hooks.words.shell_lines import SHELL_STDIN
+from dan.hooks.words.strip_prefix import strip_prefix
+from dan.hooks.words.tokens import tokens
+from dan.hooks.zone_guard.option_aliases import CONFIG_POINTERS
+from dan.hooks.zone_guard.segments import segments
+from dan.hooks.zone_guard.split_redirects import split_redirects
+from dan.hooks.zone_guard.strip_keywords import strip_keywords
+
+
+_CONFIG = (*CONFIG_POINTERS, "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS")
+_DECLARATIONS = ("export", "declare", "typeset", "local", "readonly")
+_GLOBAL = "GIT_CONFIG_GLOBAL"
+_SETTERS = ("read", "mapfile", "readarray", "getopts", "let")
+_READ_VALUES = ("-p", "-d", "-t", "-n", "-N", "-u", "-i")
+
+
+def _dynamic(text: str) -> bool:
+    return "$" in text or "`" in text
+
+
+def _names(command: str, args: list[str]) -> list[str]:
+    if command == "let":
+        return [arg.partition("=")[0] for arg in args]
+    if command == "getopts":
+        return args[1:2]
+    if command == "read":
+        return [arg for flag, arg in zip(["", *args], args) if flag not in _READ_VALUES]
+    return args
+
+
+def _unknown_command(words: list[str]) -> bool:
+    if not words:
+        return False
+    command = basename(words[0])
+    if command in (".", "source"):
+        return len(words) > 1
+    if command in _SETTERS:
+        return any(_dynamic(arg) for arg in _names(command, words[1:]))
+    if command == "printf":
+        return any(_dynamic(arg) for flag, arg in zip(words[1:], words[2:]) if flag == "-v")
+    return command in _DECLARATIONS and any(_dynamic(arg.partition("=")[0]) for arg in words[1:])
+
+
+def _settings(raw: list[str], words: list[str], result: dict[str, str]) -> None:
+    if _unknown_command(words):
+        result[_GLOBAL] = "$"
+    for word in raw:
+        name, eq, value = word.partition("=")
+        appended = name.endswith("+")
+        name = name.removesuffix("+")
+        if name not in _CONFIG and not name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
+            continue
+        if not _dynamic(result.get(name, "")):
+            result[name] = "$" + name + value if appended or not eq else value
+
+
+def _texts(prefix: dict, words: list[str]):
+    for key in (" split", " shell"):
+        if prefix.get(key):
+            yield prefix[key], False
+    if not words:
+        return
+    command = basename(words[0])
+    if command == "eval":
+        yield " ".join(words[1:]), True
+    if command == "trap":
+        yield next((arg for arg in words[1:] if not arg.startswith("-")), ""), True
+
+
+def config_exports(toks: list[str]) -> dict[str, str]:
+    result: dict[str, str] = {}
+    pending = segments(toks)[::-1]
+    while pending:
+        raw, _ = split_redirects(strip_keywords(pending.pop()))
+        prefix, words = strip_prefix(raw)
+        _settings(raw, words, result)
+        for text, reparsed in _texts(prefix, words):
+            if text == SHELL_STDIN and text not in raw:
+                continue
+            if reparsed and _dynamic(text):
+                result[_GLOBAL] = "$"
+            try:
+                pending.extend(reversed(segments(tokens(text))))
+            except ValueError:
+                result[_GLOBAL] = "$"
+    return result

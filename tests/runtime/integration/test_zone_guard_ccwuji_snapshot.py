@@ -1,4 +1,6 @@
 # codechi:test zit
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
@@ -9,7 +11,6 @@ from dan.hooks.session import Session
 from dan.hooks.snapshot import run
 from dan.testing.hooks import hook_inputs
 from dan.model.process import Result
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -22,10 +23,10 @@ def _environment(tmp_path):
     manifest = team / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
-    env.update({"HOME": str(home), "CODETEAM_SWT": str(team / "workcrews/zone/swt"),
-                "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
-                "CODETEAM_HOME": str(home / "devlop/codeteam"), "CODETEAM_MANIFEST": str(manifest)})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_SWT'): str(team / "workcrews/zone/swt"),
+                env_name('CODETEAM_SESSION'): "zone", env_name('CODETEAM_ZONE'): "zone", env_name('CODETEAM_OWNS'): "zone",
+                env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"), env_name('CODETEAM_MANIFEST'): str(manifest)})
     transcript = home / "transcript.jsonl"
     transcript.write_text('{}\n')
     return home, team, manifest, env, transcript
@@ -55,21 +56,31 @@ def _folder(tmp_path, team, scenario, kind, zone):
     pytest.param("subagent-stop", "attempt", "attempt", "zone", False, id="subagent-own-attempt"),
     pytest.param("subagent-stop", "subfolder", "request", "zone", False, id="subagent-request-subfolder"),
     pytest.param("subagent-stop", "earlier-elsewhere", "request", "zone", False, id="subagent-last-cwd"),
+    pytest.param("subagent-stop", "codex-rollout", "request", "zone", False, id="subagent-codex-last-cwd"),
 ])
-def test_stop_ccwuji_snapshot(tmp_path, mode, scenario, kind, zone, active):
+def test_stop_ccwuji_snapshot(run_hook, tmp_path, mode, scenario, kind, zone, active):
     home, team, manifest, env, transcript = _environment(tmp_path)
     if scenario == "absent-history":
         manifest.write_text("[land]\n")
     folder = _folder(tmp_path, team, scenario, kind, zone)
     cwd = folder / "child" if scenario == "subfolder" else folder
     cwd.mkdir(exist_ok=True)
-    env["CODETEAM_CCWUJI"] = str(tmp_path / "ccwuji")
+    env[env_name('CODETEAM_CCWUJI')] = str(tmp_path / "ccwuji")
     payload = None
     if mode == "subagent-stop":
         agent_transcript = team / "agent.jsonl"
         (team / "workcrews/zone/swt").mkdir(parents=True)
-        records = ([{"cwd": str(team / "elsewhere")}] if scenario == "earlier-elsewhere" else [])
-        records.extend([{"cwd": str(cwd)}, {"type": "assistant"}])
+        if scenario == "codex-rollout":
+            records = [
+                {"type": "session_meta", "payload": {"agent_path": "/root/toy", "cwd": str(team / "elsewhere")}},
+                {"type": "turn_context", "payload": {"cwd": str(team / "elsewhere")}},
+                {"type": "turn_context", "payload": {"cwd": str(cwd)}},
+                {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": "final_answer",
+                                                       "content": [{"type": "output_text", "text": "done"}]}},
+            ]
+        else:
+            records = ([{"cwd": str(team / "elsewhere")}] if scenario == "earlier-elsewhere" else [])
+            records.extend([{"cwd": str(cwd)}, {"type": "assistant"}])
         agent_transcript.write_text("".join(json.dumps(row) + "\n" for row in records))
         payload = {"cwd": str(team / "workcrews/zone/swt"), "agent_transcript_path": str(agent_transcript),
                    "transcript_path": str(transcript), "stop_hook_active": False,
@@ -101,7 +112,7 @@ def test_stop_ccwuji_snapshot(tmp_path, mode, scenario, kind, zone, active):
                        "'codeteam-zone-guard']", id="missing-executable"),
 ])
 def test_snapshot_child_log(response, reason):
-    ctx = Session(**hook_inputs({"CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone"}, cwd="/request"))
+    ctx = Session(**hook_inputs({env_name('CODETEAM_SESSION'): "zone", env_name('CODETEAM_ZONE'): "zone"}, cwd="/request"))
     proc = ctx.ports.proc
     if response is not None:
         proc.programs[ctx.CCWUJI] = lambda call: (0, response)
@@ -134,7 +145,7 @@ def _runner(ctx):
     pytest.param("subagent-stop", "no-cwd", None, None, id="subagent-no-cwd"),
     pytest.param("subagent-stop", "missing-transcript", None, None, id="subagent-missing-transcript"),
 ])
-def test_stop_ccwuji_snapshot_not_started(tmp_path, mode, scenario, kind, zone):
+def test_stop_ccwuji_snapshot_not_started(run_hook, tmp_path, mode, scenario, kind, zone):
     _, team, _, env, transcript = _environment(tmp_path)
     folder = _folder(tmp_path, team, scenario, kind, zone) if scenario not in ("no-cwd", "missing-transcript") else None
     payload = {"transcript_path": str(transcript), "cwd": str(folder), "stop_hook_active": False}

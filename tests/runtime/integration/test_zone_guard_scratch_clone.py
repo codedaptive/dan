@@ -1,5 +1,7 @@
 # codechi:test rit
 """R-1 checks for a lane's scratchpad clone through the pretool hook."""
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
@@ -8,7 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_zone_guard_run_hook import run_hook
+from dan.hooks.zone_guard.option_aliases import option_aliases
+from dan.hooks.zone_guard.refuse_scratch_commit import refuse_scratch_commit
+from dan.model.errors import Denied
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -16,10 +20,10 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 def _env(home, repo):
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_BIN": "/usr/bin/false", "CODETEAM_SESSION": "Widget",
-                "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo),
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_BIN'): "/usr/bin/false", env_name('CODETEAM_SESSION'): "Widget",
+                env_name('CODETEAM_ZONE'): "packages/Widget", env_name('CODETEAM_SWT'): str(repo),
                 "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
                 "GIT_CEILING_DIRECTORIES": str(home)})
     return env
@@ -154,7 +158,7 @@ def tree(scratch_tree):
     pytest.param("GIT_COMMON_DIR={clone}/.git xargs git ci -m x", 2, id="common-dir-xargs"),
     pytest.param("cd {glob} && cd {repo} && git status", 0, id="cd-glob-back-status"),
 ])
-def test_zone_guard_scratch_clone(tree, command, exit_code):
+def test_zone_guard_scratch_clone(run_hook, tree, command, exit_code):
     clone, lane, repo = tree.clone, tree.lane, tree.repo
     command = command.format(clone=shlex.quote(str(clone)), clone2=shlex.quote(str(tree.clone2)), repo=shlex.quote(str(repo)),
                              glob=shlex.quote(str(clone.parent)) + "/cl*",
@@ -167,3 +171,27 @@ def test_zone_guard_scratch_clone(tree, command, exit_code):
     assert result.returncode == exit_code, result.stderr
     if exit_code == 2:
         assert "ruling R-1" in result.stderr
+
+
+@pytest.mark.parametrize("args,refused", [
+    pytest.param(["-C", "x", "-c", "alias.b=status", "--config-env=alias.b=V", "b"], True, id="shadowed-config-env-alias"),
+    pytest.param(["-C", "x", "-c", "alias.b=status", "-c", "alias.a=--config-env=alias.b=V b", "a"], True,
+                 id="expansion-config-env-alias"),
+    pytest.param(["-C", "x", "-c", "alias.b=a", "-c", "alias.a=--config-env=alias.b=V b", "a"], True,
+                 id="loop-expansion-config-env-alias"),
+    pytest.param(["-C", "x", "-c", "alias.b=status", "-c", "include.path=f", "b"], True, id="literal-include-alias"),
+    pytest.param(["-C", "x", "-c", "alias.b=status", "-c", "alias.a=-c include.path=f b", "a"], True,
+                 id="expansion-literal-include-alias"),
+    pytest.param(["-C", "x", "-c", "include.path=f", "status"], False, id="literal-include-builtin"),
+    pytest.param(["-C", "x", "--config-env=alias.status=V", "status"], False, id="config-env-builtin"),
+    pytest.param(["-C", "x", "-c", "alias.b=status", "b"], False, id="readable-status-alias"),
+])
+def test_refuse_scratch_commit_unread_alias(args, refused):
+    i = len(args) - 1
+    try:
+        refuse_scratch_commit(None, args, i, ["x"], option_aliases(args[:i], {})[0], {}, False, None)
+    except Denied as e:
+        assert refused, str(e)
+        assert "ruling R-1" in str(e)
+    else:
+        assert not refused

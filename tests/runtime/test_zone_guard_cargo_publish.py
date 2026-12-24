@@ -1,4 +1,5 @@
 # codechi:test zut
+from dan.paths.env_name import env_name
 import pytest
 
 from dan.hooks.session import Session
@@ -21,8 +22,8 @@ from dan.testing.hooks import hook_inputs
     pytest.param("cargo publish --token --dry-run", False, id="dry-run-as-value"),
 ])
 def test_cargo_publish(command, allowed, packages_only):
-    env = dict(CODETEAM_SESSION="hooks", CODETEAM_ZONE="hooks", CODETEAM_SWT="/work/repo",
-               CODETEAM_MANIFEST="/work/team.toml")
+    env = dict(**{env_name('CODETEAM_SESSION'): "hooks"}, **{env_name('CODETEAM_ZONE'): "hooks"}, **{env_name('CODETEAM_SWT'): "/work/repo"},
+               **{env_name('CODETEAM_MANIFEST'): "/work/team.toml"})
     ctx = Session(**hook_inputs(env, cwd="/work/repo"))
     ctx.ports.files.ensure_folder("/work/repo")
     ctx.ports.files.write_text(ctx.manifest, "")

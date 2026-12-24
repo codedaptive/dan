@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from dan.paths.context_state import context_state_path
+from dan.paths.env_name import env_name
 
 if TYPE_CHECKING:
     from dan.ports.hooks import HookPorts
@@ -21,25 +22,26 @@ class Session:
         self.env = env
         self.root, self.cwd, self.python, self.parent_pid = root, cwd, python, parent_pid
         self.stdin, self.stdout, self.stderr = stdin, stdout, stderr
-        self.state = SimpleNamespace(_WALLS=None, _MANIFEST=None, AGENT_ID="", ASK=None, REFEED=0,
-                                     TOP_LEVEL_COMMAND="", SUBSTITUTIONS_JUDGED=0, _depth=0, _judged=0,
-                                     _judging=0, _SET_ON_LINE={}, _UNSET_USES={})
+        self.state = SimpleNamespace(_WALLS=None, _MANIFEST=None, AGENT_ID="", AGENT_TYPE="", CALL_PATHS=(), ASK=None,
+                                     REFEED=0, TOP_LEVEL_COMMAND="", TILDE_QUOTES={}, SUBSTITUTIONS_JUDGED=0, _depth=0,
+                                     _judged=0, _judging=0, _SET_ON_LINE={}, _UNSET_USES={})
         self.HOME = Path(env["HOME"])
-        self.ZONE = env.get("CODETEAM_ZONE", "").strip().strip("/")
-        self.SWT = self.expand(env.get("CODETEAM_SWT", ""))
-        self.LANE = env.get("CODETEAM_SESSION", "")
-        self.CT_HOME = self.expanded(Path(env.get("CODETEAM_HOME", self.HOME / "devlop/codeteam")))
-        self.CT_BIN = self.expand(env.get("CODETEAM_BIN") or str(self.CT_HOME / "bin/codeteam"))
+        self.ZONE = env.get(env_name("CODETEAM_ZONE"), "").strip().strip("/")
+        self.SWT = self.expand(env.get(env_name("CODETEAM_SWT"), ""))
+        self.LANE = env.get(env_name("CODETEAM_SESSION"), "")
+        self.CT_HOME = self.expanded(Path(env.get(env_name("CODETEAM_HOME"), self.HOME / "devlop/codeteam")))
+        self.CT_BIN = self.expand(env.get(env_name("CODETEAM_BIN")) or str(self.CT_HOME / "bin/codeteam"))
         self.LOG = self.HOME / ".claude/audit/hook-events.log"
-        self.CCWUJI = self.expand(env.get("CODETEAM_CCWUJI") or "ccwuji")
+        self.CCWUJI = self.expand(env.get(env_name("CODETEAM_CCWUJI")) or "ccwuji")
         self.LANE_DIR = Path(self.SWT).parent if self.SWT else None
         self.PENDING_MOOT = self.LANE_DIR / "ledger/memory/pending-moot.md" if self.LANE_DIR else None
         self.TEAM_ROOT = self.LANE_DIR.parent.parent if self.LANE_DIR else None
         self.PROTECTED = [str(self.HOME / "devlop"), str(self.HOME / "dev_docs")]
-        self.ENV_OWNS = env.get("CODETEAM_OWNS", "").split(":")
+        self.ENV_OWNS = env.get(env_name("CODETEAM_OWNS"), "").split(":")
         self.MOOT = self.TEAM_ROOT is None or self.TEAM_ROOT.name.removeprefix("team-") == "moot"
-        self.MANIFEST = self.expand(env.get("CODETEAM_MANIFEST", ""))
-        manifest = self.MANIFEST if "CODETEAM_MANIFEST" in env else "x"
+        manifest_key = env_name("CODETEAM_MANIFEST")
+        self.MANIFEST = self.expand(env.get(manifest_key, ""))
+        manifest = self.MANIFEST if manifest_key in env else "x"
         self.CONTEXT_STATE = context_state_path(self.SWT, self.CT_HOME, manifest, self.LANE)
         self.ORC_ZONE = self.LANE == "orc" and not self.SWT and bool(self.MANIFEST)
         name = self.TEAM_ROOT.name.removeprefix("team-") if self.TEAM_ROOT else ""
@@ -52,7 +54,7 @@ class Session:
 
     @property
     def STATE(self):
-        return self.expanded(Path(self.env.get("CODETEAM_EFFORT_STATE", "~/.cache/codeteam/effort-mode")))
+        return self.expanded(Path(self.env.get(env_name("CODETEAM_EFFORT_STATE"), "~/.cache/codeteam/effort-mode")))
 
     @cached_property
     def ORC(self):

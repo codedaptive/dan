@@ -1,5 +1,6 @@
 # codechi:test zut
 """Exercise hook launchers directly so their interpreter choice is part of the contract."""
+from dan.paths.env_name import env_name
 import json
 import shutil
 import subprocess
@@ -15,7 +16,7 @@ HOOKS = ROOT / "share/claude-hooks"
 
 @pytest.fixture
 def checkout(tmp_path):
-    env = dict(HOME=str(tmp_path), **tool_environment(tmp_path), CODETEAM_MANIFEST="",
+    env = dict(HOME=str(tmp_path), **tool_environment(tmp_path), **{env_name('CODETEAM_MANIFEST'): ""},
                GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file", PYTHONNOUSERSITE="1")
     repo = tmp_path / "sample repo"
     repo.mkdir()

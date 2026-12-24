@@ -1,5 +1,6 @@
 # codechi:test zit
 """A restart_pending mark never blocks an Agent or Task start at the agent-effort guard's hook interface (SPEC v5.5 §9 step 9)."""
+from dan.paths.env_name import env_name
 from dan.hooks.session import Session
 from dan.testing.hooks import tree_inputs
 import io
@@ -14,10 +15,10 @@ from dan.hooks.agent_effort_guard.main import main
 
 def setup_seat(tmp_path, monkeypatch, case):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("CODETEAM_HOME", str(tmp_path))
-    monkeypatch.setenv("CODETEAM_SESSION", "seat-key")
+    monkeypatch.setenv(env_name('CODETEAM_HOME'), str(tmp_path))
+    monkeypatch.setenv(env_name('CODETEAM_SESSION'), "seat-key")
     manifest = tmp_path / "team.toml"
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    monkeypatch.setenv(env_name('CODETEAM_MANIFEST'), str(manifest))
     root = tmp_path / "root"
     manifest.write_text('product = "x"\nworktree_root = ' + json.dumps(str(root)) + "\n")
     state = root / "team/v2/state.json"

@@ -1,6 +1,13 @@
+from dan.hooks.words.git_options import git_options
+from dan.hooks.zone_guard.apply_alias import apply_alias
+from dan.hooks.zone_guard.check_staff_diff import check_staff_diff
+from dan.hooks.zone_guard.refuse_staff_include import refuse_staff_include
+from dan.hooks.zone_guard.session_value import session_value
 from dan.hooks.zone_guard.orc_git_refusal import orc_git_refusal
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.crew_zone_folder import crew_zone_folder
+from dan.hooks.zone_guard.crew_zone_refusal import crew_zone_refusal
 from dan.hooks.zone_guard.git_write_paths import git_write_paths
 from dan.hooks.zone_guard.holds_zone import holds_zone
 from dan.hooks.zone_guard.in_lane_scratch import in_lane_scratch
@@ -38,9 +45,21 @@ def _options(ctx, args, cwd, envs):
     return gcwd, i, c_values, others
 
 
+def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
+    expanded = [session_value(ctx, word, ctx.state.TOP_LEVEL_COMMAND) or word for word in args]
+    i = git_options(["git", *expanded])[1] - 1
+    refuse_staff_include(ctx, expanded, i, envs)
+    if workshop_only or stdin is not None:
+        check_staff_diff(ctx, "git", expanded, cwd, stdin, process, envs)
+    else:
+        apply_alias(ctx, expanded, i, envs, _options(ctx, expanded, cwd, envs)[0], reads_stdin=False)
+
+
 def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only: bool = False,
-              config_only: bool = False) -> None:
+              config_only: bool = False, stdin: object = None, process: bool = False) -> None:
     envs = envs or {}
+    if config_only or workshop_only:
+        _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process)
     gcwd, i, c_values, others = _options(ctx, args, cwd, envs)
     if i >= len(args):
         return
@@ -62,13 +81,14 @@ def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only
 
 def _lane_git(ctx, args, i, cwd, gcwd, c_values, others, envs):
     sub, rest = args[i], args[i + 1:]
-    aliases = option_aliases(args[:i], envs)[0]
     if lane_session(ctx):
-        zone_ref_move(ctx, args, gcwd or ctx.SWT, aliases, envs)
+        argv_aliases, _ = option_aliases(args[:i], envs, argv_only=True)
+        zone_ref_move(ctx, args, gcwd or ctx.SWT, argv_aliases, envs)
     refuse_config_write(sub, rest, envs)
     if not orc_only(ctx):
         r1 = r1_others(others, envs)
         runs_in, folders, blind = scratch_folders(ctx, cwd, c_values, r1, ctx.SWT)
+        aliases, _ = option_aliases(args[:i], envs)
         if _scratch(ctx, args, i, runs_in, folders, blind, c_values + r1, aliases, envs):
             return
     _workshop_paths(ctx, sub, rest, gcwd)
@@ -89,7 +109,11 @@ def _scratch(ctx, args, i, runs_in, folders, blind, paths, aliases, envs):
 def _lane_paths(ctx, sub, rest, gcwd):
     if sub not in ("add", "rm", "mv"):
         return
+    if gcwd and crew_zone_folder(ctx, ctx.ports.files.realpath(gcwd)):
+        deny(crew_zone_refusal(ctx, f"git {sub} in `{gcwd}`", gcwd))
     for a, p, _ in git_write_paths(ctx, sub, rest, gcwd, workshop=False):
+        if crew_zone_folder(ctx, p):
+            deny(crew_zone_refusal(ctx, f"git {sub} on `{a}`", gcwd))
         if not ctx.isfile(p) and holds_zone(ctx, p):
             continue
         if refuses_write(ctx, p):

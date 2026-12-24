@@ -1,12 +1,12 @@
 # codechi:test rit
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 import shlex
 from pathlib import Path
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -33,11 +33,11 @@ def _session(tmp_path, session):
         '[[assistants]]\nname = "Peer"\nagent = "repo-designer"\nexternal = true\n'
     )
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): session})
     if session == "Widget":
-        env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
+        env.update({env_name('CODETEAM_ZONE'): ".", env_name('CODETEAM_SWT'): str(repo)})
     return home, repo, manifest, env
 
 
@@ -77,7 +77,7 @@ def _session(tmp_path, session):
     pytest.param("Task", {"prompt": "x", "description": "x"}, 2, id="task"),
     pytest.param("mcp__plugin_mootx01_memory__moot_file_memory", {}, 2, id="file-memory"),
 ])
-def test_pretool_director_seat(tmp_path, tool, tool_input, expected):
+def test_pretool_director_seat(run_hook, tmp_path, tool, tool_input, expected):
     home, repo, manifest, env = _session(tmp_path, "Director-Dan")
     tool_input = {key: value.format(manifest=shlex.quote(str(manifest)), file=str(repo / "x"))
                   for key, value in tool_input.items()}
@@ -96,7 +96,7 @@ def test_pretool_director_seat(tmp_path, tool, tool_input, expected):
     pytest.param("Kong-X", "mcp__plugin_mootx01_memory__moot_file_memory", {}, id="staff-memory"),
     pytest.param("Widget", "Agent", {"prompt": "x", "description": "x"}, id="lane-agent"),
 ])
-def test_pretool_other_seats(tmp_path, session, tool, tool_input):
+def test_pretool_other_seats(run_hook, tmp_path, session, tool, tool_input):
     home, repo, _, env = _session(tmp_path, session)
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
     result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=_configure)

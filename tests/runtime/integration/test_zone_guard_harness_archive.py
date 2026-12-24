@@ -5,7 +5,6 @@ import shlex
 
 import pytest
 
-from test_zone_guard_run_hook import run_hook
 from test_zone_guard_harness_words import built  # noqa: F401
 
 
@@ -186,7 +185,7 @@ def harness(built):
     pytest.param("cp f {{{S},{R}}}/", "O", "deny", id="brace-cp-mixed"),
     pytest.param("echo {{x,y}}", "O", "allow", id="brace-echo-read"),
 ])
-def test_harness_archive_decision(harness, shell_expansion, command, cwd, expected):
+def test_harness_archive_decision(run_hook, harness, shell_expansion, command, cwd, expected):
     paths, env = harness
     if command in ("touch {R}*/x", "touch {S}*/x"):
         folder = paths["R" if command == "touch {R}*/x" else "S"]
@@ -217,7 +216,7 @@ def test_harness_archive_decision(harness, shell_expansion, command, cwd, expect
     pytest.param("Bash", "R", "", 55, "deny", True, id="nested-too-deep"),
 ])
 @pytest.mark.usefixtures("shallow_stack")
-def test_harness_unreadable_input(harness, tool, root, suffix, depth, expected, unreadable):
+def test_harness_unreadable_input(run_hook, harness, tool, root, suffix, depth, expected, unreadable):
     """The nested-shell case must reach the parser recursion limit before the harness refuses the input."""
     paths, env = harness
     target = str(paths[root] / "file") + suffix
@@ -236,7 +235,7 @@ def test_harness_unreadable_input(harness, tool, root, suffix, depth, expected, 
         assert "cannot read the" in hook.get("permissionDecisionReason", "")
 
 
-def test_unknown_write_refusal_names_edit(harness):
+def test_unknown_write_refusal_names_edit(run_hook, harness):
     paths, env = harness
     result = run_hook(
         Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py",

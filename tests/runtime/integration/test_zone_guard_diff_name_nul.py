@@ -1,4 +1,6 @@
 # codechi:test rit
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
@@ -6,8 +8,6 @@ import shlex
 from types import SimpleNamespace
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 NUL_MESSAGE = "a diff header name holding a NUL byte"
@@ -43,14 +43,14 @@ def _build_tree(base, nested):
 
 def _env(tree):
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_"))}
-    env.update({"HOME": str(tree.home), "CODETEAM_ZONE": "packages/kits/AKit",
-                "CODETEAM_SESSION": "AKit", "CODETEAM_SWT": str(tree.worktree),
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_"))}
+    env.update({"HOME": str(tree.home), env_name('CODETEAM_ZONE'): "packages/kits/AKit",
+                env_name('CODETEAM_SESSION'): "AKit", env_name('CODETEAM_SWT'): str(tree.worktree),
                 "GIT_CEILING_DIRECTORIES": str(tree.worktree.parent)})
     return env
 
 
-def _pretool(tree, tool, tool_input):
+def _pretool(run_hook, tree, tool, tool_input):
     """Run the hook's pretool on one call from the zone, after removing the audit log, the one file it writes."""
     (tree.home / ".claude/audit/hook-events.log").unlink(missing_ok=True)
     return run_hook(HOOK, ("pretool",),
@@ -84,11 +84,11 @@ def nested_tree(tmp_path):
     pytest.param("patch -p0 <", b"../../BKit/app/f", b"../../BKit/app/f", 2, None, id="patch-outside-control"),
     pytest.param("git apply", b"a/../../BKit/app/f", b"b/../../BKit/app/f", 2, None, id="git-outside-control"),
 ])
-def test_diff_header_names(flat_tree, command, old, new, expected, expected_message):
+def test_diff_header_names(run_hook, flat_tree, command, old, new, expected, expected_message):
     diff = flat_tree.home / "change.diff"
     diff.write_bytes(old if new is None else
                      b"--- " + old + b"\n+++ " + new + b"\n@@ -1 +1 @@\n-old\n+new\n")
-    result = _pretool(flat_tree, "Bash", {"command": f"{command} {shlex.quote(str(diff))}"})
+    result = _pretool(run_hook, flat_tree, "Bash", {"command": f"{command} {shlex.quote(str(diff))}"})
     assert result.returncode == expected, result.stderr
     if expected_message is not None:
         assert expected_message in result.stderr
@@ -111,9 +111,9 @@ def test_diff_header_names(flat_tree, command, old, new, expected, expected_mess
     pytest.param("Bash", "command", "eval " * 3 + 'echo x > "{zone}/f"', 0, False, id="eval-inside"),
 ])
 @pytest.mark.usefixtures("shallow_stack")
-def test_unreadable_nul_paths(nested_tree, tool, field, value, expected, nul):
+def test_unreadable_nul_paths(run_hook, nested_tree, tool, field, value, expected, nul):
     """The depth boundary needs nested shell parsing through the guard’s refusal limit."""
-    result = _pretool(nested_tree, tool, {field: value.format(zone=nested_tree.zone, other=nested_tree.other)})
+    result = _pretool(run_hook, nested_tree, tool, {field: value.format(zone=nested_tree.zone, other=nested_tree.other)})
     assert result.returncode == expected, result.stderr
     if nul:
         assert "cannot read the" in result.stderr

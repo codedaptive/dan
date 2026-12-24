@@ -7,6 +7,7 @@ from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.worktree_root import worktree_root
 from dan.hooks.zone_guard.wuji_kind import wuji_kind
+from dan.paths.program_name import program_name
 
 
 def _refuse_actor(ctx, verb, args, cwd) -> bool:
@@ -28,7 +29,7 @@ def check_ccwuji(ctx, args, cwd, folders):
     if not verb or verb in READ_VERBS:
         return
     if verb not in AGENT_VERBS:
-        raise Denied(CCWUJI_ROUTE + f"ccwuji {verb} is a harness verb: it runs through the seat's commands (codeteam-land) "
+        raise Denied(CCWUJI_ROUTE + f"ccwuji {verb} is a harness verb: it runs through the seat's commands ({program_name('codeteam-land')}) "
                      "and the landing script, not as an agent command")
     if _refuse_actor(ctx, verb, args, cwd):
         raise Denied(CCWUJI_ROUTE + f"ccwuji --actor is refused on a verb that writes ({verb}): Wuji names the request "

@@ -1,141 +1,82 @@
 import os
-import re
 
-from dan.hooks.zone_guard.argument_commands import ESCAPE, argument_commands
+from dan.hooks.words.config import CCWUJI_ROUTE, CREW_ROUTE, GIT_ROUTE, OWNER_ROUTE, PKG_ROUTE, TEST_ROUTE
+from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.argument_commands import argument_commands
 from dan.hooks.zone_guard.awk_program import awk_program
-from dan.hooks.zone_guard.check_git import check_git
-from dan.hooks.zone_guard.check_runner_config import check_runner_config
-from dan.hooks.zone_guard.judged_part import judged_part
-from dan.hooks.zone_guard.lane_session import lane_session
-from dan.hooks.zone_guard.placeholder_program import placeholder_program
-from dan.hooks.zone_guard.runner_arguments import runner_arguments
-from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
-from dan.hooks.words.substitutions import substitutions
-
 from dan.hooks.zone_guard.check_command_word import INPUT
+from dan.hooks.zone_guard.check_git_apply import check_git_apply
+from dan.hooks.zone_guard.check_runner_config import check_runner_config
+from dan.hooks.zone_guard.judge_arguments import judge_arguments
+from dan.hooks.zone_guard.lane_session import lane_session
+from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
+from dan.hooks.zone_guard.placeholder_program import placeholder_program
+from dan.hooks.zone_guard.rewritten_program import rewritten_program
+from dan.hooks.zone_guard.runner_arguments import runner_arguments
+from dan.hooks.zone_guard.runner_positions import runner_positions
+from dan.hooks.zone_guard.ssh_file_fed import ssh_file_fed
+from dan.hooks.zone_guard.ssh_local_command import ssh_local_command
+from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
+from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
+from dan.model.errors import Denied
 
-# A `{...}` placeholder (`{}`, `{1}`, `{.}`): the runner puts its input there.
-_FILLED = re.compile(r"\{[^{}]*\}")
-# A `{...}` the shell runs commands in: a brace group (`{` is a group only as its own word, so followed by a blank),
-# or a `{...}` holding a separator or a substitution (`{a;git ...}`, `{a $(git ...)}`). _FILLED makes each INPUT.
-_GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
-_NOT_RUNNERS = frozenset("""
-echo printf grep egrep fgrep ggrep pgrep cat head tail wc which type whatis apropos ls jq diff cmp column
-cut tr sort uniq nl fold test [ cp mv rm install ln ditto link stat mkdir rmdir touch truncate unlink chmod chown
-""".split())
-# Commands that take message text (`codeteam-land ... -m`, `ccwuji save "notes"`) and never run their arguments as
-# shell lines: codeteam-land's shell lines come from the manifest and team config, ccwuji's verbs are closed tables
-# (ccwuji_verbs). Their arguments are not judged, so a message naming a ccwuji verb after a `;` is not refused.
 _MESSAGE_TAKERS = frozenset(("codeteam-land", "ccwuji"))
-# The awks: awk_program reads their words as awk, whose braces, `;`, `|` and `>` are data a shell line would not be.
 _AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
+ROUTES = (TEST_ROUTE, OWNER_ROUTE, CREW_ROUTE, GIT_ROUTE, CCWUJI_ROUTE, PKG_ROUTE)
 
 
-def _judge(ctx, program, rest, cwd, envs):
-    """Judges the program word `program` of a command an unlisted runner may run with the words `rest` after it, each
-    `{...}` in them made INPUT and INPUT appended: a word the shell rewrites (shell_rewrites: `$G`, a glob, `=git`, a
-    substitution), which may be git (check_git, with `envs`); else git's words by check_git, by its basename;
-    any other program's words are not judged here. With no words after it, it runs no subcommand (`which git`) and
-    passes; so does a rewritten word followed by options only, which name
-    no subcommand (`pytest $(git ls-files tests) -q`), and any other program (`stat $A $B`)."""
-    if not rest:
-        return
-    filled = [*(_FILLED.sub(INPUT, w) for w in rest), INPUT]
-    name = os.path.basename(program)
-    if shell_rewrites(program):
-        if all(w.startswith("-") for w in rest):
-            return
-        check_git(ctx, filled, cwd, envs)
-    elif name == "git":
-        check_git(ctx, filled, cwd, envs)
+def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, workshop_only: bool = False,
+              stdin: object = None) -> None:
+    """Judge the git commands an unlisted runner can run. On a lane, judge_arguments judges each argument's
+    program word and the lines it runs. With stdin, check_git_apply also judges a runner's git aliases and
+    patch targets. An awk program goes to awk_program instead.
 
-
-def _line_runs(ctx, commands, cwd, envs):
-    """Judges each command of `commands` (argument_commands' tuples) whose program word the shell rewrites by _judge
-    with its own words; True when one runs a program outside _NOT_RUNNERS (git and another unlisted runner among
-    them), or a runner strip_prefix reads (env -S, sudo -s)."""
-    runs = False
-    for _, own, rest in commands:
-        if rest and shell_rewrites(rest[0]):
-            _judge(ctx, rest[0], rest[1:], cwd, envs)
-        elif own.get(" split") or (rest and os.path.basename(rest[0]) not in _NOT_RUNNERS):
-            runs = True
-    return runs
-
-
-def _refeed(ctx, line, raw, cwd):
-    """Judges the re-fed `line` by check_command, with ctx.state.REFEED raised for the call so check_command_word does
-    not refuse INPUT as a command word there, but inner_git refuses a segment INPUT leads with any other word after
-    it (placeholder_program). Not raised when the argument `raw` it came from (before _FILLED) holds a `{...}` the
-    shell runs commands in (_GROUP): _FILLED makes all of it INPUT, so a refused INPUT is the only judgment of the
-    commands inside it (`parallel '{ git branch -D zone/x; }' ::: a`, `'{a;git branch -D zone/x}'`)."""
-    check_command = ctx.check_command
-    if _GROUP.search(raw):
-        check_command(ctx, line, cwd)
-        return
-    ctx.state.REFEED += 1
-    try:
-        check_command(ctx, line, cwd)
-    finally:
-        ctx.state.REFEED -= 1
-
-
-def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, workshop_only: bool = False) -> None:
-    """In a lane session, judges the git commands that the command `words` (its basename `cmd`, neither git nor one
-    of _NOT_RUNNERS or _MESSAGE_TAKERS) may run with its arguments (runner_arguments: rg's --pre value only), for a
-    runner nobody listed (`parallel git branch -D ::: zone/x`). An awk (_AWKS) is judged by awk_program, which reads
-    its program as awk, and none of its arguments is judged as below. Each argument is split the way the shell
-    splits it, its quotes removed for that reading (argument_commands: quotes and backslashes removed, a
-    substitution span one word, split at separators, VAR= and wrappers dropped). A one-word argument is a program
-    the argv words after it may be handed to (_judge): `$(which git)`, `` `which git` `` and `'$(which git)'` among
-    them. In a longer argument, a line, a command whose program word the shell rewrites (`'$G branch -D zone/x'`,
-    `'$(which git) branch -D zone/x'`) is judged by _judge with its segment's words, and so is one inside a
-    substitution span of the argument. When a command of the line or of its spans runs a program outside
-    _NOT_RUNNERS (git or another
-    unlisted runner: `'true; git branch -D {}'`, `'unknownrunner $G update-ref ...'`), or a runner strip_prefix reads
-    (`'env git ...'`, `'sh -c "git ..."'`), check_command judges the quote-stripped argument as a line (_refeed), its
-    leading `+` or `!` dropped (argument_commands' ESCAPE), each `{...}` made INPUT and INPUT appended, so
-    check_tool reaches this check again for a nested runner's words; for a one-word argument, check_command judges
-    the inner command of each of its substitution spans (substitutions), each `{...}` made INPUT. In a re-feed whose
-    argument holds no `{...}` the shell runs commands in (_GROUP), INPUT is not refused as a command word
-    (check_command_word), except where it leads a segment with any other word after it (placeholder_program: the
-    runner's `:::` words or stdin may supply a whole command line, as in `parallel '{} -D' ::: 'git branch zone/x'`,
-    so that segment is refused as on any line). A re-feed whose argument holds one is judged with INPUT refused as
-    a command word. A quote-stripped argument with no `$'` is cut at a `#` that starts a comment (a word start, no
-    quote open): with a ` ; ` or newline after it, the whole argument is judged, its comments taken out (tokens()
-    would read the rest as one comment); with neither, the whole argument when it holds a backslash, else, when
-    tokens() cannot read it, the part before the `#`. Else one tokens() cannot read is data when it holds no ` ; `
-    (no newline; a typed ` ; ` is judged too), which the shell fails to parse before it runs any of it; over several
-    lines, the shell runs those before the quote that never closes, so that text is judged as a line and the tail is data (judged_part). Over-refuses
-    a prose argument of another command that reads as such a line (a `--body` text whose later command writes a
-    file outside the zone), and another command's two words the shell rewrites (`python3 x.py $A $B`: `$B` read as
-    git's subcommand). Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c,
-    perl -e, node -e, osascript, vi -c, gdb -ex), nor are the arguments of codeteam-land and ccwuji
-    (_MESSAGE_TAKERS; check_ccwuji judges ccwuji's verb and flags), nor are the contents of script files (sh do.sh,
-    source x, . x, make -f, awk's -f, --file, -E, --exec, -W file= and -W exec=). awk's literal system(),
-    `| getline`, and print and printf `>`, `>>`, `|` and `|&` targets are judged; one awk builds at run time, an
-    option that loads code (-i, -l) and an `@` load or call are refused (awk_program). Inside an unlisted runner's
-    argument, _FILLED makes a brace program INPUT before awk_program reads it (`parallel "awk '{system(...)}' f"`),
-    so that program is judged as INPUT, not as awk."""
+    With stdin fed, both paths check runner arguments for shells that read commands from stdin, except when
+    ssh feeds a remote command a file. For rewritten words, only positions marked by runner_positions inherit
+    stdin, including the remote command after a target. Fed ssh is refused if its options or home config can run
+    a local command or include other config.
+    On the config-only path, check_runner_config also checks the program itself for rewritten stdin, judges
+    literal and rewritten git commands (config writes, includes, aliases and stdin-fed patches), and refuses
+    unreadable awk commands, but skips awk file redirects, code loads and indirect calls."""
     if ctx.state.REFEED and words[0] == INPUT:
         placeholder_program(ctx, words[1:], INPUT)
-    if cmd == "git" or cmd in _NOT_RUNNERS or cmd in _MESSAGE_TAKERS:
+    if cmd == "git" or cmd in NOT_RUNNERS or cmd in _MESSAGE_TAKERS:
         return
     if workshop_only or ctx.ORC_ZONE or not lane_session(ctx):
-        check_runner_config(ctx, cmd, words, cwd, envs, awk=cmd in _AWKS)
+        check_runner_config(ctx, cmd, words, cwd, envs, awk=cmd in _AWKS, stdin=stdin)
         return
     if cmd in _AWKS:
         awk_program(ctx, words, cwd)
         return
-    for word, after in runner_arguments(cmd, words):
+    arguments = runner_arguments(cmd, words)
+    if stdin is not None:
+        _check_stdin(ctx, cmd, words, stdin, arguments)
+        _stdin_git(ctx, arguments, cwd, envs, stdin)
+    judge_arguments(ctx, arguments, cwd, envs)
+
+
+def _check_stdin(ctx, cmd, words, stdin, arguments):
+    if ssh_local_command(ctx, cmd, words):
+        deny(STDIN_SHELL_REFUSAL)
+    if ssh_file_fed(ctx, cmd, stdin):
+        return
+    for word, after, program in runner_positions(cmd, arguments):
+        if stdin_shell_argument(word, after, fed=program, ssh=cmd == "ssh"):
+            deny(STDIN_SHELL_REFUSAL)
+
+
+def _stdin_git(ctx, arguments, cwd, envs, stdin):
+    for word, after in arguments:
         commands, inside = argument_commands(word)
-        if len(commands) == 1 and len(commands[0][0].split()) == 1:
-            _judge(ctx, commands[0][2][0] if commands[0][2] else "", after, cwd, envs)
-            if _line_runs(ctx, inside, cwd, envs):
-                for inner in substitutions(word):
-                    _refeed(ctx, _FILLED.sub(INPUT, inner), inner, cwd)
-        elif _line_runs(ctx, commands + inside, cwd, envs):
-            raw = ESCAPE.sub("", word)
-            line = judged_part(f"{_FILLED.sub(INPUT, raw)} {INPUT}", INPUT)
-            if line is not None:
-                _refeed(ctx, line, raw, cwd)
+        for _, own, command in commands + inside:
+            if not command:
+                continue
+            args = command[1:] or after
+            if os.path.basename(command[0]) != "git" and not rewritten_program(command[0], args):
+                continue
+            try:
+                check_git_apply(ctx, args, cwd, stdin=stdin, envs=envs | own)
+            except Denied as error:
+                if str(error).startswith(ROUTES):
+                    raise
+                raise Denied(f"{GIT_ROUTE}{error}", error.ask) from None

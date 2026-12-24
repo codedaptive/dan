@@ -1,0 +1,1 @@
+GLOB_CHARS = frozenset("*?[")

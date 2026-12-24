@@ -1,3 +1,5 @@
+from collections.abc import Callable, Iterable
+
 from dan.hooks.zone_guard.closer_stdins import closer_stdins
 from dan.hooks.zone_guard.function_bodies import function_bodies
 from dan.hooks.zone_guard.group_redirects import group_redirects
@@ -6,65 +8,54 @@ from dan.hooks.zone_guard.other_readings import other_readings
 from dan.hooks.zone_guard.pipe_stdins import pipe_stdins
 from dan.hooks.zone_guard.piped_segments import piped_segments
 from dan.hooks.zone_guard.process_substitution import process_substitution
-from dan.hooks.zone_guard.segments import segments
+from dan.hooks.zone_guard.segment_command import SegmentCommand
 from dan.hooks.zone_guard.stdin_file import PIPED, stdin_file
-from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 
 def _stdins(stdin, group, fed, direct, enclosed, extra):
-    """The stdins a segment is judged under, each once, in order: its group's stdin, else `stdin` unless a pipe feeds
-    it directly or encloses it; then `fed`, the stdins its pipes give; then `extra`."""
     own = [] if (direct or enclosed) and group is None else [stdin if group is None else group]
+    if own == [None] and PIPED in fed:
+        return list(dict.fromkeys(fed + own + extra))
     return list(dict.fromkeys(own + fed + extra))
 
 
-def judge_segments(ctx, toks, cwd, stdin, judge, enclosed):
-    """Judges each segment of the command line `toks`, run from `cwd` with stdin `stdin` (stdin_file's answer), in
-    order, through `judge(segment, cwd, stdin)`, which raises on a refusal and returns the folder the shell is in
-    after the segment. Each segment is judged with its leading shell keywords stripped, except noglob, which
-    strip_prefix reads as a wrapper (strip_keywords: `then rm f` is judged as `rm f`); a segment left empty is skipped,
-    and stays in the lists walked beside segments() so they stay aligned by index. The inner command of each of its
-    process substitutions (process_substitution) is judged too, from the same folder, with stdin None. Each segment
-    is judged under each of its other_readings too, and under each stdin it may have before its own redirects, which
-    stdin_file reads inside `judge`:
-    - inside brace groups or subshells with a stdin redirect after their closing bracket (group_redirects), that
-      redirect, read from the folder the shell was in when the group started; an inner group's wins over an outer's;
-    - else `stdin`;
-    - and, when pipes feed it or may (piped_segments), each stdin pipe_stdins gives for each pipe's source (the
-      files of a plain `cat FILE...` whose files but the last end in a newline, read from the folder that segment
-      started in, else PIPED): alone in place of `stdin` when a pipe feeds it directly or encloses it, else beside `stdin`, and
-      beside a group's stdin;
-    - and, as a net under group_redirects, which matches brackets on quote-stripped tokens (`echo ")"` closes a
-      subshell early), each stdin closer_stdins finds after any
-      closing bracket on the line, read from the folder the line starts in. Only patch and git apply read stdin, and
-      their own redirect still wins inside stdin_file, so this over-judges only a patch or git apply with no stdin
-      redirect of its own on a line that has a group redirect it is not inside;
-    - and, from the line's first shell function definition to its end (function_bodies), PIPED: the shell runs a
-      function's body with whatever stdin each call gets, which the guard cannot read. Brackets are not matched
-      there either, which over-judges only a patch or git apply with no stdin redirect of its own after the body.
-    After all the segments, each command holding an unquoted `$( )` span, whose words after the `)` segments() splits
-    into a segment of their own, is judged once more through inner_git with those words
-    (judge_unquoted_substitutions), from the folder it starts in."""
+def _judge_process(seg, cwd, stdins, judge):
+    opens = [i for i, token in enumerate(seg) if token in ('<(', '>(')]
+    for start, stop in zip(opens, opens[1:] + [len(seg)]):
+        inputs = stdins if seg[start] == '<(' else []
+        for inner in process_substitution(seg[start:stop]):
+            for sin in inputs or [None]:
+                judge(inner, cwd, sin)
+
+
+def judge_segments(ctx, toks: list[str], cwd: str | None, stdin: object, judge: Callable,
+                   enclosed: Iterable[bool]) -> list[list[object]]:
+    stdins = []
     extra = closer_stdins(ctx, toks, cwd)
-    segs = segments(toks)
+    commands = SegmentCommand.line(toks)
     starts = []
-    for seg, groups, piped, body, inside in zip(
-        segs, group_redirects(toks), piped_segments(toks), function_bodies(toks), enclosed
+    for command, groups, piped, body, inside in zip(
+        commands, group_redirects(toks), piped_segments(toks), function_bodies(toks), enclosed
     ):
         starts.append(cwd)
-        seg = strip_keywords(seg)
+        seg = command.seg
         if not seg:
+            stdins.append([])
             continue
         group = None
         for first, redirects in groups:
             group = stdin_file(ctx, redirects, starts[first], group)
-        for inner in process_substitution(seg):
-            judge(inner, cwd, None)
         sources, direct = piped
-        fed = [sin for source in sources for sin in pipe_stdins(ctx, source, segs, starts)]
-        for sin in _stdins(stdin, group, fed, direct, inside, extra + [PIPED] if body else extra):
+        fed = pipe_stdins(ctx, sources, commands, starts, command)
+        inputs = _stdins(stdin, group, fed, direct, inside, extra + [PIPED] if body else extra)
+        stdins.append(inputs)
+        _judge_process(seg, cwd, inputs, judge)
+        here = cwd
+        for sin in inputs:
             for other in other_readings(seg):
                 judge(other, cwd, sin)
             here = judge(seg, cwd, sin)
+        extra.extend(command.later_stdins(ctx, cwd, sources, commands))
         cwd = here
-    judge_unquoted_substitutions(ctx, toks, starts)
+    judge_unquoted_substitutions(ctx, toks, starts, stdins)
+    return stdins
