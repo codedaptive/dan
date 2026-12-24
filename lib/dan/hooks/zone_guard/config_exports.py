@@ -1,8 +1,10 @@
+import re
 from os.path import basename
 
 from dan.hooks.words.shell_lines import SHELL_STDIN
 from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.words.tokens import tokens
+from dan.hooks.zone_guard.arithmetic_targets import arithmetic_targets
 from dan.hooks.zone_guard.option_aliases import CONFIG_POINTERS
 from dan.hooks.zone_guard.segments import segments
 from dan.hooks.zone_guard.split_redirects import split_redirects
@@ -10,16 +12,19 @@ from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 
 _CONFIG = (*CONFIG_POINTERS, "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS")
-_DECLARATIONS = ("export", "declare", "typeset", "local", "readonly")
+_DECLARATIONS = ("export", "declare", "typeset", "local", "readonly", "vared", "integer", "float")
 _GLOBAL = "GIT_CONFIG_GLOBAL"
 _SETTERS = ("read", "mapfile", "readarray", "getopts", "let")
 _READ_VALUES = ("-p", "-d", "-t", "-n", "-N", "-u", "-i")
-_NAME_SETTERS = ("vared", "integer", "float")
-_ARITH = ("=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "|=", "^=")
+_NAME_OPTIONS = {"printf": re.compile(r"-v"), "wait": re.compile(r"-[fn]*p")}
 
 
 def _dynamic(text: str) -> bool:
     return "$" in text or "`" in text
+
+
+def _config(name: str) -> bool:
+    return name in _CONFIG or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
 
 
 def _names(command: str, args: list[str]) -> list[str]:
@@ -29,7 +34,12 @@ def _names(command: str, args: list[str]) -> list[str]:
         return args[1:2]
     if command == "read":
         return [arg for flag, arg in zip(["", *args], args) if flag not in _READ_VALUES]
-    return args
+    if command in _NAME_OPTIONS:
+        return [flag[found.end():] or arg for flag, arg in zip(args, [*args[1:], ""])
+                if (found := _NAME_OPTIONS[command].match(flag))]
+    if command in _DECLARATIONS:
+        return [arg.partition("=")[0] for arg in args]
+    return args if command in _SETTERS else []
 
 
 def _unknown_command(words: list[str]) -> bool:
@@ -38,11 +48,7 @@ def _unknown_command(words: list[str]) -> bool:
     command = basename(words[0])
     if command in (".", "source"):
         return len(words) > 1
-    if command in _SETTERS:
-        return any(_dynamic(arg) for arg in _names(command, words[1:]))
-    if command == "printf":
-        return any(_dynamic(arg) for flag, arg in zip(words[1:], words[2:]) if flag == "-v")
-    return command in _DECLARATIONS and any(_dynamic(arg.partition("=")[0]) for arg in words[1:])
+    return any(_dynamic(name) for name in _names(command, words[1:]))
 
 
 def _env_unsets(raw: list[str]) -> bool:
@@ -53,47 +59,35 @@ def _env_unsets(raw: list[str]) -> bool:
 
 def _sets_names(raw: list[str], words: list[str]) -> bool:
     command = basename(words[0]) if words else ""
-    if command in (*_DECLARATIONS, *_SETTERS, *_NAME_SETTERS, "for", "select", "unset"):
+    if command in (*_DECLARATIONS, *_SETTERS, "for", "select", "unset", "zparseopts"):
         return True
-    if command == "wait":
-        return "-p" in words[1:]
-    return command == "printf" and any(word.startswith("-v") for word in words[1:]) or _env_unsets(raw)
+    if command in _NAME_OPTIONS:
+        return any(_NAME_OPTIONS[command].match(word) for word in words[1:])
+    return _env_unsets(raw)
 
 
-def _unstep(word: str) -> str:
-    for op in ("++", "--"):
-        if word.startswith(op):
-            return word[2:]
-        if word.endswith(op):
-            return word[:-2]
-    return ""
-
-
-def _arith_target(raw: list[str], i: int) -> bool:
-    return (i == 0 or raw[i - 1].endswith(",")) and i + 1 < len(raw) and raw[i + 1] in _ARITH
-
-
-def _parts(word: str, printf: bool) -> tuple[str, str, str, bool, bool]:
-    stepped = "" if "=" in word else _unstep(word)
-    name, eq, value = (stepped or word).partition("=")
-    if printf:
-        name = name.removeprefix("-v")
-    return name.removesuffix("+").partition("[")[0], eq, value, name.endswith("+"), bool(stepped)
-
-
-def _settings(raw: list[str], words: list[str], result: dict[str, str]) -> None:
+def _settings(raw: list[str], words: list[str], result: dict[str, str], coproc: bool) -> None:
     if _unknown_command(words):
         result[_GLOBAL] = "$"
-    bare = _sets_names(raw, words)
-    printf = bool(words) and basename(words[0]) == "printf"
-    for i, word in enumerate(raw):
-        name, eq, value, appended, stepped = _parts(word, printf)
-        if name not in _CONFIG and not name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
-            continue
-        if not eq and not (bare or stepped or _arith_target(raw, i)):
-            continue
-        if not _dynamic(result.get(name, "")):
+    bare = coproc or _sets_names(raw, words)
+    option = _NAME_OPTIONS.get(basename(words[0])) if words else None
+    for word in raw:
+        name, eq, value = word.partition("=")
+        if option and (found := option.match(name)):
+            name = name[found.end():]
+        appended = name.endswith("+")
+        name = name.removesuffix("+").partition("[")[0]
+        if _config(name) and (eq or bare) and not _dynamic(result.get(name, "")):
             result[name] = "$" + name + value if appended or not eq else value
+
+
+def _arithmetic(toks: list[str], result: dict[str, str]) -> None:
+    for target in arithmetic_targets(toks):
+        name = target.partition("[")[0]
+        if _dynamic(name):
+            result[_GLOBAL] = "$"
+        elif _config(name) and not _dynamic(result.get(name, "")):
+            result[name] = "$" + name
 
 
 def _texts(prefix: dict, words: list[str]):
@@ -111,18 +105,26 @@ def _texts(prefix: dict, words: list[str]):
 
 def config_exports(toks: list[str]) -> dict[str, str]:
     result: dict[str, str] = {}
+    _arithmetic(toks, result)
     pending = segments(toks)[::-1]
     while pending:
-        raw, _ = split_redirects(strip_keywords(pending.pop()))
+        segment = pending.pop()
+        kept = strip_keywords(segment)
+        raw, _ = split_redirects(kept)
         prefix, words = strip_prefix(raw)
-        _settings(raw, words, result)
+        _settings(raw, words, result, "coproc" in segment[:len(segment) - len(kept)])
+        if words and basename(words[0]) == "let":
+            _arithmetic(["((", *words[1:]], result)
         for text, reparsed in _texts(prefix, words):
             if text == SHELL_STDIN and text not in raw:
                 continue
             if reparsed and _dynamic(text):
                 result[_GLOBAL] = "$"
             try:
-                pending.extend(reversed(segments(tokens(text))))
+                inner = tokens(text)
+                pending.extend(reversed(segments(inner)))
             except ValueError:
                 result[_GLOBAL] = "$"
+                continue
+            _arithmetic(inner, result)
     return result
