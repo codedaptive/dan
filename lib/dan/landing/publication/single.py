@@ -17,6 +17,7 @@ from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
 from dan.landing.publication.end_published_set import end_published_set
 from dan.landing.publication.follow_checked_out_base import follow_checked_out_base
+from dan.landing.publication.publish_refused_text import publish_refused_text
 from dan.landing.reach.dependencies import reach_with_unplaced
 from dan.landing.review.publications import ask_review
 from dan.landing.shared.commands import GATE, die
@@ -127,12 +128,11 @@ def publish_landing(
             GATE,
         )
     if refused:
-        publication_reset.reset_landing(ports, team, rec, folder, origin=refused.position, step=step)
+        position = publication_reset.reset_landing(ports, team, rec, folder, origin=refused.position, step=step)
         checks_owed.file_placeless(ports, team, rec)
         die(
             ports,
-            f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
-            f"the moved {base} (accept-positions), land it again from G6: land-change {rec['change_id']}",
+            publish_refused_text(refused, position, base, f"land it again from G6: land-change {rec['change_id']}"),
             GATE,
         )
     if target != expected and (published is None or recheck):

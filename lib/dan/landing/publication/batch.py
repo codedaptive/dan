@@ -18,6 +18,7 @@ from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
 from dan.landing.publication.follow_checked_out_base import follow_checked_out_base
+from dan.landing.publication.publish_refused_text import publish_refused_text
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.records import save_record
 from dan.landing.validation.checkout import move_live_checkout
@@ -96,12 +97,11 @@ def publish_batch(
         _without(ports, team, rec, left, folder, expected, step)
         return
     if refused:
-        publication_reset.reset_landing(ports, team, rec, folder, origin=refused.position, step=step)
+        position = publication_reset.reset_landing(ports, team, rec, folder, origin=refused.position, step=step)
         checks_owed.file_placeless(ports, team, rec)
         die(
             ports,
-            f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
-            f"the moved {base} (accept-positions), land the batch again from G6: land-change --all",
+            publish_refused_text(refused, position, base, "land the batch again from G6: land-change --all"),
             GATE,
         )
     members = landing_membership.landing_members(rec)
