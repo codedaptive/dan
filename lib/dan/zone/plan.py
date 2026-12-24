@@ -6,13 +6,7 @@ from dan.zone._pytest_name import _is_py_test
 from dan.zone._runs_under_pytest import _runs_under_pytest
 from dan.zone.storage import children, is_dir, is_file, matches, walk
 
-# test-one: the repo-level `make test-one DIR=...` for a repo zone.mk reaches only through
-# MAKEFILES, with no root Makefile of its own.
-# zone.mk defines the make rule only in such a repo and calls this.
-# Folders, besides dot folders, that the search for a Python test file skips before
-# deciding to run pytest on a folder: build output, caches, dependencies. pytest then
-# collects with its own rules. cargo_group_tests' walk for .rs files skips them too.
-TEST_ONE_SKIP_DIRS = {"__pycache__", "node_modules", "cargo-target", ".build"}
+TEST_ONE_SKIP_DIRS = {"__pycache__", "node_modules", "cargo-target", ".build", "build", "dist", "venv"}
 
 
 # The repo's unit, integration and validation test folders and the group each belongs to: the defaults of a

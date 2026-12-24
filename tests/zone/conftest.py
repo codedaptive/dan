@@ -22,7 +22,8 @@ def plan_tree(tmp_path, zone_ports):
         "tests/run.sh", "zone/tests/test_tool.py", "zone/tests/guard.sh", "zone/tests/integration/land-alpha.py",
         "zone/tests/integration/test_flow.py", "zone/tests/integration/conftest.py", "zone/tests/unit/land-unit.py",
         "zone/tests/validation/land-docs.py", "zone/integration/land-not-kind.py",
-        "zone/sub/tests/integration/land-deep.py"), ""))
+        "zone/sub/tests/integration/land-deep.py", "pkgbuild/build/test_b.py", "pkgbuild/dist/test_d.py",
+        "pkgbuild/venv/test_v.py"), ""))
 
 
 @pytest.fixture
