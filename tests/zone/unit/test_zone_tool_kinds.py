@@ -131,13 +131,19 @@ def test_cmd_test_records_only_enabled_kind(zone_ports, tmp_path, patch_zt, swit
         "skipped 1 test file(s) in pkg/tests/integration: the integration group's",
         "skipped 1 test file(s) in pkg/tests/validation: the validation group's",
     ], id="owned-folder-kinds-unset"),
+    pytest.param("unit", None, ".", ["."], [], [], id="root-test-only"),
 ])
-def test_folder_run_leaves_out_other_kinds(checkout, group, owns, target, targets, ignored, skipped):
+def test_folder_run_leaves_out_other_kinds(zone_ports, group, owns, target, targets, ignored, skipped):
     from dan.model.process import Result
+    from dan.testing.zone import Checkout, sample_checkout
     from dan.zone.cmd_test_one import cmd_test_one
 
-    for kind, name in (("unit", "u"), ("integration", "i"), ("validation", "v")):
-        checkout.write(f"pkg/tests/{kind}/test_{name}.py", "def test_x(): pass\n")
+    if target == "." and owns is None:
+        checkout = Checkout(zone_ports, {"test_root.py": "def test_x(): pass\n"})
+    else:
+        checkout = sample_checkout(zone_ports)
+        for kind, name in (("unit", "u"), ("integration", "i"), ("validation", "v")):
+            checkout.write(f"pkg/tests/{kind}/test_{name}.py", "def test_x(): pass\n")
     p = checkout.ports
     for name in ("CODETEAM_KINDS_BY_NAME", "PYTEST_ARGS", "CODETEAM_OWNS"):
         p.env.pop(name, None)

@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from dan.zone._pytest_name import _is_py_test
+from dan.paths.is_test_name import is_test_name
 from dan.zone._runs_under_pytest import _runs_under_pytest
 from dan.zone.storage import children, is_dir, is_file, matches, walk
 
@@ -44,17 +44,17 @@ def _repo_script_kind(path, *, ports):
     name = path.name
     if name.endswith(".sh"):
         return "sh"
-    if name.endswith(".py") and not _is_py_test(name) and name not in REPO_TEST_NOT_SCRIPTS:
+    if name.endswith(".py") and not is_test_name(name) and name not in REPO_TEST_NOT_SCRIPTS:
         return "py" if _runs_under_pytest(path, ports=ports) else "script"
     return None
 
 
 def _py_tests(folder, rel, *, ports):
-    """Yield the Python test files (_is_py_test) anywhere below folder, as paths under rel, lazily so a caller that
+    """Yield the Python test files anywhere below folder, as paths under rel, lazily so a caller that
     only asks whether there is one stops at the first."""
     for here, dirs, files in walk(folder, ports=ports):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in TEST_ONE_SKIP_DIRS)
-        yield from (str(Path(rel) / Path(here).relative_to(folder) / f) for f in sorted(files) if _is_py_test(f))
+        yield from (str(Path(rel) / Path(here).relative_to(folder) / f) for f in sorted(files) if is_test_name(f))
 
 
 def _other_kind(path, norm, group, *, ports):
@@ -99,8 +99,6 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, ports):
             for sh in sorted(matches(shdir, "*.sh", ports=ports)):
                 if is_file(sh, ports=ports):
                     shells.append((str(Path(rel) / sh.relative_to(path)), sh))
-        # The repo test folders at or below the path, then the kind folders of the path's own tests folder (the path
-        # itself when it is named tests) and the path itself when it is one; each folder once.
         own_tests = norm if path.name == "tests" else os.path.join(norm, "tests")
         candidates = [*REPO_TEST_FOLDERS, *(os.path.join(own_tests, k) for k in KIND_FOLDERS), norm]
         for folder in dict.fromkeys(os.path.normpath(c) for c in candidates):
@@ -119,7 +117,7 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, ports):
         kind = _repo_script_kind(path, ports=ports) if folder_group else None
         if kind:
             script(rel, kind, folder_group, gate=owned)
-        elif path.suffix == ".py" and (not owned or _is_py_test(path.name)):
+        elif path.suffix == ".py" and (not owned or is_test_name(path.name)):
             runs.append(("py", rel))
         elif path.suffix == ".sh" and (not owned or path.parent.name == "tests"):
             shells.append((rel, path))
@@ -129,7 +127,6 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, ports):
     for sh, sh_path in shells:
         if Path(sh).name == "run.sh":
             skipped.append((sh, "run.sh"))
-        # sh_path is None for a repo test folder's script, which its folder's gate already placed.
         elif kinds and sh_path and (sh_kind := ports.rules.shell_skip_kind(sh_path, sh, group, files=ports.files)):
             skipped.append((sh, sh_kind))
         else:
