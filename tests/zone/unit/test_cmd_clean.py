@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.zone.cmd_clean_tree import clean_tree
+from dan.zone.clean_tree import clean_tree
 
 
 @pytest.mark.parametrize(
