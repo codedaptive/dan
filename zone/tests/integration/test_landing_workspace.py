@@ -134,6 +134,7 @@ def test_lock_closes(case):
                 assert (record.tool, record.reason, record.folder) == (
                     "ccdan", "lock-wait", f"{TREE / 'lock'} pid 4242"
                 )
+                assert record.minutes_lost == pytest.approx(5 / 60)
     except RuntimeError as exc:
         assert case == "exception" and str(exc) == "boom"
     else:
