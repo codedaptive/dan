@@ -17,6 +17,7 @@ from dan.landing.main.cli import parser
     pytest.param(["alpha-bisect", "abc"], "invalid choice", id="alpha-bisect"),
     pytest.param(["migrate", "plan"], "invalid choice", id="migrate"),
     pytest.param(["doc-fix", "wo", "-m", "fix"], "invalid choice", id="doc-fix"),
+    pytest.param(["wo-pull", "wo"], "invalid choice", id="wo-pull"),
     pytest.param(["queue", "--waiting-on", "name"], "unrecognized arguments", id="queue-waiting-on"),
     pytest.param(["queue"], None, id="queue"),
     pytest.param(["validate-run"], None, id="validate-run"),
