@@ -19,6 +19,7 @@ def test_folder_verbs(history, tmp_path, verb):
     if verb == "need":
         assert git.sparse_paths(folder) == ("a",)
         assert history.widen_folder(folder, ["a", "b"]) == ("b",)
+        assert wuji.needs == [(folder, ("b",))]
         assert git.sparse_paths(folder) == ("a", "b")
         assert git.working(folder).files["b/file"] == b"base\n"
     else:
@@ -38,7 +39,7 @@ def test_request_collapses_need(flow, tmp_path):
     configured_history(flow, tmp_path, tree={path: path for path in [*x, f"{parent}/extra", *c]})
     folder = tmp_path / "request"
     flow.add_request_folder(tmp_path, tmp_path / "zone", folder, "name", "zone/a", [*x, *c])
-    assert flow.wuji.needs == [(folder, x[-1]), (folder, "c")]
+    assert flow.wuji.needs == [(folder, (x[-1],)), (folder, ("c",))]
     assert [flow.git.working(folder).files[path].decode() for path in c] == c
 
 
