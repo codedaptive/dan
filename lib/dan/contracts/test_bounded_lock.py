@@ -1,4 +1,7 @@
 # codechi:test zit
+import tomllib
+from pathlib import Path
+
 import pytest
 
 from dan.failures.bounded_lock import bounded_lock
@@ -33,6 +36,7 @@ def test_bounded_lock(request, files, lock_clock, record_folder, wait_clock, cas
     }[case]
     if case == "free_truncate":
         files.write_text(path, "stale\n")
+    holder_at_release = []
     if case not in ("free", "free_truncate"):
         holder = files.lock(path)
         assert holder is not None
@@ -40,19 +44,29 @@ def test_bounded_lock(request, files, lock_clock, record_folder, wait_clock, cas
             files.write_locked(holder, '{"pid": 4242}')
         delay = {"held_then_released": 0.05, "held_past_bound": 0.2,
                  "default_bound": 1801, "past_bound_truncate": 0.2, "past_bound_log_fails": 0.2}[case]
-        call_later(delay, lambda: files.unlock(holder))
+        def release_holder():
+            if case == "past_bound_truncate":
+                holder_at_release.append(files.read_text(path))
+            files.unlock(holder)
+
+        call_later(delay, release_holder)
 
     with bounded_lock(files, lock_clock, path, log=log, **options) as token:
         assert isinstance(token, int)
         assert files.lock(path, timeout=0) is None
         if case in ("free_truncate", "past_bound_truncate"):
             assert files.read_text(path) == ""
+        if case == "past_bound_truncate":
+            assert holder_at_release == ['{"pid": 4242}']
         if case in ("held_past_bound", "default_bound", "past_bound_truncate"):
             lines = files.read_text(log).splitlines()
             assert len(lines) == 1
             record = parse_fault_line(lines[0])
             assert record is not None
             assert record.tool == "ccdan"
+            assert record.version == tomllib.loads(
+                (Path(__file__).resolve().parents[3] / "pyproject.toml").read_text(encoding="utf-8")
+            )["project"]["version"]
             assert record.reason == "lock-wait"
             assert record.folder == f"{path} pid 4242"
             assert record.minutes_lost == (30.0 if case == "default_bound" else 0.0008333333333333334)
