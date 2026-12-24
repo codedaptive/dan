@@ -8,9 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from dan.paths.mail_hosts import mail_hosts
-from dan.paths.mail_outbox import mail_outbox
-
 
 @pytest.mark.parametrize('with_link', [pytest.param(True, id='with-link'), pytest.param(False, id='without-link')])
 def test_forwarder_link_log(tmp_path, with_link):
@@ -20,12 +17,12 @@ def test_forwarder_link_log(tmp_path, with_link):
     ssh = tools / 'ssh'
     ssh.write_text('#!/bin/sh\nprintf delivered\n')
     ssh.chmod(0o755)
-    hosts = mail_hosts(tmp_path)
-    hosts.parent.mkdir(parents=True)
-    hosts.write_text(json.dumps({
+    devlop = tmp_path / 'devlop'
+    devlop.mkdir()
+    (devlop / '.codeteam-hosts.json').write_text(json.dumps({
         'machines': {'omega': {'local_name': 'omega', 'ssh': 'claude@omega'}}
     }))
-    outbox = mail_outbox(tmp_path)
+    outbox = devlop / '.codeteam-mail-outbox'
     outbox.mkdir()
     entry_path = outbox / '0001-1.json'
     channel = tmp_path / 'chan/link-x.log'
