@@ -66,6 +66,16 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
            - **An info flag on a refused command** (Coord-buildq #48184; ADR 0211 amendment 5). `prove`, `run` or
              `tests-for` with `--help`, `-h`, `--version` or `-V` prints and runs nothing, so it is admitted. The set
              is one, kept once in code, and both the zone guard and slot admission read it.
+             - **Where the flag must stand** (FIX-FORWARD tptsnkur#121; hooks' `Chose:` line; ADR 0237). It counts
+               only after the verb and before any `--`, since what follows `--` belongs to the command being run.
+               For `run`, it counts only as the first word after the verb, because a later word may already belong
+               to the command being run.
+             - Both readers follow this one rule. A flag anywhere else leaves the call refused.
+             - Two gaps in the code on develop-1.x are fix-forwards, not spec:
+               - the guard keeps its own two-flag set (`jin_off_refusal.py:12`, `--help` and `-h`), not
+                 `CCJIN_INFO`;
+               - slot admission counts a flag before the verb, and for `run` anywhere before `--` (`jin_off.py:45`,
+                 `client._flags`).
            - Isolated tests of Jin itself: Jin's own product tests, and a `ccjin` call in a repository outside the
              team's trees, such as a fixture under `$TMPDIR`.
            - A `jin = 2` team, which is unchanged.
@@ -1263,11 +1273,30 @@ Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into f
      - Every reader, the Director included, reads it by that subject and predicate, through the milestone reader in
        the writer's own store. It never reads it through the decisions reader, which takes only `decided` and
        `decision needed`, so decisions and milestones are never mixed.
-     - A search that comes back incomplete, and a retirement that timed out, are tool faults (§28). They are never
-       read as "no status".
+     - A search that comes back incomplete is a tool fault (§28), never read as "no status". So is a retirement that
+       failed, unless its read-back settles it (the next bullet).
      - A fact filed by hand under another subject, such as `milestone status <team>` as the subject, is not read.
        It is left as it is: no live fact is retired to fix this.
      - Dan 2.x shares this form, through creator.
+   - **A retire that fails is settled by reading it back** (runtime's decide-file-before-retire, 78e1e8ef1 and
+     1c82774aa; FIX-FORWARD qwokonzp#154, Orc-Dan #49847; ADR 0236). This holds for `codeteam decide` and
+     `codeteam milestone`, which share one store. The new fact is already filed and read back active before any
+     retire. When a retire call fails or times out, the writer reads that subject and predicate's timeline back
+     (`moot_fact_timeline`):
+     - **Settled.** The read is complete and shows the old fact `withdrawn` or `retired`. The retire is done: the
+       command exits 0 and writes one stderr line, `<program>: filed; older entry retired per read-back: <the
+       call's failure>`.
+     - **Still active.** The old fact reads `active`. The command exits 1 with `<program>: filed, but older entries
+       were not retired: <the call's failure>; fact <id> is still active`. After a timeout, the line adds that the
+       outcome is unknown.
+     - **Unknown.** The read fails or is incomplete, the fact is not in it, or it shows any other state. The command
+       exits 1 with the same `filed, but older entries were not retired` line, which names the outcome as unknown
+       and the read-back's reason.
+     - The writer stops at the first retire it cannot settle, and later old facts are left for the next run.
+     - A filing that MOOT did not confirm exits 1 with `<program>: moot did not confirm the <noun> was filed:
+       <reason>`, and retires nothing.
+     - Before this, every failed retire exited non-zero, even when MOOT had done it. A settled retire is a fact read
+       back complete, not missing evidence, so it is no tool fault (§28 step 1).
 2. On every wake the designer reads the current milestone, checks it against the landing records (its work orders landed, open, bounced; `codeteam-land <m> queue`; `findings --open`) and chases what blocks it. It reports to Bob on the milestone only: done, in progress, blocked on whom, and the decisions it needs.
 3. Only Bob changes the plan: the current milestone, its done condition or the order. A new idea goes to a `next review <team>` fact, brought to Bob when the milestone is done or when he asks.
 4. The designer starts no work order or brief outside the current milestone.
@@ -1377,21 +1406,25 @@ Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way
           that source, never from the composition. Its findings are judged on its own diff's paths, as any
           tool-check's are. An empty own diff is could-not-run, never a pass (zone/docs/SPEC.md, "An empty own diff
           is not a pass").
-        - It records one row per source, keyed by the composition id: the sorted pins and the composed tree. The
-          rule digest and cctao version key each row, as they key every record (§5 step 1).
+        - It records one row per source, keyed by the composition id: the composed tree and each source's own
+          patch (its pin against its base, compared byte for byte), never the pins' commit IDs (creator #50333;
+          ADR 0247). The rule digest and cctao version key each row, as they key every record (§5 step 1).
      4. Run `codeteam-land <manifest> join <wo>` again in each source. The join takes a source's row only when its
-        folder's HEAD equals its pin and the row is for the current composition id.
+        folder's HEAD has the row's composed tree and the source's own patch is the row's.
 
-     No recut is made and no pass is borrowed. A moved pin or a changed tree is a new composition id and voids every
-     row: nothing carries by ancestry and nothing is relabelled. Each row names its own source, so no source passes
-     on another's diff. Three cases follow from that rule (creator #47769 and #47770, Orc-Dan #47782; ADR 0222
-     amendment 1):
-     - **An earlier member joins.** A joined source's pin is the commit its join put on its zone. When the join was
-       plain, with its zone unmoved, that commit is its pin, the composition id is unchanged, and the other rows
-       stand. When the join replayed it onto a moved zone, its pin is a new commit, so the id is new and every row
-       still unused is void. `tool-check --set` then runs again on the remaining sources' pins and the joined
-       commit. A source already joined needs no new row. A remaining source that a forward partner move puts on a
-       new merge (step 3) has a new pin anyway.
+     No recut is made and no pass is borrowed. A changed composed tree or a changed own patch is a new composition
+     id and voids every row: nothing carries by ancestry and nothing is relabelled. A new commit ID over the same
+     trees is not a change, and the rows stand: a check runs again only when the files it covers change (charter,
+     always-true 7; §1 principle 7, as a Tao-check record already carries on a byte-identical own patch). Each row
+     names its own source, so no source passes on another's diff. Three cases follow from that rule (creator #47769
+     and #47770, Orc-Dan #47782; ADR 0222 amendment 1; ADR 0247):
+     - **An earlier member joins.** A joined source's pin is the commit its join put on its zone. When the join
+       changed no tree, whether plain or replayed onto a zone whose own content did not change, the composition id
+       is unchanged and the other rows stand, even though the commit IDs are new. When the replay brought in
+       content the zone gained meanwhile, the composed tree is new and every row still unused is void.
+       `tool-check --set` then runs again on the remaining sources' pins and the joined commit. A source already
+       joined needs no new row. A remaining source that a forward partner move puts on a new merge with new content
+       (step 3) has a new composed tree anyway.
      - **A path more than one source changes**, a shared `Cargo.lock` included. No file belongs to one source. A
        path is judged in the row of every source whose own diff changes it, on the lines each one's own diff
        changes. The composed file must come from a clean merge of the pins, with no hand resolution, so no line in
@@ -1973,6 +2006,10 @@ at promote or publish (step 5).
 
 1. **The docs queue.** Each repository has one queue, `<team root>/land/docs-queue.jsonl`, one line per job. G8 adds
    one job per squash it published, in landing order. A job names the squash's change ID, its commit, and the request orders it carries. A
+   job's commit is that squash's own landed commit, the `landed` of its published row: its land merge on integration, or
+   the squash itself when it fast-forwarded, or the hotfix commit. It is never the publish target that a batch's members
+   share, so the docs seat reads `<commit>^1..<commit>` and sees that squash alone (land ff-docs-job-commit, 26c5dcea0;
+   Orc-Dan #50589; ADR 0248). A single publish's landed commit is its target. A
    hotfix (§22) adds a job the same way, and so does a squash `accept-positions` records with its trailers (§22 step 4,
    "A hotfix made by hand gets its published row"; Coord-land #42859, ADR 0173). The docs seat's own commits (step 3), and the landing tool's own cuts (§8
    step 6), add none.
@@ -2303,9 +2340,13 @@ section governs. ADR 0169 records the calls made here.
      | One child of the mirror run (§25 step 3): a git push, a per-branch retry or the sweep | 20 min | Its process group is killed, and the run logs `mirror-overrun` and goes on to its next child. |
      | The whole mirror run | `mirror_min` (60 min) | The running child's process group is killed, the run logs `mirror-overrun` and ends, and it writes no success record. |
      | A required `ccwuji save-push` checkpoint (§32 step 3) | 10 min | Killed and logged as `save-push-timeout`; the step does not advance (§32 step 4). |
+     | A mail forward to another team (`codeteam2 say` run by the forwarder) | 15 s | Logged as `forward-timeout`. The message stays `queued`, and the loop retries it. |
 
    - **Any other run,** such as G9's validation or a long build, gets its wall time from its team. Until it has one,
      the two silence rows cover it.
+   - **The mail forward's key** (FIX-FORWARD yvvvxmuq#19; ADR 0237). A team sets it as `[v2] forward_timeout_s`.
+     Until loop's code reads that key, the 15 s default is fixed (`lib/dan/cli/forward.py:11`), so the key is a loop
+     order.
    - **A pass stands when the restore after it fails** (Orc-Dan #45525, creator #45481; ADR 0199).
      - A zone test run's pass is recorded as soon as its tests pass, for the commit they ran on.
      - The folder restore that follows waits on a held lock as any wait does, and any other refusal it meets is a named
@@ -2353,7 +2394,16 @@ section governs. ADR 0169 records the calls made here.
 8. **Creator not active.** A request to creator with no answer in 10 minutes counts as creator not active. The
    orchestrator then publishes the fast fix itself, with `codeteam-land <manifest> hotfix` (§22 step 1), as house
    rule 1's decision A allows.
-9. **Done when:**
+9. **The loop's disk alarm** (`lib/dan/policy/disk_alarm.py`; FIX-FORWARD yvvvxmuq#17; ADR 0237). It stops nothing
+   and holds nothing, as this section requires. The tool measures, and no agent checks disk space (the rules file's
+   disk rule).
+   - **When it fires.** When the team root's free space falls under 100 GB (decimal: GiB × 2^30 / 1e9), the loop
+     sends one `DISK LOW: <n> GB free for <root>, under 100 GB` alarm, to creator and to Bob only. Exactly 100 GB is
+     not under.
+   - **Once per crossing.** It fires once as free space falls through 100 GB. It re-arms only after free space has
+     stayed at or over 100 GB for 2 hours, which outlasts a Time Machine snapshot's swing.
+   - **An unreadable reading** keeps the last crossing state.
+10. **Done when:**
    - the join runs wide when ccting cannot answer, and labels and logs the fault;
    - a request branch has its zone as its upstream, and the join rebases the request before it proves with `--base`;
    - a rule finding passes tool-check as a warning, and is counted;
@@ -2684,6 +2734,9 @@ separate review of the push.
      - The reader answers whether the team is switched in effect: true only when `save_push = true` and the team has
        a checkpoint remote, which rules out `local_only = true` and `heads_remote = "none"` (step 2). So no caller
        checks those keys again.
+     - **`save_push = true` with no checkpoint remote is not switched** (runtime #49978, Orc-Dan #49987; ADR 0239).
+       A team such as forge, with `heads_remote = "none"`, pushes nothing, so it is treated as unswitched: the loop
+       sweeps its request branches, the cron branch sweep stays off, and the ADR 0195 mirror job runs.
    - **On a switched team, the timed mirror stops.** There is no hourly job and no new `refs/backup`, and the loop
      writes one line saying so. Backups already written stay readable for restore.
    - **The local sweep moves to the cron sweep.** `branches_swept_by_loop` answers false on a switched team, so the
@@ -2819,7 +2872,22 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
      plugin's hooks are trusted under the plugin's name (`[hooks.state."mootx01@mootx01:…"]` on this Mac), once per
      plugin content.
    - SessionStart records the seat's thread id for resume and mail. A hook receives it as `session_id` in its input
-     (capture D8).
+     (capture D8). The record is step 7's thread record.
+   - **The map** (tptsnkur#107; ADR 0244). One file, `share/claude-hooks/codex-map.json`, states which Dan hook runs
+     on which Codex event, and the plugin's hooks follow it. Its keys:
+     - `codex`: the Codex version the map was captured on (`0.179.0`);
+     - `entry`: the one entry script, `share/claude-hooks/codex-hook.py`;
+     - `entries`: one object per mapped hook, `{hook, args, event, matcher, timeout}`. These are the Dan hook's
+       file name, its arguments, the Codex event, a regex on the tool name (or null for every tool), and the timeout
+       in seconds;
+     - `not_mapped`: one object per Dan hook with no Codex entry, `{hook, why}`.
+   - **How a mapped hook is called** (tptsnkur#107; ADR 0244). Each entry runs `codex-hook.py <hook> <args>...`
+     with the event's input on stdin.
+     - Outside a Dan session (no `CODETEAM_SESSION`, `CCDAN_SESSION` after §30's flip), it exits 0 and runs nothing.
+     - A hook name holding `/`, or naming no file beside the entry script, writes one guard-log error line and exits
+       0.
+     - Otherwise it runs the hook with the same stdin and arguments, turns the hook's output into Codex's answer
+       for that event (`dan.hooks.codex_answer`), and exits with the hook's exit.
    - Codex reports unified exec to a hook as tool `Bash`, and `apply_patch` as itself. Its spawn and wait tools
      arrive as `collaborationspawn_agent` and `collaborationwait_agent`, which the effort guard below matches.
    - Codex clamps a SessionEnd hook to 3 seconds, so Dan's SessionEnd work must finish within that.
@@ -2878,6 +2946,10 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
    - **The one limit is `write_stdin`** (Coord-hooks #45718): input typed into a shell that unified exec already
      opened is not a new tool call. The PATH shims cover the commands it runs, and its file writes are the coverage
      gap the first paragraph names, closed by hooks at the check Dan already runs on a request's changed paths.
+   - **`shell_command` is not mapped** (Coord-hooks #50046, tptsnkur#110; ADR 0240). No capture shows PreToolUse
+     firing for Codex's `shell_command` tool: the one shell capture names the tool `Bash`. So it is a documented
+     limit like `write_stdin`, covered by the PATH shims, and hooks maps nothing for it. When a capture shows it
+     firing, mapping it is a hooks change under this step.
    - Codex has no WorktreeCreate or WorktreeRemove event. Dan's folders are cut and removed by Dan's own tools, and
      a Codex seat is never started with `--worktree`, so no Dan hook needs those events.
 6. **MCP.** With the installer's yes for Codex, Dan adds a server its seats need with `codex mcp add` or in the
@@ -2899,7 +2971,15 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
      the same way.
    - **Pane typing needs a pause.** An Enter sent right after the typed text is lost, so loop waits 1 s before it
      sends Enter.
-   - Loop keeps the thread id in the seat's session record, beside a `harness` field.
+   - **The thread record** (tptsnkur#106; ADR 0244). The SessionStart hook `codex-thread.py` writes the seat's
+     thread beside its context record: the context record's path (`dan.paths.context_state_path`) with the suffix
+     `.thread.json`. That is `<worktree's parent>/ledger/ctx-state.thread.json` for a seat with a worktree, else
+     `<home>/run/ctx/<manifest stem>-<seat>.thread.json`.
+     - It holds `{"harness": "codex", "thread_id": <the hook input's session_id>, "source": <its source>}`, and is
+       not written when the input has no `session_id`.
+     - Loop reads it through the same path function (`codex_thread_id`). It takes the thread only when `harness` is
+       `codex` and `thread_id` is a non-blank string, and it keeps that thread in the seat's session record. Otherwise
+       it has no recorded thread for the seat.
    - Pane states for patrol, agent-check, the Escape retry and the status line are read from the pane, as on Claude
      Code. Their Codex text patterns are loop's, taken from the CLI.
    - Compaction is Codex's `/compact` and its automatic compaction. The refocus step before it is loop's prompt, as on
@@ -2947,6 +3027,18 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
     and the reader does not depend on `session_meta.source` (`cli` when embedded). Codex is moving
     its history into SQLite (`codex migrate-rollouts`). The reader reads the rollout files while Codex writes them,
     and each preflight checks that the version in the install record still writes them.
+    - **Cost** (`read_codex_rollout`) takes token usage from `token_count` events only.
+    - **The turn reader** (`dan.transcripts.read_codex_turn`, shared 27eaa860a; Orc-Dan #50053, tptsnkur#108; ADR
+      0245). Hooks' context and stop checks read a Codex seat's last turn through it, as they read a Claude Code
+      transcript. From a rollout's bytes it returns `CodexTurn(context_tokens, reply, tool_calls)`:
+      - `context_tokens`: `last_token_usage.total_tokens` of the newest `token_count` event, which is the context
+        window now, not the session's running total. It is None when there is no such event.
+      - `reply`: the last non-blank assistant reply since the newest user message, from the `output_text` parts of
+        an assistant `response_item` message, joined with spaces.
+      - `tool_calls`: each `function_call` or `custom_tool_call` `response_item` since that user message, in order,
+        as `CodexToolCall(name, input, text)`. A function call gives its name, prefixed `<namespace>__` when it has
+        a namespace, and its JSON arguments as `input` (`{}` when they do not parse to an object). A custom tool call
+        gives its name and its raw `input` as `text`.
 11. **Install and trust.** `ccdan install` (§25 step 4) offers Codex when it finds the Codex binary. It records the
     answer as `codex` in the `[harness]` table (§25 step 1), with the binary's path and version (0.179.0 on this Mac).
     - **With a yes:**

@@ -1,0 +1,34 @@
+# 0241: The zone guard judges what a runner runs; a script's later words are data
+
+- **Status:** accepted. The SPEC line goes into `lib/dan/hooks/zone_guard/SPEC.md`'s runner list in hooks' docs
+  pass, as ADR 0178's lines did.
+- **Date:** 2026-12-24
+- **Who decided:** the designer, taking Orc-Dan's recommendation (#50078, on hooks #50051, Kong's sev 1 residual
+  of ff-sec-target-first 7e302d2fc). This replaces my answer to Coord-hooks #50094, which made every later word data.
+
+## What changed in the spec
+
+The zone guard's SPEC names, once, the runners whose arguments are a command they execute. Today they are xargs,
+`find -exec`, the shells and the other wrappers its runner list names. This ADR adds `parallel`, `docker exec`,
+`docker run` and `kubectl exec`. For each of them:
+- **The command line it runs is judged.** The words after the runner's own options and operands are judged as a
+  command line, as the guard already judges what xargs or `find -exec` runs. So a shell, a quoted `SHELL` word
+  with `-s` fed by stdin, or another wrapper there is judged like one typed directly.
+- **After that command's own program, the program's arguments are data,** unless that program is itself a runner or
+  a shell. The same rule applies one level down.
+
+**A script's argv is data.** `python3 t.py <words>`, and any interpreter given a script operand, passes the words
+after the script to the script as argv. The interpreter does not run them, so the guard treats them as data. What
+the script does with them is a script-file matter (Q-dan-guard-scripts, open with Bob).
+
+## Why
+
+- **The difference is what the tool does with its arguments.** parallel runs its arguments as commands, and docker
+  and kubectl exec run theirs as a program with its argv. python3 hands them to a script as strings. A guard that
+  already re-judges what xargs runs, but not what parallel runs, has a hole of the same shape it closed for xargs.
+- **These are forms an agent reaches for,** not lines built only to get past the guard. So they are in scope under
+  either answer to Q-dan-guard-threat-model.
+- **Data after a script operand keeps scripts usable.** Refusing a script's later words would refuse every script
+  that takes a variable argument (Coord-hooks #50052), which is the pinned control `python3 t.py -v`.
+- **One list, one place** (house rule 1). The runner list is the guard's one statement of which tools run their
+  arguments. A new runner is one line there, not a new check.

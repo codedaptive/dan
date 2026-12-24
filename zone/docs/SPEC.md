@@ -638,18 +638,29 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
 - `ZoneMove(status, conflicts, squash, squash_commit, error)`: a frozen dataclass, one zone's result of
   `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held, or ccwuji or a rereview answered busy: nothing ran for it, it moves at a later
   call); `"conflicted"` (ccwuji left the zone in place: its
-  replay conflicts; a zone ccwuji found already paused in its folder is `"conflicted"` with `conflicts` `{}`; its files are in `ccwuji status` there); `"refused"` (ccwuji's after-publish refused with exit 3, for a reason other than a busy op-log or a held lock, and did not move the zone; `error` carries ccwuji's text); or `"failed"` (a `JjError` in
+  replay conflicts; a zone ccwuji found already paused in its folder is `"conflicted"` with `conflicts` `{}`; its files are in `ccwuji status` there); `"refused"` (ccwuji's after-publish refused with exit 3, for a reason other than a busy op-log or a held lock, and did not move the zone, `error` carrying ccwuji's text; or `move_zones` refused the zone itself before calling ccwuji, `error` carrying its own text, as for a free zone whose squash origin already holds when no published zone is named); or `"failed"` (a `JjError` in
   this zone; the next zones still run). (`"requests"` is no longer answered.) `conflicts` maps the commit whose replay conflicts to its files (`"conflicted"`), or the old squash commit to the files ccwuji names (`"moved"` with `squash` `"conflicted"`); a `"failed"` zone keeps either when ccwuji stopped its folder; empty otherwise. `squash` is None (no squash out: none, or it is on origin or gone; also a zone left in place, or answered current with its squash still out and left alone, its approval standing), `"unchanged"` (S-3 holds: the caller
   re-records the approval against `squash_commit`), `"changed"` (the interdiff is not empty: Kong reviews it
   unless `kept_approval` keeps the approval, which it does when the only change since the commit he reviewed is his
   recorded fix),
   `"conflicted"` (the re-squash conflicted: back to the zone) or `"pending"` (a squash is out but no
   approved commit was given for the zone). `squash_commit` is the squash's commit ID after the move, or None.
-  `error` is the `JjError` text when `status` is `"failed"`, ccwuji's refusal text when it is `"refused"`, else None.
+  `error` is the `JjError` text when `status` is `"failed"`, ccwuji's refusal text when it is `"refused"`, and the
+  re-squash's refusal when the zone is `"moved"` but its squash could not be remade, so it stays `"pending"` at the
+  squash already out; else None. One such refusal is a zone commit holding both a carried and a held-back
+  `Wuji-Request`, which `squash --without` cannot split: the text names both (`<zone>: a zone commit holds carried
+  and held-back requests: <names>`). The zone did move, so it is never `"refused"`. The landing prints it as
+  `moved; the squash is pending: <error>`, and the coordinator settles the commit (ADR 0242).
 - `move_zones(repo, origin, folders, *, approved=None, run=None, try_lock=None, published=None, closed=None) -> dict`: moves every zone
   onto origin after a publish (§9.2, §9.3, S-2, S-3). `folders` maps each zone name to its folder; `approved` maps a
-  zone name to the commit ID Kong approved for its pending squash; `published` is required (the zone the landing published, as `zone/<z>`; a missing one raises
-  `ValueError("the published zone is required")` after the two ValueErrors below) and `ccwuji after-publish <published> --move <unpublished>...` moves the published zone and the unpublished zones of `folders` whose ZIT locks are free, all those locks held across the call; `closed` is not used (`ccwuji after-publish` takes no folder argument). Raises `ValueError("an origin revision is required")` for an empty `origin`,
+  zone name to the commit ID Kong approved for its pending squash; `published` is optional (the zone the landing published, as `zone/<z>`; None or `""` means the
+  landing published no zone, and every free zone is a `--move`; ADR 0239). A caller whose landing published a zone
+  names it, also when that zone's squash is already on origin (land's `owed_published`), since such a zone is otherwise
+  moved as an unpublished one. With no published zone named, a free zone whose squash origin already holds is left
+  out of the call and answered `"refused"`, with `zone <z>'s squash <c> is on origin: name it as the published zone`,
+  since ccwuji refuses a whole after-publish that would `--move` it; the other zones move, and it moves when a caller
+  names it. A busy answer still leaves every zone `"later"`, that one included (Coord-shared #50603, f56e9dd27;
+  ADR 0250). `ccwuji after-publish [<published>] --move <unpublished>...` moves the published zone and the unpublished zones of `folders` whose ZIT locks are free, all those locks held across the call; `closed` is not used (`ccwuji after-publish` takes no folder argument). Raises `ValueError("an origin revision is required")` for an empty `origin`,
   `ValueError("a zone name is required")` for an empty zone name. A zone answered moved or current is `"moved"`, one left in place is `"conflicted"` (its squash as it is; a zone ccwuji found already paused in its folder is `"conflicted"` with `conflicts` `{}`, its files in `ccwuji status` there), a
   zone ccwuji did not move is `"failed"` with `ccwuji after-publish did not move zone <z>` (ccwuji's refusal appended when ccwuji
   refused), or `"refused"` instead of `"failed"`, with the same text, when ccwuji's after-publish answered with a refusal (exit 3) that is neither busy nor a held lock, a zone whose folder ccwuji refused or failed is `"failed"` with ccwuji's refusal text, and while the published
@@ -1125,25 +1136,28 @@ Each call prints `ccjin run <words>`, then one line per check. The exit is 0 onl
 **The budget.** `zone-tool job submit` still refuses past `ZONE_WHOLE_BUDGET` plus grants (exit 5, the same text). The
 count of `whole[key]` rises only after a `zone-tool test` on a folder DIR, whatever its filter words, whose whole call (step 4) ran a check (`"answered": false`). The type-check call and the `--failed` calls
 never count, so one test counts at most one whole run. A run answered wholly from receipts costs nothing. Submit answers
-with no job and no guard when `ccjin status` says every selected check is proven. That status runs to its end. When it does not prove every selected check, the job is queued, and the runner runs it, or job submit's fallback does when no runner is live. On an owns lane the selected checks are its ids for the level.
+with no job and no guard when `ccjin status` says every selected check is proven. That status runs to its end. When it does not prove every selected check, the job is queued, and the runner runs it, or job submit's fallback does when no runner is live. On an owns lane the selection is the lane's zone at the level ("Reading the proof"; ADR 0251).
 A status selecting no check is not proven, nor is a nameless lane's zone or the repo root, nor a folder zone with no own checks at the level, nor a scope that is an existing file or a folder that is no zone (neither asks ccjin), so the job goes on and `zone-tool test` exits 8 (2 for a nameless lane; for a file or a folder that is no zone, the exit of its one ccjin run). The type-check guard
 (`ZONE_CHECK_CMD` / `make check`) and the whole-rerun lock do not apply: step 2's level-`unit` `command` checks and
 step 3's `--failed` run take their place.
 
 **Reading the proof.**
-- `zone-tool test-status` passes `ccjin status <args>` through: its exits 0 and 1 are kept, any other exit is 2; a ccjin that cannot start exits 2 with one line, `ccjin could not start: <error>`. With no args on a lane
-  listing `jin_checks`, or the orc zone listing `orchestrator_jin_checks`, the args are every id it lists: unit, zone, integration, then validation, each once. A lane listing no id
-  exits 2 with the line `ccjin: lane <name> lists no checks (jin_checks)` (the orc zone: `ccjin: the orc
-  zone lists no checks (orchestrator_jin_checks)`) and makes no ccjin call. On a nameless lane with no args it exits 2 with no ccjin call, the stderr line its one line; a session with no lane entry and no orc table runs a bare `ccjin status`.
-- `zone-tool covered` reads `ccjin status --level unit <zone>` (on an owns lane, the lane's unit ids in its place; a lane listing no unit
-  checks prints one line and exits 2; a folder zone with no own unit checks prints `not covered: no unit check is proven on this exact code` and exits 1; a nameless lane with its zone or the repo root as DIR exits 2 after the stderr line): exit 0 when at least one check is proven and none is
-  failed, hung, broken, disputed or not available, else 1. Push-up's record door reads it unchanged.
+- **A Jin 2.0 read is zone-wide** (zonetool #50652, Kong, via Orc-Dan #50687; ADR 0251). `ccjin proven` takes only
+  `--level` and `--zone`, so a lane's `jin_checks` ids (the orc zone's `orchestrator_jin_checks`) narrow no read.
+  `test-status`, `covered`, `commit-record` and `job submit`'s proven reading ask for the session's zone at the level,
+  the lane's zone on an owns lane, and every check Jin holds for that zone counts. A lane entry with `jin_checks` and
+  no `name` is still refused as these bullets say, exit 2 with no ccjin call, since it is a manifest error.
+- `zone-tool test-status` passes `ccjin status <args>` through: its exits 0 and 1 are kept, any other exit is 2; a ccjin that cannot start exits 2 with one line, `ccjin could not start: <error>`. On a nameless lane with no args it exits 2 with no ccjin call, the stderr line its one line; a session with no lane entry and no orc table runs a bare `ccjin status`.
+- `zone-tool covered` reads `ccjin proven --level unit --zone <zone> --json`, which runs, builds and writes nothing (Jin 2.0
+  has no `status` verb; zonetool #50579 via Orc-Dan #50589; ADR 0249). On an owns lane the zone is the lane's zone; a
+  nameless lane with its zone or the repo root as DIR exits 2 after the stderr line, with no ccjin call. Exit 0 when the
+  answer says the zone holds at the unit level for the code now; 1 when it says it does not, printing `not covered: no
+  unit check is proven on this exact code`; 2 when ccjin cannot start (`ccjin could not start: <error>`) or its answer
+  cannot be read. Push-up's record door reads it unchanged.
 - `zone-tool commit-record <commit>` reads `ccjin proven <commit>`'s level-`unit` checks: any failed exits 1; at least
   one proven and none failed exits 0; none proven exits 2 with `none: no clean unit-group record at <sha>`. `--key`
-  cannot narrow under ccjin; it is ignored, with one printed line.
-  On a lane listing `jin_checks` (the orc zone, `orchestrator_jin_checks`), only the checks whose id is in
-  its unit list count; a lane listing none exits 2 with `ccjin: lane <name> lists no unit checks (jin_checks.unit)`
-  (the orc zone: `ccjin: the orc zone lists no unit checks (orchestrator_jin_checks.unit)`). On a nameless lane it exits 2 with no ccjin call, the stderr line its one line.
+  cannot narrow under ccjin; it is ignored, with one printed line. On a nameless lane it exits 2 with no ccjin call,
+  the stderr line its one line.
 
 **Counting runs.** Each `ccjin run --json` that made or answered a check and did not exit 2 carries `saved.runs_made` and
 `saved.runs_answered` (SPEC-tatertot-stage5 4, 5.1 "Done when"). ccjin also appends one line to `~/.local/state/ccjin/savings.jsonl` for each `ccjin run` call that
@@ -1455,7 +1469,7 @@ In that mode a planned pytest file whose folder names a kind other than the run'
 does a `.sh` file, found in a tests folder, owned or given as DIR, whose `shell_test_kind` is another kind (its folder's,
 else `unit`; none, so it runs in every group, when it expands `$CODETEAM_TEST_GROUP` or `$GROUP`). A script or `.sh`
 file directly in a repo test folder runs only in that folder's group when found or owned, with or without this mode,
-and in any group when given as DIR. Such a `.py` file (not `conftest.py` or `__init__.py`) runs under pytest when it has test functions and no `__main__` or top-level `sys.exit`/`raise SystemExit` (`_runs_under_pytest`, the rule of orc's jin loops). It runs as `python3 FILE` when it has a `__main__`, a top-level `sys.exit`/`raise SystemExit` or a top-level `assert`. One with no test function and none of those is a helper module (`is_helper_module`; zonetool 79783fdfb, ADR 0225): it gets no leg in any group, whether found, owned or given as DIR, the run lists it skipped as `helper`, and test-one prints `<file> is a helper module (no test function, no __main__); no run`. An unreadable file is not a helper. A top-level `assert` is a check that runs when the file runs, so a file holding one is a script, never a helper (zonetool's fix-forward; until it lands, such a file reads as a helper). With or without this mode, an owned pytest file or folder (a
+and in any group when given as DIR. Such a `.py` file (not `conftest.py` or `__init__.py`) runs under pytest when it has test functions and no `__main__` or top-level `sys.exit`/`raise SystemExit` (`_runs_under_pytest`, the rule of orc's jin loops). It runs as `python3 FILE` when it has a `__main__` or a top-level `sys.exit`/`raise SystemExit`, or when it has a top-level `assert` and no test function. A file with test functions and a top-level `assert` runs under pytest, which runs the assert at import and the test functions too; `python3 FILE` would never call the test functions (land #50366; ADR 0246). One with no test function and none of those is a helper module (`is_helper_module`; zonetool 79783fdfb, ADR 0225): it gets no leg in any group, whether found, owned or given as DIR, the run lists it skipped as `helper`, and test-one prints `<file> is a helper module (no test function, no __main__); no run`. An unreadable file is not a helper. A top-level `assert` is a check that runs when the file runs, so a file holding one is a script, never a helper (zonetool's fix-forward; until it lands, such a file reads as a helper). With or without this mode, an owned pytest file or folder (a
 `CODETEAM_OWNS` entry of a `DIR=.` run) whose kind (`folder_kind`; for a folder, its own kind) is a named kind other
 than the run's group does not run either: each of its pytest test files is skipped with that kind. The run lists each skipped file in a `skipped N test file(s) in <folder>: the
 <kind> group's, and this run is <group>; run them with CODETEAM_TEST_GROUP=<kind>` line. A `make zone-test-one` of one such file as DIR sets that variable itself; with `CODETEAM_TEST_GROUP` on make's command line it is refused (exit 2, nothing submitted) with the environment spelling to use. For a folder run whose own

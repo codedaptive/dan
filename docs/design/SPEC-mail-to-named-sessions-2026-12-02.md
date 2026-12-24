@@ -37,6 +37,22 @@ There are two `say` commands:
        <text>` would.
      - `link:<assistant>` reaches that session in its own team the same way. This covers an assistant's own links.
      - Both go through the mail route when the other team runs on another machine.
+       - **Only a tool under the home is queued** (shared xvvklnup#261; ADR 0239). The other machine runs the queued
+         program from its own home, so the program must be an absolute path under the sender's home. Any other
+         program is refused with `mail for <machine> not queued: program <program> is not a path under <home>`, and
+         nothing is queued.
+     - **A manifest on another machine** (FIX-FORWARD yvvvxmuq#11; ADR 0237). A manifest link beside the sender's,
+       or in `teams/`, may point at a file that is not on this machine, so the link dangles here.
+       - It is still found, by its target's file name: `team-<team>/…/<team>.toml` names the team.
+       - The same holds for a TO on general that names that team's orchestrator.
+       - The message is queued only when the mail route names another machine for that team.
+       - When the route names this machine, or the target's name is not the linked team's, the command refuses as
+         below and sends nothing.
+     - **No hand-off state** (FIX-FORWARD yvvvxmuq#9; ADR 0237). The sender's store has no state of its own for a
+       message handed to the outbox. When the other side's `say` queued the message for another machine, the record
+       reads `delivered` with the note `queued for <machine>`, and the sender's printed line says so too. Delivery from
+       the outbox is the forwarder's work on that machine. A forward that failed or timed out stays `queued`, and the
+       loop retries it (SPEC v5.5 §28 step 3).
    - **Nothing on this side.** The message reaches no session of the sender's team, and the sender's general log
      does not mirror it.
    - **Refusal.** When no manifest names the other side, the command sends nothing. It refuses, and names the

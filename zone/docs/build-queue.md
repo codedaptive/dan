@@ -22,9 +22,10 @@ included. It exits 2 with its one `ccdan slot: ` line, creates no ticket, writes
 diagnostic commands, and a call in a repository outside the team's trees (Jin's own isolated tests), are not refused
 (SPEC v5.5 §1; creator #47000 and #47016; ADR 0211). The refusal needs a readable manifest that sets `land.jin = 0`
 explicitly. With no readable manifest the call is admitted as before (Coord-buildq #47063). Otherwise a call inside a held slot (`CODETEAM_SLOT_HELD`) runs at once for every tool, `ccjin` included. Every slot job
-records its tool's resolved path as `binary`. A second submit of the same command in the same worktree while the
-first is queued joins it, waits and ends with its exit. On every pass the runner settles queued slot jobs whose
-submitters have gone.
+records its tool's resolved path as `binary`. A second submit of the same command in the same worktree and the same
+working directory while the first is queued joins it, waits and ends with its exit. The working directory is part of
+the key for every tool, since the same argv in another folder can be another command (wtuv#116; ADR 0240). On every
+pass the runner settles queued slot jobs whose submitters have gone, by the gone rule below (wtuv#112; ADR 0240).
 
 **A joined call gets the first call's output.** The job keeps its tool's stdout in `Q/<ticket>.out` and its stderr in
 `Q/<ticket>.err`. A call that joined it writes both to its own stdout and stderr, byte for byte, and ends with the
@@ -171,8 +172,8 @@ prints the bytes freed per folder and in total.
 - **Team guarantee** (decision 555 in v2/DECISIONS.md): ahead of the classes, a team with a startable job waiting and
   no job running (any class, run or slot) starts one job: the first class in start order with a startable non-Jin job of
   that team, the oldest submitted there; when several teams qualify, the team whose job was submitted first goes first, and
-  each starts in the same decision. It may take the budget over its figure, and the ceilings and reservation do not
-  apply to it; it obeys the same holds as a class's next job (priced, not warm-held, not held by swap, and no running
+  each starts in the same decision. It may take the budget over its figure, and the ceilings, the reservation and
+  `DEV_CCJIN_SHARE` do not apply to it, nor to the quick lane, which obeys the same holds (xzpk#2; ADR 0240); it obeys the same holds as a class's next job (priced, not warm-held, not held by swap, and no running
   job in its worktree with the same port, per `share/codeteam_job_port.py`: the port is rust or swift for a zone test
   in a Cargo or Swift package (rust for a folder with `/rust`, swift for a missing worktree or folder), the folder for
   any other zone test; a repo job gets the port a zone test on its folder gets; every lane job shares one port,
@@ -288,7 +289,9 @@ prints the bytes freed per folder and in total.
   starts the child with it (a stuck `Q/.lock` stops that clean at the write that gave up, and the runner serves on).
 - **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (decision 160 in v2/DECISIONS.md).
 - **Fallback.** A `ccjin` slot call never falls back to running outside the queue, and neither does any test or check
-  zone-tool runs (ADR 0231): its fallback below runs under `codeteam-slot --always`. Otherwise each client falls back
+  zone-tool runs (ADR 0231): its fallback below runs under `codeteam-slot --always`. A `ccjin` call refused because
+  the queue cannot take it says so with the same words, `build queue unavailable (<why>); not run`, so a reader tells
+  a queue fault from a check result and from a fallback (xvvk#59; ADR 0240). Otherwise each client falls back
   on exactly these, with one line on stderr:
   - `codeteam-slot` at admission: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
@@ -373,8 +376,9 @@ job sits out its own steps and the others go on. The slot client's write of its 
 bound.
 
 An `xcodebuild` information flag or a cargo `--version`, `-V` or `--help` before any `--` runs the tool at once.
-A `ccjin prove` carrying `--help`, `-h` or `--plan` before any `--` asks only for information and runs at once,
-with no admission and no slot. Every other `ccjin prove` waits for its Jin lane or long-lane turn, and `ccjin tests-for`
+A `ccjin prove` or `ccjin tests-for` carrying an info flag of SPEC v5.5 §1 (`--help`, `-h`, `--version`, `-V`), or a
+prove carrying `--plan`, after the verb and before any `--`, asks only for information and runs at once, with no
+admission and no slot. The info flags are the one set slot admission and the zone guard read (wtuv#37; ADR 0240). Every other `ccjin prove` waits for its Jin lane or long-lane turn, and `ccjin tests-for`
 waits for its class turn, unless the caller already holds one.
 
 A slot job is not judged by the hang rule. While the tool prints, the slot client updates the mtime of
@@ -424,8 +428,9 @@ Each write on the slot client's exit-4 retry path gives up after `CODETEAM_BUILD
 gives up, the client ends the job `done` with exit 4 or leaves it `queued` or `running` for the runner to settle
 `broken`. Only the retried run's own exit record waits for `Q/.lock` without a bound.
 
-A Jin 2 prove job that exits 5 repeats up to 3 times. The job's `repeats` counts each repeat. A fourth exit 5
-settles the job `broken` with the reason `Work remains in <worktree>`.
+A Jin 2 prove job that exits 5 repeats once, as SPEC v5.5 §1 says of exit 5 (wtuv#58, xzpk#9 and #48; ADR 0240).
+The job's `repeats` counts the repeat. A second exit 5 settles the job `broken` with the reason
+`Work remains in <worktree>`. The queue job is the one place the repeat happens, so a caller does not repeat it again.
 
 A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Apart from the retries above, any other exit or a kill by signal is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, or a kill by signal)", and keeps its `exit` and `exit_reason` as above. A job the runner adopted after a restart is `broken` with exit `unknown`; when its log, after its `log_offset`, holds Jin's JSON report with an exit, the reason is `Jin's report gave exit N[; refusal: R][; M tests remaining].`; otherwise it is `ccjin prove gave no exit of its own (exit unknown).` The job is not requeued, and an in-flight prove restarts on Jin (`jin2`) as before. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
 
