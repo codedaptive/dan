@@ -17,6 +17,7 @@ from dan.landing.folders import remove as folders_remove, reviews
 from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.queue import commands
 from dan.landing.review.idle_sweep import sweep_idle_folders
+from dan.paths.env_prefix import env_prefix
 from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
@@ -25,7 +26,7 @@ from dan.testing.landing_jobs import isolate
 @pytest.fixture
 def namesakes(tmp_path, monkeypatch):
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)

@@ -13,6 +13,7 @@ from dan.landing.folders.join import cmd_join
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.setup import ensure_ccwuji_repo
 from dan.model.errors import WujiRefused
+from dan.paths.env_prefix import env_prefix
 from dan.paths.fault_log import fault_log_path
 from dan.program.landing import open_landing
 
@@ -69,7 +70,7 @@ class LandingSavePush:
 @pytest.fixture
 def checkpoint(tmp_path, monkeypatch):
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     for key, value in {"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
                        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",

@@ -20,6 +20,7 @@ from dan.landing.folders import join as joining
 from dan.model.errors import JjError
 from dan.model.history import JoinResult
 from dan.model.process import Result
+from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
@@ -346,7 +347,7 @@ def _join_rebase_setup(tmp_path, monkeypatch, recorded=True, jin=2, checked=True
     if binary is None:
         pytest.skip("ccwuji is not on PATH")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_AUTHOR_NAME", "Test")
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")
@@ -474,7 +475,7 @@ def test_tool_check_own_tree(tmp_path, monkeypatch, base_g, head, expected, mode
     if not shutil.which("cctao") or not shutil.which("cargo"):
         pytest.skip("cctao and cargo must be on PATH")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_AUTHOR_NAME", "Test")
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")
