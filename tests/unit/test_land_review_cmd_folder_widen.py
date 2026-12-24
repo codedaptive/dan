@@ -10,7 +10,7 @@ import pytest
 from dan.model.errors import JjError
 from dan.model.process import Result
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 VIRTUAL = "/virtual"
 

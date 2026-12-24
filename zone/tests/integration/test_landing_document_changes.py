@@ -5,10 +5,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
-from dan.testing.landing_folders import finished  # noqa: F401
 from dan.landing.review import documents
 from dan.paths.old_stored_names import OLD_STORED
 from dan.testing.landing_review import review_case
+from tests.unit.landing_cases import finished  # noqa: F401
 
 
 @pytest.mark.parametrize("state", ["pending", "wrong-reviewer", "finished", "stale-entry", "missing-entry"])

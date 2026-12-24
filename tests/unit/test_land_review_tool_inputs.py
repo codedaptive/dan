@@ -9,7 +9,7 @@ from dan.landing.checks.tools import cctao_check_run, check_command_run
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.shared.commands import tool_path
 from dan.model.process import Result
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 @pytest.fixture

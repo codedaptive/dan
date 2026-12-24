@@ -13,8 +13,8 @@ from dan.landing.land_files import LANDING_FILE, POSITIONS_FILE
 from dan.landing.landing import verdict
 from dan.model.errors import ProcessError
 from dan.model.process import Result
-from dan.testing.base_red_case import base_red_case  # noqa: F401
-from dan.testing.landing_folders import landing_case  # noqa: F401
+from tests.unit.landing_cases import base_red_case  # noqa: F401
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize("exit_code,ids,log,missing,record_state", [

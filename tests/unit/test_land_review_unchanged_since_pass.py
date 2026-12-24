@@ -7,7 +7,7 @@ from unittest.mock import patch
 import dan.landing.validation.changes as subject
 import pytest
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 REAL = [{"name": "tests/validation/test_v.py", "result": "pass"}]
 

@@ -11,7 +11,7 @@ from dan.adapters.files import LocalFiles
 from dan.landing.review import routing
 from dan.paths.landing import PUBLISHED_FILE
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 @pytest.mark.parametrize(

@@ -3,8 +3,6 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
@@ -83,19 +81,3 @@ def scope_team(selector=None):
         cfg={},
         c=lambda key, default=None: values.get(key, default),
     )
-
-
-@pytest.fixture
-def landing_case():
-    from dan.fakes.team import RequestTeam
-
-    ports = folder_case()
-    return ports, RequestTeam(ports)
-
-
-@pytest.fixture
-def finished():
-    """Returns a function that builds a finished-process result (returncode 0, empty stdout and stderr by default)."""
-    def build(returncode=0, stdout="", stderr=""):
-        return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
-    return build
