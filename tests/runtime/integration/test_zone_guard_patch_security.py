@@ -35,6 +35,11 @@ import pytest
     pytest.param("lane", "parallel 'patch -e -i {d} f' ::: x", "ed script", id="ed-nested-runner"),
     pytest.param("lane", '{{ echo "$(git apply -p0 -)"; }} < {d}', "cannot read the diff", id="nested-apply-stdin"),
     pytest.param("staff", '{{ echo "$(git apply -p0)"; }} < {d}', "cannot read the diff", id="staff-nested-apply-stdin"),
+    pytest.param("lane", "git am -p0 < {x}", "BKit/app/f", id="am-stdin-outside"),
+    pytest.param("lane", "git am -p0 {x}", "BKit/app/f", id="am-file-outside"),
+    pytest.param("lane", '{{ echo "$(git am -p0)"; }} < {d}', "cannot read the diff", id="nested-am-stdin"),
+    pytest.param("staff", '{{ echo "$(git am -p0)"; }} < {d}', "cannot read the diff", id="staff-nested-am-stdin"),
+    pytest.param("lane", "git am --continue", None, id="am-continue"),
     pytest.param("lane", 'echo "$(git apply -p0 < {d})"', "cannot read the diff", id="nested-apply-own-redirect"),
     pytest.param("lane", "git apply -p0 < {d}", None, id="top-level-apply-stdin"),
     pytest.param("staff", "patch '/abs/$X' -i {d}", "holding `$` or a backtick", id="staff-absolute-dollar-file"),
@@ -72,12 +77,13 @@ def test_patch_security(guard, run_hook, seat, command, refused):
     inside = "--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n"
     (a / "d").write_text(inside)
     (a / "e").write_text("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n@@ -1 +1 @@\n-old\n+new\n")
+    (a / "x").write_text("From sender@example.invalid Mon Sep 17 00:00:00 2001\nSubject: patch\n\n" + (a / "e").read_text())
     (guard.home / "x").mkdir()
     absolute = f"--- {a}/f\n+++ {a}/f\n@@ -1 +1 @@\n-old\n+new\n"
     (guard.home / "x" / "f").write_text(absolute)
     (b / "~" / "x").mkdir(parents=True)
     (b / "~" / "x" / "f").write_text(absolute)
-    paths = {"d": a / "d", "e": a / "e", "af": a / "f"}
+    paths = {"d": a / "d", "e": a / "e", "x": a / "x", "af": a / "f"}
     command = command.format(**{k: shlex.quote(str(v)) for k, v in paths.items()})
     if seat == "staff":
         manifest = guard.home / "devlop/team-x/team.toml"
