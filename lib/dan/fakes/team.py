@@ -85,8 +85,8 @@ class FakeSeats:
         if paths.ledger != paths.worktree:
             zone = self.data.root / "zwt" / key
             marker = zone / ".claude/.gitignore"
-            if (self.data.manifest["land"].get("v55") is True and self.files.exists(zone / ".git")
-                    and self.files.info(zone / ".git").is_file and self.files.exists(marker)
+            if (self.files.exists(zone / ".git") and self.files.info(zone / ".git").is_file
+                    and self.files.exists(marker)
                     and self.files.read_text(marker).strip() == "*"):
                 return zone
             return paths.ledger
@@ -144,12 +144,11 @@ class FakeSeats:
         flags = launch.flag_words(target.agent, target.model, effort, target.mode, m.get("isolate"))
         settings = launch.launch_settings(target.session_dir / "ledger", self.data.home, self.tool, compact,
                                           m.get("session_cache_ttl", "1h"), self.environment, False)
-        v55 = m.get("land", {}).get("v55") is True
-        values = launch.session_variables(launch.SESSION_ENV_DEFAULTS, m.get("env", {}), v55)
+        values = launch.session_variables(launch.SESSION_ENV_DEFAULTS, m.get("env", {}))
         expand = partial(self.files.expanduser, strict=True)
         env = {k: launch.expand_value(v, self.data.root, self.data.home, expand) for k, v in values.items()}
         rows = launch.export_rows(env, target.session_dir / "scratchpad", key, target.display, self.tool, self.path,
-                                  target.model, effort, m.get("gpt_context_tokens"), compact, self.path_head, v55,
+                                  target.model, effort, m.get("gpt_context_tokens"), compact, self.path_head,
                                   raw_env=m.get("env", {}), product=m.get("product"))
         lanes = self.team_json()["lanes"]
         if key in lanes:
@@ -160,7 +159,6 @@ class FakeSeats:
 
 class RequestTeam:
     """Work orders, notifications and the landing log in an isolated team."""
-    v55 = True
 
     def __init__(self, ports, root=Path("/team")):
         self.zones = {}
