@@ -9,13 +9,14 @@ from types import SimpleNamespace
 import pytest
 
 from dan.landing.checks.set_check import tool_check_set
+from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
 
 
 @pytest.fixture
 def set_case(tmp_path, monkeypatch):
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     for key, value in {
         "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",

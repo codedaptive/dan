@@ -12,6 +12,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.checks.command import cmd_tool_check
 from dan.landing.folders import checks, join as joining
+from dan.paths.env_prefix import env_prefix
 from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
 from dan.testing.landing_folders import folder_case
@@ -83,7 +84,7 @@ def set_check_row():
 ])
 def test_require_tool_check_set_source(tmp_path, monkeypatch, capsys, set_check_row, case, output):
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     for key, value in {
         "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
