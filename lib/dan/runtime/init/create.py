@@ -5,7 +5,7 @@ from dan.ports.session import Session
 
 from dan.runtime.adopt_old_team_links import adopt_old_team_links
 from dan.runtime.bundle import Bundle
-from dan.runtime.covering_lane import drop_covered
+from dan.runtime.covering_lane import drop_covered, say_covered
 from dan.runtime.lanes import Lanes
 from dan.runtime.output import Output
 from dan.runtime.packages import Packages
@@ -54,9 +54,9 @@ def cmd_init(session: Session, t, args):
     team = Records.load_json(session, t.team_file, {"product": t.product, "lanes": {}})
     found = Lanes.discover_lanes(session, t, base_ref)
     covered = drop_covered([n for n in found if n not in team["lanes"]], {**team["lanes"], **found}, t.lane_specs)
-    for name, owner in covered.items():
+    for name in covered:
         del found[name]
-        Output.say_line(session, f"lanes: {name} is covered by lane {owner}; not added")
+    say_covered(covered, lambda line: Output.say_line(session, line))
     if args.all_lanes:
         chosen = found
     else:
