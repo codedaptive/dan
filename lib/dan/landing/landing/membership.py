@@ -130,3 +130,11 @@ def landing_members(rec: dict) -> list[dict]:
     """The landings a waiting record holds, in approval order: a batch record's "batch" members (SPEC v5.5 §8), or
     the record itself when one squash landed."""
     return rec["batch"] if "batch" in rec else [rec]
+
+
+def landed_member(rec: dict, change_id: str, published: set[str] | frozenset = frozenset()) -> dict | None:
+    """The member of the waiting record rec (landing_members) whose change_id is change_id and is not in published;
+    None otherwise."""
+    return next(
+        (m for m in landing_members(rec) if m["change_id"] == change_id and change_id not in published), None
+    )
