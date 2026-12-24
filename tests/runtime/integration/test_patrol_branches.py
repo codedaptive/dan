@@ -21,7 +21,7 @@ def patrol_setup(runtime_session, monkeypatch):
 def test_patrol_stray_excludes_behind_from_branches(runtime_session, monkeypatch, patrol_setup):
     posted = []
     monkeypatch.setattr("dan.runtime.patrol.branch_leftovers", lambda session, t, lanes: (["stray"], [], [], 1, 0, 0, ["zone/x"]))
-    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda t: "custom prefix: ")
+    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda: "custom prefix: ")
     monkeypatch.setattr(runtime_session, "post", lambda *args: posted.append(args))
     runtime_session.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=False))
     assert len(posted) == 1
@@ -41,7 +41,7 @@ def test_patrol_sweep_due_has_no_branches(runtime_session, monkeypatch, patrol_s
     }) + "\n")
     branch_git("", "", "a refs/backup/req/z/rwt-item\n")
     posted = []
-    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda t: "")
+    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda: "")
     monkeypatch.setattr(runtime_session, "post", lambda *args: posted.append(args))
     runtime_session.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=False))
     assert not any("BRANCHES" in args[-1] for args in posted)
