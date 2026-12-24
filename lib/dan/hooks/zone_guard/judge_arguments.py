@@ -15,18 +15,12 @@ _GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
 
 
 def _judge(ctx, program, rest, cwd, envs):
-    """Judges the program word `program` of a command an unlisted runner may run with the words `rest` after it, each
-    `{...}` in them made INPUT and INPUT appended: a word the shell rewrites (shell_rewrites: `$G`, a glob, `=git`, a
-    substitution), which may be git (check_git, with `envs`); else git's words by check_git, by its basename;
-    any other program's words are not judged here. With no words after it, it runs no subcommand (`which git`) and
-    passes; so does a rewritten word followed by options only, which name
-    no subcommand (`pytest $(git ls-files tests) -q`), and any other program (`stat $A $B`)."""
     if not rest:
         return
     filled = [*(FILLED.sub(INPUT, w) for w in rest), INPUT]
     name = os.path.basename(program)
     if shell_rewrites(program):
-        if rewritten_program(program, rest):
+        if rewritten_program(program, rest) or any(w.startswith(("-c", "--config-env")) for w in rest):
             check_git(ctx, filled, cwd, envs)
     elif name == "git":
         check_git(ctx, filled, cwd, envs)

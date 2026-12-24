@@ -403,6 +403,37 @@ def _check_config_write(setup, command, refused):
     pytest.param("docs-review", "git -c include.path=f status", "include.path", id="docs-review-include"),
     pytest.param("nagatha", "git -c include.path=f status", False, id="nagatha-include"),
     *[
+        pytest.param(seat, command, "a subcommand the shell rewrites" if seat == "zoned" and refused else refused,
+                     id=f"{seat}-runner-option-{'include' if refused else 'benign'}-{form}")
+        for seats, refused, cases in (
+            (("kong", "docs", "zoned"), "include.path", (
+                ("variable", "G=git; frob $G -cinclude.path=f -p"),
+                ("variable-bare", "G=git; frob $G -cinclude.path=f"),
+                ("quoted", 'G=git; frob "$G" -cinclude.path=f -p'),
+                ("quoted-bare", 'G=git; frob "$G" -cinclude.path=f'),
+                ("braced", "G=git; frob ${G} -cinclude.path=f"),
+                ("equals", "frob =git -cinclude.path=f"),
+                ("config-env", "G=git; frob $G --config-env=include.path=V -p"),
+            )),
+            (("kong", "docs"), "include.path", (
+                ("literal", "frob git -cinclude.path=f -p"),
+            )),
+            (("kong", "docs", "zoned"), False, (
+                ("short", "frob $X -s"),
+                ("version", "frob $X --version"),
+                ("git-pager", "G=git; frob $G -p"),
+            )),
+            (("kong", "docs"), False, (
+                ("python", 'frob $PY -c "print(1)"'),
+                ("xargs", "xargs $X -n1"),
+                ("directory-version", "frob $X -C dir --version"),
+                ("alias", "frob $X -c alias.zap=status"),
+            )),
+        )
+        for seat in seats
+        for form, command in cases
+    ],
+    *[
         pytest.param(seat, command, token, id=f"{seat}-environment-include-{form}")
         for seat in ("kong", "docs", "docs-review")
         for form, command, token in (

@@ -23,7 +23,7 @@ from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 def _check_program(ctx, words, cwd, envs, stdin, named=False, *, remote=False):
     if words[0] == SHELL_STDIN or (not remote and stdin is not None and rewritten_stdin(words)):
         deny(STDIN_SHELL_REFUSAL)
-    rewritten = rewritten_program(words[0], words[1:])
+    rewritten = rewritten_program(words[0], words[1:]) or (named and shell_rewrites(words[0]))
     if not rewritten and not named and shell_rewrites(words[0]):
         deny(CONFIG_WRITE_REFUSAL)
     git = os.path.basename(words[0]) == "git"
