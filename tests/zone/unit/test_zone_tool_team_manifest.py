@@ -142,12 +142,16 @@ def test_jin_submit_joins_proof(zone_ports, capsys, case, joins, wait):
     pytest.param("rev-head-clean", 1, id="rev-head-clean"),
     pytest.param("rev-head-dirty", 2, id="rev-head-dirty"),
     pytest.param("proven-bare", 0, id="proven-bare"),
+    pytest.param("nameless", 2, id="nameless"),
 ])
 def test_jin_team_status(zone_ports, capsys, monkeypatch, case, code):
     p = zone_ports
     path = p.cwd / "team.toml"
     p.files.write_text(path, "[land]\njin = 2\n")
     p.env.update({env_name("CODETEAM_MANIFEST"): str(path), env_name("CODETEAM_ZONE"): "pkg", "PATH": "/job/tools"})
+    if case == "nameless":
+        p.files.write_text(path, '[land]\njin = 2\n[[lanes]]\nowns = ["pkg", "lib/pkg"]\n[lanes.jin_checks]\nunit = ["pkg-unit"]\n')
+        p.env[env_name("CODETEAM_OWNS")] = "pkg:lib/pkg"
     if case == "proven":
         p.jin.proven_answer.update(exit=0, findings=[], receipts=["receipt abc"])
     if case == "proven-bare":
@@ -168,14 +172,17 @@ def test_jin_team_status(zone_ports, capsys, monkeypatch, case, code):
     lines = (output.out + output.err).splitlines()
     assert not any(call[0] == "prove" for call in p.jin.calls)
     if case in ("proven", "not-proven", "rev-head-clean"):
-        assert p.jin.calls == [("proven", p.cwd, "zut", None, p.env)]
+        assert p.jin.calls == [("proven", p.cwd, "zut", "pkg", p.env)]
         assert output.out.splitlines()[0] == ("proven" if case == "proven" else "not proven")
         assert ("receipt abc" if case == "proven" else "not proven: no receipt") in output.out
         if case == "rev-head-clean":
             assert output.out.splitlines() == ["not proven", "receipt abc", "not proven: no receipt"]
     elif case == "proven-bare":
-        assert p.jin.calls == [("proven", p.cwd, "zut", None, p.env)]
+        assert p.jin.calls == [("proven", p.cwd, "zut", "pkg", p.env)]
         assert output.out.splitlines() == ["proven"]
+    elif case == "nameless":
+        assert output.err == "ccjin: lane with owns pkg:lib/pkg has jin_checks but no name\n"
+        assert not p.jin.calls
     else:
         assert len(lines) == 1
         assert ("read unavailable" if case == "fault" else "clean tree" if case == "rev-head-dirty" else "nosuch") in lines[0]
