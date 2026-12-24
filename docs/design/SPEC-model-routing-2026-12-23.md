@@ -86,11 +86,23 @@ The record of why is ADR 2011.
 
 - **At launch:** the runtime checks each seat's resolved launch line, environment and settings just before it starts
   the seat. A refusal names the seat, the model, the source that set it and the harnesses that family allows.
-- **At a subagent start:** the hook that already sees each `Agent` or `Task` call checks the resolved model the
-  child will run: the agent file's model, or `CLAUDE_CODE_SUBAGENT_MODEL` when it is set.
+- **At a subagent start:** the hook that already sees each `Agent` or `Task` call checks every model source the
+  child has, as rule 2 says ("each one"), and not only the one that wins:
+  - the model the call gives;
+  - the agent file's model;
+  - `CLAUDE_CODE_SUBAGENT_MODEL` when it is set.
+
+  If any of them is refused, the start is refused, even when that source is not the model Claude Code would run.
+  The refusal names the source that failed.
+  - **A plugin agent** (a name with `:`, `<plugin>:<agent>`) is checked the same way. Its agent file is
+    `<installPath>/agents/<agent>.md`, where `<installPath>` is the plugin's entry in
+    `~/.claude/plugins/installed_plugins.json` (the file `team_memory` already reads for the memory plugin). A
+    plugin agent whose file cannot be found or read is refused, naming the plugin.
   - **A bake-off is checked too** (hooks #3158). A `bakeoff-worker` keeps the model it is given, instead of having it
     dropped, because a bake-off compares models. That model is still routed. One the harness does not allow, or that
-    the team's list leaves out, refuses the start. This replaces the zone spec's earlier line that a bake-off is never
+    the team's list leaves out, refuses the start. This holds when `CLAUDE_CODE_SUBAGENT_MODEL` is also set: both
+    are checked. A bake-off whose given model the override replaces also compares the wrong model, so the refusal
+    catches that too. This replaces the zone spec's earlier line that a bake-off is never
     refused for its model.
   - **`fable` is a Claude alias.** Claude Code's `Agent` tool accepts it beside `opus`, `sonnet` and `haiku`, so the
     Claude row names it (rule 1).
