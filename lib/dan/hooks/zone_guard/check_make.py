@@ -15,17 +15,12 @@ from dan.hooks.zone_guard.repo_rel import repo_rel
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.worktree_root import worktree_root
 
-# Unconditionally listed lane targets at the repo root; scoped targets and the
-# zone's configured targets are checked separately before other targets are refused.
 _LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm",
                 "test-one", "test-one-no-features", "test-repeat", "build-one",
                 "public-docs", "check-public-docs", "pg-status", "list", "clippy-one",
-                "test-shape", "test-times", "pg-up", "pg-down"}
-# These targets require the named variable; DIR is also checked against the zone.
-# zone-tool check defaults DIR to "." and passes it through the environment;
-# a check command may ignore DIR, so naming a path does not guarantee its scope.
+                "test-shape", "test-times", "pg-up", "pg-down", "clean", "zone-clean"}
 _SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS", "zone-check": "DIR"}
-_LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL"}   # would let a zone target run anything
+_LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL", "CLEAN_DIRS"}
 
 
 def _zone_targets(ctx):
