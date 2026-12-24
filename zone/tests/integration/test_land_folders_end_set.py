@@ -84,6 +84,53 @@ def test_end_reports_removed_partner_merges(landing_case, tmp_path, capsys, part
         assert matching[0] < output.index("set pair: A taken out of the set")
 
 
+@pytest.mark.parametrize("joined, exit_code, released", [
+    pytest.param(False, 3, False, id="unjoined-partner-holds-release"),
+    pytest.param(True, None, True, id="all-joined-releases"),
+])
+def test_end_set_waits_for_unjoined_partner(landing_case, tmp_path, capsys, joined, exit_code, released):
+    ports, _ = landing_case
+    ports.files = LocalFiles()
+    team = RequestTeam(ports, root=tmp_path)
+    ports.history.codeteam_ccwuji = lambda *args, **kwargs: {"base": "base", "partners": []}
+    tree = tmp_path / "A"
+    tree.mkdir()
+    subprocess.run(["git", "init", "-q", str(tree)], check=True, capture_output=True)
+    path = team.dir / SETS_FILE
+    team.save_record(path, {"pair": {"members": [{"zone": "app", "wo": "A"}, {"zone": "web", "wo": "B"}]}})
+    original_set = ports.files.read_text(path)
+    original_a = {"wo": "A", "zone": "app", "workspace": "A", "tree": str(tree),
+                  "partners": ["web/B"], "v55_set": "pair"}
+    team.save_wo(original_a)
+    team.save_wo({"wo": "B", "zone": "web", "workspace": "B", "tree": str(tmp_path / "gone"),
+                  **({"joined": "2026-12-24T00:00:00Z"} if joined else {})})
+    calls = []
+
+    def release(folder):
+        calls.append(folder)
+        return ReleaseResult("released", "base", "f", "t")
+
+    ports.history.release_folder = release
+    actual_exit = None
+    try:
+        cmd_set(ports, team, SimpleNamespace(end=True, name="pair", members=[]))
+    except SystemExit as error:
+        actual_exit = error.code
+    output = capsys.readouterr().out.splitlines()
+    assert actual_exit == exit_code
+    assert calls == ([str(tree)] if released else [])
+    if released:
+        assert "pair" not in json.loads(ports.files.read_text(path))
+        assert "set pair: A taken out of the set" in output
+        assert "set pair: ended" in output
+        assert not {"partners", "v55_set"} & team.wo("A").keys()
+    else:
+        assert ports.files.read_text(path) == original_set
+        assert team.wo("A") == original_a
+        assert sum(bool({"pair", "pair:"} & set(line.split())) and "web/B" in line.split() for line in output) == 1
+        assert "set pair: ended" not in output
+
+
 @pytest.mark.parametrize("fault", ["leftover", "refusal"])
 def test_end_releases_leftover_or_preserves_retry(landing_case, tmp_path, capsys, fault):
     ports, _ = landing_case
