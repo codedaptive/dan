@@ -38,7 +38,7 @@ def test_cmd_handoff(memory_verbs, memory_refusal, case, session, read):
     s = memory_verbs(session, down=case.startswith("down"), roles=roles)
     if case in ("read-display-own", "read-own", "read-team-other", "read-display-other"):
         s.team.memory.write_handoff(Handoff("kong", "2025-12-31", "Kong's handoff"))
-    check_kwargs = {"target": "kong"} if case in ("read-team-other", "read-display-other", "cutover-other") else {}
+    check_kwargs = {"target": "kong" if case in ("read-team-other", "read-display-other", "cutover-other") else None}
     if case in ("cutover-own", "cutover-other", "refused-own-other"):
         key = "orc" if case == "refused-own-other" else "kong"
         old_file = s.team.ports.seats.launch_target(None, key).session_dir / "ledger" / "reports" / "handoff.md"
@@ -81,7 +81,7 @@ def test_cmd_handoff(memory_verbs, memory_refusal, case, session, read):
         return
     cmd_handoff(s.ports, s.team, None, args)
     if read is None:
-        s.ports.memory_check.assert_called_once_with("repo", "handoff", "read-write")
+        s.ports.memory_check.assert_called_once_with("repo", "handoff", "read-write", target=None)
         assert s.team.memory.handoff("orc") == Handoff("orc", "2026-01-01", "body\nsecond line")
     else:
         s.ports.memory_check.assert_called_once_with("repo", "handoff", "read", **check_kwargs)
@@ -133,7 +133,7 @@ def test_cmd_decide(memory_verbs, memory_refusal, case, session, by, who):
             cmd_decide(s.ports, s.team, None, args)
             assert s.team.central_memory.decisions() == [Decision("scope", "2026-01-01", "orc", "new choice")]
             assert s.team.memory.decisions(replaced=True) == []
-        s.ports.memory_check.assert_called_once_with("central", "decision", "read-write")
+        s.ports.memory_check.assert_called_once_with("central", "decision", "read-write", target=None)
         return
     if case.startswith("refused") or case in ("missing-caller", "unknown-caller-override"):
         memory_refusal(s, cmd_decide, args, "decide", ("repo", "decision", "read-write"))
@@ -145,7 +145,7 @@ def test_cmd_decide(memory_verbs, memory_refusal, case, session, by, who):
         assert not s.output and not loop.files.list_folder(loop.root)
         return
     cmd_decide(s.ports, s.team, None, args)
-    s.ports.memory_check.assert_called_once_with("repo", "decision", "read-write")
+    s.ports.memory_check.assert_called_once_with("repo", "decision", "read-write", target=None)
     expected = [Decision("scope", "2026-01-01", who, "new choice")]
     if case == "replace":
         expected.append(Decision("scope", "2025-12-31", "Bob", "old choice", "2026-01-01"))
@@ -191,7 +191,7 @@ def test_cmd_decisions(memory_verbs, memory_refusal, case, session, words, repla
             cmd_decisions(s.ports, s.team, None, args)
             assert "\n".join(s.output).splitlines() == expected
         assert s.team.memory.decisions(replaced=True) == before
-        s.ports.memory_check.assert_called_once_with("central", "decision", "read")
+        s.ports.memory_check.assert_called_once_with("central", "decision", "read", target=None)
         return
     if case.startswith("refused") or case == "missing-caller":
         memory_refusal(s, cmd_decisions, args, "decisions", ("repo", "decision", "read"))
@@ -203,7 +203,7 @@ def test_cmd_decisions(memory_verbs, memory_refusal, case, session, words, repla
         assert not s.output and not loop.files.list_folder(loop.root)
         return
     cmd_decisions(s.ports, s.team, None, args)
-    s.ports.memory_check.assert_called_once_with("repo", "decision", "read")
+    s.ports.memory_check.assert_called_once_with("repo", "decision", "read", target=None)
     assert "\n".join(s.output).splitlines() == expected
 
 
@@ -255,7 +255,7 @@ def test_cmd_milestone_status(memory_verbs, memory_refusal, case, session, text)
             cmd_milestone_status(s.ports, s.team, None, args)
             assert "\n".join(s.output).splitlines() == ["2025-12-31 | orc", "central status"]
         assert s.team.memory.milestone_status() == MilestoneStatus("2025-12-30", "kong", "repo status")
-        s.ports.memory_check.assert_called_once_with("central", "milestone_status", "read-write" if text else "read")
+        s.ports.memory_check.assert_called_once_with("central", "milestone_status", "read-write" if text else "read", target=None)
         return
     if case.startswith("refused") or case == "missing-caller":
         memory_refusal(s, cmd_milestone_status, args, "milestone-status",
@@ -268,7 +268,7 @@ def test_cmd_milestone_status(memory_verbs, memory_refusal, case, session, text)
         assert not s.output and not loop.files.list_folder(loop.root)
         return
     cmd_milestone_status(s.ports, s.team, None, args)
-    s.ports.memory_check.assert_called_once_with("repo", "milestone_status", "read-write" if text else "read")
+    s.ports.memory_check.assert_called_once_with("repo", "milestone_status", "read-write" if text else "read", target=None)
     if text:
         s.team.memory.set_milestone_status.assert_called_once_with(MilestoneStatus("2026-01-01", session, "on track"))
         status = s.team.memory.milestone_status()

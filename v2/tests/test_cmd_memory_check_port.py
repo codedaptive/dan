@@ -9,7 +9,7 @@ import codeteam2.command_ports as command_ports_module
 from codeteam2.command_ports import command_ports
 
 
-@pytest.mark.parametrize("extra", [{}, {"target": "kong"}, {"agent": "port-coder-1"}])
+@pytest.mark.parametrize("extra", [{}, {"target": "kong"}])
 def test_cmd_memory_check_port(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: dict) -> None:
     calls = []
 
@@ -28,7 +28,6 @@ def test_cmd_memory_check_port(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     [(team, environ, scope, kind, action, keywords)] = calls
     assert (scope, kind, action) == ("repo", "handoff", "read")
     assert keywords["target"] == extra.get("target")
-    assert keywords["agent"] == extra.get("agent")
     assert keywords["machine_toml"] == tmp_path / "home" / ".codeteam" / "machine.toml"
     assert keywords["manifest_path"] == manifest
     assert keywords["files"] is ports.files

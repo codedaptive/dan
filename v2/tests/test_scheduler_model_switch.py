@@ -3,7 +3,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from dan.manifest.seats import loop_seat_name
+from dan.manifest.seats import seat_name
 from dan.testing import scheduler as loop
 
 from loop_support import DiskTeam, FakeHerdr, SCREEN_EMPTY, make_runtime
@@ -70,7 +70,7 @@ def test_model_switch(setup, routing, model, refusal, repeat, retry, background)
     if refusal:
         row = rows[0]
         assert (row["channel"], row["sender"], row["kind"], row["recipient"], row["target"]) == (
-            "general", "codeteam", "NOTE", loop_seat_name(s.team.data.manifest, "orchestrator"), "orc")
+            "general", "codeteam", "NOTE", seat_name(s.team.data.manifest, "orchestrator"), "orc")
         assert all(token in row["body"] for token in ("Coord-a", model, "/model", refusal))
 
 

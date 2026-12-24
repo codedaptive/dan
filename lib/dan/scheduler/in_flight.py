@@ -1,3 +1,6 @@
+from collections.abc import Callable
+from pathlib import Path
+
 from .check_seen import check_seen
 from .ready import ready
 from .start import start
@@ -19,7 +22,8 @@ def _redeliver(self, meta: dict, s, st: dict) -> None:
         check_seen(self, meta, st)
 
 
-def in_flight(self, status: dict, st: dict, now: float, meta: dict, s, queue, root) -> tuple[bool, str | None]:
+def in_flight(self, status: dict, st: dict, now: float, meta: dict, s,
+              closed: Callable[[Path, int], bool], root: Path) -> tuple[bool, str | None]:
     key = meta["key"]
     absent = status.get(key, "absent") == "absent"
     if absent and not meta.get("away"):
@@ -33,14 +37,19 @@ def in_flight(self, status: dict, st: dict, now: float, meta: dict, s, queue, ro
     if not meta["seen"] and meta.get("stale") is not None and ready(status, st, key, now):
         _redeliver(self, meta, s, st)
         return False, None
+    return _finish(self, status, st, now, meta, closed, root), None
+
+
+def _finish(self, status, st, now, meta, closed, root) -> bool:
     row = self.store.get(meta["mid"])
     if meta["seen"] and not (row and row["state"] == "delivered"):
         meta["seen"] = False
         meta["stale"] = None
-        return False, None
-    if not (meta["seen"] and ready(status, st, key, now)):
-        return False, None
-    queue.docs_done(root, meta["job"]["id"])
+        return False
+    if not (meta["seen"] and ready(status, st, meta["key"], now)):
+        return False
+    if not closed(root, meta["job"]["id"]):
+        return False
     for field in _IN_FLIGHT:
         meta.pop(field, None)
-    return True, None
+    return True

@@ -1,5 +1,4 @@
 from pathlib import Path
-from types import SimpleNamespace
 
 from dan.manifest.seats import seat_name
 
@@ -7,10 +6,6 @@ from .check_seen import check_seen
 from .in_flight import in_flight
 from .ready import ready
 from .start import start
-
-
-def docs_review_seat_name(m: dict | None) -> str:
-    return seat_name(m or {}, "docs_review")
 
 
 def _next(queue, root, meta) -> dict | None:
@@ -29,7 +24,7 @@ def _next(queue, root, meta) -> dict | None:
 
 def _dispatch(self, status, st, now, meta, queue, manifest) -> str | None:
     root = self.team.data.root
-    name = docs_review_seat_name(manifest)
+    name = seat_name(manifest, "docs_review")
     s = self.team.session(name)
     job = meta.get("job") or _next(queue, root, meta)
     if job is None:
@@ -39,14 +34,15 @@ def _dispatch(self, status, st, now, meta, queue, manifest) -> str | None:
     commit = job["commit"]
     report = Path(root) / "land" / "docs-review" / f"{commit}.md"
     if "job" in meta:
-        def done(root, job_id):
+        def done(root: Path, job_id: int) -> bool:
             meta["high_water"] = job_id
             try:
                 queue.record_docs_review(root, commit, report)
             except Exception as e:
                 self.log(f"docs review {commit}: {type(e).__name__}: {e}")
+            return True
 
-        return in_flight(self, status, st, now, meta, s, SimpleNamespace(docs_done=done), root)[1]
+        return in_flight(self, status, st, now, meta, s, done, root)[1]
     if status.get(s.key, "absent") == "absent":
         return start(self, s, st, now, job["id"])
     if ready(status, st, s.key, now):

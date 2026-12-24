@@ -167,8 +167,6 @@ def delivered(acts, key):
 
 
 class DiskTeam(Team, FakeTeam):
-    """Exercise Team state operations against a private file store and seat source."""
-
     def __init__(self, d, keys):
         FakeTeam.__init__(self, d, keys)
         _, self.settings, self.ports = make_inputs(self.dir)
@@ -181,7 +179,7 @@ class DiskTeam(Team, FakeTeam):
     session = FakeTeam.session
     held = FakeTeam.held
     write_launch_script = FakeTeam.write_launch_script
-    launch_refusal = None
+    launch_refusal = FakeTeam.launch_refusal
     cap = 16
 
     def keep_awake(self):

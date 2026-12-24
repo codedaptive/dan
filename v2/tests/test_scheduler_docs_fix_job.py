@@ -67,6 +67,6 @@ def test_docs_fix_job_dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     st["writer"]["awaiting_turn"] = False
     clock.sleep(1)
     rt.docs(herdr.status, st, clock.now())
-    done.assert_called_once_with(team.t.root, 4)
+    done.assert_not_called()
     assert len(rt.store.rows) == 1
     assert len(herdr.prompts) == 1

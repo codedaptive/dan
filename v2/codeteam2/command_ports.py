@@ -28,11 +28,11 @@ def _route(tool, manifest, args):
 
 
 def _memory_check(manifest: Callable[[], str], scope: str, kind: str, action: str,
-                  *, target: str | None = None, agent: str | None = None) -> str | None:
+                  *, target: str | None = None) -> str | None:
     path = Path(manifest()).expanduser()
     return verb_access(reader.loads(machine.files.read_text(path)), os.environ, scope, kind, action,
                        machine_toml=machine_toml(), manifest_path=path,
-                       files=machine.files, target=target, agent=agent)
+                       files=machine.files, target=target)
 
 
 def command_ports(manifest: Callable[[], str]) -> CommandPorts:

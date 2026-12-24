@@ -64,9 +64,9 @@ def plugin_inputs(**overrides):
     return PluginPorts(**(values | overrides))
 
 
-ORC = SimpleNamespace(key="orc", display="Orc-Codeteam")
-KONG = SimpleNamespace(key="kong", display="Kong")
-BILBY = SimpleNamespace(key="bilby", display="Bilby")
+ORC = SimpleNamespace(key="orc", display="Orc-Codeteam", home=None)
+KONG = SimpleNamespace(key="kong", display="Kong", home=None)
+BILBY = SimpleNamespace(key="bilby", display="Bilby", home=None)
 
 
 class SayStore(FakeMailStore):
@@ -109,6 +109,9 @@ class SayTeam:
 
     def session(self, name):
         return {"Orc-Codeteam": ORC, "orc": ORC, "Kong": KONG, "kong": KONG, "Bilby": BILBY}.get(name)
+
+    def seat(self, name: str) -> SimpleNamespace | None:
+        return self.session(name)
 
     def resolve_recipient(self, to, channel):
         return self.session(to) or ORC

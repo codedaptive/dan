@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.team import Session
 
 if TYPE_CHECKING:
