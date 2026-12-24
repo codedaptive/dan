@@ -2,8 +2,7 @@
 
 launchd com.codeteam.mail-forward runs it every 10 s on each machine, with Apple's /usr/bin/python3 (3.9): macOS
 refuses the local network to a launchd job whose process is Homebrew's Python. Entries in
-~/.local/state/codeteam/mail-outbox/ go oldest first. At startup the forwarder adopts entries from
-~/devlop/.codeteam-mail-outbox/. Each entry runs the sender's command on the other machine over ssh,
+~/.local/state/codeteam/mail-outbox/ go oldest first. Each entry runs the sender's command on the other machine over ssh,
 and is removed once it succeeded. An entry with no string `program` or no `args` list cannot be run: it goes
 straight to refused/ with one NOTE to creator, and no ssh call is made. An unreachable machine keeps the entry
 and its later mail waits. A remote FAILED entry stays queued and is retried each run without holding later mail.
@@ -24,6 +23,7 @@ from pathlib import Path
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
 from dan.paths.env_name import env_name
+from dan.paths.mail_outbox import mail_outbox
 from dan.paths.new_stored_names import NEW_STORED
 from dan.runtime.link_log import link_log
 from dan.program.mail import mail_route
@@ -140,7 +140,7 @@ def _forward(path, hosts, blocked):
 
 def mail_forward(root: Path, argv: list[str]) -> None:
     route = mail_route()
-    box = Path(route.adopt_old_outbox())
+    box = mail_outbox(HOME)
     if not box.is_dir() and not FAILED.is_dir():
         return
     FAILED.mkdir(parents=True, exist_ok=True)

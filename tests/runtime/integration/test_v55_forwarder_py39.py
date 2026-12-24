@@ -7,6 +7,9 @@ import subprocess
 
 import pytest
 
+from dan.paths.mail_hosts import mail_hosts
+from dan.paths.mail_outbox import mail_outbox
+
 
 def test_forwarder_fault_line_py39(tmp_path):
     python = Path("/usr/bin/python3")
@@ -18,13 +21,12 @@ def test_forwarder_fault_line_py39(tmp_path):
         pytest.skip("/usr/bin/python3 is already Python 3.11+")
 
     root = Path(__file__).resolve().parents[3]
-    outbox = tmp_path / "devlop/.codeteam-mail-outbox"
+    outbox = mail_outbox(tmp_path)
     outbox.mkdir(parents=True)
     (outbox / "a.json").write_text(json.dumps({
         "to": "remote", "program": "devlop/bin/codeteam2", "args": ["say", "bad"],
     }))
-    hosts = tmp_path / ".local/state/codeteam/hosts.json"
-    hosts.parent.mkdir(parents=True)
+    hosts = mail_hosts(tmp_path)
     hosts.write_text(json.dumps({
         "machines": {"remote": {"ssh": "example-host"}},
     }))
