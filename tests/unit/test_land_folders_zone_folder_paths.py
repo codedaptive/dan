@@ -75,6 +75,7 @@ def test_locked_build_keeps_dependencies_and_root_inputs(tmp_path, explicit):
                            zones={"app": ["app"], "lib": ["lib"]}, c={"root_files": roots}.get)
     ports.history.file_list = Mock(return_value=["app/Cargo.toml", "app/src/main.rs", "lib/src/lib.rs",
                                                   *roots[:3], "scripts/build.sh", "other/hidden"])
+    ports.git_history.blob = Mock(return_value=b"")
     assert sparse.zone_folder_paths(ports, team, "app", explicit, at="tip") == [*(explicit or ["app"]), "lib", *roots]
 
 
@@ -117,6 +118,7 @@ def test_zone_folder_paths_crates(tmp_path, tracked, zones, own, expected):
     team = SimpleNamespace(repo=tmp_path, m={"lanes": [{"name": "app", "path": "app"}]},
                            zones={"app": zones}, c=lambda key, default: default)
     ports.history.file_list = Mock(return_value=tracked)
+    ports.git_history.blob = Mock(return_value=b"")
     assert sparse.zone_folder_paths(ports, team, "app", own, at="tip") == expected
 
 
@@ -154,5 +156,6 @@ def test_cut_paths_from_real_commit(tmp_path, files, owns, own, expected):
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
     team = SimpleNamespace(repo=tmp_path, m={"lanes": [{"name": "app", "path": "app"}]}, zones={"app": owns},
                            c=lambda key, default: default)
-    ports = SimpleNamespace(history=workflow())
+    history = workflow()
+    ports = SimpleNamespace(history=history, git_history=history.git)
     assert sparse.zone_folder_paths(ports, team, "app", own, at="HEAD") == expected

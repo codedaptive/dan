@@ -42,6 +42,7 @@ def test_request_folder_target_holds_crate_inputs(ports, monkeypatch):
                         raising=False)
     ports.workflow.file_list = Mock(return_value=tracked)
     monkeypatch.setattr(ports, "history", SimpleNamespace(file_list=Mock(return_value=tracked)), raising=False)
+    monkeypatch.setattr(ports, "git_history", SimpleNamespace(blob=Mock(return_value=b"")), raising=False)
     monkeypatch.delattr(ports, "zone_folder_paths", raising=False)
     monkeypatch.setattr(subject, "generated_targets", Mock(return_value=[]))
     assert subject.request_folder_target(ports, team, rec) == [

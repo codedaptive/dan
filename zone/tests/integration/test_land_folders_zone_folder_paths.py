@@ -10,7 +10,8 @@ from dan.program.wujiflow import workflow
 
 
 def _ports():
-    return SimpleNamespace(history=workflow())
+    history = workflow()
+    return SimpleNamespace(history=history, git_history=history.git)
 
 
 @pytest.mark.parametrize("files,owns,own,expected", [
