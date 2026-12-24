@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from dan.model.errors import ProcessError
+from dan.ports.files import is_file
 from dan.ports.landing import LandingPorts
 
 
@@ -71,8 +72,7 @@ def _registered_roots(ports: LandingPorts, ccting: str, folder: Path) -> list[st
 
 def _has_own_index(ports: LandingPorts, folder: Path, real: Path) -> bool:
     index = folder / ".ccting" / "ccting.db"
-    return (ports.files.exists(index) and not ports.files.is_dir(index)
-            and Path(ports.files.realpath(index)) == real / ".ccting" / "ccting.db")
+    return is_file(ports.files, index) and Path(ports.files.realpath(index)) == real / ".ccting" / "ccting.db"
 
 
 def _index_args(folder: Path, base: Path | None) -> list[str]:
