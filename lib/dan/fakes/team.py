@@ -170,9 +170,6 @@ class RequestTeam:
         self.notifications = []
         self.die = ports.die
         self.repo = root / "repo"
-        self.base = "main"
-        self.line = "main"
-        self.store = self.repo
         self.files = ports.files
         self.files.ensure_folder(self.dir / "wo")
         self.files.ensure_folder(self.repo)
@@ -187,9 +184,6 @@ class RequestTeam:
 
     def wo_file(self, wo):
         return self.dir / "wo" / f"{wo}.json"
-
-    def land_file(self, name):
-        return self.dir / name
 
     def wo(self, wo):
         path = self.wo_file(wo)
