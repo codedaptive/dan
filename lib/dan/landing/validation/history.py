@@ -34,11 +34,6 @@ def validate_due(rows: list[dict], target: str | None, now_ts: float, retry_s: f
                 and now_ts - dt.datetime.fromisoformat(latest["time"]).timestamp() < retry_s)
 
 
-def results(ports: LandingPorts, team):
-    p = team.dir / "results.jsonl"
-    return read_rows(ports.files, p, missing_ok=True)
-
-
 def stage6_passed(rows: list[dict], C: str) -> bool:
     """Whether C's newest validation row passed with every test passing; a load failure ("load") never holds it (SPEC
     v5.5 Stage 7 step 5, creator #7311)."""

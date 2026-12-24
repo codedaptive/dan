@@ -1,7 +1,7 @@
 {
   "--help": {
     "exit": 0,
-    "stdout": "usage: codeteam-land [-h]\n                     manifest\n                     {wo-cut,wo-pull,queue,queue-run,validate-run,land-hold,finding,findings,findings-count,tool-check,layout,g7-check,finding-drop,finding-rekind,reviewed,doc-fix,first-time,layers,folder-remove,folder-widen,drain-check,set,join,zit,squash,squash-withdraw,show,fix-folder,fold,approve,send-back,sent-back-drop,would-merge,land-change,land-verdict,g7-run,back-out,wo-hold,install-hook,ensure-ccwuji,accept-positions,keep-sync,docs-next,docs-done,docs-review-count,docs-land,alpha-install,host-reserve,host-release,service,validate-suite,migrate} ...\n\npositional arguments:\n  manifest\n  {wo-cut,wo-pull,queue,queue-run,validate-run,land-hold,finding,findings,findings-count,tool-check,layout,g7-check,finding-drop,finding-rekind,reviewed,doc-fix,first-time,layers,folder-remove,folder-widen,drain-check,set,join,zit,squash,squash-withdraw,show,fix-folder,fold,approve,send-back,sent-back-drop,would-merge,land-change,land-verdict,g7-run,back-out,wo-hold,install-hook,ensure-ccwuji,accept-positions,keep-sync,docs-next,docs-done,docs-review-count,docs-land,alpha-install,host-reserve,host-release,service,validate-suite,migrate}\n\noptions:\n  -h, --help            show this help message and exit\n",
+    "stdout": "usage: codeteam-land [-h]\n                     manifest\n                     {wo-cut,wo-pull,queue,queue-run,validate-run,land-hold,finding,findings,findings-count,tool-check,layout,g7-check,finding-drop,finding-rekind,reviewed,first-time,layers,folder-remove,folder-widen,drain-check,set,join,zit,squash,squash-withdraw,show,fix-folder,fold,approve,send-back,sent-back-drop,would-merge,land-change,land-verdict,g7-run,back-out,wo-hold,install-hook,ensure-ccwuji,accept-positions,keep-sync,docs-next,docs-done,docs-review-count,docs-land,alpha-install,host-reserve,host-release,service,validate-suite} ...\n\npositional arguments:\n  manifest\n  {wo-cut,wo-pull,queue,queue-run,validate-run,land-hold,finding,findings,findings-count,tool-check,layout,g7-check,finding-drop,finding-rekind,reviewed,first-time,layers,folder-remove,folder-widen,drain-check,set,join,zit,squash,squash-withdraw,show,fix-folder,fold,approve,send-back,sent-back-drop,would-merge,land-change,land-verdict,g7-run,back-out,wo-hold,install-hook,ensure-ccwuji,accept-positions,keep-sync,docs-next,docs-done,docs-review-count,docs-land,alpha-install,host-reserve,host-release,service,validate-suite}\n\noptions:\n  -h, --help            show this help message and exit\n",
     "stderr": ""
   },
   "w0.toml queue": {
@@ -72,11 +72,6 @@
   "w0.toml service status --help": {
     "exit": 0,
     "stdout": "usage: codeteam-land manifest service [-h] {install,remove,status}\n\npositional arguments:\n  {install,remove,status}\n\noptions:\n  -h, --help            show this help message and exit\n",
-    "stderr": ""
-  },
-  "w0.toml migrate plan": {
-    "exit": 0,
-    "stdout": "exchange exchange at 4b825dc642; integration at 4b825dc642; 0 commits on exchange not on integration; 0 on integration not on exchange\nstep 2 (validation tier on exchange's tip): not run\n\nlanes with finished, unpushed work (step 4: each becomes a work order tree):\n  (0 of 0 lanes)\n\nrequest worktrees (step 5: registered as work orders in progress): 0\n  with uncommitted changes: 0\n\nretired at step 6: 0 standing lane worktrees, 0 exchange, 0 integration worktree(s); their branches kept under refs/archive/v2/\n\nunfinished work reverted off exchange, back as work orders (reverts step): 0\n\nstashes kept as archived branches at retire: 0\n\nleft alone (1): <TEAM>/design/sample\n",
     "stderr": ""
   }
 }

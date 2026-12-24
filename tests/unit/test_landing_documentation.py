@@ -10,7 +10,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.approval.squash import with_doc_levels
 from dan.landing.documents import docs_land
 from dan.landing.documents.docs_land import cmd_docs_land
-from dan.landing.landing.documentation import code_read_docs, doc_fix_crew_docs, doc_fix_crew_refusal
+from dan.landing.landing.documentation import code_read_docs
 from dan.testing.landing_folders import folder_case
 
 
@@ -38,111 +38,6 @@ def team_with(config):
 )
 def test_code_read_docs(config, paths, expected):
     assert code_read_docs(team_with(config), paths) == expected
-
-
-@pytest.mark.parametrize(
-    "config, paths, expected",
-    [
-        pytest.param(
-            {},
-            [
-                "roles/zone.md",
-                "docs/design/SPEC-x.md",
-                "rules/global.md",
-                "README.md",
-                "docs/guide.md",
-                "bin/x.py",
-                "rules/check.py",
-            ],
-            ["docs/design/SPEC-x.md", "rules/global.md"],
-            id="defaults",
-        ),
-        pytest.param(
-            {"code_read_docs": []},
-            [
-                "roles/zone.md",
-                "docs/design/SPEC-x.md",
-                "rules/global.md",
-                "README.md",
-                "docs/guide.md",
-                "bin/x.py",
-                "rules/check.py",
-            ],
-            ["docs/design/SPEC-x.md", "rules/global.md"],
-            id="empty-prefixes",
-        ),
-        pytest.param(
-            {"code_read_docs": []},
-            ["rulesets/a.md", "docs/designs/a.md", "docs/design-notes.md", "rules.md"],
-            [],
-            id="whole-folders",
-        ),
-        pytest.param(
-            {"code_read_docs": ["docs/design/"]}, ["docs/design/a.md", "rules/b.md"], ["rules/b.md"], id="code-read"
-        ),
-        pytest.param(
-            {},
-            ["rules/b.md", "docs/design/a.md", "rules/b.md", "docs/design/a.md"],
-            ["rules/b.md", "docs/design/a.md"],
-            id="duplicates",
-        ),
-        pytest.param(
-            {"code_read_docs": ["prompts/"], "docs_only_suffixes": [".txt"]},
-            ["roles/a.txt", "prompts/a.txt", "docs/design/a.md", "rules/b.txt"],
-            ["rules/b.txt"],
-            id="configured-suffix",
-        ),
-    ],
-)
-def test_doc_fix_crew_docs(config, paths, expected):
-    assert doc_fix_crew_docs(team_with(config), paths) == expected
-
-
-@pytest.mark.parametrize("facts", [{"wo": "wo-example"}, {"wo": "wo-example", "crew": []}])
-def test_no_crew_documents_have_no_refusal(facts):
-    assert doc_fix_crew_refusal(facts) is None
-
-
-def test_crew_refusal_gives_fix_forward_instructions_and_lists_paths():
-    facts = {"wo": "wo-example", "crew": ["docs/design/SPEC-x.md", "rules/global.md"]}
-    reason = doc_fix_crew_refusal(facts)
-    for token in (
-        "wo-example",
-        "SPEC v5.5:119",
-        "`finding`",
-        "not a finding now",
-        "docs/design/SPEC-x.md",
-        "rules/global.md",
-        "the work order does not go back for them",
-        "a fix-forward for the file's owner",
-    ):
-        assert token in reason
-    assert "file it with `finding` after the work order is published" in reason
-    assert "file them as findings" not in reason
-
-
-def test_crew_refusal_names_all_uncommitted_files_and_retry_instructions():
-    facts = {
-        "wo": "wo-example",
-        "crew": ["docs/design/SPEC-x.md", "rules/global.md"],
-        "changed": [
-            "zone/docs/INTERFACE.md",
-            "docs/design/SPEC-x.md",
-            "MANUAL-zones.md",
-            "rules/global.md",
-        ],
-    }
-    reason = doc_fix_crew_refusal(facts)
-    assert reason is not None
-    assert "\n  zone/docs/INTERFACE.md" in reason
-    assert "\n  MANUAL-zones.md" in reason
-    assert reason[reason.index("left uncommitted") :].splitlines()[1:] == [
-        "  docs/design/SPEC-x.md",
-        "  rules/global.md",
-        "  zone/docs/INTERFACE.md",
-        "  MANUAL-zones.md",
-        "Kong: revert the spec or rule edits (never yours to fix) and run doc-fix again for the rest.",
-    ]
 
 
 @pytest.mark.parametrize(

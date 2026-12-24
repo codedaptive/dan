@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.landing.review import documents, findings, idle, records
+from dan.landing.review import findings, idle
 from dan.model.process import Result
 from dan.paths.lane import safe
 from dan.testing.landing_jobs import isolate
@@ -15,8 +15,7 @@ def test_review_stem(shared_files):
     team, _ = review_case(shared_files)
     name = "a/b ü.c-d_e"
     assert safe(name) == "a_b__.c-d_e"
-    path = team.dir / "reviews/a_b__.c-d_e.json"
-    assert records.review_path(team, name) == path
+    assert findings.findings_path(team, name) == team.dir / "findings/a_b__.c-d_e.json"
 
 
 def test_finding_lock_and_replace(shared_files):
@@ -35,31 +34,6 @@ def test_finding_lock_and_replace(shared_files):
     assert shared_files.info(target).inode != original
     assert shared_files.read_text(target) == '[\n {\n  "id": "f#1"\n }\n]\n'
     assert not shared_files.exists(folder / ".f.json.tmp")
-
-
-def test_doc_refusal_discards_scratch_index(shared_files, monkeypatch):
-    team, ports = review_case(shared_files)
-    ports.doc_fix_crew_refusal = lambda facts: None
-    ports.out = Mock(return_value="index")
-    ports.child_env = dict
-    shared_files.ensure_folder(team.repo)
-    shared_files.write_text(team.repo / "index", "base")
-    seen = []
-
-    def stage(team, rec, env, *, ports):
-        index = env["GIT_INDEX_FILE"]
-        assert shared_files.read_text(index) == "base"
-        shared_files.write_text(index, "staged")
-        seen.append(index)
-        return "tree", {"wo": "w", "branch": "b", "on_branch": False}
-
-    monkeypatch.setattr(documents, "doc_fix_facts", stage)
-    with pytest.raises(SystemExit) as refused:
-        documents.doc_fix_commit(team, {"tree": team.repo}, "docs", ports=ports)
-    assert refused.value.code == 5
-    assert len(seen) == 1 and not shared_files.exists(seen[0])
-    assert shared_files.read_text(team.repo / "index") == "base"
-    assert ports.out.call_count == 1
 
 
 def test_non_git_tree_is_reported_once(shared_files):
@@ -108,6 +82,5 @@ def test_clean_only_past_idle_limit(shared_files, tracked):
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, documents, 'entry_path', 'git', 'out', 'save_record')
     isolate(monkeypatch, findings, 'now', 'save_record')
     isolate(monkeypatch, idle, 'clean_dirs', 'git', 'now')

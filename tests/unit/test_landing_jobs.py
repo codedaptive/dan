@@ -2,7 +2,6 @@
 """Boundary cases for jobs formerly exercised through the whole landing program."""
 
 import signal
-from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import call, patch
@@ -10,11 +9,9 @@ from unittest.mock import call, patch
 import pytest
 from dan.landing.api_delta.declarations import api_classify
 from dan.landing.landing.steps import run_steps, step_results, stop_steps
-from dan.landing.main.cli import main
 from dan.landing.runners.jobs import service_jobs
 from dan.landing.runners.service import cmd_service
 from dan.landing.shared.records import open_records, team_type
-from dan.landing.v2_move.inventory import v2_layout
 from dan.model.process import Result
 from landing_cases import memory
 
@@ -40,47 +37,6 @@ def test_public_delta_keeps_signature_changes_and_excludes_moves():
         "changed": ["fn changed (src/a.rs)"],
         "added": ["fn fresh (src/b.rs)"],
     }
-
-
-def test_layout_protects_base_and_ignores_landing_worktrees():
-    ports = memory()
-    team = SimpleNamespace(exchange="exchange", integration="main", repo=Path("/repo"), root=Path("/tree"), m={})
-
-    def git(request):
-        assert request.env["CODETEAM_LAND_TOOL"] == "1"
-        if request.argv[1] == "worktree":
-            rows = [("/repo", "main"), ("/tree/workcrews/x", "lane/x"), ("/tree/land/itest", "scratch")]
-            return 0, Result(0, "".join(f"worktree {p}\nbranch refs/heads/{b}\n\n" for p, b in rows).encode())
-        assert request.argv[1] == "for-each-ref"
-        return 0, Result(0, b"lane/x\n")
-
-    ports.proc.programs["git"] = git
-    assert v2_layout(ports, team) == (
-        "exchange",
-        "lane/",
-        {
-            "other": [{"path": "/repo", "branch": "main"}],
-            "integration": [],
-            "request": [],
-            "exchange": [],
-            "lane": [{"path": "/tree/workcrews/x", "branch": "lane/x"}],
-        },
-        ["x"],
-    )
-
-
-def test_plan_dispatch_is_read_only():
-    ports = memory()
-    ports.manifest_scope = nullcontext
-    seen = []
-
-    def make_team(manifest, *, create):
-        assert manifest == "lab.toml" and not create
-        return manifest
-
-    ports.dispatch = lambda: (make_team, {"migrate": lambda team, args: seen.append((team, args.step, args.only))})
-    main(lambda: ports, ["lab.toml", "migrate", "plan", "--only", "lane", "--only", "done"])
-    assert seen == [("lab.toml", "plan", ["lane", "done"])]
 
 
 def test_step_preserves_strict_text_and_newlines():

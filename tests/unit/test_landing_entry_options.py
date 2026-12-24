@@ -21,10 +21,6 @@ from landing_cases import memory
     pytest.param(["m", "docs-land", "WO"], "docs-land", "job", None, id="docs-land-no-job"),
     (["<manifest>", "wo-cut", "tooling", "X", "--paths", "tools", "--paths", "tools/AGENTS.md",
       "--paths", "scripts/repo_sync"], "wo-cut", "paths", ["tools", "tools/AGENTS.md", "scripts/repo_sync"]),
-    (["<manifest>", "migrate", "adopt", "--only", "lane", "--only", "exchange"],
-     "migrate", "only", ["lane", "exchange"]),
-    (["<manifest>", "migrate", "adopt", "--known-failing", "app", "--known-failing", "lib"],
-     "migrate", "known_failing", ["app", "lib"]),
 ])
 def test_main_repeated_flags(argv, cmd, attr, expected):
     ports = memory()

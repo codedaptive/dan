@@ -1,14 +1,9 @@
 import json
-from functools import partial
-from pathlib import Path
 
 from dan.landing.folders.cut import wo_cut_folder
 from dan.landing.folders.guards import require_landing
 from dan.landing.folders.membership import warn_missing_partners
-from dan.landing.landing.workspace import prepare
-from dan.landing.shared.commands import die, git, now, out
-from dan.runtime.provision import link_team_skills
-from dan.landing.wo_trees.links import root_links, warm_clone
+from dan.landing.shared.commands import die
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -81,63 +76,3 @@ def _cut_zone_and_partners(ports: LandingPorts, team, zone, wo, staff_as_orc, re
         partners = ports.cut_partners(team, zone, wo, partners)
     warn_missing_partners(ports, team, zone, partners or [])
     return zone, partners
-
-
-def wo_cut_git(ports: LandingPorts, team: Team, zone: str, wo: str, staff_as_orc: bool = False) -> Path:
-    """A work order tree: a git worktree and branch wo/<zone>/<wo> from integration's tip. Prints its path."""
-    zone = cut_zone(ports, team, zone, wo, staff_as_orc)
-    path = team.root / "wo" / zone / wo
-    branch = f"wo/{zone}/{wo}"
-    clear_stale_branch(ports, team, branch, wo, path)
-    root_links(ports, team, path)
-    git(ports, team.repo, "worktree", "add", "-q", "-b", branch, str(path), team.integration)
-    ports.warm_itest(team.root, path, partial(warm_clone, ports))
-    prepare(ports, team, path)
-    # Q-58 (D362): the build output the warm clone and prepare brought stays out of Time Machine; the hourly sweep
-    # marks what the tree's builds make later.
-    ports.exclude_build_dirs(path)
-    # The record first: a step after it that fails or is killed leaves a work order that can be retired, not a tree
-    # nobody knows (moot, 2026-11-09: the index step ran past 120 s twice and left two unregistered AriaMcpKit trees).
-    team.save_wo(
-        {
-            "wo": wo,
-            "zone": zone,
-            "tree": str(path),
-            "branch": branch,
-            "cut": now(ports),
-            "base": out(ports, team.repo, "rev-parse", team.integration),
-        }
-    )
-    _, refused = link_team_skills(ports, path, team.root / "team" / "claude" / "skills")
-    if refused:
-        ports.emit(
-            f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=ports.stderr()
-        )
-    ports.emit(path)
-    return path
-
-
-def clear_stale_branch(ports: LandingPorts, team, branch: str, wo: str, path: Path) -> None:
-    """A branch a cut left with no record and no tree (a checkout that died: moot #3887, 2026-11-11, the disk was
-    full) holds nothing beyond integration: it is kept as refs/archive/wo/<wo> and removed, so the cut can go on.
-    One with commits of its own, or with a tree, is refused by name."""
-    tip = git(ports, team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}", check=False).stdout.strip()
-    if not tip:
-        return
-    on_integration = (
-        git(ports, team.repo, "merge-base", "--is-ancestor", tip, team.integration, check=False).returncode == 0
-    )
-    if ports.files.exists(path) or not on_integration:
-        die(
-            ports,
-            f"branch {branch} exists with {'a tree at ' + str(path) if ports.files.exists(path) else 'commits of its own'} and no "
-            f"work order record; rename the branch first (git branch -m).",
-        )
-    git(ports, team.repo, "update-ref", f"refs/archive/wo/{wo}", tip)
-    git(ports, team.repo, "worktree", "prune", check=False)
-    git(ports, team.repo, "branch", "-D", branch)
-    ports.emit(
-        f"{wo}: an earlier cut left branch {branch} with nothing of its own; it is kept as refs/archive/wo/{wo} "
-        "and cut again",
-        file=ports.stderr(),
-    )

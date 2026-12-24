@@ -38,7 +38,6 @@ from dan.landing.positions.sync import cmd_keep_sync
 from dan.landing.queue.commands import cmd_land_hold
 from dan.landing.queue.display import cmd_queue
 from dan.landing.recheck.advance import cmd_queue_run
-from dan.landing.review.documents import cmd_doc_fix
 from dan.landing.review.filing import cmd_finding
 from dan.landing.review.findings import cmd_finding_drop, cmd_findings
 from dan.landing.review.layers import cmd_layers
@@ -47,7 +46,6 @@ from dan.landing.review.reports import cmd_first_time
 from dan.landing.review.reviewed import cmd_reviewed
 from dan.landing.review.validation import cmd_validate_suite
 from dan.landing.runners.service import cmd_service
-from dan.landing.v2_move.migrate import cmd_migrate
 from dan.landing.validation.install import cmd_alpha_install
 from dan.landing.validation.reservations import cmd_host_release, cmd_host_reserve
 from dan.landing.validation.runner import cmd_validate_run
@@ -82,7 +80,6 @@ def commands(ports):
         "finding-drop": partial(cmd_finding_drop, ports=ports),
         "finding-rekind": partial(rekind_finding, ports),
         "reviewed": partial(cmd_reviewed, ports=ports),
-        "doc-fix": partial(cmd_doc_fix, ports=ports),
         "first-time": partial(cmd_first_time, ports=ports),
         "layers": partial(cmd_layers, ports=ports),
         "wo-hold": partial(cmd_wo_hold, ports=ports),
@@ -117,7 +114,6 @@ def commands(ports):
         "host-reserve": partial(native_errors, (ProcessError, TextError), cmd_host_reserve, ports),
         "host-release": partial(native_errors, (ProcessError, TextError), cmd_host_release, ports),
         "validate-run": partial(native_errors, (ProcessError, TextError), cmd_validate_run, ports),
-        "migrate": partial(cmd_migrate, ports),
         "service": partial(cmd_service, ports),
         "validate-suite": partial(cmd_validate_suite, ports=ports),
     }

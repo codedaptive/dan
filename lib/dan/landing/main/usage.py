@@ -128,8 +128,6 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST host-release HOST      end this team's reservation of HOST
   codeteam-land MANIFEST land-hold CHANGE --because WHY | land-hold CHANGE --release   hold a zone's squash out of every batch,
                                              saying why, or release it
-  codeteam-land MANIFEST doc-fix WO -m MESSAGE   the Stage 3 reviewer commits its comment and doc fixes and its moves
-                                                 of misfiled tests into integration or validation (D574, D576)
   codeteam-land MANIFEST install-hook            install the union logs and unset codeteam's config hook (Wuji's guard holds the refs)
   codeteam-land MANIFEST ensure-ccwuji           set the repository up for ccwuji once (an entry for runtime's init)
   codeteam-land MANIFEST accept-positions        record integration's and base's current tips as the guarded ones,

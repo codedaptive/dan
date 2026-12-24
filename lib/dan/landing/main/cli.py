@@ -88,9 +88,6 @@ def parser():
     p.add_argument("--zone")
     p = sp.add_parser("reviewed")
     p.add_argument("feature")
-    p = sp.add_parser("doc-fix")
-    p.add_argument("wo")
-    p.add_argument("-m", "--message", required=True)
     p = sp.add_parser("first-time")
     p.add_argument("--days", type=float)
     p.add_argument("--json", action="store_true")
@@ -227,17 +224,6 @@ def parser():
     p = sp.add_parser("service")
     p.add_argument("action", choices=("install", "remove", "status"))
     sp.add_parser("validate-suite").add_argument("--only", action="append", dest="only")
-    p = sp.add_parser("migrate")
-    p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts", "retire"))
-    p.add_argument("--only", action="extend", nargs="+", choices=("lane", "exchange", "integration", "done"))
-    p.add_argument("--force-unchecked", action="store_true")
-    p.add_argument(
-        "--known-failing",
-        action="extend",
-        nargs="+",
-        help="adopt: zones Bob accepts as red at the move (each gets a work order)",
-    )
-    p.add_argument("--reason", default=None)
     return ap
 
 
@@ -248,9 +234,6 @@ def main(open_ports, argv):
         make_team, commands = ports.dispatch()
         team = make_team(
             a.manifest,
-            create=not (
-                (a.cmd == "migrate" and a.step == "plan")
-                or a.cmd in ("findings-count", "docs-review-count", "folder-widen", "layout", DRAIN_CHECK)
-            ),
+            create=a.cmd not in ("findings-count", "docs-review-count", "folder-widen", "layout", DRAIN_CHECK),
         )
         commands[a.cmd](team, a)

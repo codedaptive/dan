@@ -3,7 +3,7 @@
 # [land.alphallm] host, path, suite and toolchain select a remote tier, with shell, distro and toolchain_fp for one
 # reached through WSL (tier_host); [land.validate] selects a local tier.
 # Push the commit into refs/codeteam/check/<first 12 hash characters> and run land-check there. Stage 6 records per-test outcomes
-# in validation-results.jsonl; migrate check keeps its own results.jsonl rows.
+# in validation-results.jsonl.
 
 REMOTE_CHECK = r"""#!/bin/sh
 # codeteam land-check (installed by codeteam-land alpha-install): validation on one landing hash.

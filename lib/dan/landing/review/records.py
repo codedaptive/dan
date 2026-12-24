@@ -2,7 +2,6 @@
 import errno
 import json
 
-from dan.paths.lane import safe
 from dan.ports.landing import LandingPorts
 
 
@@ -24,10 +23,6 @@ def tree_record(f, *, ports: LandingPorts):
     except ValueError:
         pass
     return None
-
-
-def review_path(team, wo):
-    return team.dir / "reviews" / f"{safe(wo)}.json"
 
 
 def guard_name(team):

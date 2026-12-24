@@ -30,7 +30,6 @@ from dan.integration.rit_roots import rit_roots
 from dan.integration.serial_results import serial_results
 from dan.integration.source_mtimes import source_mtimes
 from dan.integration.unscoped_reach import unscoped_reach
-from dan.integration.warm_itest import warm_itest
 from dan.integration.zone_steps import zone_steps
 from dan.landing.approval.returns import sent_back_open, sent_back_records
 from dan.landing.approval.squash import exit_on_paused
@@ -51,11 +50,6 @@ from dan.landing.folders.partners import (
     wuji_partner,
 )
 from dan.landing.folders.sets import cut_partners, ensure_zone_branch
-from dan.landing.landing.documentation import (
-    code_read_docs,
-    doc_fix_crew_docs,
-    doc_fix_crew_refusal,
-)
 from dan.landing.landing.holds import held_squash_rows, hold_squash, release_squash
 from dan.landing.landing.membership import docs_seat_squash, landing_members
 from dan.landing.moves.locks import file_lock
@@ -75,7 +69,7 @@ from dan.program import landing_review, validation
 from dan.program.landing_commands import commands
 from dan.program.landing_publication import line_buffered_stdout
 from dan.program.local_git import LocalServices
-from dan.program.tools import checked_git_dir, find_tool
+from dan.program.tools import find_tool
 from dan.program.walls import load_walls
 from dan.program.wujiflow import workflow
 from dan.program.zone import land_zone as zone_tool
@@ -121,10 +115,6 @@ class LocalLanding(LocalServices, LandingPorts):
 
     build_dirs = cached_property(lambda self: partial(build_dirs, self._exclusions))
     exclude = cached_property(lambda self: partial(exclude, self._exclusions))
-
-    @cached_property
-    def warm_itest(self):
-        return partial(warm_itest, files=self.files, git_dir=partial(checked_git_dir, proc=self.proc), copy=shutil.copy)
 
 
 def landing_ports(here, *, runtime=None):
@@ -208,10 +198,7 @@ def open_landing(here):
     ports.save_approval = partial(save_approval, ports)
     ports.sent_back_records = partial(sent_back_records, ports)
     ports.line_buffered_stdout = line_buffered_stdout
-    ports.code_read_docs = code_read_docs
     ports.cut_partners = partial(cut_partners, ports)
-    ports.doc_fix_crew_docs = doc_fix_crew_docs
-    ports.doc_fix_crew_refusal = doc_fix_crew_refusal
     ports.held_squash_rows = partial(held_squash_rows, ports)
     ports.hold_squash = partial(hold_squash, ports)
     ports.moves_after_lock = partial(moves_after_lock, ports)
