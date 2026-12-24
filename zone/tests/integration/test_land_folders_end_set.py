@@ -85,9 +85,10 @@ def test_end_reports_removed_partner_merges(landing_case, tmp_path, capsys, part
 
 
 @pytest.mark.parametrize("joined, exit_code, released, unrelated", [
-    pytest.param(False, 3, False, False, id="unjoined-partner-holds-release"),
-    pytest.param(True, None, True, False, id="all-joined-releases"),
-    pytest.param(True, None, True, True, id="unrelated-live-and-held-not-collected"),
+    pytest.param("never", 3, False, False, id="unjoined-partner-holds-release"),
+    pytest.param("joined", None, True, False, id="all-joined-releases"),
+    pytest.param("landed", None, True, False, id="landed-partner-releases"),
+    pytest.param("joined", None, True, True, id="unrelated-live-and-held-not-collected"),
 ])
 def test_end_set_waits_for_unjoined_partner(landing_case, tmp_path, capsys, joined, exit_code, released, unrelated):
     ports, _ = landing_case
@@ -103,8 +104,12 @@ def test_end_set_waits_for_unjoined_partner(landing_case, tmp_path, capsys, join
     original_a = {"wo": "A", "zone": "app", "workspace": "A", "tree": str(tree),
                   "partners": ["web/B"], "v55_set": "pair"}
     team.save_wo(original_a)
-    team.save_wo({"wo": "B", "zone": "web", "workspace": "B", "tree": str(tmp_path / "gone"),
-                  **({"joined": "2026-12-24T00:00:00Z"} if joined else {})})
+    partner = {"wo": "B", "zone": "web", "workspace": "B", "tree": str(tmp_path / "gone"),
+               **({"joined": "2026-12-24T00:00:00Z"} if joined != "never" else {})}
+    if joined == "landed":
+        team.save_record(team.wo_file("B").with_suffix(".landed.json"), partner)
+    else:
+        team.save_wo(partner)
     if unrelated:
         x = {"wo": "X", "zone": "app", "workspace": "X", "tree": str(tmp_path / "X"),
              "partners": ["web/Y"], "v55_set": "pair"}
