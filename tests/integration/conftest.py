@@ -247,7 +247,7 @@ def pruning(tmp_path, cleanup_ports):
             self.tree = self.root / "land" / "itest"
             self.fs.ensure_folder(self.tree)
             self.manifest = self.base / "demo.toml"
-            self.fs.write(self.manifest, f'worktree_root = "{self.root}"\n[land]\nenabled = true\n')
+            self.fs.write(self.manifest, f'worktree_root = "{self.root}"\n[land]\nenabled = true\nv55 = false\n')
             self.queue = self.base / "queue"
             self.fs.ensure_folder(self.queue)
             self.queued = Mock(return_value=set())

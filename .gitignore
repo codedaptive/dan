@@ -4,3 +4,4 @@ run/
 .test-record*
 .DS_Store
 .codegraph/
+.ccting/

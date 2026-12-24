@@ -93,3 +93,10 @@
     `Tests/Integration/` and Rust `tests/integration/`, which this test sees.
 - **Known limit:** an integration test kept in a folder of another name is not seen, and that zone reads as holding
   none. Example: tessera's cross-zone folders `crates/tessera/tests/<lane>/`, which are RITs that G7 runs anyway.
+
+## Restored 2026-12-23
+
+The 12-12 docs merge a5963b307 put the old "holds a test file" wording back into zone/docs/SPEC.md's G4 paragraph,
+with no ADR, while SPEC v5.5 §6 step 2 kept the amendment. Land's zit-zero-selected-refused followed the zone SPEC, and
+under it 13 of 14 aimodel zones would have failed G4 (land #43647). The designer restored the amendment's wording there,
+on creator #43651, which confirms Bob's REQUIRED #26260: only integration test files count. Nothing was decided anew.

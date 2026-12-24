@@ -1,6 +1,9 @@
 # 0119: The publisher's move to main is a command that refuses open security findings
 
 - **Date:** 2026-12-10
+- **Amended 2026-12-23** by ADR 0189. §9 step 8's dirty checkout that stays with a NOTE now means a detached one. A
+  worktree with the base branch checked out that holds a change the move cannot carry refuses the publish before the
+  move.
 - **Who decided:** Bob, on decision 5 of the Dan charter gap list (via creator #30157): "it needs a develop as do all
   teams; develop, main, candidate and request-worktrees". Creator relayed the rest: "the publisher step (candidate to
   main) refuses while a security finding is open, in code". The designer wrote the lines.

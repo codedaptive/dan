@@ -66,6 +66,7 @@ MOOT_SWIFT_XCODE = "1"                   # Swift through Xcode's compile cache (
 MOOTX01_ESTATE_LIFETIME = "ephemeral"
 CODETEAM_WARM = "1"
 ZONE_TEST_FLAGS = "--cached --single"
+ZONE_CHECK_CMD = "make --no-print-directory check && codeteam-land \"$CODETEAM_MANIFEST\" tool-check"
 
 # Lanes: one per package (restructure §4). The dependency rule is in each Package.swift; Kong fails a new edge.
 [[lanes]]

@@ -13,19 +13,67 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 6. jj replaces our own branch and worktree handling. We keep only what jj does not do: tests, review, landing order, and the guard on integration and origin.
 7. **A second run defends itself** (Bob, 2026-12-11, creator #31314, required): "Any re-test or re-check must defend that it prevents an unrecoverable error." A check, a test or a review runs a second time over work already checked only where this spec names the unrecoverable error that second run prevents, and only in the case where that error can happen. Every other second run is answered from the first run's record, by the landing tool itself, with no message, no model turn and no wait:
    - **An approval** carries to a new commit of the squash whose own patch is byte-identical to the approved one (§7 step 4).
-   - **A test result** carries to a new commit whose covered inputs did not change. ccjin answers it from its `proven` receipt (principle 8). After a rebase it also carries to the rebased request wherever the zone's new commits and the request do not touch (§5 step 2; Bob, 2026-12-12, global rule 19).
+   - **A test result** carries to a new commit whose covered inputs did not change. ccjin answers it from its `proven` receipt (principle 8). After a rebase it also carries to the rebased request wherever the zone's new commits and the request do not touch (§5 step 2; Bob, 2026-12-12, global rule 19). A G4 that selected nothing carries nothing, since missing evidence never counts as a pass (§28 step 1): every G4 works out its selection afresh and decides the selected-nothing pass again (§6 step 2). On a `jin = 0` team, where no receipt exists, a G4 pass carries only as §6 step 2 says, on a matching selection fingerprint (creator #43712, Aimodel #46825; Coord-land #43740).
    - **A Tao-check record** carries when the request's own patch is byte-identical (§5 step 1).
 8. **Jin decides which tests run** (Bob, 2026-12-11, creator #31538, required): "a test can only run if it can be proved to be required; Jin will not run a test that is not needed; we have to use it correctly."
-   - **Through ccjin only.** Every test the pipeline runs goes through ccjin: `ccjin run` before a team's gates switch to Jin 2.0, `ccjin prove` after (below). That covers G1, G4, G7 and the landing's other test runs, G9's validation run, zone-check's test part and `make accept`. No step calls a test runner directly (`cargo test`, `pytest`, `swift test`, `go test`, `xcodebuild test`, a make test target).
+   - **Through ccjin only.** Every test the pipeline runs goes through ccjin: `ccjin run` before a team's gates switch to Jin 2.0, `ccjin prove` after (below). That covers G1, G4, G7 and the landing's other test runs, G9's validation run, zone-check's test part and `make accept`. No step calls a test runner directly (`cargo test`, `pytest`, `swift test`, `go test`, `xcodebuild test`, a make test target). The one exception is a hand step under Bob's house rule 2, taken when Jin itself is the blocked tool: a live hand-step record lets that folder's tests run directly, and its output is evidence labelled `by hand` (§28 step 2).
    - **ccjin's verdict stands.** Every gate accepts ccjin's verdict as it stands. No gate keys a test result on a commit or a whole tree: ccjin keys it on the check's covered inputs, and runs a check again only when those changed or its last receipt is not `proven`.
-     - **The one exception: a rebase at join** (Bob, 2026-12-12, global rule 19: "A rebase retests only where it touches the request"; land #33670). After a rebase, ccjin reads a check as not `proven` when the zone's new commits changed its covered inputs, even where the request touched none of them. At the join, such a check stands on the `proven` receipt the request earned on its own base, unless the two changes touch in its covers (§5 step 2). Both sides were already proven, so the rerun would prove nothing new. When the join cannot tell whether the two changes touch, it refuses with a hard error and runs nothing (§5 step 2); it never falls back to running every check ccjin reads as not `proven`. Every other gate takes ccjin's verdict as it stands. Under Jin 2.0 this exception is not needed: Jin's own pick makes it (below).
+     - **The one exception: a rebase at join** (Bob, 2026-12-12, global rule 19: "A rebase retests only where it touches the request"; land #33670). After a rebase, ccjin reads a check as not `proven` when the zone's new commits changed its covered inputs, even where the request touched none of them. At the join, such a check stands on the `proven` receipt the request earned on its own base, unless the two changes touch in its covers (§5 step 2). Both sides were already proven, so the rerun would prove nothing new. When the join cannot tell whether the two changes touch, it runs wide: every check ccjin reads as not `proven`, with the run labelled a tool fault (§5 step 2; §28 step 2). Every other gate takes ccjin's verdict as it stands. Under Jin 2.0 this exception is not needed: Jin's own pick makes it (below).
    - **Under Jin 2.0** (Bob approved SPEC-jin-2.0 on 2026-12-13, draft 25, with its detail rules: SPEC-jin-2.0 §12 and SPEC-jin-2.0-detail-rules §10, "Gates"; ADR 0156). A repository's gates switch once its Jin 2.0 recording has completed on that machine with no oversized unit left (SPEC-jin-2.0 §14; Dan first, at J7 of the 2026-12-13 Jin and Ting plan). The switch is per team (creator #34732; Orc-Dan #34741):
-     - **The key.** The switch is `[land] jin = 2` in the team's manifest, which land reads with `dan.manifest.landing.jin2`. An absent key means Jin 1. Creator sets it when the team's recording completes, as team setup.
-     - **Both paths until the last team.** Land keeps the Jin 1 gate path for every team without the key, and runs the calls below for a team with it. The Jin 1 path is deleted when the last ccjin team switches.
+     - **The key.** The switch is `[land] jin = 2` in the team's manifest, which land reads with `dan.manifest.landing.jin2`. An absent key means Jin 1. Creator sets it when the team's recording completes, as team setup. The key alone decides: a `jin.toml` listed in `[land] root_files`, or one on disk, changes nothing (ADR 0170). `jin = 0` turns Jin off for the team (Bob, 2026-12-21, creator #39264: "`[land] jin = 0` decides alone"): every test runs through make (`make zone-test-one DIR=<folder> CLASS=<class>`, `make zone-test`), land's join, G4 and G7 take the make path, the zone guard does not refuse a direct test run, and a green G7 records `g7-passed` and publishes. No step calls ccjin or reads or writes a receipt, and the seats' role text names only the make targets (`zone-test-one`, `zone-test-status`, `zit`), never a ccjin command (runtime #44528, Orc-Dan #44529).
+       - **The off switch refuses a team Jin call** (creator #47000 and #47016; ADR 0211 and its amendment 1).
+         Seats on `jin = 0` teams still ran `ccjin prove` directly: Tao on alpha ran 546 tests, and Moot on omega
+         ran 23 with one more answered by receipt. So on such a team, Jin's proof and test-selection commands
+         (`prove`, `run` and `tests-for`) are refused mechanically in one of the team's trees, in two places. The
+         team's trees are its checkouts, zone folders and request folders.
+         - **One source of truth.** The team's manifest, named by `CODETEAM_MANIFEST` (`CCDAN_MANIFEST` after the
+           names cutover, §30), read through the one `land.jin` resolver in `dan.manifest.landing`. There is no
+           second setting that could disagree with it. Runtime carries the manifest variable into every session
+           and every queued job where it is missing.
+           - **The two answers** (shared's Kong check #47452, Orc-Dan #47469; ADR 0211 amendment 3). Both are pure
+             and never raise, and every caller asks them instead of keeping a copy.
+             - `jin_explicitly_off(team)` is true only when the manifest's `[land]` is a table whose `jin` is the
+               integer 0.
+             - `jin_off_team_tree(team, folder, team_root)` is true only when `jin_explicitly_off(team)` holds and
+               the folder is the team root or lies under it, read lexically. It is false for a missing, empty or
+               non-string root or folder. The caller passes absolute paths it has resolved itself.
+             - The zone guard and slot admission both call `jin_off_team_tree`.
+           - **The team root** (buildq #47604, from Kong on buildq 8f86b8ce4; ADR 0211 amendment 4). It is
+             `landing_root`'s: the manifest's `worktree_root`, or `~/devlop/team-<manifest stem>` when that is
+             absent or empty. Land, the watchdog and slot admission already use it, and the zone guard moves to it
+             from `session_root`, as hooks' fix-forward. So there is one answer to "is this a team tree".
+           - **A root that cannot be expanded.** A `jin = 0` manifest whose team root cannot be expanded, such as
+             an unset variable in it, gives no team tree, so `jin_off_team_tree` is false and admission admits the
+             call. It also writes one tool-fault line, `jin-off-root-unknown`, naming the manifest and the root
+             (§28 step 5), so creator fixes the setup. The record names tool `ccdan`, which the tool-owner map routes,
+             never `ccdan slot`, which it does not (ADR 0211 amendment 5). The zone guard still judges the call in a seat. This
+             matches amendment 2's admission of an unreadable manifest: when admission cannot tell, it admits
+             rather than refusing calls it may not own, and the fault line keeps the gap visible.
+         - **The zone guard (hooks).** It refuses those commands when a seat or subagent runs them. That includes
+           the wrapped routes the guard already unwraps: the checkout's `bin/ccjin` wrapper, `codeteam-slot ccjin …`,
+           an absolute path to the real `ccjin`, `env`, `bash -c` or `sh -c`, `xargs`, `parallel` and the launcher
+           forms. It judges Jin under both program names, `ccjin` and `cjin`, the name some docs use, though no
+           `cjin` program is installed today. The refusal names `make zone-test-one DIR=<folder>`.
+         - **Slot admission (buildq).** `codeteam-slot` refuses them before it writes a job, an inherited or held
+           ticket included. It exits 2 with its one `ccdan slot: ` line, so a script that reaches `ccjin` through
+           the PATH shim is refused too. No ticket is created, no job is queued, and nothing falls back. It refuses
+           only when it can read the manifest and that manifest sets `land.jin = 0` explicitly. With no readable
+           manifest it admits the call as today, because an unknown team must not refuse every `jin = 2` team's
+           proof. Runtime's propagation (above) is what keeps that case rare.
+         - **What still runs.**
+           - Jin's diagnostic commands: the info forms (`--version`, `-V`, `--help`, `-h`, `help`), plus `show`,
+             `status`, `checks` and `proven`, which read and select nothing to run.
+           - **An info flag on a refused command** (Coord-buildq #48184; ADR 0211 amendment 5). `prove`, `run` or
+             `tests-for` with `--help`, `-h`, `--version` or `-V` prints and runs nothing, so it is admitted. The set
+             is one, kept once in code, and both the zone guard and slot admission read it.
+           - Isolated tests of Jin itself: Jin's own product tests, and a `ccjin` call in a repository outside the
+             team's trees, such as a fixture under `$TMPDIR`.
+           - A `jin = 2` team, which is unchanged.
+    - **Both paths until the last team.** Land keeps the Jin 1 gate path for every team without the key, and runs the calls below for a team with it. The Jin 1 path is deleted when the last ccjin team switches.
 
      From the switch on:
-     - **The calls.** For a request, at G1 and again after every move onto a moved zone, land calls `ccjin prove --base <zone tip>` in the request's folder. When land builds the publication tip in its integration worktree (G7), it calls `ccjin prove` there. Before it publishes, it calls `ccjin proven <exact publication tip>`, and it publishes only when that exits 0 at that moment. Bisection answers only from `ccjin proven` over the candidate commits and starts no runs. Every other test run this spec names (zone-check's test part, G4, `make accept`) is a `ccjin prove` in its own folder.
-     - **The exits.** 0 passes, also when nothing needed to run. A rebase where the two sides do not touch proves at once, which is global rule 19 under Jin 2.0. 1 fails. 3 is Jin's refusal: it goes to the lead with Jin's fix and does not pass, and at a join it is the hard error of §5 step 2. 4 goes to creator and does not pass. 5 means work remains: the gate repeats the same command once, and a second 5 fails the gate with Jin's "Work remains in <worktree> …" line, so the owner runs `ccjin prove` there until it no longer exits 5.
+     - **The calls.** For a request, at G1 and again after every move onto a moved zone, land calls `ccjin prove --base <zone tip>` in the request's folder. When land builds the publication tip in its integration worktree (G7), it calls `ccjin prove` there. Before it publishes, it calls `ccjin proven <exact publication tip>`, and it publishes only when that exits 0 at that moment, or when every check that failed in that tip's G7 also fails on the base: then it publishes on the `g7-no-new-failure` record, as §8 "What a publish runs" says for every team (Bob's base-reds ruling: G7 judges only the failures a change brings, G8 is not gated on base failures, and only the promote to `main` refuses on any failure; land #37798, Orc-Dan #37800). Bisection answers only from `ccjin proven` over the candidate commits and starts no runs. Every other test run this spec names (zone-check's test part, G4, `make accept`) is a `ccjin prove` in its own folder.
+     - **The exits.** 0 passes, also when nothing needed to run. A rebase where the two sides do not touch proves at once, which is global rule 19 under Jin 2.0. 1 fails. 3 is Jin's refusal, a tool fault (§28 step 1): it does not pass, it is logged, and it goes to the lead with Jin's fix. 4 goes to creator and does not pass. 5 means work remains: the gate repeats the same command once, and a second 5 fails the gate with Jin's "Work remains in <worktree> …" line, so the owner runs `ccjin prove` there until it no longer exits 5.
      - **What goes.** No gate asks for a level, a group or a check list. No gate retries, reruns a flaky test, tolerates a Jin error, or bypasses Jin with a remote suite. Land keeps only Jin's result ids, never copies of proof, outcomes or output. There are no receipt files in the tree and no receipts commits (§18 item 3). Covers, levels, `--fresh`, `ccjin run`, `ccjin status` and `ccjin checks` are gone (SPEC-jin-2.0 §13).
      - **The Jin 1 lines in this spec.** Every line here that speaks of those holds only for a team whose gates have not switched. That covers receipts that stand or have failed, covers, `--fresh` reruns, flaky reruns, levels, conflicts on receipt files, receipts commits, and G9's run of every integration and validation check. On a switched team this bullet governs. Those lines are removed once every team's gates have switched.
    - **A slow unit group is misfiled.** A unit group that takes integration time holds tests that belong in the integration group (rule 11; Bob, 2026-12-03: a slow "unit" test is a bad test). They move there.
@@ -38,10 +86,11 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 | integration | Where one squash at a time is landed and tested. Only the landing script moves it |
 | ZWT | A zone's folder. One per zone, owned by the zone coordinator (ZC). `orc` (the orchestrator's, designer's and Nagatha's own work) is a zone like the others: its folder is the whole repository, Kong reviews its squash, the landing script lands it. Its walls hold only root files, docs, manifests and scripts, never a code package (a folder with a Cargo.toml, Package.swift or pyproject.toml): every code package is in a lane, and the orchestrator runs no coders (Bob, 2026-11-14; R-41) |
 | RWT | A request folder. One per request lead, cut from its zone's ZWT |
-| ZUT | Zone unit test: tests the files you change |
+| ZUT | Zone unit test: tests the files you change. It reaches the level below only through that level's interface, with a simple stand-in. One contract test suite per interface runs against every implementation and every stand-in, so a stand-in never drifts from the real thing (Bob, 2026-12-17, creator #35570: the house design rule's tests 5 and 6 govern; ADR 0164) |
 | ZIT | Zone integration test: tests the zone's own functions together, inside that zone only. A zone may have none |
 | Integration test | A test that crosses zones: a changed function and the code that calls it. Written by Nagatha |
-| Full build and test | Every test, including slow and validation tests, on alphaLLM |
+| Full build and test | Every test, including slow and validation tests, on alphaLLM. None on a team whose manifest names `validate` (§10) |
+| Quick validation | The team's small validation suite, an hour at most, run by the command its manifest names (`validate`) before `candidate` moves to `main` (§10) |
 | squash | One commit holding a zone's finished work, on top of origin, with a permanent jj change ID |
 
 ## 3. Folders and indexes
@@ -68,11 +117,29 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 **Who:** the request lead and its crew (Bob's request lead loop). **Where:** the RWT.
 
-1. The RWT is made at the zone's newest commit: `jj workspace add <folder> -r <zone> --sparse-patterns empty`, then `jj sparse set --add` for the paths the request needs. Folders are made one at a time. A cut never takes the landing lock, and never waits for its zone's ZIT lock (Bob, 2026-12-01, creator #22757 (c)). It works out the folder's paths under no lock. When it also widens its zone's folder, it only tries the ZIT lock and holds it just for that widen; while a ZIT run, a join or a squash holds the lock, that widen is skipped, and the zone's next ZIT run widens the folder when it starts (Orc-Codeteam-jj #22918, on Coord-land #22917). So a cut waits for no landing and no ZIT run, no landing waits for a cut, a ZIT run waits at most for one widen, and a running ZIT never has its folder changed under it. On a team whose history is `ccwuji`, a cut waits for Wuji's folders lock only while one folder operation holds it (a landing's move widen, `ccwuji folder refresh`, is one such operation), with no deadline (SPEC-time-limits §3.2); it never waits for the landing lock, a ZIT run or a landing's gates (Coord-land #27331). A ZIT run waits for that lock the same way, with no deadline, so another zone's folder operation never refuses it. It takes its zone's ZIT lock for each try only and releases it while it waits, so no join, squash or move of its zone waits behind the wait. The zone folder's first-use add before the run waits the same way (Coord-land #27601). A file the lead creates outside the sparse set joins it at the next folder-widen, when the zone's walls match it and git does not ignore it.
+1. The RWT is made at the zone's newest commit: `jj workspace add <folder> -r <zone> --sparse-patterns empty`, then `jj sparse set --add` for the paths the request needs. Folders are made one at a time. A cut never takes the landing lock, and never waits for its zone's ZIT lock (Bob, 2026-12-01, creator #22757 (c)). It works out the folder's paths under no lock. When it also widens its zone's folder, it only tries the ZIT lock and holds it just for that widen; while a ZIT run, a join or a squash holds the lock, that widen is skipped, and the zone's next ZIT run widens the folder when it starts (Orc-Codeteam-jj #22918, on Coord-land #22917). So a cut waits for no landing and no ZIT run, no landing waits for a cut, a ZIT run waits at most for one widen, and a running ZIT never has its folder changed under it. On a team whose history is `ccwuji`, a cut waits for Wuji's folders lock only while one folder operation holds it (a landing's move widen, `ccwuji folder refresh`, is one such operation), up to the team's deadline for that wait, and past it reports a tool fault (§28 step 3); it never waits for the landing lock, a ZIT run or a landing's gates (Coord-land #27331). A ZIT run waits for that lock the same way, so another zone's folder operation never refuses it. It takes its zone's ZIT lock for each try only and releases it while it waits, so no join, squash or move of its zone waits behind the wait. The zone folder's first-use add before the run waits the same way (Coord-land #27601). A file the lead creates outside the sparse set joins it at the next folder-widen, when the zone's walls match it and git does not ignore it.
+   - **A cut builds from its zone's warm build** (Bob, 2026-12-15, creator #35013: "builds start from the shared cache by APFS clone of the zone's warm build, not a cold build per folder"; ADR 0158). The cut clones its zone folder's build output into the new folder (`clonefile(2)`, so a clone takes no new space until written). It never starts a cold build of its own. Where the volume cannot clone, the folder starts without that output.
    A zone may hold several requests at once, and their leads run side by side, even on the same files: overlap never makes a request wait (Bob, 2026-11-30, creator #22139 (A) and #22162). The later one to join rebases onto the zone, and a conflict goes back to that request's lead (Stage 2 step 2).
    **The cut writes the task down** (Bob, 2026-12-10, via creator #30157, on the Dan charter's "what it does" 2). `codeteam-land <manifest> wo-cut <zone> <request> --goal "<what the request is for>" --done "<how to tell it is done>"` keeps both, as given, in the request's record (`<team>/land/wo/<request>.json`, keys `goal` and `done`), beside the paths the folder may change, which the record already holds. A cut missing either, or given an empty one, is refused before any folder is made, and the refusal names what is missing. A cut for a request whose record already holds both (a lead resumed in a new folder, §6 step 3) needs neither again. A cut the landing tool makes for its own steps (`--staff-as-orc`: the docs pass's stamp, the migration's move) needs neither: it starts no lead and carries no task to write down. A seat's cut, the designer's or a staff seat's included, gives both like any other. The lead is briefed with both from the record.
 2. The lead plans, codes and tests by its loop.
-3. **G1, ZUTs.** The unit tests of each changed file, plus every test the request added or changed, and nothing more (Bob, 2026-11-29, creator #21424 item 2). No other ZIT or integration test runs here, even when CodeGraph names it for a changed file: ZITs run at G4, and integration tests run once, at G7. Not green: root cause, then fix or return.
+   - **Who runs a test in a request** (creator #46905; runtime's runner-only-make-roles, Orc-Dan #46914 and #46976,
+     hooks' make-runner-only; ADR 0214). Test-writers and coders, port and mechanical, never run a test or a check
+     of their own.
+     - The test-writer writes the failing case and hands it to the lead. A coder reports its edit to the lead.
+     - The lead owns the turn the build queue granted. It normally sends the test-runner to run
+       `make zone-test-one`, `make zone-test` or `make zone-check`, and it may run them itself. The runner returns
+       the receipts to the lead, who passes them on to the writer or coder.
+     - Red before green stays. The new case is shown failing before the code changes and passing after, and both
+       receipts go in the hand-back.
+     - **The zone guard enforces it** at the call, by the agent type the tool call carries. It refuses
+       `make zone-test-one`, `zone-test` and `zone-check` (`gmake` too, direct and wrapped; a dry run is not
+       refused), and `zone-tool test-one`, `test`, `check` and `job submit`. It refuses them to seven agent types:
+       test-writer, port-coder-1..3 and mechanical-coder-1..3. The reason names the test-runner. The lead, the
+       test-runner, every other type, an agent with no type, and the sessions are not refused.
+     - It reads no grant record, since none exists. The queue ticket stays the lead's granted turn.
+     - Why: on Tao and on Dan 2.x, subagents ran make outside the lead's granted turn. Those were role violations,
+       not a dead-runner fallback (creator #46903 and #46972), so the role text says it and the guard holds it.
+3. **G1, ZUTs.** The unit tests of each changed file, plus every test the request added or changed, and nothing more (Bob, 2026-11-29, creator #21424 item 2). No other ZIT or integration test runs here, even when CodeGraph names it for a changed file: ZITs run at G4, and integration tests run once, at G7. A changed Swift test under `Tests/Integration` or `Tests/Validation` runs as the one `.testTarget` that holds it, since Swift cannot run one test file alone; no other target of that group runs (creator #35335, answering the designer's question SWIFT-ZIT-BY-TARGET on Bob's 12-17 word that the designer's questions go to the dan creator; ADR 0159). Not green: root cause, then fix or return.
 4. **G2, change review.** The change reviewer judges the code with G1's records. FAIL: the lead reworks, up to 3 tries. Fixes go into the request's own commits that last touched those lines: the lead runs `codeteam-land <manifest> absorb <request>` (Orc-Codeteam-jj #26252, from Coord-runtime #26236).
    - **The range starts at the request's own start** (creator #26232, from tessera #21176). The step absorbs the folder's unsaved changes into the request's own commits: those after the commit its record names as their start (`zone_boundary`, set at the cut, moved by each join, `cmd_join.py`), through the folder's last commit. For a set member it leaves out its partners' commits, as the join does. A hotfix's move of the folder (§22 step 5) records the start again, so the record is never stale. The step reads the range from the record, so no lead names it. The range is never `<zone>..@`. When a publish moves the zone onto the new origin (§9 step 3), an open folder still sits on the zone's old commits, so that range takes in other requests' old commits; absorb rewrote them, and in tessera's tools zone three request folders went divergent and conflicted and were cut again by hand.
    - **The step is built** (`cmd_absorb.py`; set ccwuji-switch part 1, main 7462dd0a). So the zone guard refuses a lead's own `jj absorb`, as it refuses the other verbs the landing script runs, and the role words name the step. Before it was built, a lead ran `jj absorb --into '<zone_boundary>..@'` with the commit from its record (`<team>/land/wo/<request>.json`), a set member `jj absorb --into '(<zone_boundary>|<partner side>|...)..@'`, and the guard held it to that form (hooks #26297).
@@ -90,18 +157,35 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 **Who:** the request lead (the zone coordinator, for a comment-only request: §4 step 5). **Where:** from the RWT onto the zone.
 
 1. **G3.** If the ZWT is running ZITs, wait.
-   - **The Tao check comes first** (Bob, 2026-12-10, via creator #30157, on the Dan charter's "what it does" 3: in the request's folder the change is checked with `cctao check`). The join refuses, before anything moves, a request whose last commit has no passing record of `codeteam-land <manifest> tool-check` (the team's `cctao check`, or its `[land] check_command`) run in the request folder on that commit's tree. Passing is tool-check's exit 0: clean, security findings only, or rules that cover nothing; a security finding never refuses (rule 12). So tool-check records each run's result with the tree it checked, a clean run too; before this it recorded findings only. A run limited to paths, as in a `wo-cut --paths` folder, is recorded only when its paths cover every file the request's own diff adds or changes; one that does not cover them records nothing, and the join refuses (land's cut-paths-tool-check, f86db287c; Orc-Dan #32271). A covering path run is enough here even though a rule that reads across files sees only its paths: it has seen every line the join guards, and widening every `--paths` cut to the whole tree for a whole-tree check would make each such cut whole (the commit's `Chose:` line). The refusal names the command to run. A move onto a moved zone (step 2) keeps the record when the rebase is clean and the request's own diff is byte-identical to the one checked, as G1's records stand. It holds for every join: a comment-only request's (§4 step 5), whose coordinator runs the check before joining, and the tool's own join of a folder whose lead ended (step 5), which runs the check first and leaves a folder that fails it for the coordinator.
+   - **The Tao check comes first** (Bob, 2026-12-10, via creator #30157, on the Dan charter's "what it does" 3: in the request's folder the change is checked with `cctao check`). The join refuses, before anything moves, a request whose last commit has no passing record of `codeteam-land <manifest> tool-check` (the team's `cctao check`, or its `[land] check_command`) run in the request folder on that commit's tree. Passing is tool-check's exit 0: clean, rule findings only, or rules that cover nothing. A security finding never refuses (rule 12). Nor does any other rule finding, whether of a rule about form, such as Tao's comment rules, or of a rule about code, such as `programs-run-only-in-procio`: it is a warning, and it is counted (Bob, 2026-12-18, house rule 3: only a failing test or a failing build stops work; §28 step 2; land's tool-check-form-warns, Orc-Dan #36354 and #36485). So tool-check records each run's result with the tree it checked, a clean run too; before this it recorded findings only. A run limited to paths, as in a `wo-cut --paths` folder, is recorded only when its paths cover every file the request's own diff adds or changes; one that does not cover them records nothing, and the join refuses (land's cut-paths-tool-check, f86db287c; Orc-Dan #32271). A covering path run is enough here even though a rule that reads across files sees only its paths: it has seen every line the join guards, and widening every `--paths` cut to the whole tree for a whole-tree check would make each such cut whole (the commit's `Chose:` line). The same holds when `cctao` could not run a rule on the request's base, as when the base does not build: `cctao` exits 5 with its documented next step for that case, and tool-check runs it once more with `--added-lines`, which still builds and checks the request's own tree and judges the lines the request adds. That run's exit stands, and the record names the mode that judged it (own-tree). So a request whose own tree builds and checks clean passes on a base that did not build, as a clean backout of the break does, and one whose own tree fails is still refused (Wuji-Creator #35533, creator #35553 item 7; land's tool-check-own-tree; ADR 0165). The refusal names the command to run. Until the tools are finished, a tool-check that fails on a named tool fault may be answered by a coordinator's by-hand row recording a passing direct `cctao check` (`tool-check --by-hand`, §28 step 2; Bob, 2026-12-22, ADR 0171), which the join accepts as a passing record. A move onto a moved zone (step 2) keeps the record when the rebase is clean and the request's own diff is byte-identical to the one checked, as G1's records stand. It holds for every join: a comment-only request's (§4 step 5), whose coordinator runs the check before joining, and the tool's own join of a folder whose lead ended (step 5), which runs the check first and leaves a folder that fails it for the coordinator.
+     - **A record under today's rules** (Coord-land #47459; ADR 0210 amendment 1). On the `cctao` path, the join
+       takes a passing record only when its rule-file digest and `cctao --version` match the ones in force at the
+       join. A record made under another rule file or another `cctao` version judged other rules, so it is not a pass
+       of these. The join refuses it, as it refuses a missing record, and names `tool-check --wo <request>` to run
+       again, or `tool-check --set <name>` for a source of a named set (§17 step 4). A `[land] check_command` team's
+       record carries no digest or version and is taken as before.
+     - **An empty check of a non-empty change is not a check** (creator #47629, from Xiu's not-indexed set; land's
+       empty-own-delta-invalid, Coord-land #47645; ADR 0219 and its amendment 1). A request with own commits whose
+       own diff is empty has had nothing of its own judged. Tool-check could not run there, exit 2, and records no
+       pass (zone/docs/SPEC.md, "An empty own diff is not a pass"). So the join finds no record and refuses.
+       - **Partner ancestry is a cause, not a test.** When a partner's side already holds this request's own commits,
+         as at Xiu, where cli's 208fd123 held ting's original 830cf8d3, the refusal names that partner and points to
+         §17 step 4, "The route for a set's sources": the source's join once, then `tool-check --set <name>`.
+       - A partner side that holds this request's commits while the own diff is not empty is not refused. That is
+         a mutual set, and §17 step 3 already leaves those commits out of the side.
 2. If the zone has moved since the RWT was made, move the request's own commits onto the zone's newest commit, and G1 answers through ccjin on the rebased code (the first bullet below). Originals that any of the zone's squashes since the folder was cut already carries are dropped, never replayed, whether that squash is out, published or withdrawn (a withdrawn squash's content stays on the zone, §7 step 6); the tool records which originals each squash carries, at the squash and at each rework, and no publish or withdraw clears that record (a withdraw's `jj metaedit --update-change-id` keeps the squash's evolog link, so the walk below still finds its originals; the record is what the join reads besides the walk). A request commit whose exact version the zone already holds rewritten is dropped the same way: one that is a predecessor, in the evolog, of a commit in `::<zone> ~ ::<request>` (a squash copy, a land merge or an earlier join's rebase copy). A pure rebase of such a version, with no change of content or message (evolog steps with an empty inter-diff and the same description, as an earlier conflicted join leaves), counts as that version. An amend made in the folder after that, a new commit of the same change with any change of content or message, is the request's own and is rebased. Only the request's own commits are rebased (`jj rebase -s <first own commit> -o <zone>`), and the dropped originals are abandoned. With no squash past the folder this is the plain move (`jj rebase -b <request> -o <zone>`). A folder left behind by an earlier conflicted join is moved first (exit 3), then joined.
    - **G1 after the rebase runs only where the two changes touch** (Bob, 2026-12-12, global rule 19: "A rebase retests only where it touches the request"; creator #33495; §1 principle 8). The zone's new commits are already proven, and the request is already proven on its own base. So the join takes Z, the files the zone's new commits changed, and R, the files the request changed. It runs again, with `ccjin run`, only the request's checks whose covers hold a file in both Z and R, or a file on one side that `ccting affected` says the other side's changes reach. Every other check of the request stands on its receipt. When no check is in that set, nothing runs again: the request's G1 receipts stand and it joins at once. No rule asks for G1 to be fresh on the exact commit, and no G1 result is keyed on a commit or a whole tree. This replaces two earlier rules: G1's records stood only when the request's own diff was byte-identical (creator #20142), and then (Bob, 2026-12-11, creator #31538) every check whose covered inputs the rebase changed ran again, which retested the zone's own proven changes at each rebase.
-     - **A pick it cannot make is a hard error** (Bob, 2026-12-12, the jin-refuses brief, rule 2: "Can't pick the tests = hard error, naming the cause and the owner … Nothing runs. Never a fallback to more tests."; creator #33806). The join cannot pick the set when `ccting affected` cannot answer for a file in Z or R: a call in it that ccting leaves unresolved, or an index ccting reports incomplete. Then the join refuses: nothing runs, the request is not joined, and its folder and commits are kept. The refusal names the cause, with the files that hold the unresolved calls, and the owner of the fix. For a call ccting cannot read in this repository's code, such as Dan's `host.<name>` calls, the owner is the lane that declares the repository's resolution rules in Ting's project config. For an incomplete index, the owner is Ting. This replaces land's fallback, which read an unresolved answer as no answer and ran every check of the request that ccjin read as not `proven` (Coord-land #33601): on this repository, that ran whole groups for 45 minutes at a join.
-     - **Under Jin 2.0** (§1 principle 8, "Under Jin 2.0"; ADR 0156). On a team whose gates have switched, the join's G1 is `ccjin prove --base <zone tip>` in the request's folder. Jin's registrations make the pick this bullet describes, test by test: a test runs only when a file it is registered on changed, every file it compiles or loads (SPEC-jin-2.0 §2 rules 1 and 5). Jin's refusal (exit 3) is the hard error above.
+     - **A pick it cannot make runs wide** (Bob, 2026-12-18, house rule 3: "Ting not ready: run wide"; §28 step 2). The join cannot pick the set when `ccting affected` cannot answer for a file in Z or R: a call in it that ccting leaves unresolved, or an index ccting reports incomplete. Then the join runs every check of the request that ccjin reads as not `proven`. That run is a tool fault: the join labels it, logs it (§28 step 5) and names the cause, with the files that hold the unresolved calls, and the owner of the fix. For a call ccting cannot read in this repository's code, such as Dan's `host.<name>` calls, the owner is the lane that declares the repository's resolution rules in Ting's project config. For an incomplete index, the owner is Ting. This replaces Bob's hard error of 2026-12-12 (the jin-refuses brief, rule 2; creator #33806), under which nothing ran and the request was not joined. Running wide is slower: on this repository it once ran whole groups for 45 minutes at a join (Coord-land #33601). But it stops no work, and the logged fault sends its cause to the owner.
+     - **Under Jin 2.0** (§1 principle 8, "Under Jin 2.0"; ADR 0156). On a team whose gates have switched, the join's G1 is `ccjin prove --base <zone tip>` in the request's folder. Jin's registrations make the pick this bullet describes, test by test: a test runs only when a file it is registered on changed, every file it compiles or loads (SPEC-jin-2.0 §2 rules 1 and 5). Jin's own slower paths are Jin's to build (§28 step 2). An exit that still refuses (exit 3) is a tool fault: the join logs it, and the request does not join, because missing evidence never counts as a pass.
      - **The count of rebases** (land #33670, loop's patrol-rebase-age). Each join that answers moved adds one to the request record's `rebases` count, an integer in `<team>/land/wo/<request>.json` (§4 step 1), which starts at 0. The patrol reads it and flags a request rebased 3 or more times. Under this rule that should be rare: it means the two sides keep touching, and the request needs a look.
    - A conflict is recorded in the commit and listed, and the join goes back to the request's lead. The lead resolves it, then runs G1 again. A resolution made on top leaves the older commits that hold the conflict marked conflicted, and the join refuses them. So when the folder's last commit is clean, the lead folds them with `codeteam-land <manifest> fold <zone> --wo <request>` (§9 step 3, "Conflicts a later commit already resolves"), then joins again. The fold leaves the folder's tree as it is, so G1's records stand.
    - Tests fail: back to the coders.
 3. Move the zone forward to the request's last commit (`jj bookmark move <zone> --to <request tip>`). No push: the zone only moves forward.
    - **Nothing to join** (shared's join-no-commits-not-joined, Kong #33405, Orc-Dan #33407). A request with no commits of its own has nothing to move. The join answers `not-joined`, the zone stays where it is, and step 4 does not run: the folder and its branch are kept. The folder may hold edits the lead never saved, and removing it would lose them. The lead saves and joins again, or gives the folder up with `folder-remove --drop` (step 4).
-4. The join removes the RWT and its build output as soon as step 3 succeeds (`jj workspace remove <RWT>`): its commits are in the zone by then, so nothing is lost. A request that is closed or withdrawn has its RWT removed the same way. On a team whose history is `ccwuji`, Wuji refuses to remove a request folder whose work never joined, since its branch is not in the zone. Such a folder, given up, is removed with `codeteam-land <manifest> folder-remove <wo> --drop --reason <why>` (creator #28913, Orc-Codeteam-jj #28916, Coord-land #29274). That runs `ccwuji folder remove <path> --drop`, which keeps the branch's tip under `refs/wuji/dropped/` (Wuji ADR 0071), so nothing is lost. The reason is kept in the request's retired record. Without `--drop` the folder is refused, as before. The tool does this, and no agent is told (Bob, 2026-11-23, creator #14918 part 4 and #14925: "work is done and committed, then pushed to the zone worktree, and it's gone").
-5. A lead joins finished, committed work at once, even if something else is not ready: the zone's squash is what waits. A folder whose lead has ended without joining is joined by the tool if its work is committed, and abandoned otherwise; no message wakes anyone for it (Bob, creator #14925).
+4. The join removes the RWT and its build output as soon as step 3 succeeds (`jj workspace remove <RWT>`): its commits are in the zone by then, so nothing is lost. The removal is part of the join, in the same step, never a later sweep (Bob, 2026-12-15, creator #35013: "Disk is workflow, not a sweeper: when a request joins, its folder and its build output are removed in the same step"; ADR 0158). When the removal fails, the join still stands: it prints `kept <wo>: <reason>; folder-remove <wo> removes it` and exits 6 (joined, folder kept). The folder stays until `codeteam-land <manifest> folder-remove <wo>` removes it. No ZIT run removes joined folders. A request that is closed or withdrawn has its RWT removed the same way. On a team whose history is `ccwuji`, Wuji refuses to remove a request folder whose work never joined, since its branch is not in the zone. Such a folder, given up, is removed with `codeteam-land <manifest> folder-remove <wo> --drop --reason <why>` (creator #28913, Orc-Codeteam-jj #28916, Coord-land #29274). That runs `ccwuji folder remove <path> --drop`, which keeps the branch's tip under `refs/wuji/dropped/` (Wuji ADR 0071), so nothing is lost. The reason is kept in the request's retired record. Without `--drop` the folder is refused, as before. The tool does this, and no agent is told (Bob, 2026-11-23, creator #14918 part 4 and #14925: "work is done and committed, then pushed to the zone worktree, and it's gone").
+5. A lead joins finished, committed work at once, even if something else is not ready: the zone's squash is what waits. A folder whose lead has ended without joining is joined by the tool if its work is committed, and abandoned otherwise; no message wakes anyone for it (Bob, creator #14925). Committed work is joined only when the join can carry something and knows whose it is (land's ended-folders-lifecycle #44150, Orc-Dan #44151; ADR 0191):
+   - **Every commit already carried.** Each commit is patch-equal on `zone/<zone>`, on a live request branch or under `refs/wuji/dropped/`, as after a landing or a recut. There is nothing to join, so the folder is cleaned and removed (§29 step 2), and the record names where each commit is.
+   - **Not its own branch, or replaced work.** The folder is on a ref other than its own `req/<zone>/<name>`. Or its commits are not carried, and a later request of the same work order replaced them. Then it is neither joined nor removed. It is kept and named, with one NOTE to the zone's coordinator, who joins it, retires it, or drops it with `folder-remove <wo> --drop --reason <why>` (step 4), which keeps its tip. Joining it blind would put a stale or foreign change on the zone.
 
 ## 6. Stage 3: Zone integration tests
 
@@ -109,9 +193,16 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 1. Put the ZWT on the zone's newest commit (`jj new <zone>`).
 2. **G4, ZITs.** Run the zone's ZITs, inside the zone only. While they run, no request joins (G3 waits). A G4 that selects nothing to run passes only when the zone holds no integration test file; a zone that holds one and selects nothing fails G4 (Bob, 2026-12-07, through creator #25410 (2): "Only a zone with no tests at all may pass with none"; narrowed by Bob, 2026-12-08, through creator #26260: only integration-group test files count). A zone that holds only unit or validation tests passes: G4 runs ZITs, and its unit tests still run at G1, so no test is skipped. The integration test file, the zone's own files and the failure line are as SPEC-tatertot-stage5 §2 (G4) gives them, on a team that runs ccjin or not. On a team without ccjin, G4 has selected nothing in two cases: it builds no zone-test step (no test root of the zone applies), or every step it ran has a test record that says `NO TESTS` (the run started and found no test, as ccjin's exit 4 does, SPEC-tatertot-stage5 §2). In either case G4 prints `no zone integration tests` and passes only when the zone holds no integration test file, and fails when it holds one. This is G4's rule; it does not change which steps a landing's reach builds after G4.
+   - **For a member of a set**, G4 runs on a merge of the zone with each partner zone's newest commit, and its pass is recorded against those partner commits (§17 step 4, Orc-Dan #41140; ADR 0172). This step's text is the rule for a zone outside a set. A zone counts as a member here only while its joined work since the base carries a work order the set names, read as §17 steps 5 and 8 read a squash's. A member zone whose joined work carries none runs this step's plain G4 on its own newest commit, with no partner merge, and its squash lands alone (§17 step 5). A pass recorded on a partner merge does not stand for that squash, since it tested another tree (creator #43833, from Coord-land's answer to creator #43803; ADR 0185).
    - **A failed receipt answers no verdict here either** (creator #29792, REQUIRED, from moot #29753, #29755, #29775 and #29783 and Orc-Jin #8183; Orc-Codeteam-jj #29801; creator #26919 item B). On a team that tests through ccjin, a check whose last receipt records `failed` or `broken` (ccjin's record of a fault of the machine), or `flaky` where flaky does not count, is not answered from it: G4 runs that check again with `ccjin run --fresh <check>`, as G7 does (§8 step 3, rule 2). A `proven` receipt still answers. `codeteam-land <manifest> zit <zone> --fresh` runs fresh each check G4 selects whose last receipt is anything but `proven`, a counted `flaky` included, for a fault of the machine rather than the code (a full disk, memory run out). A `proven` receipt answers even under `--fresh`: the charter's always-true 7 runs a check again only when the files it covers have changed or its last run failed (Bob, 2026-12-10, via creator #30157, decision 3 of the Dan gap list; Orc-Codeteam-jj #30163). At moot on 12-10, a check that failed on a machine fault was answered from its failed receipt at each zit ("nothing it covers has changed; not run again"), with no way to run it again, and moot's develop Rust fix waited behind it.
+   - **What a G4 pass carries on a `jin = 0` team** (creator #43712 from Aimodel #46825; Coord-land #43740). The team has no receipt, so G4's own record is the evidence. A pass carries to a new zone tip only when both hold:
+     - it ran at least one test;
+     - its recorded selection fingerprint matches the one worked out at the new tip. The fingerprint covers the lane's owned folders and lane record, `test_globs`, `root_files`, the integration and skip keys, the steps with their test command (manifest and `team.json`), and the integration test files at the tip.
+
+     A pass that selected nothing, or a record with no fingerprint, carries nothing, and G4 selects and runs again. At aimodel's aa09381f5, Model-Oracle's zero-test pass carried after two integration test files and an explicit test command were added, because the reach had not changed, so the new tests never ran.
+   - **`zit <zone> --fresh` on a `jin = 0` team** runs again each selected step whose last record is not a pass, for a fault of the machine. A pass whose fingerprint matches still answers, as a `proven` receipt does above (the charter's always-true 7). To distrust a carry made before fingerprints existed needs no flag: such a record has no fingerprint, so a plain `zit <zone>` runs it.
 3. Fail: the same request lead is resumed with the records, in a new RWT made at the zone's newest commit (Stage 1 step 1), which holds its joined commits; its old RWT went at its join (Stage 2 step 4; Bob, creator #14925).
-4. Pass: the zone may send its work to Kong (Stage 4).
+4. Pass: the zone may send its work to Kong (Stage 4). The squash takes the pass only while it stands at the zone's tip (`standing_zit_pass`); when the zone moved since, its ZITs run again first, for the checks the move reached (step 5). A squash of code G4 never saw would go up as tested (Orc-Dan #41140; ADR 0172).
 5. If the ZWT was moved onto a new origin since its last ZIT pass (Stage 6 step 3), G4 runs again before Stage 4, for the checks whose inputs the move changed (§1 principle 7). A move that changed nothing in the zone's reach leaves G4's record standing, and nothing runs.
 
 ## 7. Stage 4: Approval
@@ -128,6 +219,18 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
    A squash takes only the work that has joined, and a zone may be squashed while request folders are open (Bob, 2026-11-23, creator #14219; replaces R-40 item 2's wait for the squash). With a folder open, the squash is built from copies of the joined commits, and the originals under every open request folder stay untouched until that folder joins; its join then drops the originals that squash, or any later one of the zone's, already carries, moves only the request's own commits onto the squash (Stage 2 step 2), and removes the folder (Stage 2 step 4). Making the squash rebases no open folder: jj would move it under its agent (§9 step 4), which split mortar's WO-join-1c into a divergent change (S-26). The builder's real-jj test proves it: open a folder, squash, edit in the folder, then join it, with no divergent change.
    A rework (`codeteam-land squash` while the zone's squash is out: the work joined since is folded into it, keeping its change ID) also takes only the zone's joined commits, and leaves every open request folder of the zone where it is. That holds whether or not a lead runs in the folder, and whether the folder was cut from the squash, from work above it, or before it. Nothing is moved under a working lead, and no request folder holds the rework (Bob, 2026-11-30, creator #22110 (1), from Tessera #18332, where a found-work folder held a milestone's re-squash; this replaces the rework's move of the zone's folders and its exit 3 for a running lead, creator #21358). Each such folder is rebased at its next join, as Stage 2 step 2 rebases any folder the zone has moved past: its own commits go onto the zone's newest commit, and the originals the reworked squash already carries are dropped.
    Any other folder open on the squash, one that is not a request folder of this zone, still holds the rework until it has joined or been removed.
+   **A squash on integration is not changed until it publishes or is backed out** (creator #48988, from Dan 2.x
+   #48982 and Moot #90353; ADR 0232). Once G6 has merged a squash onto integration, a rework of it is refused, exit 5,
+   with no commit made and no bookmark moved. The refusal names the landing that holds it and says to squash again
+   once that landing publishes or the squash is backed out. A withdraw is refused already (step 6), and Wuji refuses a
+   fold of a squash in a landing batch (§11, "Kong's fold", step 2). `approve` likewise refuses, exit 5, an approval
+   at any other commit of a squash whose landed commit is still on integration, unless that commit's patch is the
+   landed one's (step 4). A send-back is not refused: it drops the approval, and G8's re-read takes the member out
+   (§8 step 4). The work joined meanwhile stays on the zone. After the publish, §9 step 3 moves the zone, and that
+   work goes up in its next squash. After a back-out, the squash is reworked as before. A changed squash under a
+   landing that is already testing it throws away the landing's G7: at Dan 2.x, approved 08f27fe57 was replaced by
+   b93d86058 while it was staged, and at Moot, CorpusKit's d673fabc86 was replaced by afba35800c during an 85-step
+   run.
    A squash, a rework included, is refused while any commit it takes, the zone's tip included, is one jj marks as conflicted (the `conflicts()` revset over those commits), and while the tip's tree holds a `.jjconflict-*` path, which is how jj stores an unresolved conflict. The check comes before anything is made: a refused squash exits 2 having made no commit and moved no bookmark, since a squash made first could fold the conflicted commits into one that loses the tip's resolution (land, Orc-Codeteam-jj #25149). The refusal names each conflicted commit with its files to resolve. When the zone's tip is clean and only older commits stay conflicted, the refusal names the fold that clears them instead (§9 step 3). No gitignore hides those paths (Bob, 2026-12-01, creator #22242, from aimodel #21704: a zone move left about 4,000 such paths in training's tree, and nothing stopped a squash holding them).
    A zone whose joined change waits on another zone may keep that change back and squash the rest (§19).
 2. Message Kong "ready for approval" with the squash's change ID.
@@ -169,7 +272,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 - **Order.** Each added squash goes through G6 as step 1 says. It is merged onto integration after the members already landed, and the added squashes go in approval order among themselves. A landed member is never merged again, even when an added squash was approved before it (one G6 skipped earlier). A resolution that takes the later-approved squash's side (step 1) still goes by approval time, not by place in the merge.
 - **Sets.** A set is added whole or not at all, in its own order (§17). A member that is not approved or is held keeps the whole set out of the add.
 - **The docs stamp.** The add makes no second stamp. The landing's stamp (step 4) covers the published squashes owed on the batch's base, which has not moved since. The added squashes are owed only once they publish (step 4, "Each squash is stamped once"). An add makes the stamp only when the landing's own stamp failed.
-- **When G7 has started.** The add is refused once the batch's G7 has started by any route. The tool sees that G7 started only from the mark `g7-run` leaves, and a G7 run by hand leaves none. So after an add, the batch's verdict comes only from a G7 that `g7-run` runs after the add, for the whole batch with the added squashes in its union (step 3). `land-verdict pass` is refused until then. No added squash publishes on a G7 that did not test it.
+- **While G7 is running.** The add is refused while the batch's G7 is running. The tool sees a G7 running only from the mark `g7-run` leaves in the landing record: the time it started, and that `g7-run`'s pid and birth. A mark whose `g7-run` is dead, whose pid another process now holds, or that names no pid counts as absent (§28 step 4; land's g7-started-pid). A G7 run by hand leaves no mark. So after an add, the batch's verdict comes only from a G7 that `g7-run` runs after the add, for the whole batch with the added squashes in its union (step 3). `land-verdict pass` is refused until then. No added squash publishes on a G7 that did not test it.
 
 1. **G6, landing.** The script merges the batch's squashes onto integration in order, the order Kong approved them (for each, `jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on the result.
    - **The zone's ZIT lock never holds a landing** (Bob, 2026-11-30, creator #22176 (1), from aimodel #21669: an approved squash was skipped twice while its zone ran ZITs for later work, and the machine sat idle for over 2 h).
@@ -202,6 +305,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
        folder is on that ref, so it tests the tree that publishes.
      - **Did not move:** the squash leaves the record, as a skipped squash does, and waits for the next batch.
      - **Unknown:** the script reads the integration ref and goes by what it finds.
+   - **A record that loses members** (land's backout-clears-record, fbdfbef72; ADR 0172). When members are no longer on integration, as after a back-out, the record over the rest drops the old G7 evidence and is marked added, so `land-verdict pass` is refused until a `g7-run` covers the rest: no pass publishes a tree G7 never tested. While a live G7 holds the record, nothing is trimmed: `land-verdict` refuses, exit 5, naming the members no longer on integration.
    - Marked conflicted: that squash goes back to its zone and integration stays where it was before it; the rest of the batch goes on.
    - Conflicted only in `Cargo.toml`, `Cargo.lock` and shared list files (§20 step 4): never sent back to a zone, whatever the conflict, the same entry included (Bob, 2026-11-30, creator #22110 (2), #22158 and #22176 (2); see §20). Kong resolves it at landing, and the batch goes on with the resolved merge. If he cannot finish it, he approves the squash and passes it to Nagatha with the resolution, and she makes it at landing. On a team with approval by the landing tool, Nagatha makes it (§21 step 2). A squash that also conflicts in any other file goes back for that file, as above.
      - `Cargo.lock`: cargo regenerates it (`cargo metadata` or `cargo check`), never by hand.
@@ -216,8 +320,21 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
      - The landing record names the resolution. G7 then tests the batch as it would any other.
    - Conflicted only in check receipts, under `validation/jin/` or `.jin/` (§11, "A conflict only on receipt files"; Orc-Codeteam-jj #28129 and #28148, from Nagatha #28116): never sent back, from Wuji 0.9.3. `ccwuji land` settles it itself once the repository lists its receipts (`ccwuji init --receipts 'validation/jin/**' --receipts '.jin/**'`, creator's setup; Orc-Wuji #27505). Each such file takes integration's version, or is removed where integration has none, and the squash lands (Wuji SPEC-land 01, ADR 0066 there). The squash Kong approved is not changed, and the landing record names the files settled. A squash that also conflicts in any other file goes back for that file, as above. G7 then tests the batch's tree and records its own receipts. On Wuji 0.9.1 nothing within the walls can settle it: `ccwuji commit-files` refuses when the conflicted squash is the first or only one landed, since no landing is then in flight (land #28147). So until 0.9.3 such a squash goes back as conflicted, and its coordinator is told that the conflicts are receipts only and that Wuji 0.9.3 settles them.
    - A squash that G6 skips (with no squash out) or marks conflicted holds back only the later members that depend on it: its zone's later squashes, its set partners (§17), and any squash whose diff needs its change. Every other member lands (rule 13; creator #20142, on Orc #9698 and #9829).
+     - **One way only, at every gate** (Coord-land #42236; land's fail-verdict-keeps-sets, a9068ffce; ADR 0172). A member that leaves at G6, G7 or G8 takes out, transitively, every member that depends on it: its set partners and each squash cut `--with` it as head. A member leaving never takes out the head it was cut on, since the head does not need it. The rest of the batch landing again never re-stages a held squash (§7 step 5, §19).
 2. The script runs CodeGraph on the integration folder and lists the batch's changed functions and the kits that call them.
-   - A changed file in no zone's scope reaches no kit, except a `Cargo.lock`, which reaches the kits holding the crates it changes; a contract file adds its consumers' kits. Bob, 2026-11-21 (D615, creator #8297): "integration tests only the changed kit and the kits that touch it, never every kit".
+   - A changed file in no zone's scope reaches no kit, except a `Cargo.lock` and a workspace `Cargo.toml` (below); a contract file adds its consumers' kits. Bob, 2026-11-21 (D615, creator #8297): "integration tests only the changed kit and the kits that touch it, never every kit".
+     - **Which crates a `Cargo.lock` change reaches** (creator #43212; ADR 0180). A package changes when its entry, keyed by name, version and source, is added, removed or different between the base's lock and the tip's. A changed workspace package reaches its own crate. A changed external package, such as a version pin moved, reaches every workspace crate that depends on it in the tip's lock, directly or through other packages (`dan.testsel.cargo.lock_changed_folders`). The reach is the kits holding those crates. G7 runs their integration group, since global rule 11 keeps unit tests out of an integration run (ADR 0183). Whether their unit groups also run, and where, is with Bob (Q-dan-dependent-units-3). Until he answers, the landing record names each reached crate that has no integration test as compiled only, so that gap is never silent.
+     - **What a workspace `Cargo.toml` change reaches** (creator #43212; ADR 0180). A changed `[workspace.dependencies]` entry reaches each member that inherits it (`workspace = true`), and a changed `[workspace.package]` field reaches each member that inherits that field. Each such member is then a changed crate. A change the script cannot place on members, such as `[profile.*]`, `[patch]`, `[workspace.lints]` or the member list, is unplaced (below), never no reach. A pin change usually also changes `Cargo.lock`, and the union of both reaches runs.
+   - **A `Cargo.lock` that cannot be read** (Orc-Dan #41501; ADR 0172). A tree with no `Cargo.lock` holds no Rust, so the lock reaches no kit. One that exists but cannot be read is a pick the script cannot make, so it is unplaced (below) and labelled a tool fault (§5 step 2, ADR 0169). Reaching no kit there would skip tests on a read error.
+     - **A `Cargo.lock` the batch deletes** (Coord-land #42641, Kong; Orc-Dan #42645 and #42980; ADR 0173). A lock present at the base and gone at the tip, while the tree still holds crates, breaks the premise above: the tree still holds Rust, and the lock no longer says which crates changed. That too is a pick the script cannot make, so it is unplaced (below), never no reach.
+   - **Crates, not zones** (Kong via shared #43848, Orc-Dan #43945; ADR 0188). A root `Cargo.toml` or `Cargo.lock` change reaches the test roots of the crates it names, as above, and no other test root of a zone that holds one of them. A zone the batch's own changes already reach keeps its own reach, and the crates add only theirs.
+   - **An unplaced change never runs wide** (creator #43271; ADR 0181, which replaces the wide runs of ADRs 0172, 0173 and 0180). A full run costs the machine as much whether or not a fault line labels it. Bob's D615 above says "never every kit", and his 12-20 Jin guard stops a wide fallback before it runs. So:
+     - G7 runs the reach of everything in the batch that the script can place, as usual. That includes the placeable changes of a file that also holds an unplaced table: the answer carries both the placed kits and the unplaced cause, and one unplaced table never drops the rest of its file's reach (Kong via shared #43848, Orc-Dan #43945; ADR 0188).
+     - For the rest, the landing writes one §28 fault line naming the squash, the file and the table or cause. It sends Orc one REQUEST saying the same.
+     - Orc names the kits that change reaches, or says it reaches none and why, with `codeteam-land <manifest> reach-answer <batch> <kit>...` or `reach-answer <batch> none --reason "<why>"` (land #43413; ADR 0182). The landing record keeps that answer.
+     - G7's steps are fixed before Orc can answer. So a second, short G7 pass on the same tree runs the named kits' tests, and a failure in it is traced and sent back as any G7 failure is. G8 refuses the batch until that pass has run and passed, or the answer is `none`.
+     - Only that batch's G8 waits for the answer, since a reach nobody tested must not publish. Joins, squashes, cuts and other zones go on, so nothing stops under ADR 0169.
+     - No run that ccjin's guard would call a wide fallback is started to settle it.
 3. **G7, integration tests.** Nagatha runs the integration tests once, for the union of the batch's changed functions. No slow tests. Nothing else lands meanwhile.
    - Fail: each failure is traced, by file and line, to the zone that owns the failing code, and only that zone's squash goes back to it, with the same change ID and the failures. Integration goes back to origin (`jj bookmark set integration -r <origin> --allow-backwards`), the script merges the rest of the batch again in the same order, and the rest lands through G8 (Bob: "the rest lands through G8"). When the failing step is a compile or check step, the rest runs that step once more before G8, since a blame by file can name the wrong squash and leave the cause in the batch; if it fails again, it is traced and sent back as above. Test steps are not rerun (Bob, 2026-11-27, via creator #20149, on Orc-Moot #13797: a develop that did not compile was published). On a team whose history is `ccwuji`, the rest runs G7 again in full (§11, "What a publish runs"). G9 tests the new origin commit as Stage 7 step 1 says: when a landing since the last passing run changed product code or a validation test.
    - **On a team that tests through ccjin** (creator #28865, REQUIRED; Orc-Codeteam-jj #28867; Coord-land #28999). At tessera, G7 sent parity's squash back for a failure in a tessera-server check that ccjin marked flaky, though the squash changed only test strings that binary never compiles. The next G7 then answered that check from the failed receipt without running it. Three rules hold for G7's ccjin checks, before any failure is traced:
@@ -228,12 +345,13 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
    - A failure in code whose zone has no squash in the batch (Bob, 2026-11-17, creator #4702; V55-BATCH-1) is read from the record, never by re-running parts of the batch: "The history tells you which squash holds the diff that caused the problem; there is no reason to waste time on a binary search." The failing test's file and line and the functions on its path (the stack, plus CodeGraph's callees of the failing test) are matched against each batch squash's diff (`jj diff -r <change>`). Each squash whose changed lines lie on that path goes back to its zone with the failure by file and line, two or more if two or more do, and the rest land through G8 as above. If no squash's changed lines lie on the failing path, nothing goes back, the whole batch lands through G8 (rule 13: "the rest of the batch stands"), and a fix work order goes to the zone that owns the failing code. The fix is forward, as at G9 (Stage 7 step 4), because a cause off the path is possible: a data file, a manifest or a constant the test reads. On a team whose history is `ccwuji`, the failing checks then run on the base, and the batch publishes only when they fail there too; when they pass there, a run with one squash out at a time finds the squash to send back (§11, "What a publish runs").
    - This tracing is G7's. A recheck of a batch outside G7 routes its own failures as the landing tool records them (S-104).
    - On a team with `[land.docs]`, G7 runs on the integration folder after the `[land.docs] after` step (v5.1 §7) has rebuilt the published copies in its working copy, so G7 tests them as they will be. Integration and the recorded positions do not move, and land-verdict restores those paths. The base gets the rebuilt output with the next G8, as the docs stamp does (step 4, D307) (S-106).
-4. **G8, publish.** Pass: move origin to integration (`jj bookmark move <origin> --from <expected> --to integration`), once for the batch. The move is refused if origin is not where the script last saw it; then integration goes back to origin and the batch lands again from step 1.
-   - Before the move, under the landing lock and then §9's approvals lock, the script reads each member's review again. It holds the approvals lock from this read until origin has moved, a wait inside `ccwuji publish` for one of Wuji's locks included (§11, "A held Wuji lock"), and around nothing else: on a ccjin team, the read that integration is proven runs before the lock is taken, and a refusal's resets of integration run after it is released. So a send-back or a withdraw falls either before this read, and that member is not published, or after the move, and finds the squash published (§7 step 3; Kong, Orc-Codeteam-jj #24316). A member is not published when, since it landed, it was sent back (§7 step 3), withdrawn (§7 step 6), or reworked (§7 step 1) and approved again at its new commit, and it has not been approved again at the commit that landed. A rework is not refused once the squash is on integration, as a withdraw is. A rework not yet approved again leaves the approval at the landed commit standing, so that commit, approved and tested at G7, publishes, and the rework's work waits for Kong's review of the zone's next squash (§9 step 3's re-check). One approved again names the new commit, so the landed one no longer stands (tao #27457: a squash reworked and approved again after G6 landed it was published at its old commit; Coord-land #27611 and #27629). An approval re-recorded at a new commit whose `interdiff` against the landed commit is empty, as §7 step 4 keeps it, is no rework: the landed commit is still the approved work, so it publishes (Coord-land #28677). A new commit with any other difference, Kong's recorded fix included, is approved work the landed commit does not hold, and the member is not published. This holds on either history. A single landing is refused with origin unmoved. In a batch, that member and its set partners (§17) leave, integration goes back to origin, its zone is told, and the rest land again from step 1 and go through G8 without a second G7 (on a team whose history is `ccwuji`, with a second G7: §11, "What a publish runs"). When none is left, or none lands again, the publish refuses (S-104).
+4. **G8, publish.** Pass: move origin to integration (`jj bookmark move <origin> --from <expected> --to integration`), once for the batch. The move is refused if origin is not where the script last saw it; then integration goes back to origin and the batch lands again from step 1. When ccwuji's refusal reports no found position, origin is unknown: integration goes back to the recorded base, the last position anyone verified, which loses nothing, and the next publish reads origin afresh (Orc-Dan #40919; ADR 0172).
+   - Before the move, under the landing lock and then §9's approvals lock, the script reads each member's review again. It holds the approvals lock from this read until origin has moved, a wait inside `ccwuji publish` for one of Wuji's locks included (§11, "A held Wuji lock"), and around nothing else: on a ccjin team, the read that integration is proven runs before the lock is taken, and a refusal's resets of integration run after it is released. So a send-back or a withdraw falls either before this read, and that member is not published, or after the move, and finds the squash published (§7 step 3; Kong, Orc-Codeteam-jj #24316). A member is not published when, since it landed, it was sent back (§7 step 3), withdrawn (§7 step 6), or reworked (§7 step 1) and approved again at its new commit, and it has not been approved again at the commit that landed. A rework is refused once the squash is on integration, as a withdraw is, and so is an approval at any other commit whose patch differs from the landed one's (§7 step 1; ADR 0232). The rest of this paragraph is the backstop for a commit made by some other path, and for the time before that refusal is built. A rework not yet approved again leaves the approval at the landed commit standing, so that commit, approved and tested at G7, publishes, and the rework's work waits for Kong's review of the zone's next squash (§9 step 3's re-check). One approved again names the new commit, so the landed one no longer stands (tao #27457: a squash reworked and approved again after G6 landed it was published at its old commit; Coord-land #27611 and #27629). An approval re-recorded at a new commit whose `interdiff` against the landed commit is empty, as §7 step 4 keeps it, is no rework: the landed commit is still the approved work, so it publishes (Coord-land #28677). A new commit with any other difference, Kong's recorded fix included, is approved work the landed commit does not hold, and the member is not published. This holds on either history. A single landing is refused with origin unmoved. In a batch, that member and its set partners (§17) leave, integration goes back to origin, its zone is told, and the rest land again from step 1 and go through G8 without a second G7 (on a team whose history is `ccwuji`, with a second G7: §11, "What a publish runs"). When none is left, or none lands again, the publish refuses (S-104).
    - **The push** (Bob, 2026-11-22, #9948). Where the team's base is `develop` and it has a Backporter, and its landing runs through ccwuji (milestone 7), G8 is plain `ccwuji publish`: it pushes the base to the remote, then moves the local base. Nothing comes between the two, because no push of `develop` is ever held (§12, creator #7283), and only ccwuji pushes the branch its guard protects. Until a team's landing runs through ccwuji, its orchestrator pushes `develop` by hand after each G8; that hand push goes when the landing moves to ccwuji. `ccwuji publish --no-push` is for a repository whose published branch is itself the gated one, where a check must come between the publish and the push; that push then comes from the checker's own clone. The script runs it when the repository's git config `codeteam.publishPush` is `false`, which creator sets as part of the team's setup; unset, or any other value, means plain `ccwuji publish`. Moot set it until 12-09, and its `develop/1.1.x` on GitHub had not moved since 11-24, against the rule that no push of `develop` is held. Creator removed the setting, so moot's G8 is plain `ccwuji publish` (creator #29225, Orc-Moot #29215). A Backporter is untouched either way: it releases onto `main` from its own clone.
    - **The docs stamp** (`[land.docs] enabled`). G8 is v5.5's promote for v5.1 §7 (D307: "stamped once at promote from the levels landings recorded"), because the base moves here. After the move, the script makes one stamp, `docs-stamp-<hash>`, for every governed document owed a level since the last stamp. The levels come from the `Doc-Level` lines of the squashes published since then (read as `stated_stamp` reads them), else as v5.1 §7 judges them. Versions, dates and the `*_CHANGELOG.md` entries follow v5.1 §7. The first stamp after a gap catches up every squash published since the last one. The stamp is one of the tool's own cuts (step 6), so it skips review (R-25 item 1: by the tool's record and trailer). It reaches the base with the next G8, and a publish never waits for it (D307). A failed stamp is logged and tried again at the next G8 (Designer-CodeteamJJ, 2026-11-23, S-97, on Orc-Codeteam-jj #15149).
      - **On a team whose history is `ccwuji`** (Coord-land #26563), the stamp is made in the next landing instead. Wuji writes integration only inside a landing: `ccwuji commit-files` in the integration folder refuses when no landing is in flight (Wuji SPEC-cli 06, NotLanding). Once G6 has landed that batch, and before G7 (before G8 when step 5 skips G7), the script writes the stamp into the integration folder and commits it there with `ccwuji commit-files <paths> --message <text>`. No stamp folder is made and nothing is merged. So G7 tests the stamp with the batch, and the commit `ccwuji publish` pushes is still G7's tree plus its receipts (§11, "The evidence it records"). A back-out drops the stamp with the batch (Wuji SPEC-land 03), and a stamp dropped or failed is made again in the next landing.
        - **Each squash is stamped once** (D307; Coord-land #26735). The stamp's commit message ends with a `Docs-Stamp-Covers: <change IDs>` trailer, before `Made-By`, naming every squash it stamps. A squash that a covers trailer in the base's history names is not owed. So a stamp whose commit landed is not made again, even when recording the stamp afterwards failed. A stamp backed out with its batch is gone from that history, and its squashes are owed again.
+       - **A hotfix's published row is owed too** (Coord-land #42859, ADR 0173). A row §22 step 4 or `accept-positions` writes is owed the stamp like a published squash, and the covers trailer names it by the row's change ID: its `Wuji-Change-Id`, or the commit sha when it has none. The docs seat's own commits and the tool's own cuts (`Made-By: codeteam-land`) are owed nothing.
 5. **A comment-only squash skips G7** (Bob, 2026-11-13). The script decides this from the files, never from a flag. For each file the squash changes, it strips the comments from the squash's parent and from the squash, by the file's language, and compares what is left. A file in a language the script has no rule for is compared whole. If every file is identical after stripping, the squash is comment-only: after G6 it goes to G8 without step 3. In a batch, a comment-only squash adds no functions to step 3's union, and a batch of comment-only squashes skips step 3. A squash that changes only docs (`.md`) files is comment-only too, as in v5.4's docs-only landing, unless one of them is a `.md` file the code reads (the code exceptions below).
    - **This step's code exceptions.** These count as code, not comment, so a change to them means a normal landing: directive comments (a lint allow, a type-checker or formatter pragma, a shebang), Rust `///` and `//!` doc comments that contain code blocks (doc tests), Python docstrings on a team that runs doctests, Swift `///` doc comments with compiled snippets, and a `.md` file the code renders (in codeteam, the role texts under `roles/`: templates whose `{{name}}` slots need render-map entries, checked by render tests, so a change to one can break a test). On a team that runs no doctests, a Python file whose executable syntax tree, with its docstrings removed, is unchanged counts as comment-only (creator #20142, on Orc-Aimodel #18897). The list follows D412 (SPEC v5.4:61) with three differences: a new or deleted code file needs no entry, since the strip test above already finds it changed; the rendered `.md` file is added; and a Python docstring is code only where doctests run.
    - **Spec and rule `.md` files** (`docs/design/`, `rules/`) skip G7 like other docs: they are read as prose or copied by the install tool, and no test exercises their text, so G7 would prove nothing. A change to `.md` files only is a comment-only request (§4 step 5).
@@ -277,6 +395,14 @@ Wuji refused").
   run going leaves it, moving no zone and writing nothing into the moves record. A run's results never drop an entry
   another publish wrote meanwhile. Without this, a pass in another process moved zones that a publish's run was moving,
   and wrote `later` over them.
+- **The moves by hand: `codeteam-land <manifest> zone-moves`** (creator #34322, Orc-Dan #34946; land's
+  zone-moves-verb, c5c4867b1; ADR 0160). When the base moved outside a publish the landing tool made, as with a hotfix
+  made by hand, creator or the orchestrator runs step 3's moves for every zone with `zone-moves`. It is a run of moves
+  like a pass: it takes no landing lock, moves each zone onto the base as step 3 does (a zone whose replay conflicts is
+  paused and its coordinator told), and prints `zone-moves: zone/<zone>: <decision>` for each zone. It holds to the
+  bullet above: one that finds a run of moves going leaves it, moving no zone and writing nothing into the moves
+  record. Any other caller is refused, exit 5, with the line naming who may run it, by `CODETEAM_SESSION` as §22
+  step 1 has the hotfix command check its caller.
 - **One NOTE per run of moves** (creator #28171, from moot #28091 and aimodel #26996; Orc-Codeteam-jj #29136; Coord-land
   #29258; creator #29586 and Orc-Codeteam-jj #29588, from Orc-Moot #29585). The move tells the orchestrator about a
   zone only when that zone's value in the moves record changes, never once per pass. That covers a zone put off (busy
@@ -294,7 +420,7 @@ Wuji refused").
 
 1. Tell the zones whose code, or code they call, the published squashes changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
    - **This NOTE never starts a coordinator** (creator #25036, Orc-Codeteam-jj #25037). The NOTE that a squash "changes
-     your code or code you call" (`bin/land_v55/publish_landing.py:81`) reaches a coordinator whose session is
+     your code or code you call" (`lib/dan/landing/publication/single.py:196`) reaches a coordinator whose session is
      running at once, as now. A coordinator whose session is not running gets it once its session runs again, and
      the loop never starts a session for it. The loop already holds the orchestrator's `all` this way
      (`v2/codeteam2/scheduler/runtime_tick.py:156`). The landing tool sends this NOTE that way, and the loop gives
@@ -449,7 +575,11 @@ Wuji refused").
    - **Comment and doc findings** are never a work order each (D574; §7 step 3). Neither review has a squash to fold the fix into, the review after landing included (S-81). So Kong cuts one docs-only work order per zone, his comment-integrity subagent fixes all of that zone's comment and doc findings in it, and Kong commits and joins it; the zone's next squash carries it with `--fixes` (S-83), since zone work lands only as the zone's squash (§8 step 6). A docs-only landing runs no build (§8 step 5). (Creator #20142 confirmed S-81 and S-83, on Orc #8806 and #9282.) A doc finding in a spec or rule `.md` (`docs/design/`, `rules/`) is the exception: it stays a fix-forward for the file's owner, as §7 step 3 says.
    - **Severity 3 code findings,** from either review: one fix-forward work order per zone per day holds all of that zone's severity 3 code findings from that day. It lands with `--fixes` for each finding it closes. Once every finding in that day's order has closed, a severity 3 finding that comes later the same day opens a second such order, since the landed one can take no more (creator #20142). A severity 3 finding is never sent to a zone as a fix-forward on its own.
    - **Severity 1 and 2 code findings** stay one fix-forward work order each.
-8. **The live checkout follows the base.** On a team under §12's publisher step (codeteam-jj once it is on `develop`), it follows `main` instead: this step and step 9 run at each `codeteam publish`, on the commit `main` moved to, and not at G8 (§12, "The publisher's step is code", step 4). The team's live checkout (its manifest repository) is put on the published base, once per batch right after G8's move, when its working copy is clean: `jj new <base>` in a jj checkout, `git checkout --detach <base>` in a git-only one. On a team whose history is `ccwuji` it is `git checkout --detach <base>`, whatever `.jj` remains (§11 step 4 keeps `.jj` until step 8; Coord-land #27294). When the checkout holds `v2/bin/codeteam2` and the publish changed the loops' code, the codeteam2 loops running from it restart (kill, then ensure-loop with each loop's own manifest; no session ends): the team loops whose code changed, as R-8 has it (SPEC v5.2:95), decided by `bin/land_v55/core/validation/restart_targets.py`, which counts `bin/codeteam`, `bin/land_v55/session/` and `share/codeteam_launchd*` as loop code besides `v2/`. The runners and the build queue follow too, as SPEC v5.2:95 has them (S-53). When the checkout holds `bin/codeteam-land` and the publish changed the landing tool (`bin/codeteam-land`, `bin/land_v55/` and the `share/` modules it loads, as `bin/land_v55/core/validation/restart_targets.py` decides), every landing, recheck and validation runner whose program it is gets a restart request, on every team that runs it, wherever that team's manifest lives: the publishing team's runners and every other team's alike, each through a request in its own team's restart folder. Each restarts between jobs. Such a runner whose own manifest the publish changed (its team's `teams/<team>.toml` in that checkout) gets the same request even when the landing tool did not change: a runner reads its team from its manifest when it starts and keeps it until it restarts, and a change to a team's manifest is a change to that team (Orc-Codeteam-jj #23551, from land #23549: codeteam-jj's validation runner kept its team from before the ccjin switch after d28d248a published it). When it is codeteam's own checkout and the publish changed the build queue's code, the build queue's restart is requested. A publish that cannot tell what it changed (a first publish, or a diff it cannot read) owes every restart that applies. A dirty checkout stays where it is and gets one NOTE naming its paths. An unstaged LFS file, smudged or holding its committed pointer, whose pointer the base keeps, is not a change: it does not hold the checkout back, and its content stays; a base that changes that pointer still holds it back (S-102 and its addendum). A failure becomes a NOTE, never a stop. The call is in the v5.5 publish, not in Stage 7's promote, which never runs on a v5.5 team (land #18111, `workcrews/land/ledger/reports/promote-moves-questions.md`; the call site, fact 241f1bf2; the restart condition, Orc-Codeteam-jj #18131 and #18132 on land #18130).
+8. **The live checkout follows the base.** On a team under §12's publisher step (codeteam-jj once it is on `develop`), it follows `main` instead: this step and step 9 run at each `codeteam publish`, on the commit `main` moved to, and not at G8 (§12, "The publisher's step is code", step 4). The team's live checkout (its manifest repository) is put on the published base, once per batch right after G8's move, when its working copy is clean: `jj new <base>` in a jj checkout, `git checkout --detach <base>` in a git-only one. On a team whose history is `ccwuji` it is `git checkout --detach <base>`, whatever `.jj` remains (§11 step 4 keeps `.jj` until step 8; Coord-land #27294). When the checkout holds `v2/bin/codeteam2` and the publish changed the loops' code, the codeteam2 loops running from it restart (kill, then ensure-loop with each loop's own manifest; no session ends): the team loops whose code changed, as R-8 has it (SPEC v5.2:95), decided by `restart_targets` (`lib/dan/landing/validation/restarts.py`). A change to a `.py` file under `lib/dan/` (outside `lib/dan/testing/` and `lib/dan/layers`) restarts the loops, the runners and the build queue alike, since all three load `lib/dan`; otherwise it counts `bin/codeteam`, `v2/codeteam2/`, `v2/bin/` and the retired `share/codeteam_launchd*` and `bin/land_v55/session/` paths as loop code. The runners and the build queue follow too, as SPEC v5.2:95 has them (S-53). When the checkout holds `bin/codeteam-land` and the publish changed the landing tool (`bin/codeteam-land`, the modules it loads, `lib/dan/` and the retired `bin/land_v55/` and `share/` paths, as `restart_targets` decides), every landing, recheck and validation runner whose program it is gets a restart request, on every team that runs it, wherever that team's manifest lives: the publishing team's runners and every other team's alike, each through a request in its own team's restart folder. Each restarts between jobs. Such a runner whose own manifest the publish changed (its team's `teams/<team>.toml` in that checkout) gets the same request even when the landing tool did not change: a runner reads its team from its manifest when it starts and keeps it until it restarts, and a change to a team's manifest is a change to that team (Orc-Codeteam-jj #23551, from land #23549: codeteam-jj's validation runner kept its team from before the ccjin switch after d28d248a published it). When it is codeteam's own checkout and the publish changed the build queue's code, the build queue's restart is requested. A publish that cannot tell what it changed (a first publish, or a diff it cannot read) owes every restart that applies. A dirty checkout on a detached head stays where it is and gets one NOTE naming its paths. A checkout that has the base branch itself checked out cannot stay behind: moving the branch under it leaves its index and worktree on the old tree, so it shows the inverse diff as staged. So before the move, the publish refuses, exit 5 with nothing moved, naming the checkout, when any worktree that has the base branch checked out, the team's live checkout included, holds a change the move cannot carry (Kong sev 1 via land's publish-checkout-sync, Orc-Dan, Coord-land #44018; ADR 0189). Such a change is either of these:
+   - a tracked change, staged or unstaged;
+   - an untracked file at a path the new base adds.
+
+   Other untracked files move with it. The refusal holds only that publish, a §28 tool fault with one fault line: joins, squashes and other landings go on. A clean one moves with the publish. In Dan's normal and batch publish, it is put on the new commit right after the move, and the step checks that its HEAD, index and worktree match that commit, not whatever HEAD reads. This follow is the designer's reading (land #44480, Orc-Dan #44483), raised to Bob by creator #44489, and Bob has not ruled on it. It is separate from a sync inside `ccwuji publish` and from the direct `ccwuji publish-hotfix`, which wait for Bob through Wuji. An unstaged LFS file, smudged or holding its committed pointer, whose pointer the base keeps, is not a change: it does not hold the checkout back, and its content stays; a base that changes that pointer still holds it back (S-102 and its addendum). A failure becomes a NOTE, never a stop. The call is in the v5.5 publish, not in Stage 7's promote, which never runs on a v5.5 team (land #18111, `workcrews/land/ledger/reports/promote-moves-questions.md`; the call site, fact 241f1bf2; the restart condition, Orc-Codeteam-jj #18131 and #18132 on land #18130).
 9. **Rapid reload** (Bob, 2026-12-01, creator #22623 (B)). Every publish, a hotfix's (§22) included, brings the live
    seats onto what it changed, right after step 8 has put the live checkout on the new base. A seat here is a session
    the loop has running, on any team that runs from that checkout. A lead or other subagent reads its files when it
@@ -494,15 +624,40 @@ Wuji refused").
 
 **Who:** alphaLLM. **Where:** its own clone.
 
-1. Each new origin commit is sent to alphaLLM (or the team's local validation tier), except when every landing since the last passing run changed neither product code nor a validation test: then no run starts. A change to other tests already ran them before it landed (its ZUTs at G1, its zone's ZITs at G4), and a docs change needs none (Bob, 2026-11-20, creator #7311, item 5: "already ran their own tests at Stage 2", in v5.4's numbering).
+**Quick validation replaces this stage** (Bob, 2026-12-17, creator #35570, answering the designer's #35320; ADR 0164).
+Validation is redefined, and "all the RITs again as a safety net" goes.
+- **The suite.** Once a tool ships its first version, its team writes a small validation suite that exercises the
+  program doing its real job. Later runs show that it behaves the same, or that a change was intended.
+- **The gate.** Quick validation, an hour at most, is the gate between `candidate` and `main`.
+  - The team's manifest names its command in one line (Bob's example: `validate = "make validate"`). Creator sets it,
+    as team setup. The line is a top-level key of the manifest, outside every table: `[land.validate]` is Stage 7's
+    local validation tier, a table install, bisect and migrate read, and it stays as it is (Coord-land #35660).
+    "Names `validate`" in this spec means this top-level line.
+  - The orchestrator runs it on `candidate` before the candidate-to-main push (§12 step 3), and "records the result in
+    the push message".
+  - Nothing else runs it. Dan 1.x does this with rules and simple techniques and has no validation plumbing.
+    Automatic promotion and real validation tooling are Dan 2.x's.
+- **A hotfix** goes to `main` through the hotfix step (§12 step 6) without waiting for quick validation.
+- **No RIT runs again.** Jin's proofs cover them.
+- **Long runs** on released code are run by hand.
+- **Benchmarking** is moot's own harness, an optional deep validation, wired in after moot's next release. No other
+  tool has one.
+- **When this stage stops.** On a team whose manifest names `validate`, Stage 7 starts no run and there is no G9.
+  Steps 1 to 5 below, and every line of this spec about G9, hold only for a team that does not name it. Those lines
+  are removed once every team names it.
+
+1. Each new origin commit is sent to alphaLLM (or the team's local validation tier), except when every landing since the last passing run changed neither product code nor a validation test: then no run starts. A change to other tests already ran them before it landed (its ZUTs at G1, its zone's ZITs at G4), and a docs change needs none (Bob, 2026-11-20, creator #7311, item 5: "already ran their own tests at Stage 2", in v5.4's numbering). A change to comments only, in any file, is not a change to product code: it changes no behaviour, and comments are deprecated (global rule 15). The machine-read kinds are the exception and count as code: type and lint controls (`# type: ignore`, `# noqa`, `# pragma`), shebang and encoding lines, and tool directives (the comments skill's list). So a landing whose only code change is such comments starts no run, as a docs-only landing does (land c894345e4 and 77005681e; Kong via Orc-Dan #39200 and land #39202; ADR 0170).
    - **One commit per run** (creator #25764 (2)). A run tests its one commit to its end. Nothing moves the validation clone while the run is going, and a newer origin commit waits for the run to end (step 2). On 12-07, tessera's develop moved the clone to 7b032cbf1 at 12:31, during the 694a388da run.
+   - **Validation takes the host's queue** (Bob, 2026-12-23, via creator, Q-dan-validation-slots: "throttle validation"; ADR 0204, which replaces D614's place outside the queue). Every automatic validation run and every land-check, on a local or a remote tier, takes its allocation from the capacity queue of the host it runs on (`zone/docs/build-queue.md`). That host's one budget serves Dan 1.x and 2.x together. The queue's concurrency and reservations stay, and there is no machine-wide lock: suites run side by side up to the budget. The run takes one allocation, and every tool nested in it inherits that allocation, so no nested call asks for another. The run's record keeps its queue wait apart from its run time. A run never starts outside the queue: when the queue cannot give it an allocation, it waits or reports, and there is no unqueued fallback.
 2. If 3 jobs are waiting, the 2 older ones are dropped and the newest is tested.
+   - **`validate-run` by hand only reports** (Orc-Dan #41085; ADR 0172). The runner validates each new tip by itself, so a hand run of the same tip would check the same inputs twice (global rule 10). `codeteam-land <manifest> validate-run` names the runner's holder and its state, the last commit it validated with that run's result, and whether the base's tip is still due, and exits 0, since nothing failed.
 3. **G9.** Full build, then the tests between zones (every RIT) and the validation drive, run side by side. A zone's own tests (its ZUTs and ZITs) are not run again here: they ran at G1 and G4 before its squash landed (Bob, 2026-11-20, #7586: objective tatertot 6.3, `25-PLAN-test-economy-2026-11-20.md` decision 2 (b); rule 11: "A RIT should not have to run ZIT"). The validation runner's list holds this. On a team that tests through ccjin, G9 runs every check at levels `integration` and `validation`, and a receipt answers each unchanged one. Each level's run carries the team's environment for its own group (`CODETEAM_TEST_GROUP=integration` for the first, `validation` for the second), with the validation tier's `remote_env` on top. It runs no check at any other level, whether unit, zone or a level no gate here runs, fresh or not: such a check is its own gate's or its own runner's (SPEC-tatertot-stage5 §2, G9; creator #23909 (b)). A ccjin team whose validation tier is remote runs the tier's own suite there instead, holding no receipts, until G9 can bring receipts back from a remote host (SPEC-tatertot-stage5 §2, G9; creator #24040).
+   - **Nothing selected** (Orc-Dan #40846; ADR 0172). A G9 that selects nothing to run, as on a team with no `[land.validate]` suite, records no checks. That is never a failure and alerts no one, as a level that lists no check is not unproven (step 4). Nor is it a pass: `codeteam promote` still refuses a commit with no passing G9 (§12 step 1). There is no default suite: a root `Cargo.toml` gives none, since a crate's own unit tests are not run again here.
 4. Fail: fix forward. `jj bisect run --range <last pass>..<failed>` names the squash that broke it, and a fix work order goes to its zone. Origin is never rolled back. Only a real failure (step 5) does this.
    - **A hang** goes instead to the zone that owns the step that was running when output stopped, since the log is the only evidence of what hung, with a NOTE to the zone of the squash the bisect named, since that squash may be what made the step hang.
    - **A package finding** stays with the zone of the squash the bisect names, with a NOTE to the zone that owns the package's path (creator #20142, on Coord-land #14850 and Orc #14902).
    - **A run that did not finish is no finding** (creator #25764 (1), a bug stopping tessera; Orc-Codeteam-jj #25784). Only a check that ran and failed is a finding. A run may end broken or capped, or with a check broken because ccjin found `covered code changed during the run`. That run files nothing for what did not finish, and nothing is bisected for it. It runs once more on the same commit. If the rerun ends the same way, creator gets one NOTE naming the commit and both logs. Such a run never counts as passed. A hang keeps its own route (above). Tessera's validation#31 and #32 were filed from such runs, and two coordinators spent turns on them.
-   - **A check left unproven** (creator #27519, Coord-land #27531). On a team that tests through ccjin, a G9 run that ends with any integration or validation check still unproven has not finished for that check. It records the result `unproven`, naming those checks: not a pass, not a failure, and no finding. It runs once more on the same commit, as above. If the rerun leaves a check unproven again, creator gets the one NOTE, and the commit is not due again until origin moves. A level at which `ccjin status` lists no checks has nothing to prove and is not unproven. When the `ccjin status` read after the runs cannot be read, or reports a problem, no verdict was read at all: the run records `error`, as that read before the runs does, and is tried again as a run that could not run, with the receipts the runs made already kept (Coord-land #27650).
+   - **A check left unproven** (creator #27519, Coord-land #27531). On a team that tests through ccjin, a G9 run that ends with any integration or validation check still unproven has not finished for that check. It records the result `unproven`, naming those checks: not a pass, not a failure, and no finding. It runs once more on the same commit, as above, except on a Jin 2.0 team: there validation proves once, since an unproven Jin answer on unchanged inputs gives the same answer again (global rule 10), and a Jin tool fault leaves the commit due at the next tick anyway (land c894345e4; Kong via Orc-Dan #39133; ADR 0170). If the rerun leaves a check unproven again, creator gets the one NOTE, and the commit is not due again until origin moves. A level at which `ccjin status` lists no checks has nothing to prove and is not unproven. When the `ccjin status` read after the runs cannot be read, or reports a problem, no verdict was read at all: the run records `error`, as that read before the runs does, and is tried again as a run that could not run, with the receipts the runs made already kept (Coord-land #27650).
 5. **Load failures are not findings** (Bob, 2026-11-20, creator #7311: "v5.5 must never loop the way codegraph did today"; on codeteam-jj and every v5.5 team). Before anything is filed for a failed test (`open_validation_finding`):
    - **History first.** If the test passed at an earlier validated commit and no landing since touched the test or the code it covers, it is a load failure: nothing is filed and no REQUEST is sent; it is appended to `land/load-failures.jsonl` with the test, the commit, the run's seconds and the load average.
    - **Else one rerun.** A failed test with no such history is run once more, alone, after the suite ends. Pass: a load failure, as above. Fail again: a real failure, filed as step 4 says.
@@ -515,11 +670,18 @@ Wuji refused").
 **Switching the flow on** (runtime #33198, Orc-Dan #33202; ADR 0149). `[land] enabled = true` turns the landing on,
 and a landing team runs this flow. The `[land]` key `v55` may be left out. When it is absent, it takes `enabled`'s
 value: true when `enabled` is the TOML boolean `true`, so a landing team runs v5.5 (Kong via shared #34535, Orc-Dan
-#34538; ADR 0155). Only an explicit `v55` that is not the TOML boolean `true` keeps a team on v5.4. A `[land]` table with
+#34538; ADR 0155). A `[land]` table with
 neither key has the landing off, so it runs neither flow, and so does a manifest with no `[land]` table. The shared
 reader is `dan.manifest.landing.land_v55`. Land
-(`bin/land_v55/core/shared/team.py`) and runtime read the key the same way. So `[land] enabled = true`, the last
+(`lib/dan/landing/shared/records.py:90`) and runtime read the key the same way, through that one reader. So `[land] enabled = true`, the last
 `migrate` step of SPEC v5.1 §11, now moves a team onto v5.5.
+- **v5.4 landing no longer exists** (Coord-runtime #40923, Orc-Dan #41263, Coord-land #42236; ADR 0172; it replaces
+  ADR 0155's keep of v5.4 on an explicit non-true `v55`). v5.5 is the only flow. A team with `[land]` enabled runs it
+  whether `v55` is `true` or absent. `v55 = false`, or any other value that is not `true`, is refused when the manifest
+  loads: one line, `v5.4 landing no longer exists`, and exit 5, land's code for a setup it refuses (as promote's
+  refusal of a manifest with no `[branches]`), with one §28 fault line. A refusal at a restart names the refused team on
+  one line. The key is optional: `init` stops writing it, and creator drops it from the manifests when next touching
+  them (team setup).
 
 **jj's settings, until the jj removal.** On a team with jj history, the settings below lived in a config file in the team folder that JJ_CONFIG pointed to, never in jj's user or repo config. Every jj call, the scripts' and the agents' own, ran through one jj wrapper first on the sessions' PATH. The wrapper set JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. A team with `[land] history = "ccwuji"` gets no wrapper on its sessions' PATH. Once the jj removal publishes (step 7), no call sets JJ_CONFIG or a team XDG config folder: ccwuji reads neither, and no tool needs the config file or passes it on (shared #28626, from Kong's approval #28625; designer #28578). Milestone 7 ends with no `.jj` folder, jj wrapper or `JJ` path left (milestone 7, fact 2bc1afbf; creator #25933; PLAN-finish-wuji-2026-11-27 step 6; Orc #10765, Kong on b9d0e423). No session sets JJ_CONFIG in its environment.
 
@@ -543,7 +705,7 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
 - **A held Wuji lock** (moot #28018, creator's hotfix 40c680c9; shared #28097, Orc-Codeteam-jj #28099). A refusal
   because another operation holds one of Wuji's locks ran nothing. On Wuji 0.9.1 the op-log lock refuses so after
   Wuji's own wait of about 10 s (exit 5), and the folders and join locks refuse at once (exit 4). The landing script
-  makes such a call again until the lock frees, with no deadline (SPEC-time-limits §1), and says once whose lock it
+  makes such a call again until the lock frees, up to the team's deadline for that wait (§28 step 3), and says once whose lock it
   waits for.
   - **Never under a codeteam lock.** No step waits so while it holds one of codeteam's own locks (the folder lock, a
     ZIT lock, a landing-hold lock), since every step that needs that lock would wait behind it. A cut, a ZIT run and
@@ -645,6 +807,19 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     to the tree G7 tested (SPEC-tatertot-stage5 §2, G7 and G8);
   - `g7-passed`, on a team that does not run ccjin, for the commit `ccwuji publish` would push, once the team's own
     G7 has passed on that commit, before `ccwuji publish`;
+  - `g7-passed` on a team that runs ccjin too, when `g7-run` could not run at integration's tip because of a tool
+    fault, and G7 was run by hand and passed (house rule 3, §28 step 2; creator #36400 item 1, required; land's
+    verdict-accepts-by-hand, Orc-Dan #36512):
+    - The integrator first records the hand run:
+      `ccwuji evidence add by-hand-g7 <tip> --detail "<the tool fault>" --file <G7's output file>`.
+    - `land-verdict pass` reads `ccwuji evidence list <tip>`. It prints
+      `G8: pass from by-hand G7 evidence (by-hand-g7) at <tip>: g7-run could not run (<fault>); output <file>`, then
+      records `g7-passed` on the tip in place of `ccjin-proven`, since ccjin proved nothing.
+    - With no such record, it refuses as before. A record without the fault or the file is refused, exit 3, naming
+      the command that records it whole.
+    - A G7 that ran and failed, with result IDs saved and no `g7_tested`, is never passed by hand. A run that could
+      not finish saves no result IDs, and may pass by hand.
+    - A publish resumed after its bookkeeping stopped accepts the same whole record;
   - `comments-only`, for the commit `ccwuji publish` would push, when §8 step 5's check, run on the whole diff from
     the base to that commit, finds only comments and docs. This is a check, not a skip: a batch with any code change
     runs G7 and needs the first name;
@@ -694,11 +869,32 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     G7 runs again and records its failures by test, and the verdict is given again. Like the rest of this list, this
     holds on a ccwuji team; jj's path is unchanged and goes with jj (step 7 of moving every team).
 
+    **A comparison rerun that is a tool fault** (Coord-land #47690, Kong; land's rerun-plan-grouped-make 5f8ab370f,
+    from creator #47267 and Orc-Dan #47272; ADR 0221). A base or trial rerun of the failing tests can fail before it
+    tests anything. It may not parse (`/bin/sh -n` refuses it), it may not start, or it may not run every test ID it
+    was asked to run. Such a rerun ran no test, so it is no evidence for either side (§10 step 4, "A run that did not
+    finish is no finding"; §28 step 1, missing evidence never counts as a pass).
+    - `land-verdict` then exits 5 with one tool-fault line naming the step, the command and why. It moves nothing,
+      sends nothing back, files no failure, and records no `g7-no-new-failure`. The landing waits, as for a fail
+      that names no failure, and the verdict is given again once the rerun can run.
+    - This is G7's slower path under §28 step 1. The tool fault is not treated as a test failure, so no squash
+      goes back and no zone is charged. It is only not taken as proof. Every other zone's work goes on. Publishing
+      on a comparison that never ran would be the false pass Bob's base-reds ruling exists to prevent.
+    - **What proves an ID ran.** A rerun by test ID counts only when a per-test record from the runner shows each
+      requested ID ran: a pass line or a failure line naming it, or the runner's structured report (JUnit XML or
+      its JSON reporter). Some runners' logs name failures but no per-test passes, such as Swift, vitest, or pytest
+      without durations. On those, a requested ID with no line could have passed or never run. So their rerun is
+      a tool fault until land asks the runner for its structured report on the rerun (pytest `--junitxml`,
+      `swift test --xunit-output`, vitest's junit reporter). That is land's fix-forward, so the wait is not
+      permanent.
+
     **Where these runs happen** (Coord-land #26569). In the integration folder, where G7 ran:
     - **The base run.** Where ccjin's receipts for the base commit answer every failing check, nothing runs and
       nothing is backed out. Only a `proven` receipt answers here (§8 step 3, rule 2). Otherwise the script backs the batch out (`ccwuji back-out`), which leaves integration
       and its folder on the base, and runs there each G7 step that failed. The failures compare by test: a G7 failure
-      fails on the base too when the same test fails in the base's run.
+      fails on the base too when the same test fails in the base's run. Only the failing tests need the base, so each
+      step runs on the base only the files its failing tests are in, and G4's base check does the same (Orc-Dan
+      #41501; ADR 0172).
     - **Case 1.** A batch that was backed out lands again whole, in the same order, and its receipts are committed
       again. Its tree is the one G7 tested, so G7's record stands with no second run, as G1's does on an identical diff
       (§5 step 2). If the tree differs, G7 runs again. The script then records `g7-no-new-failure` for the commit
@@ -732,8 +928,16 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     - Each `--hold` holds that squash as `land-hold` does (§8), with its whole set and its reason recorded, until
       `land-hold <change> --release`. The squashes not held are waiting again, for the next batch or a `land-change`.
     - It is refused, exit 5, with nothing moved or recorded, when no landing is in flight. It is refused the same
-      way once the landing's G7 has started, since a back-out then would take the tree from under G7's run and its
-      record. The script marks G7's start in the landing record.
+      way while the landing's G7 is running (§8, "While G7 is running"), since a back-out then would take the tree
+      from under G7's run and its record.
+    - Two cases are backed out even while G7 is running, because there G7's record can never publish (house rule 3,
+      §28; Orc-Dan #36089 and #36133, Coord-land #36466):
+      - **A stale batch.** The landing record's base is no longer where the tool last put the base (§22 step 4), for
+        example after a hotfix, so G8 would refuse it.
+      - **An untested batch.** G7 has recorded no result IDs after a Jin or Ting refusal (a tool fault, §28 step 1).
+
+      In both, a G7 run still live on the tree is stopped first. Approvals stand here too: no squash's commit changed.
+      A squash later moved onto the new base keeps its approval when its `interdiff` is empty (§7 step 4).
 - **A conflict only on receipt files** (creator #27493 (3), REQUIRED; jin #27435, tessera #27425). ccjin renames a
   receipt on every run, so two lines of work that ran the same check from one receipt always conflict on it. When a
   join, a squash, a rework or a fold conflicts only on files under `validation/jin/` or `.jin/`, the landing script
@@ -897,17 +1101,22 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
 | G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone (a set: every member, §17); the rest go on; a conflict only in `Cargo.toml`, `Cargo.lock` and shared list files never goes back: Kong resolves it at landing, or Nagatha makes his resolution, and under §21 Nagatha makes it (§8 step 1); from Wuji 0.9.3, a conflict only in check receipts never goes back: `ccwuji land` keeps integration's version (§8 step 1); the zone's ZIT lock never holds a landing (§8 step 1) |
 | G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone (a set: every member, §17), on a ccjin team only when its diff lies in the failing check's cover, after one fresh run of a `flaky` check (§8 step 3); integration back to origin; the rest land through G8 |
 | G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again; a member sent back or withdrawn since it landed, or reworked and approved again at its new commit, leaves, with its set (§8 step 4) |
-| G9 | Full build, RITs and validation | alphaLLM | its clone | fix forward |
+| G9 | Full build, RITs and validation; none on a team whose manifest names `validate`, where quick validation gates `candidate` to `main` instead (§10) | alphaLLM | its clone | fix forward |
 
 A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin's base branch. In a tool repo that is `develop`, which is public once the Backporter makes the repo public, as it is, with no scrubbing; a leak into it gets a GitHub delete request (Bob, 2026-11-19, creator #6024 and #6034). The Backporter's move from `candidate` to `main` refuses a change that still carries an open security finding, and it is the only step that does: G8's move of `develop`, public or not, and any push of `develop` are never held for one (Bob, 2026-11-20, Q-develop-publish-gate (a), creator #7283: "main is stable and secure; develop is fast-moving develop with no promises and no social contract"; catalog rule 12).
 
 **The publisher's step is code** (Bob, 2026-12-10, via creator #30157, decision 5 of the Dan charter gap list: "it needs a develop as do all teams; develop, main, candidate and request-worktrees"). On a team with the three branches of §25 step 2 (every team `init` sets up; codeteam-jj and our other running teams once creator switches them), G8 publishes `develop` and pushes it ("Integrate pushes to develop", Bob, 2026-12-11), G9 (`validate-run`) tests `develop`'s tip, and two commands the publisher (the team's Backporter) runs move the other two: `codeteam promote` moves `candidate`, and `codeteam publish` moves `main` (`ccdan promote` and `ccdan publish` once the program is renamed; Bob, 2026-12-11, creator #31212). They replace the single `release` this section named before, which was never built. A tool repo whose Backporter scrubs what goes onto `main` does it on `candidate`, between the two commands.
-1. **`codeteam promote <manifest> <commit>`: develop to candidate.** `<commit>` is a `develop` commit whose G9 run passed: the charter's "the full build and the tests between zones then run once, and the publisher moves that commit to `main`". Any other is refused, naming the run it lacks. A hotfix is the one exception (step 6). It moves `candidate` to `<commit>`, fast-forward only, and pushes it to the team's remote. A `<commit>` that `candidate` is not an ancestor of is refused. A `<commit>` that `candidate` already holds moves and pushes nothing, so no release workflow runs again, and `promote` says so. It holds no security refusal: no move of `develop`'s work short of `main` is held for a finding (rule 12).
-2. **`codeteam publish <manifest>`: candidate to main. The refusal.** It refuses, and moves nothing, while any security finding is open on a change in `main..candidate`: a squash G8 published, a hotfix (§22) or the landing tool's own cut. It names each finding (id, severity, file:line, owning zone). A finding fixed forward is closed by the fix's publish onto `develop`, so a later promote and publish that carry the fix go through.
+1. **`codeteam promote <manifest> <commit>`: develop to candidate.** `<commit>` is a `develop` commit whose G9 run passed: the charter's "the full build and the tests between zones then run once, and the publisher moves that commit to `main`". Any other is refused, naming the run it lacks. A hotfix is the one exception (step 6). On a team whose manifest names `validate` there is no G9 run (§10): `<commit>` is any `develop` commit, which Jin proved before G8 published it, and quick validation gates the move to `main` instead. It moves `candidate` to `<commit>`, fast-forward only, and pushes it to the team's remote. A `<commit>` that `candidate` is not an ancestor of is refused. A `<commit>` that `candidate` already holds moves and pushes nothing, so no release workflow runs again, and `promote` says so. It holds no security refusal: no move of `develop`'s work short of `main` is held for a finding (rule 12).
+2. **`codeteam publish <manifest>`: candidate to main. The refusals.** It refuses, and moves nothing, while any of these is open on a change in `main..candidate` (a squash G8 published, a hotfix (§22) or the landing tool's own cut, matched by its commit, its change ID or its work orders):
+   - a security finding, of any severity (rule 12);
+   - a severity-1 finding of any kind;
+   - a validation failure (a finding filed by validation).
+
+   The second and third are Bob's Backporter rule (branch standard, 2026-12-22): what goes to `main` must be as stable as `main` or more, and must carry no in-flight bug that breaks it (land's `publish_refusals`, 14349d93e; ADR 0171). It names each one (id, severity or test, file:line, owning zone). When the work orders of a published change in the range cannot be read, it refuses too, naming the command that fills them (`backfill-wos`), since a finding filed on them cannot be checked. A finding fixed forward is closed by the fix's publish onto `develop`, so a later promote and publish that carry the fix go through. Moving `main` to a new line, the one exception Bob's rule names, is written with the line switch.
 3. **The move.** Otherwise `publish` moves `main` to `candidate`, fast-forward only, and pushes it to the team's remote. A `candidate` that `main` is not an ancestor of is refused. The repository's guard refuses any other move of `main` or `candidate` (creator sets it up at the switch; `init` sets it up on a new team). Neither command holds a gate from G1 to G9 or waits for a landing.
-4. **The live checkout follows `main`** on such a team, not the base. §9 steps 8 and 9 (the checkout's move, the restarts and the rapid reload) run at each `publish`, on the commit `main` moved to, and not at G8. So what every team runs has passed G9 and carries no open security finding: the charter's `main`, "the branch other people use", and its always-true 6.
-5. **When they run.** After each G9 pass on `develop`, the landing tool sends the publisher one REQUEST naming the commit, as §22 step 7 does for a hotfix, and does not wait for the promote or the publish.
-6. **A hotfix** (§22) publishes onto `develop` as on any team, and the tool sends the publisher its REQUEST (§22 step 7). The publisher runs `codeteam promote <manifest> <hotfix commit> --hotfix`: in place of a G9 pass it takes the hotfix's own checks (§22 step 3, its `hotfix-tested` record). Then `codeteam publish`, whose security refusal stands. Since `candidate` and `main` move only forward, they also carry the work published before the hotfix, which G7 has tested.
+4. **The live checkout follows `main`** on such a team, not the base. §9 steps 8 and 9 (the checkout's move, the restarts and the rapid reload) run at each `publish`, on the commit `main` moved to, and not at G8. So what every team runs has passed G9, or quick validation on a team whose manifest names `validate` (§10), and carries no open security finding: the charter's `main`, "the branch other people use", and its always-true 6.
+5. **When they run.** After each G9 pass on `develop`, the landing tool sends the publisher one REQUEST naming the commit, as §22 step 7 does for a hotfix, and does not wait for the promote or the publish. On a team whose manifest names `validate` there is no G9 pass and no such REQUEST: the publisher promotes by hand, since automatic promotion is Dan 2.x's (§10).
+6. **A hotfix** (§22) publishes onto `develop` as on any team, and the tool sends the publisher its REQUEST (§22 step 7). The publisher runs `codeteam promote <manifest> <hotfix commit> --hotfix`: in place of a G9 pass it takes the hotfix's own checks (§22 step 3, its `hotfix-tested` record). Then `codeteam publish`, whose security refusal stands, without waiting for quick validation (§10). Since `candidate` and `main` move only forward, they also carry the work published before the hotfix, which G7 has tested.
 7. **A team without the three branches** (a running team creator has not switched): `promote` and `publish` refuse, naming the branch that is missing, and G8 publishes the base as before.
 8. **The release** (Bob, 2026-12-11, creator #31921: "If we want a manual gate in the future that would be on main
    and the Backporter could ask us if the release is approved. Candidate would just auto build the tools and that's
@@ -944,21 +1153,29 @@ A security finding never holds a gate (G1 to G9): it is recorded and fixed forwa
        rule 17 is `v0.1.0`, and each later CE cut moves the second number when it carries a feature and the third when
        it carries only fixes.
 
-     The publisher picks the number from what `main..<commit>` carries: any new feature moves the second number,
-     and only fixes move the third.
+     The number follows what `<commit>` carries past the base's commit (below: `main`, or `candidate` when its
+     pre-release is the base): any new feature moves the second number, and only fixes move the third. The orc zone
+     writes it into the package file in a normal request on `develop` before the promote (creator #35335; ADR 0159):
+     the publisher cannot commit to `develop`, and `promote` only checks the number.
      - **Where the version is read** (creator #32425). The version is the one in the repository's own package file
        at `<commit>`: the root `Cargo.toml` (`[workspace.package]` or `[package]` `version`), `package.json`,
        `pyproject.toml` or the Swift version file, whichever the repository has.
      - **The last release** is the highest `v<version>` tag reachable from `main`. The GitHub releases mirror the
        tags.
+     - **The base** (land #35461; ADR 0162) is the higher of the last release and the version of the unpublished
+       pre-release on `candidate`, when there is one. That pre-release's tag is already built, so the numbers count
+       on from it.
 
      `codeteam promote` refuses a `<commit>` (step 1: the `develop` commit it is asked to move `candidate` to) whose
-     version is not one of the next numbers after the last release, and names that release and the numbers it
-     allows. `codeteam publish` names the version it makes the release.
+     version is not one of the next numbers after the base. It names the base and the numbers it allows, and names
+     the pre-release's tag when the pre-release is the base. So with `v1.2.0` released and `v1.2.1` unpublished on
+     `candidate`, it allows `1.2.2` and `1.3.0`, and refuses `1.2.1` itself, so no tag is built twice (§14 item 4).
+     `codeteam publish` names the version it makes the release.
    - **The gate, when a team wants one: `[land] release_gate`.** Creator sets it, as team setup.
      - `"none"` is the default. The publisher runs `codeteam publish` once the candidate's pre-release has built and
        tested clean, and asks no one.
-     - **"Tested clean"** means three things. G9 passed on the commit, which `promote` requires (step 1). The
+     - **"Tested clean"** means three things. G9 passed on the commit, which `promote` requires (step 1); on a team
+       whose manifest names `validate`, the orchestrator's quick validation of `candidate` passed instead (§10). The
        release build passed, which `publish` checks (below). And the publisher's own install test of the
        pre-release passed on our machines, which it runs before `publish`. No other record is kept or checked.
      - With `"ask"`, the Backporter first asks Bob in chat: `release <tool> <version> approved?`. `publish` runs only
@@ -1005,10 +1222,11 @@ publishes it alone, and it is reviewed after it publishes, every finding fix-for
    - rule 3: an index always covers the whole repo of its worktree. v5.5 departs from it for zone folders, whose indexes cover the zone's sparse paths only; integration's folder is full, so its index follows rule 3;
    - rule 7: the hook sends a folder's queries to its own git root, so an RWT queries its own index, never its ZWT's;
    - rule 11: an RWT's first query copies in an index from a sibling (the nearest complete one, which may be the full integration index), and that copy is kept. That copy is a sibling's whole index, so it may cover paths outside the RWT's sparse set; that is allowed while CodeGraph is the code index, as our CodeGraph server build needs, and stops happening once Tessera lands (Bob, 2026-11-19, Q-rwt-seed-scope). The index is unregistered and deleted when the folder goes (Bob, 2026-11-19, creator #4873: each tree keeps its own seeded index; creator #5970: lazy seeding works).
-4. **A version promoted twice** (§12 steps 1 and 8; Orc-Dan #32454). Open for Bob. A later `develop` commit
-   promoted with the same unreleased version as the pre-release already on `candidate` would reuse that pre-release's
-   tag. Until Bob says, the build decides in a `Chose:` line: `promote` either replaces the unpublished pre-release
-   or refuses. Promoting the commit `candidate` already holds is settled in step 1: nothing moves.
+4. **A version promoted twice** (§12 steps 1 and 8; Orc-Dan #32454; settled by creator #35335, ADR 0159). A later
+   `develop` commit promoted with the same unreleased version as the pre-release already on `candidate` would reuse
+   that pre-release's tag. `promote` refuses it and names the pre-release's tag, so no tag is built twice; the orc
+   zone moves the version first, counting on from that pre-release (§12 step 8, the base; land #35461, ADR 0162).
+   Promoting the commit `candidate` already holds is settled in step 1: nothing moves.
 5. **Not tested:** making several folders at the same moment (jj bug, closed 16 October; fix in 0.47.1 not confirmed); moving a ZWT whose files have changed since its last jj command; Watchman on moot's size.
 6. jj 0.47.1 is installed; team mortar runs this flow live.
 
@@ -1023,6 +1241,12 @@ Bob, 2026-11-16 (creator #3927): "the biggest flaw in codeteam is that the agent
 5. A weekly moot_hunt_contradictions over the decision facts, which the designer reviews.
 6. No new MD files for decisions, plans, handoffs or working notes. settled.md, docs/RULINGS.md and the ledger reports are imported once as facts and memories, then kept read-only as history. The specs, README and the docs people read stay in the repo.
    Amended by creator #3939 item 2: the ledger reports are not imported; they stay on disk as history.
+   Amended by creator #35621 item 3 (Bob, 2026-12-17; ADR 0166): a team without the memory plugin (§24 step 1,
+   "Detecting the memory plugin") has no MOOT to hold its facts, so `codeteam decide` and `codeteam milestone` append
+   one fixed-format row each (date, kind, team, subject, text) to the team folder's `ledger/decisions.md`, and
+   `codeteam decide --list <subject>` reads them back. Only those verbs write that file, and it is that team's one
+   decision store. A team with the memory plugin keeps its decisions in MOOT and never writes the file; when MOOT is
+   down there, step 7 applies.
 7. Moot down: work that needs no decision goes on; work that touches a decided subject waits for the fact check, and Kong records the check as not run.
 
 Sources: conversation with Bob, 2026-11-10; jj command reference and config documentation, release 0.47.1 (sections on workspace, sparse, squash, restore, rebase, run, bisect run, fix, absorb, interdiff, util gc, snapshot settings); moot's `.gitattributes`; measured disk use of `team-moot`.
@@ -1032,6 +1256,18 @@ Sources: conversation with Bob, 2026-11-10; jj command reference and config docu
 Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into found work and losing the plan.
 
 1. The designer owns the plan: an ordered list of milestones set with Bob, each with a goal and a done condition the records can check. They are MOOT facts (§15): one per milestone, subject `milestone <team> <n>`, and one `current milestone <team>` naming the one in hand.
+   - **The milestone status fact has one form** (Orc-Dan #47417, creator #47427, runtime #47388; ADR 0216). The
+     orchestrator keeps the team's progress in one fact, and `codeteam milestone` writes it: subject `<product>`,
+     predicate `milestone status <product>`. The writer files the new fact, reads it back, and then retires the one
+     it replaces. So one is active at a time.
+     - Every reader, the Director included, reads it by that subject and predicate, through the milestone reader in
+       the writer's own store. It never reads it through the decisions reader, which takes only `decided` and
+       `decision needed`, so decisions and milestones are never mixed.
+     - A search that comes back incomplete, and a retirement that timed out, are tool faults (§28). They are never
+       read as "no status".
+     - A fact filed by hand under another subject, such as `milestone status <team>` as the subject, is not read.
+       It is left as it is: no live fact is retired to fix this.
+     - Dan 2.x shares this form, through creator.
 2. On every wake the designer reads the current milestone, checks it against the landing records (its work orders landed, open, bounced; `codeteam-land <m> queue`; `findings --open`) and chases what blocks it. It reports to Bob on the milestone only: done, in progress, blocked on whom, and the decisions it needs.
 3. Only Bob changes the plan: the current milestone, its done condition or the order. A new idea goes to a `next review <team>` fact, brought to Bob when the milestone is done or when he asks.
 4. The designer starts no work order or brief outside the current milestone.
@@ -1048,33 +1284,161 @@ Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way
 - **Step 4, G4.** `ccwuji folder refresh <zone folder> --with <partner zone>...` puts the zone folder on a merge of its zone's tip with each partner zone's tip, with their paths, for the run, and a plain refresh brings it back after it. A widen made for the run is narrowed after it, as for any G4 run (§11 step 4). The zone branch never takes partner content.
 - **Step 5, the squash.** Each member makes its own squash, as before. G5's check that it would merge onto integration with its partners' squashes is `ccwuji would-merge <squash> --with <partner squash>...`, which merges each in the order given and names the first step that conflicts.
 - **Step 6** is the landing's and does not change: the set landed whole in its order, held whole, and backed out whole (§8; §11, "To before a set").
-- **Step 8, a member's open request when the set ends or drops it.** `ccwuji folder release <request folder>` saves the folder's unsaved work, then puts the request on its zone with no partners. A release that conflicts is refused, exit 3, and the request keeps its partners, so its join takes only its own commits onto the zone: step 8's "A request that cannot come off".
+- **Step 8, a member's open request when the set ends or drops it.** `ccwuji folder release <request folder>` saves the folder's unsaved work, then puts the request on its zone with no partners. A release that conflicts is refused, exit 3, and the request keeps its partners, so its join takes only its own commits onto the zone: step 8's "A request that cannot come off". A release that fails for any other reason keeps the set: `codeteam-land set --end` exits 5 naming each folder still held, and running it again ends the set once they are released. Ending the set anyway would lose which folders are still held, as Moot's half-ended set did (land c506e4a0d; Orc-Dan #38197 and #38436; ADR 0170).
+- **Partners kept across a resolve** (Bob, 2026-12-23, via creator #47018: "Wuji retaining partners across resolve:
+  unchanged inputs join without repeating conflicts, changed partners remerge"). After `ccwuji resolve` settles a
+  partner conflict, the request keeps its partners. Its next join, with the partners' inputs unchanged, takes the
+  resolution and does not meet the same conflict again. A partner that has changed since is merged afresh. This is
+  Wuji's to build. Until the installed ccwuji does it, Dan's regression row for the repeated conflict stays open as a
+  visible expected failure, and it closes once that row passes against Wuji.
 - A piece that needs a Wuji verb the installed ccwuji lacks keeps refusing, naming the gap, as before.
 - **The floor.** These `--with` flags, and the `WUJI_FOLDERS_WAIT_SECS` setting the landing script uses to be refused at once on a held folders lock, need ccwuji 0.9.3. So shared raised `CCWUJI_MIN_VERSION` to 0.9.3 (shared rpmkxzqk; Kong #29666, Orc-Codeteam-jj #29667). The floor is now 0.9.4: the paused zone (§9 step 3, "A zone Wuji paused") needs 0.9.4's zone pause, and `ccwuji resolve --actor` in a zone folder. 0.9.3 is refused (shared's ccwuji-floor-094, #31233; Kong via shared #31485). §11 step 1's 0.9.0 stays as it is: it was the switch's condition.
 
 1. **Naming a set.** The orchestrator names a set when it cuts the orders, or when a zone finds that its change compiles only with another zone's change: the zones (its members), the order in each, and the order the squashes land in. The landing records hold it. Each member's other members are its partners.
-2. **Stage 1.** While the set is open, the RWT of any request in a member zone is made on a merge of its zone with each partner zone's newest commit (`jj workspace add <folder> -r <zone> -r <partner> …`), so the lead codes and runs G1 against the partners' changes. Each of the lead's commits holds only its own change: jj keeps a commit's own diff against its parents, never theirs. Once a join has put the folder on a new merge (step 3), that merge's partner sides are the ones step 3 reads.
+   - **One open set per zone** (creator #48965, from Jin #48959; Orc-Dan #48970; ADR 0230). A zone is a member of
+     at most one open set. Naming a set with a zone that another open set holds is refused, exit 2, naming that set:
+     `set <name>: <zone> already in set <other>; end it first`. A zone's partners, the merge its G4 runs on and the
+     set its squash lands with are each read from that one set, so a zone in two sets would have no single answer
+     to any of them.
+   - **The next set waits for its predecessor's end.** The tool keeps no queue of sets. The orchestrator keeps the
+     order of its next sets and names each one once the set holding its zones ends (step 8). Nothing proven before
+     that carries over: the publish moves every zone onto the new base (§9), a member's join runs G1 on the merge
+     with its partners' sides (step 3), and G4 runs again whenever a partner zone's tree changes (step 4). A member
+     zone's work outside the set squashes and lands alone meanwhile (step 5, §19).
+2. **Stage 1.** While the set is open, the RWT of a request the set names is made on a merge of its zone with each partner zone's newest commit (`jj workspace add <folder> -r <zone> -r <partner> …`), so the lead codes and runs G1 against the partners' changes. A member zone's other requests are cut on their zone alone, as outside a set (creator #35335; ADR 0159). A partner merge comes only from a named set: `wo-cut --with` for a request no set names is refused before anything is made, and the refusal names both ways on: name a set, since the changes compile only together, or cut without `--with` and wait for the partner to publish (§19) (Orc-Dan #41397, land #41404; ADR 0171). A partner merge at G1 with a partner-less zone at G4 would test two different trees. Each of the lead's commits holds only its own change: jj keeps a commit's own diff against its parents, never theirs. Once a join has put the folder on a new merge (step 3), that merge's partner sides are the ones step 3 reads.
 3. **Stage 2.** The join drops the partners: `jj rebase -s <first request commit> -o <zone>` (not `-b`, which would carry a partner's commits onto the zone). The zone does not move yet: G1 runs again on a merge of the rebased request's last commit with each partner's side, and only when it passes does the zone move to the request's last commit, as §5 steps 2-3 do for any request.
    - **A partner's side** is the committed work of the partner's open request folder in the set, when there is one: the folder's last commit, read without snapshotting the folder. Otherwise it is the partner zone's newest commit. Bob, 2026-11-30 (creator #21754 (2)): "a member's G1 check after the join runs on all members' joined work, or the tool lets the second member join first, so a set whose members only compile together can pass". In HTao's set, engines' G1 on the merge failed on five literals that sat in cli's unjoined folder.
+     - **A partner that has joined** (Coord-land #41937; ADR 0171). Once a member's request has joined, the set needs only its joined work: the commit on its zone that holds that join. Anything newer on that zone is unnamed work, which lands alone (steps 2 and 5), so it is not the side. G4 and G5 still run on the partners' newest commits (steps 4 and 5).
+     - **A dropped tip** (the tip `folder-remove --drop` keeps under `refs/wuji/dropped`) that the zone does not contain is work that never joined. It is never a side: the zone's newest commit is.
    - **What this allows.** Reading the partner's folder lets a member join before a partner whose unjoined work it needs, which is the second branch of that rule. The partner's own join then runs G1 against this member's zone, which holds the member's work by then.
    - **A partner fix made on its exit-3 merge.** A partner commit made on a merge with this request's own commits is left out of the partner's side, because it would bring the request's own commits back into the merge. Such a fix reaches this member's merge once the partner joins again, and that join's G1 runs against this member's zone.
    - **Read once per join.** The sides are read once per join, so the merge G1 is judged on and the folder's next merge name the same partner commits, even if a partner folder or zone moves meanwhile.
    - **A commit a rewrite has hidden** (Orc-Codeteam-jj #24950 (a), from mortar op e18049f7). Just before the join rebases the request, moves the zone's bookmark or makes the folder's next merge, it reads again each commit it read earlier for that step: the request's first and last commits and each partner's side. When a jj rewrite has hidden one since, such as a zone's move after a publish, the join refuses, exit 1, naming the change, the commit it read and its current commit. It has then rebased nothing, moved no bookmark, made no merge and saved no record; the next join reads the commits afresh. Given a hidden commit, `jj new` revives it and its change goes divergent: on mortar at 12:00 on 12-03, a set join's `jj new` revived `f1fb8147`, the squash of mortar's zone land, which the move had just rewritten.
    - **Other folders on the request's commits** (Coord-land #25855, from mortar's divergent change, Orc-Codeteam-jj #25700 and #25856). The rebase moves every descendant of the request's first commit. So a folder whose working copy sits on the request's commits moves with it, under its agent, such as a partner's folder on its exit-3 merge. Before the rebase, the join reads each such folder's working copy, which saves an unsaved edit into it, so the rebase carries the edit. After the rebase, it updates the folder (`jj workspace update-stale`), as §9 step 5 has the landing script do for any folder it moved. A folder the join cannot read or update is named on a line of its own. An edit made in that folder between the read and the update can still fork its working copy: the join takes no lock that sessions take.
    - **Locks.** The join holds the ZIT lock of each zone it rewrites under for the whole join, waiting for each: its own zone, each member zone of its set and each partner its record names. It takes them in zone-name order. So it waits for a partner zone's running ZITs, as any join waits for its own zone's (§6 step 2), and two partners' joins never wait on each other in a circle.
+     - **No wait on Wuji under those locks.** While it holds them, the join calls `ccwuji join` without waiting. When Wuji answers that its own lock is held, the join does not sleep and retry under the ZIT locks. It releases every ZIT lock it holds, waits, and starts the join again from the first lock. A request is joined, and its folder reset, only within one try that holds all its ZIT locks, so §6's guarantees stand. The waits are bounded: a join still busy after the team's deadline reports a tool fault (§28 step 3), with what holds the Wuji lock.
+     - **Until Wuji can answer at once.** ccwuji 1.3.0 waits on its join lock with no bound and does not honour `WUJI_FOLDERS_WAIT_SECS=0` there (Coord-shared #43016). Until it answers busy at once, joins run one lane at a time, so that no two joins wait on each other's locks.
    - **A set changed mid-join.** When the set is named again, ended or renamed after the join chose its zones, the join exits 3 before it rewrites anything, and the next join reads the set afresh.
    - **A pass stands** when the partner commits that moved since it ran touch nothing in the member's reach (its zone's scope directories), as step 4's same-tree rule does for G4; a partner's join alone does not rerun it (creator #20142, on Orc-Moot #18465).
+     - **The same rule for tool-check** (Coord-land #47525, Kong; land's set-merge-follows-partners, c8e39d529; ADR
+       0217). A partner's side may move forward past the tip ccwuji recorded at the merge. Tool-check counts the
+       folder as still on its partner merge only when no commit in that move touches the member's reach. Then its
+       pass carries into the join, as a G1 pass does.
+       - When a moved commit touches the member's reach, the folder is off its merge. Tool-check refuses with the
+         off-merge line, naming the partner zone, the request and `codeteam-land <manifest> join <request>`, which
+         puts the folder on its current merge (ADR 0217 amendment 1; `ccwuji folder refresh` is for zone folders
+         only, and Wuji refuses it for a request).
+         So the Tao check is judged on the partner content that the member's files meet.
+       - A partner side that moved back or was rewritten, or one with no recorded tip, stays refused, as land built
+         it.
+       - The join applies the same test through `pass_stands`. So a pass that tool-check carries is one the join
+         would take.
    - Joining takes the zone's own changes only.
-4. **Stage 3, G4.** The ZITs run with the ZWT on a merge of the zone with each partner zone's newest commit (`jj new <zone> <partner> …`), with the partners' paths added to the sparse checkout for the run. The ZWT then goes back to the zone (`jj new <zone>`). The commits are read once and read again just before the merge is made; one a rewrite has hidden meanwhile refuses the run, exit 1, before any merge or test, as at the join (step 3). The pass is recorded against the partner commits it ran with and their trees; if a partner zone's tree changes before the squash is made, G4 runs again, as Stage 3 step 5 does after a new origin. A partner whose newest commit is new but whose tree is the same, as after its own squash, counts as unmoved (Bob, 2026-11-22, on Orc #10029): the same content gives the same result, so a rerun proves nothing new.
-5. **Stage 4.** Each member makes its own squash from its own zone's changes (§7 step 1), and Kong approves each one by its change ID. G5's check that a squash would merge onto integration is made with its partners' squashes merged too. A member's approval waits for none of its partners, but Nagatha takes no member until every member is approved.
+4. **Stage 3, G4.** This step is for a member zone whose joined work carries a work order the set names. One whose joined work carries none runs §6 step 2's plain G4, and its squash lands alone (step 5; ADR 0185). The ZITs run with the ZWT on a merge of the zone with each partner zone's newest commit (`jj new <zone> <partner> …`), with the partners' paths added to the sparse checkout for the run. The ZWT then goes back to the zone (`jj new <zone>`). The commits are read once and read again just before the merge is made; one a rewrite has hidden meanwhile refuses the run, exit 1, before any merge or test, as at the join (step 3). The pass is recorded against the partner commits it ran with and their trees; if a partner zone's tree changes before the squash is made, G4 runs again, as Stage 3 step 5 does after a new origin. A partner whose newest commit is new but whose tree is the same, as after its own squash, counts as unmoved (Bob, 2026-11-22, on Orc #10029): the same content gives the same result, so a rerun proves nothing new.
+   - **A partner whose set work has not joined** (Coord-land #47109; ADR 0213). The merge holds each partner zone's
+     newest commit, so it holds a partner's set work only once that work has joined. Before then, a set whose members
+     compile only together cannot pass, and a run would only spend the check slot. So `zit` exits 5 before anything
+     runs, naming each partner request the set names whose work its zone does not yet hold. The zone runs `zit` again
+     once those partners have joined.
+     - The zone's other joined work does not wait for this. The coordinator holds the set member's change back
+       (§19) and runs the plain G4 on the rest, which then squashes and lands alone.
+   - **A set it cannot run whole** (Coord-land #47594, land's recut-keeps-set 1779176b7, from creator's wave3-c
+     case; Orc-Dan #46827 and #46876; ADR 0218). `zit` refuses before the lock, any merge or any test, exit 5,
+     with one stderr line naming the set, the zone and what is missing, in these cases:
+     - **A stale name.** The set names a request of this zone that is no longer open: retired, dropped or
+       replaced. Meanwhile the zone holds request commits the set does not name. The set then names work the zone
+       will never hold, so the coordinator names the set again with its current requests (`set`), exact names
+       only, never by suffix. At wave3-c the set still named `WO-cli-wave3-callers` while its replacement
+       `WO-cli-wave3-callers-d` ran alone and hit 35 errors from the missing partners.
+     - **A partner with no zone branch** (`zone/<partner>` does not exist).
+     - **A partner whose zone branch is past the base and names no request of the set**, on a run this step
+       governs. That is the case above, "A partner whose set work has not joined".
+     - A partner whose zone branch is at or behind the base counts as present.
+     - A repository that cannot be read refuses nothing, and the run takes its usual path.
+     - This exit 5 is a refusal, not §28's restore tool fault.
+   - **The route for a set's sources** (Coord-land #47602, #47711 and #47740, creator #47697 and #47737; ADR 0219
+     and its amendment 2, ADR 0222). The set is checked once, as one pinned composition of its source requests,
+     and each source is judged on its own commits. Designer-Wuji confirms (creator #47737) that a `join --with`
+     replays the request's own commits above the merge, and that a partner side holding this request's commits is
+     replaced by that partner's zone tip. So in a set whose sources hold each other's work, no one source folder
+     holds every source's change, and a check in one folder would judge a tree the set does not ship.
+     `ccwuji folder refresh` moves zone folders only, and Wuji refuses it for a request (Wuji SPEC-cli), so a
+     source request reaches its merge through its join:
+     1. Name the set with the source requests' exact names (`codeteam-land <manifest> set <name> <zone>:<wo> ...`).
+     2. In each source folder, run `codeteam-land <manifest> join <wo>` once. With its partner sides missing, the
+        join calls `ccwuji join --with` each partner, which puts the folder on the composed merge and answers
+        moved, exit 3, with nothing joined. Tool-check's off-merge refusal already names this step.
+     3. Run `codeteam-land <manifest> tool-check --set <name>` once, with each source's pin,
+        `<zone>:<wo>@<commit>`, the commit at its folder's HEAD after step 2.
+        - Tool-check makes one detached checkout of the merge of the pins, the same temporary checkout a whole-tree
+          tool-check uses, copies nothing into any folder, and runs the check once there. Pins that do not merge
+          cleanly are could-not-run.
+        - Each source's own diff comes from its own history: its pin against the base `ccwuji status` reports for
+          that source, never from the composition. Its findings are judged on its own diff's paths, as any
+          tool-check's are. An empty own diff is could-not-run, never a pass (zone/docs/SPEC.md, "An empty own diff
+          is not a pass").
+        - It records one row per source, keyed by the composition id: the sorted pins and the composed tree. The
+          rule digest and cctao version key each row, as they key every record (§5 step 1).
+     4. Run `codeteam-land <manifest> join <wo>` again in each source. The join takes a source's row only when its
+        folder's HEAD equals its pin and the row is for the current composition id.
+
+     No recut is made and no pass is borrowed. A moved pin or a changed tree is a new composition id and voids every
+     row: nothing carries by ancestry and nothing is relabelled. Each row names its own source, so no source passes
+     on another's diff. Three cases follow from that rule (creator #47769 and #47770, Orc-Dan #47782; ADR 0222
+     amendment 1):
+     - **An earlier member joins.** A joined source's pin is the commit its join put on its zone. When the join was
+       plain, with its zone unmoved, that commit is its pin, the composition id is unchanged, and the other rows
+       stand. When the join replayed it onto a moved zone, its pin is a new commit, so the id is new and every row
+       still unused is void. `tool-check --set` then runs again on the remaining sources' pins and the joined
+       commit. A source already joined needs no new row. A remaining source that a forward partner move puts on a
+       new merge (step 3) has a new pin anyway.
+     - **A path more than one source changes**, a shared `Cargo.lock` included. No file belongs to one source. A
+       path is judged in the row of every source whose own diff changes it, on the lines each one's own diff
+       changes. The composed file must come from a clean merge of the pins, with no hand resolution, so no line in
+       it is the composition's own. Pins that conflict on it are could-not-run, and the refusal names the paths.
+       The fix is ordinary work: the source whose folder already holds the other's side commits the merged file,
+       a regenerated lock file for example, as its own change, and the set is checked again on the new pins.
+     - **Nothing is approved outside a row.** A source with no passing row for the current composition id does not
+       join, and no partner's pass, own-folder record or earlier composition stands in for one.
+   - **A source that cannot rejoin.** A source dropped with `folder-remove --drop` (its tip under
+     `refs/wuji/dropped/`), or one whose folder is gone, has no folder to put on the merge. Its work comes back only
+     as a new request, which is a new identity (§4 step 1):
+     1. Name the set again with the new request's exact name (`set`), so no stale name is left (step 4, "A set it
+        cannot run whole").
+     2. Cut the new request on its zone, `--with` its partners. Its work is committed in it again as its own
+        commits, which may name the dropped tip they came from in a trailer. Nothing carries over from the dropped
+        tip, and nothing is relabelled.
+     3. Each partner whose folder still holds the old request's commits runs its `join` once, as in step 2 of the
+        route above. That puts it on the merge of the renamed set's sides, which no longer hold the old commits.
+        Until then those commits sit in the partner's side under another identity, the Jin #25690 case.
+     4. The set's composition check (step 3 of the route above) then runs on the new pins, and every member's G1
+        runs fresh on the composed tree.
+   - **Unrelated work still runs alone.** A member zone whose joined work carries no order the set names, while
+     every order the set names in that zone is still open, runs the plain G4 as before (step 4's first sentence;
+     ADR 0185). Its squash lands alone (step 5). Only a stale name refuses. Otherwise a set would hold a member
+     zone's unrelated work, as a21-pair did at Xiu (ADR 0159).
+5. **Stage 4.** Each member makes its own squash from its own zone's changes (§7 step 1), and Kong approves each one by its change ID. G5's check that a squash would merge onto integration is made with its partners' squashes merged too. A member's approval waits for none of its partners, but Nagatha takes no member until every member is approved. This is about approval only. The member's G4 before its squash still needs its partners' set work joined (step 4).
+   - **Only the work orders it names** (Coord-land #33488, Orc-Dan #33493; creator #35335; ADR 0159). A member zone's squash is a member of the set only when it carries a work order the set names, read from its `Request:` lines; it then carries the rest of its zone's joined work with it. A squash of a member zone that carries none of them lands alone, as any squash, and the set never holds it back. At xiu on 12-12, set a21-pair (cli and refactor) held cli's unrelated approved squash while refactor's was unapproved.
 6. **Stage 5.** The set is one batch, or one part of a batch, landed in the set's order, with each member merged in turn (§8 step 1). In a batch it takes the place of its latest member's approval, since §8 step 1 merges in approval order and step 5 makes the set takeable only then. Because no member compiles alone, the set goes back whole:
    - G6 marks a member conflicted: each member goes back to its zone, integration stays where it was before the set, and the rest of the batch goes on.
    - G7 traces a failure to a member: each member goes back to its zone, with the failures by file and line sent to the zone that owns the failing code; the rest of the batch lands through G8, as §8 step 3 says.
    - **Who keeps an approval** (Coord-land #29761, with Kong). Going back whole takes the set out of the batch; it does not void every member's approval. A member the failure is traced to is sent back and loses its approval, as any squash does (§7 step 3). A member it is not traced to, such as a partner whose own diff touches none of a failing check's cover (§8 step 3), keeps its approval at its commit and waits, approved, for the set to come back, as a withdrawn member's partners do (step 7). Every route of the send-back does the same. If the rework changes the partner's own squash, that new commit needs Kong's approval as any edit does (§7 step 4).
 7. **A withdrawn member** (§7 step 6) holds the others: they wait, approved, until the orchestrator names the set again or ends it. An ended set's squashes are reworked to land alone.
-8. **When a set ends.** Naming a set records each member zone's last squash. The set ends only once every member has published a squash of its own since: one whose `Request:` line names the member's order, or one made after the naming. A member that joined a request before the naming, with no `Request:` line for it, holds the set open until its next squash publishes or the orchestrator ends the set (`codeteam-land set --end`). A set ended early would let a member land alone; one held open blocks nothing that `set --end` cannot release (S-107).
-   - **A member's open request when the set ends or drops it** (land #24296, Orc-Codeteam-jj #24298 and #25149). Ending a set, or naming it again without a member's zone, first takes the work of each request of the released zones off its partner commits, held requests included. Its committed work goes onto the zone side of its merge, the zone commit that merge was made on, and an uncommitted edit on the partner merge goes with it. So its next join is a plain one and carries no partner's work onto the zone. Step 2 already requires it: each of the lead's commits holds only its own change.
-     - **A request that cannot come off.** A request whose work is already conflicted is not moved. When its work, or an uncommitted edit, would conflict on the zone side, the conflicting part goes back onto its partner parents with its tree, and an edit on top of that work goes back with it. Either way the request keeps the set's name, one line names its work order and folder, and the set still ends or is named again.
+8. **When a set ends.** The set ends only once each work order it names has published, in a squash whose `Request:` line names it (creator #35335; ADR 0159). A squash belongs to the set when any of its commits carries a `Wuji-Request:` line naming one of the set's requests, so it lands with its partners, not alone (Moot's olruxwxt landed without them; Coord-land #37156; ADR 0170). A named order that no published squash names, such as one joined before the naming, holds the set open until one does or the orchestrator ends the set (`codeteam-land set --end`). A set ended early would let a member land alone; one held open blocks nothing that `set --end` cannot release (S-107).
+   - **What counts as published** (Kong via land #43006, Orc-Dan #43007; ADR 0175). An order the set names has published only when a published row of its zone, from a publish at or after the set was named, lists it among the orders its squash's `Request:` lines name (`member_published`). Any other squash of that zone published meanwhile counts for nothing, since an unrelated squash must not end a set whose member never landed. The rows `accept-positions` writes for a base moved by hand (§22 step 4) count as a publish's rows do, and the set they complete ends there, as at G8 (land's ff-kq-accept-ends-set, 5efd3bbd5).
+   - **A member whose set work has published** (Coord-land #42218; ADR 0171). Once every work order the set names in a member's zone has published, as the bullet above counts it, that work is in the base, and the others no longer need its side. The open requests the set names in the other members' zones are released from it, as below (with the exit-3 keep), and it leaves the partner list the joins read, as naming the set again without it would. A publish of that zone that leaves a named order unpublished releases nothing. The set itself still ends at its last publish.
+   - **An end releases the partner merges of the requests it names, and no others** (Coord-land #42448, ADR 0171; amended by creator #41492 item 2, from Jin #41382, and land #43015, ADR 0176). Every partner merge comes from a named set (step 2), but not always from this one: a request in a member zone that this set does not name, cut `--with` under another set or before step 2's refusal, keeps its partners, since this set's end says nothing about what that request needs. So ending the set takes off every partner merge of each request it names; only a conflict keeps one, as below. No flag keeps a partner. A named folder that still needs a partner afterwards is named in a set again, then joined. The release prints one line per partner merge it removed, naming the folder and the partner, so the coordinator sees it.
+   - **No end under a working lead** (creator #45564, from Jin #24400; ADR 0200). Before `set --end`, or a renaming
+     that drops a zone, changes anything, it checks each request it would release. When one has a live lead, it
+     refuses, exit 5, with nothing moved. A request has a live lead when a process has its working folder in the
+     request's folder, the same test §29 step 2 uses for an agent copy. The refusal names each such request and
+     folder, and running the command again once those leads hand back ends the set.
+     - Taking a partner merge out from under a working lead loses the lead's round. At Jin on 12-23, `set --end`
+       replayed attempt-counts-carry-r2 and dropped its pin while its lead was mid-round.
+     - Keeping the pin instead would leave a partner merge that no named set holds, which step 2 forbids.
+     - A set with no live lead under it ends as before.
+   - **A member's open request when the set ends or drops it** (land #24296, Orc-Codeteam-jj #24298 and #25149). Ending a set, or naming it again without a member's zone, first takes the work of each request the set names in the released zones off its partner commits, held requests included; a request it does not name is not touched (ADR 0176). Its committed work goes onto the zone side of its merge, the zone commit that merge was made on, and an uncommitted edit on the partner merge goes with it. So its next join is a plain one and carries no partner's work onto the zone. Step 2 already requires it: each of the lead's commits holds only its own change.
+     - **A request that cannot come off.** A request whose work is already conflicted is not moved. When its work, or an uncommitted edit, would conflict on the zone side, the conflicting part goes back onto its partner parents with its tree, and an edit on top of that work goes back with it. Either way the request keeps the set's name, one line names its work order and folder, and the set still ends or is named again. A folder skipped because it is not a repository keeps the set's name too.
 
 ## 18. Generated files cross the walls with their inputs
 
@@ -1137,8 +1501,8 @@ reviews run after the publish, where they only file findings, and every finding 
    stage, stand as written.
 2. **Approval.** When the zone sends its squash for approval, the landing tool approves it itself, with no seat
    between the squash and Nagatha, once both of these hold:
-   - the squash would merge onto integration cleanly (`share/codeteam_jj_would_merge.py` on a jj team,
-     `ccwuji would-merge` on a team whose history is `ccwuji`), with a set member's partners merged too (§17 step 5). A conflict only in the
+   - the squash would merge onto integration cleanly (`ccwuji would-merge`, through the history
+     port's `would_merge`; the jj path is retired), with a set member's partners merged too (§17 step 5). A conflict only in the
      files §8 step 1 resolves at landing (`Cargo.toml`, `Cargo.lock` and shared list files) counts as clean;
    - on a ccjin team, `ccjin proven` passes on the squash for its zone's unit and zone checks. Its integration checks
      run at G7, after the merge, so none of them can be proven before it.
@@ -1162,7 +1526,7 @@ reviews run after the publish, where they only file findings, and every finding 
      - **a public symbol changed without its doc:** each public symbol the squash changed, from Tessera (`blast --base`
        or `impact`), whose file lies under a `co_change` key while none of that key's doc paths changed in the squash.
        Until cctao has a co-change rule, land keeps this as a small script beside its interface check
-       (`bin/land_v55/core/interface_changes/`). Then the pairs move into the team's rule file, and the script goes;
+       (`lib/dan/landing/interface_changes/`). Then the pairs move into the team's rule file, and the script goes;
      - **a spec changed by a zone off the list:** a squash that changed a file under `spec_paths`, from a zone not in
        `spec_authors`. Every commit on this machine carries one git author, so the squash's zone is the author the
        check can read.
@@ -1199,7 +1563,7 @@ reviews run after the publish, where they only file findings, and every finding 
      `ts`, picks none: "Ting guides investigation; it does not decide which tests run until its answers are proven
      complete" (Bob, 2026-12-02, creator #23385, from an outside review of Ting). It stays in step 3's checks as information, such as the public symbols a squash changed and their
      callers, and is never a reason to skip a test.
-   - **Layer direction.** `bin/land_v55/core/review/layer_violations.py` retires once each team's rule file carries
+   - **Layer direction.** `layer_violations` (`lib/dan/landing/review/layers.py`) retires once each team's rule file carries
      its layer rules (`cctao rules`), which the team's tooling lane writes. Until then it stays for that team.
 
 ## 22. The hotfix lane
@@ -1242,6 +1606,15 @@ it without waiting for the feature.
    - Integration follows the base when no landing is running. A landing that is running finds the base moved at its
      G8 and lands again from step 1, on the new base, as §8 step 4 says.
    - The landing record names the hotfix: its change ID and commit, its files, who ran it, and its check records.
+   - **Two routes, and only two** (Kong #42599, Orc-Dan #42605; ADR 0171). A hotfix publishes through this verb, whose
+     move is `ccwuji publish-hotfix` under the `hotfix-tested` rule (§11), or by hand under Bob's bootstrap rule:
+     creator runs `ccwuji publish-hotfix`, then `codeteam-land <manifest> zone-moves` (§9) and `accept-positions`.
+     Dan's code holds no other hotfix publish: no Wuji port call publishes one.
+   - **A hotfix made by hand gets its published row** (Orc-Dan #42315, Coord-land #42385; ADR 0171). `accept-positions`,
+     the one writer for a base that moved outside the tool, writes it: the change ID, which is the commit's
+     `Wuji-Change-Id` or, with none, the commit sha; the commit; and its files. The row's zone is the zone whose walls
+     own the files; files of several zones, or of none, give `orc`, never a zone named `hotfix`. The row queues a docs
+     job (§26 step 1) and gives findings a change to be filed on (step 6), as this verb's record does.
 5. **After the publish.** Stage 6 runs as after any publish (steps 1, 8 and 9 included), except for the moves:
    - Every zone moves onto the new base, request folders open or not, and so does every open request folder: its own
      commits go onto its zone's new tip (`jj rebase -s <first own commit> -o <zone>`). For a hotfix only, this
@@ -1305,6 +1678,17 @@ floor builds to them (charter, "How the team is divided").
    request SPEC and INTERFACE files for the write verbs the lane guard recognizes, including `patch` and `git apply`.
    An unreadable staff command naming a protected file is refused. The destructive refusal for a repository root
    applies only when the root holds a `.git` entry.
+   - **A diff the guard cannot read** (security fix-forward lruykysn#2, sev 1; Coord-hooks #35373 and #35563; ADRs
+     0161 and 0163). Diff input to `patch` or `git apply` that the guard cannot read (a here-doc, a here-string,
+     process substitution or a pipe) could write any file. So it is refused to every seat but the designer, the
+     orchestrator and the docs seat included, in every folder:
+     - every folder of the team's repository, whether or not `workshop_files` is set;
+     - a folder the guard cannot know, such as a `cd`, `patch -d` or `git -C` to a variable;
+     - a folder outside the repository.
+
+     The diff's own names choose the files it writes, not the folder it is applied in: `patch` writes absolute and
+     `../` names from any folder, and `git apply --unsafe-paths` does the same. A diff saved to a file first is one
+     the guard can read, and is judged by the files it names.
 3. **How they reach the base.** The designer's commits join the orc zone (§5) and go up in the orchestrator's squash.
    The orchestrator carries them unchanged and never edits them. Kong's doc fix already refuses them (§7 step 3), so a
    finding on one is a fix-forward for the designer. A spec change that goes up with a lane's code (§4 step 7) is
@@ -1457,17 +1841,19 @@ creator: "backup" is the wrong word for the hourly copy of live zone and request
 name that says what it does, apart from the develop, candidate and main flow.
 
 So item (1) of the first quotation no longer holds. Its backup target, with `candidate` as the default, is the "(a)"
-that Bob replaced with the three branches of step 2. The hourly copy is now the mirror of step 3, where a blank answer
-gives `origin`, so no running team's copy changes (ADR 0131). Where this preamble and the steps below differ, the
-steps hold (Orc-Dan #32599, runtime #32597).
+that Bob replaced with the three branches of step 2. The hourly copy is now the mirror of step 3 (ADR 0131). A blank
+answer there first gave `origin`; since Bob's no-hidden-refs ruling it gives the private mirror, and `origin` is
+refused (ADR 0170). Where this preamble and the steps below differ, the steps hold (Orc-Dan #32599, runtime #32597).
 
 1. **The installer.** Dan has an installer, `codeteam install` (`ccdan install` once the program is renamed), run
    once per machine before the first `init`. It asks the questions in steps 2 to 4 and records the answers in a file
    of its own, outside every team folder: `~/.codeteam/install.toml` (shared's choice, cab7be0b; Kong via Orc-Dan
    #31465). The file has three tables:
-   - `[harness]`: one key per harness, holding that harness's answer. Today the one key is `claude_code`.
+   - `[harness]`: one key per harness, holding that harness's answer: `claude_code`, and `codex` (§33 step 11).
    - `[branches]`: `develop`, `candidate` and `main` (step 2).
-   - `[mirror]`: `remote` (step 3).
+   - `[mirror]`: `remote` (step 3). The installer and `init` offer no `origin` default for it: taking the default
+     writes no key, which means the private mirror; a team that wants another private mirror names it, and `none`
+     turns backups off (Orc-Dan #40760; ADR 0172).
 
    Run again, it asks again and replaces the record. `init` and
    `codeteam2 up` read the record. With no record, they say that `codeteam install` has not been run, change no
@@ -1492,15 +1878,68 @@ steps hold (Orc-Dan #32599, runtime #32597).
        pre-release the release.
    - **Running teams.** They keep their base. Creator gives each one `[branches]` when it switches it to the flow;
      until then `promote` and `publish` refuse on that team (§12 step 7).
+   - **Release lines: `[branches] lines`** (Bob's branch standard, 2026-12-22; Designer-Dan #41994 and #42019;
+     shared's reader `dan.manifest.branch_lines`; ADR 0208). A team with more than one release line lists them:
+     `lines = [{develop = "develop-1.x", candidate = "candidate-1.x"}, ...]`.
+     - **The form.** `lines` is an inline array, and a `[[branches.lines]]` or `[branches.lines]` header is refused.
+       It holds one table per line, and it is never empty. Each table has `develop`, a non-empty name that no other
+       line repeats, and may have `candidate`, a non-empty name. A line may not name `main`: `main` stays one flat
+       `[branches] main` per team. At most two lines name a candidate.
+     - **`lines[0]` is main's line,** the one `main` is published from. When `lines` is set, it is the record:
+       `base`, which must be present, and any flat `[branches] develop` and `[branches] candidate` must equal
+       `lines[0]`'s values. Where `lines[0]` has no candidate, the flat `candidate` must be absent. The manifest
+       check refuses a mismatch and names both values, so the same branch is never written two ways.
+     - **With no `lines`,** the team has one line: `base` (`main` when absent) with the flat `[branches] candidate`.
+       That is the reading before this bullet.
+     - **Each line's zone branches.** They are named once, when the line opens, and never renamed. The team's
+       existing line keeps `zone/<zone>`. A line opened later uses `zone/<line>/<zone>`, where `<line>` is its
+       develop name's suffix (`2.x`, `1.2.x`). It is never written with `@`, which jj reads as a remote bookmark.
+       Readers take a line's zone branch from the line, never from its position in `lines`.
+     - **G8 publishes each landing to its own line's develop only.** On a team that follows its base (§9 step 8),
+       only G8 on main's line moves the live checkout and owes the restarts. A team under §12's publisher step
+       follows `main` at publish already, so for it nothing changes.
 3. **The mirror.** Every `mirror_min` minutes (60), the loop copies the team's live zone and request branches to the
-   remote named by `mirror_remote`, under `refs/backup/<branch>`.
+   remote named by `mirror_remote`, under `refs/backup/<branch>`. §32 replaces it (Bob, 2026-12-23): on a team where
+   `ccwuji save-push` is live (`[v2] save_push = true`), this step stops, and its local sweep moves to cron (§32
+   step 7).
    - **What it is not.** It is a copy for recovery, kept apart from the develop, candidate and main flow. It never
      writes `refs/heads`, and never `develop`, `candidate` or `main`. Restore from it with `git fetch <remote>
      'refs/backup/*:refs/heads/restored/*'`.
-   - **The remote.** `mirror_remote` is a remote name or a URL. The installer asks for its default, and a blank
-     answer gives `origin`. `init` offers the default for each team (step 1). `mirror_remote = ""` or
-     `local_only = true` turns the mirror off.
+   - **The remote** (Bob's no-hidden-refs ruling, 2026-12-20, creator #38308 and #38350; runtime, shared and loop
+     #38321; Orc-Dan #38324, #38352, #38569, #39192; ADR 0170). Backups never go to `origin`. `mirror_remote` is a
+     remote name or a URL. Unset or blank, it is the private bare mirror
+     `omega:/Volumes/ColdStorage/backups/<repo>-backup.git`; `init` writes no `mirror_remote`. A `mirror_remote` that
+     is `origin`'s repository is refused: the same repository, not the same string, so host, owner and name are
+     compared with `.git` dropped and case ignored, and an ssh URL for an https origin is caught. One reader resolves
+     the key (`backup_remote`), and every user of `refs/backup` (the backup writers and readers) gets the same
+     answer. `local_only = true` turns the mirror off, and so does `mirror_remote = "none"` (Orc-Dan #40536; ADR
+     0172).
+   - **Names and paths it refuses** (runtime, Orc-Dan #40826; ADR 0172). A remote name the repository does not have
+     is refused as `INVALID_MIRROR`, naming it. A bare relative path is refused with one fault line naming it: a
+     relative path means a different folder on every machine and from every working folder, so the team names an
+     absolute path or a URL.
+   - **Published heads are another remote.** Reading and deleting the team's published `refs/heads` (the request
+     resume, the branch sweep and the accepted-branch cleanup, through `mirror_target`) is not a backup: it reads the
+     remote the team publishes its branches to. Its key is `heads_remote`, a remote name or a URL; unset or blank, it
+     is `origin`. It never reads `mirror_remote` (runtime #40218; Orc-Dan #40219; ADR 0170). `heads_remote = "none"`
+     turns those reads and deletes off, as `local_only` turns both keys off. The branch audit and the patrol
+     (`branch_refs`) read `heads_remote` through the same one reader, and nothing reads `origin` directly (Orc-Dan
+     #40536; ADR 0172). On a machine that cannot reach omega, a backup push that fails
+     is one fault line (§28 step 5), never a stop.
+   - **Leaving origin.** A one-time sweep copies `origin`'s `refs/backup/*` to the private mirror, reads them back,
+     and deletes from `origin` only the refs whose sha matches.
    - **The sweep.** The same job deletes landed branches here and on the mirror's remote, as before.
+   - **Every part of the run is bounded** (Coord-loop #44808, Orc-Dan #44797, the omega mirror incident; ADR 0195).
+     The mirror run is one Python job in the loop, not a shell string. It runs each git push, each per-branch retry and
+     the sweep as its own child through the loop's process adapter, and each child has a deadline (§28 step 3). A child
+     past its deadline is killed with its whole process group. The whole run has a budget too, so a run ends before the
+     next one is due.
+     - The run holds one lock per repository and remote for its whole life. A run that finds the lock held waits for
+       nothing: it skips that hour with one line, and the next run pushes again.
+     - The record of the last successful mirror is written only after a push that completed. A run that was killed,
+       or that ended with a branch not pushed, writes no success.
+     - A run or a child past its deadline is one fault line `mirror-overrun` (§28 step 5), never a stop. Since every
+       push is forced, the next run's push carries what the killed one did not.
    - **The audit** (`branch-audit` and the patrol; runtime fb5237d9a). It lists only real gaps in the mirror:
      - a zone branch whose `refs/backup` copy a landing has rewritten lists as `backup behind, next push due`, since
        the next hourly push is forced, and it is not reported as unmirrored;
@@ -1509,18 +1948,19 @@ steps hold (Orc-Dan #32599, runtime #32597).
        hour's;
      - a git read that fails ends `branch-audit` with exit 2, naming the git command, and is never read as an empty
        answer.
-   - **Old keys.** `backup` and `backup_min` are replaced by `mirror_remote` and `mirror_min` and are read no more.
-     Creator renames them in every running team's manifest in the same batch as the code. A team with
-     `backup = false` gets `mirror_remote = ""`, and every other team gets `mirror_remote = "origin"`, so no team's
-     copying changes.
+   - **Old keys.** `backup` and `backup_min` were replaced by `mirror_remote` and `mirror_min` and are read no more.
+     A manifest that still says `mirror_remote = "origin"` is refused, as above, and an old `mirror_remote = ""` now
+     means the private mirror. Creator sets each such team's keys one by one (team setup): `heads_remote = "none"` to
+     keep a team's published-heads reads off, and `mirror_remote = "none"` only for a team that should have no backup
+     (Orc-Dan #40536; ADR 0172).
 4. **Harness by harness.** The installer lists each agent harness on the machine that Dan would change: today,
    Claude Code, whose `~/.claude.json` trust entries `init` and `codeteam2 up` write. For each one it says what Dan
    would write there and asks yes or no. Both writers obey the answer.
    - **With no, nothing in that harness's files changes.** `init` and `codeteam2 up` write no trust entries. Each
      agent then stops at the harness's own trust prompt the first time it starts in a folder, and `init` prints the
      folders that will prompt.
-   - **The same holds for every harness.** A harness Dan learns to drive later (Codex, Cursor or another) is added to
-     the installer's list. Nothing in its files changes without the user's yes to that harness.
+   - **The same holds for every harness.** A harness Dan learns to drive later is added to the installer's list, as
+     Codex is (§33 step 11). Nothing in its files changes without the user's yes to that harness.
 5. **The README.** The README's "What it needs and what it touches" block names the installer's questions and says
    what each answer does. It replaces the table of the defaults.
 
@@ -1533,8 +1973,25 @@ at promote or publish (step 5).
 
 1. **The docs queue.** Each repository has one queue, `<team root>/land/docs-queue.jsonl`, one line per job. G8 adds
    one job per squash it published, in landing order. A job names the squash's change ID, its commit, and the request orders it carries. A
-   hotfix (§22) adds a job the same way. The docs seat's own commits (step 3), and the landing tool's own cuts (§8
+   hotfix (§22) adds a job the same way, and so does a squash `accept-positions` records with its trailers (§22 step 4,
+   "A hotfix made by hand gets its published row"; Coord-land #42859, ADR 0173). The docs seat's own commits (step 3), and the landing tool's own cuts (§8
    step 6), add none.
+   - **A published squash is found from the landing records, never from a squash ref** (creator #49027, from
+     Dan 2.x #49017; ADR 0233). After a publish the zone's squash ref (`refs/wuji/squash/<zone>`) moves to
+     the next squash or is cleared, so a change ID resolved through it later names the wrong commit or none. Every
+     step after G8 that needs a published squash's commit takes it from the persisted records: the docs job's own
+     `commit`, or else the published row that names the change ID. That covers the docs job, `docs-land`'s note, the
+     docs-landed row, the docs review and an ADR's status line. It covers `codeteam-land show <change>` too, whoever
+     runs it (Orc-Dan #49074). A change a squash ref still names resolves through the ref, as before. A change no
+     squash ref names is looked up in the published rows. `show` prints the row's `landed` commit, the member's own
+     merge on integration, as its diff against its first parent, which is that change alone (Orc-Dan #49083, from
+     Coord-land #49078). It does not print the row's `commit`: that is the base tip every member of a batch shares, so
+     its diff is the whole batch. Rows that agree on `landed` count as one, and rows whose
+     `landed` commits differ are refused, as above. The fallback sits in the
+     landing tool's `show` command, since the history layer under it cannot read the landing records. The match is exact, on the whole change ID, and a
+     prefix matches nothing. When the records give no commit for the change ID, or more than one, the step refuses,
+     exit 5, naming the change ID and each commit found, and writes nothing. It never guesses from a ref, a branch tip
+     or a commit message. A row with no `Wuji-Change-Id` is named by its commit sha, as the stamp names it (§8).
 2. **The docs seat.** One seat per repository, named by the key `docs` in the manifest's `[seats]` (§24.3), takes jobs
    first come, first served. The loop starts the seat for each job that waits, one job at a time.
    - **Coalescing.** Consecutive jobs whose squashes touch the same files are taken as one job.
@@ -1621,6 +2078,18 @@ at promote or publish (step 5).
    - **A FIX report.** The report becomes the docs seat's next job, ahead of the queue. The job names the docs commit
      and the report. The loop hands it to the docs seat as `docs fix job <id>: commit <commit>; report <path>`.
      The commit that job makes is not reviewed again: the trial measures each docs commit once.
+   - **Which commits the loop reviews: `<team root>/land/docs-landed.jsonl`** (land's docs-landed hotfix 559ca1dba;
+     land #46783, Orc-Dan #46804; ADR 0207). The landing tool keeps one row per docs commit it publishes. Each row
+     holds `id`, `time`, the `commit`, the `squash` (its change ID), the `kind` (`docs` or `fix`) and the `job` (the
+     docs job's id, or `null`).
+     - **Noting the job.** `docs-land` (step 3) notes, once the squash is approved and before the seat runs
+       `docs-done`, the job `docs_next` gives at that moment, keyed by the squash's change ID. For a coalesced group
+       that is its last job, and a fix job comes alone. The publish of that commit writes the row with the noted job
+       and its kind. The row names the job the seat closed, whether the publish comes before or after `docs-done`. A
+       failure to note is one stderr line, and `docs-land` still succeeds, since the approval is already saved.
+     - **What the loop does with a row.** A `fix` row is the commit of a FIX job, which is not reviewed again. A
+       `docs` row is reviewed once. A commit with no note gets `kind` `docs` and `job` `null`, so it is reviewed and
+       never skipped.
    - **It never holds anything.** No landing, promote or publish waits for a review. `docs_hold` (step 5) does not
      wait for a FIX job.
    - **The count.** Each review adds one row to `<team root>/land/docs-review.jsonl`: the docs commit, the verdict
@@ -1649,6 +2118,120 @@ at promote or publish (step 5).
    - with `docs_review = true`, a landed docs commit gets one review and one row in `docs-review.jsonl`, a FIX report
      becomes the docs seat's next job, and the count prints each team's `GOOD` and `FIX` totals.
 
+## 27. Every team has a Director
+
+Bob, 2026-12-18 (creator #36193, required): "Directors for every team." He accepted the dan-2x pilot (Director-Dan2x,
+running since 2026-12-17), and every team now gets a Director seat. The Director watches its team for Bob and changes
+nothing itself. The designer owns the why and the design, and the orchestrator gets the work done (§16). The Director
+checks that each does its own job. ADR 0167 records the calls made here, and ADR 0168 records the seat tabs.
+
+1. **The seat.** A team's Director is the manifest's `[[assistants]]` entry whose agent is `director`. Creator adds
+   that entry to each team's manifest, as team setup.
+   - **Its name** is the entry's `name`, read through §24 step 3's one function. `[seats]` has no key for it, as on
+     Dan 2.x (SPEC-dan-2x-herdr-core §12.1).
+   - **Its model** is set in its entry, as for any seat. Our teams run it on `gpt-6.3-astra` at medium effort, as the
+     pilot did.
+   - **Its role** is the catalog's agent `director`, ported from the pilot's agent file. The team's name comes from
+     the manifest, so the role holds no team's name.
+   - **Its home** is the folder the entry's `home` names. When `codeteam2` starts a seat whose home is missing, it
+     makes the home, with `ledger/` and `scratchpad/` in it. This holds for every seat. The pilot's home was made by
+     hand.
+2. **What it does.** This is the pilot's role, changed only where this section says so.
+   - **It watches the orchestrator and the designer.** Each does its own job and not the other's, and the team works
+     on its current milestone (§16).
+   - **It counts what is delivered.** Only work on integration with the integration run green counts as delivered.
+     A push, a landing request or a report of done does not.
+   - **A stall** is one of these:
+     - something stuck with no owner or no next step;
+     - a `decision needed <team> <id>` fact still unanswered after the designer's next turn;
+     - a seat doing the other's job;
+     - work off the milestone.
+
+     The Director sends one NOTE to the seat that owns the stall. If the stall is the same at its next check, it puts
+     the stall to Bob with `codeteam-question`: the problem, two or more options, and its pick.
+   - **The operator.** It forwards to creator any ask that needs creator's hands: a publish by hand into a shared
+     origin, a tool install, clearing a queue, a Ting index or a landing state, or routing between teams.
+   - **Its status line.** Every check ends with one line to Bob on the general room, even when nothing changed:
+     `HH:MM <team>: milestone <name>; delivered <green since last check>; stuck <what, owner>; waiting on Bob <item or none>`.
+     It files the same line as its MOOT fact `director status <team>`, replacing the last one.
+   - **Its memory is MOOT.** It keeps three kinds of fact:
+     - `director status <team>`;
+     - `director watch <team> <id>`, one for each open stall;
+     - `delivered <team> <milestone>`.
+
+     It reads the team's milestone and decision facts and never changes them.
+3. **What its tools allow.** Bob asked that the read-only limit be enforced by the seat's tools, not only by its role
+   text.
+   - **Allowed:**
+     - reading files;
+     - `codeteam2 status` on its team's manifest;
+     - `codeteam2 say` to its team's orchestrator, its designer, Bob or creator;
+     - `codeteam-question`;
+     - MOOT reads, its journal, and filing and retiring facts;
+     - code-index reads (Ting), which change nothing;
+     - its own task list (TaskList, TaskGet, TaskCreate, TaskUpdate). The list is the seat's working checklist and
+       binds no one (charter, always-true 3), so writing it changes no team state. "Changes nothing" in this section
+       means no team state (hooks 2efd1b17f; Kong via Orc-Dan #37673; ADR 0170).
+   - **Refused, with an error:**
+     - every other shell command;
+     - editing or writing a file;
+     - a build, a test or a checkout;
+     - starting an agent;
+     - any other MOOT write: a memory, a link or an import;
+     - mail to anyone else.
+   - **Where the refusal lives.** The agent's tool list and the zone guard refuse these, not the role text. A step
+     that seems to need more is a finding for Bob, never a workaround.
+4. **Who tells it.** The orchestrator's role and the designer's role tell them to message their Director at once about
+   three things: anything stuck, any decision for Bob, and anything that needs the operator.
+5. **A timed wake.** Bob asked for the pilot's 30-minute check for stuck work as a timed wake on every team. The loop
+   sends it, as on Dan 2.x (SPEC-dan-2x-herdr-core §12.2). That way a manifest needs no change when 2.x takes over.
+   - **The setting.** An `[[assistants]]` entry may set `timed_wake_min`. The Director's entry sets 30.
+   - **What the loop sends.** Every `timed_wake_min` minutes, the team's loop puts one REQUEST from `codeteam` in that
+     seat's mail, on the seat's own channel: `Timed check (every <n> min): do your full check.` The seat's role says
+     what its check is.
+   - **How it is delivered.** From there it is mail like any other. It starts a staff seat that is absent, and it
+     waits for a turn end.
+   - **Never more than one waiting.** No timed wake is added while an earlier one to that seat is still undelivered.
+     The seat's record keeps the time of the last one sent, so a restarted loop does not send one early.
+   - **None while the team is halted or down, or while the seat is held.** A team is down while `team/down` exists
+     (`lib/dan/scheduler/runtime_timed_wake.py`; Kong via Orc-Dan #37396; ADR 0170): a team that is down has no
+     sessions to wake.
+   - **Left out of team idle.** A seat with a timed wake does not count in `team_idle` (`lib/dan/patrol/team_idle.py`):
+     neither its state nor its last work counts. Its timed turns would otherwise make a stuck team look busy.
+   - **The launchd wakes in use until then.** Creator set up launchd jobs to wake the Directors: one for the pilot,
+     and one per team while this change was built (Bob, 2026-12-18 11:1x, creator #36214). Each is named
+     `com.codeteam.director-wake.<team>` and is part of creator's setup. Creator removes each team's job once that
+     team runs on a Dan with the timed wake, so no Director is woken twice.
+6. **Seat tabs** (Bob, 2026-12-22, creator #42261, for every team; it replaces his 12-18 tabs, creator #36271, and
+   ADR 0168). A team's herdr workspace has one tab per group. A seat's group comes from its role or its agent, never
+   from its seat name:
+
+   | Tab | Seats |
+   |---|---|
+   | `Leads` | The Director (the `[[assistants]]` entry with agent `director`) and the designer (role `designer`). |
+   | `Orc` | The orchestrator and the Backporter. |
+   | `Staff` | Kong, Nagatha and Perkins: the reviewer, the lander and the security reviewer (§24 step 3). The docs and docs-review seats sit here too, since they review landed work beside Kong. A seat in no other group falls back here. |
+   | `Team` | The loop's own pane (the `ccdan` loop once the rename cuts over). |
+   | The lane's name | Each lane coordinator, one tab per lane, as today: each runs its own zone, and one tab of all of them would hide which lane needs a look (Designer-Dan #42266). |
+
+   - **One rule gives a seat's tab.** It is today's `tab_of` (`lib/dan/scheduler/runtime_tab_of.py`), changed in
+     place and never copied. Loop builds the groups as herdr-tab-groups (#42264) on the 1.1 line.
+   - **When it applies.** A team's tabs follow the rule at its next `codeteam2 up` or loop restart. Where herdr can
+     move a running session's pane, the pane moves without a restart. Where it cannot, the pane moves at the
+     session's next start.
+7. **Done when:**
+   - a manifest `[[assistants]]` entry with agent `director` and a `home` renders the role and starts the seat, and
+     the seat's home is made if it was missing;
+   - the Director's tools refuse every shell command step 3 does not allow, a file edit, a build, a checkout, starting
+     an agent, and mail to anyone but its orchestrator, its designer, Bob or creator;
+   - the orchestrator's and the designer's roles name their Director and say when to message it;
+   - a seat with `timed_wake_min`:
+     - gets one REQUEST per period;
+     - never has two waiting;
+     - gets none while the team is halted or the seat is held;
+     - is not counted by `team_idle`;
+   - `tab_of` puts each seat in the tab of step 6, and tests show each seat's tab.
+
 ## 28. Only a failing test or a failing build stops work
 
 Bob, 2026-12-18 13:0x (house rule 3, creator #36310, required; METHOD-no-false-stops-2026-12-18): "Only a failing test
@@ -1662,15 +2245,752 @@ section governs. ADR 0169 records the calls made here.
 
    A caller never treats a tool fault as a stop. It takes the step's slower path, or it reports the fault while other
    work goes on. Missing evidence never counts as a pass.
-
+2. **Dan's slower paths.**
+   - **A pick the join cannot make runs wide** (§5 step 2). When ccting cannot answer for a file in the join's reach,
+     the join runs every check of the request that ccjin reads as not `proven`, and labels the run a tool fault.
+   - **Jin's refusals** take Jin's own slower paths: run wide, run fresh, use the fork point. Jin builds those. A Jin
+     exit that is still neither a pass nor a fail is a tool fault. The request does not join, because missing evidence
+     never counts as a pass, and the fault is logged (step 5).
+   - **No upstream or no base.**
+     - Every request branch has its zone as its upstream, and `wo-cut` sets it.
+     - The join rebases the request onto the zone first, then proves it with `--base <zone tip>`. So a folder cut
+       before a zone-wide fix proves with that fix.
+   - **Rule findings warn and are counted; they never refuse.** At tool-check, a finding of any rule passes as a
+     warning and is counted (§5 step 1). Bob named the rules about form, such as Tao's comment rules. A finding of a
+     rule about code is neither a failing test nor a failing build, so it warns too.
+   - **A test run by hand.** House rule 2 covers the case where Jin itself is the blocked tool. There, an orchestrator
+     writes a hand-step record for one folder: the folder, the blocked tool, the reason, who wrote it, and an expiry a
+     few hours ahead.
+     - While the record is live, the zone guard lets the orchestrator and that folder's leads run tests directly.
+     - The record lapses by itself, so no guard is left off.
+     - Only an orchestrator may write it.
+     - The run's output is evidence labelled `by hand` (§1 principle 8).
+   - **A tool-check run by hand** (temporary; Bob, 2026-12-22 19:1x, via creator: "for the time it takes to finish
+     these tools"; ADR 0171). When tool-check fails on a named tool fault, such as cctao's "report is not a JSON
+     object" while `cctao check` run directly exits 0, the request's coordinator may record that direct run:
+     `codeteam-land <manifest> tool-check --by-hand <cctao json> --fault <text>`.
+     - The row it writes is labelled `by hand`, names the fault, keeps the hand run's output, and is for the
+       request's last commit's tree, as a tool-check row is. The join accepts it as a passing tool-check (§5 step 1).
+     - It is for a named tool fault only, and records only a passing direct run (exit 0). A direct run that fails is a
+       failing build, which stops the request as any does. A call
+       without the fault or the hand run's output is refused, exit 3, as `by-hand-g7`'s is (§11).
+     - The fault is logged (step 5), so its owner fixes the tool. When the tools are finished, this bullet and the
+       option go.
+   - **A refused step is a tool fault** (Coord-land #41407, #42036; Coord-shared #42052; ADR 0171). A step whose
+     record is `REFUSED` (zone-tool's result when the run printed its one `REFUSED:` line, the reason being that line)
+     did not test the code. It is never a pass, and never a red:
+     - the step does not pass, and prints its reason line as the cause;
+     - it names no failed test, sends nothing back to a zone, files no finding against one, and starts no bisect;
+     - it writes one fault line (step 5), and its NOTE goes to the refusal's owner: creator for team setup, the zone
+       for its `zit_skip`, the tool's team for a tool refusal;
+     - at landing, only the batch whose step was refused is held. Every other approved squash keeps landing, and none
+       waits behind it. A `FAILED` step beside it sends back as any red does.
 3. **Every wait and every run has a deadline.**
    - Each team sets its own deadlines in its manifest, and long builds set longer ones.
    - Past its deadline, a step takes its slower path or reports a tool fault.
    - Nothing waits inside a held queue slot.
    - This replaces SPEC-time-limits §1, and every "no deadline" in this spec, for the waits and runs of Dan's tools.
+   - **Dan's defaults.** A team whose manifest sets no deadline gets these. They are Orc-Dan's values (#36328), adopted
+     by the designer as Dan's defaults:
 
+     | What | Deadline | Past it |
+     |---|---|---|
+     | A queue slot with no live child and no output | 20 min | The slot is dead: killed, and its job requeued at the front (step 6). |
+     | A queue slot whose live child is silent | 20 min | Logged as the tool fault `silent-live-child`. The run goes on, and only its wall time ends it. |
+     | A zut or zit prove | 90 min wall time | Killed and logged as a tool fault, never a stop. Its missing evidence counts as no pass. |
+     | G7 (the rit prove) | 180 min wall time | The same. |
+     | Every wait in Dan's tools: the queue's, and the lock waits of §4 step 1 and §11 | 30 min | Logged as a tool fault. The wait goes on, and a wait is never killed. |
+     | One child of the mirror run (§25 step 3): a git push, a per-branch retry or the sweep | 20 min | Its process group is killed, and the run logs `mirror-overrun` and goes on to its next child. |
+     | The whole mirror run | `mirror_min` (60 min) | The running child's process group is killed, the run logs `mirror-overrun` and ends, and it writes no success record. |
+     | A required `ccwuji save-push` checkpoint (§32 step 3) | 10 min | Killed and logged as `save-push-timeout`; the step does not advance (§32 step 4). |
+
+   - **Any other run,** such as G9's validation or a long build, gets its wall time from its team. Until it has one,
+     the two silence rows cover it.
+   - **A pass stands when the restore after it fails** (Orc-Dan #45525, creator #45481; ADR 0199).
+     - A zone test run's pass is recorded as soon as its tests pass, for the commit they ran on.
+     - The folder restore that follows waits on a held lock as any wait does, and any other refusal it meets is a named
+       tool fault.
+     - Neither takes the pass back. The pass is about the tested commit, not the folder's later state, and erasing it
+       would rerun the zone's tests for a tool fault (principle 7).
+4. **State a dead process left does not count.** A marker or a queue entry carries the pid of the process that wrote
+   it. Every reader checks that pid, and clears an entry whose process is gone. The first such marker is G7's
+   `g7_started`. This is for markers that stand for a running process. A lasting record that ends with its entry,
+   accepted or refused, carries no pid (Orc-Dan #41246; ADR 0172).
+   - **Stopped by a signal** (land #42785, Orc-Dan #42787; ADR 0172). A landing command that a SIGTERM or SIGHUP
+     stops restores its trees and records before it exits, so the stop loses nothing. `join`, `zit`, `validate-run`,
+     `promote`, `alpha-bisect`, `migrate`, `g7-run` and `land-verdict` print `land: stopped (<signal>); restoring
+     the trees and records` and exit 128 plus the signal (143 for SIGTERM). `queue-run`'s hourly sweep stops at the
+     signal past its per-step catches, removes the proof tree of a join it was running, and exits the same way, with
+     no `kept` line. A step that dies on its own is not this: the sweep prints its `kept` line and goes on
+     (`zone/docs/SPEC.md`).
 5. **Every tool fault is logged.**
    - One shared log for all the code-chi tools takes one line per fault: the time, the tool, its version, the reason
      word, the folder and the minutes lost.
    - When the same reason appears twice in an hour, it goes to the owning team's orchestrator as a fast fix.
+   - **One fault, one line.** A tool that writes its own line is not logged again by its caller. From Jin 2.1.1, Jin
+     writes the lines for its own faults as `ccjin` and for Ting's as `ccting` (SPEC-jin 13.5; Orc-Jin through creator,
+     2026-12-18 13:59). So no Dan caller writes a line for a ccjin exit, and the alert maps `ccjin` and `ccting` to
+     their owning teams.
    - A daily table is made from the log.
+6. **The build queue.**
+   - A slot with no live child and no output past its deadline is killed, and its job goes back to the front of the
+     queue.
+   - A job records the real path of its binary when it is submitted.
+   - A call nested inside a job takes that job's slot.
+   - Identical jobs waiting in the queue are merged, and abandoned jobs are reaped.
+   - **Each team has a Jin lane** (Bob, 2026-12-20, jin-team-lanes, 505579f95; Orc-Dan #40789; ADR 0172). On 12-18
+     class `land` held all 8 ccjin slots, and dev proves waited 2.7 h. Each team gets one reserved Jin slot, beside a
+     shared pool for short proves (`pool_cutoff_min`, 5 by default; `jin_pool_slots`, 4 by default; both in
+     `queue.toml`). A gated `ccjin prove` that is not `--full` takes its team's slot or the pool, by its estimated
+     time and whether its last run overran; a full prove keeps the long lane. `ccjin_slots` stays the cap on all
+     running ccjin jobs. The full rules are in `zone/docs/build-queue.md`. For these proves the lanes replace the
+     team guarantee, the quick lane, the class pool and the dev share of ccjin slots, which go from this spec.
+7. **Installing a tool version.**
+   - A new build is installed beside the current one.
+   - A two-minute smoke prove runs on a tiny fresh folder. Then the shared path switches over, on the Mac and on omega.
+   - If the smoke prove fails after the switch, the shared path goes back to the previous build by itself.
+   - Exactly one previous build is kept per tool, and the next install replaces it.
+8. **Creator not active.** A request to creator with no answer in 10 minutes counts as creator not active. The
+   orchestrator then publishes the fast fix itself, with `codeteam-land <manifest> hotfix` (§22 step 1), as house
+   rule 1's decision A allows.
+9. **Done when:**
+   - the join runs wide when ccting cannot answer, and labels and logs the fault;
+   - a request branch has its zone as its upstream, and the join rebases the request before it proves with `--base`;
+   - a rule finding passes tool-check as a warning, and is counted;
+   - a live hand-step record lets that folder's tests run directly, and an expired record does not;
+   - a coordinator's by-hand tool-check row for a named fault lets the join through, and a row without the fault or
+     the hand run's output is refused;
+   - a refused step holds only its own batch, sends nothing back and starts no bisect;
+   - a reader clears a marker whose pid is dead;
+   - with no deadline in the manifest, each row of step 3's defaults acts as the row says, and a manifest value
+     replaces it;
+   - a tool fault writes one line to the shared log, never two, and a reason seen twice in an hour reaches the owning
+     orchestrator;
+   - the queue kills a dead slot and puts its job back at the front, merges identical jobs, and gives a nested call
+     its caller's slot;
+   - with land holding its share of the ccjin slots, a dev job still starts, through the team guarantee and the quick
+     lane too;
+   - a tool install whose smoke prove fails goes back to the previous build;
+   - the orchestrator can run `codeteam-land <manifest> hotfix` itself.
+
+## 29. Clean before new work
+
+Bob, 2026-12-23 (creator #43321, top priority, on the 1.1 line and backported to main for the running teams): "Dan
+must enforce removing build artifacts, and block new work until earlier landed work is clean. Every folder in this
+project has a Makefile with "make clean" for exactly this. (1) When a request joins, lands or is retired, Dan runs
+"make clean" in its folder (and in its workcrews copies), then removes the folder. (2) A gate: before Dan cuts a new
+request, starts a lead, or lets a team land, it checks that the team's earlier landed, joined and retired requests are
+clean, meaning no folder left and no build output (target, cargo-target, .build, DerivedData, node_modules,
+__pycache__ and so on). If any isn't, Dan refuses with the list of dirty folders and the make clean command to fix
+them. No override except an explicit "kept on purpose" ledger line, which patrol reports daily. (3) Zone folders run
+make clean after each zit and G7 run. (4) Patrol reports disk use per team."
+
+This is Bob's own stop, beside §28's: a dirty earlier folder stops new work until it is cleaned or kept on purpose.
+ADR 0182 records the readings below.
+
+1. **The clean command is `make zone-clean`.** It is Dan's target in `zone/zone.mk`, and every worktree of every team
+   reads it through `MAKEFILES`. That is the "make clean" of Bob's order. Dan adds no `clean` alias, because a
+   repository's own `clean` target would clash with it.
+   - It removes the build output named in one list, kept once in shared, at any depth: `target`, `cargo-target`,
+     `.build`, `DerivedData`, `node_modules`, `__pycache__` and the rest of that list.
+   - A folder with one of those names that holds a git-tracked file is source, not build output. `make zone-clean`
+     keeps it, and step 3's check does not list it. Both read one predicate, kept once in shared beside the list
+     (house design rule 1), so the gate never waits on a folder that the clean keeps (zonetool #43662, Orc-Dan
+     #43871; ADR 0186).
+   - It works only under its own resolved zone or request root. On any doubt it refuses before removing anything.
+   - It prints the bytes it freed.
+2. **On join, landing and retirement.** When a request joins, its change lands, or its work order is retired, Dan
+   runs `make zone-clean` in its folder and in its `wo/<zone>/agent-*` copies, then removes the folder.
+   - **A lead's agent copy** (`wo/<zone>/agent-<id>`) is cleaned and removed only when three things hold: no process
+     has its working folder there, it has no unsaved files, and every commit in it is carried. Otherwise it is kept,
+     and the step names it. No record links a copy to its request, so a kept copy does not hold the gate in step 3
+     (land #43473; ADR 0183). Every path
+   that removes a folder finds it by exact zone and request identity (`zone:wo`, or a name unique across the team).
+   On any ambiguity it refuses before touching anything, naming the candidates (creator #43371).
+3. **The gate.** Three steps first ask shared's dirty-folders check:
+   - `wo-cut` and the landing (`land-change`);
+   - a request lead's start, which hooks refuse.
+
+   The check lists each of the team's landed, joined or retired requests whose folder is still on disk or holds
+   build output. A folder with a kept-on-purpose line (step 4) is left out. While the list is not empty, the step
+   refuses, naming each folder and the command that cleans it.
+   - **Presence is the test** (shared #43749, Orc-Dan #43912; ADR 0188). Step 2 removes such a folder, so one still on
+     disk is listed for being there, whatever it holds. The check looks for build output only directly under the
+     folder and under its named package roots, so it stays inside the hook's time budget. `make zone-clean` is what
+     removes build output at any depth (step 1).
+   - **An unreadable record** is a tool fault (§28): it neither passes unseen nor stops work by itself. The check
+     writes one fault line naming the record, and its NOTE goes to the record's owner. It then looks at the disk: a
+     request folder there that no readable record accounts for is listed, with the reason `unreadable-record`, and is
+     cleaned or kept as any other. When no such folder is on disk, nothing is listed for it.
+4. **Kept on purpose.** The only override is one line per folder, in the ledger file of the seat that keeps it: the
+   zone coordinator's `.ledger.md`, or the orchestrator's for zone `orc`. The line reads
+   `kept: <folder path> <YYYY-MM-DD> <reason>`. Shared's check reads these lines. Removing the line ends the keep.
+5. **Zone folders.** A zone folder runs `make zone-clean` after each ZIT run (Stage 3) and each G7.
+6. **Patrol.** Each day, patrol reports disk use per team and lists every kept-on-purpose line, with its date.
+
+## 30. Dan's public names: ccdan
+
+Bob, 2026-12-22 (creator #42073, #42074 and #42088; the multi-harness work order's "The name: ccdan"): the program
+is `ccdan`, the fleet's `cc<tool>` form, as the charter's `ccdan init` and `ccdan up` already name it. Bob, via
+creator #42088: no compatibility links, and no old environment name is read. ADR 0187 lists the readings below.
+
+1. **Programs.** One program with subcommands. `bin/ccdan` only dispatches.
+   - `codeteam` becomes `ccdan`, `codeteam-land` becomes `ccdan land`, `codeteam2` becomes `ccdan loop`, and each
+     `codeteam-<x>` becomes `ccdan <x>`.
+   - A name without `codeteam` in it keeps its name (`zone-tool`, `watch-agent`, `py-syntax-check`).
+   - `ccdan init` is the team set-up. `ccdan up` is `ccdan loop`'s up, the one start path §25 and §27 name.
+     `ccdan promote` is §12 step 1's promote. `ccdan publish` and `ccdan install` refuse, naming the missing verb,
+     until they are built.
+2. **The team.** The team and its manifest `codeteam-jj` become `ccdan`. The checkout defaults to
+   `~/devlop/team-ccdan/design/ccdan` unless creator names another. Moving the manifest and the checkout is creator's.
+3. **Environment.** Every `CODETEAM_<KEY>` becomes `CCDAN_<KEY>`. The rule is the prefix, so it covers every key,
+   among them:
+   - `SESSION`, `ZONE`, `HOME`, `WARM`, `WARMING`, `RIT_SELECTOR`, `MAIL_FORWARDED`;
+   - `MANIFEST`, `INSTALL_ROOT`, `LAND`, `LAND_TOOL`, `CARGO_TARGET`, and the `HANG_*` keys.
+
+   Code takes each name from `dan.paths.env_name`, never written out (house design rule 1).
+4. **Names Dan writes into records.** From a team's switch on:
+   - `made_by` and the `Made-By:` trailer name `ccdan land` (for example `Made-By: ccdan land doc-fix`);
+   - the landing's git identity is `ccdan land <ccdan@local>`;
+   - the mail sender and the herdr session are `ccdan`.
+
+   They come from `dan.paths`' `NEW_STORED`.
+5. **No old name is read, except in history.**
+   - No program reads an old environment name, and no program answers to an old program name.
+   - Records already stored cannot be rewritten: landing records, findings, ledgers and git authors in history. So
+     a reader of them also matches the old values. Those values live once, as `OLD_STORED` in `dan.paths`, never as
+     literals in a reader. That is reading data, not a link to an old program.
+6. **What this section does not rename.** A name not in steps 1 to 4 keeps its name until a line of this spec names
+   it. Examples are the launchd prefix `com.codeteam`, the on-disk markers, `git config codeteam.*`, `~/.codeteam/`,
+   the hosts and outbox files, the `kinds:` line and the `[codeteam]` mail prefix.
+7. **The cutover.**
+   - The set `ccdan-names` lands whole, with no name changed. In the set, each member routes its own readers and
+     writers through `env_name`. Until the flip, `env_name` returns the `CODETEAM_<KEY>` it is given, unchanged, and
+     refuses an empty key. `env_prefix` already names `CCDAN_`. So the set lands on develop-1.x, and every name a
+     running team sets or reads stays as it was.
+   - The flip is one later change, in `env_name` alone: it maps `CODETEAM_<KEY>` to `CCDAN_<KEY>`. Every reader and
+     its writer take their name from that one function, so they flip in the same commit and none reads a name its
+     writer no longer writes.
+   - The flip is cut only when no program writes a `CODETEAM_` name out. Each name still written out, shared's own
+     among them (`lib/dan/paths/queue.py:10`, `queue_conf_path.py:9`, `team_name.py:12`), moves to `env_name` first,
+     in conversion orders the orchestrator runs. Under the identity a move changes no behaviour, so it waits on
+     nothing. A test sets or reads a key through `env_name`, never by its written-out name, so the flip changes only
+     the expected values in shared's names table. The values in `OLD_STORED` are records, not names a program reads,
+     and stay.
+   - The flip ships in the version each team is woken on at its switch.
+   - At each team's switch, creator renames the manifest's `[env]` keys, `HANG_*` overrides included, and moves the
+     manifest and the checkout.
+   - Each team is a clean cut: it is stopped, its agent files are updated, and it is woken on the new version, with
+     moot carrying its memory. The order is the pilot, then aimodel, then the rest.
+
+## 31. Which harness may run which model
+
+Designer-Model for Bob, 2026-12-23, via creator #44145, from aimodel's staged policy (omega,
+`~/scratch/aimodel-openai-ay3yigbq/harness_policy.py` and `check_routes.py`). It covers OpenAI models only in Claude
+Code now, and in Codex when Dan supports it. Neon and Helium run only in agy, never through Claude Code, Codex, a
+plugin, a proxy or a direct API. If agy is unavailable, that assignment stops and is reported, with no substitution.
+The rules hold after every model setting is resolved, overrides, switches, helpers, retries and fallbacks included.
+Bob, 2026-12-22 (creator #42055): Claude Code stays the default path, so running teams are not broken mid-build. ADR
+0190 records this section.
+
+1. **The selection is resolved once, after every override.** The model and harness an assignment runs on are
+   worked out from all of these together:
+   - the seat's or agent's own setting;
+   - the team manifest;
+   - a blanket override such as `CLAUDE_CODE_SUBAGENT_MODEL`;
+   - an implicit model, such as the docs seat's;
+   - a model switch made inside a session (`/model`);
+   - a retry;
+   - a fallback.
+
+   Then the routing rules are checked on that final selection, never on a setting before an override replaces it.
+2. **The routing rules.** Each model family names the harnesses that may run it:
+   - OpenAI models: Claude Code, and Codex once Dan drives Codex;
+   - Neon and Helium: agy only. A Neon assignment may delegate only to Neon or Helium, and only inside agy;
+   - any other model: the harnesses its team's manifest allows, with Claude Code as the default.
+
+   The rules are data, kept once in shared beside the resolver. A team's manifest may narrow them for its seats, and
+   may never widen them.
+3. **No substitution.** When the harness a selection needs is unavailable, or the selection breaks a rule, that
+   assignment does not start. The step writes one §28 fault line naming the seat or agent, the model, the harness and
+   the rule, and sends one NOTE to the team's orchestrator. It never starts another model or harness in its place, and
+   any fallback the multi-harness work adds picks only among selections the rules allow. Every other assignment goes
+   on.
+4. **One resolver, called at every point that chooses.** A function in shared takes every setting listed in step 1
+   and returns the final selection, or the rule it breaks (house design rule 1). Each point that starts or changes a
+   model calls it, and none decides on its own:
+   - **runtime's role rendering:** a seat's model, the implicit docs-seat model included;
+   - **hooks' agent-effort guard:** a subagent's model, the blanket `CLAUDE_CODE_SUBAGENT_MODEL` override included,
+     and a helper's;
+   - **loop's launch:** a seat's start and resume, a retry, a harness switch after a quota stall, and any fallback;
+   - **a switch inside a running session**, where the harness reports it to a hook, through hooks. Where it does not,
+     the lane's preflight names that as a coverage gap.
+5. **Coverage.** The orchestrator orders the resolver and its callers. Each lane's preflight checks its points against
+   aimodel's staged `harness_policy.py` and `check_routes.py` and reports each point not covered. Nothing is
+   activated and no team restarts for this section; each team takes it at its switch to the 1.1 line.
+6. **A harness per seat** (Bob's multi-harness work order, 2026-12-22, creator #42044; ADR 0192). Dan runs seats on
+   Codex, agy and Grok Build as well as Claude Code. Each seat in the manifest names its harness. A seat that names
+   none runs on Claude Code. The resolver (step 4) refuses a model in a harness the rules do not allow it in, with
+   the rule as the reason.
+7. **A fallback is a harness switch.** When a seat's harness cannot go on, for example on a quota stall, the fallback
+   moves the seat to another harness. It keeps the seat's model wherever step 2 allows that model there. Where no
+   allowed harness is left, step 3 holds: the assignment stops and is reported, and no other model takes its place.
+8. **A cross-vendor helper is a peer seat.** A helper on another vendor's model is never run inside the calling
+   seat's harness as a subagent. It runs as a seat of its own, in its own harness, and the two talk through Dan's
+   mail like any two seats.
+9. **Grok Build's skills and commands** are approved. On Grok Build, Dan places its skills and commands in Grok's own
+   form, from the same one source as every harness's agent files.
+10. **The order** (creator #42044). A Codex-only team first, then an agy-only team (Neon and Helium), then a Grok-only
+    team, then a two-hour demo, then messaging across harnesses, then aimodel. Each harness gets one ADR covering the
+    work order's eleven items, checked against that harness's command-line tool on the machine: launch and resume,
+    agent files, hooks, rules and skills, the limits where a harness has no hooks, MCP, panes and mail, leads and
+    helpers, quota stalls, transcripts and cost, and install and trust.
+
+## 32. Request checkpoints go to the remote: `ccwuji save-push`
+
+Bob, 2026-12-23 (creator #45018, #45020 and his approval at 12:53; ADR 0196). Dan saves each request at defined
+points in its life with one explicit verb. The verb saves locally, pushes the request branch to the configured remote
+and checks it there. "Handle failure explicitly without advancing a required checkpoint." Agents use the same verb
+for their own extra checkpoints. Bare `ccwuji save` stays local. There is no timed mirror, no second Dan push and no
+separate review of the push.
+
+1. **The verb is Wuji's, and its contract is the pin** (creator #45171: Wuji's orchestrator and designer and Dan all
+   on Wuji commit `7b222596d`, which replaces `b7ce6faa9`; ADR 0128 there). No interface change is made without joint
+   agreement. The call is `ccwuji save-push ["<sentence>"] [--path <p>]... --json`, run in a request folder with the
+   actor as for `save`. It works on request branches only.
+   - **With a sentence,** it saves as `save` does, then pushes.
+   - **Without one,** it saves nothing, pushes the saved tip and lists the unsaved paths.
+   - **The push.** The request branch goes to Wuji's checkpoint remote as an ordinary branch. The push is leased,
+     never a bare force:
+     - a rewrite Wuji made itself, such as a join's rebase, replaces the earlier checkpoint under the lease;
+     - a remote commit Wuji did not put there is a divergence, and it is never overwritten.
+   - **Exits and outcomes:**
+     - 0: `pushed` or `already-pushed`, and the read-back holds the saved commit;
+     - 2: `no-remote`;
+     - 3: `remote-diverged` or `push-refused`;
+     - 5: `remote-unreachable`, `push-failed` or `check-mismatch`.
+
+     The local work is kept in every case.
+   - **A retry is the same command again.** Run again with nothing changed, it makes no commit and pushes the same
+     commit.
+   - **The JSON fields Dan reads** are flat: `saved`, `commit`, `remote`, `ref`, `remote_commit`, `unsaved`, `kept`
+     and `reason`.
+   - **Dan's fault line** is `save-push-<outcome>`. A checkpoint past its deadline is Dan's own `save-push-timeout`
+     (§28 step 3), not a Wuji outcome.
+2. **The remote.**
+   - The checkpoint remote is the remote that `heads_remote` names (§25 step 3; unset, it is `origin`), through the
+     same one reader. It is the remote the request resume and the branch sweep already read.
+   - Dan sets it with `ccwuji init --checkpoint-remote <name>`. That is separate from the remote Wuji publishes to,
+     which Dan never changes for this.
+   - Ordinary branches go there on public repositories too (Bob).
+   - **One remote for every request in Dan 1.x** (Bob, via Director-Dan #45762). A request whose work carries an
+     open security finding pushes to the same checkpoint remote. Sending such work to a private remote is Dan 2.x
+     scope only, and Dan 1.x does not support it.
+   - **The checkpoint remote is on another machine** (creator #45112).
+     - A local path or a `file://` URL is not one.
+     - Creator checks the real setting on each host before switching a team, and tests read it from the per-host
+       setting, never from `origin` alone.
+     - Dan refuses the switch (step 7) on a host whose checkpoint remote is local, with one fault line naming it.
+   - On a team with `local_only = true` or `heads_remote = "none"`, Dan makes no checkpoint pushes, and its steps go
+     on as before.
+3. **Dan's required checkpoints.**
+   - **How Dan calls it.** Dan calls the verb itself, through its one Wuji port (`save_push`, beside `save`), under a
+     deadline (§28 step 3).
+   - **It never makes a commit.** Dan calls the verb with no sentence, and only on a folder that join's own test of
+     uncommitted work (records excepted, as join's are) finds clean. The push carries the saved tip.
+   - **One push per commit.** Dan records the commit each checkpoint checked on the request's record. A checkpoint
+     whose folder tip is that recorded commit pushes nothing, and its earlier check stands (§1 principle 7).
+
+   There are three points, and no others:
+   1. **tool-check, first,** before it judges the request. Unsaved work is refused there as join refuses it
+      ("commit them (ccwuji save) first"). This is the lead's hand-back, so the work the change reviewer and Kong read
+      is off the machine while it waits for them.
+   2. **join,** after its refusal of uncommitted work and before it takes any ZIT lock, so a push never holds a zone
+      lock. A join that rebases and stops (`moved`) leaves the rewritten tip to the next tool-check or join, whose
+      checkpoint pushes it. A tip that a carried tool-check (§5 step 1) let through is pushed at the join that carries
+      it.
+   3. **Removing a folder that holds work its zone lacks,** before the folder goes:
+      - `folder-remove`;
+      - a given-up drop (`--drop`);
+      - the ended-folder retire (§5 step 5).
+
+      A folder whose every commit is on its zone needs no push.
+
+      A removal never discards unsaved work (creator #45112). A folder with unsaved paths is kept, and the
+      paths are named, since no checkpoint can carry them. This holds under `--force` too, since a diff alone does
+      not carry the work (creator, 2026-12-23 20:37, on land's save-push-followups).
+
+   **Not checkpoints, and why:**
+   - **The cut.** A new folder holds no work. Its branch reaches the remote at its first checkpoint, and an
+     unreachable remote is found there.
+   - **Inside join, after its rebase.** That runs under the ZIT locks, where a slow remote would hold the zone.
+   - **Saving at join in place of the refusal.** A commit made there was never judged by tool-check, so the join
+     would refuse it anyway.
+   - **Before the squash.** Every request the squash carries already passed its join's checkpoint, so a second one
+     guards against nothing (§1 principle 7). The zone branch is never pushed.
+   - **Each lead unit commit.** That is step 5.
+   - **A joined request's work.** From the join to the publish it lives on its zone, and its remote branch holds its
+     checked tip.
+4. **When a required checkpoint fails, the step does not advance and keeps everything.** This is Bob's exception to
+   §28 step 1: a required checkpoint that is not pushed and checked holds its step, and every other step goes on.
+   - tool-check writes no row.
+   - join neither rebases nor joins, and keeps the folder.
+   - A removal keeps the folder.
+   - The step prints Wuji's outcome word and report, and exits with its own "not pushed" code, which land names in
+     `zone/docs/SPEC.md`.
+   - It writes one fault line, `save-push-<outcome>` (§28 step 5).
+   - To retry, run the step again. Dan does not loop on it.
+5. **The agents' own checkpoints, on a switched team only** (step 7; runtime #45264).
+   - There, role text tells leads to use `ccwuji save-push "<sentence>"` before they hand back, and for any unit commit
+     worth keeping off the machine.
+   - A failed one stops nothing. The commit is kept locally, the lead names the outcome in its hand-back, and
+     tool-check's checkpoint pushes it again.
+   - On a team that is not switched, the role text names no `save-push` and keeps plain `ccwuji save`, as before.
+     Runtime renders the text from the switch reader of step 7.
+   - The zone guard lets agents run `save-push` wherever it lets them run `save`. A ccwuji without the verb
+     refuses it itself, as a usage error.
+   - The verb works on request branches only, so a coordinator uses it only in a request folder, never in its zone
+     folder.
+6. **The remote branch's end is Wuji's tidy-up** (Bob, via Director-Dan #45794 and #45804).
+   - **Wuji owns it.** Wuji tracks the pushes it made, checks whether each deletion is safe, and returns success, or
+     danger with warnings about checkpoints building up.
+   - **Dan never deletes a remote checkpoint itself.** It deletes no remote branch and no `refs/backup` copy, and
+     land builds no delete. Dan only starts the tidy-up mechanically and shows the result.
+   - **A direct call.** Dan is built on Wuji and assumes every Code Chi tool is present. So the tidy-up is a direct call
+     through Dan's one Wuji port (`tidy_up`, beside `save_push`). It is not an optional integration, and Dan has no
+     fallback of its own.
+   - **When.** After each publish, which is when requests' checkpoints become landed work.
+   - **Two kinds of result, never confused:**
+     - **The call failed.** Wuji did not run, did not finish within its deadline (§28 step 3), exited with a code
+       outside its contract, or gave output Dan cannot read. That is one fault line, `tidy-up-failed`, naming the
+       cause. The next publish calls again.
+     - **Wuji answered danger.** That is Wuji's verdict, not a failure of Dan's call. Dan writes one fault line,
+       `tidy-up-danger`, carrying Wuji's warnings as given, and shows them on patrol. It never retries with any
+       option that overrides Wuji's check.
+     - Wuji's warnings about checkpoints building up are shown with either success or danger.
+   - **The contract is joint.** Designer-Wuji and Designer-Dan agree the verb, its arguments, its JSON fields and
+     its exit codes directly (creator #45821), and pin them as step 1's contract is. Dan does no discovery of the
+     verb.
+   - **Safeguards proposed for that review** (creator #45821): Wuji deletes a checkpoint branch only when its
+     landing is verified, when it is at least seven days old, and when its tip is unchanged since Wuji last pushed
+     it. These are proposals, not an approval to delete.
+   - Until the contract is pinned and proven against an isolated bare remote (step 8), Dan makes no tidy-up call. No
+     team cleans its remote branches live before then. Bare `ccwuji save` stays local.
+7. **The switch, and the mirror's end.**
+   - **The switch.** A team is switched when its manifest's `[v2] save_push = true`. Creator sets it, as team setup.
+     - Unset or false, the team is not switched: Dan's checkpoints push nothing, and the ADR 0195 mirror job runs.
+     - Shared's runtime-settings reader is its one reader. The loop, land and runtime read it there (house rule 1),
+       and `heads_remote` and `local_only` do not stand in for it.
+     - The reader answers whether the team is switched in effect: true only when `save_push = true` and the team has
+       a checkpoint remote, which rules out `local_only = true` and `heads_remote = "none"` (step 2). So no caller
+       checks those keys again.
+   - **On a switched team, the timed mirror stops.** There is no hourly job and no new `refs/backup`, and the loop
+     writes one line saying so. Backups already written stay readable for restore.
+   - **The local sweep moves to the cron sweep.** `branches_swept_by_loop` answers false on a switched team, so the
+     cron sweep deletes its local landed branches. It deletes nothing remote: a remote branch's end is step 6's.
+8. **Rollout.** There is none until both paths are proven against an isolated bare remote, through make with Jin off
+   (Bob). The two paths are Dan's required checkpoints and an agent's own call. The proof covers success, push
+   failure, check failure and retry. Then creator switches teams, as team setup.
+9. **Done when:**
+   - each of the three checkpoints pushes and checks the request's tip, and pushes nothing when the tip is the one
+     already recorded;
+   - a push failure and a check failure at each checkpoint leave the step where it was, with the folder, its work
+     and no new record, and one fault line;
+   - running the step again after the remote is fixed passes;
+   - a join's rebase followed by its checkpoint replaces the remote branch, and a remote commit Wuji did not write is
+     refused as diverged;
+   - an agent's `save-push` with a sentence passes the zone guard, and its failure stops nothing;
+   - removing a folder with unsaved paths keeps it and names them;
+   - with `[v2] save_push = true`, the team runs no hourly mirror and writes no `refs/backup`, and its local landed
+     branches are swept by cron with nothing remote deleted; with it unset, the ADR 0195 job runs;
+   - a host whose checkpoint remote is a local path refuses the switch with one fault line;
+   - once step 6's contract is pinned: after a publish, Dan calls the tidy-up once, deletes nothing itself, and tells
+     a failed call (`tidy-up-failed`) from a danger result (`tidy-up-danger`, with Wuji's warnings).
+
+## 33. Codex seats
+
+Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked against codex-cli 0.179.0 on this Mac,
+2026-12-23. ADR 0197 records this section. A seat runs on Codex when its manifest entry names `harness = "codex"`
+(§31 step 6). This section changes nothing for a Claude Code seat.
+
+1. **Launch and resume.** Loop starts the seat in its pane with the Codex binary at the path the install record holds
+   (step 11), never through a shell alias or wrapper such as `codex-home`:
+   `codex -C <seat folder> -p <seat profile> -m <model> -s danger-full-access -a never`
+   - `-m` carries the resolver's selection (§31 step 4). The profile sets no model of its own.
+   - **The profile is checked before the launch.** aimodel's staged launch check refuses `-p` because it could carry
+     an unchecked model or provider. Designer-Aimodel agreed to named Codex profiles on the conditions below
+     (creator #45576), and Dan meets them. The routing rules themselves (§31 step 2) do not change.
+     - **An allowlist bound to the seat.** A seat profile may hold exactly two things:
+       - the top-level key `developer_instructions`, holding the seat's text;
+       - the one table `[plugins."ccdan@dan-<team>"]`, naming this team, holding only `enabled = true`.
+
+       The launch check refuses anything else: any other key, any other table or nested table, another plugin, and
+       another key inside that plugin table.
+     - **Routing comes only from the host's policy** (Designer-Aimodel via creator #45604 and #45615). The profile
+       layers on `$CODEX_HOME/config.toml`, so that file is checked too. A Codex team has a `CODEX_HOME` of its own
+       (step 11), because the user's own `~/.codex/config.toml` sets routing keys, as it does on this Mac.
+       - **The policy file.** Each host has one Codex launch policy, `~/.codeteam/codex-launch-policy.toml`. Creator
+         writes it and seats can only read it. It pins:
+         - the provider's name;
+         - its endpoint (`base_url`);
+         - its wire API;
+         - the names of the environment variables that hold its auth and protected headers (`env_key`,
+           `env_http_headers`). The secrets themselves are never in the file.
+
+         On deltallm that provider is `cliproxy_lan`.
+       - **The team's `config.toml`.** It holds exactly the policy's provider: `model_provider`, plus the one
+         `[model_providers.<name>]` table with the pinned values. It holds no other routing key: no `model`, no
+         `profile` or `profiles`, no `oss_provider`, no second provider.
+       - **The launch check.** It refuses when the policy file is missing, when the team's `config.toml` differs from
+         it in any routing key, or when a variable it names is unset. Loop's launcher is the one trusted channel
+         that reads the policy and starts a seat.
+       - **Never a direct login.** A missing, conflicting or unreachable proxy stops the assignment, and §31 step 3
+         applies. Dan never falls back to a direct login or to another provider.
+       - **Live seats.** No live seat's login or provider changes under this step.
+     - **One snapshot, launched as checked.** Runtime writes the profile, and the launch check validates those bytes.
+       The launch then names that same file, `dan-<team>-<seat>-<hash>.config.toml`, where `<hash>` is the hash of
+       the checked bytes, written once and made read-only. The check reads the hash again just before it starts
+       the seat, and a file that no longer matches is refused. No second lookup can swap the profile.
+     - **Codex's own state stays out of the profile** (runtime #45631, loop's capture D6). Under `-p`, Codex writes
+       hook trust (`[hooks.state."ccdan@dan-<team>:…"]`) and `[tui]` state into the profile.
+       - Dan keeps both in the team's `config.toml`. Setup copies the trust tables there from its one approval run
+         (step 11).
+       - **What else the team's `config.toml` may hold** (shared #46832; ADR 0197 amendment 7). Besides the
+         policy's provider, the check allows exactly these, each of which another step writes, and refuses
+         anything else:
+         - the hook trust tables, for this team's plugin only (above);
+         - `[tui]`;
+         - `[projects."<path>"]` tables holding only `trust_level = "trusted"`, for a path inside the team root
+           (step 11's project trust);
+         - `check_for_update_on_startup = false` (step 11);
+         - the one table `[plugins."ccdan@dan-<team>"]`, naming this team, holding only `enabled = false` (step 4:
+           disabled here, enabled in each seat profile);
+         - `[mcp_servers.<name>]` tables (step 6). The check does not judge their contents, since none of them is a
+           routing key.
+       - **Codex honours it** (loop's follow-up capture, 31603c7c3). With the trust tables and `[tui]` in
+         `config.toml` and only Dan's two entries in the profile, a `-p` seat shows no trust prompt, its hooks fire,
+         and Codex writes nothing to the profile.
+       - **A trust prompt replaces the profile.** When trust is missing or stale, as after a Dan release changes the
+         hooks, Codex prompts. Answering it writes a new 0600 profile holding the trust tables and renames it over
+         the old one, read-only or not, with no error. So the file's mode protects nothing. The hash check before
+         launch is the guard, and it refuses a profile that was replaced.
+       - **Trust is kept current before launch.** The setup step that approves the plugin's hooks (step 11) records
+         the hash of the installed plugin's hooks file beside the trust it copied into `config.toml`. The launch
+         check hashes the installed hooks file again, and a mismatch refuses the launch with one §28 fault line,
+         `codex-trust-stale`, naming the approval step. A seat never starts into a trust prompt.
+       - **A prompt in a seat's pane anyway** is never answered by loop. Loop writes one fault line, `codex-trust-prompt`,
+         and the seat waits for the approval step.
+     - **One explicit model.** The argv carries `-m` exactly once, with the resolver's approved model, and no `-c`,
+       `--config`, `--oss` or `--local-provider`. A crew agent's model is routed under its parent seat's harness
+       (§31 step 2's parent and child routing), through the effort guard (step 3).
+     - **Refusal tests.** Shared's port carries a test for each way through:
+       - a routing key in the profile;
+       - a routing key inherited from `config.toml`;
+       - an unknown or nested key;
+       - a second `-m` or any `-c` override;
+       - a profile changed after it was checked;
+       - a different profile named at launch;
+       - and the clean launch passing.
+   - The sandbox and approval flags give the seat the reach a Claude Code seat has. The zone guard's hooks (step 3)
+     are its walls, as they are on Claude Code.
+   - Resume is `codex resume <thread id>` with the same flags, where the thread id is the one the seat's SessionStart
+     hook recorded (step 3). Never `--last`: the most recent session in a folder is not always this seat's.
+   - **Embedded, not the shared server** (capture D1, D11). With `-p`, Codex runs the seat embedded, without its
+     shared background server. Mail still reaches the thread (step 7). This also keeps the seat on the binary the
+     install record names. The shared server can download a newer Codex on its own: in the capture it ran 0.180.0
+     while the CLI was 0.179.0.
+2. **Agent files.** Runtime renders each seat's role and each crew agent in Codex's form, from the one source that
+   renders the Claude Code files (§24):
+   - The seat's role and the rules every seat loads go in the seat's profile,
+     `$CODEX_HOME/dan-<team>-<seat>-<hash>.config.toml` (step 1), as `developer_instructions`. They never go in `model_instructions_file`, which replaces Codex's own base
+     instructions.
+   - Each crew agent (lead, coders, reviewers, runner) is a Codex custom agent: a TOML file holding its instructions
+     and its model, in the team's `$CODEX_HOME/agents/`. The capture showed that a plugin's `agents/` folder is
+     copied but never loaded, with no warning (D4). Setup places the generated files there from `team/codex/agents/`.
+   - The agent catalog's generator renders the crew agents' TOML, as it renders the Claude Code agent files today.
+     That generator is creator's. Runtime renders the seat profile.
+   - The repository's own `AGENTS.md` belongs to the product. Dan never writes it.
+3. **Hooks.** Codex 0.179.0 fires every event Dan's Claude Code hooks use: SessionStart, SessionEnd,
+   UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, PreCompact, PostCompact, SubagentStart, SubagentStop
+   and Stop. Hooks maps each Dan hook to the same event and ships them in Dan's Codex plugin (step 4), never in a
+   folder's `.codex/hooks.json`.
+   - **Why the plugin.** Codex trusts a hook by its file's path (`[hooks.state."<path>:<event>:…"]` in its
+     `config.toml`), so a hooks file inside each request folder would need trust again in every new folder. A
+     plugin's hooks are trusted under the plugin's name (`[hooks.state."mootx01@mootx01:…"]` on this Mac), once per
+     plugin content.
+   - SessionStart records the seat's thread id for resume and mail. A hook receives it as `session_id` in its input
+     (capture D8).
+   - Codex reports unified exec to a hook as tool `Bash`, and `apply_patch` as itself. Its spawn and wait tools
+     arrive as `collaborationspawn_agent` and `collaborationwait_agent`, which the effort guard below matches.
+   - Codex clamps a SessionEnd hook to 3 seconds, so Dan's SessionEnd work must finish within that.
+   - **The charter after a compaction.** SessionStart with source `compact` shows the charter again (charter, what it
+     does, 5), as on Claude Code. PostCompact cannot do it, because Codex 0.179.0's PostCompact output has no
+     `additionalContext`.
+   - **The agent-effort guard runs on PreToolUse** for Codex's `spawn_agent` tool, as it does on Claude Code. It
+     checks and sets a crew agent's resolved model and effort through `updatedInput` (§31 step 4). SubagentStart
+     cannot do it, because its output carries only `additionalContext`.
+   - **The review record runs on SubagentStop** (Coord-hooks #45718). On Claude Code it is a PostToolUse hook on the
+     reviewer's call, reading the brief and the return. On Codex neither is there: `spawn_agent`'s brief is
+     encrypted, in the hook input and in the child's rollout alike, and `wait_agent` returns no report.
+     - **Which review.** SubagentStop with `agent_type` `change-reviewer` or `spec-guard-check`.
+     - **The return.** It is SubagentStop's `last_assistant_message`, the child's final answer. Only when that is
+       empty does the hook open `agent_transcript_path` and take its last final answer.
+     - **The unit and the review kind.** These come from the spawn's `task_name`, the one plain field the lead
+       sets. Codex allows lowercase letters, digits and underscores in it, and the child's `session_meta` returns
+       it as the last segment of `agent_path` (`/root/<task_name>`), which the hook reads from the transcript's
+       first line.
+       - The lead names a reviewer `<kind>__<unit>`, or `<kind>__<unit>__<n>` when a repeat needs a fresh name.
+       - `<kind>` is `counted`, `join` or `resume`.
+       - `<unit>` is the unit's name in lower case, with each run of other characters written as one `_`.
+       - Any other name records unit `""` and kind `counted`, as a brief with no `Unit:` line does on Claude Code.
+     - The lead's text says this on Codex. It is in runtime's Codex rendering of the request lead (step 2).
+     - The folder, the zone and what is recorded are as on Claude Code.
+4. **Rules and skills: one plugin per team.** Each Codex team has one Codex plugin. It carries Dan's hooks, the team's
+   skills and commands (`SKILL.md`, the same files Claude Code loads), its crew agents and the MCP entries its seats
+   need. The rules every seat loads travel with the role (step 2). Mootx01's plugin, one source for Claude Code,
+   Codex and other harnesses, is the pattern.
+   - **Where it comes from.** The agent catalog's generator writes the plugin into the team folder, at `team/codex/`
+     beside `team/claude/`, from the same source. The plugin's hooks file comes from a map of Dan hook to Codex event
+     that hooks keeps in the repository. The plugin is team setup, so it sits outside every lane's walls.
+   - **Its name.** The plugin is `ccdan`, in a local marketplace named `dan-<team>` that points at `team/codex/`, and
+     it is installed with `codex plugin marketplace add` and `codex plugin add`.
+   - **The marketplace layout Codex accepts** (capture D7):
+     - `team/codex/.agents/plugins/marketplace.json`;
+     - with the plugin under `team/codex/plugins/ccdan/`.
+
+     Codex refuses a root `.codex-plugin/marketplace.json`.
+   - **Enabled only in the team's seats.** `$CODEX_HOME/config.toml` keeps the plugin disabled. Each of the team's
+     seat profiles enables it. So another team's seats, and Codex sessions that are not Dan's, never load its hooks.
+     A Dan hook started with no Dan seat in its environment exits at once, doing nothing.
+   - Loop finds the team's commands and skills in Codex's installed copy of the plugin, under
+     `$CODEX_HOME/plugins/cache/dan-<team>/ccdan/<version>/` (capture D5). It never looks in `.agents/skills` or
+     `$CODEX_HOME/skills`.
+   - **The user's own skills.** Codex also loads `~/.agents/skills` into every seat, whatever `CODEX_HOME` is
+     (capture D9). This matches Claude Code, whose seats load the user's own `~/.claude/skills`. Dan does not try to
+     hide them.
+5. **Where Codex has no hook.** Each lane's preflight checks that PreToolUse fires for every Codex tool that runs a
+   command or writes a file (the shell, unified exec and `apply_patch`). A tool it does not fire for is a documented
+   limit. Commands are then covered by the PATH shims, as on a harness with no hooks. A file write is named as a
+   coverage gap, and hooks closes it at the nearest check Dan already runs on a request's changed paths. No such gap
+   stops the Codex team.
+   - The capture showed that PreToolUse fires for `apply_patch` and for unified exec, which arrives as `Bash`
+     (step 3). The zone guard walls `apply_patch` from the file paths in the patch's headers.
+   - **The one limit is `write_stdin`** (Coord-hooks #45718): input typed into a shell that unified exec already
+     opened is not a new tool call. The PATH shims cover the commands it runs, and its file writes are the coverage
+     gap the first paragraph names, closed by hooks at the check Dan already runs on a request's changed paths.
+   - Codex has no WorktreeCreate or WorktreeRemove event. Dan's folders are cut and removed by Dan's own tools, and
+     a Codex seat is never started with `--worktree`, so no Dan hook needs those events.
+6. **MCP.** With the installer's yes for Codex, Dan adds a server its seats need with `codex mcp add` or in the
+   plugin's MCP entry, and removes one with `codex mcp remove`. Servers already there, such as `ccting` and
+   `mootx01`, are left as they are. This is the rule ADR 0140 set for Grok Build.
+7. **Panes and mail.**
+   - Loop delivers mail to a Codex seat with `codex queue --thread <thread id> --message <text>`, Codex's own
+     interface, not keystrokes into the pane. A queue call that fails falls back to typing into the pane, as on
+     Claude Code, and writes one §28 fault line.
+   - **Queue reaches an idle seat too** (capture point 4). A queued message starts a turn on an idle thread at once,
+     about 3 s later, marked `turn_trigger` `queue`. Sent during a turn, it runs as the next turn. So loop queues to
+     every seat, idle or busy, and types into the pane only when the queue call fails.
+   - **Codex's own slash commands are typed, everything else is queued** (loop #48349 and #48491; ADR 0197
+     amendments 10 and 11). Every queued turn in the capture's rollouts is a model turn, so a queued `/compact` or
+     `/clear` would reach the model as text. Loop types only the slash commands Codex itself defines (`/compact`,
+     `/clear`) into the pane, with the pause below. Dan's own commands (refocus, prepare-for-compact, start-clean,
+     seat-resume) have no Codex slash form, so loop queues them as mail naming the command's file in the installed
+     plugin copy (step 4), `Do the steps of <that file>`, with its argument where it takes one. The resume line goes
+     the same way.
+   - **Pane typing needs a pause.** An Enter sent right after the typed text is lost, so loop waits 1 s before it
+     sends Enter.
+   - Loop keeps the thread id in the seat's session record, beside a `harness` field.
+   - Pane states for patrol, agent-check, the Escape retry and the status line are read from the pane, as on Claude
+     Code. Their Codex text patterns are loop's, taken from the CLI.
+   - Compaction is Codex's `/compact` and its automatic compaction. The refocus step before it is loop's prompt, as on
+     Claude Code, where Dan has no PreCompact hook either. Loop words it for Codex.
+     - **What loop sends** (loop #48151; ADR 0197 amendment 8). Codex's `/compact` takes no argument (loop's capture,
+       `panes/compacting-manual.txt`), so a Codex seat gets a bare `/compact`, never Claude Code's command with its
+       keep line. Codex's own summary is not steered, so the seat's state comes back from its handoff, which the
+       refocus step wrote before the compaction. Loop then queues the resume line as the seat's next mail. That line names the recover command in
+       the team plugin's installed copy (step 4, `$CODEX_HOME/plugins/cache/dan-<team>/ccdan/<version>/`), never a
+       path under `.claude/`.
+   - **The crew agent check** (loop #48151 and #48309, zone/loop 6189abde7; ADR 0197 amendments 8 and 9). A Codex
+     seat has no `.claude/` folder, so its expected agents come from the team catalog the manifest names
+     (`claude_source`, its `agents/<agent>.md`). That is the one source both harnesses' agents are rendered from
+     (step 2). Each is found by its TOML `name` in the team's `$CODEX_HOME/agents/` (step 2), and the file must hold
+     `name`, `description` and `developer_instructions`. An expected agent with no such file, or with one of those
+     keys missing, is reported as a missing agent is on Claude Code. A team whose manifest names no `claude_source`
+     has no list to check against. Its seats are not checked, and the check writes one §28 fault line saying so,
+     so the gap is never read as a pass.
+8. **Leads and helpers.**
+   - A lead and its crew run as Codex subagents (`[features.multi_agent_v2]`, with `[agents] max_depth`). Each
+     subagent writes its own rollout, named after its own thread id (capture D2). Its `session_meta` carries
+     `parent_thread_id`, and SubagentStop's `agent_transcript_path` points at its file. Loop finds a seat's leads by
+     that parent link, never by the file name.
+   - Codex 0.179.0 has no command that stops one subagent. Until it has, stopping a lead means stopping the turn in
+     its parent seat (Escape in the pane), and loop's preflight names this as a gap.
+   - A helper on another vendor's model is a peer seat (§31 step 8).
+9. **Quota stalls.** A seat at its limit is in a quota stall, and §31 step 7 applies: the seat switches harness where
+   its model is allowed elsewhere, and otherwise stops and is reported. Loop reads the stall from the seat's rollout:
+   - **The limit error.** Dan reaches Codex only through the host proxy, where every `rate_limits` field is null
+     (capture D3: 0 of 4,774 events), so loop does not read `rate_limits` (ADR 0204). A quota stall is a turn that
+     ends on the provider's limit error: an HTTP 429, or an error whose text names a usage or rate limit, as the
+     rollout and the pane's error line record it.
+   - **A retry is not a stall.** A reconnect that keeps retrying (`Reconnecting... waiting for network`) is loop's
+     API-retry wait, as on Claude Code (ADR 0051). Past its deadline, the assignment stops and is reported.
+   - **The patterns.** Loop takes the proxy's exact limit error from the proxy's owner, or from the first one a seat
+     meets, and keeps it with the other pane patterns.
+   - **A switched seat does not switch back by itself.** It stays on the fallback harness for the rest of that
+     session, since a move mid-session would cost it its context twice. At its next fresh start, the resolver reads
+     the manifest's harness again, and the seat returns then if that harness is available.
+10. **Transcripts and cost.** Codex writes each session as
+    `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl`, with `session_meta`, `turn_context` (the
+    model) and `token_count` events. Shared's transcript and cost reader for Codex reads those files. Each turn's model
+    comes from that turn's `turn_context`. Its cost is counted under the model's family as shared's routing table
+    names it (§31 step 4), `openai` for these models. A resume appends to the same file with no new `session_meta`,
+    and the reader does not depend on `session_meta.source` (`cli` when embedded). Codex is moving
+    its history into SQLite (`codex migrate-rollouts`). The reader reads the rollout files while Codex writes them,
+    and each preflight checks that the version in the install record still writes them.
+11. **Install and trust.** `ccdan install` (§25 step 4) offers Codex when it finds the Codex binary. It records the
+    answer as `codex` in the `[harness]` table (§25 step 1), with the binary's path and version (0.179.0 on this Mac).
+    - **With a yes:**
+      - It adds Dan's marketplace and plugin (step 4).
+      - It marks each seat folder trusted in `$CODEX_HOME/config.toml` (`[projects."<path>"] trust_level =
+        "trusted"`), with a TOML parser, as it writes `~/.claude.json` for Claude Code.
+      - The person installing approves the plugin's hooks once, in one Codex session the installer opens for that,
+        because Codex records hook trust only from its own prompt. Setup copies the trust tables from that session
+        into the team's `config.toml` and records the hash of the installed plugin's hooks file (step 1).
+      - A Dan release that changes the plugin's hooks asks again at the upgrade. The upgrade installs the new plugin,
+        runs the approval, copies the new trust and records the new hash before any of the team's seats starts on
+        it.
+    - **Never the bypass.** Dan never launches with `--dangerously-bypass-hook-trust`: it would run every enabled hook
+      without trust, not only Dan's.
+    - **With a no:** nothing is written. A Codex seat then meets Codex's own prompts and cannot run unattended, and
+      `init` says so.
+    - **The installer is not built yet.** `bin/ccdan:35` refuses `install`, and Dan has only the record reader,
+      `lib/dan/team/install.py`. Building the installer is a new order. It is one command, with one step per harness
+      behind one interface (house design rule 3). Claude Code's step is the first, and Codex's is the second.
+    - **Until it is built,** creator sets a Codex team up by hand, as team setup: the steps above, and the `codex`
+      key in the install record. The Codex-only team waits on no installer.
+    - **A `CODEX_HOME` per team** (amendment 3). Each Codex team runs with `CODEX_HOME` set to a folder of its own in
+      the team folder. Its `config.toml` holds only what step 1's launch check allows: the host policy's provider,
+      the plugin's hook trust, `[tui]`, project trust, `check_for_update_on_startup = false`, the plugin's disabled
+      entry and the MCP entries. The plugin, crew agents, MCP entries, seat
+      profiles and rollouts all live there too. That keeps the team apart from the user's own Codex and from every
+      other team.
+      - Auth comes from the variables the host policy names, never from a login the check cannot see.
+      - **The version.** A Codex binary whose version differs from the install record still starts the seat. It
+        writes one §28 fault line naming both versions, since the capture's findings are version-specific, and a
+        tool fault never stops work. Moving to a new version is a setup step.
+      - Every `$CODEX_HOME` in this section means the team's.
+12. **One scratch capture settles the open points.** It was done on 2026-12-23 (loop #45620; amendment 4 folds its
+    findings into the steps above). Its follow-up on trust (31603c7c3, amendment 6) settled step 1. One loop lead runs a scratch Codex 0.179.0 session on synthetic
+    content only: no cloud agents and no live team (creator #45484). It answers the points §33 leaves to the CLI:
+    - whether a plugin carries custom agents (step 2);
+    - whether a plugin enabled only in a profile loads its hooks there (step 4);
+    - whether PreToolUse fires for `apply_patch` and unified exec (step 5);
+    - whether a queued message reaches an idle TUI thread (step 7);
+    - that the rollouts are written (step 10).
+
+    The pane recordings and rollouts go into `v2/tests/fixtures/codex/`, with credentials, personal paths and account
+    data removed. Every lane reads the answers there, and none runs its own probe (rule 10).
+    - **Hook trust in the capture.** The capture runs in a throwaway folder under `/tmp` whose only project hooks are
+      its own probe hooks. It may run with `--dangerously-bypass-hook-trust`, since it is not a seat and the only
+      hooks without trust are its own. Step 11's "never the bypass" binds seats.
+    - **The go.** Creator confirmed the capture on this Mac's Codex (#45484), so it waits on no one else.

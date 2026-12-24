@@ -8,7 +8,7 @@ The decisions made without Bob are decisions 134-160 in v2/DECISIONS.md, and the
 ## What it is
 
 One runner, `bin/codeteam-buildq`, decides which build or test starts. Every `make zone-test`, `make zone-test-one`
-(through `zone-tool job submit`) and every gated `swift`, `cargo`, `ccjin` or `xcodebuild` call (through `bin/codeteam-slot`) is a
+(through `zone-tool job submit`) and every gated `swift`, `cargo`, `ccjin`, `cctao` or `xcodebuild` call (through `bin/codeteam-slot`) is a
 job file in `run/queue/`. A submitter gets a ticket at once and waits in bounded steps, so it can stop waiting while the
 job remains queued or running. The runner starts a run job as a detached `zone-tool test` (own session, its class's nice: `land` 0, `full` 2, `pre` and `post` 5, `dev` 10, never below
 the runner's own; the
@@ -16,10 +16,114 @@ submitter's environment, its output to `Q/<ticket>.log`), and marks a slot job `
 execs `bin/buildq/slot/run_tool.py`, which runs its tool as a child (a gated `xcodebuild` under the silence
 watch), records the tool's exit in the job file and ends the way the tool did.
 
-A call inside a held slot (`CODETEAM_SLOT_HELD`) runs at once for every tool, `ccjin` included. Every slot job
+On a `jin = 0` team (the manifest's `land.jin`, read through the one resolver), a `ccjin prove`, `run` or
+`tests-for` whose tree is one of the team's trees is refused before admission, an inherited or held ticket
+included. It exits 2 with its one `ccdan slot: ` line, creates no ticket, writes no job and never falls back. Jin's
+diagnostic commands, and a call in a repository outside the team's trees (Jin's own isolated tests), are not refused
+(SPEC v5.5 §1; creator #47000 and #47016; ADR 0211). The refusal needs a readable manifest that sets `land.jin = 0`
+explicitly. With no readable manifest the call is admitted as before (Coord-buildq #47063). Otherwise a call inside a held slot (`CODETEAM_SLOT_HELD`) runs at once for every tool, `ccjin` included. Every slot job
 records its tool's resolved path as `binary`. A second submit of the same command in the same worktree while the
 first is queued joins it, waits and ends with its exit. On every pass the runner settles queued slot jobs whose
 submitters have gone.
+
+**A joined call gets the first call's output.** The job keeps its tool's stdout in `Q/<ticket>.out` and its stderr in
+`Q/<ticket>.err`. A call that joined it writes both to its own stdout and stderr, byte for byte, and ends with the
+job's exit, for every tool.
+
+**Tao checks take a slot** (creator BUG #45676, Orc-Dan #45708; ADR 0201). On Zeta, 22 Tao checks running at once left
+no idle CPU.
+- `cctao check` is gated like a build. A cargo call nested inside it runs on that one ticket.
+- `cctao --version`, `-V` and `--help`, before any `--`, run at once.
+- The client takes the first executable `cctao` on `PATH`, then `~/.local/bin/cctao`. It skips the checkout's `bin/`
+  and every `codeteam-slot` wrapper.
+- **An identical Tao check joins one already running.** A `cctao` call is identical when it has the same worktree,
+  working directory, argv and tree fingerprint as a queued or running one. It joins that job and gets its output, as
+  above. The same check of the same tree gives the same answer, so a second run proves nothing new (charter, always
+  true 7). Other tools join only while the first is queued, as before.
+
+**Validation takes a slot** (Bob, 2026-12-23, via creator, Q-dan-validation-slots; SPEC v5.5 §10 step 1; ADR 0204).
+- Every automatic validation run and every land-check, local or remote, takes its allocation from the queue on the
+  host it runs on. That host's one budget serves Dan 1.x and 2.x together.
+- Concurrency and reservations stay, and there is no machine-wide lock: suites run side by side up to the budget.
+- The run takes one allocation, which every tool nested in it inherits, so no nested call asks for a second one.
+- The run's record keeps its queue wait apart from its run time.
+- There is no unqueued fallback: a run that cannot get its allocation waits or reports, and never starts outside the
+  queue.
+
+**`codeteam-slot --always`: one command under one allocation** (agreed with Dan 2.x, creator #46655; ADR 0206). Dan 1.x
+and 2.x keep this contract the same on the host queue they share.
+- **The call.** The form is `codeteam-slot --always [--deadline SECONDS] [--record FILE] -- ARGV...`.
+  - ARGV[0] is an absolute path, or a bare name found on `PATH` and then in `~/.local/bin`, skipping `codeteam-slot`
+    wrappers.
+  - These are refused: a relative name with a slash, and `ccjin`, `xcodebuild`, `swift`, `cargo` and `cctao`, which
+    have their own gated forms.
+  - The class is `slot_class`'s.
+  - An `--always` job's file carries the boolean field `always: true`, which both versions' runners read (creator
+    #46903). A job with `always: true` never joins or shares another job, and the duplicate sweep never stops one,
+    whichever version wrote it. Buildq's rows prove both directions: a job file written by each version is read
+    the same way by the other's runner.
+- **Exits.**
+  - ARGV's own: ARGV ran, and its stdout, stderr and exit pass through unchanged.
+  - 7: a named queue fault. Admission failed, the queue folder cannot be written, the runner will not start or goes
+    quiet, or the queue is unavailable.
+  - 2: a refused or bad call.
+  - 4: the deadline passed before the allocation came, and the queued job is withdrawn.
+    - **A late grant** (buildq #47293, creator #47310; ADR 0206 amendment 2). The runner may grant the job just as
+      the deadline passes. The call then still exits 4 and never runs ARGV. It settles the granted job itself, so
+      the allocation is free at once. Only when that write fails is the job left for the runner, which reclaims it
+      as `SLOT_GONE` once the caller is gone. A late grant is never used, and never held by a call that has exited.
+      - The settle is a bounded write (Coord-buildq #47765; ADR 0206 amendment 3). It waits at most
+        `CODETEAM_BUILDQ_LOCK_WAIT` seconds for the queue lock (30 by default), as every bounded write does, not
+        the call's deadline, which counts queue wait only. So exit 4 can come up to that long after the deadline.
+        A settle that cannot take the lock in that time leaves the job for the runner, as above.
+
+  ARGV never ran to completion on 7, 2 or 4. On 2 and 4 it never started.
+  - **ARGV runs at most once per call** (buildq #47293, creator #47310; ADR 0206 amendment 2). The runner reaps a
+    slot that printed nothing for its silence limit with no live child, and kills what is left. It also stops a
+    slot that runs past its wall time: it settles the job broken and kills its children (Coord-buildq #47765;
+    ADR 0206 amendment 3). A reap or a wall-time stop while an `--always` ARGV runs can therefore stop ARGV
+    partway. Both are handled alike, and ARGV's exit from the kill is never passed through as its own.
+    - The call then exits 7 and never runs ARGV again. After a reap it settles the requeued job, so the job
+      neither runs again nor holds an allocation. After a wall-time stop the runner has already settled it broken.
+      A gated tool's wall-time stop is unchanged.
+    - Its one `ccdan slot: ` line says that ARGV started and the runner stopped it, naming the reap or the wall
+      time, so its effects may stand and a retry is not known to be safe. With `--record`, the record's `started`
+      is set.
+    - On every other 7, the line says ARGV did not start, and `started` is `null`.
+    - So a caller can tell "nothing ran" from "something ran and was stopped", and no queue error reads as a safe
+      retry of a command that ran. The gated tools' requeue and rerun (exit 75 on a fault) is unchanged. Each of those exits writes exactly one stderr line starting `ccdan slot: ` with the
+  reason, and that line is how a caller tells them from ARGV's own exit. There is never an unqueued run.
+- **Inheriting.** The authority is a verified live ticket, never a flag, and no request flag is read. On the host
+  where the call runs, the ticket's job file must exist with state `running`. Its pid must be this process or an
+  ancestor, and that pid's process start time must match the one the job recorded. Then ARGV runs at once on that
+  ticket. A stale, dead, reused-pid, unrelated or missing ticket is not inherited, and the call takes a new ticket.
+  The start time is the job's stamp of when its pid had started: `submitted` for a slot job, `started` plus 1 s for
+  a run job the runner started, and `pid_stamp` for a `zone-tool job submit` fallback job. A fallback's pid moves
+  from the submitter to its detached child, so the fallback writes `pid_stamp` in the same write as each pid, taken
+  after that process started: at the claim for the submitter, and after the spawn for the child (shared #48456;
+  ADR 0206 amendment 5). A ticket whose job has no stamp is never verified on its pid alone (Orc-Dan #48415; ADR
+  0206 amendment 4).
+  - **One predicate for alive** (shared #48691; ADR 0206 amendment 6). Every check where a job being alive lets a
+    caller take or keep a ticket, count a twin or the same build as running, or skip a run asks
+    `dan.model.job_alive(job, pid_alive)`. It is true only for an int pid with a start time from `pid_started`, and
+    that pid alive from that start. A job with no stamp is never alive to it. The gone rule below is the one other
+    judgment of a job's process, and it is not this predicate.
+  - **Every gated tool, the same** (buildq #47293, creator #47310; ADR 0206 amendment 2). The slot client holds a
+    turn for every tool it gates only on the same verified ticket. A variable alone grants nothing: neither
+    `CCDAN_SLOT_HELD` nor a `CCDAN_BUILDQ_TICKET` that fails the check (`CODETEAM_` names before the cutover). Without
+    a ticket that passes, the call takes a new ticket. So no inherited variable lets a call bypass the queue.
+- **Deadline.** `--deadline` counts queue wait only and never limits the run.
+- **The record.** With `--record FILE`, the call writes one JSON object to FILE when it ends, on every exit:
+  `{ticket, inherited, submitted, started, finished, waited_s, ran_s, exit}`, epoch seconds for the times. A field
+  that does not apply is `null`: no ticket on a fault before admission, no `started` on a deadline. An inherited
+  call has `inherited: true` and `waited_s: 0`. This is how a caller learns its own queue wait apart from its run
+  time. The job file stays the queue's own data, and no caller reads it.
+- **Remote.** The call goes inside the ssh command, so it takes the destination host's queue and ticket. A
+  `--record` FILE is a path on that host.
+- **Names** (SPEC v5.5 §30). They are `CCDAN_QUEUE_DIR`, `CCDAN_SLOT_TICKET` (set for the child),
+  `CCDAN_BUILDQ_TICKET` (set by the runner) and `CCDAN_SLOT_HELD`, read through `env_name`, with no alias. Until
+  1.x's names cutover, each live manifest names both queue keys, pointing to one folder (creator's setup), and no
+  ticket passes between the versions.
 
 For a gated cargo call the slot client takes the first executable `cargo` on `PATH`, then looks in `$CARGO_HOME/bin`
 when `CARGO_HOME` is set, then in `~/.cargo/bin`. It skips the checkout's `bin/` and every `codeteam-slot` wrapper.
@@ -39,6 +143,31 @@ prints the bytes freed per folder and in total.
 - **Budget.** CPU units, 6 by default. A job's cost is its expected CPU share (cpu seconds over wall seconds of its last
   5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job). Jobs started by the
   quick lane are not counted against it when the runner decides a start; the heartbeat's `used` still includes them.
+  - **A slot job's own workers are capped** (creator #48162, Coord-buildq #48171; ADR 0226). Every gated tool that
+    runs parallel workers of its own runs with at most `CODETEAM_JOBS_PER_SLOT` (4) of them, set through its own
+    jobs option or environment when the caller set none, as `with_jobs` already does for cargo, swift and
+    xcodebuild. `cctao check` is one of them. Such a job costs `slot_cost`. A gated tool whose workers cannot be
+    capped costs its worker count, so the budget never counts one unit for a job that fills the host.
+    - **`cctao`'s engines** (Coord-buildq #48280; ADR 0226 amendment 1). `cctao` has no worker option of its own
+      and passes its environment to each engine. So a slot `cctao check` sets `CARGO_BUILD_JOBS` (clippy),
+      `RAYON_NUM_THREADS` (ruff) and `GOMAXPROCS` (the Go engines) to the slot's jobs, unless the caller set them.
+    - **A gap held open.** ast-grep and swiftlint take no cap from the environment, and Tao passes ast-grep no
+      `--threads`. So those engines still run uncapped. Until Tao takes a jobs setting from its environment and
+      passes it to both, a slot `cctao check` costs `slot_cost`, not its worker count. Costing it at its worker
+      count would run every team's checks one at a time, and an oversubscribed host only runs slower. This is
+      the one exception to the worker-count rule above, and it ends when Tao ships the caps.
+    - **The key asked of Tao** (creator #48290, Coord-buildq #48296; ADR 0226 amendment 2). `CCTAO_JOBS`, named
+      like Tao's other variables. A positive integer N bounds every engine `cctao` starts that can be bounded to
+      at most N workers: ast-grep through `--threads N`, and the engines that read `CARGO_BUILD_JOBS`,
+      `RAYON_NUM_THREADS` or `GOMAXPROCS` get N where those are unset. Unset keeps Tao's default. Any other value
+      also keeps Tao's default, with one warning line naming the key, so a bad setting never stops a check. Tao's
+      report names the bound each engine ran under, or that it had none. Once Tao ships it, a slot `cctao check`
+      sets `CCTAO_JOBS` to `CODETEAM_JOBS_PER_SLOT` unless the caller set it, beside the three keys.
+    - **What stays unbounded** (creator #48314; ADR 0226 amendment 3). SwiftLint has no worker control, and one
+      process does not bound its workers, since it runs threads of its own. An engine value the caller set above
+      the slot's jobs is not bounded by the slot either. In both cases the job's real worker count is not known.
+      So the exception above stands until Tao's report shows every engine of a check bounded at or below the
+      slot's jobs, and creator's temporary admission limit for `cctao` stays in force while it does.
 - **Team guarantee** (decision 555 in v2/DECISIONS.md): ahead of the classes, a team with a startable job waiting and
   no job running (any class, run or slot) starts one job: the first class in start order with a startable non-Jin job of
   that team, the oldest submitted there; when several teams qualify, the team whose job was submitted first goes first, and
@@ -52,14 +181,38 @@ prints the bytes freed per folder and in total.
   team with nothing waiting. A job's team is its `team` field, or else the first `team-` folder of its worktree; a job
   with neither is in the shared pool only. Such a start writes
   `guarantee: "team"` into the job file with its `running` mark.
+- **Origin** (creator #47818, Orc-Dan #47852; ADR 0223). Every job file names where its work came from in three
+  plain fields, written at admission and never changed after:
+  - `source`: what submitted the job. `manual` for a call an agent or session made itself, or else the stable name
+    of the automatic producer, such as `review-sweep` or `ting-queue-run`, one name per producer.
+  - `zone`: the zone whose work the job serves, or `null` for work that serves no one zone.
+  - `session`: the codeteam session the job was submitted for, such as `Coord-land`, or `null` when no session
+    started it, as for a timer.
+
+  The submitter supplies them, and a value it does not know is `null`, never a guess (Coord-buildq #47948;
+  ADR 0223 amendment 1):
+  - A producer names itself in `CCDAN_JOB_SOURCE` and the zone its job serves in `CCDAN_JOB_ZONE`. The session
+    is `CCDAN_SESSION`. All three are read through `env_name`, like the other §30 names. `CCDAN_ZONE` is the lane
+    folder's path, not a zone name, so it never fills `zone`.
+  - `source` is `CCDAN_JOB_SOURCE` when set. Otherwise it is `manual` when `CCDAN_SESSION` is set, and `null` when
+    neither is, as for a timer or a producer that does not name itself. They are attribution only:
+  no field grants admission, priority, a slot or an exemption, and an automatic job takes the same team admission
+  as a manual one. A job file without them, as every older one is and as Dan 2.x writes until it adopts them, reads
+  as all three `null`.
 - **Long lane:** a `ccjin prove --full` (a `ccjin` slot job whose command holds `prove` and `--full`) starts only in
   the long lane. At most `LONG_MAX` (1) runs at once, oldest first, under guarantee `long`. The long lane is checked
   before the team guarantee and, like the quick lane, runs outside the shared budget. A second `--full` prove waits
   for the first and never takes a ccjin slot.
 - **Quick lane** (production D618, commit 87e7bb3; Bob 2026-11-22): after the team guarantee, while fewer than 4 (`QUICK_MAX`) jobs started
   by it are running, the oldest submitted queued non-Jin job that takes seconds starts, outside the budget, the ceilings and the
-  reservation. A job is quick when it is a cargo slot build (slot jobs keep no history), or a run job with at least 3
-  recorded runs whose median wall time is under 60 s (`QUICK_WALL_S`). It obeys the same holds as the team guarantee.
+  reservation. A job is quick only on evidence: it has at least 3 recorded runs whose median wall time is under 60 s
+  (`QUICK_WALL_S`). Being Cargo work makes no job quick. A cargo slot build with no such history, a `cargo check`,
+  `cargo c` or `cargo clippy` among them, is scheduled normally under its ticket, with the jobs-per-slot setting it
+  inherits (Bob, 2026-12-23, via creator #44349; ADR 0194). It obeys the same holds as the team guarantee.
+  - **One ticket per compile tree.** Every compile that Tao's and Make's paths start takes one ticket, its child
+    inherits the ticket's job limit, and no nested wait asks for a second ticket for the same tree.
+  - **Unchanged by this:** the budgets, the load policy, the team guarantee, the shared pool, the quick lane's size,
+    the class shares and the Jin rules.
   Such a start writes `guarantee: "quick"` into the job file with its `running` mark, and the shared pool does not
   count it among the running jobs.
 - **Jin lanes** take gated `ccjin prove` jobs (not `--full`) after their plan has been estimated. Each team has one
@@ -119,7 +272,10 @@ prints the bytes freed per folder and in total.
   file whose `state` or `class` is not a string is skipped like any malformed file.
   A running job's process counts as gone when the runner's own child has exited. With no child, it counts as gone when
   its pid is None or not alive or, given the job's start (`submitted` for a slot job, `started` plus 1 s for a run job
-  the runner started, none for a fallback job), a different process now holds that pid.
+  the runner started, `pid_stamp` for a fallback job), a different process now holds that pid. A fallback job with
+  no `pid_stamp`, written before the field, is judged on its pid alone, as before. This rule settles a job broken,
+  so it errs toward alive: for a stamped job it is `not job_alive`, and only an unstamped fallback differs. It stays
+  the runner's own, with no other caller (ADR 0206 amendment 6).
 - **Hang backstop.** The runner judges a run job using the shared `CODETEAM_HANG_WINDOW` and `CODETEAM_HANG_CPU_PCT`
   settings from the job's submitted `env` only, the environment handed to the child; the runner's own environment
   does not supply missing settings. The runner requires both no growth in the job's log
@@ -131,7 +287,8 @@ prints the bytes freed per folder and in total.
   env is `{}` once it settles (done or broken), and the runner empties settled records' env when it starts (D560). The runner
   starts the child with it (a stuck `Q/.lock` stops that clean at the write that gave up, and the runner serves on).
 - **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (decision 160 in v2/DECISIONS.md).
-- **Fallback.** A `ccjin` slot call never falls back to running outside the queue. Otherwise each client falls back
+- **Fallback.** A `ccjin` slot call never falls back to running outside the queue, and neither does any test or check
+  zone-tool runs (ADR 0231): its fallback below runs under `codeteam-slot --always`. Otherwise each client falls back
   on exactly these, with one line on stderr:
   - `codeteam-slot` at admission: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
@@ -144,8 +301,14 @@ prints the bytes freed per folder and in total.
     running job holds its worktree and port, `tree_busy`; port `*` holds the whole tree) and runs `zone-tool test`
     in a detached child in its own session, with `CODETEAM_BUILDQ_TICKET` set to the job's ticket, so a nested
     `codeteam-slot` build starts at once and a nested `job submit` runs in place; the job's pid becomes the child's,
-    and the child marks the job `done` with its exit (a child that cannot start leaves the test to run in the
-    client's own process). With no ticket (the queue failed) it runs at once. While the tree is busy,
+    and the child marks the job `done` with its exit. With no ticket (the queue failed) it runs at once, in a child
+    of the client. **Either child runs under `codeteam-slot --always`, never outside the queue** (Orc-Dan #48971;
+    ADR 0231). So this fallback is a second way into the queue, not a way around it. The spawn drops
+    `CODETEAM_BUILDQ_TICKET`, so the slot takes a turn of its own and does not read the fallback's claim as a held
+    one; the child then sets the ticket for its own nested calls. On a slot fault (exit 7, 2 or 4 with its
+    `ccdan slot: ` line) the test did not run: the job settles broken with zone-tool's `got no build slot` line as its
+    reason, and submit exits 7. When `codeteam-slot` is not found, or the child cannot start, the job settles broken
+    with exit 2 and submit exits 2, with nothing run and the test never run in the client's own process. While the tree is busy,
     with `--wait` it prints `WAITING: the runner is not responding and a job is running in this worktree; waiting for it
     before running here` once and retries every `CODETEAM_BUILDQ_TICK` until the `--wait` limit (0: no limit), then
     prints where the job stands and exits 4; without `--wait` it prints `QUEUED: the runner is not responding and a job
@@ -273,7 +436,7 @@ The job runs the interpreter that ran `install` (3.11+) on `<checkout>/bin/codet
 The clients find the job by its ProgramArguments, not its label, so they serve under any label whose plist runs this checkout's `bin/codeteam-buildq` on the queue. With `CODETEAM_BUILDQ_LAUNCH` unset and no plist that serves the queue, the
 clients find no label and refuse without calling launchctl, their reason saying no installed launchd job serves the
 queue; with the plist there but not bootstrapped, launchctl answers 113 ("Could not find service") and the reason
-says the job is not loaded, naming `<agents>/<label>.plist`. Either way the build or test falls back to running locally unless it needs a `ccjin` slot.
+says the job is not loaded, naming `<agents>/<label>.plist`. Either way a build falls back to running locally unless it needs a `ccjin` slot. A test or check zone-tool runs never does: its fallback goes through `codeteam-slot --always` (Fallback, above; ADR 0231).
 A waiter finding the runner dead attempts to start it again.
 
 The watchdog reads land, recheck and validate jobs under either prefix: the `com.codeteam` job decides whenever launchd answers for it, and the `com.bob` job is read only when it does not (or, for `runs_from`, when the `com.codeteam` plist does not read). `codeteam-watchdog install`, before writing anything, boots out the `com.bob.codeteam-watchdog` job, whatever it runs, then every other `com.bob.` job whose plist in `~/Library/LaunchAgents` runs this checkout's `bin/codeteam-watchdog`, whatever its label suffix, found by program path through shared's `old_prefix_labels`, each through shared's `retire_old_label`, which removes every plist in `~/Library/LaunchAgents` whose Label is that label, under whatever file name it has, and `<label>.plist`, whether or not its bootout worked; a `com.bob.` job with another suffix that runs another checkout's program is left alone. While launchd still has any of those jobs loaded, it writes no plist, names the label and exits 1. Otherwise it creates `<checkout>/run` if missing, writes its plist and loads it through shared's reinstall; when the reinstall gives a reason (the bootstrap fails, or the old job is found loaded again) it removes the new plist and exits non-zero (a missing job or file is not an error).

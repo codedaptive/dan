@@ -41,6 +41,7 @@ MOOT_CHECKOUT = "{root}/moot/current"
 # with the shared compile cache. The harness Makefile still calls swift build/test directly; moving it
 # onto the shared cache is the harness lane's build migration (TEAM-UPGRADE step 2).
 MOOT_SWIFT_XCODE = "1"
+ZONE_CHECK_CMD = "codeteam-land \"$CODETEAM_MANIFEST\" tool-check"
 # make zone-test (codeteam zone.mk) for the harness zone: its own suite, through the test record
 # (a repeat on unchanged code answers from the record).
 ZONE_TEST = "make --no-print-directory -C harness-public test"
