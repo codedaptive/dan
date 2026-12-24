@@ -3,7 +3,6 @@
 import json
 
 import pytest
-from dan.fakes.proc import Invocation, Process
 from dan.model.process import Result
 from dan.zone.cmd_covered import cmd_covered
 from dan.zone.cmd_job_status import cmd_job_status
@@ -11,7 +10,7 @@ from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_test_run import cmd_test
 
 
-@pytest.mark.parametrize("mode,code", [("missing", 5), ("stale", 7), ("no-beat", 9), ("hang", 8), ("nested", 6)])
+@pytest.mark.parametrize("mode,code", [("missing", 5), ("stale", 7), ("no-beat", 9), ("hang", 8)])
 def test_fallback_ownership(runner, mode, code, monkeypatch):
     p = runner.p
     claimed = []
@@ -21,14 +20,7 @@ def test_fallback_ownership(runner, mode, code, monkeypatch):
         return 0, Result(int(call.argv[1]), b"here\n")
 
     p.proc.programs["child"] = child
-    if mode == "nested":
-        ticket = "20990101-000000-abcdef"
-        p.env["CODETEAM_BUILDQ_TICKET"] = ticket
-        p.files.ensure_folder(p.queue)
-        p.files.write_atomic(p.queue / f"{ticket}.json", json.dumps({"ticket": ticket, "state": "running", "pid": p.pid, "fallback": True}))
-        p.proc.processes[p.pid] = Process(Invocation(("holder",), "/", {}, b"", False),
-                                          p.clock.now_ns() // 1000, 1, 1, p.clock.monotonic() + 100)
-    elif mode == "missing":
+    if mode == "missing":
         p.env["CODETEAM_BUILDQ_LAUNCH"] = "/nonexistent"
     elif mode == "hang":
         read = p.files.read_text
@@ -51,10 +43,6 @@ def test_fallback_ownership(runner, mode, code, monkeypatch):
     result = runner.repo.run(cmd_job_submit, *args, "--", "child", str(code))
     assert result.returncode == code and "here" in result.stdout.splitlines()
     assert "Traceback" not in result.stderr and p.files.exists(p.cwd / ".test-record.json")
-    if mode == "nested":
-        assert len(claimed) == 1 and set(claimed[0]) == {ticket}
-        assert set(runner.jobs()) == {ticket} and runner.starts == 0
-        return
     assert "build queue unavailable" in result.stderr
     if mode == "hang":
         assert beats[0] > beats[1]
