@@ -20,6 +20,9 @@ def refuse(message, code=5):
 
 
 def install_make(ports):
+    ports.bin_dir = Path("/repo/bin")
+    ports.child_env = dict
+
     def make(call):
         zone_mk = getattr(ports, "here", Path("/repo/bin")).parent / "zone" / "zone.mk"
         if "zone-clean" in call.argv and ports.files.exists(zone_mk):
