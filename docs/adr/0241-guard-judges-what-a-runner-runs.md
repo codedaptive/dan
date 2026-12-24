@@ -32,3 +32,16 @@ the script does with them is a script-file matter (Q-dan-guard-scripts, open wit
   that takes a variable argument (Coord-hooks #50052), which is the pinned control `python3 t.py -v`.
 - **One list, one place** (house rule 1). The runner list is the guard's one statement of which tools run their
   arguments. A new runner is one line there, not a new check.
+
+## Amendment 1 (2026-12-24): a shell word fed by stdin under parallel, docker and kubectl
+
+- **Who decided:** the designer, taking hooks' pick (#51084 (2)). hooks writes the lines into the zone guard SPEC's
+  runner list in its docs pass.
+- **parallel stays refused.** `echo x | parallel echo sh -s ::: a` is refused (`stdin_shell_argument.py`). parallel
+  joins its words into shell text, and the guard does not read that text again as a shell line. So a shell word with
+  `-s` anywhere in what parallel runs, while stdin feeds it, is refused. It is pinned as a documented over-refusal.
+  The form is rare in ordinary work, and reading parallel's joined text would be new machinery that no recorded case
+  asks for (Bob's guardrails ruling, creator #50151).
+- **docker exec, docker run and kubectl exec pass it.** They run a program with its argv, not shell text. So in
+  `echo x | docker exec ctr echo sh -s` the program is `echo`, and `sh -s` is its data under the rule above. The line
+  passes. A shell given directly as the program, such as `docker exec -i ctr sh -s`, is still judged as a shell.
