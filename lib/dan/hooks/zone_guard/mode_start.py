@@ -9,9 +9,11 @@ from dan.hooks.zone_guard.idle_mode import TURN_END_STEPS, idle_mode
 from dan.hooks.zone_guard.lane_rule import lane_rule
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.log import log
+from dan.hooks.zone_guard.route_for_tests import route_for_tests
 from dan.hooks.zone_guard.rule_text import rule_text
 from dan.hooks.zone_guard.save_state import save_state
 from dan.hooks.zone_guard.start_memory import start_memory
+from dan.hooks.zone_guard.walls import walls
 
 
 def _owns_doc(ctx, rel):
@@ -45,12 +47,31 @@ def _recovery(ctx):
             "then carry on with the work in progress")
 
 
+def _zone_intro(ctx):
+    product = ctx.TEAM_ROOT.name.removeprefix("team-") if ctx.TEAM_ROOT else "the product"
+    zone = f"`{ctx.ZONE}`"
+    expert = ("You are this zone's expert: its code, its SPEC and INTERFACE, its history in the moot memory "
+              "chain and its place in the product.")
+    if ctx.ZONE == ".":
+        zone = f"the whole repository ({zone})"
+    else:
+        expert += " The repo is checked out whole only so the zone can build."
+    return [f"## Your zone: {zone} ({ctx.LANE} lane, team {product})", expert,
+            rule_text(ctx) if ctx.ZONE != "." or walls(ctx) else _unwalled_notice(ctx)]
+
+
+def _unwalled_notice(ctx):
+    return (f"You work for the {ctx.LANE} lane on the whole repository. "
+            f"Run tests through `{route_for_tests(ctx)}`. "
+            "The guard's main refusals: package managers, direct test runners, du and df, "
+            "and edits to workshop files.")
+
+
 def _zone_brief(ctx, source):
     try:
         parked = ctx.ports.files.exists(ctx.PENDING_MOOT) and ctx.ports.files.read_text(ctx.PENDING_MOOT, errors='ignore').strip()
-    except OSError:   # an unreadable park file must not break the brief
+    except OSError:
         parked = False
-    product = ctx.TEAM_ROOT.name.removeprefix("team-") if ctx.TEAM_ROOT else "the product"
     if ctx.env.get("CODETEAM_RUNTIME") == "herdr":
         steps = "finish your step and start no new one. " + TURN_END_STEPS
     elif idle_mode(ctx) == "clear":
@@ -59,10 +80,7 @@ def _zone_brief(ctx, source):
     else:
         steps = ("finish your step and end your turn: once you are idle the loop types /refocus, "
                  "/prepare-for-compact, /compact and /recover-from-compact.")
-    parts = [f"## Your zone: `{ctx.ZONE}` ({ctx.LANE} lane, team {product})",
-             "You are this zone's expert: its code, its SPEC and INTERFACE, its history in the moot memory "
-             "chain and its place in the product. The repo is checked out whole only so the zone can build.",
-             rule_text(ctx), _zone_spec(ctx), *start_memory(ctx),
+    parts = [*_zone_intro(ctx), _zone_spec(ctx), *start_memory(ctx),
              f"Moot pairs are parked in `{ctx.PENDING_MOOT}`: they wait for moot. File them when moot answers, "
              "then empty the file." if parked else "",
              "Notes: keep the moot memory chain as your role file directs: a moot memory pair for every request "
@@ -88,7 +106,7 @@ def mode_start(ctx, d):
         return
     if source == "compact":
         save_state(ctx, {"session": d.get("session_id", "")})
-    if active(ctx):
+    if active(ctx) or ctx.ZONE == ".":
         ctx.output(_zone_brief(ctx, source))
     elif source == "compact":
         ctx.output(f"You ({ctx.LANE} lane) {_recovery(ctx)}; step 4's 'wait' does not apply to a lane session.")

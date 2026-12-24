@@ -9,8 +9,10 @@ from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_seat import docs_seat
 from dan.hooks.zone_guard.expand_target import expand_target
 from dan.hooks.zone_guard.manifest_table import manifest_table
+from dan.hooks.zone_guard.repo_layout import LAYOUT_FILE
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.session_value import session_value
+from dan.hooks.zone_guard.worktree_root import worktree_root
 
 
 def _read(ctx, known, cwd, git):
@@ -31,7 +33,7 @@ def workshop_word_paths(ctx, word: str, cwd: str | None, *, git: bool, destructi
                         line: str | None = None) -> list[str]:
     parts = brace_words(word)
     if parts is None:
-        _refuse_unresolved(ctx, word)
+        _refuse_unresolved(ctx, word, cwd)
         return []
     paths = []
     for part in parts:
@@ -40,10 +42,14 @@ def workshop_word_paths(ctx, word: str, cwd: str | None, *, git: bool, destructi
         if isinstance(result, list):
             paths.extend(result)
         elif destructive or isinstance(result, str):
-            _refuse_unresolved(ctx, part)
+            _refuse_unresolved(ctx, part, cwd)
     return paths
 
 
-def _refuse_unresolved(ctx, word):
-    if "workshop_files" in manifest_table(ctx) and not designer_seat(ctx) and not docs_seat(ctx):
+def _refuse_unresolved(ctx, word, cwd):
+    root = worktree_root(ctx, cwd) if cwd is not None else None
+    layout = root is not None and ctx.lexists(root / LAYOUT_FILE)
+    if not layout and "workshop_files" not in manifest_table(ctx):
+        return
+    if not designer_seat(ctx) and (layout or not docs_seat(ctx)):
         deny(f"{PKG_ROUTE}cannot resolve {word!r} to rule out workshop files; send the change to the designer")

@@ -1,5 +1,6 @@
-from dan.hooks.zone_guard.jin_team import PROVE, jin_team
+from dan.hooks.zone_guard.jin_team import jin_team
 from dan.hooks.zone_guard.lane_rule import lane_rule
+from dan.hooks.zone_guard.route_for_tests import route_for_tests
 from dan.hooks.zone_guard.walls import walls
 
 # The zoned notices name the documentation exception so agents know they may edit
@@ -12,7 +13,7 @@ _DOC_EXCEPTION = (", plus your zone's own SPEC and INTERFACE in `docs/reference`
 
 
 def rule_text(ctx):
-    route = PROVE if jin_team(ctx) else None
+    route = route_for_tests(ctx) if jin_team(ctx) else None
     if walls(ctx):
         return (f"You work for the {ctx.LANE} lane. You may run and build anything in the repo, but these "
                 "belong to other lanes and you never edit them: "
@@ -26,7 +27,7 @@ def rule_text(ctx):
                 "only what is there" + _DOC_EXCEPTION + ". When other code needs a change, say so in your report (the lane sends "
                 f"{ctx.ORC} a NOTE naming the file and what it needs): its own lane does that work. "
                 "A guard refuses edits, builds and tests outside the zone. "
-                + f"Run tests through `{route or 'make zone-test-one'}`.")
+                + f"Run tests through `{route_for_tests(ctx)}`.")
     dirs = " or ".join(f"DIR={x}[/...]" for x in [ctx.ZONE, *lane_rule(ctx).owns])
     return (f"You work for the {ctx.LANE} lane, in zone {own}, and nowhere else. "
             f"Edit only files under {own}" + _DOC_EXCEPTION + ". Build and test only through your zone's targets "

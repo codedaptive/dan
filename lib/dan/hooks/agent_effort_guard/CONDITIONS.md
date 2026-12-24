@@ -1,4 +1,4 @@
 - A restart mark allows both seat and subagent starts until the next idle restart — tests/runtime/test_zone_restart_refuse.py::test_restart_mark_allows_start
 - Bake-off agents retain only supported overrides and log the choice — zone/tests/integration/test_agent_effort_guard_hook.py::test_bakeoff_start
-- Other agents inherit their own model and effort — zone/tests/integration/test_agent_effort_guard_hook.py::test_other_agent_drops_model_and_effort
+- Every agent, including a bakeoff-worker, runs on its resolved model: CLAUDE_CODE_SUBAGENT_MODEL first, then a bakeoff-worker's own model, then the agent file's model: field. The guard refuses the start if dan.model.route refuses that model under the manifest's [routing]. Other agents' supplied model and effort are dropped — zone/tests/test_zone_guard_agent_model.py::test_model_at_agent_start
 - Unreadable events pass silently — zone/tests/integration/test_agent_effort_guard_hook.py::test_bad_json_is_silent

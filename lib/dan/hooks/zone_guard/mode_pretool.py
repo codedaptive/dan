@@ -32,8 +32,9 @@ def _refusal_text(ctx, why):
 
 
 def mode_pretool(ctx, d):
-    lead_beat(ctx, d)   # first, so a refused call beats too
+    lead_beat(ctx, d)
     ctx.state.AGENT_ID = d.get("agent_id") or ""
+    ctx.state.AGENT_TYPE = d.get("agent_type") or ""
     why = decide(ctx, d.get("tool_name", ""), d.get("tool_input", {}) or {}, d.get("cwd") or ctx.cwd)
     if not why:
         if d.get("tool_name") == "Bash":

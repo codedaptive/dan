@@ -31,6 +31,17 @@ def _check_wrapper_option(ctx, envs):
              "the option takes a value, and what runs is unknown; drop the option")
 
 
+def _recursive(args):
+    for word in args:
+        if word == "--":
+            break
+        if word.startswith("--r"):
+            return True
+        if word.startswith("-") and not word.startswith("--") and ("r" in word or "R" in word):
+            return True
+    return False
+
+
 def check_tool(ctx, cmd, words, cwd, envs, stdin=None, process=False):
     """Every check but the package managers' on one command `words` (its basename `cmd`), run from `cwd` under its
     own VAR= prefix `envs`: make, build, test runner, writes, patch, git (git apply's diff targets, then the rest of
@@ -61,8 +72,9 @@ def check_tool(ctx, cmd, words, cwd, envs, stdin=None, process=False):
     elif cmd in ("cp", "mv", "rsync", "install", "ln", "ditto", "link"):
         check_copy(ctx, cmd, args, cwd)
     elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "sudoedit"):
+        itself = cmd == "unlink" or (cmd == "rm" and not _recursive(args))
         for a in path_args(args):
-            check_write(ctx, a, cwd, cmd, destructive=cmd in ("rm", "rmdir", "unlink"))
+            check_write(ctx, a, cwd, cmd, destructive=cmd in ("rm", "rmdir", "unlink"), link_itself=itself)
     elif cmd == "patch":
         check_patch(ctx, args, cwd, stdin, process)
     elif cmd == "git":

@@ -3,8 +3,6 @@ from dan.hooks.zone_guard.unreadable_input import unreadable_input
 
 
 def decide(ctx, name, inp, cwd):
-    """None when allowed, else the reason; ctx.state.ASK is set to the refusal's (path, kind), or None. A tool write under
-    validation/jin/ in a ccjin team is judged first, by jin_write, and leaves ctx.state.ASK None."""
     ctx.state.ASK = None
     try:
         if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
@@ -14,13 +12,21 @@ def decide(ctx, name, inp, cwd):
             why = jin_write(ctx, path, cwd, f"{name} of")
             if why:
                 return why
-            check_write(ctx, path, cwd, f"{name} of", literal=True)   # a tool's path is literal: no shell expands it
+            from dan.hooks.words.config import PKG_ROUTE
+            from dan.hooks.words.deny import deny
+            from dan.hooks.zone_guard.layout_write_refusal import layout_write_refusal
+            check_write(ctx, path, cwd, f"{name} of", literal=True)
+            if why := layout_write_refusal(ctx, path, cwd):
+                deny(f"{PKG_ROUTE}{name} of `{path}`: {why}")
         elif name == "Bash":
             from dan.hooks.zone_guard.check_command import check_command
             check_command(ctx, inp.get("command", ""), cwd)
+        else:
+            from dan.hooks.zone_guard.memory_call_refusal import memory_call_refusal
+            return memory_call_refusal(ctx, name, inp, cwd)
     except Denied as e:
         ctx.state.ASK = e.ask
         return str(e)
-    except (ValueError, RecursionError) as e:   # raised past here, zone-guard.py's catch-all would let the call run
+    except (ValueError, RecursionError) as e:
         return unreadable_input(e)
     return None

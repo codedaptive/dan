@@ -12,6 +12,7 @@
 - A missing HEAD or ancestor at exit 128 logs a skip and leaves the worktree untouched — tests/runtime/integration/test_zone_guard_shell_writes.py::test_missing_head_logs_skip
 
 - Jin 2 refuses direct test tools, their launchers and legacy run with one message — zone/tests/test_zone_guard_jin2.py::test_prove_only
+- Only the orchestrator seat (ORC_ZONE) writes a hand-step record. On a Jin team staff_refusal refuses any other seat's editor, shell or git write there, matching paths case-folded — zone/tests/test_zone_guard_jin2.py::test_hand_step_record_write, test_hand_step_staff_record_write
 - Jin 2 proof, planning and read commands pass the test route — zone/tests/test_zone_guard_jin2.py::test_read_or_prove
 - Other teams keep their receipt and make advice — zone/tests/test_zone_guard_jin2.py::test_legacy_advice
 - Lane notices name the team's proof verb — zone/tests/test_zone_guard_jin2.py::test_notice

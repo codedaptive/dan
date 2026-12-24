@@ -15,10 +15,15 @@ def main(stdin, session):
     from dan.hooks.agent_effort_guard.allow import allow
     from dan.hooks.agent_effort_guard.append_row import append_row
     from dan.hooks.agent_effort_guard.deny import deny
+    from dan.hooks.agent_effort_guard.model_refusal import model_refusal
     from dan.hooks.agent_effort_guard.start_bakeoff import start_bakeoff
     from dan.hooks.agent_effort_guard.refusal import refusal
 
     reason = refusal(ctx, d, ctx.env)
+    if reason:
+        deny(ctx, reason)
+        return 0
+    reason = model_refusal(ctx, d)
     if reason:
         deny(ctx, reason)
         return 0

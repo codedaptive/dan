@@ -8,6 +8,7 @@ from dan.hooks.team_place import TeamPlace
 from dan.program.local_git import LocalGit
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from dan.ports.hook_team import HookTeam
     from dan.ports.team_memory import TeamMemory
 
@@ -29,6 +30,17 @@ class LocalPorts(LocalGit):
     def team_memory(self) -> "TeamMemory":
         from dan.program.team_memory import team_memory
         return team_memory(*self.place.pick_args())
+
+    @cached_property
+    def memory_check(self) -> "Callable[..., str | None]":
+        from functools import partial
+        from pathlib import Path
+        from dan.program.verb_access import verb_access
+        return partial(
+            verb_access, self.place.read_manifest(), self.env,
+            machine_toml=Path(self.env["HOME"]) / ".codeteam" / "machine.toml",
+            manifest_path=Path(self.place.manifest), files=self.files,
+        )
 
     @cached_property
     def guarded(self):
