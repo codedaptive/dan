@@ -1,5 +1,6 @@
 # codechi:test zit
 """Zone decisions with both file stores. No live jobs or clocks."""
+from dan.paths.env_name import env_name
 from dan.ports.zone import ZoneRules
 
 
@@ -41,7 +42,7 @@ def test_fallback_answer(rules: ZoneRules, files, record_folder):
 
 
 def test_kind_entry(rules: ZoneRules):
-    env = {"PYTHONPATH": "/project", "PYTEST_ADDOPTS": "-x", "CCDAN_SESSION": "private"}
+    env = {"PYTHONPATH": "/project", "PYTEST_ADDOPTS": "-x", env_name("CODETEAM_SESSION"): "private"}
     command, child = rules.child_command(env, "python", "integration", True)
     assert command[0] == "python" and command[1].endswith("/bin/zone-pytest")
     assert command[2:] == ["-q", "-p", "no:cacheprovider", "--codeteam-kind=integration", "-x"]

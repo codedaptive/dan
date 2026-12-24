@@ -65,6 +65,7 @@ def test_env_prefix(expected: str) -> None:
     pytest.param("CODETEAM_INSTALL_ROOT", "CODETEAM_INSTALL_ROOT", id="install-root"),
     pytest.param("CODETEAM_MANIFEST", "CODETEAM_MANIFEST", id="manifest"),
     pytest.param("CODETEAM_QUEUE_CONF", "CODETEAM_QUEUE_CONF", id="queue-conf"),
+    pytest.param("CODETEAM_", "CODETEAM_", id="prefix"),
     pytest.param("CCDAN_MANIFEST", "CCDAN_MANIFEST", id="passthrough-ccdan"),
     pytest.param("HOME", "HOME", id="passthrough-home"),
     pytest.param("codeteam_manifest", "codeteam_manifest", id="passthrough-lowercase"),
