@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from os.path import normpath
 
 from dan.paths.patterns import lane_area, path_matches
@@ -27,3 +27,8 @@ def drop_covered(names: Iterable[str], candidates: dict, lane_specs: list) -> di
         name: owner for name in names
         if (owner := _covering_lane(name, candidates, globs)) is not None
     }
+
+
+def say_covered(covered: dict[str, str], say: Callable[[str], None]) -> None:
+    for name, owner in covered.items():
+        say(f"lanes: {name} is covered by lane {owner}; not added")
