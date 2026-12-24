@@ -82,7 +82,8 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
         )
     ],
     *[
-        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}",
+                     "is rewritten by the shell" if seat == "zoned" and name == "parallel-program" else REMOTE,
                      id=f"{seat}-runner-list-{name}")
         for seat in ("kong", "docs", "zoned")
         for name, form in (
@@ -108,6 +109,32 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
             ("kubectl-a", 'kubectl exec pod -- a "$SHELL" -s'),
             ("parallel-double-dash", 'parallel -- echo "$SHELL" -s ::: a'),
             ("python-container", 'python3 container "$SHELL" -s'),
+        )
+    ],
+    *[
+        pytest.param(seat, f"echo x | {form}", True, id=f"{seat}-runner-list-lone-{name}")
+        for seat in ("kong", "docs", "zoned")
+        for name, form in (
+            ("docker-i", 'docker exec -i ctr "$SHELL"'),
+            ("podman-i", 'podman exec -i ctr "$SHELL"'),
+            ("kubectl-i", 'kubectl exec -i pod -- "$SHELL"'),
+            ("kubectl-it", 'kubectl exec -it pod -- "$SHELL"'),
+            ("parallel-pipe", 'parallel --pipe "$SHELL"'),
+            ("parallel-pipe-sh", "parallel --pipe sh"),
+        )
+    ],
+    *[
+        pytest.param(seat, f"echo x | {form}", False, id=f"{seat}-runner-list-lone-control-{name}")
+        for seat in ("kong", "docs", "zoned")
+        for name, form in (
+            ("docker-ls", "docker exec ctr ls"),
+            ("kubectl-ls", "kubectl exec pod -- ls"),
+            ("docker-ctr-variable", 'docker exec "$CTR" ls'),
+            ("docker-i-echo", 'docker exec -i ctr echo "$SHELL" -s'),
+            ("parallel-pipe-sh-item", "parallel --pipe sh ::: x"),
+            ("sed", "sed 's/.*//'"),
+            ("tee", 'tee "$LOG"'),
+            ("rg", 'rg -e "$PAT"'),
         )
     ],
     *[
