@@ -131,7 +131,7 @@ def test_set_member_approval_notice_waits(lone_case, monkeypatch):
     cmd_squash(ports, team, SimpleNamespace(zone="app", message=None, fixes=[]))
     commit = git(repo, "rev-parse", "refs/wuji/squash/app")
     save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
-        {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
+        {"zone": "app", "wo": "OTHER"}, {"zone": "web", "wo": "WEB"},
     ]}})
     team.m["assistants"] = [{"name": "builder", "agent": "integration-builder"}]
     team.cfg["notify"] = "notify {to} {kind} {text}"
