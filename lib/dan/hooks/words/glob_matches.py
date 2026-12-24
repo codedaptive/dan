@@ -36,12 +36,16 @@ def glob_matches(ctx, word, cwd):
     if cwd is None and not os.path.isabs(path):
         return [word]
     if "**" not in path.split(os.sep):
-        return sorted(ctx.ports.files.glob(path, root_dir=None if os.path.isabs(path) else cwd))
+        return _placed(ctx.ports.files.glob(path, root_dir=None if os.path.isabs(path) else cwd))
     try:
         found = list(islice(_walk(ctx, path, cwd, count(1)), GLOB_CAP + 1))
     except _PastFolders:
         return f"walks more than {FOLDER_CAP} folders"
-    return f"matches more than {GLOB_CAP} files" if len(found) > GLOB_CAP else sorted(found)
+    return f"matches more than {GLOB_CAP} files" if len(found) > GLOB_CAP else _placed(found)
+
+
+def _placed(matches):
+    return sorted("./" + m if m.startswith("~") else m for m in matches)
 
 
 def _walk(ctx, path, cwd, visits):

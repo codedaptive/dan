@@ -51,5 +51,5 @@ def env_option(opt, words, i, envs):
     if name == "-C":
         _chdir(envs, glued_tilde(val) if eq else val)
     elif name == "-S":
-        envs[" split"] = val
+        envs[" split"], envs[" env_split"] = val, True
     return i
