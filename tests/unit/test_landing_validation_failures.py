@@ -3,6 +3,7 @@
 """Stage 6 names failing zones and tests from the kept log, locally or on the validation machine.
 ssh, findings and the kept log are faked; no process starts. The cases that run the remote grep and tail in a real
 /bin/sh are in tests/integration/land-failing-tests.py."""
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -110,6 +111,7 @@ def test_finding_and_notice_name_failing_tests_and_log():
     for row, tail in cases:
         sent, saved = [], []
         team = SimpleNamespace(m={}, c=lambda k, d: d, notify=lambda *a: sent.append(a), manifest="m.toml",
+                               dir=Path("/team/land"),
                                landing="landing", zones={row["name"]: [row["name"]]})
         ports = validation_inputs(load_findings=lambda *_: [],
                                   save_findings=lambda team, feature, items: saved.extend(items))

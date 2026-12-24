@@ -63,7 +63,7 @@ def test_naive_until_includes_exact_local_time(case, capsys):
 ])
 def test_receipt_counts_only_for_jin_teams(case, capsys, jin, rows, expected):
     team, ports, args = case
-    team.cfg["root_files"] = ["jin.toml"] if jin else []
+    team.m["land"] = {"root_files": ["jin.toml"] if jin else []}
     args.json = True
     counts.all_findings.return_value = rows
     counts.cmd_findings_count(ports, team, args)
