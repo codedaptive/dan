@@ -1,7 +1,7 @@
 # codechi:test zit
 import pytest
 
-from dan.manifest.seats import loop_seat_name
+from dan.manifest.seats import seat_name
 from dan.team.team import Team
 from dan.testing.scheduler import FakeStore
 from dan.testing.scheduler_panes import FakeHerdr
@@ -44,7 +44,7 @@ def test_start_refused_launch(tmp_path, team_inputs, key, model_field):
         assert len(notes) == (0 if key == "orc" else 1)
         if notes:
             assert notes[0]["sender"] == "codeteam"
-            assert notes[0]["recipient"] == loop_seat_name(manifest, "orchestrator")
+            assert notes[0]["recipient"] == seat_name(manifest, "orchestrator")
             assert notes[0]["target"] == "orc"
             assert session.display in notes[0]["body"]
             assert model in notes[0]["body"]

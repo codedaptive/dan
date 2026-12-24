@@ -16,6 +16,10 @@ from dan.scheduler import runtime_tick
     pytest.param("working", None, False, id="in-flight-working"),
     pytest.param("awaiting", None, False, id="in-flight-awaiting-turn"),
     pytest.param("finish", None, False, id="finish-and-next"),
+    pytest.param("turn-ends-job-open", None, False, id="turn-ends-job-open"),
+    pytest.param("queue-read-error", None, False, id="queue-read-error"),
+    pytest.param("job-read-error", None, False, id="job-read-error"),
+    pytest.param("store-read-error", None, False, id="store-read-error"),
     pytest.param("coalesced", None, False, id="coalesced"),
     pytest.param("later-mail", None, False, id="later-mail"),
     pytest.param("deliver-raises", "raise-first", False, id="deliver-raises"),
@@ -30,9 +34,9 @@ from dan.scheduler import runtime_tick
     pytest.param("dispatcher-start-claims", "claim-skip", False, id="dispatcher-start-claims"),
     pytest.param("awaiting-other", None, False, id="awaiting-other-prompt"),
 ])
-def test_docs_dispatch(docs_dispatch, case, mode, missing_seat):
+def test_docs_dispatch(docs_dispatch, monkeypatch, case, mode, missing_seat):
     dispatch = docs_dispatch(mode, missing_seat=missing_seat)
-    team, store, rt = dispatch.team, dispatch.store, dispatch.rt
+    store, rt = dispatch.store, dispatch.rt
     logs, starts, deliveries = dispatch.logs, dispatch.starts, dispatch.deliveries
     first_row = {"id": 1, "squash": "abc123", "requests": ["alpha", "beta"], "files": ["a.py", "b.py"]}
     second_row = {"id": 2, "squash": "def456", "requests": ["gamma"], "files": ["c.py"]}
@@ -103,7 +107,7 @@ def test_docs_dispatch(docs_dispatch, case, mode, missing_seat):
         status["writer"] = "idle"
         reader.return_value = None
         rt.docs(status, st, 1003.0)
-        done.assert_called_once_with(team.t.root, 1)
+        done.assert_not_called()
         assert deliveries == [] and len(store.rows) == 1
     elif case == "put-back":
         store.mark(1, "queued")
@@ -117,7 +121,7 @@ def test_docs_dispatch(docs_dispatch, case, mode, missing_seat):
         st["writer"]["awaiting_turn"] = False
         reader.return_value = None
         rt.docs(status, st, 1003.0)
-        done.assert_called_once_with(team.t.root, 1)
+        done.assert_not_called()
     elif case == "deliver-raises":
         assert len(store.rows) == 1 and store.rows[1]["state"] == "queued"
         assert deliveries == [("writer", [1])] and any("delivery broken" in log for log in logs)
@@ -131,7 +135,7 @@ def test_docs_dispatch(docs_dispatch, case, mode, missing_seat):
         reader.return_value = second
         st["writer"]["awaiting_turn"] = False
         rt.docs(status, st, 1003.0)
-        done.assert_called_once_with(team.t.root, 1)
+        done.assert_not_called()
         assert len(store.rows) == 2 and deliveries[-1] == ("writer", [2])
         assert "job 2" in store.rows[2]["body"]
     elif case == "start-claims":
@@ -147,7 +151,7 @@ def test_docs_dispatch(docs_dispatch, case, mode, missing_seat):
         reader.return_value = None
         rt.docs(status, st, 1002.0)
         assert deliveries == [] and len(store.rows) == 1
-        done.assert_called_once_with(team.t.root, 1)
+        done.assert_not_called()
     else:
         assert starts == [] and len(store.rows) == 1
         row = store.rows[1]
@@ -158,11 +162,50 @@ def test_docs_dispatch(docs_dispatch, case, mode, missing_seat):
         assert deliveries == [("writer", [1])]
         done.assert_not_called()
         if case == "coalesced":
-            reader.return_value = None
-            st["writer"]["awaiting_turn"] = False
+            st["writer"].update(last_mids=[1], awaiting_turn=False)
             rt.docs(status, st, 1001.0)
-            done.assert_called_once_with(team.t.root, 3)
+            done.assert_not_called()
             assert len(store.rows) == 1 and deliveries == [("writer", [1])]
+            reader.return_value = None
+            rt.docs(status, st, 1002.0)
+            done.assert_not_called()
+            assert len(store.rows) == 1 and deliveries == [("writer", [1])]
+            status["writer"] = "absent"
+            rt.docs(status, st, 1003.0)
+            assert starts == []
+        if case == "turn-ends-job-open":
+            st["writer"].update(last_mids=[1], awaiting_turn=False)
+            for now in (1001.0, 1002.0):
+                rt.docs(status, st, now)
+                done.assert_not_called()
+                assert len(store.rows) == 1 and deliveries == [("writer", [1])]
+            reader.return_value = second
+            rt.docs(status, st, 1003.0)
+            done.assert_not_called()
+            assert len(store.rows) == 2 and deliveries == [("writer", [1]), ("writer", [2])]
+            assert "job 2" in store.rows[2]["body"]
+        if case in ("queue-read-error", "job-read-error", "store-read-error"):
+            assert store.rows[1]["state"] == "delivered"
+            st["writer"].update(last_mids=[1], awaiting_turn=False)
+            reader.return_value = second
+            with monkeypatch.context() as patch:
+                if case == "queue-read-error":
+                    reader.side_effect = RuntimeError("queue unreadable")
+                elif case == "job-read-error":
+                    reader.return_value = {"id": 2}
+                else:
+                    patch.setattr(store, "get", Mock(side_effect=RuntimeError("store unreadable")))
+                rt.docs(status, st, 1001.0)
+            done.assert_not_called()
+            assert len(store.rows) == 1 and deliveries == [("writer", [1])]
+            assert st["_docs"]["job"]["id"] == 1
+            assert any(("KeyError" if case == "job-read-error" else "RuntimeError") in log for log in logs)
+            reader.side_effect = None
+            reader.return_value = second
+            rt.docs(status, st, 1002.0)
+            done.assert_not_called()
+            assert len(store.rows) == 2 and deliveries[-1] == ("writer", [2])
+            assert "job 2" in store.rows[2]["body"]
         if case == "later-mail":
             reader.return_value = second
             st["writer"].update(last_mids=[99], awaiting_turn=True)
@@ -171,7 +214,7 @@ def test_docs_dispatch(docs_dispatch, case, mode, missing_seat):
             assert len(store.rows) == 1
             st["writer"]["awaiting_turn"] = False
             rt.docs(status, st, 1002.0)
-            done.assert_called_once_with(team.t.root, 1)
+            done.assert_not_called()
             assert len(store.rows) == 2 and deliveries == [("writer", [1]), ("writer", [2])]
             assert "job 2" in store.rows[2]["body"]
         if case in ("seat-exits", "redeliver-deferred"):
@@ -192,7 +235,7 @@ def test_docs_dispatch(docs_dispatch, case, mode, missing_seat):
                 done.assert_not_called()
             st["writer"]["awaiting_turn"] = False
             rt.docs(status, st, 1004.0)
-            done.assert_called_once_with(team.t.root, 1)
+            done.assert_not_called()
             assert len(store.rows) == 1
         if case in ("working", "awaiting", "finish"):
             reader.return_value = second
@@ -203,7 +246,7 @@ def test_docs_dispatch(docs_dispatch, case, mode, missing_seat):
                 st["writer"].update(last_mids=[1], awaiting_turn=False)
             rt.docs(status, st, 1001.0)
             if case == "finish":
-                done.assert_called_once_with(team.t.root, 1)
+                done.assert_not_called()
                 assert len(store.rows) == 2 and deliveries == [("writer", [1]), ("writer", [2])]
                 assert all(token in store.rows[2]["body"] for token in ("job 2", "def456", "gamma", "c.py"))
             else:

@@ -73,10 +73,10 @@ $V2/bin/codeteam2 say <manifest> [--no-wake] general Bob NOTE <name> "..."
                                          # the link log (team-links/<a>--<b>.log)
 $V2/bin/codeteam2 handoff <manifest> [--read [SEAT]]   # write your seat's handoff from standard input;
                                          # --read prints a seat's handoff (yours by default)
-$V2/bin/codeteam2 decide <manifest> <subject> <text...> [--by WHO]   # record the decision on a subject;
+$V2/bin/codeteam2 decide <manifest> <subject> <text...> [--by WHO] [--scope repo|central]   # record the decision on a subject;
                                          # the one it replaces is kept as replaced
-$V2/bin/codeteam2 decisions <manifest> [words...] [--replaced]   # the matching decisions, newest first
-$V2/bin/codeteam2 milestone-status <manifest> [text...]   # set the milestone status, or print it with no text
+$V2/bin/codeteam2 decisions <manifest> [words...] [--replaced] [--scope repo|central]   # the matching decisions, newest first
+$V2/bin/codeteam2 milestone-status <manifest> [text...] [--scope repo|central]   # set the milestone status, or print it with no text
                                          # first line: date, then ' | WHO' if stored (date alone on moot);
                                          # next line: status text; if unset: No milestone status.
 $V2/bin/codeteam2 tail <manifest>        # follow the team's messages live
@@ -93,6 +93,11 @@ memory policy before reading or writing. Without a seat or the required access, 
 exits non-zero without reading or writing team memory. Reading another seat's handoff with `handoff --read SEAT`
 requires `team` handoff access. `decide --by WHO` names the decider; it does not give you permission to write.
 The commands also exit non-zero if the team's store (moot or files) does not answer.
+
+`--scope central` on `decide`, `decisions` and `milestone-status` uses the machine's central memory
+(`[memory.central]` in `~/.codeteam/machine.toml`). It is checked through the same access policy and refused,
+naming the rule, for roles whose central is none, and refused, naming `machine.toml` and `[memory.central]`, while
+central is not set up. The default is repo.
 
 A team needs a `[v2]` table in its manifest; every key is optional:
 

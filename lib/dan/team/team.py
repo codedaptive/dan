@@ -29,9 +29,9 @@ class Team:
         ports.files.ensure_folder(self.dir / "launch")
         vars(self).update(runtime_settings(self.cfg, m.get("session_cache_ttl", "1h")))
 
-    # ------------------------------------------------------------------ sessions
     from .team_sessions import sessions
     from .team_session import session
+    from .team_seat import seat
 
     USER_NAMES = {"bob", "user", "the-user", "human"}
 

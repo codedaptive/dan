@@ -88,6 +88,45 @@ def docs_dispatch(tmp_path: Path):
 def team_inputs():
     return make_inputs
 
+
+@pytest.fixture
+def external_seat_team(tmp_path):
+    manifest, settings, ports = make_inputs(
+        tmp_path, assistants={"Helper": {}, "Backporter": {"external": True, "home": str(tmp_path / "backporter")},
+                              "Drifter": {"external": True}}, lanes=["alpha"])
+    return Team(manifest, settings, ports)
+
+
+@pytest.fixture
+def external_seat_verbs(external_seat_team, session, roles):
+    from dan.adapters.files import LocalFiles
+    from dan.fakes.memory_catalog import FakeMemoryCatalog
+    from dan.fakes.seat_roles import FakeSeatRoles
+    from dan.fakes.team_memory import FakeTeamMemory
+    from dan.model.allows import allows
+    from dan.seat.seat_memory_access import seat_memory_access
+    from dan.testing.commands import commands
+
+    env = {"CODETEAM_SESSION": session}
+    seat_roles = FakeSeatRoles({
+        "orc": "repo-orchestrator", "Backporter": "backporter", "Drifter": "backporter", **roles,
+    })
+    catalog = FakeMemoryCatalog({
+        "repo-orchestrator": {"repo": "read-write", "handoff": "team"},
+        "backporter": {"repo": "read-write", "handoff": "own"},
+        "test-runner": {"repo": "none", "handoff": "none"},
+    })
+
+    def check(scope, kind, action, *, target=None):
+        held = seat_memory_access(seat_roles, catalog, env, kind, scope, target=target)
+        return None if allows(held, action) else f"role={seat_roles.role(session)} needed={action} held={held}"
+
+    external_seat_team.memory = FakeTeamMemory()
+    output = []
+    ports = commands(env=env, files=LocalFiles(), out=output.append, memory_check=check)
+    return external_seat_team, ports, output
+
+
 @pytest.fixture
 def land_records(tmp_path):
     land = tmp_path / "land"
@@ -333,8 +372,8 @@ def memory_verbs():
         seat_roles = FakeSeatRoles(default_roles if roles is None else roles)
         catalog = FakeMemoryCatalog(policy if table is None else table)
 
-        def check(scope, kind, action, *, target=None, agent=None):
-            held = seat_memory_access(seat_roles, catalog, env, kind, scope, target=target, agent=agent)
+        def check(scope, kind, action, *, target=None):
+            held = seat_memory_access(seat_roles, catalog, env, kind, scope, target=target)
             role = seat_roles.role(session) if session is not None else None
             rule = f"role={role} kind={kind} scope={scope} needed={action} held={held}"
             if target is not None:
@@ -346,7 +385,8 @@ def memory_verbs():
         ports = commands(env=env, out=output.append, err=output.append, memory_check=Mock(wraps=check))
         team = SayTeam()
         original_session = team.session
-        extra_seats = {key: SimpleNamespace(key=key, display=key.title()) for key in ("runner", "checker", "missing")}
+        extra_seats = {key: SimpleNamespace(key=key, display=key.title(), home=None)
+                       for key in ("runner", "checker", "missing")}
         team.session = lambda name: extra_seats.get(name) or original_session(name)
         team.team_json = lambda: team.t.m
         team.ports.seats.launch_target = lambda team, key, resume_sid=None: SimpleNamespace(
@@ -403,7 +443,7 @@ def memory_refusal():
             assert all(not spy.called for spy in file_spies.values())
         assert isinstance(exc.value.code, str) and exc.value.code.startswith(f"codeteam2 {verb}:")
         assert s.checks[-1] in exc.value.code
-        s.ports.memory_check.assert_called_once_with(*check_args, **(check_kwargs or {}))
+        s.ports.memory_check.assert_called_once_with(*check_args, **(check_kwargs or {"target": None}))
         assert (memory.handoff("orc"), memory.handoff("kong"), memory.decisions(replaced=True),
                 memory.milestone_status()) == before
         if central_before is not None:

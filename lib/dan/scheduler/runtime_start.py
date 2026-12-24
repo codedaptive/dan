@@ -15,8 +15,7 @@ def _can_start(rt, s, st, fresh, resume_sid):
     if elapsed < START_GRACE_S:
         rt.log(f"{s.display}: started {int(elapsed)}s ago; not started again")
         return False
-    fn = getattr(rt.team, "launch_refusal", None)
-    if fn and (reason := fn(s, resume_sid=resume_sid)):
+    if reason := rt.team.launch_refusal(s, resume_sid=resume_sid):
         refuse_launch(rt, s, st, fresh, reason)
         return False
     return True

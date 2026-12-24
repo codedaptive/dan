@@ -26,7 +26,7 @@ def test_gather_then_clear_and_idle_boundary():
     assert decisions(clock, rec, mail) == [("deliver", "a", (2, 1))]
     assert decisions(clock, rec, mail[2:]) == [("deliver", "a", (3,))]
     clock.sleep(570)
-    assert decisions(clock, dict(rec, idle_clear={"key": "handoff", "at": 10030})) == []
+    assert decisions(clock, dict(rec, idle_clear={"at": 10030})) == []
     assert decisions(clock, rec) == [("stop", "a", "idle")]
 
 

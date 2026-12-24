@@ -47,6 +47,9 @@ class FakeTeam:
     def _write_state(self, state):
         self.state = copy.deepcopy(state)
 
+    def launch_refusal(self, s: object, resume_sid: str | None = None) -> None:
+        return None
+
     def write_launch_script(self, session, resume_sid, mail):
         return "fake-script", "new-sid"
 
