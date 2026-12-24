@@ -40,9 +40,14 @@ def finish_joined_folder(ports: LandingPorts, team: Team, rec: dict) -> bool:
         return True
     wo = rec["wo"]
     ports.emit(f"kept {wo}: {reason}{hint}", file=ports.stderr())
-    fix_forward(
-        ports, team, by="kept-folder", key=wo, commit=rec.get("base"), owner=rec["zone"], where=str(tree),
-        what=f"kept {wo}: {reason}", kind="other",
-        why=f"{wo} joined but its folder {tree} was kept: {reason}{hint}; finding-drop the finding once it is gone",
-    )
+    remedy = (f"save or discard its uncommitted work, then folder-remove {wo} --force removes the folder" if hint
+              else "folder-remove refuses a folder on another branch, so put it right by hand")
+    try:
+        fix_forward(
+            ports, team, by="kept-folder", key=wo, commit=rec.get("base"), owner=rec["zone"], where=str(tree),
+            what=f"kept {wo}: {reason}", kind="other", why=f"{wo} joined but its folder {tree} was kept: {reason}",
+            fix=f"no squash fixes it: {remedy}, then drop this finding with finding-drop",
+        )
+    except OSError as e:
+        ports.emit(f"kept {wo}: finding not filed: {e}", file=ports.stderr())
     return False

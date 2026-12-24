@@ -84,6 +84,9 @@ class TestJoinRemoval:
         if refuse:
             assert {key: findings[0][key] for key in ("state", "where", "zone", "by", "kind")} == {
                 "state": "open", "where": str(tree), "zone": "app", "by": "kept-folder", "kind": "other"}
+            (request,) = [text for _, kind, text in team.notifications if kind == "REQUEST"]
+            assert f"folder-remove {name} --force" in request
+            assert "--fixes" not in request
         live = team.wo_file(name)
         archived = live.with_suffix(".retired.json")
         assert ports.files.exists(archived) == retired
