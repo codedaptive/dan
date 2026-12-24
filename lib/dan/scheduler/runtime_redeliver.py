@@ -1,5 +1,5 @@
 """Runtime.redeliver: a prompt that started no turn, put back or held."""
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.mail import FLAG_NO_TURN_NOTED
 from dan.model.team import Session
 

@@ -1,7 +1,7 @@
 """A team's Orc and Designer names from its manifest, and the logs their messages are written to."""
 from pathlib import Path
 
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 
 
 def manifest_roles(config: dict, team_root: Path) -> tuple[set[str], set[str], list[Path]]:

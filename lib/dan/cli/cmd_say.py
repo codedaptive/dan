@@ -1,4 +1,4 @@
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.mail import FLAG_NO_WAKE, RUNTIME
 from dan.team.append_channel_line import append_channel_line
 from dan.team.say_unknown import unknown_names

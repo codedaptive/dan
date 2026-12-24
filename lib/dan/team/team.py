@@ -62,4 +62,5 @@ class Team:
     from .team_halted import halted
     from .team_held import held
     from .team_seat_env import seat_env
+    from .team_launch_refusal import launch_refusal
     from .team_write_launch_script import write_launch_script

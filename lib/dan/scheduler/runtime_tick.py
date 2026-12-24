@@ -39,6 +39,7 @@ def tick(self):
     base = copy.deepcopy(st)
     now = self.clock.now()
     status = {k: v[0] for k, v in obs.items()}
+    ended = set()
     for k, s in status.items():
         rec = st.setdefault(k, {})
         seq = obs[k][2]
@@ -128,10 +129,9 @@ def tick(self):
                 if rec.get("stopping_at"):
                     rec["close_pane_at"] = now + PANE_CLOSE_DELAY_S
                 rec["stopping_at"] = None
-        # A turn's end: a finished turn goes to the machine-wide record (record_turn), and a working session that
-        # turned ready is checked for a turn that ended on an API error (SPEC-api-retry-wait-2026-12-02 §2.1, §3.2).
         if turned or was == "working" and s in READY:
             self.record_turn(k, rec)
+            ended.add(k)
         if was == "working" and s in READY:
             self.check_api_error(k, rec)
         if s == "absent":
@@ -182,13 +182,15 @@ def tick(self):
     for k, s in sessions.items():
         rec, here = st.get(k, {}), status.get(k)
         p = self.transcript(rec) if here == "working" and not rec.get("api_retry") else None
-        # Every tick, every working session: a 64 KB tail holds an api-request record (a few KB) whole.
         retry = rec.get("api_retry") or p and pending_request(self.files, p, tail=65_536)
-        for act, due in (("api_stall", rec.get("api_stall")), ("api_retry", retry), ("hung_helpers", here != "absent")):
+        for act, due in (
+            ("model_switch", k in ended or (rec.get("model_switch") or {}).get("stop_due")),
+            ("api_stall", rec.get("api_stall")), ("api_retry", retry), ("hung_helpers", here != "absent"),
+        ):
             try:
                 if due:
                     getattr(self, act)(s, st, here)
-            except (HerdrError, OSError) as e:  # a file gone or unwritable is logged like herdr's error
+            except (HerdrError, OSError) as e:
                 self.log(f"{act} {s.display}: {e}")
     # A lead can keep herdr at working through many turns. Establish the seat's own turn end before
     # checking the hook, even with no pending mail. A command that ran can also settle awaiting_turn.

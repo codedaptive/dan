@@ -61,7 +61,7 @@ def test_tick_refresh_before_mail(seat, source):
         {"type": "tool_use", "name": "Agent", "id": "lead", "input": {"run_in_background": True}}]})
     if source == "compact-now":
         seat.team.idle_mode = "clear"
-        seat.rec["idle_clear"] = {"key": "seat/fake/a/handoff", "at": loop.clock.now()}
+        seat.rec["idle_clear"] = {"at": loop.clock.now()}
         seat.rec.update(queue_compaction(seat.store, seat.team.session("a"), loop.clock.now()))
         loop.clock.sleep(1)
         warning(seat)

@@ -7,7 +7,7 @@ checked: tools post as codeteam from inside sessions (zone-guard.py, codeteam-la
 A CODETEAM_SESSION naming no session of its team is refused too; only an unset one, or FROM codeteam, is not checked."""
 import shlex
 
-from dan.team.team_session_key import team_session_key
+from dan.ports.team_session_key import team_session_key
 
 
 def _own_team(files, open_team, team, environ):

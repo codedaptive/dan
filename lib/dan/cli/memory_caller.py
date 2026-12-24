@@ -1,10 +1,11 @@
+from dan.model.session_key import session_key
 from dan.ports.cli import CommandPorts
+from dan.ports.team_session_key import team_session_key
 from dan.team.team import Team
-from dan.team.team_session_key import team_session_key
 
 
 def memory_caller(ports: CommandPorts, team: Team, verb: str) -> str | None:
-    key = ports.env.get("CODETEAM_SESSION")
+    key = session_key(ports.env)
     if not key:
         return None
     session = team_session_key(team, ports.env)

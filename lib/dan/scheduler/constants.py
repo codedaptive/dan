@@ -29,6 +29,3 @@ COMPACT_COMMAND = ("/compact Keep the Refocus report and the handoff above verba
 RESUME_LINE = ("Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
                "back if needed, check the repo), then carry on with the work in progress.")
 REFRESH_COMMANDS = ("/refocus", "/prepare-for-compact", COMPACT_COMMAND, "/recover-from-compact")
-
-# The end of moot_file_memory's tool name whatever its MCP prefix (mcp__plugin_mootx01_memory__moot_file_memory).
-FILE_MEMORY = "__moot_file_memory"

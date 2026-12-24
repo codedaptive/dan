@@ -31,7 +31,7 @@ def run_restart_test(a):
     db = tdir / "messages.db"
     sys.path.insert(0, str(V2))
     from codeteam2.program import open_team as Team
-    from dan.manifest.seats import loop_seat_name as seat_name
+    from dan.manifest.seats import seat_name
     from codeteam2.program import open_runtime as Runtime
     orc = seat_name(m, "orchestrator")
     team = Team(str(mpath))

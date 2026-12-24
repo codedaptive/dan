@@ -3,6 +3,8 @@ import contextlib
 from pathlib import Path
 from types import SimpleNamespace
 
+from dan.fakes.team_memory import FakeTeamMemory
+
 
 class SessionList:
     holds = frozenset()
@@ -18,6 +20,7 @@ class FakeTeam(SessionList):
     def __init__(self, d, keys):
         self.home = self.dir = Path(d)
         self.product = "fake"
+        self.memory = FakeTeamMemory()
         self.herdr_session = "test"
         self.cfg = {}
         self.cap, self.swap_idle_min, self.blocked_alert_min, self.poll_s, self.gather_s = 16, 20, 2, 2, 0

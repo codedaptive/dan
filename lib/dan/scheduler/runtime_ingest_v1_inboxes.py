@@ -1,5 +1,5 @@
 """Runtime.ingest_v1_inboxes: v1's inbox files brought into the store."""
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.mail import FLAG_NO_WAKE
 
 

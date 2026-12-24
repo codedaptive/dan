@@ -6,17 +6,21 @@ from dan.ports.cli import CommandPorts
 from dan.team.team import Team
 from dan.timefmt.stamp import Stamp, stamp
 
+from .memory_access_check import memory_access_check
 from .memory_caller import memory_caller
+from .scoped_memory import scoped_memory
 
 
 def cmd_milestone_status(ports: CommandPorts, team: Team, rt: object, a: Namespace) -> None:
+    memory_access_check(ports, "milestone-status", "milestone_status", "read-write" if a.text else "read", scope=a.scope)
+    memory = scoped_memory(team, a.scope)
     try:
         if a.text:
-            team.memory.set_milestone_status(MilestoneStatus(
-                stamp(ports.clock.now(), Stamp.DATE), memory_caller(ports, team, "milestone-status") or "Bob",
+            memory.set_milestone_status(MilestoneStatus(
+                stamp(ports.clock.now(), Stamp.DATE), memory_caller(ports, team, "milestone-status"),
                 " ".join(a.text)))
             return
-        status = team.memory.milestone_status()
+        status = memory.milestone_status()
     except TeamMemoryError as error:
         raise SystemExit(f"codeteam2 milestone-status: {error}") from error
-    ports.out(f"{status.date} | {status.who}\n{status.text}" if status else "No milestone status.")
+    ports.out(f"{status.date}{' | ' + status.who if status.who else ''}\n{status.text}" if status else "No milestone status.")

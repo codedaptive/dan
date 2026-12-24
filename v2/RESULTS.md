@@ -970,3 +970,12 @@ text, that turn's end from events, the delivered mark, and /exit giving a finish
 is bounded and named.
 
 Verdict: 1 passed in 3.83s (make zone-test-one, GROUP=integration). The multi-line prompt arrived byte for byte.
+
+## Team memory commands (2026-12-24)
+
+`v2/tests/integration/test_team_memory_verbs.py` checked the four commands against a file store, including reading
+another seat's handoff and naming the decider with `--by`. `v2/tests/integration/test_team_memory_first_pick.py`
+ran `handoff` before and after simulating a moot plugin install or removal in a scratch home. The team kept its first
+choice of store in both cases. A stand-in refused network calls; the test did not contact a live moot server.
+
+Verdict: 3 passed for the commands and 2 passed for the first choice of store (memory-verbs-access, 9a8979d60).

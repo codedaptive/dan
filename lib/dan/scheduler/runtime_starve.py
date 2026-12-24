@@ -1,5 +1,5 @@
 """Runtime.starve: the orchestrator told, once per wait, of a lane starved of a slot by cancelled exits."""
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.team import Session
 
 

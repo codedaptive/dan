@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 
 from .peers import peer_data
 

@@ -1,4 +1,4 @@
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 
 from .ct2 import ct2
 from .focused_team import focused_team

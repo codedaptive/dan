@@ -8,6 +8,7 @@
 - The run lock excludes other loops and only successful ticks replace the heartbeat — v2/tests/test_scheduler_deadlines.py::test_lock_excludes_second_loop_and_heartbeat_follows_tick
 - Valid legacy inbox files move to read once in filename order with broadcast flags intact — v2/tests/test_scheduler_deadlines.py::test_inbox_moves_only_valid_records_once_in_order
 - Turn records publish under a stable lock with mode 0600 — v2/tests/test_scheduler_deadlines.py::test_turn_record_lock_and_private_publication
+- If a finished turn used a model the manifest's `[routing]` disallows for the `claude` harness, the loop tells the orchestrator once for that turn and retries a non-forced stop until it succeeds or the seat is absent. It never switches the model back — v2/tests/test_scheduler_model_switch.py::test_model_switch
 - A later model-family turn survives out-of-order publication — v2/tests/test_model_turns.py::test_record_model_turn
 - A deferred action shortens the next poll at most ten times consecutively — v2/tests/test_scheduler_run.py::RunPacingTests::test_run_bounds_consecutive_quick_pauses_and_resets
 - Each acting call waits for a fresh observation even if the wall clock steps backward — v2/tests/test_scheduler_observation.py::ObservationFreshnessTests::test_tick_defers_second_delivery_when_wall_clock_steps_backward
@@ -27,7 +28,7 @@
 - A warning works without mail even when idle refreshes are disabled — v2/tests/test_refresh_at_point.py::test_warned_seat_needs_no_mail_or_idle_refresh
 - A lead finishing or herdr changing state cannot substitute for the seat finishing — v2/tests/test_refresh_at_point.py::test_lead_turn_and_stale_ready_cannot_release_compaction
 - A queued compaction keeps mail out of the startup prompt — v2/tests/test_refresh_at_point.py::test_start_keeps_mail_behind_queued_compaction
-- Idle clear verifies the handoff before a staff clear or lane exit — v2/tests/test_idle_mode.py::test_idle_clear
+- Idle clear clears a staff seat or ends a lane only when team memory returns the seat's handoff written at or after the moment the clear began, to the second — v2/tests/test_idle_mode.py::test_idle_clear
 - Only an idle lane that actually exited starts zone cleanup — v2/tests/test_idle_exit_1h.py::test_tick_cleans_only_idle_exited_lanes
 - Mirror selection includes eligible v5.5 branches and excludes unrelated refs — v2/tests/test_backup_v55.py::test_backup_v55_selection
 - The detached mirror and sweep respect their shared deadline even when pushing is disabled — v2/tests/test_backup_sweep.py::test_backup_sweep

@@ -68,7 +68,7 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
         f"export CLAUDE_CODE_TMPDIR=<TMP>/team/{location}/scratchpad\n"
         f"export GIT_AUTHOR_NAME={display}\nexport GIT_COMMITTER_NAME={display}\nexport CODETEAM_SESSION={key}\n"
         "export CODETEAM_HOME=<CT_HOME>\nexport CODETEAM_MANIFEST=<TMP>/team.toml\n"
-        "export CODETEAM_CTX_WINDOW=1000000\nexport CODETEAM_MODEL=''\nexport CODETEAM_EFFORT=''\n"
+        "export CODETEAM_CTX_WINDOW=1000000\nexport CODETEAM_MODEL=claude-opus-5-5\nexport CODETEAM_EFFORT=''\n"
         "export CODETEAM_RUNTIME=herdr\nexport CODETEAM_BIN=<V2_DIR>/bin/codeteam2\nexport HERDR_AGENT=claude\n"
         f"{extra_env}export MAKEFILES=<CT_HOME>/zone/zone.mk\n"
         'case "${SSH_AUTH_SOCK:-}" in *herdr*|"") s=$(launchctl getenv SSH_AUTH_SOCK 2>/dev/null); '
@@ -76,7 +76,7 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
         "export GIT_SSH_COMMAND='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
         "-o ServerAliveCountMax=4 -o BatchMode=yes'\n"
         'export PATH="<CT_HOME>/bin:<V2_DIR>/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"\n'
-        f"exec <CLAUDE_BIN> {agent}--settings <SETTINGS> --add-dir {add_dir} --name {display} "
+        f"exec <CLAUDE_BIN> {agent}--model claude-opus-5-5 --settings <SETTINGS> --add-dir {add_dir} --name {display} "
         f"--append-system-prompt-file <TMP>/team/team/roles/{key}.md --session-id 00000000-0000-4000-8000-000000000001 'First prompt'\n"
     )
     assert sid == "00000000-0000-4000-8000-000000000001"

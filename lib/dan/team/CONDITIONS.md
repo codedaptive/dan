@@ -6,6 +6,8 @@
 - Trust updates require installer consent and honor manifest refusal — v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes
 - Malformed trust data is preserved and reported — v2/tests/test_team_approve_dirs.py::test_approve_dirs
 - Role rendering preserves the owner's role — v2/tests/test_team_roles.py::test_render_roles_preserves_owner_role
+- `team_hook` includes every `[[assistants]]` seat as staff, including external assistants. It sets each session's home separately from its working directory; an external assistant with neither `home` nor `worktree` has no home — v2/tests/test_team_hook.py::test_team_hook_session
+- A launch line that model routing refuses is never written or started — v2/tests/test_team_launch_check.py::test_write_launch_script_checks_line and v2/tests/integration/test_scheduler_launch_check.py::test_start_refused_launch
 - A session resumes only with a transcript at the launch directory — v2/tests/test_team_launch.py::test_write_launch_script_resume_requires_transcript_at_launch_cwd
 - An explicitly empty agent suppresses the lane and orchestrator agent flag while assistants retain theirs — v2/tests/test_launch_agent.py::test_launch_agent
 - The task list switch and seat role select the exported ID — v2/tests/test_task_list_env.py::test_task_list_env

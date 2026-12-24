@@ -6,22 +6,27 @@ from dan.ports.cli import CommandPorts
 from dan.team.team import Team
 from dan.timefmt.stamp import Stamp, stamp
 
+from .memory_access_check import memory_access_check
 from .memory_caller import memory_caller
 
 
 def cmd_handoff(ports: CommandPorts, team: Team, rt: object, a: Namespace) -> None:
-    key = a.read or memory_caller(ports, team, "handoff")
+    caller = memory_caller(ports, team, "handoff")
     try:
         if a.read is None:
-            if not key:
-                raise SystemExit("codeteam2 handoff: only a seat writes a handoff; nothing was written.")
-            team.memory.write_handoff(Handoff(key, stamp(ports.clock.now(), Stamp.DATE), a.text))
+            memory_access_check(ports, "handoff", "handoff", "read-write")
+            team.memory.write_handoff(Handoff(caller, stamp(ports.clock.now(), Stamp.DATE), a.text))
             return
-        if not key:
-            raise SystemExit("codeteam2 handoff: name a seat with --read SEAT outside a session.")
+        if caller is None:
+            memory_access_check(ports, "handoff", "handoff", "read")
+        key = a.read or caller
         seat = team.session(key)
         if seat is None:
             raise SystemExit(f"codeteam2 handoff: no session named {key} in team {team.manifest}.")
+        if seat.key != caller:
+            memory_access_check(ports, "handoff", "handoff", "read", target=seat.key)
+        else:
+            memory_access_check(ports, "handoff", "handoff", "read")
         handoff = team.memory.handoff(seat.key)
         if handoff is None:
             old_file = team.ports.seats.launch_target(team.team_json(), seat.key).session_dir / "ledger/reports/handoff.md"

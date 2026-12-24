@@ -3,6 +3,8 @@ import shlex
 
 from dan.model.team import Session
 from dan.team.constants import CODETEAM2
+from dan.team.team_launch_line import launch_line
+from dan.team.team_launch_refused import LaunchRefused
 
 
 def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prompt=None):
@@ -12,34 +14,28 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
     takes it in its first turn. `first_prompt`, on a fresh start, is the whole first prompt instead
     (a lane ended by clear mode starts on `/seat-resume <key>`). `resume_sid` resumes only when its transcript is
     under the launch cwd; otherwise the start is fresh."""
-    files = self.ports.files
-    seat = self.seat_env(s)
-    target = self.ports.seats.launch_target(self.team_json(), s.key, resume_sid)
-    cwd, display, role = target.cwd, target.display, target.role
-    flags = seat["flags"] + ["--add-dir", str(target.session_dir if s.kind == "lane" else self.data.root)]
-    flags += ["--name", display, "--append-system-prompt-file", str(role)]
+    target, exports, flags, refusal = launch_line(self, s, resume_sid, self.ports.clock.new_sid)
+    if refusal:
+        raise LaunchRefused(refusal)
+    cwd, display = target.cwd, target.display
     ledger = target.session_dir / "ledger"
     tail = f"\n\nMail waiting for you:\n{mail}" if mail else ""
-    if resume_sid and target.transcript is not None and files.exists(target.transcript):
-        sid = resume_sid
-        flags += ["--resume", sid, "codeteam v2 restarted you. Carry on with the work in progress; "
-                  "new messages arrive as prompts that begin with [codeteam]." + tail]
-    else:
-        sid = self.ports.clock.new_sid()
-        if not first_prompt:
-            first_prompt = _first_prompt(
-                self.product, display, f"{CODETEAM2} handoff {self.manifest} --read", mail
-            ) + tail
-        flags += ["--session-id", sid, first_prompt]
+    if flags[-2] == "--resume":
+        first_prompt = ("codeteam v2 restarted you. Carry on with the work in progress; "
+                        "new messages arrive as prompts that begin with [codeteam]." + tail)
+    elif not first_prompt:
+        first_prompt = _first_prompt(
+            self.product, display, f"{CODETEAM2} handoff {self.manifest} --read", mail
+        ) + tail
     lines = ["#!/bin/bash -l", f"# codeteam v2 launch script for {display} (written by codeteam2; do not edit)",
              f"cd {shlex.quote(str(cwd))} || {{ echo 'missing {cwd}'; exit 1; }}",
              "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json",
              f"mkdir -p {shlex.quote(str(target.session_dir / 'scratchpad'))} {shlex.quote(str(ledger / 'memory/auto'))}"]
-    lines += [_export_line(name, value) for name, value in seat["exports"]]
-    lines.append("exec " + " ".join(shlex.quote(x) for x in [target.claude_bin, *flags]))
+    lines += [_export_line(name, value) for name, value in exports]
+    lines.append("exec " + " ".join(shlex.quote(x) for x in [target.claude_bin, *flags, first_prompt]))
     path = self.dir / "launch" / f"{s.key}.sh"
-    files.write_text(path, "\n".join(lines) + "\n", mode=0o755)
-    return path, sid
+    self.ports.files.write_text(path, "\n".join(lines) + "\n", mode=0o755)
+    return path, flags[-1]
 
 
 def _export_line(name, value):

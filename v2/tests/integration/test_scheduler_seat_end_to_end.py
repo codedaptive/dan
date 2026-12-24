@@ -7,7 +7,7 @@ from codeteam2.program import loop_session, open_runtime, open_team
 from dan.adapters.terminals import SocketTerminals
 from dan.contracts.program import status_agent
 from dan.contracts.program.hc_terminals import hc_live
-from dan.manifest.seats import loop_seat_name
+from dan.manifest.seats import seat_name
 from dan.manifest.tab_of import tab_of
 from dan.scheduler.orchestrator_display import orchestrator_display
 from dan.seat.seat_labels import seat_labels
@@ -33,7 +33,7 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stan
         manifest.write_text(
             f'product = "e2eteam"\nrepo = {json.dumps(str(repo))}\n'
             f'worktree_root = {json.dumps(str(tmp_path / "team"))}\n'
-            'repo_name = "e2eteam"\nbase = "main"\n'
+            'repo_name = "e2eteam"\nbase = "main"\nmodel = "claude-opus-5-5"\n'
         )
         team = open_team(manifest)
         team.ports.seats.session.team_file.write_text('{"lanes": {}}')
@@ -42,7 +42,7 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stan
         line = next(line for line in script.read_text().splitlines() if line.startswith("exec "))
         assert shlex.split(line)[1] == str(agent)
         tab = tab_of(session, team.data.assistants, orchestrator_display(team),
-                     loop_seat_name(team.data.manifest, "lander"))
+                     seat_name(team.data.manifest, "lander"))
         observed = []
         events = terminals.events(labels=seat_labels(team.product, session.agent), idle=10)
 

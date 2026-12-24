@@ -56,7 +56,7 @@ def run_smoke(a):
     db = root / "team" / "v2" / "messages.db"
 
     sys.path.insert(0, str(V2))
-    from dan.manifest.seats import loop_seat_name as seat_name
+    from dan.manifest.seats import seat_name
     team = reader.loads(mpath.read_text())
     orc = seat_name(team, "orchestrator")
     task = TASK + (" This team runs the full flow: lanes push up to exchange, "
