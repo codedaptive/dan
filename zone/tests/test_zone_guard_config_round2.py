@@ -163,6 +163,14 @@ def test_config_write_round2(tmp_path, seat, command, refused):
         for fed, prefix in (("bare", ""), ("fed", "echo x | "))
     ],
     *[
+        pytest.param(seat, command, True, id=f"{seat}-program-text-{name}-substitution")
+        for seat in ("zoned", "orc", "kong")
+        for name, command in (
+            ("python3", 'python3 -c "print($(git config --global x.y z))"'),
+            ("node", 'node -e "console.log(`git config --global x.y z`)"'),
+        )
+    ],
+    *[
         pytest.param(seat, '=python3 -c "-1"', refusal, id=f"{seat}-program-word-rewritten")
         for seat, refusal in (
             ("zoned", "the command word `=python3` is rewritten by the shell"),
