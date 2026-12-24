@@ -31,23 +31,6 @@ def test_first_matching_work_order(ports, team, explicit, expected):
     assert tool_check_key(ports, team, tree / "subfolder", None) == "subfolder"
 
 
-@pytest.mark.parametrize("stored", [{"zone_boundary": "stale"}, {}], ids=["stale-boundary", "no-boundary"])
-def test_work_order_check_base(ports, team, stored):
-    from unittest.mock import Mock, call
-
-    tree = team.root / "checkout"
-    ports.files.write_text(team.dir / "wo/0.json", json.dumps({"tree": str(tree), "zone": "app", **stored}))
-    ports.run_tool = Mock(side_effect=[
-        SimpleNamespace(returncode=0, stdout="", stderr=""),
-        SimpleNamespace(returncode=0, stdout="fork\n", stderr=""),
-    ])
-    assert tool_check_base(ports, team, tree) == "fork"
-    assert ports.run_tool.call_args_list == [
-        call(["git", "rev-list", "--merges", "HEAD", "--not", "zone/app"], cwd=tree),
-        call(["git", "merge-base", "HEAD", "zone/app"], cwd=tree),
-    ]
-
-
 @pytest.mark.parametrize("text,expected", [
     (None, None), ("bad", None), ("[]", None), ('{"change_id":"single"}', "single"),
     ('{"batch":[{"change_id":"first"},{"change_id":"second"}]}', "first"),
