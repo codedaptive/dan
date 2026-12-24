@@ -73,6 +73,7 @@ def test_session_ended_needs_two_answered_absences(runtime_session, shared_files
     pytest.param("", "codeteam", id="default"),
     pytest.param('\n[v2]\nherdr_session = "lane-x"', "lane-x", id="configured"),
     pytest.param('\n[v2]\nsave_push = "yes"', None, id="invalid-settings"),
+    pytest.param('\nv2 = "x"', None, id="not-a-table"),
 ])
 def test_seat_of_herdr_session(runtime_session, shared_files, tmp_path, v2, expected):
     runtime_session.ports.env[env_name("CODETEAM_HOME")] = str(tmp_path)
