@@ -16,14 +16,16 @@ def _key(record: FaultRecord | None) -> tuple[str, str, str, str] | None:
 
 
 def append_unless_logged(files, clock, path: str | Path, *, tool: str, version: str, reason: str,
-                         folder: str, minutes_lost: float) -> FaultRecord | None:
+                         folder: str, minutes_lost: float,
+                         window: float | None = SAME_FAULT_SECONDS) -> FaultRecord | None:
     files.ensure_folder(Path(path).parent)
     with bounded_lock(files, clock, f"{path}.lock", log=path):
         key = _key(parse_fault_line(format_fault_line(FaultRecord(0.0, tool, version, reason, folder, minutes_lost))))
         try:
             for line in files.lines(path, errors="replace"):
                 record = parse_fault_line(line)
-                if record is not None and _key(record) == key and 0 <= clock.now() - record.time <= SAME_FAULT_SECONDS:
+                if record is not None and _key(record) == key and (
+                        window is None or 0 <= clock.now() - record.time <= window):
                     return None
         except OSError:
             pass
