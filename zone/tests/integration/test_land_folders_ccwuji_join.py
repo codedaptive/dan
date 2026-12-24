@@ -228,9 +228,14 @@ def isolate_jobs(monkeypatch):
     isolate(monkeypatch, joining, 'git', 'now')
 
 
-@pytest.mark.parametrize("scenario", ["joined", "dirty", "already-gone"])
+@pytest.mark.parametrize("scenario", ["joined", "indexed-ancestor", "dirty", "already-gone"])
 def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
     repo, ports, team, wuji, request, git = real_join_case(tmp_path, monkeypatch)
+    if scenario == "indexed-ancestor":
+        index = request.parent / ".ccting" / "ccting.db"
+        index.parent.mkdir()
+        index.write_text("ancestor index")
+    assert not (request / ".ccting").exists()
     tip = git(request, "rev-parse", "HEAD")
     live = team.wo_file("R")
     retired = live.with_suffix(".retired.json")
@@ -259,8 +264,10 @@ def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
     assert not request.exists()
     assert not live.exists()
     assert json.loads(retired.read_text())["removed_by"] == "join"
-    if scenario == "joined":
-        assert ["/usr/bin/true", "project", "remove", str(request)] in [call.args[0] for call in run.call_args_list]
+    if scenario in ("joined", "indexed-ancestor"):
+        if scenario == "indexed-ancestor":
+            assert index.read_text() == "ancestor index"
+        assert not [call for call in run.call_args_list if call.args[0][0] == "/usr/bin/true"]
         assert git(repo, "rev-parse", "zone/app") == tip
         refs = git(repo, "for-each-ref", "--format=%(refname)", "refs/wuji/dropped/app/rwt-R/").splitlines()
         assert len(refs) == 1
