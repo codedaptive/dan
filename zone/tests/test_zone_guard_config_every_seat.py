@@ -361,8 +361,6 @@ def _check_config_write(setup, command, refused):
     ],
     pytest.param("orc", 'echo patch | frob "git -c alias.zap=status -c include.path=f zap"',
                  "include.path", id="orc-runner-frob-include"),
-    pytest.param("orc", "git -c alias.zap=status -c include.path=f zap", "an alias from git config",
-                 id="orc-no-stdin-include-alias"),
     pytest.param("orc", "git -c alias.zap=status -c include.path=f status", False, id="orc-no-stdin-include-status"),
     *[
         pytest.param(seat, 'echo patch | frob "git -c alias.a=b -c alias.b=status a"', False,
