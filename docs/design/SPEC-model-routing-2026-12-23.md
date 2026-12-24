@@ -116,8 +116,13 @@ The record of why is ADR 2011.
     its own line, checked on its own here.
 - **Built so far:** `dan.model.model_families.MODEL_FAMILIES`, `dan.model.route.route`,
   `dan.model.validate_settings.validate_settings` and `dan.model.validate_launch.validate_launch` provide the pure
-  family, route, settings and launch checks. The three checks accept optional `routing=` manifest data. The agy
-  launcher and the call sites in this section are separate work; the pure checks alone do not enforce launches.
+  family, route, settings and launch checks. The three checks accept optional `routing=` manifest data.
+  Runtime `write_launch_script` calls the launch and settings checks before writing a Claude launch script, including
+  for resume. It checks the resolved line, exported environment, inline settings and applicable settings files;
+  `settings.local.json` is omitted when the script removes it, and the home settings file is omitted for an isolated
+  team. A refused seat keeps its session ID, other selected seats can still launch, and `codeteam launch` exits
+  non-zero. The agy launcher and the other call sites in this section are separate work; in particular, seats started
+  by the loop do not yet receive this runtime launch check.
 - **The policy is pure code:** the family table and the route check (Appendix A: the route, settings
   and launch checks) go in one pure package, in shared's walls, called by the runtime, the hooks
   and the loop. The agy launcher is an adapter behind the processes port. Appendix B's cases become its unit
