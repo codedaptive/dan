@@ -19,6 +19,8 @@ from dan.zone.cmd_tingclean import cmd_tingclean
     "git-root",
     "symlinked-index",
     "unresolved-root",
+    "unreadable-writer",
+    "base-clone",
 ])
 def test_cmd_tingclean(zone_ports, tmp_path, case):
     p = zone_ports
@@ -44,6 +46,8 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
     elif case != "absent-index":
         writer_root = root / "other" if case == "foreign-writer" else root
         writer = json.dumps({"pid": pid, "mode": "builder", "root": str(writer_root), "stateDir": "state"})
+        if case == "unreadable-writer":
+            writer = "garbage"
         assert len(writer) <= 512
         fake_tree(p.files, index, {
             "ccting.db": "1234", "ccting.db-wal": "123", "ccting.db-shm": "12",
@@ -61,12 +65,14 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         fake_tree(p.files, p.root / ".ccting", {"ccting.db": "neighbour"})
     if case == "unresolved-root":
         p.cwd = root.parent / (root.name + "-not-a-repository")
+    if case == "base-clone":
+        p.git.add_worktree(str(root), str(root.parent / (root.name + "-linked")), "HEAD", detached=True)
 
     result = checkout.run(cmd_tingclean)
-    no_call = ("absent-index", "foreign-writer", "symlinked-index", "unresolved-root")
+    no_call = ("absent-index", "foreign-writer", "symlinked-index", "unresolved-root", "base-clone")
     expected_calls = [] if case in no_call else [("ting-stub", "project", "remove", str(root))]
     assert calls == expected_calls
-    if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root"):
+    if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root", "unreadable-writer", "base-clone"):
         assert result.returncode != 0
         if case == "live-writer":
             assert str(pid) in result.stderr and "still running" in result.stderr
@@ -75,8 +81,12 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             assert "remove failed deliberately" in result.stderr
         elif case == "symlinked-index":
             assert str(index) in result.stderr
-        else:
+        elif case == "unresolved-root":
             assert "no repository" in result.stderr
+        elif case == "unreadable-writer":
+            assert str(index / "writer.pid") in result.stderr
+        else:
+            assert str(root) in result.stderr
     else:
         assert result.returncode == 0
         expected_bytes = 0 if case in ("absent-index", "foreign-writer") else 539
@@ -92,10 +102,14 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         assert p.files.is_link(index / "ccting-search-link.db")
         assert p.files.link_target(index / "ccting-search-link.db") == str(root / "outside-file")
         assert p.files.read_text(root / "outside-file") == "protected"
-        kept = case in ("live-writer", "foreign-writer", "remove-fails", "unresolved-root")
-        for name in ("ccting.db", "ccting.db-wal", "ccting.db-shm", "ccting-search-main.db",
-                     "ccting-search-main.db-shm", "ccting-search-main.db-wal", "writer.pid"):
+        kept = case in ("live-writer", "foreign-writer", "remove-fails", "unresolved-root",
+                        "unreadable-writer", "base-clone")
+        for name, content in (("ccting.db", "1234"), ("ccting.db-wal", "123"), ("ccting.db-shm", "12"),
+                              ("ccting-search-main.db", "12345"), ("ccting-search-main.db-shm", "123456"),
+                              ("ccting-search-main.db-wal", "1234567"), ("writer.pid", writer.ljust(512))):
             assert p.files.exists(index / name) is kept
+            if kept:
+                assert p.files.read_text(index / name) == content
 
     if case == "foreign-writer":
         assert p.proc.pid_alive(pid)
