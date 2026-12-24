@@ -45,6 +45,7 @@
 ## Team memory
 
 - The team-memory contract runs against fake and files implementations, and its MOOT leg runs in `lib/dan/contracts/validation` through `scratch_moot`, which fails closed on unproven isolation — lib/dan/contracts/validation/test_team_memory.py
+- Before serving, the scratch MOOT proves its `db list` and `db create` children: their environment holds the home keys under `<root>/home` and no `MOOT*`, `*ESTATE*` or other `XDG_*` key; their output names only paths starting with `<root>/` and HTTP(S) URLs; the estate folder and another new path appear under the root. Their opens outside the root are not observed — lib/dan/contracts/validation/scratch_moot.py
 - A returned handoff retains its seat and text and its `written_at` falls within the write window on each leg — lib/dan/contracts/test_team_memory.py::test_handoff
 - A date-only handoff reads as midnight UTC on the fake and files legs — lib/dan/contracts/test_team_memory.py::test_handoff_date_only
 - Separate stores do not expose one another's records — lib/dan/contracts/test_team_memory.py::test_stores_apart

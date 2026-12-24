@@ -279,6 +279,10 @@ team's folder, and the manifest picks one.
   - The MOOT leg lives in `lib/dan/contracts/validation` and uses `scratch_moot`. It checks the scratch catalog,
     estate and observer location before serving, and binds adapter calls to the server's address and estate ID. The
     open-paths snapshot covers the server; the observer store line is checked over the server log at teardown.
+    Before serving, the scratch MOOT also checks its `db list` and `db create` children: their environment has the
+    home keys under `<root>/home` and no `MOOT*`, `*ESTATE*` or other `XDG_*` keys; their output names only paths
+    starting with `<root>/` and HTTP(S) URLs; and the estate folder and another new path appear under the root.
+    A failed proof prevents the server from starting. The children's opens outside the root are not observed.
 - **Only the program picks the adapter,** from the manifest. No other Dan code names the files or the moot subjects.
   The one exception is the status bar's count, which always uses the files adapter (§10.5).
   The handoff key `seat/<product>/<seat key>/handoff` is a moot subject, so it lives in the moot adapter.
@@ -434,7 +438,9 @@ team's records stay where they are until a separate switch, and no test writes t
   decision's subject `decision <team> <subject>`, a milestone status's subject `<team>` and predicate
   `milestone status <team>`, §10.4), so many teams share the central store without clashing. In
   the central folder, `decisions.md` lines carry the team, and each team's milestone status is
-  `milestone-status/<team>.md`.
+  `milestone-status/<team>.md`. Central decision lines have the form
+  `- <team> | <subject> | <date> | <who> | <text>`; replacement records go in `decisions-replaced.md`.
+  A central team name must be a nonempty single path part other than `.` or `..`, with no `|` or newline.
 - **Handoffs are private, and only in `repo`.** A seat's handoff is its own working state, never a system record, so
   the central scope refuses `handoff`.
 - **Questions stay in the repository's file** (§10.4), whatever the scope.
@@ -475,7 +481,10 @@ Bob approved these defaults as the starting configuration (creator #3864). Each 
     the manifest gives its agent key, and the agent key gives its row.
   - **A subagent:** its agent key is the agent type the harness reports to the zone guard's hook. Its access is
     the narrower of its own row and its seat's, on each setting.
+  - The orchestrator resolves through `orc_agent`, and a lane seat through its `agent` or `lane_agent`.
   - A caller whose key cannot be found has none.
+- The pure `dan.model.memory_access` function takes role policy tables; `dan.seat.seat_memory_access` resolves the
+  seat and reads the policy through the catalog and seat-role ports.
 - **Aliases are never read for access.** A seat's display name (`[seats]`, SPEC v5.5 §24 item 3), a team's private
   persona names (the team's crew table), and the shipped names (`agents-bundle/mapping.toml`, SPEC v5.5 §24 item 2) are
   for people and mail only. Authorization never looks one up. Renaming a seat leaves its access unchanged, and two
