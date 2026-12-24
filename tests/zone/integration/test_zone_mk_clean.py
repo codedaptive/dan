@@ -6,17 +6,28 @@ import pytest
 from dan.paths.env_name import env_name
 
 
-@pytest.mark.parametrize("makefile, repo_clean", [
-    pytest.param(None, False, id="no-makefile"),
-    pytest.param("clean:\n\t@echo repo-clean\n", True, id="repo-clean"),
-    pytest.param("all:\n\t@echo all\n", False, id="repo-without-clean"),
-    pytest.param("distclean clean: \n\t@echo repo-clean\n", True, id="repo-multi-target"),
+@pytest.mark.parametrize("makefiles, goal, repo_name, repo_clean", [
+    pytest.param({}, "clean", "repo", False, id="no-makefile"),
+    pytest.param({"Makefile": "clean:\n\t@echo repo-clean\n"},
+                 "clean", "repo", True, id="repo-clean"),
+    pytest.param({"Makefile": "all:\n\t@echo all\n"},
+                 "clean", "repo", False, id="repo-without-clean"),
+    pytest.param({"Makefile": "distclean clean: \n\t@echo repo-clean\n"},
+                 "clean", "repo", True, id="repo-multi-target"),
+    pytest.param({"Makefile": "include rules.mk\nall:\n\t@echo all\n",
+                  "rules.mk": "clean:\n\t@echo repo-clean\n"},
+                 "clean", "repo", True, id="included-clean"),
+    pytest.param({"Makefile": "include rules.mk\nall:\n\t@echo all\ndistclean: clean\n\t@echo distclean\n",
+                  "rules.mk": "clean:\n\t@echo repo-clean\n"},
+                 "distclean", "repo", True, id="included-clean-prerequisite"),
+    pytest.param({"Makefile": "clean:\n\t@echo repo-clean\n"},
+                 "clean", "my repo", True, id="repo-root-with-space"),
 ])
-def test_zone_mk_clean(root, tmp_path, makefile, repo_clean):
-    repo = tmp_path / "repo"
+def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_clean):
+    repo = tmp_path / repo_name
     repo.mkdir()
-    if makefile is not None:
-        (repo / "Makefile").write_text(makefile)
+    for name, content in makefiles.items():
+        (repo / name).write_text(content)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     zone_tool = bin_dir / "zone-tool"
@@ -38,7 +49,7 @@ def test_zone_mk_clean(root, tmp_path, makefile, repo_clean):
     env.update(MAKEFILES=str(root / "zone/zone.mk"), ZONE_ENV_TOOL=str(env_tool),
                PATH=f'{bin_dir}{os.pathsep}{env.get("PATH", "")}',
                TEST_ZONE_LOG=str(zone_log), TEST_CCTING_LOG=str(ccting_log))
-    result = subprocess.run(["/usr/bin/make", "clean", f"ZONE_ROOT={repo}", f"ZONE_TOOL={zone_tool}"],
+    result = subprocess.run(["/usr/bin/make", goal, f"ZONE_ROOT={repo}", f"ZONE_TOOL={zone_tool}"],
                             cwd=repo, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert "overriding recipe" not in result.stderr
