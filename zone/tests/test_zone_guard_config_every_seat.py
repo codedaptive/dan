@@ -65,7 +65,11 @@ def _check_config_write(setup, command, refused):
         refusal = str(error)
     if refused:
         assert refusal is not None
-        assert (refused if isinstance(refused, str) else "git config write outside the clone") in refusal
+        if "a shell reading its commands from stdin" in refusal:
+            assert "git config write outside the clone" not in refusal
+            assert REMOTE in refusal
+        else:
+            assert (refused if isinstance(refused, str) else "git config write outside the clone") in refusal
     else:
         assert refusal is None
 
@@ -154,7 +158,7 @@ def _check_config_write(setup, command, refused):
     ],
     pytest.param("kong", "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f; git status",
                  "include.path", id="r4-2-kong-export-include"),
-    pytest.param("zoned", "git config --global x.y z", True, id="zoned-write"),
+    pytest.param("zoned", "git config --global x.y z", "git config --local KEY VALUE", id="zoned-write"),
     pytest.param("zoned", "git config --global --get user.name", False, id="zoned-read"),
     pytest.param("walled", "git config --global x.y z", True, id="walled-write"),
     pytest.param("walled", "git config --global --get user.name", False, id="walled-read"),

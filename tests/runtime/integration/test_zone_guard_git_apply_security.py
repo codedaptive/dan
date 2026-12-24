@@ -334,5 +334,7 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
     assert result.returncode == expected, result.stderr
     if expected:
         assert token in result.stderr
+        if token == "a name holding":
+            assert "name the path with literal words" in result.stderr
     else:
         assert result.stderr == ""

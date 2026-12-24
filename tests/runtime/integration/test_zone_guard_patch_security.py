@@ -101,3 +101,9 @@ def test_patch_security(guard, run_hook, seat, command, refused):
     else:
         assert result is not None
         assert refused in result
+        if refused == "strip count":
+            assert "use a literal strip count" in result
+        elif refused == "ed script":
+            assert "write the change with Edit" in result
+        elif refused == "holding `$` or a backtick":
+            assert "name the path with literal words" in result

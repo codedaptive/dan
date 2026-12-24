@@ -92,6 +92,7 @@ def test_diff_header_names(run_hook, flat_tree, command, old, new, expected, exp
     assert result.returncode == expected, result.stderr
     if expected_message is not None:
         assert expected_message in result.stderr
+        assert "remove NUL bytes" in result.stderr
         assert str(diff) in result.stderr
 
 
