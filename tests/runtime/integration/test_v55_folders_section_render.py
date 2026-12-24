@@ -14,3 +14,6 @@ def test_folders_section(runtime_session, tmp_path):
     text = runtime_session.folders_section(team, {"lanes": {}}, "seat")
     assert "todo.md" not in text
     assert "task list" in text
+    scratchpad_step = next(line for line in text.splitlines() if line.partition(". ")[0].isdigit()
+                           and f"`{tmp_path / 'scratchpad'}`" in line)
+    assert "`dan-tool-check-*`" in scratchpad_step
