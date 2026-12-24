@@ -7,7 +7,6 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.records import evidence, notices
 from dan.model.errors import JjError
-from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
@@ -60,19 +59,18 @@ def test_evidence_refusal(landing, code, capsys):
         assert exc.value is error
 
 
-@pytest.mark.parametrize("heads,answer,target,moved,unread", [
-    pytest.param(None, "other", "origin", True, False, id="origin-moved"),
-    pytest.param(None, "", "origin", False, True, id="origin-unread"),
-    pytest.param(None, "tip", "origin", False, False, id="origin-same"),
-    pytest.param("mirror", "tip", "mirror", False, False, id="mirror"),
-    pytest.param("mirror", "other", "mirror", True, False, id="mirror-moved"),
-    pytest.param("none", "tip", None, False, False, id="no-mirror"),
+@pytest.mark.parametrize("target,answer,moved,unread", [
+    pytest.param("origin", "other", True, False, id="origin-moved"),
+    pytest.param("origin", "", False, True, id="origin-unread"),
+    pytest.param("origin", "tip", False, False, id="origin-same"),
+    pytest.param("mirror", "tip", False, False, id="mirror"),
+    pytest.param("mirror", "other", True, False, id="mirror-moved"),
+    pytest.param("", "tip", False, False, id="no-mirror"),
 ])
-def test_finish_checks_heads(landing, heads, answer, target, moved, unread, capsys):
+def test_finish_checks_heads(landing, monkeypatch, target, answer, moved, unread, capsys):
     ports, team = landing
-    if heads is not None:
-        team.heads_remote = heads
-    ports.proc.programs["git"] = lambda call: (0, Result(0, b"url\n"))
+    heads = Mock(return_value=target)
+    monkeypatch.setattr(evidence, "mirror_target", heads)
     ports.git = Mock(return_value=SimpleNamespace(stdout=answer, returncode=0))
     row = {"g7_tested": "tip", "result_ids": []}
     if moved:
@@ -83,7 +81,8 @@ def test_finish_checks_heads(landing, heads, answer, target, moved, unread, caps
     else:
         assert evidence.wuji_published(ports, team, row, "verdict") == "tip"
         assert ("not read" in capsys.readouterr().err) == unread
-    if target is None:
+    heads.assert_called_once_with(ports, team)
+    if not target:
         ports.git.assert_not_called()
     else:
         assert ports.git.call_args.args == (team.repo, "ls-remote", target, "refs/heads/main")
