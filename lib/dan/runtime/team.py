@@ -134,6 +134,10 @@ class _TeamSessions:
         """The orchestrator and the managed assistants."""
         return ["orc", *[a for a in self.assistants if self.managed(a)]]
 
+    def seats(self):
+        """The orchestrator and every assistant, external ones too."""
+        return ["orc", *self.assistants]
+
     def orc_name(self):
         return seat_display(self.m, "orc", ())
 
@@ -191,7 +195,7 @@ class _TeamTiers:
 
     def assistant_home(self, name):
         a = self.assistants[name]
-        return self.session.expand(Path(a.get("home", a.get("worktree", ""))))
+        return self.session.expand(Path(a.get("home") or a.get("worktree", "")))
 
     def assistant_cwd(self, name) -> Path:
         if not self.managed(name) or not self.tier_of(name):
@@ -263,7 +267,7 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
         tiers = ("design",) if self.lab else ("design", "integration", "exchange")
         for n, a in self.assistants.items():
             if a.get("external"):
-                if not a.get("home", a.get("worktree")):
+                if not (a.get("home") or a.get("worktree")):
                     sys.exit(f"external assistant {n} needs `home`")
             elif a.get("tier") not in tiers and not a.get("home"):
                 sys.exit(f"assistant {n}: tier must be one of {', '.join(tiers)}, or set `home`")

@@ -53,6 +53,7 @@ def _launch_source(argv, name, model, env, settings, routing, error):
             validate_launch("claude", argv, {}, role=name, routing=routing)
         except ValueError as missing:
             return "--model", None, missing
+        return "--model", None, error
     try:
         route("claude", model, role=name, routing=routing)
     except ValueError:
