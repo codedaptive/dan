@@ -24,8 +24,10 @@ def move_zones(self, repo, origin, folders, *, approved=None, try_lock=None, pub
     """Move every zone's work and folder onto the published origin (SPEC v5.5 §9.2, §9.3); return each zone's ZoneMove.
 
     `ccwuji after-publish` takes the optional published zone ("zone/<z>") and --move for each other free zone.
-    With published None or "", every free zone is a --move. If the published zone is locked, or published is None
-    or "" and no zone is free, every zone is "later" and ccwuji does not run. A zone
+    With published None or "", every free zone is a --move, except one whose squash origin already holds: that zone
+    is left out of the call and is "refused", its error saying to name it as the published zone. If the published
+    zone is locked, or published is None or "" and no zone is left to move, every other zone is "later" and ccwuji
+    does not run. A zone
     ccwuji left in place is "conflicted" with the commit whose replay conflicts and its files, and a zone ccwuji found
     already paused in its folder is "conflicted" with no files; a zone whose folder
     ccwuji refused or failed is "failed"; a zone ccwuji's after-publish refused (exit 3, not busy, held-lock or a zone
@@ -57,6 +59,11 @@ def move_zones(self, repo, origin, folders, *, approved=None, try_lock=None, pub
         if published and not free(published):
             return moves
         outs = {key: _squash_out(self, repo, origin, key) for key in folders if key != published and free(key)}
+        landed = {key: out[0] for key, out in outs.items() if out and out[1] is None}
+        moves |= {key: ZoneMove("refused", {}, None, None,
+                                f"zone {_bare(key)}'s squash {commit} is on origin: name it as the published zone")
+                  for key, commit in landed.items()}
+        outs = {key: out for key, out in outs.items() if key not in landed}
         if not published and not outs:
             return moves
         called = [key for key in folders if key == published or key in outs]
@@ -90,15 +97,12 @@ def _bare(key):
 
 
 def _squash_out(self, repo, origin, key):
-    # (commit, stale) for the commit at ccwuji's squash ref when origin does not hold it, else None; rev-parse exits 1
-    # for a missing ref.
     try:
         commit = self.git.revision(repo, f"refs/wuji/squash/{_bare(key)}^{{commit}}", verify=True, quiet=True)
     except JjError:
         return None
-    # rev-list answers exit 0 either way, where merge-base --is-ancestor's "no" is exit 1, which _git raises.
     if not self.git.ahead(repo, origin, commit):
-        return None
+        return commit, None
     return commit, _stale(self, repo, origin, commit)
 
 
