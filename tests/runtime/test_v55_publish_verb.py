@@ -19,7 +19,7 @@ def test_cmd_publish(runtime_session, tmp_path, capsys, refusals):
     t = SimpleNamespace(repo=tmp_path / "repo", manifest=tmp_path / "team.toml")
     team = object()
     land = SimpleNamespace(Team=Mock(return_value=team),
-                           publish_refusals=Mock(return_value=refusals), ccwuji=Mock())
+                           publish_refusals=Mock(return_value=refusals), promote=Mock())
     session.ports.land_module = Mock(return_value=land)
 
     def git(request):
@@ -33,10 +33,10 @@ def test_cmd_publish(runtime_session, tmp_path, capsys, refusals):
             cmd_publish(session, t, SimpleNamespace())
         assert stopped.value.code == 1
         assert capsys.readouterr().out == "backporter: blocked\nsecurity: open\n"
-        land.ccwuji.assert_not_called()
+        land.promote.assert_not_called()
     else:
         cmd_publish(session, t, SimpleNamespace())
-        land.ccwuji.assert_called_once_with(["promote", "main", sha], t.repo)
+        land.promote.assert_called_once_with(t.repo, "main", sha)
     session.ports.land_module.assert_called_once_with()
     land.Team.assert_called_once_with(t.manifest, create=False)
     land.publish_refusals.assert_called_once_with(team, "main", "candidate")

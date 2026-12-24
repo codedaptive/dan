@@ -141,7 +141,7 @@ def runtime_ports(*, checkout=ROOT, run=None):
         return SimpleNamespace(Team=team_type(landing), append_findings=partial(append_findings, landing),
                                g1_outside_walls=partial(g1_outside_walls, ports=landing),
                                publish_refusals=partial(publish_refusals, landing),
-                               ccwuji=lambda *args, **kwargs: landing.history.codeteam_ccwuji(*args, **kwargs))
+                               promote=lambda repo, branch, commit: landing.history.wuji.promote(repo, branch, commit))
 
     files = LocalFiles()
     clock = SystemClock()

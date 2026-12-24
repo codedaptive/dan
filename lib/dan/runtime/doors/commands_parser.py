@@ -122,6 +122,7 @@ def commands_parser(usage: str | None) -> argparse.ArgumentParser:
         "a named feature with commits left over stays on exchange for a later set (R-291)",
     )
     sp.add_argument("features", nargs="+")
+    p("publish")
     p("discard")
     sp = p("approve")
     sp.add_argument("feature")
