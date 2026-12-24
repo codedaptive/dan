@@ -1,4 +1,4 @@
-"""Whether an index with no writer record is an idle Ting store."""
+"""Whether an index with no live writer is an idle Ting store."""
 from dan.zone.check_open_files import check_open_files
 from dan.zone.check_ting_schema import check_ting_schema
 

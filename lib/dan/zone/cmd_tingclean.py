@@ -1,4 +1,4 @@
-"""zone-tool tingclean: remove this checkout's disposable Ting index once its writer has stopped."""
+"""zone-tool tingclean: remove this checkout's disposable Ting index when no writer is live."""
 import sys
 from pathlib import Path
 
@@ -9,17 +9,14 @@ from dan.zone.check_index_files import check_index_files
 from dan.zone.check_quiesced import check_quiesced
 from dan.zone.check_reopened import check_reopened
 from dan.zone.check_ting_registered import check_ting_registered
-from dan.zone.check_ting_schema import check_ting_schema
 from dan.zone.check_unchanged import check_unchanged
 from dan.zone.check_writer_record import UNREADABLE, check_writer_record
 
-WAIT_SECONDS = 10
-POLL_SECONDS = 0.2
 IGNORE_HEADER = "# Ting data files"
 
 
 def cmd_tingclean(args, *, ports) -> int:
-    """Close Ting's handles on this checkout, then remove its index files and print the bytes reclaimed."""
+    """Unregister an idle checkout from Ting, then remove its index files and print the bytes reclaimed."""
     ccting = ports.env.get("CODETEAM_CCTING") or "ccting"
     try:
         root = Path(ports.git.root(str(ports.cwd)))
@@ -30,16 +27,14 @@ def cmd_tingclean(args, *, ports) -> int:
         if not snapshot:
             print(f"tingclean: 0 bytes reclaimed from {index}")
             return 0
-        recorded = "writer.pid" in ports.files.list_folder(index)
-        refusal = (_unproven(root, index, snapshot, recorded, ports) or _base_clone(root, ports)
-                   or check_quiesced(root, ports) or (recorded and check_ting_schema(root, index, ports))
+        refusal = (_unproven(root, index, snapshot, ports) or check_idle_ting_store(root, index, snapshot, ports)
+                   or _base_clone(root, ports) or check_quiesced(root, ports)
                    or check_ting_registered(root, ccting, ports) or _project_remove(root, ccting, ports))
     except GitError as error:
         return _fail(str(error).strip())
     if refusal:
         return _fail(refusal)
-    refusal = ((recorded and _wait_for_writer(root, index, ports))
-               or check_reopened(index, check_index_files(index, ports), ports)
+    refusal = (check_reopened(index, check_index_files(index, ports), ports)
                or check_unchanged(root, index, snapshot, ports))
     if refusal:
         return _fail(f"{refusal}; {root} is no longer registered with Ting: register it again with the kind and "
@@ -57,26 +52,24 @@ def _fail(message):
     return 1
 
 
-def _unproven(root, index, files, recorded, ports):
-    """Why the index is not shown to be Ting's for this root, or None."""
+def _unproven(root, index, files, ports):
+    """Why the index is in use or not shown to be Ting's for this root, or None."""
+    record = check_writer_record(index, ports) if index / "writer.pid" in files else UNREADABLE
     if not _has_ting_ignore(index, ports):
         reason = ".gitignore is not Ting's"
     elif index / "ccting.db" not in files:
         reason = "ccting.db is not this root's own database"
-    elif not recorded:
-        return check_idle_ting_store(root, index, files, ports)
+    elif "writer.pid" not in ports.files.list_folder(index):
+        return None
+    elif record in (None, UNREADABLE):
+        reason = "writer.pid cannot be read"
+    elif ports.proc.pid_alive(record[0]):
+        return f"{index} has a live writer (pid {record[0]} for {record[1]}); nothing removed"
+    elif ports.files.resolve(record[1]) != ports.files.resolve(root):
+        reason = f"writer.pid names {record[1]}"
     else:
-        reason = _writer_fault(root, index, files, ports)
-    return reason and f"{index} is not proven Ting's index for {root} ({reason}); nothing removed"
-
-
-def _writer_fault(root, index, files, ports):
-    record = check_writer_record(index, ports) if index / "writer.pid" in files else UNREADABLE
-    if record in (None, UNREADABLE):
-        return "writer.pid cannot be read"
-    if ports.files.resolve(record[1]) != ports.files.resolve(root):
-        return f"writer.pid names {record[1]}"
-    return None
+        return None
+    return f"{index} is not proven Ting's index for {root} ({reason}); nothing removed"
 
 
 def _has_ting_ignore(index, ports):
@@ -108,21 +101,6 @@ def _project_remove(root, ccting, ports):
         result = Result(127, stderr=str(error).encode())
     if result.returncode:
         return f"{ccting} project remove {root} failed (exit {result.returncode}): {result.error_text().strip()}"
-    return None
-
-
-def _wait_for_writer(root, index, ports):
-    """Why the writer still counts as live at the deadline, or None once it has stopped."""
-    deadline = ports.clock.monotonic() + WAIT_SECONDS
-    while record := check_writer_record(index, ports):
-        if record != UNREADABLE and not ports.proc.pid_alive(record[0]):
-            return None
-        if ports.clock.monotonic() >= deadline:
-            if record == UNREADABLE:
-                return f"{index / 'writer.pid'} cannot be read after {WAIT_SECONDS} s; nothing removed"
-            return (f"Ting's writer (pid {record[0]}) for {root} is still running after {WAIT_SECONDS} s; "
-                    "nothing removed")
-        ports.clock.sleep(POLL_SECONDS)
     return None
 
 
