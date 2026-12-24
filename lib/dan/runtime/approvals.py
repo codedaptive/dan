@@ -152,11 +152,11 @@ class Approvals(Resources):
         return {**self._review_values(t, self.land_cmd(t)), **self.approval_role_values(t)}
 
     def _review_values(self, t, L) -> dict[str, str]:
-        """The reviewer's review phrases (_SHORT), step 5, its comment-fix fallback and finding command rows, and the zone
-        coordinator's G5 and withdrawal text, for review_mode: the manifest's `review`, or "scripted" when the landing
-        tool approves, which takes the fix-forward text (approval_role_values replaces its `zone_kong_review`). The values
-        are filled here: render() fills keys in order and these come after `land` and `orc`, so a placeholder inside them
-        would stay unfilled."""
+        """The reviewer's review phrases (_SHORT), step 3's interface-flaw sentence, step 5, its comment-fix fallback and
+        finding command rows, and the zone coordinator's G5 and withdrawal text, for review_mode: the manifest's
+        `review`, or "scripted" when the landing tool approves, which takes the fix-forward text (approval_role_values
+        replaces its `zone_kong_review`). The values are filled here: render() fills keys in order and these come after
+        `land` and `orc`, so a placeholder inside them would stay unfilled."""
         reviewer = seat_name(t.m, "reviewer")
         send_back = review_mode(t) == "send-back"
         short = {k: pair[0 if send_back else 1] for k, pair in _SHORT.items()}
@@ -188,6 +188,9 @@ class Approvals(Resources):
                     f"`{L} finding <change> --zone <zone> --where <file> --severity <1-3> --kind convention --what "
                     '"small-files rule <n>: <what>"`.' + security
                 ),
+                "kong_interface_flaw": (
+                    "An interface flaw against the spec is a code finding: send it back with the others; nothing lands."
+                ),
                 "kong_fix_fails": "send it back (step 5).",
                 "kong_finding_rows": (
                     f"| Send code findings back | `{L} send-back <change> <commit> --finding <file:line> <severity> "
@@ -206,6 +209,10 @@ class Approvals(Resources):
         finding = f"`{L} finding <change> --zone <zone> --where <file:line> --severity"
         return {
             **short,
+            "kong_interface_flaw": (
+                "An interface flaw against the spec is filed as a boundary finding, severity 1, and you warn each calling "
+                "zone not to build on that interface until it is fixed; the squash still lands."
+            ),
             "kong_code_findings": (
                 "Code findings, other than security, never send the squash back: you never send code back. Approve the "
                 "squash (step 4); only a merge conflict (step 2) or failing landing tests stop a squash. An "
