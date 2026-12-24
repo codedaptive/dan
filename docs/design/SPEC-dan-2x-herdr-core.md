@@ -234,7 +234,7 @@ team's folder, and the manifest picks one.
 
 | Verb | What it does | What it replaces |
 |---|---|---|
-| `codeteam-question <manifest> ask`, `answered`, `withdraw`, `list`, `check` | Asks Bob a question. The arguments and rules are today's. | Nothing changes for the caller; its storage moves behind the port. |
+| `codeteam-question <manifest> ask`, `answered`, `withdraw`, `list`, `check` | Manages questions for Bob. Access is checked for the calling `CODETEAM_SESSION` before the store is touched: `list` and `check` need repo questions read access; `ask`, `answered` and `withdraw` need read-write. No seat or a display name alone is refused with exit 2. | Question storage moves behind the port. |
 | `codeteam2 handoff <manifest>` | Writes the calling seat's handoff from standard input. `--read [<seat>]` prints a seat's handoff. | Writing `ledger/reports/handoff.md` by hand, and the handoff entry in moot's journal. |
 | `codeteam2 decide <manifest> <subject> <text> [--by <who>]` | Records the decision on a subject. It replaces the decision already on that subject, which is kept as replaced. | The interim moot fact `decision <team> <subject>`. |
 | `codeteam2 decisions <manifest> [<words>] [--replaced]` | Lists the decisions whose subject holds the words, newest first. `--replaced` adds the replaced ones. | Searching moot's facts. |
