@@ -166,7 +166,7 @@ def test_check_slot_precedence_before_gates(team, check, slot, expected, monkeyp
         ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite/test_a.py || rc=1; exit $rc'")
     ], id="all-reached-group-drops-nested"),
     pytest.param("suite", ["sub/test_b.py"], ["suite/sub/test_b.py"], "unit", [
-        ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit only=sub/test_b.py' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; exit $rc'")
+        ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; exit $rc'")
     ], id="nested-only-reached"),
     pytest.param("suite", ["test_a.py", "sub/test_b.py"], ["suite/sub/test_b.py"], "unit", [
         ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit only=sub/test_b.py' -- sh -c 'rc=0; python3 -m pytest -q suite/sub/test_b.py || rc=1; exit $rc'")
