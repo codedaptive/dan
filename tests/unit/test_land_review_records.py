@@ -149,6 +149,5 @@ def test_command_text_preserves_newlines_exit_and_decoding_errors(ports, tmp_pat
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, probes, 'check_at', 'now', 'validation_rows')
     isolate(monkeypatch, search, 'validation_rows')
-    isolate(monkeypatch, queue, 'git')
     isolate(monkeypatch, squash, 'jj_failures', 'require_v55')
     isolate(monkeypatch, guard, 'git', 'now', 'save_record')
