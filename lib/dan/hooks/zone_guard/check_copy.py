@@ -1,4 +1,5 @@
 import os
+import re
 
 from dan.hooks.words.brace_words import brace_words
 from dan.hooks.zone_guard.check_write import check_write
@@ -67,9 +68,15 @@ def _literal_sources(ctx, words, cwd, how, destructive=False):
             check_write(ctx, p, cwd, how, literal=True, destructive=destructive)
 
 
+def _glued(ctx, arg):
+    if ctx.state.TILDE_QUOTES.get(arg) is True:
+        return glued_tilde(arg)
+    return re.sub(r"^(--[^=]+=|-[A-Za-z]+)~", r"\1./~", arg) if arg.startswith("-") else arg
+
+
 def check_copy(ctx, cmd, args, cwd):
     _check_copy(ctx, cmd, args, cwd)
-    glued = [glued_tilde(a) if ctx.state.TILDE_QUOTES.get(a) is True else a for a in args]
+    glued = [_glued(ctx, a) for a in args]
     if glued != args:
         _check_copy(ctx, cmd, glued, cwd)
 
