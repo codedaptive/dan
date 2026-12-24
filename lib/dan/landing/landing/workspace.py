@@ -1,32 +1,31 @@
 import hashlib
+import json
 import shlex
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
+from dan.failures.bounded_lock import bounded_lock
 from dan.landing.comment_only.entries import hang_settings
+from dan.landing.folders.lock_wait_deadline import lock_wait_deadline
 from dan.landing.positions.guard import record_positions
 from dan.landing.shared.commands import LAND_TOOL_ENV, command_text, die, git, out, run
 from dan.manifest.landing import jin2
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import locked
 
 
-class Lock:
-    """Hold a team's landing lock through one block, including exceptional exits."""
-
-    def __init__(self, ports: LandingPorts, team):
-        self.files = ports.files
-        self.path = team.dir / "lock"
-        self.token = None
-
-    def __enter__(self):
-        self.token = self.files.lock(self.path, mode=0o666, truncate=True)
-        return self
-
-    def __exit__(self, *exc):
-        self.files.unlock(self.token)
-        self.token = None
+@contextmanager
+def Lock(ports: LandingPorts, team: Team) -> Iterator[None]:
+    """Hold a team's landing lock through one block, including exceptional exits. The holder's pid is kept in the
+    lock file, and a wait past the team's deadline is reported as a tool fault."""
+    with bounded_lock(ports.files, ports.clock, team.dir / "lock", log=fault_log_path(ports.home),
+                      bound=lock_wait_deadline(team), mode=0o666, truncate=True) as token:
+        ports.files.write_locked(token, json.dumps({"pid": ports.pid}))
+        yield
 
 
 def integration_holders(ports: LandingPorts, team):
