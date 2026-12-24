@@ -1554,6 +1554,25 @@ The request name is that folder's name. Before reading, the hook renames the fil
 `<request>.hotfix-notice.shown`; if the rename fails, nothing is shown. A later notice is a new
 `<request>.hotfix-notice` and is shown in turn. Without the team root or lane in the hook's environment, nothing is shown.
 
+### bin/codeteam-land: docs landing and staged squashes
+
+`docs-land <wo> [--job ID]` squashes a staff-as-orc docs request alone. When
+`--job` is given, it notes the job and squash in `land/docs-landed.jsonl`
+before the approval checks; a note failure is reported on stderr. A refused
+squash is withdrawn, but its note remains. The first failing check is named:
+no request commits, a subject without the `docs: follow squash` prefix, a
+squash that is not comment-only, or a squash that does not merge cleanly.
+Published docs rows in that file carry `id`, `time`, `commit`, `squash`,
+`kind` and `job`; the reader skips notes without an `id` and returns an empty
+list when the file is missing. `kind` is `fix` for a review-fix job and `docs`
+otherwise.
+
+While a zone's squash is a landed, unpublished integration member, `squash`
+refuses its rework and `approve` refuses a different patch, both with exit 5.
+An approval at another commit with the same patch is re-recorded for the
+landed member. Send-back remains available; after publication or back-out the
+rework and approval restrictions no longer apply.
+
 ### bin/codeteam-land: the review after each publish (v5.5; R-36, S-29)
 
 Nagatha reviews each published squash (SPEC v5.5 §9 step 6, R-36). The squash's change ID stands where v5.4 has the
@@ -2346,7 +2365,7 @@ use the published fallback.
     (`bin/land_v55/zone_boundary.py`). `wo-cut` sets it to `base`. Each `join` records it again from the zone commit read
     under the ZIT lock, through `zone_boundary(rec, zone)`: a request never joined (no `joined` in its record) gets the zone commit; for
     a request joined before, the recorded boundary stays when that zone commit is one of the request's own commits, or
-    when the request has own commits and all are already on the zone, and otherwise it becomes the zone commit. A record with none reads `base` in its place until a `join` records it. The zone folder's add or widen, the request folder's add and its widen each wait with no deadline while ccwuji's folders lock is held (`ccwuji_folder_retry`).
+    when the request has own commits and all are already on the zone, and otherwise it becomes the zone commit. A record with none reads `base` in its place until a `join` records it. After zone moves, each live unjoined request in a moved zone, held requests included, follows its folder's settled ccwuji base when that base changed and is an ancestor of both the folder's HEAD and `zone/<zone>`. A paused replay, missing or unreadable folder, failed ancestry check, or record that vanished, joined or changed tree leaves its boundary unchanged; the original `base` is not changed. Per-record failures are reported without hiding a zone-move failure. The zone folder's add or widen, the request folder's add and its widen each wait with no deadline while ccwuji's folders lock is held (`ccwuji_folder_retry`).
   - **`join WO`** (`bin/land_v55/cmd_join.py`) first runs `bin/land_v55/carry_receipts.py`: on a team that runs ccjin (as selected below), when every path git's status lists is under `validation/jin/`, they are saved with one
     `ccwuji save receipts` naming each path, and the join brings that commit with the request's commits; a folder with any other unsaved change is not saved and join refuses it as
     uncommitted, and a refused save fails the join (exit 1). On a Jin team, when the zone tip is not an ancestor of the request's HEAD, join first rebases the request onto that tip and then proves it there; `zone_boundary` becomes that tip only after a clean move. Then, under the zone's ZIT lock, `codeteam_jj.join` brings the request's last commit onto the zone and the record is saved with `zone_boundary`. It prints `joined WO:
