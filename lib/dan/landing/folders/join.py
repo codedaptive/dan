@@ -9,6 +9,7 @@ from dan.landing.folders.changes import uncommitted
 from dan.landing.folders.checks import carry_tool_check, require_tool_check
 from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.join_state import JoinState
 from dan.landing.folders.rebase import pass_stands
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
@@ -58,73 +59,13 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
     wo, bookmark = rec["wo"], rec["bookmark"]
     seen = _join_view(ports, team, rec)
     with jj_failures(ports, f"join {wo}"), ExitStack() as locks:
-        for zone in seen[1]:
-            locks.enter_context(ports.history.zit_lock(team.repo, f"zone/{zone}"))
-        partners, zones, landing_set = _join_view(ports, team, rec)
-        if (partners, zones, landing_set) != seen:
-            die(ports, f"join {wo}: the landing set changed during the join; nothing was rewritten; join again",
-                     GATE)
-        zone_before = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
-        current = jin2(team.m)
-        rebase_first = current and git(
-            ports, rec["tree"], "merge-base", "--is-ancestor", zone_before, "HEAD", check=False
-        ).returncode != 0
-        if not rebase_first:
-            rec["zone_boundary"] = zone_boundary(ports, rec, zone_before)
-            if current:
-                request_gate(ports, team, rec, zone_before)
+        partners = _lock_partners(ports, team, rec, locks, seen, wo)
+        state, current = _prepare_join(ports, team, rec, wo, bookmark, partners)
         before = _partner_status(ports, rec["tree"]) if partners and not current else None
-
-        def join():
-            tree = rec["tree"]
-            tip = git(ports, tree, "rev-parse", "HEAD").stdout.strip()
-            try:
-                answer = ports.history.join(team.repo, tree, "@-", bookmark,
-                                            lock=lambda _path: nullcontext(),
-                                            with_=tuple(ports.wuji_partner(word) for word in partners),
-                                            **ports.join_base(rec.get("base")))
-            finally:
-                if partners and (base := ports.wuji_base(tree)):
-                    rec["base"] = base
-                    if not rebase_first:
-                        rec["zone_boundary"] = base
-            if answer.status in ("moved", "conflicted"):
-                rec["rebases"] = rec.get("rebases", 0) + 1
-            if not partners and answer.status == "moved" and not answer.conflicts:
-                rec["base"] = zone_before
-            if ports.not_joined(answer, tree, bookmark, zone_before, tip):
-                rec.pop("joined", None)
-                team.save_wo(rec)
-                print(f"not-joined {wo}: {bookmark} stayed at {zone_before}; tip {tip}; kept folder {tree}")
-                sys.exit(1)
-            return answer
-
         try:
-            result = join()
             if current:
-                for attempt in range(2):
-                    if result.status != "moved" or result.conflicts:
-                        break
-                    if rebase_first:
-                        rec["zone_boundary"] = zone_before
-                        rebase_first = False
-                    team.save_wo(rec)
-                    tip = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
-                    request_gate(ports, team, rec, tip)
-                    team.save_wo(rec)
-                    if attempt or not carry_tool_check(ports, team, rec, row):
-                        break
-                    result = join()
-                return result
-            if not pass_stands(ports, team, rec, before, result):
-                return result
-            team.save_wo(rec)
-            if carry_tool_check(ports, team, rec, row):
-                return join()
-            _sync_warning(wo, result)
-            print(f"moved {wo}: rebased onto {bookmark}; tool-check not carried (own diff changed, or the line naming "
-                  "it says why); run tool-check and the request's tests again, then join again")
-            sys.exit(GATE)
+                return _join_with_proof(ports, team, rec, row, state)
+            return _join_with_pass(ports, team, rec, row, state, before)
         except JjError as error:
             ports.exit_on_paused(f"join {wo}", error)
             answer = error.answer
@@ -134,6 +75,89 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
         print(f"refused {wo}: partner {answer['partner']} conflicts in {', '.join(answer.get('files', ()))}; "
               "nothing moved; resolve with the partner, then join again")
         sys.exit(GATE)
+
+
+def _lock_partners(
+    ports: LandingPorts, team: Team, rec: dict, locks: ExitStack,
+    seen: tuple[list[str], list[str], tuple | None], wo: str,
+) -> list[str]:
+    for zone in seen[1]:
+        locks.enter_context(ports.history.zit_lock(team.repo, f"zone/{zone}"))
+    partners, zones, landing_set = _join_view(ports, team, rec)
+    if (partners, zones, landing_set) != seen:
+        die(ports, f"join {wo}: the landing set changed during the join; nothing was rewritten; join again", GATE)
+    return partners
+
+
+def _prepare_join(
+    ports: LandingPorts, team: Team, rec: dict, wo: str, bookmark: str, partners: list[str],
+) -> tuple[JoinState, bool]:
+    zone_before = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
+    current = jin2(team.m)
+    rebase_first = current and git(
+        ports, rec["tree"], "merge-base", "--is-ancestor", zone_before, "HEAD", check=False
+    ).returncode != 0
+    if not rebase_first:
+        rec["zone_boundary"] = zone_boundary(ports, rec, zone_before)
+        if current:
+            request_gate(ports, team, rec, zone_before)
+    return JoinState(wo, bookmark, partners, zone_before, rebase_first), current
+
+
+def _join_once(ports: LandingPorts, team: Team, rec: dict, state: JoinState):
+    tree = rec["tree"]
+    tip = git(ports, tree, "rev-parse", "HEAD").stdout.strip()
+    try:
+        answer = ports.history.join(team.repo, tree, "@-", state.bookmark,
+                                    lock=lambda _path: nullcontext(),
+                                    with_=tuple(ports.wuji_partner(word) for word in state.partners),
+                                    **ports.join_base(rec.get("base")))
+    finally:
+        if state.partners and (base := ports.wuji_base(tree)):
+            rec["base"] = base
+            if not state.rebase_first:
+                rec["zone_boundary"] = base
+    if answer.status in ("moved", "conflicted"):
+        rec["rebases"] = rec.get("rebases", 0) + 1
+    if not state.partners and answer.status == "moved" and not answer.conflicts:
+        rec["base"] = state.zone_before
+    if ports.not_joined(answer, tree, state.bookmark, state.zone_before, tip):
+        rec.pop("joined", None)
+        team.save_wo(rec)
+        print(f"not-joined {state.wo}: {state.bookmark} stayed at {state.zone_before}; tip {tip}; kept folder {tree}")
+        sys.exit(1)
+    return answer
+
+
+def _join_with_proof(ports: LandingPorts, team: Team, rec: dict, row: dict, state: JoinState):
+    result = _join_once(ports, team, rec, state)
+    for attempt in range(2):
+        if result.status != "moved" or result.conflicts:
+            break
+        if state.rebase_first:
+            rec["zone_boundary"] = state.zone_before
+            state.rebase_first = False
+        team.save_wo(rec)
+        tip = git(ports, rec["tree"], "rev-parse", state.bookmark).stdout.strip()
+        request_gate(ports, team, rec, tip)
+        team.save_wo(rec)
+        if attempt or not carry_tool_check(ports, team, rec, row):
+            break
+        result = _join_once(ports, team, rec, state)
+    return result
+
+
+def _join_with_pass(ports: LandingPorts, team: Team, rec: dict, row: dict, state: JoinState, before: dict | None):
+    result = _join_once(ports, team, rec, state)
+    if not pass_stands(ports, team, rec, before, result):
+        return result
+    team.save_wo(rec)
+    if carry_tool_check(ports, team, rec, row):
+        return _join_once(ports, team, rec, state)
+    _sync_warning(state.wo, result)
+    print(f"moved {state.wo}: rebased onto {state.bookmark}; tool-check not carried (own diff changed, or the line "
+          "naming it says why); run tool-check and the request's tests again, then join again")
+    sys.exit(GATE)
 
 
 def _partner_status(ports: LandingPorts, tree: str) -> dict | None:

@@ -50,7 +50,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              (a git or ccwuji failure, a bad config or an OS error; on stderr as
                                              `folder-widen <WO>: <error>`), 5 a refusal while reading the target
   codeteam-land MANIFEST drain-check [--json]   [land] v55: name what still holds the team from its quiet point (SPEC v5.5 §11 step 2); read only; exit 0 nothing open, 3 something open
-  codeteam-land MANIFEST layout [--all]         report layout drift on the base; --all includes untracked files in zone folders
+  codeteam-land MANIFEST layout [--all]         report layout drift on the base and manifest entries with no place;
+                                             --all includes untracked files in zone folders
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
                                              paused, or the request or its zone is in a landing set;

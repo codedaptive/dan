@@ -1,19 +1,17 @@
 import json
-import re
 from pathlib import Path
 
 from dan.failures.integration import step_failed
+from dan.landing.landing.zone_verdict import ZONE_VERDICT
 from dan.landing.queue.timing import is_test_step
 from dan.ports.landing import LandingPorts
-
-_VERDICT = re.compile(r"zone-test: (HUNG(?=$|:| \()|(?:PASS|FAIL|BROKEN|SKIPPED)(?=$|[ :(]))")
 
 
 def step_fault(ports: LandingPorts, folder: Path, result: dict) -> str | None:
     if not step_failed(result["outcome"]):
         return None
     for line in reversed(result["text"].splitlines()):
-        if verdict := _VERDICT.match(line.strip()):
+        if verdict := ZONE_VERDICT.match(line.strip()):
             if verdict[1] == "BROKEN":
                 return "zone-test: BROKEN"
             break

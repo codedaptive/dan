@@ -82,7 +82,7 @@ def _landing(ports: LandingPorts, team: Team) -> dict:
         rec = _read(ports, team)
         live = without_dead_g7(ports, rec)
         if "g7_started" in live:
-            die(ports, f"g7-run: combined integration tests started at {live['g7_started']} "
+            die(ports, f"combined-tests-run: combined integration tests started at {live['g7_started']} "
                        f"(combined-tests run pid {live['g7_pid']}) still run")
         if jin2(team.m):
             for key in (
