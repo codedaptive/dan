@@ -16,6 +16,8 @@ def _default_answers(session: Session, missing: list[str], record: dict) -> tupl
     top = {"mirror_remote": remote} if remote and "mirror_remote" in missing else {}
     for key, value in (branches | top).items():
         Output.say_line(session, f"{key} = {value}")
+    if not remote and "mirror_remote" in missing:
+        Output.say_line(session, "mirror_remote = private mirror")
     return branches, top
 
 
