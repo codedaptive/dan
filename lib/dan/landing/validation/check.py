@@ -9,6 +9,7 @@ from dan.landing.comment_only.entries import hang_settings
 from dan.landing.landing.workspace import team_env
 from dan.landing.shared.commands import git, now
 from dan.paths.env_name import env_name
+from dan.paths.old_stored_names import OLD_STORED
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.testsel.kinds import kinds_by_name
@@ -71,10 +72,8 @@ def check_at(ports: LandingPorts, team: Team, a: dict, h: str, group: str, befor
     dest = a["path"] if a.get("local") else f"{a['host']}:{a['path']}"
     if (prefix := tier_host(ports, a)) is not None and not a.get("toolchain_fp"):
         return {"hash": h, "result": "toolchain", "detail": _unpinned_detail(ports, a), "time": now(ports)}
-    # --no-verify: a transport to codeteam's own check clone, not a push of the product (its pre-push gates and LFS
-    # upload are for GitHub). --receive-pack is per push, not in GIT_SSH_COMMAND, which every push shares.
     receive = [] if prefix is None else [f"--receive-pack={prefix} git-receive-pack"]
-    push = git(ports, team.repo, "push", "-q", "--force", "--no-verify", *receive, dest, f"{h}:refs/codeteam/check/{h[:12]}",
+    push = git(ports, team.repo, "push", "-q", "--force", "--no-verify", *receive, dest, f"{h}:{OLD_STORED.check_ref_prefix}{h[:12]}",
                check=False)
     if push.returncode:
         res = {"hash": h, "result": "error", "detail": f"push to {a['host']} failed: {push.stderr.strip()[:300]}"}

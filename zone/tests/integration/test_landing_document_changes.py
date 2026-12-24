@@ -7,6 +7,7 @@ from unittest.mock import Mock, call
 import pytest
 from dan.testing.landing_folders import finished  # noqa: F401
 from dan.landing.review import documents
+from dan.paths.old_stored_names import OLD_STORED
 from dan.testing.landing_review import review_case
 
 
@@ -41,7 +42,7 @@ def test_doc_fix_moves_only_current_pending_review(shared_files, monkeypatch, ca
         return
 
     documents.cmd_doc_fix(team, args, ports=ports)
-    assert commit.call_args.args[2] == "Correct documentation\n\nMade-By: codeteam-land doc-fix\nDoc-fix-by: Kong\n"
+    assert commit.call_args.args[2] == f"Correct documentation\n\nMade-By: {OLD_STORED.made_by} doc-fix\nDoc-fix-by: Kong\n"
     assert team.wo("docs") == dict(rec, tip="new", doc_fixes=["new"], files=["src/lib.rs", "new.md"])
     assert json.loads(shared_files.read_text(review)) == dict(row, tip="new")
     assert json.loads(shared_files.read_text(queue)) == dict(entry, tip="new")
