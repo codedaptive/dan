@@ -15,7 +15,8 @@ def cctao_check_run(
 ) -> TextResult:
     """Run `codeteam-slot cctao check ...` at top, comparing with base or, with added_lines, checking only lines added
     since base; return the finished process (cctao's own stdout, stderr and exit) whatever its exit code. Paths are
-    passed relative to top; no paths checks the whole tree.
+    passed relative to top; no paths checks the whole tree. In a request folder, tool-check supplies the request's
+    added or changed files by default.
 
     codeteam-slot is found by share's find_tool: on PATH, then in ~/.local/bin. Raises RuntimeError naming both places
     and ending "(tool fault)" when it is in neither (nothing is run; bare cctao is never run instead), or when the run

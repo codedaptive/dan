@@ -3,14 +3,22 @@ from pathlib import Path
 
 from dan.landing.owners.paths import contract_consumers
 from dan.landing.reach.paths import declared_deps, in_scope
+from dan.landing.reach.unscoped_answer import unscoped_answer
+from dan.landing.shared.commands import git
 from dan.paths.owners import longest_owners
 from dan.paths.testfile_rules import is_test_file
 from dan.ports.landing import LandingPorts
 from dan.testsel.scope import documents_only
 from dan.zone.storage import children, is_file
+from dan.zone.workspace import cargo_package_folders
 
 
-def reach(ports: LandingPorts, team, tree, files, base: str | None = None):
+def reach(ports: LandingPorts, team, tree, files, base: str | None = None) -> list[str]:
+    return reach_with_unplaced(ports, team, tree, files, base)[0]
+
+
+def reach_with_unplaced(ports: LandingPorts, team, tree, files,
+                        base: str | None = None) -> tuple[list[str], list[tuple[str, str]]]:
     """The zones whose tests the change reaches: the zones that hold a changed file, and every zone whose package
     depends on one of them directly by path (Bob, 2026-11-09: change X and B calls X, test X and B, not A, which
     calls B; zone-tool's scope at depth 1). A zone folder with no package manifest has the whole tree as its scope,
@@ -22,9 +30,9 @@ def reach(ports: LandingPorts, team, tree, files, base: str | None = None):
     the longest owned entry (longest_owners), so every tied zone runs its tests (moot fact 23bfaa91): their own test
     targets read it, not every package whose scope covers its folder (D491).
     A file in no zone's scope reaches no zone (D486, D615, unscoped_reach), except a Cargo.lock: it reaches the zones
-    holding the crates it changes since `base`, or no zones if those crates are unknown. A contract file
-    ([land.contracts]) reaches its consumers whatever else it reaches, test file or not. [land] reach = "chain" follows
-    every package through the dependency chain."""
+    holding the crates it changes since `base`.
+    A contract file ([land.contracts]) reaches its consumers whatever else it reaches, test file or not.
+    [land] reach = "chain" follows every package through the dependency chain."""
     zt = ports.zone_tool()
     root = Path(tree)
     depth = None if team.c("reach", "direct") == "chain" else 1
@@ -86,10 +94,32 @@ def reach(ports: LandingPorts, team, tree, files, base: str | None = None):
         return {z for z, cl in closures.items() if any(in_scope(f, c) for c in cl)}
 
     test_globs = team.c("test_globs", [])
+    unplaced = set()
     for f in files:
         tied = longest_owners(team.zones, f, in_scope) if is_test_file(f, test_globs) else set()
-        if tied:
-            hit |= tied
+        if zones := tied or owners(f):
+            hit |= zones
             continue
-        hit |= owners(f) or ports.unscoped_reach(tree, f, base, docs, owners) or set()
-    return sorted(hit)
+        zones, cause = unscoped_answer(ports, tree, f, base, docs, owners)
+        hit |= zones or set()
+        if zones is None and not ports.files.exists(root / f):
+            cause = _deleted_lock(ports, root, f, base)
+        if cause is not None:
+            unplaced.add((f, cause))
+    return sorted(hit), sorted(unplaced)
+
+
+def _deleted_lock(ports: LandingPorts, root: Path, f: str, base: str | None) -> str | None:
+    path = root / f
+    if path.name != "Cargo.lock":
+        return None
+    if not cargo_package_folders(path.parent, walk=ports.files.walk, is_file=partial(is_file, ports=ports),
+                                 read=ports.files.read_text):
+        return None
+    if base is None:
+        return "missing with no base and crates remaining"
+    if git(ports, str(root), "rev-parse", "--verify", "-q", f"{base}^{{commit}}", check=False).returncode:
+        return f"base {base} unreadable"
+    if git(ports, str(root), "cat-file", "-e", f"{base}:{f}", check=False).returncode:
+        return None
+    return f"deleted since {base} with crates remaining"

@@ -11,7 +11,7 @@
 - Keep Jin 1 level selection for deleted inputs — tests/unit/test_landing_proof.py::test_level_selection_for_deleted_inputs
 - Refresh only failed Jin 1 receipts — tests/unit/test_landing_proof.py::test_fresh_only_repeats_failed_receipts
 - Retain held Jin 1 receipts until taken — tests/unit/test_landing_proof.py::test_held_receipts_survive_until_taken
-- Match legacy covers at the path boundary — tests/unit/test_landing_membership.py::test_in_cover
+- Match legacy covers at the path boundary — zone/tests/integration/test_landing_membership.py::test_in_cover
 - A partial batch cannot authorize either G7 verdict — tests/unit/test_landing_proof.py::test_partial_g7_cannot_authorize_either_verdict
 - A failed proof leaves result IDs without a passing marker — tests/unit/test_landing_proof.py::test_failed_g7_keeps_ids_without_a_passing_marker
 - Honor counted flaky receipts and explicit fresh selection on Jin 1 — tests/unit/test_landing_proof.py::test_refresh_policy

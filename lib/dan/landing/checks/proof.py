@@ -2,13 +2,16 @@
 
 from pathlib import Path
 
+from dan.landing.checks.claim_proof_folder import claim_proof_folder
+from dan.landing.checks.drop_proof_tree import drop_proof_tree
 from dan.landing.checks.proof_cause import proof_cause
+from dan.landing.checks.sweep_proof_trees import sweep_proof_trees
 from dan.landing.checks.tool_fault import ToolFault
-from dan.landing.folders.ting_index import forget_folder, index_folder
+from dan.landing.folders.ting_index import index_folder
 from dan.landing.landing.workspace import team_env
 from dan.landing.queue.followups import report_proof_time
 from dan.landing.shared.commands import GATE, die
-from dan.model.errors import GitError, JinError
+from dan.model.errors import JinError
 from dan.model.jin import Proof, TestResult
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam
@@ -94,29 +97,15 @@ def prove_at(
     repo = str(team.repo)
     ports.git_history.prune_worktrees(repo)
     scratch = Path(ports.files.temporary_folder(prefix="dan-proof-"))
-    tree = scratch / "tree"
     try:
+        claim_proof_folder(ports, scratch)
+        sweep_proof_trees(ports, repo)
+        tree = scratch / "tree"
         ports.git_history.add_worktree(repo, str(tree), commit, detached=True)
-        try:
-            index_folder(ports, tree)
-            return gate(ports, team, tree, level=level, base=base, faults=faults)
-        finally:
-            forget_folder(ports, tree)
-            _remove_proof_tree(ports, repo, tree)
+        index_folder(ports, tree)
+        return gate(ports, team, tree, level=level, base=base, faults=faults)
     finally:
-        ports.files.discard_folder(scratch)
-
-
-def _remove_proof_tree(ports: LandingPorts, repo: str, tree: Path) -> None:
-    try:
-        ports.git_history.remove_worktree(repo, str(tree), force=1)
-    except GitError as error:
-        warning = f"Proof worktree cleanup failed: {error}"
-        try:
-            ports.git_history.prune_worktrees(repo)
-        except GitError as prune_error:
-            warning += f"; prune failed: {prune_error}"
-        ports.emit(" ".join(warning.splitlines()), file=ports.stderr())
+        drop_proof_tree(ports, repo, scratch, ports.files.discard_folder)
 
 
 def _cannot_run(ports, team, detail):

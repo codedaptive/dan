@@ -1,9 +1,15 @@
 # codechi:test zut
 """Classify the outer verdict and distinguish infrastructure stops from test failures."""
 from unittest.mock import patch
+
+import pytest
+from dan.failures.read_faults import read_faults
 from dan.landing.landing import outcomes
-from landing_cases import memory
 from dan.landing.landing.outcomes import stopped_by
+from dan.landing.landing.steps import step_results
+from dan.model.process import Result
+from dan.paths.fault_log import fault_log_path
+from dan.testing.landing_folders import memory
 
 
 def test_stopped_by():
@@ -43,9 +49,7 @@ FAIL = "zone-test: FAIL (exit 1); record /r.json"
 SKIPPED = "zone-test: SKIPPED (no check at this level)"
 
 
-def test_step_outcome():
-    ports = memory()
-    cases = [
+@pytest.mark.parametrize("row_id,code,output,records_pass,expected", [
         ("nested_hung_pass", 0, HUNG + "\n" + PASS, False, "PASS"),
         ("nested_hung_fail", 1, HUNG + "\n" + FAIL, False, "FAIL"),
         ("nested_hung_broken", 1, HUNG + "\nzone-test: BROKEN (exit 1); record /r.json", False, "FAIL"),
@@ -64,7 +68,37 @@ def test_step_outcome():
         ("skipped_line_then_fail", 2, SKIPPED + "\n" + FAIL, False, "FAIL"),
         ("skipped_line_then_pass", 2, SKIPPED + "\n" + PASS, True, "PASS"),
         ("fail_then_skipped_line", 2, FAIL + "\n" + SKIPPED, False, "SKIPPED"),
-    ]
-    for row_id, code, output, records_pass, expected in cases:
-        with patch.object(outcomes, "records_pass", return_value=records_pass):
-            assert outcomes.step_outcome(ports, code, output) == expected, row_id
+        ("refused_record_exit_0", 0, "zone-test: REFUSED (exit 5); record /tree/r.json", False, "REFUSED"),
+        ("refused_record_exit_2", 2, "zone-test: REFUSED (exit 5); record /tree/r.json", False, "REFUSED"),
+        ("refused_zone_line_exit_2", 2, "zone-test: REFUSED: no check", False, "REFUSED"),
+        ("refused_line_exit_5", 5, "REFUSED: no check", False, "REFUSED"),
+        ("refused_line_exit_0", 0, "REFUSED: no check", False, "PASS"),
+        ("refused_exit_124", 124, "zone-test: REFUSED: no check", False, "HUNG"),
+        ("refused_then_hung", 2, "zone-test: REFUSED: no check\n" + HUNG, False, "HUNG"),
+    ])
+def test_step_outcome(row_id, code, output, records_pass, expected):
+    ports = memory()
+    ports.files.write_text("/tree/r.json", '{"result": "REFUSED", "reason": "REFUSED: no check"}')
+    with patch.object(outcomes, "records_pass", return_value=records_pass):
+        assert outcomes.step_outcome(ports, code, output) == expected, row_id
+
+
+@pytest.mark.parametrize("code,output,reason,tool,outcome", [
+    pytest.param(0, "zone-test: REFUSED (exit 5); record /tree/r.json", "REFUSED: ccjin unavailable", "ccjin",
+                 "REFUSED", id="record"),
+    pytest.param(5, "zone-test: REFUSED: no check", "REFUSED: no check", "ccdan", "REFUSED", id="line"),
+    pytest.param(1, "test failed", None, None, "FAIL", id="fail"),
+    pytest.param(0, "test passed", None, None, "PASS", id="pass"),
+])
+def test_step_results(code, output, reason, tool, outcome):
+    ports = memory()
+    ports.home = "/home/test"
+    ports.files.write_text("/tree/r.json", '{"result": "REFUSED", "reason": "REFUSED: ccjin unavailable"}')
+    ports.proc.programs["/bin/sh"] = lambda req: (1, Result(code, output.encode()))
+    (result,) = step_results(ports, "/tree", [("check", "cmd")], {})
+    assert result["outcome"] == outcome
+    assert result.get("refused") == reason
+    faults = read_faults(ports.files, fault_log_path(ports.home), 0, float("inf"))
+    assert [(fault.reason, fault.folder, fault.tool) for fault in faults] == (
+        [(reason, "/tree", tool)] if reason else []
+    )

@@ -6,6 +6,7 @@ from dan.landing.comment_only.entries import entry_members
 from dan.landing.docs_pass.assessment import docs_pass
 from dan.landing.queue.followups import close_slow_followups, zone_session
 from dan.landing.shared.commands import git, now
+from dan.landing.shared.tool_made import tool_made
 from dan.ports.landing import LandingPorts
 
 from .features import after_landing
@@ -53,8 +54,7 @@ def record_landing_members(team, entry: dict, old: str, recs: dict[str, dict],
 
 
 def member_bookkeeping(team, rec: dict, row: dict, *, ports: LandingPorts) -> None:
-    # A bookkeeping error is recorded, not a reason to undo code that has landed.
-    if not (rec.get("made_by") == "codeteam-land" and rec["wo"].startswith("docs-stamp-")):
+    if not (tool_made(rec.get("made_by")) and rec["wo"].startswith("docs-stamp-")):
         try:
             docs_pass(ports, team, row, rec)
         except Exception as ex:  # noqa: BLE001 — retain the landed result and record any follow-up failure

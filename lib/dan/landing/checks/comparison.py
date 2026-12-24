@@ -13,6 +13,9 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.publication.reset as publication_reset
+from dan.landing.checks.base_mark import base_mark
+from dan.landing.checks.base_result import base_result
+from dan.landing.checks.failure_names import failure_names
 from dan.landing.checks.jin_again import jin_again
 from dan.landing.checks.jin_base_run import jin_base_run
 from dan.landing.checks.placed_ids import placed_ids
@@ -23,20 +26,28 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def _rerun(
-    ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict], *, exact: bool = False
-) -> list[dict]:
+def _rerun(ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict]) -> list[dict]:
     run = checks_failures.rerun_g7_steps(ports, team, folder, rec, entries)
-    return checks_failures.failing_entries(entries, run, exact=exact)
+    return checks_failures.failing_entries(entries, run)
 
 
 def base_run(ports: LandingPorts, team: Team, rec: dict, folder: Path) -> tuple[list[dict], bool]:
+    """The G7 failures that do not fail the same way on the base, each marked by base_mark with what the base
+    showed for it."""
     comparable = placed_ids(ports, team, folder, rec)
     publication_reset.reset_landing(ports, team, rec, folder)
-    matched = _rerun(ports, team, folder, rec, comparable, exact=True) if comparable else []
+    answered: set[str] = set()
+    run = checks_failures.rerun_g7_steps(ports, team, folder, rec, comparable, answered) if comparable else []
+    ran = [row for row in run if row["step"] not in answered]
+    matched = checks_failures.failing_entries(comparable, ran, exact=True)
     if matched:
-        ports.emit(f"G7 on the base: {_named(matched)} fail there too")
-    return [entry for entry in rec["g7_failures"] if entry not in matched], True
+        ports.emit(f"G7 on the base: {failure_names(matched)} fail there too")
+    passing = [entry for entry in rec["g7_failures"] if entry not in matched]
+    for entry in passing:
+        entry.pop("base", None)
+        entry.pop("base_failed", None)
+        base_mark(entry, entry in comparable, answered, ran)
+    return passing, True
 
 
 def off_path_failure(
@@ -57,14 +68,14 @@ def off_path_failure(
         publication_reset.reset_landing(ports, team, rec, folder)
     members = landing_membership.landing_members(rec)
     if "batch" not in rec:
-        _send_back(ports, team, [rec], passing)
+        _send_back(ports, team, [rec], passing, phrase=base_result(passing))
         checks_owed.file_placeless(ports, team, rec)
         return
     groups = _groups(members)
     runs = _one_out(ports, team, rec, folder, step, passing, groups, again=again)
     if runs is None:
         return
-    because = f"G7: {_named(passing)} fail with the batch and pass on the base"
+    because = f"G7: {failure_names(passing)} fail with the batch and {base_result(passing)}"
     for member in members:
         landing_holds.hold_squash(ports, team, member["change_id"], because)
     checks_owed.file_placeless(ports, team, rec)
@@ -78,8 +89,8 @@ def off_path_failure(
     team.notify(
         folders_coordinators.zone_coordinator(team, "orc"),
         "REQUEST",
-        f"G7 batch {ids}: {_named(passing)} fail with the batch and pass on the base, and {why}. The batch "
-        f"stays backed out and each member is held until released: codeteam-land {team.manifest} land-hold "
+        f"G7 batch {ids}: {failure_names(passing)} fail with the batch and {base_result(passing)}, and {why}. "
+        f"The batch stays backed out and each member is held until released: codeteam-land {team.manifest} land-hold "
         f"<change> --release.{named}",
     )
     ports.emit(f"held batch {ids}: {why}; orc told")
@@ -125,7 +136,7 @@ def _one_out(
             )
             return None
         publication_reset.reset_landing(ports, team, landed, where)
-        runs.append(f"without {', '.join(out)}: {_named(failed)} still fail")
+        runs.append(f"without {', '.join(out)}: {failure_names(failed)} still fail")
     return runs
 
 
@@ -140,23 +151,17 @@ def _groups(members: list[dict]) -> list[list[dict]]:
     return groups
 
 
-def _send_back(ports: LandingPorts, team: Team, group: list[dict], passing: list[dict] | list[str]) -> None:
+def _send_back(
+    ports: LandingPorts, team: Team, group: list[dict], passing: list[dict] | list[str], *,
+    phrase: str = "pass without it",
+) -> None:
     for member in group:
         coordinator = folders_coordinators.zone_coordinator(team, member["zone"])
         approval_storage.drop_approval(ports, team, member["zone"], member["commit"])
         team.notify(
             coordinator,
             "REQUEST",
-            f"{member['change_id']} failed at G7 off the traced path: {_named(passing)} fail with it and pass "
-            "without it; it comes back to the zone with the same change ID to fix and squash again",
+            f"{member['change_id']} failed at G7 off the traced path: {failure_names(passing)} fail with it and "
+            f"{phrase}; it comes back to the zone with the same change ID to fix and squash again",
         )
-        ports.emit(f"failed {member['change_id']}: {_named(passing)} pass without it; back to zone/{member['zone']}")
-
-
-def _named(entries: list[dict] | list[str]) -> str:
-    return "; ".join(
-        entry if isinstance(entry, str) else
-        f"{', '.join(entry['unplaced']) or entry['step']} (not compared on the base)" if "unplaced" in entry else
-        ", ".join(entry["tests"]) or entry["check"] or entry["step"]
-        for entry in entries
-    )
+        ports.emit(f"failed {member['change_id']}: {failure_names(passing)} {phrase}; back to zone/{member['zone']}")

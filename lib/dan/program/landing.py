@@ -97,6 +97,7 @@ from dan.landing.shared.commands import (
     tool_path,
 )
 from dan.landing.shared.records import team_type
+from dan.paths.env_name import env_name
 from dan.paths.queue import queue_path
 from dan.ports.landing import LandingPorts
 from dan.ports.session import Backup, BackupPorts
@@ -115,15 +116,16 @@ from dan.zone.workspace import generated_key as _generated_key
 
 @contextmanager
 def manifest_scope(manifest):
-    previous = os.environ.get("CODETEAM_MANIFEST")
-    os.environ["CODETEAM_MANIFEST"] = os.path.abspath(os.path.expanduser(manifest))
+    key = env_name("CODETEAM_MANIFEST")
+    previous = os.environ.get(key)
+    os.environ[key] = os.path.abspath(os.path.expanduser(manifest))
     try:
         yield
     finally:
         if previous is None:
-            os.environ.pop("CODETEAM_MANIFEST", None)
+            os.environ.pop(key, None)
         else:
-            os.environ["CODETEAM_MANIFEST"] = previous
+            os.environ[key] = previous
 
 
 class LocalLanding(LocalServices, LandingPorts):
@@ -182,7 +184,8 @@ def landing_ports(here, *, runtime=None):
         uid=os.getuid(), manifest_scope=manifest_scope,
         zone_tool=zone_tool, find_tool=find_tool, which=shutil.which, load_walls=partial(load_walls, files=files),
         exclude_build_dirs=lambda path: ports.exclude(ports.build_dirs(path)),
-        graph=os.environ.get("CODETEAM_CODEGRAPH") or "codegraph", ting=os.environ.get("CODETEAM_CCTING") or "ccting",
+        graph=os.environ.get(env_name("CODETEAM_CODEGRAPH")) or "codegraph",
+        ting=os.environ.get(env_name("CODETEAM_CCTING")) or "ccting",
     )
     ports._runtime = runtime
     ports.code_package_folder = code_package_folder

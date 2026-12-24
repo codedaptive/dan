@@ -22,7 +22,7 @@ def guard_walls(ports: LandingPorts, team, zone):
     """The zone guard's own walls for a zone (dan.hooks.zone_guard.ownership), so landing and the guard give a
     reference doc to the same zone (problem 26, 2026-11-08: ARIA_MCP_SERVER_SPEC.md was aria-mcp-server's to the guard
     and nobody's to landing). None when they cannot be read. A zone from a manifest glob (`apps/*`) has no lane record
-    of its own, so its folder comes from team.zones, as the guard's CODETEAM_ZONE does (moot #3924, 2026-11-12: with
+    of its own, so its folder comes from team.zones, as the guard's CCDAN_ZONE does (moot #3924, 2026-11-12: with
     an empty zone, zone-docs.json's INSTALLER -> apps/mootx01 matched nobody and landing refused mootx01's own doc)."""
     try:
         lane = lane_rec(team, zone)

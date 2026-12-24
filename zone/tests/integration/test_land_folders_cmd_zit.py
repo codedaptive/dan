@@ -11,6 +11,7 @@ from dan.landing.folders import validation, zit
 from dan.landing.folders.g4_pass_stands import g4_pass_stands
 from dan.fakes.team import RequestTeam
 from dan.model.errors import JjError
+from dan.model.process import Result
 from dan.paths.fault_log import fault_log_path
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
@@ -36,6 +37,7 @@ def test_zit_passes_prints_refusal(monkeypatch, tmp_path, capsys, reason):
                                              "exit": 2, "log": "refused.log", "tail": reason,
                                              "counts": [], "failing_files": []}))
         ports.files.set_times(record, (2000000000, 2000000000))
+        kwargs["on_result"]({"name": "tests land", "outcome": "FAIL", "records": [record.name]})
         return False, ["FAIL steps"]
 
     ports.run_steps = Mock(side_effect=run)
@@ -44,6 +46,65 @@ def test_zit_passes_prints_refusal(monkeypatch, tmp_path, capsys, reason):
     assert ids == []
     assert capsys.readouterr() == ("FAIL steps\n  ran land integration:\n"
                                   "    REFUSED: the type-check failed; fix it and run again\n", "")
+
+
+@pytest.mark.parametrize("shape", ["record", "no-record", "mixed"])
+def test_cmd_zit_refusal_is_tool_fault(capsys, shape):
+    ports = folder_case(here=Path("/bin"), home=Path("/home/test"), zone_set=lambda *_: None)
+    team = RequestTeam(ports)
+    team.zones = {"orc": []}
+    team.m = {"lanes": [{"name": "orc", "test": "test command"}]}
+    folder = team.root / "zwt" / "orc"
+    ports.files.ensure_folder(folder)
+    if shape == "mixed":
+        team.zones = {"orc": ["refused", "failed"]}
+        team.m = {"lanes": [{"name": "orc"}]}
+        for name in ("refused", "failed"):
+            ports.files.ensure_folder(folder / name / "tests")
+    ports.git_history.log = Mock(return_value=[])
+    ports.history.zit_lock = Mock(return_value=nullcontext())
+    ports.history.widen_folder = Mock()
+    ports.history_report = Mock(return_value=SimpleNamespace(stdout="candidate\n"))
+    reason = "the type-check failed; fix it and run again"
+    record = folder / ".test-record-refused.json"
+
+    def shell(call):
+        if shape == "mixed" and "DIR=failed" in call.argv[-1]:
+            failed_record = folder / ".test-record-failed.json"
+            ports.files.write(folder / "failed.log", "FAILED tests/x.py::test_y - AssertionError\n")
+            ports.files.write(failed_record, json.dumps({"key": "failed integration", "result": "FAIL",
+                                                       "log": "failed.log", "counts": [], "failing_files": []}))
+            return 0, Result(1, f"zone-test: FAIL (exit 1); record {failed_record}\n".encode())
+        if shape in ("record", "mixed"):
+            ports.files.write(record, json.dumps({"key": "orc integration", "result": "REFUSED",
+                                                  "reason": "REFUSED: " + reason, "exit": 2,
+                                                  "log": "refused.log", "tail": reason,
+                                                  "counts": [], "failing_files": []}))
+            output = f"zone-test: REFUSED (exit 2); record {record}\n"
+        else:
+            output = f"zone-test: REFUSED: {reason}\n"
+        return 0, Result(2 if shape in ("record", "mixed") else 5, output.encode())
+
+    ports.proc.programs["tmutil"] = lambda _: (0, Result(0))
+    ports.proc.programs["/bin/sh"] = shell
+    with pytest.raises(SystemExit) as failure:
+        zit.cmd_zit(ports, team, SimpleNamespace(zone="orc", fresh=False))
+    assert failure.value.code == 3
+    output = capsys.readouterr().out
+    causes = [line for line in output.splitlines() if line.startswith("zit orc: FAIL: ")]
+    assert len(causes) == 1 and reason in causes[0]
+    log = team.dir / "landed.log"
+    rows = [json.loads(line) for line in ports.files.read_text(log).splitlines()] if ports.files.exists(log) else []
+    verdicts = [row for row in rows if row.get("zit") == "zone/orc" and "passed" in row]
+    if shape == "mixed":
+        assert len(verdicts) == 1 and verdicts[0]["passed"] is False
+        assert "tests/x.py::test_y" in causes[0]
+    else:
+        assert verdicts == []
+    assert len(team.notifications) == 1
+    to, kind, message = team.notifications[0]
+    assert (to, kind) == ("creator", "NOTE")
+    assert "tool fault at" in message and reason in message
 
 
 @pytest.mark.parametrize("failure", ["widen-busy", "widen-other"])
@@ -197,6 +258,7 @@ def test_zit_names_failure(monkeypatch, capsys, answer, expected, stderr_line):
     ports.history.refresh_with = refresh
     ports.history_report = Mock(return_value=SimpleNamespace(stdout="app-tip\n"))
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
+    monkeypatch.setattr(zit, "unjoined_partner_refusal", Mock(return_value=None))
     with pytest.raises(SystemExit) as failure:
         zit.cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
     assert failure.value.code == 3
@@ -204,6 +266,42 @@ def test_zit_names_failure(monkeypatch, capsys, answer, expected, stderr_line):
     assert out == expected
     if stderr_line is not None:
         assert stderr_line in err.splitlines()
+
+
+@pytest.mark.parametrize("jin,files,exit_code,output", [
+    pytest.param(True, ["tests/integration/test_x.py"], 3,
+                 "zit app: FAIL: holds integration test file tests/integration/test_x.py and selects no zone check; "
+                 "the zone needs a zone check for its tests\n", id="jin-integration"),
+    pytest.param(True, ["tests/test_x.py"], None,
+                 "zit app: no zone integration tests\nzit app: PASS\n", id="jin-unit-only"),
+    pytest.param(True, ["lib/x.py"], None,
+                 "zit app: no zone integration tests\nzit app: PASS\n", id="jin-no-test-file"),
+    pytest.param(False, ["tests/integration/test_x.py"], 3,
+                 "zit app: FAIL: holds integration test file tests/integration/test_x.py and selects no zone check; "
+                 "the zone needs a zone check for its tests\n", id="plain-integration"),
+])
+def test_zit_no_tests_checks_zone_integration_tests(capsys, jin, files, exit_code, output):
+    ports = folder_case(here=Path("/bin"), zone_set=lambda *_: {"members": [{"zone": "app", "wo": "APP"},
+                                                                          {"zone": "web", "wo": "WEB"}]})
+    team = RequestTeam(ports)
+    team.m = {"land": {"jin": 2 if jin else 1}, "env": {"TMPDIR": "/tmp"}}
+    team.zones = {"app": []}
+    ports.files.ensure_folder(team.root / "zwt" / "app")
+    ports.tree_files = Mock(return_value=files)
+    ports.jin = SimpleNamespace(prove=Mock(return_value={
+        "exit": 0, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
+        "tests": [], "refusal": None, "findings": [], "feedback": [],
+    }))
+    ports.history.zit_lock = lambda *_: nullcontext()
+    ports.history.refresh_with = lambda path, partners, *, wait: ("merge-tip", (("web", "web-tip"),)) if partners else None
+    ports.history_report = Mock(return_value=SimpleNamespace(stdout="app-tip\n"))
+    actual_exit = None
+    try:
+        zit.cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
+    except SystemExit as failure:
+        actual_exit = failure.code
+    assert actual_exit == exit_code
+    assert capsys.readouterr().out == output
 
 
 @pytest.mark.parametrize("result,jin", [
@@ -274,11 +372,13 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys)
     ports.history.refresh_with = refresh
     ports.history_report = Mock(return_value=SimpleNamespace(stdout="app-tip\n"))
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
+    monkeypatch.setattr(zit, "unjoined_partner_refusal", Mock(return_value=None))
     if jin:
         team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp"}}
         answer = {"exit": 0, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
                   "tests": [], "refusal": None, "findings": [], "feedback": []}
         ports.jin = SimpleNamespace(prove=Mock(side_effect=lambda *args, **kwargs: events.append("test") or answer))
+        ports.tree_files = Mock(return_value=[])
     else:
         monkeypatch.setattr(zit, "plain_zit_run", run)
     args = SimpleNamespace(zone="app", fresh=False)
@@ -291,10 +391,11 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys)
             exit_code = failure.code
         assert exit_code == (5 if result == "restore-refused" else None)
         out = capsys.readouterr().out
+        prefix = "zit app: no zone integration tests\n" if jin else ""
         if result == "restore-refused":
-            assert out == "zit app: REFUSED: zone folder not brought back to its zone: cannot restore\n"
+            assert out == prefix + "zit app: REFUSED: zone folder not brought back to its zone: cannot restore\n"
         else:
-            assert out == "zit app: PASS\n"
+            assert out == prefix + "zit app: PASS\n"
         log = team.dir / "landed.log"
         rows = [json.loads(line) for line in ports.files.read_text(log).splitlines()]
         verdicts = [row for row in rows if row.get("zit") == "zone/app" and "passed" in row]

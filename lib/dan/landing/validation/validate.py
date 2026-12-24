@@ -6,6 +6,9 @@ from dan.landing.bisect.search import bisect_blame
 from dan.landing.checks.proof import failures, live_tests, prove_commit, result_ids
 from dan.landing.checks.proof_cause import proof_cause
 from dan.landing.checks.tool_fault import ToolFault
+from dan.landing.landing.refusal import refusal
+from dan.landing.landing.refusal_fault import refusal_fault
+from dan.landing.landing.refusal_notice import refusal_notice
 from dan.landing.records.lines import append_row, read_rows
 from dan.landing.review.reports import tell_bob
 from dan.landing.shared.commands import now
@@ -19,7 +22,9 @@ from .disk import disk_check
 from .findings import apply_validation_findings
 from .history import validation_rows
 from .land_check_fault import land_check_fault
+from .log_folder import log_folder
 from .outcomes import validation_test_rows
+from .step_lines import step_lines
 from .survey import slow_report
 from .tool_fault_notice import tool_fault_notice
 
@@ -28,7 +33,7 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     """Record validation of C, suppressing repeated identical tool faults and leaving C due on a fault.
 
     Jin proofs run once. Land-check retries an unfinished run once and sorts load failures
-    before recording. Only completed runs update findings.
+    before recording. A refusal is unproven without a retry. Only completed runs update findings.
     """
     try:
         if jin2(team.m):
@@ -43,8 +48,9 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
         if (last.get("result"), last.get("detail")) != (row["result"], detail):
             append_row(ports.files, path, row)
         return row
-    if row["result"] == "pass" and not row["tests"]:
-        row |= {"result": "could not run", "detail": "ran nothing: the suite recorded no test"}
+    if row["result"] in ("pass", "fail") and step_lines(ports, team, a, C) == []:
+        row |= {"result": "toolchain", "tests": [], "detail": f"no step lines: steps = true, but the suite command "
+                f"{a.get('suite')} printed no 'PASS|FAIL|HUNG <name> (<N> s)' line"}
         _record(ports, team, C, row)
         return row
     if row["result"] in ("fail", "hung"):
@@ -75,7 +81,7 @@ def _validate_proof(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     tests = live_tests(answer, names)
     live = row | {"result": "fail" if answer["exit"] else "pass", "tests": tests}
     blame = bisect_blame(ports, team, a, live)
-    append_row(ports.files, team.dir / "validation-results.jsonl", row)
+    append_row(ports.files, team.dir / "validation-results.jsonl", live if answer["exit"] else row)
     apply_validation_findings(ports, team, C, tests, row["time"], blame=blame)
     return live
 
@@ -83,6 +89,9 @@ def _validate_proof(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
 def _record(ports: LandingPorts, team: Team, C: str, row: dict) -> None:
     last = next((earlier for earlier in reversed(validation_rows(ports, team)) if earlier.get("commit") == C), {})
     append_row(ports.files, team.dir / "validation-results.jsonl", row)
+    if "refused" in row:
+        refusal_notice(ports, team, C, row["refused"])
+        return
     if (last.get("result"), last.get("detail")) == (row["result"], row.get("detail")):
         return
     if row["result"] in ("error", "toolchain"):
@@ -92,8 +101,19 @@ def _record(ports: LandingPorts, team: Team, C: str, row: dict) -> None:
     elif row["result"] in ("broken", "unproven"):
         msg = f"codeteam {team.manifest.stem}: validation of {C[:10]} ended {row['result']} ({row['detail']})"
         if "result_ids" not in row:
-            msg += f"; it was rerun once; both runs' output is in ~/land-check-logs/{C}.log"
+            msg += f"; it was rerun once; both runs' output is in {log_folder(ports, team)}/{C}.log"
         team.notify("creator", "NOTE", msg + "; not filed as a finding and does not count as passed")
+
+
+def _check_refusal(ports: LandingPorts, a: dict, res: dict) -> dict:
+    if res["result"] not in ("pass", "fail"):
+        return res
+    output = res.get("tail", "") + "\n" + res.get("detail", "")
+    reason = refusal(ports, int(res["result"] == "fail"), output.replace("|", "\n").splitlines())
+    if reason is None:
+        return res
+    refusal_fault(ports, a.get("path", ""), reason, res.get("seconds") or 0)
+    return res | {"result": "unproven", "detail": "refused: " + reason, "refused": reason}
 
 
 def _validate_one_row(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
@@ -108,13 +128,14 @@ def _validate_one_row(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     res, tests, broken = run()
     if res["result"] in ("broken", "unproven"):
         res, tests, broken = run()
+    res = _check_refusal(ports, a, res)
     if not a.get("local") and int(a.get("slow_ms", 0)) and res["result"] in ("pass", "fail"):
         try:
             slow_report(ports, team, a, C)
         except Exception as ex:
             res["slow_report_error"] = f"{type(ex).__name__}: {ex}"
     row = {"time": res["time"], "commit": C, "result": res["result"], "seconds": res.get("seconds"), "tests": tests}
-    row.update({key: res[key] for key in ("detail", "disk", "slow_report_error") if key in res})
+    row.update({key: res[key] for key in ("detail", "disk", "slow_report_error", "refused") if key in res})
     if broken:
         detail = res.get("detail", "the run ended broken")
         row |= {"result": "broken", "detail": detail}

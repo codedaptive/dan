@@ -4,6 +4,7 @@ import json
 from dan.landing.landing.workspace import Lock
 from dan.landing.review.publications import change_reviewed
 from dan.landing.shared.commands import die, now
+from dan.paths.env_name import env_name
 from dan.ports.landing import LandingPorts
 from dan.timefmt.stamp import stamp
 
@@ -70,7 +71,7 @@ def cmd_reviewed(team, a, *, ports: LandingPorts):
     a reviewer after publish records its review of a published change (change_reviewed)."""
     if team.v55:
         return change_reviewed(ports, team, a)
-    me = ports.session or die(ports, "set CODETEAM_SESSION to your session name")
+    me = ports.session or die(ports, f"set {env_name('CODETEAM_SESSION')} to your session name")
     p = review_path(team, a.feature)
     row = json.loads(ports.files.read_text(p)) if ports.files.exists(p) else {}
     if me == guard_name(team) or (row.get("stage") == 3 and me in row["reviewers"]):

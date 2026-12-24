@@ -3,11 +3,13 @@ import re
 from pathlib import Path
 
 from dan.failures.integration import step_failed
+from dan.landing.landing.refusal import refusal
 from dan.ports.landing import LandingPorts
 
-# A group with no tests records NO TESTS and fails nothing, as zone-tool's test-status already counts it, so it passes
-# like PASS.
 _PASSING = ("PASS", "NO TESTS")
+SUMMARY_LINE = re.compile(
+    r"zone-test: (?P<verdict>[A-Z]+(?: [A-Z]+)*) \(exit [^)\n]*\); (?P<answered>answered from )?record (?P<path>\S+)"
+)
 
 
 def records_pass(ports: LandingPorts, text):
@@ -17,15 +19,14 @@ def records_pass(ports: LandingPorts, text):
     record <path>`, or `...); answered from record <path>` for a run answered from its record. A line of any
     verdict counts (uppercase words such as TIMEOUT), so one that is neither PASS nor NO TESTS fails the step (#1981:
     codegraph's gate marked three zones FAIL whose zone-test runs each ended PASS)."""
-    recs = list(re.finditer(r"zone-test: ([A-Z]+(?: [A-Z]+)*) \(exit [^)\n]*\); (?:answered from )?record (\S+)", text))
-    if not recs or any(m.group(1) not in _PASSING for m in recs):
+    recs = list(SUMMARY_LINE.finditer(text))
+    if not recs or any(m["verdict"] not in _PASSING for m in recs):
         return False
-    # Nothing may have failed after the last record (Kong F-1: an `A && B` step whose B died before its record).
     if text[recs[-1].end() :].strip():
         return False
     for m in recs:
         try:
-            if json.loads(ports.files.read_text(Path(m.group(2)))).get("result") not in _PASSING:
+            if json.loads(ports.files.read_text(Path(m["path"]))).get("result") not in _PASSING:
                 return False
         except (OSError, ValueError):
             return False
@@ -71,7 +72,7 @@ def queued_seconds(text: str) -> int | None:
 def stopped_by(outcome: str, text: str) -> str | None:
     """What stopped a failed step (step_failed), when its output says it was the machine: "disk" or "cache". A cache
     error beside a test run that finished (TESTS_RAN) is not the stop: the tests failed (D443). Only Stage 2 reads
-    this (stage2_steps); the outcome itself stays PASS, FAIL, HUNG or SKIPPED, which Stages 5 and 6 judge by."""
+    this (stage2_steps); the outcome itself stays PASS, FAIL, HUNG, REFUSED or SKIPPED."""
     if not step_failed(outcome):
         return None
     return next(
@@ -80,20 +81,16 @@ def stopped_by(outcome: str, text: str) -> str | None:
 
 
 def step_outcome(ports: LandingPorts, rc: int, text: str) -> str:
-    # Nested zone-tool stderr can leak into the output, so the last recognized verdict line is the outer verdict,
-    # rather than an earlier nested HUNG. Only HUNG and SKIPPED are decided by it; PASS and FAIL come from rc and
-    # records_pass.
+    lines = text.splitlines()
     last_verdict = None
-    for line in text.splitlines():
+    for line in lines:
         verdict = re.match(r"zone-test: (HUNG(?=$|:| \()|(?:PASS|FAIL|BROKEN|SKIPPED)(?=$|[ :(]))", line.strip())
         if verdict:
             last_verdict = verdict[1]
     if rc == 124 or last_verdict == "HUNG":
         return "HUNG"
-    # zone-tool exits 8 when there is no check to run, and make turns that into 2, so the SKIPPED line zone-tool
-    # prints when submit exits 8 stands in for it (zonetool #24683, pending on main; today zone-tool prints
-    # `zone-test: BROKEN (exit 8)`). rc 0 stays PASS whatever SKIPPED lines the text holds.
-    # SKIPPED is only ever the outer verdict (no check ran at that level), so no nested FAIL can come before it.
+    if refusal(ports, rc, lines) is not None:
+        return "REFUSED"
     if rc == 8 or (rc != 0 and last_verdict == "SKIPPED"):
         return "SKIPPED"
     return "PASS" if rc == 0 or records_pass(ports, text) else "FAIL"

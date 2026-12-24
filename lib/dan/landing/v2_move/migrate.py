@@ -15,9 +15,12 @@ from dan.landing.v2_move.inventory import (
 )
 from dan.landing.validation.check import alpha_check
 from dan.landing.validation.history import results
+from dan.landing.validation.local_log import local_log
 from dan.landing.validation.tier import alpha_cfg
 from dan.landing.wo_trees.cut import wo_cut_git
 from dan.manifest.landing import jin2
+from dan.landing.shared.tool_identity import TOOL_IDENTITY
+from dan.paths.env_name import env_name
 from dan.ports.landing import LandingPorts
 
 # Over 150 lines: cmd_migrate is one function, and cutting it would mean new functions, not a move.
@@ -89,8 +92,9 @@ def cmd_migrate(ports: LandingPorts, team, a):
         ports.emit(json.dumps(r))
         raise SystemExit(0 if r["result"] == "pass" else 1)
     if a.step == "adopt":
-        if a.force_unchecked and ports.environment().get("CODETEAM_LAND_DRYRUN") != "1":
-            die(ports, "--force-unchecked is for the throwaway dry run only (CODETEAM_LAND_DRYRUN=1)")
+        dryrun = env_name("CODETEAM_LAND_DRYRUN")
+        if a.force_unchecked and ports.environment().get(dryrun) != "1":
+            die(ports, f"--force-unchecked is for the throwaway dry run only ({dryrun}=1)")
         known = None
         docs_sfx = tuple(team.c("docs_only_suffixes", [".md"]))
 
@@ -120,10 +124,10 @@ def cmd_migrate(ports: LandingPorts, team, a):
                 if red and "FAILED ZONES:" in red.get("tail", "")
                 else []
             )
-            log = Path(ports.files.expanduser("~", strict=True)) / "land-check-logs" / f"{ex_tip}.log"
+            log = local_log(ports, team, ex_tip)
             if (
                 red and not failing and ports.files.exists(log)
-            ):  # a suite with no zone summary (codegraph's vitest): its test files
+            ):
                 plain = re.sub(r"\x1b\[[0-9;]*m", "", ports.files.read_text(log, errors="replace"))
                 failing = sorted(set(re.findall(r"FAIL\s+(?:\w+\s+)?(\S+?\.(?:test|spec)\.[cm]?[jt]sx?)\b", plain)))
             allowed = set(a.known_failing or [])
@@ -137,8 +141,6 @@ def cmd_migrate(ports: LandingPorts, team, a):
                 )
             known = failing  # Bob's named exception: adopted red, never marked green
         base_ref = team.m.get("base", "main")
-        # The check, the move and its record share one lock so no tool move lands between them and the queue's guard
-        # never sees integration moved unrecorded; the swap below refuses a move by anything that ignores the lock.
         with Lock(ports, team):
             old = out(ports, team.repo, "rev-parse", f"refs/heads/{team.integration}")
             behind = list(
@@ -258,19 +260,11 @@ def cmd_migrate(ports: LandingPorts, team, a):
             rec["migrated"] = "v2 reland"
             rec["reland_of"] = orig
             team.save_wo(rec)
-            env = dict(
-                ports.environment(),
-                GIT_AUTHOR_NAME="codeteam-land",
-                GIT_COMMITTER_NAME="codeteam-land",
-                GIT_AUTHOR_EMAIL="codeteam@local",
-                GIT_COMMITTER_EMAIL="codeteam@local",
-            )
+            env = dict(ports.environment(), **TOOL_IDENTITY)
             r = git(ports, rec["tree"], "revert", "--no-edit", sha, check=False, env=env)
             if r.returncode:  # no commit yet: the lead finishes the revert and writes its message
                 bad.append(f"{wo}: re-applying {orig[:10]} conflicts; the tree is left mid-revert for its lead")
             else:
-                # git's body names the reverted commit id; keep its subject and name the work order instead. No
-                # MADE_BY: this is the lead's unfinished work and is still reviewed.
                 git(
                     ports,
                     rec["tree"],

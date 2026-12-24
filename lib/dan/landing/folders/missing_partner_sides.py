@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from dan.landing.folders import sets
 from dan.landing.folders.join_view import join_view
+from dan.landing.folders.member_joined import member_joined
 from dan.landing.folders.names_request import names_request
+from dan.landing.folders.wuji_partners import wuji_partners
 from dan.landing.shared.commands import git
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def missing_partner_sides(ports: LandingPorts, team: Team, rec: dict) -> list[str]:
+def missing_partner_sides(ports: LandingPorts, team: Team, rec: dict, *, forward: bool = False) -> list[str]:
     if not rec.get("zone") or not rec.get("tree"):
         return []
     record = ports.zone_set(team, rec["zone"])
@@ -17,9 +19,39 @@ def missing_partner_sides(ports: LandingPorts, team: Team, rec: dict) -> list[st
     partners, _, landing_set = join_view(ports, team, rec)
     if landing_set is None:
         return []
+    members = {member["zone"]: member["wo"] for member in record["members"]}
+    recorded = None
     missing = []
     for word in partners:
-        side = sets.partner_side(ports, team, word)
-        if git(ports, rec["tree"], "merge-base", "--is-ancestor", side, "HEAD", check=False).returncode:
+        resolved = _resolve_member(ports, team, members, word)
+        side = sets.partner_side(ports, team, resolved)
+        if _is_ancestor(ports, rec["tree"], side, "HEAD"):
+            continue
+        if not forward:
+            missing.append(word)
+            continue
+        if recorded is None:
+            recorded = wuji_partners(ports, rec["tree"])
+        tip = _recorded_tip(recorded, resolved)
+        if not tip or not _is_ancestor(ports, rec["tree"], tip, side):
             missing.append(word)
     return missing
+
+
+def _is_ancestor(ports: LandingPorts, tree: str, ancestor: str, descendant: str) -> bool:
+    return not git(ports, tree, "merge-base", "--is-ancestor", ancestor, descendant, check=False).returncode
+
+
+def _recorded_tip(recorded: list[dict], word: str) -> str | None:
+    zone, slash, wo = word.partition("/")
+    for entry in recorded:
+        request = entry.get("request")
+        if entry.get("zone") == zone and (not slash or not request or request.removeprefix("rwt-") == wo):
+            return entry.get("tip")
+    return None
+
+
+def _resolve_member(ports: LandingPorts, team: Team, members: dict[str, str], word: str) -> str:
+    if "/" not in word and word in members and member_joined(ports, team, word, members[word]):
+        return f"{word}/{members[word]}"
+    return word

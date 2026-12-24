@@ -11,6 +11,7 @@ from dan.landing.landing.outcomes import step_lines
 from dan.landing.landing.steps import run_steps
 from dan.landing.landing.workspace import team_env
 from dan.manifest.landing import jin2
+from dan.paths.env_name import env_name
 from dan.ports.files import Files
 from dan.ports.landing import LandingPorts
 from dan.zone.zone_python import zone_python
@@ -18,7 +19,7 @@ from dan.zone.zone_python import zone_python
 
 def folder_at_once(tree: str | Path, folder: str, group: str, *, ports: LandingPorts) -> list[tuple[str, str]]:
     """One step running the folder's top-level .py and .sh scripts (not conftest.py or __init__.py), each as its own
-    process, at most the configured CPU count at a time, with CODETEAM_TEST_GROUP and GROUP set to group; none, no step (SPEC-tatertot-stage6 6.3)."""
+    process, at most the configured CPU count at a time, with CCDAN_TEST_GROUP and GROUP set to group; none, no step (SPEC-tatertot-stage6 6.3)."""
     path = Path(tree) / folder
     if not ports.files.is_dir(path):
         return []
@@ -38,7 +39,7 @@ def folder_at_once(tree: str | Path, folder: str, group: str, *, ports: LandingP
     runs = json.dumps([[str(Path(folder) / name), argv(name)] for name in names])
     command = f"{shlex.quote(python)} -c {shlex.quote(ports.runner)} {ports.parallelism} {shlex.quote(runs)}"
     return [(f"{group} tests ({folder})",
-             (f"CODETEAM_TEST_GROUP={shlex.quote(group)} GROUP={shlex.quote(group)} "
+             (f"{env_name('CODETEAM_TEST_GROUP')}={shlex.quote(group)} GROUP={shlex.quote(group)} "
              f"{shlex.quote(str(ports.bin_dir / 'zone-tool'))} test --key {shlex.quote(f'validate {folder} test-group={group}')}"
              f" -- sh -c {shlex.quote(command)}"))]
 
@@ -47,7 +48,7 @@ def run_with_heartbeat(tree: Path, steps: list[tuple[str, str]], env: dict[str, 
                        stop: threading.Event, *, ports: LandingPorts) -> bool:
     """Run the steps, flushing each one's summary as it ends and a `waiting:` line every interval while any is pending.
 
-    land-check kills the suite when its log stops growing for CODETEAM_HANG_WINDOW and its process tree is idle. A
+    land-check kills the suite when its log stops growing for CCDAN_HANG_WINDOW and its process tree is idle. A
     step (one `zone-tool test` run, in the suite's process tree) prints only `done:` lines until its scripts end, and
     its output reaches the log only when the step ends, so a long step would look hung without the heartbeat. Its lines
     start with `waiting:` and so never match validation_tests' step pattern."""
@@ -64,7 +65,6 @@ def run_with_heartbeat(tree: Path, steps: list[tuple[str, str]], env: dict[str, 
 
     def beat() -> None:
         nonlocal initial
-        # Clock.periodic calls once on entry. The first notice is due one interval later.
         if initial:
             initial = False
             return

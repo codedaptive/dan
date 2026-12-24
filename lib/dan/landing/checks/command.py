@@ -1,35 +1,55 @@
-"""tool-check runs in the folder recorded for --wo, or at the current folder's git top."""
+"""tool-check runs for a landing set's composed pins (--set), in the folder recorded for --wo, or at the current
+folder's git top."""
 
 from __future__ import annotations
 
-import json
+from contextlib import ExitStack
 from pathlib import Path
 
 from dan.buildq.read_json import read_json
 from dan.landing.checks.base_did_not_build import base_did_not_build
+from dan.landing.checks.check_folder import check_folder
+from dan.landing.checks.check_key import check_key
+from dan.landing.checks.check_rules import check_rules
+from dan.landing.checks.committed_root_files import committed_root_files
 from dan.landing.checks.context import tool_check_base, tool_check_key
-from dan.landing.checks.did_not_build import did_not_build
+from dan.landing.checks.could_not_run import COULD_NOT_RUN, ENGINE_FAILED, CouldNotRun
+from dan.landing.checks.full_tree_head import full_tree_head
 from dan.landing.checks.git_lfs_missing import git_lfs_missing
+from dan.landing.checks.head_before_check import head_before_check
 from dan.landing.checks.off_merge import off_merge
-import dan.landing.checks.record as check_record
+from dan.landing.checks.own_check_paths import own_check_paths
+from dan.landing.checks.rebased_paths import rebased_paths
 from dan.landing.checks.record import record_tool_check
+from dan.landing.checks.set_check import tool_check_set
 from dan.landing.checks.tools import (
     cctao_check_run,
     check_command_run,
     print_tool_findings,
     report_at_top,
 )
+from dan.landing.checks.validated_report import CLEAN, COVERS_NOTHING, SECURITY_ONLY, validated_report
 from dan.landing.findings.tools import record_tool_findings
+from dan.landing.folders.checks import passing_tool_check
 from dan.landing.folders.roots import missing_root_files
+from dan.landing.folders.save_push_checkpoint import NOT_PUSHED, save_push_checkpoint
+from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.landing_review import TextResult
 from dan.ports.team import LandingTeam as Team
 
 
 def cmd_tool_check(ports: LandingPorts, team: Team, a: object) -> None:
-    """Run tool_check from anywhere in a.wo's recorded folder, taking relative paths from that folder.
+    """With a.set, exit with tool_check_set's result for that landing set, or 2 when PATHs or a.wo are given too.
+    Otherwise run tool_check from anywhere in a.wo's recorded folder, taking relative paths from that folder.
     Without a recorded folder, run at the current folder's git top, refusing with exit 2 if rev-parse fails.
     Record findings and the result under a.wo's key (tool_check_key) and exit with the result."""
+    name = getattr(a, "set", None)
+    if name is not None:
+        if a.paths or a.wo:
+            ports.error(f"tool-check --set {name}: REFUSED: --set takes no PATH and no --wo")
+            raise SystemExit(COULD_NOT_RUN)
+        raise SystemExit(tool_check_set(ports, team, name))
     rec = read_json(ports.files, team.wo_file(a.wo)) if a.wo else None
     if isinstance(rec, dict) and "tree" in rec:
         top = Path(rec["tree"])
@@ -48,43 +68,19 @@ def cmd_tool_check(ports: LandingPorts, team: Team, a: object) -> None:
     raise SystemExit(tool_check(ports, team, top, a.wo, paths))
 
 
-# cctao's exit codes (Tao's caller contract, S-15; SPEC-baseline's precedence 1, 5, 3, 4, 6, 0): 0 clean or
-# warnings only, 1 a quality error, 4 security errors only, 6 a repository rule whose paths match no file (listed in
-# the report's covers_nothing). 6 passes like 4: it is a fault in the rule file, not in the work order's code. Every
-# other code (2 setup, 3 a rule not available, 5 an engine failed, a signal) means the check did not run whole, so it
-# is never clean. tool-check returns ENGINE_FAILED on cctao's 5 and COULD_NOT_RUN on every other cause.
-CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING = 0, 1, 4, 6
-# The default of [land] check_rules: the rule file cctao_check_run passes to cctao as --rules, relative to the repository
-# top (a check_rules starting with ~ is expanded to this machine's home), and named on each covers_nothing line and in
-# the findings record, whichever check runs.
-RULES_FILE = "tao.toml"
-PASS, COULD_NOT_RUN = 0, 2
-# cctao's 5 passed through as tool-check's exit, so a caller can tell an engine that failed (5) from a check that
-# could not run (COULD_NOT_RUN, 2).
-ENGINE_FAILED = 5
-TAIL = 12
-
-
-class _CouldNotRun(Exception):
-    """The check could not run: why, cctao's stderr and stdout to show the tail of, and the exit code."""
-
-    mode = "compare"
-
-    def __init__(self, why: str, stderr: str = "", stdout: str = "", code: int = COULD_NOT_RUN):
-        self.crates = did_not_build(stdout, stderr) if code == ENGINE_FAILED else []
-        if self.crates:
-            why += f"; did not build: {', '.join(self.crates)} (tool fault)"
-        super().__init__(why)
-        self.why, self.stderr, self.stdout, self.code = why, stderr, stdout, code
+OWN_TREE = "own-tree: base did not build"
+PASS = 0
 
 
 def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str]) -> int:
-    """Run cctao check at top on paths (cctao_check_run), with [land] check_rules (RULES_FILE by default) as the rule
+    """Run cctao check at top on paths (cctao_check_run), with [land] check_rules (check_rules) as the rule
     file and tool_check_base's commit as the base, and return the exit: 0 for a valid run with exit 0, 1, 4 or 6,
     5 when cctao exits 5, 2 when the check could not run for any other cause. Everything goes to stdout. When [land]
     check_command is set, its argv with {base} replaced by that commit runs at the top in place of cctao
-    (check_command_run), with no paths; its exit codes, report and stderr are read as cctao's below ("cctao" then means
-    whichever ran), and check_rules is still the rule file named.
+    (check_command_run), with no paths; its exit codes, report and stderr are read as cctao's (validated_report;
+    "cctao" then means whichever ran), and check_rules is still the rule file named. Without explicit paths, cctao
+    checks the files the request's own diff adds or changes, or the whole tree outside a request folder. A request
+    with no such files passes without running cctao.
 
     Exit 0 prints "tool-check: clean". On exit 1, 4 or 6 under cctao each finding's path is made relative to the
     repository top (report_at_top: cctao gives it relative to the rule file's folder); check_command's paths are taken as
@@ -94,12 +90,10 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
     covers_nothing entry as `<rule file> Reason: <rule> covers nothing (rule-file)`; then a last line naming the IDs:
     "tool-check: passes with security findings only" on 4, "tool-check: passes with rules that cover nothing" on 6,
     "tool-check: passes; rule findings warn" on 1. The check could not run when tool_check_base, cctao_check_run or
-    check_command_run raises RuntimeError, cctao exits with any other code, its stdout is not a JSON object whose
-    int (not bool) "exit" equals its exit code, an exit 6 report has no non-empty covers_nothing list or holds a
-    severity-"error" finding whose kind is not "security", an exit 1 report holds no such finding, or the key or
-    the recorder raises an Exception: then, after the last 12 lines of cctao's stdout and then of its stderr when cctao
-    ran, the last line is "tool-check: REFUSED: the check could not run: <why>", and the exit is 5 when cctao exited 5,
-    else 2. No findings are recorded when cctao's exit code or report is wrong.
+    check_command_run raises RuntimeError, validated_report refuses the run's exit or report, or the key or the
+    recorder raises an Exception: then, after the last 12 lines of cctao's stdout and then of its stderr when cctao
+    ran, the last line is "tool-check: REFUSED: the check could not run: <why>" (CouldNotRun.refuse), and the exit is
+    5 when cctao exited 5, else 2. No findings are recorded when cctao's exit code or report is wrong.
 
     First the root files top lacks (missing_root_files) print as "tool-check: <top> lacks <files> that the repo has";
     then, under cctao, a missing rule file means the check could not run: "<rules> missing at the repository top"; and
@@ -107,61 +101,103 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
     A named member off its landing set's merge (off_merge) could not run on the right tree: the last line is
     "tool-check: REFUSED: the check could not run: <why>", the exit is 2 and nothing is recorded; a lookup that raises
     is a check that could not run. When cctao's exit 5 says a rule failed on the base (base_did_not_build), retry cctao
-    once with --added-lines. Otherwise record_tool_check records every exit and the mode that judged the request
-    (compare, own-tree: base did not build, or check_command) for the request folder's join (G1)."""
+    once with --added-lines. In a sparse request folder the check runs in a full detached worktree of the repo holding
+    only the request HEAD's commit, removed afterwards (check_folder), and the record names the root files that
+    commit holds (committed_root_files); unsaved work in that folder, or a failure deciding that or listing them, is
+    a check that could not run.
+    Otherwise record_tool_check records every exit and the mode that judged the request
+    (compare, own-tree: base did not build, own diff: no file to check, or check_command) for the request folder's join (G1).
+
+    Under cctao the run first reads check_key once (the rule file's hash and `cctao --version`) and records it, with
+    added_lines, on each compare or own-tree row. In the request's own folder with no explicit paths, a recorded pass
+    for HEAD^{tree} whose key still matches with added_lines False is reused: it prints "tool-check: clean: reused the
+    recorded pass ..." and returns 0 without running cctao or recording."""
+    rec = read_json(ports.files, team.wo_file(wo)) if wo else None
+    if isinstance(rec, dict) and "workspace" in rec and rec.get("tree") == str(top):
+        if save_push_checkpoint(ports, team, rec, "tool-check") == NOT_PUSHED:
+            return NOT_PUSHED
     if why := off_merge(ports, team, top, wo):
         ports.output(f"tool-check: REFUSED: the check could not run: {why}")
         return COULD_NOT_RUN
-    crates = None
-    head = _head(ports, top)
+    key = None
+    if team.c("check_command", None) is None:
+        key = check_key(ports, top, check_rules(ports, team))
+        if _reused(ports, team, top, rec, paths, key):
+            return PASS
+    crates = roots = None
+    head = head_before_check(ports, top)
     try:
-        code, mode = _check(ports, team, top, wo, paths)
-    except _CouldNotRun as e:
-        for line in e.stdout.splitlines()[-TAIL:] + e.stderr.splitlines()[-TAIL:]:
-            ports.output(f"  {line}")
-        ports.output(f"tool-check: REFUSED: the check could not run: {e.why}")
-        code, mode, crates = e.code, e.mode, e.crates
-    record_tool_check(ports, team, top, wo, paths, code, mode, did_not_build=crates, checked_head=head)
+        try:
+            commit = full_tree_head(ports, rec, top, head)
+            roots = None if commit is None else committed_root_files(ports, team, commit)
+        except (GitError, OSError, RuntimeError) as e:
+            raise CouldNotRun(str(e)) from e
+        code, mode = _check(ports, team, top, wo, paths, commit)
+    except CouldNotRun as e:
+        code, mode, crates = e.refuse(ports, "tool-check"), e.mode, e.crates
+    row_key = key | {"added_lines": mode == OWN_TREE} if key is not None and mode in ("compare", OWN_TREE) else None
+    record_tool_check(ports, team, top, wo, paths, code, mode, did_not_build=crates, checked_head=head,
+                      key=row_key, root_files=roots)
     return code
 
 
-def _head(ports: LandingPorts, top: Path) -> str | None:
-    try:
-        return check_record.git_stdout(ports, top, "rev-parse", "HEAD")
-    except RuntimeError:
-        return None
+def _reused(ports: LandingPorts, team: Team, top: Path, rec: object, paths: list[str], key: dict) -> bool:
+    """Print the reuse line and return True when the request's own folder, checked whole, has a recorded pass for
+    its tree under key with added_lines False."""
+    if paths or not isinstance(rec, dict) or rec.get("tree") != str(top):
+        return False
+    row = passing_tool_check(ports, team, rec, key=key | {"added_lines": False})
+    if row is None:
+        return False
+    ports.output(f"tool-check: clean: reused the recorded pass for tree {row['tree']} "
+                 "(rules file, cctao version and added_lines unchanged)")
+    return True
 
 
-def _check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str]) -> tuple[int, str]:
-    """The check itself; raises _CouldNotRun when it could not run."""
-    rules = ports.files.expanduser(team.c("check_rules", RULES_FILE))
+def _check(
+    ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str], commit: str | None
+) -> tuple[int, str]:
+    """The check itself, in the full tree at commit when it is given; raises CouldNotRun when it could not run."""
+    rules = check_rules(ports, team)
     command = team.c("check_command", None)
     lacks = missing_root_files(ports, team, top)
     if lacks:
         ports.output(f"tool-check: {top} lacks {', '.join(lacks)} that the repo has")
-    if command is None and not ports.files.exists((top / rules)):
-        raise _CouldNotRun(f"{rules} missing at the repository top")
-    if command is None and git_lfs_missing(ports, top):
-        raise _CouldNotRun("git-lfs not on PATH")
-    mode = "compare"
-    try:
-        base = tool_check_base(ports, team, top)
-        if command is not None:
-            mode = "check_command"
-            r = check_command_run(ports, top, command, base)
-        else:
-            r = cctao_check_run(ports, top, paths, rules, base)
-            if r.returncode == ENGINE_FAILED and base_did_not_build(r.stdout):
-                mode = "own-tree: base did not build"
-                ports.output(f"tool-check: the base {base} did not build; judging the request's own lines (--added-lines)")
-                r = cctao_check_run(ports, top, paths, rules, base, added_lines=True)
-    except RuntimeError as e:
-        failure = _CouldNotRun(str(e))
-        failure.mode = mode
-        raise failure from e
+    with ExitStack() as stack:
+        try:
+            at = stack.enter_context(check_folder(ports, team, top, commit))
+        except (GitError, OSError) as e:
+            raise CouldNotRun(str(e)) from e
+        if command is None and not ports.files.exists((at / rules)):
+            raise CouldNotRun(f"{rules} missing at the repository top")
+        if command is None and git_lfs_missing(ports, at):
+            raise CouldNotRun("git-lfs not on PATH")
+        mode = "compare"
+        try:
+            base = tool_check_base(ports, team, top)
+            if command is not None:
+                mode = "check_command"
+                r = check_command_run(ports, at, command, base)
+            else:
+                if not paths:
+                    own = own_check_paths(ports, team, top, wo, base)
+                    if own == []:
+                        ports.output("tool-check: clean: the request's own diff adds or changes no file")
+                        return PASS, "own diff: no file to check"
+                    paths = own or []
+                paths = rebased_paths(ports, paths, top, at)
+                r = cctao_check_run(ports, at, paths, rules, base)
+                if r.returncode == ENGINE_FAILED and base_did_not_build(r.stdout):
+                    mode = OWN_TREE
+                    ports.output(f"tool-check: the base {base} did not build; judging the request's own lines (--added-lines)")
+                    r = cctao_check_run(ports, at, paths, rules, base, added_lines=True)
+        except RuntimeError as e:
+            failure = CouldNotRun(str(e))
+            failure.mode = mode
+            raise failure from e
     try:
         return _report(ports, team, top, wo, r, rules, command is None), mode
-    except _CouldNotRun as e:
+    except CouldNotRun as e:
         e.mode = mode
         raise
 
@@ -170,45 +206,12 @@ def _report(
     ports: LandingPorts, team: Team, top: Path, wo: str | None, r: TextResult, rules: str, cctao: bool
 ) -> int:
     """Validate and report the result of the run that judged the request."""
-    if r.returncode not in (CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING):
-        raise _CouldNotRun(
-            f"cctao exited {r.returncode}",
-            r.stderr,
-            r.stdout,
-            ENGINE_FAILED if r.returncode == ENGINE_FAILED else COULD_NOT_RUN,
-        )
-    try:
-        report = json.loads(r.stdout)
-    except ValueError:
-        report = None
-    if not isinstance(report, dict) or not _exit_matches(report.get("exit"), r.returncode):
-        raise _CouldNotRun(f"cctao's report is not a JSON object with exit {r.returncode}", r.stderr, r.stdout)
-    if r.returncode == COVERS_NOTHING:
-        _check_covers_nothing(report, r)
-    if r.returncode == QUALITY and not _holds_rule_error(report):
-        raise _CouldNotRun("cctao exited 1 but its report holds no quality error", r.stderr, r.stdout)
+    report = validated_report(r)
     if r.returncode == CLEAN:
         ports.output("tool-check: clean")
         return PASS
     report, stdout = report_at_top(report, r.stdout, rules) if cctao else (report, r.stdout)
     return _record(ports, team, top, wo, r, report, stdout, rules)
-
-
-def _check_covers_nothing(report: dict, r: TextResult) -> None:
-    """Raise _CouldNotRun when an exit 6 report lists no rule in covers_nothing or holds a quality error."""
-    covers_nothing = report.get("covers_nothing")
-    if not (isinstance(covers_nothing, list) and covers_nothing):
-        raise _CouldNotRun("cctao exited 6 but its report lists no rule in covers_nothing", r.stderr, r.stdout)
-    if _holds_rule_error(report):
-        raise _CouldNotRun("cctao exited 6 but its report holds a quality error", r.stderr, r.stdout)
-
-
-def _holds_rule_error(report: dict) -> bool:
-    """Whether report's findings list holds a severity-"error" finding whose kind is not "security"."""
-    findings = report.get("findings")
-    return isinstance(findings, list) and any(
-        isinstance(f, dict) and f.get("severity") == "error" and f.get("kind") != "security" for f in findings
-    )
 
 
 def _record(
@@ -218,7 +221,7 @@ def _record(
     try:
         ids = record_tool_findings(ports, team, stdout, tool_check_key(ports, team, top, wo), rules=rules)
     except Exception as e:
-        raise _CouldNotRun(f"recording the findings failed: {e}", r.stderr, r.stdout) from e
+        raise CouldNotRun(f"recording the findings failed: {e}", r.stderr, r.stdout) from e
     print_tool_findings(ports, report, rules)
     recorded = ", ".join(ids) or "none new"
     if r.returncode == SECURITY_ONLY:
@@ -228,8 +231,3 @@ def _record(
     else:
         ports.output(f"tool-check: passes; rule findings warn (recorded: {recorded})")
     return PASS
-
-
-def _exit_matches(value: object, code: int) -> bool:
-    """value is an int equal to code; a bool is not an int here, since JSON true is not an exit code."""
-    return isinstance(value, int) and not isinstance(value, bool) and value == code

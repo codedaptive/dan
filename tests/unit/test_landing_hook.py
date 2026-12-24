@@ -4,7 +4,7 @@ from unittest.mock import Mock, call
 
 import pytest
 from dan.landing.hook import attributes as cl
-from landing_cases import memory
+from dan.testing.landing_folders import memory
 
 SET = "history ccwuji: codeteam-land's config hook is not set; Wuji's guard holds the refs\n"
 

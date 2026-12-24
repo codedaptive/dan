@@ -77,7 +77,11 @@ def _test_commands(ports: LandingPorts, team: Team, name: str, command: str, tes
         yield cmd, ids
 
 
-def rerun_g7_steps(ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict]) -> list[dict]:
+def rerun_g7_steps(
+    ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict], answered: set[str] | None = None
+) -> list[dict]:
+    """The failed rows of a rerun of entries' steps; given answered, it gains the name of each step zone-tool answered
+    from a record."""
     steps = _rerun_plan(ports, team, rec, entries)
     for name, command in steps:
         _check_parses(ports, folder, name, command)
@@ -90,8 +94,11 @@ def rerun_g7_steps(ports: LandingPorts, team: Team, folder: Path, rec: dict, ent
     for requested, result in zip(steps.values(), results, strict=True):
         name = result["name"]
         ports.emit(f"G7 rerun in {folder}: {name}: {result['outcome']}")
+        if answered is not None and "answered" in result:
+            answered.add(name)
         if requested:
-            ran = rerun_ran_ids(ports, folder, result)
+            logged = {"records": [*(result.get("records") or []), *result.get("answered", [])]}
+            ran = rerun_ran_ids(ports, folder, logged)
             if missing := [test for test in dict.fromkeys(requested) if bare_test_id(test) not in ran]:
                 raise ToolFault(f"G7 rerun of {name}: requested tests did not run: {', '.join(missing)}")
         if step_failed(result["outcome"]):

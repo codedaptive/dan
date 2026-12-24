@@ -20,7 +20,8 @@ def ports():
 
 @pytest.fixture
 def team(ports):
-    return SimpleNamespace(m={}, repo=ports.root, dir=ports.root, cfg={}, zones={}, manifest=ports.root / "team.toml")
+    return SimpleNamespace(m={}, repo=ports.root, dir=ports.root, root=ports.root, cfg={}, zones={},
+                           manifest=ports.root / "team.toml")
 
 
 def test_installed_local_digest_and_missing(ports):

@@ -35,8 +35,8 @@
 - Feature decisions hold the landing lock for each save — tests/unit/test_landing_stage_boundaries.py::test_feature_writes_hold_the_landing_lock
 - Owners alone complete a feature round — tests/unit/test_landing_stage_boundaries.py::test_nonowner_cannot_complete_a_round
 - Review notes name the changelog or its publication command — tests/unit/test_landing_stage_boundaries.py::test_review_note_names_after_command_or_missing_path
-- Documentation changes keep the pending review and queue position while moving the tip — tests/unit/test_landing_document_changes.py::test_doc_fix_moves_only_current_pending_review
-- Refused edits leave the index and branch untouched — tests/unit/test_landing_document_changes.py::test_doc_refusal_preserves_index_and_branch
+- Documentation changes keep the pending review and queue position while moving the tip — zone/tests/integration/test_landing_document_changes.py::test_doc_fix_moves_only_current_pending_review
+- Refused edits leave the index and branch untouched — zone/tests/integration/test_landing_document_changes.py::test_doc_refusal_preserves_index_and_branch
 - The review base includes archived landing history — tests/unit/test_landing_review_ancestry.py::test_newest_shared_base_includes_archived_landing
 - A landing held by any member of a set cannot trigger a recheck — tests/unit/test_landing_review_ancestry.py::test_recheck_excludes_history_held_by_any_set_member
 - A checked-out integration branch refuses landing and keeps the entry queued — tests/unit/test_landing_review_boundaries.py::test_checked_out_integration_refuses_before_merge_and_preserves_the_queue
@@ -54,7 +54,7 @@
 - A batch starts once and identifies both findings — tests/unit/test_landing_finding_routes.py::test_batch_starts_once_and_names_both_findings
 - Withdrawal selects exact findings and sends each message ID once — tests/unit/test_landing_finding_routes.py::test_withdrawal_uses_exact_findings_and_deduplicates_message_ids
 - Run the current folder through Jin 2 for validate-suite — tests/unit/test_landing_proof.py::test_validation_suite_uses_folder_proof
-- Close both batch members under their own change IDs without discarding a pending commit-only entry — tests/unit/test_landing_published_fixes.py::test_batch_members_close_their_own_fixes
-- Close a re-approved squash once with either or both fix keys — tests/unit/test_landing_published_fixes.py::test_published_squash_closes_once_by_change
-- Match an old commit-only entry to its moved squash by the change trailer — tests/unit/test_landing_published_fixes.py::test_moved_commit_only_uses_original_change_trailer
-- Keep fixes added by a later rework open through retries of the first publish — tests/unit/test_landing_published_fixes.py::test_unpublished_rework_stays_open_on_retry
+- Close both batch members under their own change IDs without discarding a pending commit-only entry — zone/tests/integration/test_landing_published_fixes.py::test_batch_members_close_their_own_fixes
+- Close a re-approved squash once with either or both fix keys — zone/tests/integration/test_landing_published_fixes.py::test_published_squash_closes_once_by_change
+- Match an old commit-only entry to its moved squash by the change trailer — zone/tests/integration/test_landing_published_fixes.py::test_moved_commit_only_uses_original_change_trailer
+- Keep fixes added by a later rework open through retries of the first publish — zone/tests/integration/test_landing_published_fixes.py::test_unpublished_rework_stays_open_on_retry

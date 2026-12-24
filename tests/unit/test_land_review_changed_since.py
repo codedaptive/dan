@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 import dan.landing.validation.changes as subject
 import pytest
 from dan.testing.landing_jobs import isolate
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 
 @pytest.mark.parametrize("v55", [False, True])
@@ -31,4 +31,4 @@ def test_failed_or_malformed_git_is_unknown(ports, result):
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, subject, 'git', 'reach', 'validation_zone')
+    isolate(monkeypatch, subject, 'git', 'reach_with_unplaced', 'validation_zone')

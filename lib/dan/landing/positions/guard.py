@@ -101,8 +101,9 @@ def positions_hold(ports: LandingPorts, team: Team) -> bool:
 def cmd_accept_positions(ports: LandingPorts, team, a):
     """Record integration's and base's current tips as the guarded positions, under the landing lock. Before it
     saves them, each landed squash base reached since its recorded position gets its PUBLISHED_FILE row and its
-    findings closed (accepted_publications). Close the landing waiting in LANDING_FILE once every member has a
-    published row. After saving the positions, remove the stop record and print each ref with its sha."""
+    findings closed. accepted_publications also ends the landing sets those publications complete. Close the
+    landing waiting in LANDING_FILE once every member has a published row. After saving the positions, remove
+    the stop record and print each ref with its sha."""
     from dan.landing.checks.owed import close_landing
     from dan.landing.landing.membership import landing_members
     from dan.landing.landing.workspace import Lock

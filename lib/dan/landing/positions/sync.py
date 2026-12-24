@@ -15,8 +15,10 @@ from __future__ import annotations
 from dan.landing.folders.guards import require_v55
 from dan.landing.hook.attributes import cmd_install_hook, guarded_refs
 from dan.landing.landing.workspace import Lock
+from dan.landing.positions.checked_out import checked_out_in
 from dan.landing.recheck.commands import argparse_ns
 from dan.landing.shared.commands import die, git
+from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 
 
@@ -33,7 +35,10 @@ def cmd_keep_sync(ports: LandingPorts, team, a):
     if ref in guarded_refs(team):
         die(ports, f"keep-sync: {ref} is guarded; only the landing flow moves it")
     with Lock(ports, team):
-        where = _checked_out_in(ports, team, ref)
+        try:
+            where = ", ".join(checked_out_in(ports, team.repo, ref))
+        except GitError as error:
+            die(ports, f"keep-sync: {error}")
         if where:
             die(ports, f"keep-sync: {b} is checked out in {where}; a move would leave that worktree behind its branch")
         symref = git(ports, team.repo, "symbolic-ref", "-q", ref, check=False)
@@ -57,14 +62,3 @@ def cmd_keep_sync(ports: LandingPorts, team, a):
         cmd_install_hook(ports, team, argparse_ns())
         git(ports, team.repo, "update-ref", "-m", f"codeteam-land keep-sync: fast-forward to origin/{b}", ref, new, old)
     ports.output(f"{b} {old[:12]} -> {new[:12]}")
-
-
-def _checked_out_in(ports: LandingPorts, team, ref):
-    """The path of the worktree that has ref checked out, or None."""
-    path = None
-    for line in git(ports, team.repo, "worktree", "list", "--porcelain").stdout.splitlines():
-        if line.startswith("worktree "):
-            path = line[len("worktree ") :]
-        elif line == f"branch {ref}":
-            return path
-    return None

@@ -7,13 +7,15 @@ from pathlib import Path
 from dan.landing.checks.proof import request_gate
 from dan.landing.folders.behind_zone import behind_zone
 from dan.landing.folders.changes import uncommitted
-from dan.landing.folders.checks import carry_tool_check, passing_tool_check, require_tool_check
+from dan.landing.folders.checks import carry_tool_check, request_tool_check, require_tool_check
 from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.join_conflict import JoinConflict
 from dan.landing.folders.join_view import join_view
+from dan.landing.folders.moved_advice import moved_advice
 from dan.landing.folders.rebase import pass_stands
 from dan.landing.folders.missing_partner_sides import missing_partner_sides
+from dan.landing.folders.save_push_checkpoint import NOT_PUSHED, save_push_checkpoint
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
 from dan.manifest.landing import jin2
@@ -27,7 +29,8 @@ KEPT = 6
 
 def cmd_join(ports: LandingPorts, team, a):
     """Join checked work under the zone locks (SPEC v5.5 §5 and §17).
-    Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed, 6: joined, folder kept."""
+    Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed,
+    6: joined, folder kept, 7: not pushed."""
     require_v55(ports, "join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -35,11 +38,15 @@ def cmd_join(ports: LandingPorts, team, a):
     ports.git_history.prune_worktrees(str(team.repo))
     if dirty := uncommitted(ports, rec, except_records=not runs_ccjin(team)):
         die(ports, f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (ccwuji save) first\n{dirty[:800]}")
+    if save_push_checkpoint(ports, team, rec, "join") == NOT_PUSHED:
+        sys.exit(NOT_PUSHED)
     rebase_only = False
-    if missing_partner_sides(ports, team, rec):
+    off_sides = []
+    if missing := missing_partner_sides(ports, team, rec):
+        off_sides = [] if behind_zone(ports, rec) else missing
         row = None
     elif behind_zone(ports, rec):
-        row = passing_tool_check(ports, team, rec)
+        row = request_tool_check(ports, team, rec)
         rebase_only = row is None
     else:
         row = require_tool_check(ports, team, rec)
@@ -58,12 +65,18 @@ def cmd_join(ports: LandingPorts, team, a):
             sys.exit(SYNC_FAILED)
         return
     _sync_warning(a.wo, result)
+    if off_sides and result.status == "conflicted":
+        print(f"refused {a.wo}: partner {', '.join(off_sides)} conflicts and {rec['tree']} is off its side; "
+              "nothing moved; resolve with the partner, then join again")
+        sys.exit(GATE)
     if result.status == "moved" and not result.conflicts:
         if rebase_only:
-            print(f"moved {a.wo}: rebased onto {bookmark}; run tool-check and join again")
+            print(f"moved {a.wo}: rebased onto {bookmark}; "
+                  + moved_advice(ports, team, rec, "run tool-check and join again"))
             sys.exit(GATE)
         carry_tool_check(ports, team, rec, row)
-        print(f"moved {a.wo}: rebased onto {bookmark}; run the request's tests again, then join again")
+        print(f"moved {a.wo}: rebased onto {bookmark}; "
+              + moved_advice(ports, team, rec, "run the request's tests again, then join again"))
         sys.exit(GATE)
     _conflicted(ports, f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
@@ -94,7 +107,7 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                 request_gate(ports, team, rec, proof_base)
         before = _partner_status(ports, rec["tree"]) if partners and not current else None
         if row is None and (before is not None or (current and partners and not rebase_only)):
-            row = passing_tool_check(ports, team, rec)
+            row = request_tool_check(ports, team, rec)
 
         def join():
             tree = rec["tree"]
@@ -154,8 +167,9 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
             if carry_tool_check(ports, team, rec, row):
                 return join()
             _sync_warning(wo, result)
-            print(f"moved {wo}: rebased onto {bookmark}; tool-check not carried (own diff changed, or the line naming "
-                  "it says why); run tool-check and the request's tests again, then join again")
+            print(f"moved {wo}: rebased onto {bookmark}; " + moved_advice(
+                ports, team, rec, "tool-check not carried (own diff changed, or the line naming it says why); "
+                "run tool-check and the request's tests again, then join again"))
             sys.exit(GATE)
         except JjError as error:
             ports.exit_on_paused(f"join {wo}", error)

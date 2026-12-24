@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dan.landing.shared.cache import clean_dirs
 from dan.landing.shared.commands import git, now
+from dan.paths.env_name import env_name
 from dan.ports.landing import LandingPorts
 
 from .records import tree_record
@@ -103,6 +104,9 @@ def _clean_idle_make(tree, last, limit, *, ports: LandingPorts):
     """`make zone-clean` once in a folder idle past `limit` since `last` that holds build output; whether it ran."""
     if ports.clock.now() - last <= limit or not any(ports.files.exists(tree / d) for d in clean_dirs(ports)):
         return False
-    env = ports.child_env(MAKEFILES=str(ports.bin_dir.parent / "zone" / "zone.mk"), CODETEAM_HOME=str(ports.bin_dir.parent))
+    env = ports.child_env(
+        MAKEFILES=str(ports.bin_dir.parent / "zone" / "zone.mk"),
+        **{env_name("CODETEAM_HOME"): str(ports.bin_dir.parent)},
+    )
     ports.proc.run(["make", "--no-print-directory", "zone-clean"], cwd=str(tree), env=env, stdin=None)
     return True

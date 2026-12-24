@@ -4,7 +4,7 @@ import io
 import unittest
 from contextlib import ExitStack, redirect_stderr
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from dan.fakes.team import RequestTeam
@@ -21,7 +21,10 @@ class FolderRemoveTests(unittest.TestCase):
         self.ports = folder_case(entry_path=lambda *args: None, now=lambda: "fixed-time",
                                  security_findings=lambda tree: [])
         self.team = RequestTeam(self.ports)
-        self.team.save_wo({"wo": "wo-b", "zone": "app", "tree": str(self.team.root / "gone"),
+        tree = self.team.root / "wo/app/wo-b"
+        self.ports.git_history.worktrees = Mock(return_value=[
+            SimpleNamespace(path=str(tree), branch="refs/heads/req/app/workspace-b")])
+        self.team.save_wo({"wo": "wo-b", "zone": "app", "tree": str(tree),
                            "workspace": "workspace-b"})
         self.live = self.team.wo_file("wo-b")
         self.retired = self.live.with_suffix(".retired.json")
@@ -30,12 +33,14 @@ class FolderRemoveTests(unittest.TestCase):
         self.errors = self.stack.enter_context(redirect_stderr(io.StringIO()))
 
     def test_force_failure_reports_work_order_and_keeps_record(self):
+        self.team.save_wo(dict(self.team.wo("wo-b"), joined="2026-01-01T00:00:00Z"))
         error = JjError("jj workspace remove exited 1: Error: Permission denied")
-        with patch.object(self.ports.history, "remove_folder", create=True, side_effect=error):
+        with patch.object(self.ports.history.wuji, "remove", side_effect=error):
             with self.assertRaises(SystemExit) as caught:
                 cmd_folder_remove(self.ports, self.team, SimpleNamespace(wo="wo-b", force=True, drop=False, reason=None))
         self.assertEqual(caught.exception.code, 1)
         self.assertIn("wo-b", self.errors.getvalue())
+        self.assertIn("Permission denied", self.errors.getvalue())
         self.assertTrue(self.ports.files.exists(self.live))
         self.assertFalse(self.ports.files.exists(self.retired))
 

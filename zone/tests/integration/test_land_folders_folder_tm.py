@@ -18,6 +18,7 @@ def folders(monkeypatch):
                         seed_folder=Mock(), link_team_skills=Mock(return_value=([], [])), now=lambda: "now",
                         out=lambda *args: "base")
     team = RequestTeam(ports)
+    ports.git_history.init(str(team.repo))
     ports.files.ensure_folder(team.repo / ".git")
     @contextmanager
     def exclusive(path):

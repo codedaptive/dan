@@ -5,6 +5,7 @@ from dan.landing.checks.g7_failure_lines import g7_failure_lines
 from dan.landing.checks.proof import gate, result_ids
 from dan.landing.land_files import LANDING_FILE
 from dan.landing.moves.locks import approvals_lock
+from dan.landing.publication.checkout_refusal import refuse_stale_checkout
 from dan.landing.publication.journal import record_g7_tested
 from dan.landing.records.by_hand_g7 import BY_HAND_G7, by_hand_g7
 from dan.landing.records.evidence import (
@@ -52,8 +53,18 @@ def _jin_evidence(ports, team, rec, tip, no_new_failure):
     return "g7-passed"
 
 
+def _require_reach_answer(ports, rec):
+    if not rec.get("unplaced"):
+        return
+    if not (answer := rec.get("reach_answer")):
+        die(ports, "G8: unplaced changes need a reach-answer before publishing", GATE)
+    if "kits" in answer and rec.get("g7_second_passed") is not True:
+        die(ports, "G8: g7-run --second must pass before publishing", GATE)
+
+
 def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no_new_failure):
     """On a refused move, release the approvals lock before the caller resets integration."""
+    _require_reach_answer(ports, rec)
     base = team.m.get("base", "main")
     current = jin2(team.m)
     if current:
@@ -74,6 +85,7 @@ def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no
             add_evidence(ports, team, evidence, tip)
             if integration_tip(ports, team, folder) != tip:
                 die(ports, "G8: integration moved after proof; nothing published", GATE)
+        refuse_stale_checkout(ports, team)
         try:
             return [], None, ports.history.publish(folder, base, team.integration, expected)
         except PublishRefused as refusal:

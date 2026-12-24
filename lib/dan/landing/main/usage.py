@@ -37,7 +37,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              --drop first saves unsaved work to <land dir>/discarded/<WO>-<time>.diff
                                              and prints its path, then discards it and removes the folder; a folder
                                              with unsaved work whose HEAD is not in zone/<zone> is refused first
-                                             (exit 1, nothing saved or discarded): --drop --reason removes it
+                                             (exit 1, nothing saved or discarded): --force --drop --reason saves
+                                             it and removes it
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO [PATH...] --tree FOLDER [--check]   [land] v55
                                              Add the given repo-relative paths with ccwuji need, or widen to
@@ -181,10 +182,16 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              tree it is; in the integration folder, the first squash waiting for a
                                              verdict; else the folder's name) (exit 0: clean, or findings that only
                                              warn: rule, security or covers-nothing; 2: the check could not run; 5:
-                                             cctao's engine failed). Run with no PATH
-                                             in a request folder with nothing uncommitted, it records its exit and
+                                             cctao's engine failed). With no PATH in a request folder, cctao checks
+                                             the files the request's own diff adds or changes. With nothing uncommitted,
+                                             tool-check records its exit and
                                              the folder's tree in checks/WO.jsonl; join needs a passing record on
                                              the request's last commit's tree (else exit 3)
+  codeteam-land MANIFEST tool-check --set NAME   [land] v55: one check of landing set NAME's merged pins
+                                             (<zone>:<wo>@<commit>) in a temporary checkout; each source not joined
+                                             gets a row keyed by the composition id, judged on its own diff's lines
+                                             (exit 0; 2: the check could not run: no such set, an empty own diff,
+                                             pins that do not merge cleanly; 5: cctao's engine failed)
   codeteam-land MANIFEST g7-check ZONE=FOLDER ...   G7's check over the reached folders: one ZONE_CHECK_CMD run, or make
                                              check when it is empty (exit: the check's)
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change

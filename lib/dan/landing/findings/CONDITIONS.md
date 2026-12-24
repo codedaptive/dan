@@ -4,7 +4,7 @@
 - Route a security finding through fix-forward — tests/unit/test_land_review_change_finding.py::test_security_change_routes_through_fix_forward
 - Zone and time filters include closed and dropped findings — tests/unit/test_landing_count_output.py::test_counts_filter_each_source_including_closed_and_dropped
 - Only Jin teams report receipt counts — tests/unit/test_landing_count_output.py::test_receipt_counts_only_for_jin_teams
-- Sent-back findings are complete in JSON and shortened for display — tests/unit/test_landing_finding_output.py::test_v55_output_includes_sent_back_rows_and_limits_text
+- Sent-back findings are complete in JSON and shortened for display — zone/tests/integration/test_landing_finding_output.py::test_v55_output_includes_sent_back_rows_and_limits_text
 - Count archived G2 reviews by zone and time without rewriting history — tests/unit/test_landing_count_output.py::test_removed_folder_reviews_count_without_rewriting_history
 - Count each sent-back round under its own zone and time — tests/unit/test_landing_count_output.py::test_rounds_use_the_zone_and_time_of_each_review
 - Each squash fix-forward is filed and routed once on the published commit across resumes — tests/unit/test_landing_squash_fix_forwards.py::test_resume_files_once_on_published_commit

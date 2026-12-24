@@ -42,8 +42,7 @@ def team(stem="moot"):
 
 def due(tier, store, said, commit=C):
     ports = validation_inputs(reservations=store, localtime=time.gmtime, halted=lambda _: False,
-                              runner_unmoved=lambda *_: False, move_tip=lambda _: None,
-                              stage_rows=lambda *_: [], unchanged_since_pass=lambda *_: None)
+                              unchanged_since_pass=lambda *_: None)
     ports.root = HERE.parent
     ports.reservation_said = said
     ports.clock.sleep(NOW)
@@ -76,4 +75,4 @@ def test_local_tier_never_asks_about_a_reservation():
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, runner, 'halted', 'move_tip', 'runner_unmoved', 'unchanged_since_pass')
+    isolate(monkeypatch, runner, 'halted', 'unchanged_since_pass')

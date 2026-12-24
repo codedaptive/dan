@@ -7,6 +7,7 @@ import pytest
 
 from dan.landing.approval.squash import cmd_squash
 from dan.landing.checks.command import tool_check
+from dan.landing.folders.retirement import retire_request
 from dan.landing.folders.zit import cmd_zit
 from dan.landing.review.records import read_landing_rows
 from test_landing_sets_held import make_held_set_case
@@ -31,6 +32,8 @@ def set_case(tmp_path, monkeypatch):
     app_tip = git(repo, "commit-tree", tree, "-p", git(repo, "rev-parse", "main"), "-m", "app work\n\nWuji-Request: APP")
     git(repo, "update-ref", "refs/heads/zone/app", app_tip)
     git(repo, "update-ref", "refs/heads/zone/web", web_tip)
+    for wo in ("APP", "WEB"):
+        retire_request(ports, team, {**team.wo(wo), "joined": "2026-12-23T00:00:00"}, "join", quiet=True)
     tool = tmp_path / "external-bin"
     tool.mkdir()
     runner = tool / "zone-tool"

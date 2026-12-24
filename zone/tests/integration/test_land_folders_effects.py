@@ -13,6 +13,7 @@ from dan.model.process import Result
 from dan.testing.g7_marker import g7_marker
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
+from dan.zone.guard_file import GUARD_FILE
 
 
 def test_review_rollback_keeps_earlier_and_concurrent_rows():
@@ -31,10 +32,11 @@ def test_review_rollback_keeps_earlier_and_concurrent_rows():
     assert ports.files.read_text(path) == "previous\nother\n"
 
 
-def test_guard_filters_security_and_passing_rows():
+@pytest.mark.parametrize("name", [GUARD_FILE, "codeteam-test-guards.json"], ids=["guard-file", "old-guard-file"])
+def test_guard_filters_security_and_passing_rows(name):
     tree = Path("/request")
     ports = folder_case(tree, "/git", run=Mock(return_value=SimpleNamespace(stdout="/git\n", returncode=0)))
-    ports.files.write("/git/codeteam-test-guards.json", json.dumps({"reviews": [
+    ports.files.write(f"/git/{name}", json.dumps({"reviews": [
         {"verdict": "PASS"}, {"verdict": "FAIL", "security": True},
         {"verdict": "FAIL", "unit": "u", "findings": [{"kind": "security"}, {"kind": "logic"}]}]}))
     assert reviews.review_fails(ports, tree) == [{"unit": "u", "review": None, "time": None,

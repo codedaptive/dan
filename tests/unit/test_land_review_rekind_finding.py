@@ -11,7 +11,7 @@ from dan.adapters.files import LocalFiles
 from dan.landing.review import routing
 from dan.paths.landing import PUBLISHED_FILE
 from dan.testing.landing_jobs import isolate
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 
 @pytest.mark.parametrize(
@@ -86,15 +86,19 @@ def test_rekind_finding(ports, tmp_path, monkeypatch, old_kind, new_kind):
 
 
 @pytest.mark.parametrize(
-    "operation, record",
+    "operation, record, other_name, expected",
     [
-        pytest.param("rekind", '{"zone":"app","day":"2026-12-20"}\n', id="rekind-no-fixes"),
-        pytest.param("rekind", '{"zone":"app","fixes":null}\n', id="rekind-fixes-null"),
-        pytest.param("join", '{"zone":"app","day":"2026-12-20"}\n', id="join-no-fixes"),
-        pytest.param("join", '{"zone":"app","fixes":null}\n', id="join-fixes-null"),
+        pytest.param("rekind", '{"zone":"app","day":"2026-12-20"}\n', "other.json", None, id="rekind-no-fixes"),
+        pytest.param("rekind", '{"zone":"app","day":"2026-12-20"}\n', "aaa.json", None, id="rekind-no-fixes-first"),
+        pytest.param("rekind", '{"zone":"app","fixes":null}\n', "other.json", None, id="rekind-fixes-null"),
+        pytest.param("rekind", '{"zone":"app","fixes":null}\n', "aaa.json", None, id="rekind-fixes-null-first"),
+        pytest.param("join", '{"zone":"app","day":"2026-12-20"}\n', None,
+                     {"zone": "app", "fixes": ["fullchangeid123#1"]}, id="join-no-fixes"),
+        pytest.param("join", '{"zone":"app","fixes":null}\n', None,
+                     {"zone": "app", "fixes": ["fullchangeid123#1"]}, id="join-fixes-null"),
     ],
 )
-def test_finding_with_record_without_fixes(ports, tmp_path, operation, record):
+def test_finding_with_record_without_fixes(ports, tmp_path, operation, record, other_name, expected):
     ports.files = LocalFiles()
     ports.session = "Reviewer"
     team = SimpleNamespace(
@@ -113,7 +117,7 @@ def test_finding_with_record_without_fixes(ports, tmp_path, operation, record):
     if operation == "rekind":
         subject.change_finding(ports, team, args)
         batch.write_text('{"zone":"app","fixes":["fullchangeid123#1","other#1"]}\n')
-        other = batch.parent / "other.json"
+        other = batch.parent / other_name
         other.write_text(record)
         team.notify.reset_mock()
         subject.rekind_finding(
@@ -124,7 +128,7 @@ def test_finding_with_record_without_fixes(ports, tmp_path, operation, record):
     else:
         batch.write_text(record)
         subject.change_finding(ports, team, args)
-        assert json.loads(batch.read_text())["fixes"] == ["fullchangeid123#1"]
+        assert json.loads(batch.read_text()) == expected
         team.notify.assert_called_once()
         assert team.notify.call_args.args[:2] == ("Kong", "REQUEST")
 

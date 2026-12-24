@@ -3,6 +3,7 @@
 """Remote validation passes the landing environment to land-check over ssh."""
 import shlex
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ from dan.testing.validation import validation_inputs
 
 class RemoteLandingEnvironmentTests(unittest.TestCase):
     def remote_command(self, value):
-        team = SimpleNamespace(zones={}, cfg={}, m={"env": {"CODETEAM_KINDS_BY_NAME": value}})
+        team = SimpleNamespace(zones={}, cfg={}, m={"env": {"CODETEAM_KINDS_BY_NAME": value}}, root=Path("/checkout"))
         tier = {"host": "test-host", "path": "~/validation", "suite": "test-suite"}
         response = SimpleNamespace(stdout='{"hash":"abc123","result":"pass"}', stderr="", returncode=0)
         with patch.object(check, "toolchain_fp", return_value="fingerprint"), \
@@ -32,7 +33,8 @@ class RemoteLandingEnvironmentTests(unittest.TestCase):
                 else:
                     self.assertEqual(command,
                         'cd "$HOME"/validation && LAND_KEEP=\'\' GROUP=validation CODETEAM_TEST_GROUP=validation '
-                        'CARGO_INCREMENTAL=0 CODETEAM_HANG_WINDOW=600 CODETEAM_HANG_CPU_PCT=1 '
+                        "CARGO_INCREMENTAL=0 LAND_LOGS='/checkout/creator/land-check-logs' "
+                        'CODETEAM_HANG_WINDOW=600 CODETEAM_HANG_CPU_PCT=1 '
                         "~/bin/land-check abc123 test-suite '' fingerprint")
 
 
@@ -40,7 +42,7 @@ def test_local_validation_runs_with_machine_lock_held(monkeypatch):
     from dan.model.process import Result
 
     ports = validation_inputs()
-    team = SimpleNamespace(zones={}, cfg={}, m={})
+    team = SimpleNamespace(zones={}, cfg={}, m={}, root=Path("/checkout"))
     lock = ports.root / "run/validation-local.lock"
     ports.files.ensure_folder(lock.parent)
     token = ports.files.lock(lock, timeout=0)

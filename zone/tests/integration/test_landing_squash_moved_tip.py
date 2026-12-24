@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from dan.landing.approval.squash import cmd_squash
+from dan.landing.approval.storage import approved_commit, save_approval
+from dan.landing.moves.locks import approvals_lock
 from dan.landing.folders.zit import cmd_zit
 from dan.landing.land_files import SETS_FILE
 from dan.landing.review.records import read_landing_rows
@@ -69,3 +71,23 @@ def test_squash_moved_tip(lone_case, capsys, jin, case):
         assert row.get("passed") is True
         assert row.get("tip") == tip
         assert row["commit"] == tip
+
+
+def test_rework_records_new_message(lone_case, capsys):
+    ports, team, git, repo, _ = lone_case
+    team.m["land"]["jin"] = 0
+    ref = "refs/wuji/squash/app"
+    cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
+    cmd_squash(ports, team, SimpleNamespace(zone="app", message="first message", fixes=[]))
+    first = git(repo, "rev-parse", ref)
+    with approvals_lock(ports, team):
+        save_approval(ports, team, "app", first, "review", None)
+    capsys.readouterr()
+    cmd_squash(ports, team, SimpleNamespace(zone="app", message="second message", fixes=[]))
+    output = capsys.readouterr().out
+    second = git(repo, "rev-parse", ref)
+    assert second != first
+    assert f" {second}" in output
+    assert git(repo, "log", "-1", "--format=%B", second).startswith("second message")
+    assert "approval carried" in output
+    assert approved_commit(ports, team, "app") == second

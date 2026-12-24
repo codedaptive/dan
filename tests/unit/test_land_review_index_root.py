@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import dan.landing.folders.index as subject
 import pytest
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 
 @pytest.mark.parametrize(

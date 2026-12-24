@@ -144,7 +144,8 @@ def test_skipped_check_fails_only_for_integration_tests(case, code, text, integr
     team, ports = case
     test = "app/tests/integration/test_a.py"
     files = Mock(return_value=[test] if integration else ["app/tests/test_a.py"])
-    ports.zone_integration_tests = lambda t, zone, paths: [path for path in paths if "/integration/" in path]
+    ports.zone_integration_tests = lambda t, zone, paths: [
+        path for path in paths if "integration" in path.removeprefix(f"{zone}/").split("/")[:-1]]
     reported = []
     judge = no_check_judge(ports, team, lambda name: "app", files, reported.append)
     for name in ("unit", "recheck"):

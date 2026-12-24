@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 
 from dan.landing.folders.guards import refuse_request_folder
+from dan.landing.folders.identity import resolve_request
+from dan.landing.folders.wrong_branch import WrongBranch
 from dan.landing.landing.workspace import Lock
 from dan.landing.queue.entries import entry_path
 from dan.landing.shared.commands import die, git, now, out
@@ -83,51 +85,62 @@ def cmd_wo_retire(team, a, *, ports: LandingPorts):
     removed (security_findings), and a guard file that cannot be read dies with the tree kept; once the record is
     retired, each is raised to the orchestrator (raise_security_findings): the tree was removed without a join, so
     no publish files them; they are raised only."""
-    if not ports.files.exists(team.wo_file(a.wo)):
-        # A tree with no record (a wo-cut that died before writing it): found by its folder, wo/<zone>/<wo>.
-        found = [p for p in ports.files.glob(team.root / "wo", f"*/{a.wo}") if ports.files.is_dir(p)]
-        if len(found) != 1:
-            die(ports, f"unknown work order {a.wo}")
-        team.save_wo({"wo": a.wo, "zone": found[0].parent.name, "tree": str(found[0]),
-                      "branch": f"wo/{found[0].parent.name}/{a.wo}", "unregistered": True})
-    rec = team.wo(a.wo)
+    identity = resolve_request(ports, team, a.wo)
+    wo, tree = identity.wo, identity.tree
+    live = ports.files.exists(team.wo_file(wo))
+    if live:
+        rec = team.wo(wo)
+    else:
+        if not identity.zone or not ports.files.is_dir(tree):
+            die(ports, f"unknown work order {wo}")
+        rec = {"wo": wo, "zone": identity.zone, "tree": str(tree),
+               "branch": f"wo/{identity.zone}/{wo}", "unregistered": True}
     refuse_request_folder(ports, rec, "remove it with folder-remove")
-    if entry_path(team, a.wo, ports=ports):
-        die(ports, f"{a.wo} is queued: land-cancel it first")
-    tree = Path(rec["tree"])
+    if entry_path(team, wo, ports=ports):
+        die(ports, f"{wo} is queued: land-cancel it first")
+    branch = rec.get("branch") or f"wo/{identity.zone}/{wo}"
+    registered = identity.registration
+    if registered and registered.branch != f"refs/heads/{branch}":
+        die(ports, str(WrongBranch(tree, registered.branch, f"refs/heads/{branch}")))
+    if not registered and ports.files.exists(tree / ".git"):
+        die(ports, f"{tree}: not registered on refs/heads/{branch}")
+    if not live:
+        team.save_wo(rec)
+    _retire_tree(ports, team, a, rec, wo, tree, branch)
+
+
+def _retire_tree(ports: LandingPorts, team, a, rec: dict, wo: str, tree: Path, branch: str) -> None:
     try:
         findings = security_findings(ports, tree) if ports.files.is_dir(tree) else []
     except Exception as e:
-        die(ports, f"{a.wo}: its review findings cannot be read: {e}; {tree} kept, nothing recorded")
-    if ports.files.is_dir(tree) and not ports.files.exists(tree / ".git"):      # never became a git worktree: only a folder to remove
+        die(ports, f"{wo}: its review findings cannot be read: {e}; {tree} kept, nothing recorded")
+    if ports.files.is_dir(tree) and not ports.files.exists(tree / ".git"):
         if not a.force:
-            die(ports, f"{a.wo}: {tree} is not a git worktree; --force removes the folder")
+            die(ports, f"{wo}: {tree} is not a git worktree; --force removes the folder")
         ports.files.remove_tree(tree)
     if ports.files.is_dir(tree):
-        dirty = out(ports, tree, "status", "--porcelain", "--untracked-files=normal")   # a new file never added is work too
+        dirty = out(ports, tree, "status", "--porcelain", "--untracked-files=normal")
         if dirty and not a.force:
-            die(ports, f"{a.wo}: uncommitted changes in {tree}; commit them, or --force to drop them:\n{dirty[:800]}")
+            die(ports, f"{wo}: uncommitted changes in {tree}; commit them, or --force to drop them:\n{dirty[:800]}")
         merging = Path(out(ports, tree, "rev-parse", "--path-format=absolute", "--git-dir"))
         for f in ("MERGE_HEAD", "REVERT_HEAD", "CHERRY_PICK_HEAD"):
             if ports.files.exists(merging / f):
                 git(ports, tree, {"MERGE_HEAD": "merge", "REVERT_HEAD": "revert", "CHERRY_PICK_HEAD": "cherry-pick"}[f],
                     "--abort", check=False)
-    branch = rec.get("branch") or f"wo/{rec['zone']}/{a.wo}"
     tip = git(ports, team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}", check=False).stdout.strip()
     if tip:
-        git(ports, team.repo, "update-ref", f"refs/archive/wo/{a.wo}", tip)
+        git(ports, team.repo, "update-ref", f"refs/archive/wo/{wo}", tip)
     if ports.files.is_dir(tree):
-        # --force for git only on ours: git's own refusal backs the check up (Kong F-1: untracked files were dropped)
         r = git(ports, team.repo, "worktree", "remove", *(["--force", "--force"] if a.force else []), str(tree), check=False)
         if r.returncode:
-            die(ports, f"{a.wo}: git would not remove {tree}: {r.stderr.strip()[:400]}")
+            die(ports, f"{wo}: git would not remove {tree}: {r.stderr.strip()[:400]}")
     git(ports, team.repo, "worktree", "prune", check=False)
     if tip:
         git(ports, team.repo, "branch", "-D", branch, check=False)
     rec["retired"] = now(ports)
     if a.reason:
         rec["retired_reason"] = a.reason
-    save_record(ports, team.wo_file(a.wo).with_suffix(".retired.json"), rec)
-    ports.files.remove(team.wo_file(a.wo))
+    save_record(ports, team.wo_file(wo).with_suffix(".retired.json"), rec)
+    ports.files.remove(team.wo_file(wo))
     raise_security_findings(team, rec, findings)
-    print(f"retired {a.wo}" + (f" (branch kept as refs/archive/wo/{a.wo})" if tip else ""))
+    print(f"retired {wo}" + (f" (branch kept as refs/archive/wo/{wo})" if tip else ""))

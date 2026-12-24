@@ -6,13 +6,18 @@ from pathlib import Path
 
 import dan.timefmt.build_seconds as codeteam_step_timing
 from dan.failures.integration import step_failed
+from dan.landing.landing.answered_records import answered_records
 from dan.landing.landing.outcomes import (
     queued_seconds,
     step_lines,
     step_outcome,
     stopped_by,
 )
+from dan.landing.landing.refusal import refusal
+from dan.landing.landing.refusal_fault import refusal_fault
 from dan.landing.shared.commands import strict_text
+from dan.landing.shared.job_source_env import job_source_env
+from dan.landing.shared.slot_source import SLOT_SOURCE
 from dan.model.errors import ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -32,16 +37,18 @@ def step_results(
 ) -> list[dict]:
     """Run every step, concurrently by default, and time each through its output closing: "seconds", and "start"
     and "end" in epoch seconds to 0.1 (D564). A step whose output names zone-test records carries their paths as
-    "records" (record_paths, D554). zone-tool's own run of the step's jobs is "ran" (R-35) and the build within it
-    "build" (D585), each when the output gives it (step_timing). keep_text keeps each
-    step's whole output under "text" (Stage 5 saves a failing step's log from it). A failed step (step_failed)
-    whose output says the machine stopped it carries "stopped_by" (D402, D406). Given a group, each result carries
-    it as "group" (D486)."""
+    "records" (record_paths, D554); one whose output has summary lines zone-tool answered from a record carries
+    those records' paths as "answered" (answered_records), never as "records". zone-tool's own run of the step's
+    jobs is "ran" (R-35) and the build within it "build" (D585), each when the output gives it (step_timing).
+    keep_text keeps each step's whole output under "text" (Stage 5 saves a failing step's log from it). A failed
+    step (step_failed) whose output says the machine stopped it carries "stopped_by" (D402, D406). Given a group,
+    each result carries it as "group" (D486)."""
     if not steps:
         return []
 
     def start(command):
-        return ports.proc.start_job(["/bin/sh", "-c", command], cwd=tree, env=env, new_session=True)
+        return ports.proc.start_job(["/bin/sh", "-c", command], cwd=tree, env=env | job_source_env(SLOT_SOURCE.get()),
+                                    new_session=True)
 
     procs = ((name, ports.clock.now(), start(cmd)) for name, cmd in steps)
 
@@ -60,8 +67,15 @@ def step_results(
             "end": round(ended, 1),
             "tail": text.splitlines()[-30:],
         } | ({"group": group} if group is not None else {})
+        if outcome == "REFUSED":
+            reason = refusal(ports, code, text.splitlines())
+            assert reason is not None
+            result["refused"] = reason
+            refusal_fault(ports, tree, reason, result["seconds"])
         if paths := record_paths(text):
             result["records"] = paths
+        if answered := answered_records(text):
+            result["answered"] = answered
         if (waited := queued_seconds(text)) is not None:
             result["queued"] = waited
         result |= codeteam_step_timing.step_timing(text)
@@ -72,7 +86,6 @@ def step_results(
     if not concurrent:
         return ports.serial_results(procs, finish, on_result, partial(stop_steps, ports))
     procs = list(procs)
-    # A slow first step must not delay reading or timing the other steps.
     with ThreadPoolExecutor(max_workers=len(procs)) as pool:
         futures = [pool.submit(finish, proc) for proc in procs]
         try:
@@ -80,7 +93,7 @@ def step_results(
                 if on_result is not None:
                     on_result(future.result())
         except BaseException:
-            stop_steps(ports, procs)  # else the pool's shutdown waits for every running step to end
+            stop_steps(ports, procs)
             raise
         return [future.result() for future in futures]
 

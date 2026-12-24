@@ -102,10 +102,12 @@ def test_fail_batch_keeps_partner_sets(base_red_case, monkeypatch, case):
     assert landings == expected.get(case, [["E", "F", "G", "H"]])
 
 
-@pytest.mark.parametrize("case", ["held-out", "partner-request", "partner-approval", "partner-output", "all-skipped"])
+@pytest.mark.parametrize("case", ["held-out", "partner-request", "partner-approval", "partner-output", "all-skipped", "chain-skipped"])
 def test_off_path_fail_keeps_held_out(base_red_case, monkeypatch, case):
     ports, team, original, folder = base_red_case
-    zones = ["alpha", "bravo"] if case == "all-skipped" else ["alpha", "bravo", "charlie", "delta"]
+    skipped = case in ("all-skipped", "chain-skipped")
+    zones = {"all-skipped": ["alpha", "bravo"], "chain-skipped": ["alpha", "bravo", "charlie"]}.get(
+        case, ["alpha", "bravo", "charlie", "delta"])
     members = [dict(change_id=change, zone=zone, commit=f"squash-{change}", position=original["position"])
                for change, zone in zip("ABCD", zones)]
     team.zones = {zone: [f"tests/{zone}"] for zone in zones}
@@ -114,7 +116,7 @@ def test_off_path_fail_keeps_held_out(base_red_case, monkeypatch, case):
                          {"commit_id": member["commit"], "zone": member["zone"]})
     rec = {"batch": members, "base": original["base"], "position": original["position"],
            "result_ids": original["result_ids"], "changed": []}
-    held_id, held_zone = ("A", "alpha") if case == "all-skipped" else ("C", "charlie")
+    held_id, held_zone = ("A", "alpha") if skipped else ("C", "charlie")
     team.save_record(team.dir / HOLDS_FILE, {held_id: {"zone": held_zone, "by": "Nagatha",
                      "at": "2026-12-22T06:00:00-06:00", "because": "awaiting review"}})
     ports.zone_set = partial(membership.zone_set, ports)
@@ -122,6 +124,10 @@ def test_off_path_fail_keeps_held_out(base_red_case, monkeypatch, case):
     commit = git.commit_tree(repo, git.write_tree(repo), (rec["base"],), "joined\n\nRequest: wo-B")
     git.update_ref(repo, "refs/heads/zone/bravo", commit)
     team.save_record(team.wo_file("wo-B"), {"zone": "bravo", "joined": "now", "partners": [held_zone]})
+    if case == "chain-skipped":
+        git.update_ref(repo, "refs/heads/zone/charlie",
+                       git.commit_tree(repo, git.write_tree(repo), (rec["base"],), "joined\n\nRequest: wo-C"))
+        team.save_record(team.wo_file("wo-C"), {"zone": "charlie", "joined": "now", "partners": ["bravo"]})
     ports.jin.tests_for = Mock(return_value=[])
     ports.jin.prove = Mock(return_value={
         "exit": 0, "inventory": 1, "answered": 0, "ran": 1, "remaining": 0,
@@ -140,10 +146,10 @@ def test_off_path_fail_keeps_held_out(base_red_case, monkeypatch, case):
     monkeypatch.setattr(comparison.publication_reset, "reset_landing", Mock(return_value=rec["base"]))
     wait = Mock()
     monkeypatch.setattr(comparison.landing_waiting, "wait_for_verdict", wait)
-    if case == "all-skipped":
+    if skipped:
         runs = comparison._one_out(ports, team, rec, folder, "land-verdict", ["test_something_red"],
-                                   [[members[0]], [members[1]]])
-        assert runs == ["without A: held A", "without B: held A"]
+                                   [[member] for member in members])
+        assert runs == [f"without {member['change_id']}: held A" for member in members]
         return
 
     failure.fail_batch(ports, team, rec, folder, ["test_something_red"])

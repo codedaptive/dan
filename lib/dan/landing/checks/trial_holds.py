@@ -22,9 +22,12 @@ class TrialHolds:
     def skipped_run(self, out: list[str]) -> str | None:
         if self._excluded.isdisjoint(out):
             return None
-        causes = set(out)
-        for cid in out:
-            causes.update(self._back.get(cid, ()))
+        causes, pending = set(out), list(out)
+        while pending:
+            for partner in self._back.get(pending.pop(), ()):
+                if partner not in causes:
+                    causes.add(partner)
+                    pending.append(partner)
         held = self._held & causes
         ids = [member["change_id"] for member in self._members if member["change_id"] in held]
         return f"without {', '.join(out)}: held {', '.join(ids)}"

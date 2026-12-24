@@ -39,16 +39,20 @@ def join_base(ports: LandingPorts, base: str | None) -> dict:
 
 def wuji_base(ports: LandingPorts, tree: Path | str) -> str | None:
     """Return the base from Wuji status or warn once and leave the recorded values unchanged."""
+    base, reason = wuji_base_reason(ports, tree)
+    if base is None:
+        ports.emit(f"{tree}: base not recorded: {reason}", file=ports.stderr())
+    return base
+
+
+def wuji_base_reason(ports: LandingPorts, tree: Path | str) -> tuple[str | None, str | None]:
     try:
         base = ports.history.codeteam_ccwuji(["status"], tree, actor=None).get("base")
     except ports.history.JjError as error:
-        reason = " ".join(str(error).split()) or "ccwuji status failed"
-    else:
-        if isinstance(base, str) and base.strip():
-            return base.strip()
-        reason = "ccwuji status returned no base"
-    ports.emit(f"{tree}: base not recorded: {reason}", file=ports.stderr())
-    return None
+        return None, " ".join(str(error).split()) or "ccwuji status failed"
+    if isinstance(base, str) and base.strip():
+        return base.strip(), None
+    return None, "ccwuji status returned no base"
 
 
 def own_zone_work(ports: LandingPorts, team: Team, zone: str, word: str) -> list[str]:

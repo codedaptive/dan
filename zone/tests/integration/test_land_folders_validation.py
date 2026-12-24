@@ -38,9 +38,7 @@ def _steps(ports, monkeypatch, run):
 
 
 def _no_test_files(ports, monkeypatch):
-    # A zone with no step lists its tested tree's files; these SimpleNamespace teams hold no test file.
     ports.tree_files = Mock(return_value=[])
-    ports.zone_integration_tests = Mock(return_value=[])
 
 
 def _record(ports, folder, name, key, log, counts=(), result=None):
@@ -191,15 +189,20 @@ def test_mixed_pass_and_no_tests_passes_without_none_line(ports, monkeypatch, tm
                                   "  ran passing suite:\n    2 passed\n", "")
 
 
-@pytest.mark.parametrize("makefile", ["GNUmakefile", "makefile", "Makefile"])
-def test_repo_makefile_missing_from_folder_blocks_run(ports, monkeypatch, tmp_path, capsys, makefile):
+@pytest.mark.parametrize("makefile,files,leg", [
+    pytest.param("GNUmakefile", None, "", id="GNUmakefile"),
+    pytest.param("makefile", None, "", id="makefile"),
+    pytest.param("Makefile", None, "", id="Makefile"),
+    pytest.param("Makefile", ["tests/x.py"], "base leg ", id="base-leg"),
+])
+def test_repo_makefile_missing_from_folder_blocks_run(ports, monkeypatch, tmp_path, capsys, makefile, files, leg):
     team = _team(ports, tmp_path, {"land": []})
     ports.files.write(team.repo / makefile, b"")
     _, _, _, _, run_steps = _steps(ports, monkeypatch, lambda *args, **kwargs: (True, ["PASS steps"]))
-    result = validation.zit_passes(ports, team, tmp_path, "land")
+    result = validation.zit_passes(ports, team, tmp_path, "land", files=files)
     assert result is False
     assert capsys.readouterr() == (
-        f"zit land: could not start: no Makefile in {tmp_path} (the repo has {makefile})\n", "")
+        f"zit land: {leg}could not start: no Makefile in {tmp_path} (the repo has {makefile})\n", "")
     run_steps.assert_not_called()
 
 
@@ -211,7 +214,11 @@ def test_no_makefile_in_repo_or_folder_runs_steps(ports, monkeypatch, tmp_path, 
     run_steps.assert_called_once()
 
 
-def test_missing_expanded_root_files_blocks_run(ports, monkeypatch, tmp_path, capsys):
+@pytest.mark.parametrize("files,leg", [
+    pytest.param(None, "", id="zone"),
+    pytest.param(["tests/x.py"], "base leg ", id="base-leg"),
+])
+def test_missing_expanded_root_files_blocks_run(ports, monkeypatch, tmp_path, capsys, files, leg):
     team = _team(ports, tmp_path, {"land": []}, ["Cargo.toml", "Cargo.lock", "scripts", "Makefile",
                                             "crates/*/Cargo.toml"])
     for name in ("Cargo.toml", "scripts/tool", "Makefile", "crates/z/Cargo.toml", "crates/a/Cargo.toml"):
@@ -220,10 +227,10 @@ def test_missing_expanded_root_files_blocks_run(ports, monkeypatch, tmp_path, ca
         ports.files.write(path, b"")
     ports.files.write(tmp_path / "Makefile", b"")
     _, _, _, _, run_steps = _steps(ports, monkeypatch, lambda *args, **kwargs: (True, ["PASS steps"]))
-    result = validation.zit_passes(ports, team, tmp_path, "land")
+    result = validation.zit_passes(ports, team, tmp_path, "land", files=files)
     assert result is False
     assert capsys.readouterr() == (
-        f"zit land: could not start: folder too narrow: {tmp_path} lacks Cargo.toml, scripts, "
+        f"zit land: {leg}could not start: folder too narrow: {tmp_path} lacks Cargo.toml, scripts, "
         "crates/a/Cargo.toml, crates/z/Cargo.toml that the repo has\n", "")
     run_steps.assert_not_called()
 
@@ -241,23 +248,24 @@ def test_both_preflight_diagnostics_print_in_order(ports, monkeypatch, tmp_path,
     run_steps.assert_not_called()
 
 
-@pytest.mark.parametrize("error", [
-    "make: *** No rule to make target `test-one'.  Stop.",
-    "make: *** No rule to make target 'test-one'.  Stop.",
-    "make: *** No rule to make target ‘test-one’.  Stop.",
+@pytest.mark.parametrize("error,files,leg", [
+    pytest.param("make: *** No rule to make target `test-one'.  Stop.", None, "", id="backtick"),
+    pytest.param("make: *** No rule to make target 'test-one'.  Stop.", None, "", id="straight"),
+    pytest.param("make: *** No rule to make target ‘test-one’.  Stop.", None, "", id="curly"),
+    pytest.param("make: *** No rule to make target 'test-one'.  Stop.", ["tests/x.py"], "base leg ", id="base-leg"),
 ])
-def test_no_test_target_in_failed_record_is_reported(ports, monkeypatch, tmp_path, capsys, error):
+def test_no_test_target_in_failed_record_is_reported(ports, monkeypatch, tmp_path, capsys, error, files, leg):
     team = _team(ports, tmp_path, {"land": []})
     def run(*args, **kwargs):
         ports.files.write(tmp_path / "failure.log", error + "\n")
         _record(ports, tmp_path, "failure", "land integration", "failure.log", result="FAIL")
         return False, ["FAIL steps"]
     _steps(ports, monkeypatch, run)
-    result = validation.zit_passes(ports, team, tmp_path, "land")
+    result = validation.zit_passes(ports, team, tmp_path, "land", files=files)
     assert result is False
     assert capsys.readouterr() == (
         "FAIL steps\n  ran land integration:\n"
-        f"zit land: could not start: no test target: the Makefile in {tmp_path} has no test-one (land integration)\n", "")
+        f"zit land: {leg}could not start: no test target: the Makefile in {tmp_path} has no test-one (land integration)\n", "")
 
 
 def test_no_steps_skips_missing_makefile_check_and_slow_tests(ports, monkeypatch, tmp_path, capsys):
@@ -272,6 +280,28 @@ def test_no_steps_skips_missing_makefile_check_and_slow_tests(ports, monkeypatch
     assert capsys.readouterr() == ("zit land: no zone integration tests\n", "")
     run_steps.assert_not_called()
     report.assert_not_called()
+
+
+@pytest.mark.parametrize("owns,files,expected,output", [
+    pytest.param([], ["tests/integration/test_x.py"], False,
+                 "zit land: FAIL: holds integration test file tests/integration/test_x.py and selects no zone check; "
+                 "the zone needs a zone check for its tests\n", id="integration"),
+    pytest.param([], ["tests/test_x.py"], True, "zit land: no zone integration tests\n", id="unit-only"),
+    pytest.param([], ["validation/test_v.py"], True, "zit land: no zone integration tests\n", id="validation-only"),
+    pytest.param([], ["lib/x.py"], True, "zit land: no zone integration tests\n", id="no-test-file"),
+    pytest.param(["integration/land"], ["integration/land/tests/test_x.py"], True,
+                 "zit land: no zone integration tests\n", id="unit-only-in-integration-zone"),
+    pytest.param(["integration/land"], ["integration/land/tests/integration/test_x.py"], False,
+                 "zit land: FAIL: holds integration test file integration/land/tests/integration/test_x.py and selects "
+                 "no zone check; the zone needs a zone check for its tests\n", id="integration-in-integration-zone"),
+])
+def test_zit_no_steps_checks_zone_integration_tests(ports, tmp_path, capsys, owns, files, expected, output):
+    team = _team(ports, tmp_path, {"land": owns})
+    ports.zone_tests = Mock(return_value=[])
+    ports.tree_files = Mock(return_value=files)
+    result = validation.zit_passes(ports, team, tmp_path, "land")
+    assert result is expected
+    assert capsys.readouterr() == (output, "")
 
 
 @pytest.mark.parametrize("ok", [True, False], ids=["pass", "fail"])

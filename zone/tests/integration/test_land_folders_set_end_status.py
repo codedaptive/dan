@@ -1,0 +1,88 @@
+# codechi:test zit
+import json
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+
+from dan.landing.folders.set_command import cmd_set
+from dan.landing.land_files import SETS_FILE
+from dan.landing.publication.end_published_set import end_published_set
+from dan.model.errors import WujiRefused
+from dan.model.release_result import ReleaseResult
+from dan.paths.landing import PUBLISHED_FILE
+from test_landing_sets import named_set_case
+
+
+@pytest.mark.parametrize("end_path,outcome,release_base,expected_base,status_count", [
+    pytest.param("set-end", "released", "release-base", "release-base", 1, id="set-end-released"),
+    pytest.param("publish-end", "released", "release-base", "release-base", 1, id="publish-end-released"),
+    pytest.param("set-end", "not-on-partners", None, None, 1, id="set-end-not-on-partners"),
+    pytest.param("set-end", "released", None, "status-base", 2, id="set-end-base-fallback"),
+    pytest.param("set-end", "refused", None, None, 1, id="set-end-refusal"),
+])
+def test_end_set_reads_status_once_per_member(
+    named_set_case, capsys, end_path, outcome, release_base, expected_base, status_count
+):
+    ports, team, _ = named_set_case
+    members = [("app", "APP", "web"), ("web", "WEB", "app")]
+    trees = {wo: team.root / f"{zone}-request" for zone, wo, _ in members}
+    for zone, wo, partner in members:
+        subprocess.run(["git", "init", "-q", str(trees[wo])], check=True, capture_output=True)
+        team.save_wo({"zone": zone, "wo": wo, "workspace": wo, "tree": str(trees[wo]),
+                      "partners": [partner], "v55_set": "pair", "merge_parents": ["base", partner]})
+
+    status_calls = []
+    release_calls = []
+
+    def status(*args, **kwargs):
+        status_calls.append(args[1])
+        return {"base": "status-base", "partners": []}
+
+    def release(tree):
+        release_calls.append(tree)
+        if outcome == "refused":
+            raise WujiRefused({"exit": 5, "outcome": "failed", "lines": []})
+        if outcome == "not-on-partners":
+            return ReleaseResult("not-on-partners", None, None, None)
+        return ReleaseResult("released", release_base, "f", "t")
+
+    ports.history.codeteam_ccwuji = status
+    ports.history.release_folder = release
+    if end_path == "publish-end":
+        team.save_record(team.dir / SETS_FILE, {"pair": {
+            "named": "2026-12-15", "members": [
+                {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
+            ], "squashed": {"app": "C1", "web": "W1"},
+        }})
+        for zone, wo, change_id in [("app", "APP", "C1"), ("web", "WEB", "W1")]:
+            ports.files.append(team.dir / PUBLISHED_FILE, json.dumps({
+                "time": "2026-12-15", "zone": zone, "change_id": change_id, "wos": [wo],
+            }) + "\n")
+        end_published_set(ports, team, "app")
+    elif outcome == "refused":
+        with pytest.raises(SystemExit):
+            cmd_set(ports, team, SimpleNamespace(end=True, name="pair", members=[]))
+    else:
+        cmd_set(ports, team, SimpleNamespace(end=True, name="pair", members=[]))
+
+    output = capsys.readouterr()
+    for _, wo, _ in members:
+        assert status_calls.count(str(trees[wo])) == status_count
+    if outcome == "refused":
+        assert len(release_calls) == 1
+        for _, wo, _ in members:
+            assert f"{wo} {trees[wo]}" in output.err
+        assert "pair" in json.loads(ports.files.read_text(team.dir / SETS_FILE))
+        return
+
+    assert sorted(release_calls) == sorted(str(tree) for tree in trees.values())
+    for zone, wo, partner in members:
+        expected = {"zone": zone, "wo": wo, "workspace": wo, "tree": str(trees[wo])}
+        if expected_base is not None:
+            expected.update(base=expected_base, zone_boundary=expected_base)
+        assert team.wo(wo) == expected
+        drop = f"set pair: {wo} drops its partner merge {partner} in {trees[wo]}"
+        assert (drop in output.out.splitlines()) is (outcome == "released")
+        assert f"set pair: {wo} taken out of the set" in output.out.splitlines()
+    assert "pair" not in json.loads(ports.files.read_text(team.dir / SETS_FILE))

@@ -27,6 +27,9 @@ from dan.landing.recheck.commands import argparse_ns
 from dan.landing.shared.commands import MADE_BY, git, now, out, spawn
 from dan.landing.validation.target import ancestry
 from dan.landing.wo_trees.cut import wo_cut_git
+from dan.landing.shared.tool_identity import TOOL_IDENTITY
+from dan.landing.shared.tool_trailer import tool_trailer
+from dan.paths.new_stored_names import NEW_STORED
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -80,7 +83,7 @@ def resume_stamp(ports: LandingPorts, team: Team, wo: str) -> bool:
         return True
     rec = team.wo(wo)
     messages = out(ports, team.repo, "log", "--format=%B", rec["branch"], "--not", team.integration)
-    if MADE_BY in messages.splitlines():
+    if tool_trailer(messages):
         spawn(ports, shlex.join([ports.python, str(ports.here / "codeteam-land"), str(team.manifest), "land", wo]))
         return True
     cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="stamp cut without a stamp commit"), ports=ports)
@@ -114,7 +117,7 @@ def write_stamp_commit(
     ports: LandingPorts, team: Team, wo: str, h: str, take: list[dict], base_hash: str
 ) -> str | None:
     rec = team.wo(wo)
-    rec["made_by"] = "codeteam-land"
+    rec["made_by"] = NEW_STORED.made_by
     team.save_wo(rec)
     tree = Path(rec["tree"])
     levels, groups = stamp_levels(take)
@@ -129,13 +132,7 @@ def write_stamp_commit(
     if not out(ports, tree, "status", "--porcelain"):
         cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="nothing to stamp"), ports=ports)
         return None
-    env = dict(
-        ports.environment(),
-        GIT_AUTHOR_NAME="codeteam-land",
-        GIT_COMMITTER_NAME="codeteam-land",
-        GIT_AUTHOR_EMAIL="codeteam@local",
-        GIT_COMMITTER_EMAIL="codeteam@local",
-    )
+    env = dict(ports.environment(), **TOOL_IDENTITY)
     done = git(
         ports,
         tree,

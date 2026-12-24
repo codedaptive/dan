@@ -15,6 +15,9 @@ from dan.landing.land_files import (
     LANDING_FILE,
     POSITIONS_FILE,
 )
+from dan.landing.landing.batch_exclusions import batch_exclusions
+from dan.landing.landing.member_changes import member_changes
+from dan.landing.landing.still_landed import still_landed
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.shared.commands import CONFLICT, GATE, die, now, out
 from dan.landing.shared.without_dead_g7 import without_dead_g7
@@ -57,24 +60,21 @@ def land_batch(
 
     Each member's zone comes from `zones` ({change_id: zone}, the queue's or a record's) when given, else from the zone
     whose squash out it is now (_member_zone); a member no squash out holds is skipped alone. A member whose zone is in
-    a landing set (landing_set, §17) carries "v55_set": the set's name. When a set member is skipped or conflicts, the
-    set goes back whole (_set_out): once any of its members had landed, integration is reset once onto the batch's
-    base (without `landed`; with it, as below), since a back-out reaches only that far (§11, To before a set), so every landed member comes off and the
-    waiting record is removed; the landed members not in the set then land again, in their order, before the later
-    members. The set's later members do not land, and each member taken off or left out gets its line, or its
-    coordinator's notice (set_left_out). After the last member the change list over base..its position is printed once
+    a landing set (landing_set, §17) carries "v55_set": the set's name. A skipped or conflicted member takes its set
+    and all dependent partners out. If any had landed, integration resets once onto the batch's base (with `landed`,
+    as below). Only unaffected additions land again, in order, before the remaining queued members.
+    After the last member the change list over base..its position is printed once
     (landing_list, §8 step 2) as the record's "changed"; its caller saves it. Returns integration's folder and it, or
     (None, None) if none stays on.
 
     With `landed`, the record waiting in LANDING_FILE (§8, "Adding to a landed batch"), the batch starts from its
-    members (split_landed) on its "base", and the change IDs given land after them. A set's back-out resets
+    members (split_landed) on its "base", and the change IDs given land after them. A back-out resets
     integration onto the last landed member's position instead, so landed members are never merged again, and leaves
-    `landed` in LANDING_FILE as it was; only the added members not in the set land again. Each record saved keeps
+    `landed` in LANDING_FILE as it was. Each record saved keeps
     `landed`'s members and record-level fields ("time" among them), with the added members after them, "position" and
     "changed" over them all and "added" the time saved. (None, None) when no added member stays on."""
     kept, level = ([], {}) if landed is None else split_landed(landed)
     folder, rec, members, base = None, None, list(kept), level.get("base")
-    gone: dict[str, tuple[str, str]] = {}
     queue = list(change_ids)
     while queue:
         change_id = queue.pop(0)
@@ -84,15 +84,12 @@ def land_batch(
             continue
         held = folders_membership.landing_set(ports, team, zone)
         name = None if held is None else held["name"]
-        if name in gone:
-            folders_membership.set_left_out(ports, team, name, gone[name], change_id, zone)
-            continue
         outcome = _land_member(ports, team, change_id, zone, name, conflicted)
         if isinstance(outcome, str):
-            if name is not None:
-                gone[name] = (outcome, change_id)
-                members, again = _set_out(ports, team, folder, name, gone[name], members, kept, base, landed)
-                queue[:0] = again
+            failed = {"change_id": change_id, "zone": zone, "v55_set": name}
+            members, queue = _back_out(
+                ports, team, folder, failed, outcome, members, kept, base, landed, queue, zones
+            )
             continue
         folder, member = outcome
         members.append(member)
@@ -151,28 +148,26 @@ def _land_member(
     return folder, member
 
 
-def _set_out(
+def _back_out(
     ports: LandingPorts,
     team: Team,
     folder: Path | None,
-    name: str,
-    why: tuple[str, str],
+    failed: dict,
+    outcome: str,
     members: list[dict],
     kept: list[dict],
     base: str | None,
     landed: dict | None,
+    queue: list[str],
+    zones: dict[str, str] | None,
 ) -> tuple[list[dict], list[str]]:
-    """Set `name`'s member was skipped or conflicted (`why`: that outcome and its change ID). When none of the set's
-    members after `kept` (the landed record's) had landed: `members` and nothing to land again. Else integration is
-    reset once onto the last of `kept`'s position, or `base` with none kept, and its position recorded, each landed
-    set member gets its line (set_left_out), LANDING_FILE holds `landed` again as it was (none: it is removed), and
-    `kept` is returned with the change IDs of the members after it not in the set, in their order, to land again."""
-    if why[0] == "skipped":
-        ports.emit(f"skipped set {name}: it waits whole for the next batch")
     added = members[len(kept) :]
-    back = [member for member in added if member.get("v55_set") == name]
+    pending = {cid: zone for cid in queue if (zone := _member_zone(ports, team, cid, zones)) is not None}
+    excluded = batch_exclusions(ports, team, added, pending, failed, outcome)
+    remaining = [cid for cid in queue if cid not in excluded]
+    back = [member for member in added if member["change_id"] in excluded]
     if not back:
-        return members, []
+        return members, remaining
     onto = kept[-1]["position"] if kept else base
     record_positions(
         ports,
@@ -181,18 +176,24 @@ def _set_out(
         "land-change",
     )
     for member in back:
-        ports.emit(f"off {team.integration}: {member['change_id']} comes off with set {name}")
-        folders_membership.set_left_out(ports, team, name, why, member["change_id"], member["zone"])
+        cid = member["change_id"]
+        if excluded[cid] is not None:
+            ports.emit(f"off {team.integration}: {cid} comes off with its partner {excluded[cid]}")
+            continue
+        name = failed["v55_set"]
+        ports.emit(f"off {team.integration}: {cid} comes off with set {name}")
+        folders_membership.set_left_out(ports, team, name, (outcome, failed["change_id"]), cid, member["zone"])
     if landed is None:
         ports.files.remove(team.dir / LANDING_FILE, missing_ok=True)
     else:
         save_record(ports, team.dir / LANDING_FILE, landed)
-    return list(kept), [member["change_id"] for member in added if member.get("v55_set") != name]
+    again = [member["change_id"] for member in added if member["change_id"] not in excluded]
+    return list(kept), again + remaining
 
 
 def _save(ports: LandingPorts, team: Team, base: str, members: list[dict], level: dict) -> dict:
     """Save and return the record for the members landed so far, replacing the one land_under_zit_lock wrote."""
-    rec = _record(base, members, now(ports), list(dict.fromkeys(f for m in members for f in m["changed"])), level)
+    rec = _record(base, members, now(ports), member_changes(members), level)
     save_record(ports, team.dir / LANDING_FILE, rec)
     return rec
 
@@ -211,19 +212,32 @@ def _record(base: str, members: list[dict], time: str, changed: list[str], level
     return {"batch": members, "position": members[-1]["position"], "base": base, "changed": changed, "time": time}
 
 
-def add_to_landed(ports: LandingPorts, team: Team, what: str, change: str | None, rec: dict) -> None:
+def add_to_landed(ports: LandingPorts, team: Team, what: str, change: str | None, rec: dict) -> bool:
     """land-change while the landing `rec` waits in LANDING_FILE (SPEC v5.5 §8, "Adding to a landed batch"). The
     batch form (`change` None) adds every squash batch_queue holds that is not one of rec's members, in its order
     (approval order, a set whole and in set order), unless "no_build" (published without G7) or a live g7-run
     blocks the add. A live run refuses the batch form with "G7 started at <time> (g7-run pid <pid>)", exit 5.
     A dead or pid-less marker counts as absent; when squashes are added, the batch record drops it with that run's
-    "g7_failed" and "g7_failures". land_batch lands them after rec's members, which are never merged again; a set
+    "g7_failed", "g7_failures", "g7_refused" and "g7_result". land_batch lands them after rec's members,
+    which are never merged again; a set
     member that is skipped or conflicts puts integration back on rec's position. Any added: the record keeps rec's
     members and fields, with the added members after them and "added" its time, and waits for one verdict over the
     whole batch (wait_for_verdict). None added: rec and integration stay as they were, exit 2 when any conflicted,
     else 3. A named change, or nothing to add, is refused, exit 5, naming each change that waits, with the record
-    unchanged."""
+    unchanged. Returns True.
+
+    Unless a live G7 holds the record, add_to_landed first drops members no longer on integration so they can
+    stage again like any approved squash. With none left it removes LANDING_FILE and returns False:
+    nothing waits, and land-change goes on as with no landing waiting."""
     cleared = without_dead_g7(ports, rec)
+    if "g7_started" not in cleared:
+        trimmed = still_landed(ports, team, cleared)
+        if trimmed is None:
+            ports.files.remove(team.dir / LANDING_FILE, missing_ok=True)
+            return False
+        if trimmed is not cleared:
+            save_record(ports, team.dir / LANDING_FILE, trimmed)
+            cleared = trimmed
     ids = [member["change_id"] for member in landing_membership.landing_members(cleared)]
     if change is None and "no_build" not in cleared:
         if "g7_started" in cleared:
@@ -236,9 +250,10 @@ def add_to_landed(ports: LandingPorts, team: Team, what: str, change: str | None
             if cleared is not rec:
                 cleared.pop("g7_failed", None)
                 cleared.pop("g7_failures", None)
+                cleared.pop("g7_refused", None)
                 cleared.pop("g7_result", None)
             _add(ports, team, cleared, added)
-            return
+            return True
     if len(ids) == 1:
         die(ports, f"{what}: {ids[0]} is landed and waits for its verdict: land-verdict {ids[0]} pass|fail")
     die(ports, f"{what}: {' '.join(ids)} are landed and wait for one verdict: land-verdict pass|fail")

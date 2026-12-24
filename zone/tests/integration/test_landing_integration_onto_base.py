@@ -17,10 +17,14 @@ def _git(cwd, *args):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
-@pytest.mark.parametrize("in_flight", [False, True], ids=["no-landing", "landing-in-flight"])
-def test_integration_onto_base_behind_base(tmp_path, monkeypatch, in_flight):
+@pytest.mark.parametrize(
+    ("in_flight", "dirty"),
+    [(False, False), (True, False), (False, True)],
+    ids=["no-landing", "landing-in-flight", "no-landing-dirty-folder"],
+)
+def test_integration_onto_base_behind_base(tmp_path, monkeypatch, in_flight, dirty):
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
             monkeypatch.delenv(key)
     for key, value in {
         "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
@@ -41,6 +45,8 @@ def test_integration_onto_base_behind_base(tmp_path, monkeypatch, in_flight):
     base = _git(repo, "rev-parse", "HEAD")
     folder = tmp_path / "jj-integration"
     _git(repo, "worktree", "add", "-q", str(folder), "integration")
+    if dirty:
+        (folder / "app.txt").write_text("mine\n")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
                         '[land]\nenabled = true\nv55 = true\n'
@@ -54,6 +60,16 @@ def test_integration_onto_base_behind_base(tmp_path, monkeypatch, in_flight):
     positions.write_text(json.dumps({"refs": {"refs/heads/main": base, "refs/heads/integration": old}}))
     if in_flight:
         (team.dir / LANDING_FILE).write_text(json.dumps({"change_id": "A", "commit": base, "zone": "app"}))
+
+    if dirty:
+        with pytest.raises(SystemExit) as exc:
+            integration_onto_base(ports, team, folder)
+        assert exc.value.code == 1
+        assert (folder / "app.txt").read_text() == "mine\n"
+        assert _git(repo, "rev-parse", "refs/heads/integration") == old
+        assert json.loads(positions.read_text())["refs"]["refs/heads/integration"] == old
+        ports.history.reset_integration.assert_not_called()
+        return
 
     integration_onto_base(ports, team, folder)
 

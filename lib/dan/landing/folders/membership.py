@@ -11,7 +11,7 @@ from dan.landing.land_files import (
     SETS_FILE,
 )
 from dan.landing.folders.head_partners import head_partners
-from dan.model.errors import JjError
+from dan.landing.folders.wuji_partners import wuji_partners
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -19,7 +19,7 @@ from dan.zone.storage import is_file
 
 def zone_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:
     """The landing set holding the zone (SPEC v5.5 §17), read from SETS_FILE: the set's record ("members" in landing
-    order, as [{"zone", "wo"}, ...], "named", "squashed", "g4") with its "name" and the zone's "partners", the set's
+    order, as [{"zone", "wo"}, ...], "named", "g4") with its "name" and the zone's "partners", the set's
     other member zones in set order; None when no set holds the zone. A zone is in one set at a time (cmd_set refuses
     a second)."""
     path = team.dir / SETS_FILE
@@ -42,17 +42,7 @@ def request_partners(ports: LandingPorts, team: Team, zone: str, wo: str) -> lis
     if not ports.files.exists(path):
         return []
     record = json.loads(ports.files.read_text(path))
-    return folders_partner_words.partner_words(ports, team, _wuji_partners(ports, record.get("tree")), record.get("partners"))
-
-
-def _wuji_partners(ports: LandingPorts, tree: str | None) -> list[dict]:
-    if not tree or not ports.files.is_dir(Path(tree)):
-        return []
-    try:
-        answer = ports.history.codeteam_ccwuji(["status"], tree, actor=None)
-    except JjError:
-        return []
-    return list(answer.get("partners", ()))
+    return folders_partner_words.partner_words(ports, team, wuji_partners(ports, record.get("tree")), record.get("partners"))
 
 
 def landing_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:
@@ -125,8 +115,14 @@ def _read_record(ports: LandingPorts, f: Path) -> dict | None:
 def warn_missing_partners(ports: LandingPorts, team: Team, zone: str, partners: list[str]) -> None:
     """Trace unpublished zone commits back to their cuts. A join can strip the partner parents."""
     named = {word.partition("/")[0] for word in partners}
+    record_set = zone_set(ports, team, zone)
     via: dict[str, str] = {}
     for partner in head_partners(ports, team, zone, via=via):
-        if partner not in named:
-            ports.emit(f"zone/{zone}'s head needs {partner}'s commits (via {via[partner][:12]}); "
-                       f"cut with --with {partner}", file=ports.stderr())
+        if partner in named:
+            continue
+        if record_set and partner in record_set["partners"]:
+            advice = f"cut with --with {partner}"
+        else:
+            advice = f"name a set: codeteam-land {team.manifest} set NAME {zone}:WO {partner}:WO"
+        ports.emit(f"zone/{zone}'s head needs {partner}'s commits (via {via[partner][:12]}); {advice}",
+                   file=ports.stderr())

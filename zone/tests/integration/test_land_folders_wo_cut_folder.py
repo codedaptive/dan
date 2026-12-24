@@ -1,5 +1,8 @@
 # codechi:test zit
 """Request folder preparation happens only after its add succeeds."""
+import os
+import shutil
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -8,6 +11,9 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import cut
 from dan.model.errors import JjError
+from dan.model.git import Worktree
+from dan.paths.wuji import ccwuji_binary
+from dan.program.landing import open_landing
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
@@ -20,6 +26,9 @@ def setup(monkeypatch):
                         link_team_skills=Mock(return_value=([], [])), build_dirs=Mock(return_value=[]),
                         exclude=Mock(side_effect=lambda *args: events.append("exclude")))
     team = RequestTeam(ports, root)
+    ports.git_history.init(str(team.repo))
+    ports.history.JjError = JjError
+    ports.history.codeteam_ccwuji = Mock(return_value={"base": "merged-tip"})
     record = team.wo_file("w")
     path = root / "wo/app/w"
     monkeypatch.setattr(cut, "ensure_ccwuji_repo", Mock())
@@ -134,13 +143,75 @@ def test_cut_records_workspace_and_expanded_paths_before_add(setup):
     assert setup.ports.files.is_dir(setup.path) and setup.team.wo("w")["workspace"] == "rwt-w"
 
 
+def test_cut_registers_workspace_with_ccwuji(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    binary = shutil.which(ccwuji_binary(os.path.expanduser))
+    if binary is None:
+        pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
+    home = tmp_path / "home"
+    local_bin = home / ".local/bin"
+    local_bin.mkdir(parents=True)
+    (local_bin / "ccwuji").symlink_to(binary)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / "app/file").touch()
+    for args in (("init", "-b", "main"), ("config", "user.name", "Test"),
+                 ("config", "user.email", "test@example.invalid"), ("add", "app"), ("commit", "-m", "base")):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
+                        '[land]\nenabled = true\nv55 = true\n[[lanes]]\nname = "app"\npath = "app"\n')
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    team = ports.team(manifest)
+    path = cut.wo_cut_folder(ports, team, "app", "CUT", None)
+    assert ports.history.wuji.status(path)["request"] == "rwt-CUT"
+    assert team.wo("CUT")["workspace"] == "rwt-CUT"
+
+
+@pytest.mark.parametrize(
+    "status_error,remove_fails,reason",
+    [
+        pytest.param(True, False, "git could not find the git dir of /x/dan-proof", id="status-error"),
+        pytest.param(False, False, "ccwuji status returned no base", id="no-base"),
+        pytest.param(True, True, "git could not find the git dir of /x/dan-proof", id="remove-fails"),
+    ],
+)
+def test_partner_cut_refuses_without_base(setup, status_error, remove_fails, reason):
+    setup.ports.wuji_partner = Mock(return_value="rwt-L")
+    setup.add.side_effect = lambda repo, source, path, *args, **kwargs: setup.ports.files.ensure_folder(path)
+    setup.ports.history.codeteam_ccwuji = Mock(side_effect=JjError(reason)) if status_error else Mock(return_value={})
+    setup.ports.git_history.worktrees = Mock(return_value=[
+        Worktree(str(setup.path), "", "refs/heads/req/app/rwt-w")])
+    setup.ports.history.wuji.remove = Mock(side_effect=(
+        JjError("remove refused") if remove_fails else lambda repo, name: setup.ports.files.remove_tree(setup.path)
+    ))
+    assert not setup.ports.files.exists(setup.record)
+    with pytest.raises(JjError) as exc:
+        cut.wo_cut_folder(setup.ports, setup.team, "app", "w", None, ["lib/L"])
+    assert "base not recorded" in str(exc.value)
+    assert reason in str(exc.value)
+    if remove_fails:
+        assert "remove refused" in str(exc.value)
+    else:
+        assert not setup.ports.files.exists(setup.path)
+    setup.ports.history.codeteam_ccwuji.assert_called_once_with(["status"], setup.path, actor=None)
+    setup.ports.history.wuji.remove.assert_called_once_with(setup.team.repo, setup.path)
+    assert not setup.ports.files.exists(setup.record)
+    setup.prepare.assert_not_called()
+    setup.clone_build_output.assert_not_called()
+
+
 def test_partner_merge_becomes_both_recorded_boundaries(setup):
     setup.ports.wuji_partner = Mock(return_value="rwt-L")
-    setup.ports.wuji_base = Mock(return_value="merged-tip")
+    setup.ports.history.codeteam_ccwuji = Mock(return_value={"base": "merged-tip"})
     cut.wo_cut_folder(setup.ports, setup.team, "app", "w", None, ["lib/L"])
     assert setup.add.call_args.args[4] == ["zone/app", "rwt-L"]
     setup.ports.wuji_partner.assert_called_once_with("lib/L")
-    setup.ports.wuji_base.assert_called_once_with(setup.path)
     record = setup.team.wo("w")
     assert record["partners"] == ["lib/L"]
     assert record["base"] == record["zone_boundary"] == "merged-tip"

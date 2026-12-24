@@ -119,6 +119,7 @@ def test_g4_base_reds(base_case, base_red):
 
 @pytest.mark.parametrize("zone_failed,base_failed,new_failed,extra", [
     pytest.param(("a",), ("a",), (), None, id="base-red-only"),
+    pytest.param(("a",), ("a",), (), "root-files", id="base-tree-needs-root-files"),
     pytest.param(("b",), (), ("b",), None, id="new-red"),
     pytest.param(("a", "b"), ("a",), ("b",), None, id="both"),
     pytest.param(("a", "d"), ("a",), ("d",), None, id="different-files"),
@@ -134,6 +135,12 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
     team.m["land"]["jin"] = 0
     team.m["lanes"] = [{"name": "app", "test": "make zone-test-one"} if extra in ("same", "lane-test") else {"name": "app"}]
     ports.files.ensure_folder(Path("/zone/tests/unit"))
+    if extra == "root-files":
+        team.m["land"]["root_files"] = ["build.conf"]
+        for name, content in (("Makefile", b"test-one:\n\ttrue\n"), ("build.conf", b"repo config\n")):
+            ports.files.write(team.repo / name, content)
+            ports.files.write(Path("/zone") / name, content)
+            assert name not in ports.git_history.tree_names(str(team.repo), base)
     if extra in ("PASS", "HUNG"):
         team.zones["app"] = ["tests/first", "tests/second"]
         for path in team.zones["app"]:
@@ -165,6 +172,9 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
         runs.append((folder, ports.git_history.resolve(str(folder))))
         if folder != Path("/zone"):
             base_invocations.append(invocation)
+            if extra == "root-files":
+                for name in ("Makefile", "build.conf"):
+                    assert ports.files.read_bytes(folder / name) == ports.files.read_bytes(team.repo / name)
         second = extra in ("PASS", "HUNG") and "DIR=tests/second" in invocation.argv[-1]
         failed = () if second else zone_failed if folder == Path("/zone") else base_failed
         verdict = extra if second and folder == Path("/zone") else "FAIL" if failed else "PASS"

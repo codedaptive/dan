@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-import re
 from dan.landing.folders.ting_index import forget_folder
 from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
 from dan.landing.folders.detached_line import remove_detached
 from dan.landing.folders.guards import require_v55
+from dan.landing.folders.identity import resolve_request
+from dan.landing.folders.request_worktree import request_worktree
+from dan.landing.folders.wrong_branch import WrongBranch
 from dan.landing.folders.leftover import leftover
 from dan.landing.folders.lock_only import check_dirty_removal
+from dan.landing.folders.missing_folder import missing_folder
+from dan.landing.folders.plain_remove import plain_remove
 from dan.landing.folders.retirement import (
     gone_workspace,
     mark_removed,
@@ -17,48 +21,52 @@ from dan.landing.folders.retirement import (
     retired_folder_record,
 )
 from dan.landing.folders.reviews import hold_reviews, read_reviews
+from dan.landing.folders.save_push_checkpoint import HARNESS_FILES, NOT_PUSHED, save_push_checkpoint
 from dan.landing.queue.entries import entry_path
 from dan.landing.shared.cache import cache_shell
 from dan.landing.shared.commands import die
 from dan.landing.shared.findings import raise_security_findings
-from dan.model.errors import GitError, JjError
+from dan.model.errors import JjError
 from dan.paths.sparse import in_sparse
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
-
-_HARNESS_FILES = (".lead-keep", "wait-pid.sh")
 
 
 def cmd_folder_remove(ports: LandingPorts, team, a):
     if a.drop and a.reason is None:
         die(ports, "folder-remove --drop needs a --reason")
     require_v55(ports, "folder-remove", team)
-    rec, retired = retired_folder_record(ports, team, a.wo)
-    if entry_path(team, a.wo, ports=ports):
-        die(ports, f"{a.wo} is queued: land-cancel it first")
-    tree = Path(rec["tree"])
+    identity = resolve_request(ports, team, a.wo)
+    wo = identity.wo
+    rec, retired = retired_folder_record(ports, team, wo)
+    if entry_path(team, wo, ports=ports):
+        die(ports, f"{wo} is queued: land-cancel it first")
+    tree = identity.tree
+    registered = identity.registration
+    expected = f"refs/heads/req/{identity.zone}/{identity.workspace}"
+    if registered and (registered.branch or a.drop) and registered.branch != expected:
+        die(ports, f"folder-remove {wo}: {WrongBranch(tree, registered.branch, expected)}")
     if gone_workspace(ports, tree):
         retire_gone_workspace(ports, team, rec, retired)
         return
-    if not ports.files.is_dir(tree):
-        if a.drop:
-            die(ports, f"{a.wo}: no folder at {tree}; nothing to drop")
-        if not a.force:
-            die(ports, f"{a.wo}: no folder at {tree}; --force removes the workspace and the record")
-    elif not (a.force and a.drop):
-        _refuse_changes(ports, team, a.wo, tree, rec, force=a.force)
+    present = ports.files.is_dir(tree)
+    if present and not (a.force and a.drop):
+        _refuse_changes(ports, team, wo, tree, rec, force=a.force)
     if a.drop:
         rec["drop_reason"] = a.reason
     try:
-        remove_request_tree(ports, team, rec, drop=a.drop, force=a.force)
+        drop = a.drop if present else missing_folder(ports, team, rec, tree, force=a.force, drop=a.drop)
+        remove_request_tree(ports, team, rec, drop=drop, force=a.force)
+    except WrongBranch as e:
+        die(ports, f"folder-remove {wo}: {e}")
     except JjError as e:
-        die(ports, f"folder-remove {a.wo}: {e}", 1)
+        die(ports, f"folder-remove {wo}: {e}", 1)
     if retired is None:
         retire_request(ports, team, rec, "folder-remove")
         return
     mark_removed(ports, rec, retired)
-    print(f"removed request folder {a.wo} ({rec['workspace']}) of retired record {retired.name}")
+    print(f"removed request folder {wo} ({rec['workspace']}) of retired record {retired.name}")
 
 
 def _refuse_changes(ports: LandingPorts, team: Team, wo, tree, rec, *, force: bool):
@@ -72,7 +80,7 @@ def _refuse_changes(ports: LandingPorts, team: Team, wo, tree, rec, *, force: bo
         return
     if force:
         changes = set(dirty.split("\n"))
-        for name in _HARNESS_FILES:
+        for name in HARNESS_FILES:
             path = tree / name
             if not ports.files.is_link(path) and is_file(path, ports=ports):
                 changes.discard(f"?? {name}")
@@ -84,7 +92,7 @@ def _refuse_changes(ports: LandingPorts, team: Team, wo, tree, rec, *, force: bo
 def _save_and_discard(ports: LandingPorts, team: Team, tree: Path, rec: dict) -> Path | None:
     """Remove untracked harness files and save other edits before cleaning the request's paths."""
     history = ports.git_history
-    for name in _HARNESS_FILES:
+    for name in HARNESS_FILES:
         path = tree / name
         if ports.files.is_link(path) or not is_file(path, ports=ports):
             continue
@@ -111,30 +119,8 @@ def _remove_folder(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, fo
         if (not force or checked) and remove_detached(ports, team, rec, tree):
             return "git worktree remove ran"
         tip = uncontained_tip(ports.git_history, str(tree), rec["zone"]) if checked else None
-        request = f"req/{rec['zone']}/{rec['workspace']}"
-        try:
-            found = any(w.branch == f"refs/heads/{request}" for w in ports.git_history.worktrees(str(team.repo)))
-        except GitError:
-            found = False
-        try:
-            ports.history.remove_folder(team.repo, rec["workspace"])
-            if found:
-                return "ccwuji folder remove answered ok, and the folder was still there after it"
-            return f"no git worktree on {request}, so nothing was removed"
-        except JjError as error:
-            zone, name = re.escape(rec["zone"]), re.escape(rec["workspace"])
-            refusal = rf"branch (?:refs/heads/)?req/{zone}/{name}(?: of .+?)? is not contained in (?:refs/heads/)?zone/{zone}"
-            if not re.search(rf"{refusal}(?=\.?$|[\s,;:])", str(error)):
-                raise
-            if not force:
-                die(ports, f"{rec['wo']}: its branch is not contained in zone/{rec['zone']}; "
-                           "--drop --reason removes it, keeping its tip under refs/wuji/dropped/", 1)
-            if not checked:
-                raise
-            if tip is None:
-                branch = f"refs/heads/zone/{rec['zone']}"
-                if not ports.git_history.refs(str(tree), (branch,)).get(branch):
-                    raise
+        if outcome := plain_remove(ports, team, rec, tree, force=force, checked=checked, tip=tip):
+            return outcome
         _back_up(ports, tree, rec, tip, saved)
     ports.history.wuji.remove(team.repo, tree, drop=True)
     return "ccwuji folder remove --drop answered ok"
@@ -161,7 +147,7 @@ def _back_up(ports: LandingPorts, tree: Path, rec: dict, tip: str | None, saved:
 
 def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: bool = False, force: bool = False) -> None:
     """Remove the request folder rec["tree"], the ccwuji request folder named rec["workspace"]
-    (codeteam_jj.remove_folder), or with drop, through Wuji's `ccwuji folder remove <tree> --drop`, which removes a folder
+    on its recorded branch, or with drop, through Wuji's `ccwuji folder remove <tree> --drop`, which removes a folder
     whose branch is not contained in the zone and keeps its tip under refs/wuji/dropped/; a JjError from the removal
     propagates. The security findings and the failed reviews in the folder's guard file are read first
     (security_findings, review_fails); a guard file that cannot be read dies with the folder kept. A joined rec's
@@ -177,6 +163,10 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     return. Once the folder is gone, each finding is raised to the orchestrator (raise_security_findings); an
     unjoined folder was removed without a join, so no publish files its findings: they are raised only."""
     tree = Path(rec["tree"])
+    if save_push_checkpoint(ports, team, rec, "folder-remove", removal=True) == NOT_PUSHED:
+        die(ports, f"folder-remove: kept {tree}", NOT_PUSHED)
+    if drop:
+        request_worktree(ports, team.repo, tree, rec["zone"], rec["workspace"])
     findings, fails = read_reviews(ports, rec, tree)
     with hold_reviews(ports, team, rec, findings, fails) as states:
         if ports.files.is_dir(tree):

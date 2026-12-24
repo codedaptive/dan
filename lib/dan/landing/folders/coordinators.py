@@ -3,6 +3,7 @@ from __future__ import annotations
 import dan.landing.landing.integration as landing_integration
 from dan.landing.folders.guards import integration_builder
 from dan.landing.shared.commands import die
+from dan.landing.shared.tool_made import tool_made
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -30,7 +31,7 @@ def zone_coordinator(team: Team, zone: str) -> str:
 
 def v54_orc_refusal(ports: LandingPorts, team: Team, wos: list[str]) -> str | None:
     """Under [land] v55 the git landing of an orc work order a person cut is refused: the refusal for the first such
-    work order in wos, else None. The tool's own cuts (made_by codeteam-land: docs stamps, reverts) and the
+    work order in wos, else None. The tool's own cuts (docs stamps, reverts) and the
     migration's (migrated) stay on the git landing."""
     if getattr(team, "v55", None) is not True:  # a Team always sets v55; a test's stand-in team may not
         return None
@@ -41,7 +42,7 @@ def v54_orc_refusal(ports: LandingPorts, team: Team, wos: list[str]) -> str | No
         if (
             "workspace" not in rec
             and rec.get("zone") == "orc"
-            and rec.get("made_by") != "codeteam-land"
+            and not tool_made(rec.get("made_by"))
             and "migrated" not in rec
         ):
             integrator = integration_builder(team)

@@ -4,6 +4,9 @@
 that was not over the line then, or one over the line in two surveys running, reported once (Orc-Moot #3929,
 2026-11-12: sites in untouched files crossed 100 ms on alternate runs and came back as 'new' each time)."""
 import json
+import os
+import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -43,7 +46,7 @@ class FakeTeam:
     m = {}
     def __init__(self):
         self.ports = validation_inputs(now=lambda: "now", zone_of_file=lambda *_: "ConvergenceKit")
-        self.dir = self.repo = self.ports.root
+        self.dir = self.repo = self.root = self.ports.root
         self.zones = {"ConvergenceKit": ["pkg/ConvergenceKit"]}
         self.sent = []
 
@@ -76,6 +79,33 @@ def test_the_first_survey_after_the_old_format_names_nothing_already_listed():
     assert "## New to the code (1)" in team.ports.files.read_text(team.dir / "slow-compile.md")
     survey(team, [HPKE, EXPR], changed=[])
     assert len(team.sent) == 1, team.sent
+
+
+@pytest.mark.parametrize("where", ["new", "old", "both"])
+def test_slow_report_reads_the_selected_log(where, tmp_path):
+    team = FakeTeam()
+    team.root = Path("/home/user/devlop/team-demo")
+    folders = {"new": tmp_path / "devlop/team-demo/creator/land-check-logs", "old": tmp_path / "land-check-logs"}
+    for kept, folder in folders.items():
+        if where in (kept, "both"):
+            folder.mkdir(parents=True)
+            (folder / ("c" * 40 + ".log")).write_text(
+                f"pkg/{kept}.swift:7:5: warning: expression took 150ms to type-check\n")
+    name = "old" if where == "old" else "new"
+    line = f"pkg/{name}.swift:7:5: warning: expression took 150ms to type-check"
+    output = []
+
+    def ssh(ports, tier, cmd, **kwargs):
+        result = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True,
+                                env={**os.environ, "HOME": str(tmp_path)})
+        output.append(result.stdout)
+        return result
+
+    with patch.object(rules, "ssh", ssh):
+        rules.slow_report(team.ports, team, {"path": "~/landing/mootx01-ee", "slow_ms": 100}, "c" * 40)
+    assert output == [line + "\n"]
+    saved = json.loads(team.ports.files.read_text(team.dir / "slow-compile.json"))
+    assert saved["rows"] == [[f"pkg/{name}.swift", 7, "expression", 150]]
 
 
 @pytest.fixture(autouse=True)

@@ -10,17 +10,18 @@ from dan.landing.review.findings import all_findings
 from dan.model.errors import ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.review.findings import validation_log
 
+from .kept_log import kept_log
+from .local_log import local_log
+from .remote_log import remote_log
+from .step_lines import step_lines
 from .tier import ssh
 
 
-def validation_tests(res: dict, steps_log: str | None, open_names: list[str]) -> list[dict]:
+def validation_tests(res: dict, steps: list[re.Match] | None, open_names: list[str]) -> list[dict]:
     suite = suite_row(res)
-    if steps_log is not None:
-        tests = [{"name": match[2], "result": match[1].lower(), "seconds": float(match[3])}
-                 for line in steps_log.splitlines()
-                 if (match := re.fullmatch(r"(PASS|FAIL|HUNG) (.+) \((\d+) s\)", line))]
+    if steps is not None:
+        tests = [{"name": match[2], "result": match[1].lower(), "seconds": float(match[3])} for match in steps]
         if res["result"] in ("fail", "hung") and not any(test["result"] == res["result"] for test in tests):
             tests.append(suite)
         return tests
@@ -48,24 +49,24 @@ def suite_row(res):
     return {"name": "suite", "result": res["result"], "seconds": res.get("seconds")}
 
 
-def remote_failure_lines(ports: LandingPorts, a: dict, C: str) -> str:
+def remote_failure_lines(ports: LandingPorts, team: Team, a: dict, C: str) -> str:
     """The failure lines of the validation machine's whole log for C, chosen there by grep with FAILURE_LINES: the
     result keeps only the log's tail, which may hold none of them (moot, 2026-11-11: two Rust failures were recorded
     as 'suite'). A local run reads its own log through failure_lines."""
     try:
-        r = ssh(ports, a, f"grep -hE {shlex.quote(FAILURE_LINES)} ~/land-check-logs/{C}.log 2>/dev/null | tail -400",
-                timeout=120)
+        r = ssh(ports, a, f"{remote_log(ports, team, C)}grep -hE {shlex.quote(FAILURE_LINES)} \"$f\" 2>/dev/null "
+                "| tail -400", timeout=120)
     except (OSError, ProcessError):
         return ""
     return r.stdout if r.returncode in (0, 1) else ""
 
 
-def kept_failure_lines(ports: LandingPorts, a: dict, C: str) -> str:
+def kept_failure_lines(ports: LandingPorts, team: Team, a: dict, C: str) -> str:
     """The failure lines of the kept log of tier a's run at C: read here for a local tier, on the validation machine
     for a remote one; "" when the log is missing."""
     if not a.get("local"):
-        return remote_failure_lines(ports, a, C)
-    log = ports.home / "land-check-logs" / f"{C}.log"
+        return remote_failure_lines(ports, team, a, C)
+    log = local_log(ports, team, C)
     return failure_lines(ports.files.read_text(log, errors="replace")) if ports.files.exists(log) else ""
 
 
@@ -81,17 +82,15 @@ def mark_failed_rows(tests: list[dict], failing: list[str], log: str) -> None:
 def validation_test_rows(ports: LandingPorts, team: Team, a: dict, C: str, res: dict) -> list[dict]:
     if res["result"] not in ("pass", "fail", "hung"):
         return []
-    steps_log = None
-    if a.get("local") and a.get("steps"):
-        log = ports.home / "land-check-logs" / f"{C}.log"
-        steps_log = ports.files.read_text(log) if ports.files.exists(log) else ""
+    steps = step_lines(ports, team, a, C)
     failing = []
-    if steps_log is None and res["result"] in ("fail", "hung"):
-        lines = kept_failure_lines(ports, a, C)
+    if steps is None and res["result"] in ("fail", "hung"):
+        lines = kept_failure_lines(ports, team, a, C)
         res = dict(res, tail=res.get("tail", "") + "\n" + lines)
         failing = failing_test_names(lines)[:20]
-    tests = validation_tests(res, steps_log,
+    tests = validation_tests(res, steps,
                              list(dict.fromkeys(fix["test"] for fix in all_findings(team, ports=ports)
                                                 if fix["state"] == "open" and fix.get("by") == "validation")))
-    mark_failed_rows(tests, failing, validation_log(a, C))
+    if any(test["result"] in ("fail", "hung") for test in tests):
+        mark_failed_rows(tests, failing, kept_log(ports, team, a, C, ssh))
     return tests

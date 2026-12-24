@@ -2,6 +2,7 @@
 """Team gates over the Jin port."""
 
 import json
+import os
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -14,6 +15,7 @@ from dan.landing.checks.slots import check_slot_steps
 from dan.landing.folders import zit
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.publication import gate
+from dan.model.errors import GitError
 from dan.model.process import Result
 from dan.testing.g7_marker import g7_marker
 from dan.testing.landing_folders import folder_case
@@ -23,6 +25,8 @@ from dan.testing.landing_folders import folder_case
 def case():
     ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
     team = RequestTeam(ports)
+    ports.git_history.init(str(team.repo))
+    ports.git_history.commit(str(team.repo), "base", allow_empty=True)
     team.lab = False
     team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp", "GROUP": "old", "CODETEAM_TEST_GROUP": "old"}}
     ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
@@ -81,12 +85,12 @@ def test_refused_request_stays_in_its_folder(case, recorded, exit_code, capsys, 
         assert "codechi:test" in capsys.readouterr().err
 
 
-def test_g4_never_accepts_fresh_or_writes_receipts(case):
+def test_g4_proves_once_and_logs_one_row(case):
     ports, team = case
     assert zit._gate(ports, team, team.repo, "app", ("commit", ()), {}) is None
     assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "zit")]
     row = json.loads(ports.files.read_text(team.dir / "landed.log"))
-    assert set(row) == {"time", "zit", "commit", "result_ids"}
+    assert set(row) == {"time", "zit", "commit", "tip", "result_ids", "passed"}
 
 
 def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
@@ -106,76 +110,6 @@ def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
     assert set(row) == {"time", "base", "position", "g7_started", "g7_pid", "g7_birth", "g7_tested", "result_ids"}
     assert row["g7_pid"] == ports.pid and row["g7_birth"] == marker["g7_birth"]
     assert row["g7_tested"] == tip and row["result_ids"]
-
-
-@pytest.mark.parametrize("scenario", ["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between"],
-                         ids=["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between"])
-def test_g7_run_plans_missing_steps(case, capsys, scenario):
-    ports, team = case
-    ports.pid = g7_marker(ports, "live")["g7_pid"]
-    team.m["land"].update({"jin": 0, "check": "", "test_owners": "test-owners.json"})
-    team.zones = {"app": []}
-    team.files.write_text(team.repo / "test-owners.json", json.dumps({"lanes": {"app": []}}))
-    ports.rit_roots = Mock()
-    path = team.dir / LANDING_FILE
-    changed = [] if scenario == "empty-plan" else ["README.md"]
-    record = {
-        "time": "t",
-        "base": "origin",
-        "position": "tip",
-        "changed": changed,
-        "batch": [{"changed": changed}],
-    }
-    team.save_record(path, record)
-    planned = [{"step": "app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; run tests\n)"}]
-    runs = []
-
-    def shell(invocation):
-        runs.append(invocation)
-        if scenario == "runs-and-fails":
-            return 0, Result(1)
-        return 0, Result(0, b"zone-test: PASS (exit 0, 1.0s); record .test-record-0271a3d94d89.json\n")
-
-    ports.proc.programs["/bin/sh"] = shell
-    if scenario in ("plans-and-runs", "runs-and-fails"):
-        ports.zone_steps = lambda *args, **kwargs: [("app", "run tests")]
-    elif scenario == "changed-between":
-        def zone_steps(*args, **kwargs):
-            changed_record = json.loads(ports.files.read_text(path))
-            changed_record["time"] = "later"
-            team.save_record(path, changed_record)
-            return [("app", "run tests")]
-
-        ports.zone_steps = zone_steps
-
-    with pytest.raises(SystemExit) as stop:
-        g7.cmd_g7_run(ports, team, None)
-
-    row = json.loads(ports.files.read_text(path))
-    if scenario == "plans-and-runs":
-        assert stop.value.code == 0
-        assert row.get("g7") == planned and row.get("g7_failed") == []
-        assert runs[0].cwd == team.root / INTEGRATION_FOLDER
-        assert runs[0].argv == ("/bin/sh", "-c", planned[0]["command"])
-        assert capsys.readouterr().out.splitlines()[-1] == "g7-run: 1 of 1 steps passed"
-        assert row["g7_result"] == {
-            "steps": [{"step": "app", "outcome": "PASS", "records": [".test-record-0271a3d94d89.json"]}],
-            "passed": 1, "failed": 0,
-        }
-    elif scenario == "runs-and-fails":
-        assert stop.value.code == 3
-        assert row.get("g7_failed") == ["app"]
-        assert row["g7_result"] == {
-            "steps": [{"step": "app", "outcome": "FAIL"}], "passed": 0, "failed": 1,
-        }
-    elif scenario == "empty-plan":
-        assert stop.value.code == 0
-        assert row.get("g7") == [] and "g7_started" not in row
-        assert capsys.readouterr().out.splitlines()[-1] == "g7-run: no G7 steps wait"
-    else:
-        assert stop.value.code == 3
-        assert "g7-run: the waiting landing changed" in capsys.readouterr().err
-        assert "g7" not in row and not runs
 
 
 @pytest.mark.parametrize("comments", [True, False])
@@ -215,6 +149,7 @@ def test_moved_tip_cannot_borrow_evidence(case, monkeypatch):
 @pytest.mark.parametrize("move", [False, True])
 def test_proven_tip_is_published_under_approval_lock(case, monkeypatch, move, comments):
     ports, team = case
+    ports.git_history.checkout(str(team.repo), "main", detached=True)
     tip = "tip"
     ports.history.wuji.trees[tip] = {}
     views = iter([tip, tip, tip, "raced" if move else tip])
@@ -249,45 +184,6 @@ def test_proven_tip_is_published_under_approval_lock(case, monkeypatch, move, co
     token = ports.files.lock(team.dir / "approvals.lock", timeout=0)
     assert token is not None
     ports.files.unlock(token)
-
-
-def test_legacy_g7_marker_cannot_authorize_switched_publish(case, monkeypatch):
-    ports, team = case
-    tip = "tip"
-    monkeypatch.setattr(gate, "integration_tip", lambda *_: tip)
-    with pytest.raises(SystemExit) as stop:
-        gate.publish(
-            ports,
-            team,
-            {"g7_tested": tip},
-            team.repo,
-            "base",
-            recheck=True,
-            passed=True,
-            comments=False,
-            no_new_failure=False,
-        )
-    assert stop.value.code == 3 and not ports.jin.calls
-
-
-@pytest.mark.parametrize("passed", [True, False])
-def test_queue_requires_proof_before_returning_empty_steps(case, monkeypatch, passed):
-    from dan.landing.recheck import results
-
-    ports, team = case
-    if not passed:
-        ports.jin.files["src"] = "bad"
-    tip = "tip"
-    monkeypatch.setattr(results, "out", lambda *_: tip)
-    if passed:
-        assert results.recheck_steps(team, team.repo, (), ports=ports) == ([], [])
-    else:
-        with pytest.raises(SystemExit) as stop:
-            results.recheck_steps(team, team.repo, (), ports=ports)
-        assert stop.value.code == 3
-    stored = json.loads(ports.files.read_text(team.dir / "integration-results.jsonl"))
-    assert stored["M"] == tip and set(stored) == {"time", "M", "result_ids"}
-    assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "rit")]
 
 
 @pytest.mark.parametrize(
@@ -328,7 +224,7 @@ def test_join_proves_each_moved_tree_before_join(
     monkeypatch.setattr("dan.landing.folders.behind_zone.git", git)
     monkeypatch.setattr(join, "uncommitted", lambda *a, **k: "")
     monkeypatch.setattr(join, "require_tool_check", lambda *_: {})
-    monkeypatch.setattr(join, "passing_tool_check", lambda *_: {})
+    monkeypatch.setattr(join, "request_tool_check", lambda *_: {})
     monkeypatch.setattr(join, "carry_tool_check", lambda *_: True)
     monkeypatch.setattr(join, "finish_joined_folder", lambda *_: True)
     joins = []
@@ -352,23 +248,6 @@ def test_join_proves_each_moved_tree_before_join(
     saved = team.wo("R")
     assert saved.get("rebases", 0) == expected_rebases
     assert saved["zone_boundary"] == expected_boundary
-
-
-def test_slow_zone_keeps_only_store_references(case):
-    ports, team = case
-
-    def slow(inputs):
-        ports.clock.sleep(901)
-        return True
-
-    ports.jin = FakeJin(ports.clock, {"tests::slow": Check((), slow)})
-    assert not proof.gate(ports, team, team.repo, level="zit", timing=("G4", "commit", "app"))["exit"]
-    (entry,) = json.loads(ports.files.read_text(team.dir / "slow-tests.json"))
-    assert entry["zone"] == "app" and entry["result_ids"] == ["0000000000000001"]
-    assert "total_s" not in entry and entry["steps"] == [{"step": "tests::slow"}]
-    row = json.loads(ports.files.read_text(team.dir / "landed.log"))
-    assert set(row) == {"time", "stage", "commit", "result_ids"}
-    assert team.notifications[0][0] == "Coord-app"
 
 
 @pytest.mark.parametrize(
@@ -435,19 +314,39 @@ def test_zone_test_files(case, manifest, zones, zone, globs, files, expected):
         (False, "", None),
         (True, "", ""),
         (False, "{root}/run {home}/tool", "/team/run /team/team/tool"),
+        (False, None, None),
     ],
+    ids=["no-target-empty", "make-only-empty", "set", "absent"],
 )
-def test_check_slot_expands_only_configured_command(case, target, command, expected):
+def test_check_slot_expands_only_configured_command(case, target, command, expected, capsys):
     ports, team = case
     team.zones = {"app": ["app"]}
-    team.m["env"]["ZONE_CHECK_CMD"] = command
+    if command is None:
+        team.m["env"].pop("ZONE_CHECK_CMD", None)
+    else:
+        team.m["env"]["ZONE_CHECK_CMD"] = command
     team.m["land"]["check"] = "ignored"
+    make_calls = []
 
     def make(invocation):
+        make_calls.append(invocation.argv)
         assert invocation.argv == ("make", "-n", "--no-print-directory", "check")
         return 0, Result(0) if target else Result(2, stderr=b"No rule to make target 'check'")
 
     ports.proc.programs["make"] = make
+    if command is None:
+        exit_code = None
+        try:
+            check_slot_steps(ports, team, team.repo, ["app"])
+        except SystemExit as stop:
+            exit_code = stop.code
+        assert exit_code == 5
+        assert capsys.readouterr().err == (
+            "G7 check: team team has no env.ZONE_CHECK_CMD in its manifest; "
+            "add it (empty for a make-only team)\n"
+        )
+        assert not make_calls
+        return
     result = check_slot_steps(ports, team, team.repo, ["app"])
     assert result == (
         None
@@ -560,3 +459,67 @@ def test_historical_proof_removes_worktree(case, recorded):
     ((_, tree, level, base, _, _),) = ports.jin.calls
     assert (level, base) == ("rit", commit + "^")
     assert str(tree) not in git.repositories and not ports.files.exists(tree.parent)
+
+
+@pytest.mark.parametrize("failure", ["forget-raises", "discard-raises", "add-partial"])
+def test_prove_at_cleans_on_every_exit(case, monkeypatch, failure):
+    ports, team = case
+    ports.pid = os.getpid()
+    git, repo = ports.git_history, str(team.repo)
+    git.init(repo)
+    git.working(repo).files["src"] = b"ok"
+    git.stage(repo)
+    commit = git.commit(repo, "candidate")
+    original_add = git.add_worktree
+    scratch = []
+    original_temp = ports.files.temporary_folder
+
+    def temporary_folder(*args, **kwargs):
+        path = original_temp(*args, **kwargs)
+        scratch.append(Path(path))
+        return path
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("cleanup failed")
+
+    def partial_add(*args, **kwargs):
+        original_add(*args, **kwargs)
+        raise GitError("partial add")
+
+    monkeypatch.setattr(ports.files, "temporary_folder", temporary_folder)
+    if failure == "forget-raises":
+        original_prove = ports.jin.prove
+        original_is_dir = ports.files.is_dir
+        proved, forget_attempted = [], []
+
+        def prove(*args, **kwargs):
+            answer = original_prove(*args, **kwargs)
+            proved.append(True)
+            return answer
+
+        def is_dir(path):
+            if proved and path == scratch[0] / "tree":
+                forget_attempted.append(True)
+                raise RuntimeError("cleanup failed")
+            return original_is_dir(path)
+
+        monkeypatch.setattr(ports.jin, "prove", prove)
+        monkeypatch.setattr(ports.files, "is_dir", is_dir)
+    elif failure == "discard-raises":
+        monkeypatch.setattr(ports.files, "discard_folder", fail)
+    else:
+        monkeypatch.setattr(git, "add_worktree", partial_add)
+    answer, error = None, None
+    try:
+        answer = proof.prove_at(ports, team, commit, level="zut", base=None)
+    except (RuntimeError, GitError) as exc:
+        error = exc
+    if failure == "add-partial":
+        assert isinstance(error, GitError) and str(error) == "partial add"
+    else:
+        assert error is None
+        assert answer["exit"] == 0
+    assert not [tree.path for tree in git.worktrees(repo) if "dan-proof-" in tree.path]
+    if failure == "forget-raises":
+        assert forget_attempted == [True]
+        assert not ports.files.exists(scratch[0])

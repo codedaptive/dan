@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dan.landing.folders.checkpoint_remote import checkpoint_remote
 from dan.landing.folders.guards import require_v55
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.roots import root_file_paths
@@ -27,11 +28,12 @@ def ensure_ccwuji_repo(ports: LandingPorts, team: Team) -> bool:
     /.test-record* exclude, which setup_repo writes; the two do not depend on each other.
     Returns True when it set the repository up, False when the marker answered."""
     marker = team.dir / "ccwuji-setup.json"
-    if ports.files.exists(marker) and ports.files.exists(team.repo / STATE_FOLDER["ccwuji"]):   # .git may be a file
+    if ports.files.exists(marker) and ports.files.exists(team.repo / STATE_FOLDER["ccwuji"]):
         return False
     base = team.m.get("base", "main")
     ccjin = runs_ccjin(team)
     root_files = root_file_paths(ports, team)
+    remote = checkpoint_remote(ports, team)
     ports.history.setup_repo(
         team.repo, base=base, integration=team.integration,
         zones={zone: [p for p in zone_folder_paths(ports, team, zone, None if zone == "orc" else team.zones[zone],
@@ -40,7 +42,7 @@ def ensure_ccwuji_repo(ports: LandingPorts, team: Team) -> bool:
                for zone in ports.v55_zones(team)},
         root_files=root_files,
         build_dirs=[p.relative_to(Path(team.repo)).as_posix() for p in ports.build_dirs(team.repo)],
-        runs_ccjin=ccjin)
+        runs_ccjin=ccjin, **({"checkpoint_remote": remote} if remote is not None else {}))
     for key in ("hook.codeteam-land.event", "hook.codeteam-land.command"):
         if git(ports, team.repo, "config", "--local", "--unset", key, check=False).returncode not in (0, 5):
             die(ports, f"setup: git config --unset {key} failed in {team.repo}; Wuji's guard is not the one guard")

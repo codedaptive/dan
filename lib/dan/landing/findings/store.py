@@ -15,6 +15,7 @@ from dan.landing.review.findings import (
 from dan.landing.review.publications import published_change
 from dan.landing.review.routing import route_finding
 from dan.landing.shared.commands import die, now
+from dan.paths.env_name import env_name
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -39,7 +40,7 @@ def change_finding(ports: LandingPorts, team: Team, a) -> None:
     <change ID>#<n> in findings/<change ID>.json and sent on by route_finding, which names its routes; stdout is its
     id. On a ccjin team it carries finding_receipt's "receipt" (a receipt id, none, or null when not given).
     --same-as adds the filer to a finding already filed on the change instead."""
-    me = ports.session or die(ports, "set CODETEAM_SESSION to your session name")
+    me = ports.session or die(ports, f"set {env_name('CODETEAM_SESSION')} to your session name")
     if a.wo:
         die(ports, "v5.5 findings name the change, not work orders: drop --wo")
     row = published_change(ports, team, a.feature) or die(ports, f"{a.feature}: not a published change")
@@ -96,13 +97,12 @@ def rekind_finding(ports: LandingPorts, team: Team, a) -> None:
     under the old kind, then send it on by route_finding as the rekinder. stdout is "<id>: <old> -> <new>". A finding
     not filed on a published change (no change_id: validation, recheck, tool and rule rows) is refused, nothing saved."""
     require_v55(ports, "finding-rekind", team)
-    me = ports.session or die(ports, "set CODETEAM_SESSION to your session name")
+    me = ports.session or die(ports, f"set {env_name('CODETEAM_SESSION')} to your session name")
     if a.zone and a.zone not in team.zones and a.zone != "orc":
         die(ports, f"unknown zone {a.zone}")
     with FindingsLock(team, ports=ports):
         row, old = _rekind(ports, team, a, me)
         _unbatch(ports, team, a.id)
-    # After the lock: FindingsLock is a non-reentrant flock and the batched routes take it (fix_batch).
     route_finding(ports, team, row, me)
     ports.output(f"{a.id}: {old} -> {a.kind}")
 

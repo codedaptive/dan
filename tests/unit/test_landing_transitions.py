@@ -11,7 +11,7 @@ import pytest
 from dan.landing.approval import verify
 from dan.landing.checks import comparison, plan, timing
 from dan.landing.folders import membership
-from dan.landing.land_files import LANDING_FILE, SETS_FILE
+from dan.landing.land_files import LANDING_FILE, MOVES_FILE, SETS_FILE
 from dan.landing.landing import backout, documentation, waiting
 from dan.landing.moves import locks, report, review, save
 from dan.landing.publication import batch, followups, single
@@ -104,10 +104,76 @@ def test_printed_integration_block(landing_case, monkeypatch, capsys, command):
     assert f"--- G7 step 1 of 1: app ---\n{block}\n--- end of G7 step 1 ---" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    "cause,runs,fault_count,stale,placed",
+    [
+        pytest.param("unknown", 1, 1, False, None, id="unreadable-lock"),
+        pytest.param("unplaced-table:t1,t2", 1, 0, False, None, id="unplaced-table"),
+        pytest.param("unplaced-table:t1", 1, 0, False, {"app"}, id="zones-and-cause-escalated"),
+        pytest.param("unknown", 2, 1, False, None, id="rerun-no-repeat"),
+        pytest.param(None, 1, 0, False, None, id="all-placed"),
+        pytest.param(None, 1, 0, True, None, id="replan-clears-stale"),
+    ],
+)
+def test_g7_unplaced_reach(landing_case, monkeypatch, cause, runs, fault_count, stale, placed):
+    import json
+    from pathlib import Path
+
+    import dan.landing.reach.dependencies as dependencies
+    from dan.paths.fault_log import fault_log_path
+
+    ports, team = landing_case
+    folder = team.repo
+    team.zones = {"app": ["app"], "web": ["web"]}
+    team.m = {"land": {"check": ""}, "lanes": [{"name": "app", "deps": []}, {"name": "web", "deps": []}]}
+    ports.home = Path("/home/test")
+    ports.here = Path("/tools")
+    ports.rit_roots = Mock()
+    ports.zone_tool = Mock(return_value=SimpleNamespace(scope_dirs=lambda tree, path, depth: [path]))
+    ports.unscoped_reach = Mock(return_value={"app"} if cause is None else None)
+    ports.zone_steps = lambda team, folder, zones, paths, **kw: [(zone, f"run {zone}") for zone in zones]
+    for path in ("app/code.py", "web/code.py", "Cargo.lock"):
+        ports.files.ensure_folder((folder / path).parent)
+        ports.files.write_text(folder / path, "x")
+    if cause and cause.startswith("unplaced-table"):
+        monkeypatch.setattr(dependencies, "unscoped_answer", lambda *args: (placed, cause))
+    rec = {
+        "base": "base",
+        "changed": ["app/code.py", "Cargo.lock"],
+        "batch": [
+            {"change_id": "squash-app", "changed": ["app/code.py"]},
+            {"change_id": "squash-lock", "changed": ["Cargo.lock"]},
+        ],
+    }
+    if stale:
+        rec.update(unplaced=[{"squash": "squash-lock", "file": "Cargo.lock", "cause": "unknown"}],
+                   reach_answer={"kits": ["web"]}, g7_second=[{"step": "web", "command": "run web"}],
+                   g7_second_passed=True)
+    for _ in range(runs):
+        plan.checks_owners.g7_steps(ports, team, folder, rec)
+    assert rec["g7"] == [{"step": "app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; run app\n)"}]
+    path = fault_log_path(ports.home)
+    lines = ports.files.read_text(path).splitlines() if ports.files.exists(path) else []
+    assert len(lines) == fault_count
+    if lines:
+        fault = json.loads(lines[0])
+        assert fault["tool"] == "ccdan" and fault["folder"] == str(folder)
+        assert all(token in fault["reason"] for token in ("squash-lock", "Cargo.lock", "unknown"))
+    if cause is None:
+        assert not {"unplaced", "reach_answer", "g7_second", "g7_second_passed"} & set(rec)
+        assert team.notifications == []
+    else:
+        assert rec["unplaced"] == [{"squash": "squash-lock", "file": "Cargo.lock", "cause": cause}]
+        assert len(team.notifications) == 1
+        who, kind, text = team.notifications[0]
+        assert who in ("orc", team.c("orchestrator", "orc")) and kind == "REQUEST"
+        assert all(token in text for token in ("squash-lock", "Cargo.lock", cause))
+
+
 def test_check_includes_dependent_zones(landing_case, monkeypatch):
     ports, team = landing_case
-    reach = Mock(return_value=["dep", "app"])
-    monkeypatch.setattr(plan, "reach", reach)
+    reach = Mock(return_value=(["dep", "app"], []))
+    monkeypatch.setattr(plan, "reach_with_unplaced", reach)
     slot = Mock(return_value=[("check", "cmd")])
     monkeypatch.setattr(plan.checks_slots, "g7_check_step", slot)
     assert (
@@ -308,6 +374,77 @@ def test_publish_batch_sends_partners_out(landing_case, monkeypatch, how):
     assert not any(to == "Coord-charlie" for to, _, _ in team.notifications)
 
 
+def test_publish_withdraws_void_rework(landing_case, monkeypatch):
+    from contextlib import nullcontext
+    from dan.paths.landing import PUBLISHED_FILE
+
+    ports, team = landing_case
+    ports.files.write_text(team.dir / PUBLISHED_FILE, '{"change_id":"A"}\n')
+    ports.git_history.refs = Mock(return_value={"refs/wuji/squash/app": "reworked"})
+    ports.git_history.trailer = Mock(return_value="A")
+    ports.history.zit_lock = Mock(return_value=nullcontext())
+    ports.history.withdraw = Mock()
+    ports.output = Mock()
+    monkeypatch.setattr(single, "recorded_base", Mock(return_value="target"))
+    monkeypatch.setattr(single.gate, "publish", Mock(return_value=([], None, "target")))
+    for name in ("record_positions", "queue_docs_job", "end_published_set", "file_held_findings",
+                 "file_squash_fix_forwards", "notify_dependents", "ask_review"):
+        monkeypatch.setattr(single, name, Mock())
+    monkeypatch.setattr(single.approval_storage, "mark_approval_published", Mock())
+    monkeypatch.setattr(single.publication_rows, "published_row", Mock(return_value={}))
+    monkeypatch.setattr(single.publication_journal, "append_published_row", Mock())
+    monkeypatch.setattr(single.checks_owed, "close_landing", Mock())
+    monkeypatch.setattr(single.publication_followups, "close_published_fixes", Mock())
+    rec = dict(zone="app", change_id="A", commit="landed")
+    single.publish_landing(ports, team, "A", rec, team.repo, moves=False)
+    lines = [call.args[0] for call in ports.output.call_args_list]
+    assert any("withdrew void rework" in line and "refs/archive/squash/A" in line for line in lines)
+    ports.history.withdraw.assert_called_once()
+
+
+@pytest.mark.parametrize("scenario", [
+    pytest.param("no-recorded-base", id="no-recorded-base"),
+    pytest.param("verdict-pass-resume", id="verdict-pass-resume"),
+    pytest.param("batch-member", id="batch-member"),
+    pytest.param("batch-no-recorded-base", id="batch-no-recorded-base"),
+])
+def test_publish_follows_checked_out_base(landing_case, monkeypatch, scenario):
+    ports, team = landing_case
+    member = dict(zone="app", change_id="A", commit="landed", base="B")
+    follow = Mock()
+    for module in (single, batch):
+        monkeypatch.setattr(module, "recorded_base", Mock(return_value=None))
+        monkeypatch.setattr(module, "follow_checked_out_base", follow)
+        monkeypatch.setattr(module, "record_positions", Mock())
+        monkeypatch.setattr(module, "move_live_checkout", Mock())
+    monkeypatch.setattr(single.gate, "publish", Mock(return_value=([], None, "T")))
+    for name in ("queue_docs_job", "end_published_set", "file_held_findings", "file_squash_fix_forwards",
+                 "notify_dependents", "ask_review", "clear_void_squash_ref"):
+        monkeypatch.setattr(single, name, Mock())
+    monkeypatch.setattr(single.approval_storage, "mark_approval_published", Mock())
+    monkeypatch.setattr(single.publication_rows, "published_row", Mock(return_value={}))
+    monkeypatch.setattr(single.publication_journal, "append_published_row", Mock())
+    monkeypatch.setattr(single.publication_journal, "pack_refs", Mock())
+    monkeypatch.setattr(single.checks_owed, "close_landing", Mock())
+    monkeypatch.setattr(single.publication_followups, "close_published_fixes", Mock())
+    monkeypatch.setattr(batch.moves_records, "mark_published_moves", Mock())
+    monkeypatch.setattr(batch.checks_owed, "off_path_fix_forward", Mock())
+    monkeypatch.setattr(batch.checks_owed, "file_placeless", Mock())
+    monkeypatch.setattr(batch, "_publish_members", Mock())
+    if scenario == "batch-no-recorded-base":
+        batch.publish_batch(ports, team, {"batch": [member], "base": "B"}, team.repo)
+    elif scenario == "verdict-pass-resume":
+        single.publish_landing(ports, team, "A", member, team.repo, published="T", moves=False)
+    elif scenario == "batch-member":
+        single.publish_landing(ports, team, "A", member, team.repo, recheck=False, published="T", moves=False)
+    else:
+        single.publish_landing(ports, team, "A", member, team.repo, moves=False)
+    if scenario == "batch-member":
+        follow.assert_not_called()
+    else:
+        follow.assert_called_once_with(ports, team, "B", "T", "A")
+
+
 @pytest.mark.parametrize("previous", [None, {"change_id": "B", "zone": "web", "commit": "prior", "base": "base"}])
 def test_move_during_admission_restores_record(landing_case, monkeypatch, previous):
     import json
@@ -386,8 +523,8 @@ def test_damaged_finding_does_not_hide_good_round(landing_case, change):
 @pytest.mark.parametrize("unavailable", [True, False])
 def test_publish_notifies_other_zones(landing_case, monkeypatch, capsys, unavailable):
     ports, team = landing_case
-    reach = Mock(side_effect=OSError("offline")) if unavailable else Mock(return_value=["web", "app", "core"])
-    monkeypatch.setattr(single, "reach", reach)
+    reach = Mock(side_effect=OSError("offline")) if unavailable else Mock(return_value=(["web", "app", "core"], []))
+    monkeypatch.setattr(single, "reach_with_unplaced", reach)
     rec = dict(change_id="A", zone="app", base="before", changed=["a.py", "b.py"])
     single.notify_dependents(ports, team, team.repo, rec, "main", "tip")
     if unavailable:
@@ -419,7 +556,7 @@ def test_move_rechecks_hold_under_lock(landing_case, waiting):
     ports.history.ZIT_LOCK_PREFIX = "zit-"
     ports.history._try_exclusive = lambda path: nullcontext(True)
     stopped = set()
-    check = hold_checked(ports, team, ["zone/app"], stopped)
+    check = hold_checked(ports, team, ["zone/app"], stopped, team.dir / MOVES_FILE, {})
     if waiting:
         team.save_record(team.dir / LANDING_FILE, {"zone": "app"})
     with check(team.dir / "zit-zone%2Fapp.lock") as free:
@@ -430,26 +567,34 @@ def test_move_rechecks_hold_under_lock(landing_case, waiting):
 
 
 @pytest.mark.parametrize(
-    "subjects,clean,approved",
+    "subjects,clean,current,approved",
     [
-        ([], True, False),
-        (["docs: follow squash A", "code"], True, False),
-        (["docs: follow squash A"], False, False),
-        (["docs: follow squash A"], True, True),
+        ([], True, "tip", False),
+        (["docs: follow squash A", "code"], True, "tip", False),
+        (["docs: follow squash A"], False, "tip", False),
+        (["docs: follow squash A"], True, "tip", True),
+        pytest.param(["docs: follow squash A"], True, "newer", None, id="moved"),
     ],
 )
-def test_docs_seat_approval(landing_case, monkeypatch, subjects, clean, approved):
-    from dan.landing.landing import membership
+def test_docs_seat_approval(landing_case, monkeypatch, capsys, subjects, clean, current, approved):
+    from dan.landing.landing import integration, membership
 
     ports, team = landing_case
     ports.history.would_merge = Mock(return_value=SimpleNamespace(clean=clean))
     monkeypatch.setattr(documentation, "comment_only_squash", lambda *a: True)
+    monkeypatch.setattr(integration, "zone_squash_commit", lambda *a: current)
     record = Mock()
     monkeypatch.setattr(membership.approval_storage, "save_approval", record)
     monkeypatch.setattr(membership, "ready_to_builder", Mock())
     made = SimpleNamespace(change_id="A", commit_id="tip")
-    assert membership.docs_seat_squash(ports, team, "app", subjects, made) is approved
-    assert record.called is approved
+    if approved is None:
+        with pytest.raises(SystemExit) as exc:
+            membership.docs_seat_squash(ports, team, "app", subjects, made)
+        assert exc.value.code == 5
+        assert "app's squash moved from tip to newer" in capsys.readouterr().err
+    else:
+        assert membership.docs_seat_squash(ports, team, "app", subjects, made) is approved
+    assert record.called is bool(approved)
 
 
 @pytest.mark.parametrize(
@@ -477,6 +622,89 @@ def test_g7_owner_fallback(landing_case, monkeypatch, affected, expected):
     monkeypatch.setattr(owners, "_affected", lambda *a: affected)
     monkeypatch.setattr(owners, "path_test_owner", lambda p, t, path: "web" if path == "test_web.py" else None)
     assert owners.g7_owner_zones(ports, team, team.repo, ["a.py"]) == expected
+
+
+@pytest.mark.parametrize(
+    "batch,kits,reason,unplaced,answer,refused",
+    [
+        pytest.param("B", ["web"], None, True, {"kits": ["web"]}, False, id="kits-recorded"),
+        pytest.param("A", ["app"], None, True, None, True, id="kit-without-steps-refused"),
+        pytest.param("A", ["none"], "not relevant", True, {"none": "not relevant"}, False, id="none-with-reason"),
+        pytest.param("A", ["none"], None, True, None, True, id="none-without-reason-refused"),
+        pytest.param("A", ["missing"], None, True, None, True, id="unknown-kit-refused"),
+        pytest.param("A", ["web"], None, False, None, True, id="no-unplaced-refused"),
+        pytest.param("missing", ["web"], None, True, None, True, id="unknown-batch-refused"),
+    ],
+)
+def test_reach_answer(landing_case, batch, kits, reason, unplaced, answer, refused):
+    from pathlib import Path
+    from dan.landing.checks.reach_answer import cmd_reach_answer
+
+    ports, team = landing_case
+    team.zones = {"app": ["app"], "web": ["web"]}
+    team.m = {"land": {"check": ""}, "lanes": [{"name": "app"}, {"name": "web"}]}
+    ports.here = Path("/tools")
+    ports.rit_roots = Mock()
+    ports.zone_steps = lambda team, folder, zones, paths, **kw: [(zone, f"run {zone}") for zone in zones if zone != "app"]
+    rec = {"base": "base", "batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "web"}]}
+    if unplaced:
+        rec["unplaced"] = [{"squash": "A", "file": "Cargo.lock", "cause": "unknown"}]
+    path = team.dir / LANDING_FILE
+    team.save_record(path, rec)
+    before = ports.files.read_text(path)
+    args = SimpleNamespace(batch=batch, kits=kits, reason=reason)
+    if refused:
+        with pytest.raises(SystemExit) as error:
+            cmd_reach_answer(ports, team, args)
+        assert error.value.code == 5
+        assert ports.files.read_text(path) == before
+    else:
+        cmd_reach_answer(ports, team, args)
+        saved = json.loads(ports.files.read_text(path))
+        assert saved["reach_answer"] == answer
+        if kits == ["none"]:
+            assert "g7_second" not in saved
+        else:
+            assert saved["g7_second"]
+            assert [step["step"] for step in saved["g7_second"]] == ["web"]
+            assert all("run web" in step["command"] for step in saved["g7_second"])
+
+
+@pytest.mark.parametrize(
+    "unplaced,answer,second_passed,refused",
+    [
+        pytest.param(True, None, None, True, id="no-answer-refused"),
+        pytest.param(True, {"kits": ["web"]}, None, True, id="kits-second-not-run-refused"),
+        pytest.param(True, {"kits": ["web"]}, True, False, id="kits-second-passed-publishes"),
+        pytest.param(True, {"none": "not relevant"}, None, False, id="none-publishes"),
+        pytest.param(False, None, None, False, id="no-unplaced-publishes"),
+    ],
+)
+def test_g8_waits_for_reach_answer(landing_case, unplaced, answer, second_passed, refused):
+    from dan.landing.publication.gate import publish
+    from dan.model.process import Result
+
+    ports, team = landing_case
+    ports.proc.programs["git"] = lambda call: (0, Result(0, ports.history.wuji.integration.encode() + b"\n"))
+    ports.landing_members = lambda rec: rec["batch"]
+    ports.git_history.worktrees = lambda repo: []
+    ports.history.publish = Mock(return_value="published-tip")
+    rec = {"base": "base", "batch": [{"change_id": "A", "zone": "app", "commit": "tip"}]}
+    if unplaced:
+        rec["unplaced"] = [{"squash": "A", "file": "Cargo.lock", "cause": "unknown"}]
+    if answer is not None:
+        rec["reach_answer"] = answer
+    if second_passed is not None:
+        rec["g7_second_passed"] = second_passed
+    if refused:
+        with pytest.raises(SystemExit) as error:
+            publish(ports, team, rec, team.repo, "base", recheck=False, passed=True, comments=False, no_new_failure=False)
+        assert error.value.code == 3
+        ports.history.publish.assert_not_called()
+    else:
+        result = publish(ports, team, rec, team.repo, "base", recheck=False, passed=True, comments=False, no_new_failure=False)
+        assert result == ([], None, "published-tip")
+        ports.history.publish.assert_called_once_with(team.repo, "main", "integration", "base")
 
 
 @pytest.mark.parametrize("installed", [True, False], ids=["ting-installed", "ting-not-installed"])

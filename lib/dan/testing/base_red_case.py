@@ -27,6 +27,7 @@ def base_red_case(landing_case, monkeypatch):
     ports.files.ensure_folder(team.repo / ".git")
     team.save_record(team.dir / "ccwuji-setup.json", {})
     ports.proc.programs["git"] = _rev_parse
+    monkeypatch.setattr("dan.landing.landing.require_intact.still_landed", lambda p, t, record: record)
     ports.jin = FakeJin(ports.clock, {})
     ports.jin.files = {"tests/app/test_red.py": "base-content"}
     ports.jin.results = {

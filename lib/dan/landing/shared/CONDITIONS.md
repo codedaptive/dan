@@ -1,10 +1,10 @@
-- A G7 marker whose g7-run is dead, or that names no pid, counts as absent — tests/unit/test_landing_backout.py::test_back_out_refused_only_by_live_g7
-- A lab team uses its base and lists only readable open work orders — tests/unit/test_landing_jobs.py::test_lab_team_and_record_round_trip
-- Cleanup directories come from the zone makefile — tests/unit/test_landing_workspace.py::test_clean_dirs_reads_zone_makefile
+- A G7 marker whose g7-run is dead, or that names no pid, counts as absent — zone/tests/integration/test_landing_backout.py::test_back_out_refused_only_by_live_g7
+- A lab team uses its base and lists only readable open work orders — zone/tests/integration/test_landing_jobs.py::test_lab_team_and_record_round_trip
+- Cleanup directories come from the zone makefile — zone/tests/integration/test_landing_workspace.py::test_clean_dirs_reads_zone_makefile
 - A held finding is claimed once on publication — tests/unit/test_landing_request_guards.py::test_publication_claims_each_held_finding_once
-- Publish the entire record with one durable write — tests/unit/test_landing_interrupted_work.py::test_record_publishes_one_whole_durable_document
-- Tool lookup preserves first occurrences and explicitly empty path components — tests/unit/test_landing_jobs.py::test_tool_path_preserves_first_occurrence
-- Team and operator notices start without waiting for delivery — tests/unit/test_landing_jobs.py::test_notices_return_while_delivery_is_still_running
-- Each writer supplies a complete record for atomic publication — tests/unit/test_landing_interrupted_work.py::test_two_writers_publish_complete_records_in_completion_order
-- Publication and cut advice read Wuji request names before prose tokens — tests/unit/test_landing_publish_moves.py::test_squash_wos
-- Use a record default only for missing files and surface damaged or unreadable records — tests/unit/test_landing_interrupted_work.py::test_missing_record_default_does_not_hide_damage
+- Publish the entire record with one durable write — zone/tests/integration/test_landing_interrupted_work.py::test_record_publishes_one_whole_durable_document
+- Tool lookup preserves first occurrences and explicitly empty path components — zone/tests/integration/test_landing_jobs.py::test_tool_path_preserves_first_occurrence
+- Team and operator notices start without waiting for delivery — zone/tests/integration/test_landing_jobs.py::test_notices_return_while_delivery_is_still_running
+- Each writer supplies a complete record for atomic publication — zone/tests/integration/test_landing_interrupted_work.py::test_two_writers_publish_complete_records_in_completion_order
+- Publication and cut advice read Wuji request names before prose tokens — zone/tests/integration/test_landing_publish_moves.py::test_squash_wos
+- Use a record default only for missing files and surface damaged or unreadable records — zone/tests/integration/test_landing_interrupted_work.py::test_missing_record_default_does_not_hide_damage

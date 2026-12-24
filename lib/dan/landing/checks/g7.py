@@ -5,12 +5,14 @@ from functools import partial
 
 import dan.landing.checks.owners as checks_owners
 from dan.failures.integration import step_failed
+from dan.landing.checks.copy_unplaced import copy_unplaced
+from dan.landing.checks.g7_kept_records import g7_kept_records
+from dan.landing.checks.g7_record import g7_record
+from dan.landing.checks.g7_step import g7_step
 from dan.landing.folders.guards import require_v55
-from dan.landing.land_files import (
-    INTEGRATION_FOLDER,
-    LANDING_FILE,
-)
+from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.landing.outcomes import step_lines
+from dan.landing.landing.refusal_notice import refusal_notice
 from dan.landing.landing.steps import step_results
 from dan.landing.landing.workspace import Lock, team_env
 from dan.landing.publication.gate import prove_landing
@@ -28,13 +30,12 @@ PASSED, FAILED = 0, 3
 def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
     require_v55(ports, "g7-run", team)
     step = getattr(a, "step", None)
-    if not jin2(team.m):
+    second = getattr(a, "second", False)
+    if not jin2(team.m) and not second:
         _plan_missing(ports, team)
-    if step is not None:
-        from dan.landing.checks.g7_step import g7_step
-
-        return g7_step(ports, team, step)
-    rec = _landing(ports, team)
+    elif step is not None:
+        die(ports, "g7-run --step: a ccjin (jin 2) team's G7 is one proof with no steps; run g7-run")
+    rec, steps = _landing(ports, team, step, second)
     if jin2(team.m):
         ok = prove_landing(ports, team, team.root / INTEGRATION_FOLDER, rec)
         with Lock(ports, team):
@@ -49,18 +50,17 @@ def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
             save_record(ports, team.dir / LANDING_FILE, waiting)
         ports.emit(f"g7-run: {int(ok)} of 1 steps passed", flush=True)
         raise SystemExit(PASSED if ok else FAILED)
-    steps = [(s["step"], s["command"]) for s in rec.get("g7", [])]
     if not steps:
         ports.emit("g7-run: no G7 steps wait")
         raise SystemExit(PASSED)
     folder = team.root / INTEGRATION_FOLDER
     results = step_results(ports, folder, steps, team_env(ports, team, "integration"),
                            on_result=partial(_print_result, ports), keep_text=True)
-    failed = [r["name"] for r in results if step_failed(r["outcome"])]
+    failed = any(step_failed(r["outcome"]) for r in results)
     passed = sum(r["outcome"] == "PASS" for r in results)
-    _record_failed(ports, team, rec, failed, results, passed)
+    _record_failed(ports, team, rec, results, merge=step is not None, second=second)
     ports.emit(f"g7-run: {passed} of {len(results)} steps passed", flush=True)
-    raise SystemExit(FAILED if failed else PASSED)
+    raise SystemExit(FAILED if failed or (second and passed != len(results)) else PASSED)
 
 
 def _plan_missing(ports: LandingPorts, team: Team) -> None:
@@ -75,48 +75,44 @@ def _plan_missing(ports: LandingPorts, team: Team) -> None:
         if any(current.get(key) != waiting.get(key) for key in ("time", "position")):
             die(ports, "g7-run: the waiting landing changed; no proof saved", FAILED)
         current["g7"] = rec["g7"]
+        copy_unplaced(rec, current)
         save_record(ports, team.dir / LANDING_FILE, current)
 
 
-def _landing(ports: LandingPorts, team: Team) -> dict:
+def _landing(ports: LandingPorts, team: Team, step: str | None, second: bool) -> tuple[dict, list[tuple[str, str]]]:
     with Lock(ports, team):
         rec = _read(ports, team)
+        steps = [g7_step(ports, rec, step)] if step is not None else []
         live = without_dead_g7(ports, rec)
         if "g7_started" in live:
             die(ports, f"g7-run: G7 started at {live['g7_started']} (g7-run pid {live['g7_pid']}) still runs")
+        if second and not rec.get("g7_second"):
+            die(ports, "g7-run --second: no second G7 steps wait")
         if jin2(team.m):
-            for key in (
-                "g7",
-                "g7_placeless",
-                "g7_tested",
-                "g7_jin_failed",
-                "g7_failed",
-                "g7_failures",
-                "g7_result",
-                "g7_check_again",
-                "result_ids",
-            ):
+            for key in ("g7", "g7_placeless", "g7_tested", "g7_jin_failed", "g7_failed", "g7_failures",
+                        "g7_result", "g7_check_again", "result_ids"):
                 rec.pop(key, None)
-        elif not rec.get("g7"):
-            return rec
+        elif step is None:
+            plan = rec["g7_second"] if second else rec.get("g7", [])
+            steps = [(s["step"], s["command"]) for s in plan]
+            if not steps:
+                return rec, steps
+            if second:
+                rec["g7_second_passed"] = False
         rec["g7_started"] = now(ports)
         rec["g7_pid"] = ports.pid
         rec["g7_birth"] = ports.proc.birth(ports.pid)
         save_record(ports, team.dir / LANDING_FILE, rec)
-    return rec
+    return rec, steps
 
 
-def _record_failed(
-    ports: LandingPorts, team: Team, ran: dict, failed: list[str], results: list[dict], passed: int
-) -> None:
-    """Save g7_failed and g7_failures for land-verdict and g7_result for publication.
-    Re-read under the landing lock and save nothing if the landing disappeared or its time changed."""
-    steps = []
-    for r in results:
-        step = {"step": r["name"], "outcome": r["outcome"]}
-        if "records" in r:
-            step["records"] = r["records"]
-        steps.append(step)
+def _record_failed(ports: LandingPorts, team: Team, ran: dict, results: list[dict], *, merge: bool, second: bool) -> None:
+    """Notify for newly refused steps and save results only if the same landing still waits."""
+    for result in results:
+        if result["outcome"] == "REFUSED":
+            refusal_notice(ports, team, ran["position"], result["refused"])
+    if any("records" in result for result in results):
+        results = g7_kept_records(ports, team, ran["position"], results)
     path = team.dir / LANDING_FILE
     with Lock(ports, team):
         if not is_file(path, ports=ports):
@@ -124,9 +120,18 @@ def _record_failed(
         rec = json.loads(ports.files.read_text(path))
         if rec.get("time") != ran.get("time"):
             return
-        rec["g7_failed"] = failed
-        rec["g7_failures"] = [{"step": name, "check": None, "tests": []} for name in failed]
-        rec["g7_result"] = {"steps": steps, "passed": passed, "failed": len(failed)}
+        if second:
+            if rec.get("reach_answer") != ran["reach_answer"] or rec.get("position") != ran.get("position"):
+                die(ports, "g7-run --second: the waiting landing changed; no proof saved", FAILED)
+            first = rec.get("g7", [])
+            completed = {s["step"] for s in rec.get("g7_result", {}).get("steps", [])}
+            completed.difference_update(s["step"] for s in rec["g7_second"])
+            rec["g7"] = [s for s in first if s["step"] in completed] + rec["g7_second"]
+            g7_record(rec, results, True)
+            rec["g7"] = first
+            rec["g7_second_passed"] = all(r["outcome"] == "PASS" for r in results)
+        else:
+            g7_record(rec, results, merge)
         save_record(ports, path, rec)
 
 

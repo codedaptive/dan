@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
-from dan.landing.reach.dependencies import reach
+from dan.landing.reach.dependencies import reach_with_unplaced
 from dan.landing.shared.commands import git
 from dan.landing.validation.findings import validation_zone
 from dan.landing.validation.history import last_pass
@@ -18,7 +19,7 @@ def load_history(rows: list[dict], name: str) -> str | None:
     nothing, and a run that could not run (error, toolchain) says nothing, so both are passed over; "load", "fail" and
     "hung" are not a pass. None when there is none (SPEC v5.5 Stage 7 step 5, creator #7311: history first)."""
     for row in reversed(rows):
-        if row.get("skipped") or row["result"] not in ("pass", "fail", "hung"):
+        if row.get("skipped") or row.get("result") not in ("pass", "fail", "hung"):
             continue
         listed = next((test for test in row.get("tests", []) if test["name"] == name), None)
         if (listed["result"] if listed else row["result"]) == "pass":
@@ -47,10 +48,16 @@ def touches_test(ports: LandingPorts, team: Team, tree, name: str, files: list[s
     if name in changed:
         return True
     if folder := re.fullmatch(r"(.+) tests \((.+)\)", name):
-        return ports.reaching_tests(tree, folder[2], files, docs) != []
+        if ports.reaching_tests(tree, folder[2], files, docs) != []:
+            return True
+        locks = [f for f in changed if Path(f).name == "Cargo.lock"]
+        return bool(locks and reach_with_unplaced(ports, team, tree, locks)[1])
     step = re.fullmatch(r"tests (.+) \(.+\)", name)
     zone = step[1] if step else validation_zone(ports, team, name)
-    return zone == "orc" or zone in reach(ports, team, tree, files)
+    if zone == "orc":
+        return True
+    zones, unplaced = reach_with_unplaced(ports, team, tree, files)
+    return bool(unplaced) or zone in zones
 
 
 def unchanged_since_pass(ports: LandingPorts, team: Team, rows: list[dict], C: str) -> str | None:
@@ -59,8 +66,9 @@ def unchanged_since_pass(ports: LandingPorts, team: Team, rows: list[dict], C: s
     is neither a document nor a test file; a validation test is a file in a validation folder or under the team's
     validation_tests. A document changes nothing a validation run checks; a test outside the validation folders was
     run before it landed (a zone ZUT or ZIT at its gate, a RIT at G7). None too when there is no passing run or git
-    cannot say what changed."""
-    P = last_pass(rows, C)
+    cannot say what changed. A skipped run or a pass that ran no tests validated nothing, so it is never P."""
+    ran = [row for row in rows if not row.get("skipped") and (row.get("tests") or row.get("result") != "pass")]
+    P = last_pass(ran, C)
     if P is None or (files := changed_since(ports, team, P, C)) is None:
         return None
     docs = tuple(team.c("docs_only_suffixes", [".md"]))

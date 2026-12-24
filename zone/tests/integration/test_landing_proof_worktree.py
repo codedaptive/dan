@@ -1,16 +1,22 @@
 import os
 import shutil
 import signal
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from dan.adapters.term_handlers import term_handlers
 from dan.landing.checks.proof import prove_at
+from dan.landing.shared.exit_on_term import exit_on_term
+from dan.program import landing_commands
 from dan.landing.folders import join as joining
+from dan.landing.recheck import advance
+from dan.landing.review import ended
 from dan.testing.landing_jobs import isolate
 from dan.program.landing_commands import commands
-from test_land_folders_ccwuji_join import real_join_case
+from real_requests import real_join_case
 
 
 @pytest.fixture
@@ -93,3 +99,107 @@ def test_join_proof_sigterm_cleans_worktree(real_case):
     assert observed and observed[0] != signal.SIG_DFL
     assert exit_code == 143
     assert "dan-proof-" not in git(repo, "worktree", "list", "--porcelain")
+
+
+def test_sweep_join_sigterm_cleans_worktree(real_case, monkeypatch):
+    repo, ports, team, request, git = real_case
+    team.m["land"]["idle_hours"] = 0
+    for name in ("prune_queue", "features_due_locked", "clean_idle", "remove_finished_v54_trees",
+                 "sweep_cache_shells", "sweep_idle_folders"):
+        monkeypatch.setattr(advance, name, lambda *args, **kwargs: None)
+    monkeypatch.setattr(advance, "idle_sweep_due", lambda *args, **kwargs: False)
+    monkeypatch.setattr(ended, "tool_check", lambda *args, **kwargs: 0)
+    observed = []
+
+    def prove(root, *, level, base=None, within=None, env=None):
+        is_request = Path(root) == request
+        if not is_request:
+            handler = signal.getsignal(signal.SIGTERM)
+            observed.append(handler)
+            if handler != signal.SIG_DFL:
+                os.kill(os.getpid(), signal.SIGTERM)
+        row = {"test": "tests/unit/test_x.py::test_y", "result_id": "result-1", "outcome": "fail",
+               "seconds": 0.0, "answered": True, "disputed": False}
+        return {"exit": int(is_request), "inventory": 1, "answered": 1, "ran": 0, "remaining": 0,
+                "tests": [row] if is_request else [], "refusal": None, "findings": [], "feedback": []}
+
+    ports.jin = SimpleNamespace(prove=prove)
+    previous = signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    exit_code = None
+    try:
+        try:
+            advance.queue_maintenance(team, False, 0, 0, ports=ports)
+        except SystemExit as exc:
+            exit_code = exc.code
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    assert observed and observed[0] != signal.SIG_DFL
+    assert exit_code == 143
+    assert "dan-proof-" not in git(repo, "worktree", "list", "--porcelain")
+
+
+@pytest.mark.parametrize("state", ["killed", "running"])
+def test_prove_at_sweeps_dead_proof(real_case, tmp_path, state):
+    repo, ports, team, _, git = real_case
+    commit = git(repo, "rev-parse", "HEAD")
+    marker = tmp_path / "ready"
+    child = os.fork()
+    if child == 0:
+        try:
+            ports.pid = os.getpid()
+
+            def block(*args, **kwargs):
+                marker.touch()
+                while True:
+                    time.sleep(1)
+
+            ports.jin.prove = block
+            prove_at(ports, team, commit, level="zut", base=None)
+        finally:
+            os._exit(0)
+    tree = None
+    reaped = False
+    try:
+        deadline = time.monotonic() + 30
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert marker.exists(), "child did not start its proof"
+        listing = git(repo, "worktree", "list", "--porcelain")
+        trees = [Path(line.removeprefix("worktree ")) for line in listing.splitlines()
+                 if line.startswith("worktree ") and "dan-proof-" in line]
+        assert len(trees) == 1
+        tree = trees[0]
+        if state == "killed":
+            os.kill(child, signal.SIGKILL)
+            os.waitpid(child, 0)
+            reaped = True
+        ports.pid = os.getpid()
+        assert prove_at(ports, team, commit, level="zut", base=None)["exit"] == 0
+        listing = git(repo, "worktree", "list", "--porcelain")
+        if state == "killed":
+            assert "dan-proof-" not in listing
+            assert not tree.parent.exists()
+        else:
+            assert str(tree) in listing
+    finally:
+        if not reaped:
+            os.kill(child, signal.SIGKILL)
+            os.waitpid(child, 0)
+        if tree is not None and tree.exists():
+            git(repo, "worktree", "remove", "--force", str(tree))
+            shutil.rmtree(tree.parent, ignore_errors=True)
+
+
+@pytest.mark.parametrize("name", ["validate-run", "promote", "alpha-bisect", "migrate", "g7-run", "land-verdict"])
+def test_proof_commands_stop_cleanly(monkeypatch, name):
+    ports, team = SimpleNamespace(term_handlers=term_handlers), SimpleNamespace()
+    observed = []
+    previous = (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP))
+
+    def command(*args, **kwargs):
+        observed.append((signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP)))
+
+    monkeypatch.setattr(landing_commands, "cmd_" + name.replace("-", "_"), command)
+    landing_commands.commands(ports)[name](team, SimpleNamespace())
+    assert observed == [(exit_on_term, exit_on_term)]
+    assert (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP)) == previous

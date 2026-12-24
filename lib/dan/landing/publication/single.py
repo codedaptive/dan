@@ -5,23 +5,22 @@ from pathlib import Path
 import dan.landing.approval.storage as approval_storage
 import dan.landing.checks.owed as checks_owed
 import dan.landing.folders.coordinators as folders_coordinators
-import dan.landing.folders.sets as folders_sets
 import dan.landing.publication.followups as publication_followups
 import dan.landing.publication.journal as publication_journal
 import dan.landing.publication.reset as publication_reset
 import dan.landing.publication.rows as publication_rows
 from dan.landing.findings.squash import file_squash_fix_forwards
 from dan.landing.documents.queue import queue_docs_job
-from dan.landing.land_files import SETS_FILE
 from dan.landing.positions.clear_void_squash_ref import clear_void_squash_ref
 from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
-from dan.landing.reach.dependencies import reach
+from dan.landing.publication.end_published_set import end_published_set
+from dan.landing.publication.follow_checked_out_base import follow_checked_out_base
+from dan.landing.reach.dependencies import reach_with_unplaced
 from dan.landing.review.publications import ask_review
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.findings import file_held_findings
-from dan.landing.shared.records import read_record
 from dan.landing.validation.checkout import move_live_checkout
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -57,7 +56,8 @@ def publish_landing(
     LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the read-back
     after the move failed. The tested tip is saved before base moves. `land-verdict <change> pass` retries the publish
     or finishes a matching move without duplicating the change's row at that commit. When this publish moved base from its recorded position (a
-    batch member's does not) the live checkout moves onto base and, once it has moved, its loops restart, its landing
+    batch member's does not), checked-out base worktrees follow before the position is recorded. The live checkout
+    then moves onto base unless detached and dirty. Once it has moved, its loops restart, its landing
     runners are asked to restart and, in codeteam's own checkout, the build queue's restart is requested
     (move_live_checkout) if the diff from the recorded
     base touches their code (or there is no recorded base, or the diff or a program file cannot be read).
@@ -69,8 +69,9 @@ def publish_landing(
     failures in OWED_FILE to orc, then removes LANDING_FILE. A failed filing prints one stderr line and leaves the
     unfiled failures in OWED_FILE. A refusal for send-back, withdrawal, rework or a moved base also files them
     before exit; other refusals do not.
-    Once `published <id>` is printed, when that row leaves every member of a landing set holding rec's zone
-    published (set_published), the set ends (_end_published_set), so a batch's last member ends it. Then §9: the
+    Once `published <id>` is printed, if rec's zone has published all its named orders, end_published_set
+    releases the other member zones' open requests. The last member ends the set and releases all zones' open
+    requests. Release conflicts are reported without stopping publication. Then §9: the
     findings and slow-tests follow-ups the change fixes are closed, then those of every earlier published change whose
     entry is still in FIXES_FILE (close_published_fixes; a failed close is one stderr line), the zone's
     held security findings are filed on the change as fix-forwards (file_held_findings, which never raises),
@@ -134,6 +135,8 @@ def publish_landing(
             f"the moved {base} (accept-positions), land it again from G6: land-change {rec['change_id']}",
             GATE,
         )
+    if target != expected and (published is None or recheck):
+        follow_checked_out_base(ports, team, expected or rec.get("base"), target, change)
     record_positions(ports, team, {base_ref: target}, "publish")
     if target != expected:
         move_live_checkout(ports, team, expected, target)
@@ -144,7 +147,7 @@ def publish_landing(
     queue_docs_job(ports, team, rec, target, row, folder)
     checks_owed.close_landing(ports, team, rec)
     ports.emit(f"published {rec['change_id']} to {base} at {target}")
-    _end_published_set(ports, team, rec["zone"])
+    end_published_set(ports, team, rec["zone"])
     publication_followups.close_published_fixes(ports, team, rec["change_id"], target, rec["commit"])
     file_held_findings(ports, team, rec["zone"], row)
     file_squash_fix_forwards(ports, team, folder, rec, row)
@@ -155,23 +158,12 @@ def publish_landing(
         publication_followups.queue_zone_moves(ports, team, rec["zone"], change, step)
 
 
-def _end_published_set(ports: LandingPorts, team: Team, zone: str) -> None:
-    """End each landing set in SETS_FILE that holds zone once every member has published (set_published, SPEC v5.5
-    §17 step 8): first the open requests of the set's member zones (set_live_records with held: held ones too, not
-    joined ones, none of another zone) are taken off their partners (release_set_folders, which prints a line for each
-    whose release conflicts; that request keeps its partners), then the set ends (end_set), conflicts or not; the
-    publish does not exit for them."""
-    sets = read_record(ports.files, team.dir / SETS_FILE, {})
-    for name, landing_set in sets.items():
-        zones = folders_sets.member_zones(landing_set["members"])
-        if zone in zones and publication_journal.set_published(ports, team, landing_set):
-            folders_sets.end_set(ports, team, name, landing_set)
-
-
 def notify_dependents(ports: LandingPorts, team: Team, folder: Path, rec: dict, base: str, target: str) -> None:
     """Tell reached zones in order, excluding the publisher. A reach failure cannot undo publication."""
     try:
-        zones = reach(ports, team, folder, rec["changed"], base=rec["base"])
+        zones, unplaced = reach_with_unplaced(ports, team, folder, rec["changed"], base=rec["base"])
+        if unplaced:
+            zones = sorted(team.zones)
     except Exception as e:
         ports.emit(f"publish NOTEs not sent: {e}", file=ports.stderr())
         zones = []

@@ -1,8 +1,9 @@
 #!/opt/homebrew/bin/python3 -u
 # codechi:test zit
-"""Stage 6 names failing zones and tests from the kept log, locally or on the validation machine.
-ssh, findings and the kept log are faked; no process starts. The cases that run the remote grep and tail in a real
-/bin/sh are in tests/integration/land-failing-tests.py."""
+"""Stage 6 names failing zones and tests from the kept log, locally or on the validation machine."""
+import os
+import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -14,7 +15,7 @@ from dan.landing.validation import findings as validation_findings
 from dan.testing.landing_jobs import isolate
 from dan.testing.validation import validation_inputs
 
-TEAM = SimpleNamespace()
+TEAM = SimpleNamespace(root=Path("/home/user/devlop/team-demo"))
 
 
 def rows(res, local=False, findings=()):
@@ -46,10 +47,14 @@ VITEST = (" FAIL   engine  __tests__/daemon-older-version.test.ts > a launcher >
 LOCAL_LOG = "~/land-check-logs/" + "c" * 40 + ".log"
 
 
-def local_rows(res, log="", findings=()):
+def local_rows(res, log="", findings=(), where="old"):
     ports = validation_inputs(all_findings=lambda _: list(findings))
-    with patch.object(outcomes, "kept_failure_lines", return_value=log), \
-            patch.object(outcomes, "ssh", side_effect=AssertionError("local ssh")):
+    folders = {"new": TEAM.root / "creator" / "land-check-logs", "old": ports.home / "land-check-logs"}
+    for name, folder in folders.items():
+        if where in (name, "both"):
+            ports.files.ensure_folder(folder)
+            ports.files.write_text(folder / ("c" * 40 + ".log"), log if name == "new" or where == "old" else "")
+    with patch.object(outcomes, "ssh", side_effect=AssertionError("local ssh")):
         return outcomes.validation_test_rows(ports, TEAM, {"local": True}, "c" * 40, res)
 
 
@@ -73,12 +78,47 @@ def test_failed_zones_take_precedence_over_vitest_files():
         {"name": "core", "result": "fail", "seconds": None}]
 
 
-def test_local_failed_log_supplies_files_and_preserves_each_files_tests():
-    assert local_rows({"result": "fail", "tail": "last line"}, VITEST) == [
+@pytest.mark.parametrize("where,expected", [
+    ("new", "~/devlop/team-demo/creator/land-check-logs/" + "c" * 40 + ".log"),
+    ("old", LOCAL_LOG),
+    ("both", "~/devlop/team-demo/creator/land-check-logs/" + "c" * 40 + ".log"),
+])
+def test_local_failed_log_supplies_files_and_preserves_each_files_tests(where, expected):
+    assert local_rows({"result": "fail", "tail": "last line"}, VITEST, where=where) == [
         {"name": "__tests__/daemon-older-version.test.ts", "result": "fail", "seconds": None,
          "failing": ["__tests__/daemon-older-version.test.ts > a launcher > never stops a server from a newer install"],
-         "log": LOCAL_LOG},
-        {"name": "src/broken.test.ts", "result": "fail", "seconds": None, "failing": [], "log": LOCAL_LOG}]
+         "log": expected},
+        {"name": "src/broken.test.ts", "result": "fail", "seconds": None, "failing": [], "log": expected}]
+
+
+@pytest.mark.parametrize("where", ["new", "old", "both"])
+def test_remote_failed_log_prefers_new_and_falls_back(where, tmp_path):
+    ports = validation_inputs(all_findings=lambda _: [])
+    commands, outputs = [], []
+    present = where != "old"
+    folders = {"new": tmp_path / "devlop/team-demo/creator/land-check-logs", "old": tmp_path / "land-check-logs"}
+    for name, folder in folders.items():
+        if where in (name, "both"):
+            folder.mkdir(parents=True)
+            (folder / ("c" * 40 + ".log")).write_text(f"FAILED ZONES: {name}-zone\n")
+    line = "FAILED ZONES: new-zone" if present else "FAILED ZONES: old-zone"
+
+    def ssh(ports, tier, cmd, **kwargs):
+        commands.append(cmd)
+        result = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True,
+                                env={**os.environ, "HOME": str(tmp_path)})
+        outputs.append(result.stdout)
+        return result
+
+    with patch.object(outcomes, "ssh", ssh):
+        rows = outcomes.validation_test_rows(ports, TEAM, {"host": "val"}, "c" * 40,
+                                             {"result": "fail", "tail": ""})
+    new = "~/devlop/team-demo/creator/land-check-logs/" + "c" * 40 + ".log"
+    old = "~/land-check-logs/" + "c" * 40 + ".log"
+    assert rows[0]["name"] == ("new-zone" if present else "old-zone")
+    assert rows[0]["log"] == "val:" + (new if present else old)
+    assert next(output for cmd, output in zip(commands, outputs) if "grep" in cmd).strip() == line
+    assert all("/home/user" not in cmd and "mv " not in cmd and "rm " not in cmd for cmd in commands)
 
 
 def test_local_hung_log_adds_log_to_suite_and_files_not_passes():

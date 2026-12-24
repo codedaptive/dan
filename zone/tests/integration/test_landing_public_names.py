@@ -115,7 +115,7 @@ def test_revert_messages_use_work_order_names(shared_files, monkeypatch, reland)
         expected = "This reverts w."
     message = git.call_args.args[-1]
     assert expected in message and ORIG not in message
-    assert ("Made-By: codeteam-land" in message) != reland
+    assert ("Made-By: ccdan land" in message) != reland
 
 
 @pytest.mark.parametrize("zone,recipient", [("orc", "Orc-Custom"), ("app", "Coord-app")])

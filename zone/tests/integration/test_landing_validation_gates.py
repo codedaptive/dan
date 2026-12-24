@@ -27,7 +27,7 @@ def team(ports):
     ("ancestry", "not on landing"), ("held", "checked out in /other"), ("checkout", "not on main"),
 ])
 def test_promotion_refuses_before_writing_intent(ports, team, monkeypatch, gate, reason):
-    replies = dict(move_tip=None, set_inner_commits=["C"] if gate == "inner" else [],
+    replies = dict(set_inner_commits=["C"] if gate == "inner" else [],
                    validation_rows=[] if gate == "missing" else [dict(commit="C", result="pass", tests=[])],
                    all_findings=[], landed_hashes={}, ancestry=lambda *_: gate != "ancestry",
                    unfixed_failures=["one", "two"] if gate == "open" else [],

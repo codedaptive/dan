@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import dan.landing.review.routing as subject
 import pytest
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 
 def team():

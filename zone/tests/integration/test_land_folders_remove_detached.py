@@ -7,7 +7,7 @@ import pytest
 
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.land_files import LANDING_FILE
-from test_landing_folder_removal import _real_request
+from real_requests import real_request
 
 
 def _locked(git, repo, folder):
@@ -19,7 +19,7 @@ def _locked(git, repo, folder):
 @pytest.mark.parametrize("scenario", ["detached-on-base", "detached-on-running-line", "detached-on-neither",
                                       "git-made-on-base"])
 def test_folder_remove_detached(tmp_path, monkeypatch, capsys, scenario):
-    repo, ports, team, wuji, request, base, git = _real_request(tmp_path, monkeypatch)
+    repo, ports, team, wuji, request, base, git = real_request(tmp_path, monkeypatch)
     (request / "app/own.txt").write_text("detached work\n")
     wuji.save(request, ("app/own.txt",), "detached work")
     tip = git(request, "rev-parse", "HEAD")
@@ -36,19 +36,19 @@ def test_folder_remove_detached(tmp_path, monkeypatch, capsys, scenario):
     else:
         git(request, "checkout", "--detach", tip)
     assert _locked(git, repo, folder) == (scenario != "git-made-on-base")
-    rec = {"wo": "R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
+    rec = {"wo": folder.name, "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
            "tree": str(folder), "zone_boundary": base, "paths": ["app"]}
     team.save_wo(rec)
-    live = team.wo_file("R")
+    live = team.wo_file(folder.name)
     retired = live.with_suffix(".retired.json")
     try:
-        cmd_folder_remove(ports, team, SimpleNamespace(wo="R", force=False, drop=False, reason=None))
+        cmd_folder_remove(ports, team, SimpleNamespace(wo=folder.name, force=False, drop=False, reason=None))
         result = 0
     except SystemExit as error:
         result = error.code
     if scenario == "detached-on-neither":
         assert result == 1
-        assert folder.is_dir() and team.wo("R") == rec and not retired.exists()
+        assert folder.is_dir() and team.wo(folder.name) == rec and not retired.exists()
         output = capsys.readouterr()
         assert "no branch" in output.out + output.err
         assert tip in output.out + output.err

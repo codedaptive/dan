@@ -17,6 +17,7 @@ from dan.landing.land_files import LANDING_FILE
 from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
+from dan.landing.publication.follow_checked_out_base import follow_checked_out_base
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.records import save_record
 from dan.landing.validation.checkout import move_live_checkout
@@ -41,13 +42,15 @@ def publish_batch(
     or reworked after it landed (unapproved_members), base does not move; once the lock is released that member and
     its partners (sets and head partners, transitively) leave (_without) and the rest land again from G6
     (reland_rest: they wait for a second G7), or, with no rest or none of it landing again, the publish refuses
-    (exit 3). Moved, the new position is recorded, each member zone is marked published in the moves record
+    (exit 3). After the move, checked-out base worktrees follow before the new position is recorded. Each member
+    zone is marked published in the moves record
     (mark_published_moves), so every member zone that moves (zone_movers: a zwt folder or a zone/<zone> branch) moves
     as published, the placeless failures rec carries in "g7_placeless" move to OWED_FILE (off_path_fix_forward with
     owe_only, uncaught, before any member overwrites LANDING_FILE) and are filed to orc (file_placeless; members'
     records never carry them; a failed filing is one stderr line, the publish stands, and it and the rest stay in
     OWED_FILE for the next filing, a member's included), and, when
-    base moved from its recorded position, the team's live checkout moves onto base and, once it has moved, its loops
+    base moved from its recorded position, the team's live checkout moves onto base unless detached and dirty.
+    Once it has moved, its loops
     restart, its landing runners are asked to restart and, in codeteam's own checkout, the build queue's restart is
     requested (move_live_checkout) if the diff from the recorded base touches their code (or there is no recorded base,
     or the diff or a program file cannot be read); each member's own approval (this squash's approval) is marked
@@ -101,8 +104,10 @@ def publish_batch(
             f"the moved {base} (accept-positions), land the batch again from G6: land-change --all",
             GATE,
         )
-    record_positions(ports, team, {base_ref: target}, "publish")
     members = landing_membership.landing_members(rec)
+    if target != expected:
+        follow_checked_out_base(ports, team, expected or rec.get("base"), target, members[0]["change_id"])
+    record_positions(ports, team, {base_ref: target}, "publish")
     moves_records.mark_published_moves(ports, team, [member["zone"] for member in members])
     checks_owed.off_path_fix_forward(ports, team, rec, [], owe_only=True)
     checks_owed.file_placeless(ports, team, rec)

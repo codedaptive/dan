@@ -20,6 +20,8 @@ from dan.landing.land_files import (
 )
 from dan.landing.moves.move_decision import move_decision
 from dan.landing.moves.owed_published import owed_published
+from dan.landing.moves.running import mark_running
+from dan.landing.moves.save_call_record import save_call_record
 from dan.landing.review.fixes import carry_fixes
 from dan.model.history import ZoneMove
 from dan.ports.landing import LandingPorts
@@ -27,7 +29,13 @@ from dan.ports.team import LandingTeam as Team
 
 
 def move_zones_onto(
-    ports: LandingPorts, team: Team, base: str, zones: list[str], published: str | None = None
+    ports: LandingPorts,
+    team: Team,
+    base: str,
+    zones: list[str],
+    published: str | None = None,
+    *,
+    ended: set[str] | None = None,
 ) -> dict[str, str]:
     """§9.2-9.3: move each of these zones that has a folder or a zone/<zone> branch (zone_movers; no folder is made for
     one with none) onto base, act on each result and return zone -> decision. `published` is the bare name of the zone
@@ -42,7 +50,8 @@ def move_zones_onto(
     move_zones a try_lock (hold_checked): after a zone's ZIT lock it takes the zone's landing-hold lock and reads the
     landing record again, and puts the zone off when a running landing now holds its squash; such a zone is kept and
     printed as a held one is. The hold lock is held until move_zones returns; the folder widen, report_moved_zone and
-    the messages come after it returns. Zones the library puts off (busy, kept as "later"), zones whose move the library
+    the messages come after it returns. Zones the library puts off (busy, kept as "later" unless already
+    "conflicted" with the same mark), zones whose move the library
     left conflicted (kept as "conflicted", the zone left in place), zones ccwuji refused (kept as "refused@<key>:
     <error>") and zones whose move failed (kept as "failed: <error>") stay in MOVES_FILE; a conflicted move of a zone
     whose folder ccwuji reports paused (paused_replay: after-publish left its replay onto origin conflicted) goes
@@ -73,11 +82,15 @@ def move_zones_onto(
     re-recorded: <reason>" (unkept_approval), with "; the move left it pending" when its squash is pending; a moved
     zone whose approval was passed but whose move named no settled squash (None or "conflicted") has its approval
     checked again at its squash commit after the move (recheck_moved_approval). Before the
-    first move the record is saved with every zone in a call as "failed-after-publish", PUBLISHED_MARK before it when
-    `published` or marked (_save_pending), so a command that dies mid-moves leaves them for retry_zone_moves; the final
-    save counts those values as its own. What the call tells is gathered in one notes dict (outcome -> zone names,
+    first move the record is saved with every zone in a call as "pending", PUBLISHED_MARK before it when `published`
+    or marked (_save_pending); each zone is saved as "running" while its own move runs (hold_checked), and after each
+    call the record is saved again (save_call_record), so a moved zone leaves it and a failed one reads its failure
+    while later calls run. A command that dies mid-moves leaves them for retry_zone_moves; the later saves count
+    these values as their own. What the call tells is gathered in one notes dict (outcome -> zone names,
     note_move) and sent to the orchestrator as one NOTE (send_move_note) when the work ends, also when the moves raise;
-    a call with nothing to tell sends nothing."""
+    a call with nothing to tell sends nothing. Each zone of a call whose move the library returned without a failure is added to
+    `ended` (bare names) as the call returns, before any post-move step runs."""
+    ended = set() if ended is None else ended
     path = team.dir / MOVES_FILE
     previous = moves_records.moves_record(ports, path)
     folders = {z: team.root / "zwt" / z for z in zones if ports.files.is_dir(team.root / "zwt" / z)}
@@ -156,7 +169,7 @@ def move_zones_onto(
             calls.append((rest, published))
         ours = _save_pending(ports, path, kept, calls, {published, *unmoved}, previous)
         stopped = set()
-        for call_folders, named in calls:
+        for index, (call_folders, named) in enumerate(calls):
             named_key = f"zone/{named}" if named else None
             moves = ports.history.move_zones(
                 team.repo,
@@ -164,8 +177,9 @@ def move_zones_onto(
                 call_folders,
                 approved=approved,
                 published=named_key,
-                try_lock=hold_checked(ports, team, [*call_folders, named_key], stopped),
+                try_lock=hold_checked(ports, team, [*call_folders, named_key], stopped, path, ours),
             )
+            ended |= {key.removeprefix("zone/") for key, move in moves.items() if move.status != "failed"}
             for key, move in moves.items():
                 zone = key.removeprefix("zone/")
                 mark = PUBLISHED_MARK if zone == named else ""
@@ -194,6 +208,8 @@ def move_zones_onto(
                     decisions[zone] = stale.removeprefix(PUBLISHED_MARK)
                 elif previous.get(zone) is not None:
                     notes.setdefault(f"moved onto {base}", []).append(zone)
+            waiting = {key.removeprefix("zone/") for later, _ in calls[index + 1 :] for key in later}
+            ours = save_call_record(ports, path, kept, ours, previous, waiting)
         moves_records.save_moves_record(ports, path, kept, previous, ours=ours)
     finally:
         moves_records.send_move_note(team, notes)
@@ -201,11 +217,11 @@ def move_zones_onto(
 
 
 def _save_pending(ports: LandingPorts, path: Path, kept: dict, calls: list, marked: set, previous: dict) -> dict:
-    """Save the record before the moves: kept as it stands, plus every zone in a call as "failed-after-publish",
+    """Save the record before the moves: kept as it stands, plus every zone in a call as "pending",
     PUBLISHED_MARK before it for a zone in marked; nothing is saved when no zone is in a call. Returns the values this
     save left for those zones, so the final save takes them as this call's own, not another writer's."""
     pending = {
-        zone: (PUBLISHED_MARK if zone in marked else "") + "failed-after-publish"
+        zone: (PUBLISHED_MARK if zone in marked else "") + "pending"
         for call_folders, _ in calls
         for zone in (key.removeprefix("zone/") for key in call_folders)
     }
@@ -250,7 +266,8 @@ def _kept_value(
     settled (kept as "settled"), a failure ("failed: <error>", the library's error) and a move ccwuji refused
     ("refused@<key>: <error>", ccwuji's text, key from refused_key) are printed and added to notes
     (as "not moved: <reason up to its first ';'>", "failed: <error>" or "refused by ccwuji: <error>") only when
-    `before` (the previous record's value) is not that value, and touch no approval. A conflicted move is kept and
+    `before` (the previous record's value) is not that value, and touch no approval. Unless `held`, a busy zone
+    silently keeps a previous "conflicted" value with the same mark. A conflicted move is kept and
     printed under the same rule, with nothing in notes: it goes to report_moved_zone at every pass, which sends the
     coordinator's REQUEST once per set of conflicted commits (a new set keeps the same value here). A moved zone leaves
     the record, is printed (with its conflicts noted) and goes to report_moved_zone, with nothing in notes here:
@@ -283,6 +300,8 @@ def _kept_value(
             zone,
         )
         return value
+    if move.status == "later" and not held and before == mark + "conflicted":
+        return before
     value = mark + move.status
     reason = _NOT_MOVED["held" if held else move.status]
     if move.status != "conflicted":
@@ -305,11 +324,12 @@ _NOT_MOVED = {
 }
 
 
-def hold_checked(ports: LandingPorts, team: Team, keys: list, stopped: set):
+def hold_checked(ports: LandingPorts, team: Team, keys: list, stopped: set, record: Path, ours: dict):
     """move_zones's try_lock for the zones keyed in keys ("zone/<z>", None skipped). It takes the zone's ZIT lock
     without waiting, as the library's own does, and yields False when that is held. Else, inside it, it takes the
     zone's landing-hold lock and reads the landing record again (held_zones): a zone whose squash a running landing
-    holds goes into stopped and yields False, any other yields True. The hold lock is held until move_zones returns.
+    holds goes into stopped and yields False; any other is saved as "running" in the record at `record` (mark_running,
+    which updates ours) and yields True. The hold lock is held until move_zones returns.
     The zone is read from the lock file's name, the ZIT lock prefix and the quoted key, as the library names it."""
 
     @contextmanager
@@ -326,6 +346,8 @@ def hold_checked(ports: LandingPorts, team: Team, keys: list, stopped: set):
                 held = zone in moves_records.held_zones(ports, team)
                 if held:
                     stopped.add(zone)
+                else:
+                    mark_running(ports, record, zone, ours)
                 yield not held
 
     return try_lock

@@ -38,7 +38,6 @@ def test_validation_promotion(landing, monkeypatch, v55):
 )
 def test_manual_promote(landing, monkeypatch, capsys, v55, requested, full):
     landing.team.v55 = v55
-    landing.ports.v54_unmoved = lambda team: False
     commit_of = Mock(return_value=full)
     landing.ports.commit_of = commit_of
     stage = Mock(return_value="commit")
@@ -70,5 +69,5 @@ def test_v55_validation_targets_base_tip(landing, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, promotion, 'git', 'out', 'reach', 'v54_unmoved')
+    isolate(monkeypatch, promotion, 'git', 'out', 'reach_with_unplaced')
     isolate(monkeypatch, target, 'git', 'out')

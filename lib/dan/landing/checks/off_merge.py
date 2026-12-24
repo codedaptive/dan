@@ -15,7 +15,7 @@ def off_merge(ports: LandingPorts, team: Team, top: Path, wo: str | None) -> str
         path = team.wo_file(key)
         if not ports.files.exists(path):
             return None
-        missing = missing_partner_sides(ports, team, json.loads(ports.files.read_text(path)))
+        missing = missing_partner_sides(ports, team, json.loads(ports.files.read_text(path)), forward=True)
     except Exception as e:
         return f"the landing set lookup failed: {e}"
     if not missing:

@@ -6,14 +6,14 @@ import time
 import pytest
 
 from dan.fakes.clock import FakeClock
-from test_landing_folder_removal import _real_request
+from real_requests import real_request
 
 
 @pytest.mark.parametrize("scenario", ["idle", "configured", "agent", "open", "joined"])
 def test_sweep_idle_folders(tmp_path, monkeypatch, scenario):
     from dan.landing.review.idle_sweep import sweep_idle_folders
 
-    repo, ports, team, wuji, request, base, git = _real_request(tmp_path, monkeypatch)
+    repo, ports, team, wuji, request, base, git = real_request(tmp_path, monkeypatch)
     moved = request.parent / "R"
     git(repo, "worktree", "unlock", str(request))
     git(repo, "worktree", "move", str(request), str(moved))

@@ -70,6 +70,36 @@ def test_zone_moves(landing_case, capsys, session, app_status, previous, app_lin
 
 
 @pytest.mark.parametrize(
+    "statuses, expected_notes, expected_record",
+    [
+        pytest.param(["later", "later"], 1, None, id="busy-twice"),
+        pytest.param(["conflicted", "later"], 0, "conflicted", id="paused-then-busy"),
+        pytest.param(["later", "conflicted", "later"], 1, None, id="busy-paused-busy"),
+        pytest.param(["later", "failed"], 2, None, id="busy-then-failed"),
+    ],
+)
+def test_move_zones_notes_across_passes(landing_case, statuses, expected_notes, expected_record):
+    ports, team = landing_case
+    team.m = {"base": "trunk", "land": {"orchestrator": "Orc-Dan"}}
+    team.zones = {"app": []}
+    ports.history.squash_out = Mock(return_value=None)
+    ports.history.codeteam_ccwuji = Mock(return_value={})
+    ports.proc.programs["git"] = lambda request: (0, Result(0 if request.argv[1] == "rev-parse" else 1))
+    ports.history.move_zones = Mock(side_effect=[
+        {"zone/app": ZoneMove(status, {"commit": ["b/file"]} if status == "conflicted" else {},
+                              None, None, "offline" if status == "failed" else None)}
+        for status in statuses
+    ])
+
+    for _ in statuses:
+        moves_advance.move_zones_onto(ports, team, "trunk", ["app"])
+
+    assert len([1 for to, kind, _ in team.notifications if to == "Orc-Dan" and kind == "NOTE"]) == expected_notes
+    if expected_record is not None:
+        assert json.loads(ports.files.read_text(team.dir / MOVES_FILE))["app"] == expected_record
+
+
+@pytest.mark.parametrize(
     "rows, on_branch, mark, published, expected",
     [
         pytest.param([("app", "L1")], set(), False, None,
@@ -239,7 +269,7 @@ def test_published_zone_named(landing_case, monkeypatch, capsys, entry, zone, pu
         assert (err == "v55 zone moves not retried: unknown zone ghost\n") if entry == "retry" else err.startswith(
             "land C1: moves after the publish failed: unknown zone ghost;"
         )
-        assert json.loads(ports.files.read_text(team.dir / MOVES_FILE)) == json.loads(record)
+        assert json.loads(ports.files.read_text(team.dir / MOVES_FILE)) == {"app": "pending", "web": "pending"}
 
 
 def test_retry_zone_moves_run_held(landing_case, monkeypatch):

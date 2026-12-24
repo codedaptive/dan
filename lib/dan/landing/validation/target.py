@@ -3,37 +3,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import cache
 
-from dan.landing.landing.workspace import Lock
-from dan.landing.recheck.journal import read_recheck
-from dan.landing.review.records import set_inner_commits
 from dan.landing.shared.commands import git, out
-from dan.landing.shared.migration import move_tip
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
-from .history import rechecked_commit
 
-
-def stage6_target(ports: LandingPorts, team: Team) -> str | None:
-    """The commit validation tests next: under [land] v55 the base's tip (each publish moves it, §10); otherwise the
-    newest landing commit no pending recheck holds."""
-    if team.v55:
-        return out(ports, team.repo, "rev-parse", team.m.get("base", "main"))
-    # Migration holds this lock through the move record, refs and recheck line; read them as one snapshot.
-    with Lock(ports, team):
-        T = move_tip(ports, team)
-        rows = read_recheck(team, ports=ports)
-        commits = out(ports, team.repo, "rev-list", "--first-parent", team.landing).splitlines()
-        move = next((row for row in rows if row.get("move") is True), None)
-        if T is not None and (move is None or "done" not in move):
-            return None
-        try:
-            return rechecked_commit(commits, [row["M"] for row in rows if "done" not in row], T, ancestry(ports, team),
-                                    set_inner_commits(team, ports=ports))
-        except PromotionRefused as ex:
-            # Undecidable ancestry holds validation; raised, it would end the runner and launchd would loop it.
-            ports.diagnostic(f"Stage 6 holds: {ex}", flush=True)
-            return None
+def stage6_target(ports: LandingPorts, team: Team) -> str:
+    """The commit validation tests next is the base's tip."""
+    return out(ports, team.repo, "rev-parse", team.m.get("base", "main"))
 
 
 class PromotionRefused(Exception):

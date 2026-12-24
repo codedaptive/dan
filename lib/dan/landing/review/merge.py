@@ -14,6 +14,7 @@ from dan.landing.landing.workspace import integration_holders, move_landing
 from dan.landing.queue.entries import entry_current, set_aside_entry
 from dan.landing.queue.followups import zone_session
 from dan.landing.shared.commands import REFUSED, die, git, now, out
+from dan.landing.shared.tool_identity import TOOL_IDENTITY
 from dan.ports.landing import LandingPorts
 
 from .bookkeeping import landing_bookkeeping, record_landing_members
@@ -23,12 +24,10 @@ from .conflicts import conflicting_landings, intervening_landings, landing_confl
 def merge_landing_member(team, base: str, old: str, rec: dict, tip: str, *, ports: LandingPorts) -> tuple[str | None, list[str]]:
     merged = git(ports, team.repo, "merge-tree", "--write-tree", "--name-only", old, tip, check=False)
     if merged.returncode == 1:
-        # merge-tree separates the tree and conflict paths from its explanatory messages with a blank line.
         return None, merged.stdout.split("\n\n", 1)[0].splitlines()[1:]
     if merged.returncode:
         die(ports, f"merge-tree failed: {merged.stdout}{merged.stderr}", 1)
-    env = ports.child_env(GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
-               GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
+    env = ports.child_env(**TOOL_IDENTITY)
     commit = git(ports, team.repo, "commit-tree", merged.stdout.splitlines()[0], "-p", old, "-p", tip, "-m",
                  landing_message(rec["wo"], rec["zone"], out(ports, team.repo, "log", "--format=%s",
                                  f"{base}..{tip}")), env=env).stdout.strip()

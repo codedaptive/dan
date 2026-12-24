@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from dan.landing.documents.squash import squash_source
-from dan.landing.shared.commands import GATE, REFUSED, die, git
+from dan.landing.shared.commands import REFUSED, die
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -38,32 +38,6 @@ def queue_docs_job(ports: LandingPorts, team: Team, rec: dict, target: str, row:
         ports.docs_queue().append_docs_job(team.root, rec["change_id"], target, row.get("wos", []), rec["changed"])
     except Exception as e:
         ports.error(f"docs job for {rec['change_id']} not queued: {e}")
-
-
-_HOLDS = ("never", "promote", "publish")
-
-
-def docs_hold(ports: LandingPorts, team: Team, sha: str) -> None:
-    """Refuse (exit 5) a docs_hold other than never, promote or publish. With promote or publish, exit 3 while a
-    pending docs job's commit is sha or an ancestor of it; a review fix job or a commit git does not know holds
-    nothing. Release moves candidate and main together, so either value holds it."""
-    hold = (team.m.get("land") or {}).get("docs_hold", "never")
-    if hold not in _HOLDS:
-        die(ports, f"release refused: [land] docs_hold = {hold!r} is not one of {', '.join(_HOLDS)}", REFUSED)
-    if hold == "never":
-        return
-    waiting = [
-        str(job["id"])
-        for job in ports.docs_queue().pending_docs_jobs(team.root)
-        if job.get("kind") != "fix"
-        and git(ports, team.repo, "merge-base", "--is-ancestor", job["commit"], sha, check=False).returncode == 0
-    ]
-    if waiting:
-        die(ports,
-            f"release {sha} waits: docs jobs {', '.join(waiting)} at or before it are not done "
-            f"(docs_hold = {hold}); release again once the docs queue reaches it",
-            GATE,
-        )
 
 
 def cmd_docs_next(ports: LandingPorts, team: Team, a: object) -> None:

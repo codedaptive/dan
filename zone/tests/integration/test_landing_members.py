@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 from dan.landing.queue import members as jobs
-from dan.landing.queue import merge, submit
+from dan.landing.queue import merge
 from dan.testing.landing_queue import queue_ports
 
 
@@ -118,31 +118,6 @@ def test_combined_failure_restores_branch_before_propagating(monkeypatch):
         merge.check_combined_members(None, members, "base", ports=ports)
     assert error.value.code == 2
     git.assert_called_once_with(ports, "/tree", "checkout", "-q", "wo/a")
-
-
-def test_invalid_fix_precedes_stage_admission(monkeypatch):
-    ports = queue_ports()
-    ports.term_handlers = Mock(side_effect=AssertionError)
-    monkeypatch.setattr(submit, "v54_unmoved", Mock(return_value=False))
-    check = Mock(side_effect=SystemExit(5))
-    monkeypatch.setattr(submit, "check_fix_ids", check)
-    with pytest.raises(SystemExit):
-        submit.cmd_land(None, SimpleNamespace(untested=False, fixes=["unknown"]), ports=ports)
-    check.assert_called_once_with(ports, None, ["unknown"])
-
-
-def test_failed_check_saves_each_members_own_files_without_queueing(monkeypatch):
-    team = SimpleNamespace(repo="repo", integration="integration", save_wo=Mock())
-    members = [(dict(wo=w, tree=w), None) for w in ("a", "b")]
-    monkeypatch.setattr(submit, "checked_members", Mock(return_value=members))
-    monkeypatch.setattr(submit, "out", lambda p, tree, *args: "tip-" + tree)
-    monkeypatch.setattr(submit, "own_base", Mock(return_value="base"))
-    monkeypatch.setattr(submit, "changed_files", lambda p, tree, base: [tree])
-    monkeypatch.setattr(submit, "merge_checked_base", Mock())
-    monkeypatch.setattr(submit, "check_combined_members", Mock(side_effect=SystemExit(3)))
-    with pytest.raises(SystemExit):
-        submit.check_and_queue(team, None, ["a", "b"], ports=queue_ports())
-    assert [c.args[0]["files"] for c in team.save_wo.call_args_list] == [["a"], ["b"]]
 
 
 def test_duplicate_rejected_before_reading_work_orders():

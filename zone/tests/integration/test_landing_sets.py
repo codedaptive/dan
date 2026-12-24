@@ -21,8 +21,9 @@ from dan.landing.folders.join_view import join_view
 from dan.landing.folders.set_command import cmd_set
 from dan.landing.land_files import HOLDS_FILE, SETS_FILE
 from dan.landing.landing import batch
-from dan.landing.publication import single
+from dan.landing.publication.end_published_set import end_published_set
 from dan.landing.queue import plan
+from dan.model.release_result import ReleaseResult
 from dan.paths.landing import PUBLISHED_FILE
 from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
@@ -98,11 +99,14 @@ class Sets(unittest.TestCase):
 
 
 
-def test_hang_examples():
-    assert entries.hang_settings({}) == {"CODETEAM_HANG_WINDOW": "600", "CODETEAM_HANG_CPU_PCT": "1"}
-    assert entries.hang_settings({"hang_min": 7, "hang_cpu_pct": 3}) == {"CODETEAM_HANG_WINDOW": "420", "CODETEAM_HANG_CPU_PCT": "3"}
-    assert entries.hang_settings({"hang_min": 0.5}) == {"CODETEAM_HANG_WINDOW": "30", "CODETEAM_HANG_CPU_PCT": "1"}
-    assert entries.hang_settings({"hang_min": 2.5, "hang_cpu_pct": 0.5}) == {"CODETEAM_HANG_WINDOW": "150", "CODETEAM_HANG_CPU_PCT": "0.5"}
+@pytest.mark.parametrize("config,expected", [
+    pytest.param({}, {"CODETEAM_HANG_WINDOW": "600", "CODETEAM_HANG_CPU_PCT": "1"}, id="defaults"),
+    pytest.param({"hang_min": 7, "hang_cpu_pct": 3}, {"CODETEAM_HANG_WINDOW": "420", "CODETEAM_HANG_CPU_PCT": "3"}, id="configured"),
+    pytest.param({"hang_min": 0.5}, {"CODETEAM_HANG_WINDOW": "30", "CODETEAM_HANG_CPU_PCT": "1"}, id="half-minute"),
+    pytest.param({"hang_min": 2.5, "hang_cpu_pct": 0.5}, {"CODETEAM_HANG_WINDOW": "150", "CODETEAM_HANG_CPU_PCT": "0.5"}, id="fractional"),
+])
+def test_hang_examples(config, expected):
+    assert entries.hang_settings(config) == expected
 
 
 def test_units_pass_codes():
@@ -149,19 +153,82 @@ def test_rename_set_releases_departed_leftover(named_set_case, tmp_path, capsys)
     (tree / ".ccting").mkdir()
     team.save_wo({"wo": "WEB", "zone": "web", "workspace": "WEB", "tree": str(tree),
                   "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]})
-    team.save_wo({"wo": "WEB-GIT", "zone": "web", "workspace": "WEB-GIT", "tree": str(team.repo),
-                  "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]})
+    other = {"wo": "WEB-GIT", "zone": "web", "workspace": "WEB-GIT", "tree": str(team.repo),
+             "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]}
+    team.save_wo(other)
+    team.save_wo({"wo": "APP", "zone": "app"})
+    team.save_wo({"wo": "API", "zone": "api"})
     ports.history.codeteam_ccwuji = lambda *args, **kwargs: {"base": "base", "partners": []}
     calls = []
     ports.history.release_folder = calls.append
     cmd_set(ports, team, SimpleNamespace(end=False, name="pair", members=["app:APP", "api:API"]))
     output = capsys.readouterr().out.splitlines()
-    assert calls == [str(team.repo)]
+    assert calls == []
     assert sum("WEB" in line.split() and str(tree) in line.split() for line in output) == 1
-    for wo in ("WEB", "WEB-GIT"):
-        assert not {"partners", "v55_set", "merge_parents"} & team.wo(wo).keys()
+    assert not {"partners", "v55_set", "merge_parents"} & team.wo("WEB").keys()
+    assert team.wo("WEB-GIT") == other
+    assert all("WEB-GIT" not in line.split() for line in output)
     saved = json.loads(ports.files.read_text(team.dir / SETS_FILE))
+    assert "squashed" not in saved["pair"]
     assert saved["pair"]["members"] == [{"zone": "app", "wo": "APP"}, {"zone": "api", "wo": "API"}]
+
+
+def test_set_refuses_unknown_member_before_release(named_set_case, capsys):
+    ports, team, git = named_set_case
+    team.zones["api"] = []
+    git("branch", "zone/api")
+    team.save_wo({"zone": "app", "wo": "APP"})
+    tree = team.root / "web-leftover"
+    tree.mkdir()
+    web = {"zone": "web", "wo": "WEB", "tree": str(tree), "workspace": "WEB",
+           "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]}
+    team.save_wo(web)
+    path = team.dir / SETS_FILE
+    before = ports.files.read_text(path)
+    release = Mock(wraps=ports.history.release_folder)
+    ports.history.release_folder = release
+    code = 0
+    try:
+        cmd_set(ports, team, SimpleNamespace(end=False, name="pair", members=["app:APP", "api:MISSING"]))
+    except SystemExit as error:
+        code = error.code
+    assert code == 3
+    assert ports.files.read_text(path) == before
+    assert team.wo("WEB") == web
+    release.assert_not_called()
+    assert "api/MISSING" in capsys.readouterr().err.replace(":", " ").split()
+
+
+def test_end_keeps_unnamed_two_partner_merge(named_set_case, capsys):
+    from dan.model.errors import JjError
+
+    ports, team, git = named_set_case
+    base = git("rev-parse", "HEAD")
+    tree = git("rev-parse", "HEAD^{tree}")
+    app = git("commit-tree", tree, "-p", base, "-m", "app partner")
+    api = git("commit-tree", tree, "-p", base, "-m", "api partner")
+    merge = git("commit-tree", tree, "-p", base, "-p", app, "-p", api, "-m", "partner merge")
+    folder = team.root / "web-unnamed"
+    git("worktree", "add", "-b", "req/web/rwt-OTHER", str(folder), merge)
+    other = {"zone": "web", "wo": "OTHER", "tree": str(folder), "workspace": "rwt-OTHER",
+             "partners": ["app", "api"], "v55_set": "pair", "merge_parents": ["base", "app", "api"]}
+    team.save_wo(other)
+    named = {"zone": "web", "wo": "WEB", "tree": str(team.root / "gone"), "workspace": "WEB",
+             "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]}
+    team.save_wo(named)
+    assert git("-C", str(folder), "rev-parse", "HEAD^@").splitlines() == [base, app, api]
+    release = Mock(wraps=ports.history.release_folder)
+    ports.history.release_folder = release
+    try:
+        cmd_set(ports, team, SimpleNamespace(end=True, name="pair", members=[]))
+    except (SystemExit, JjError):
+        assert call(str(folder)) not in release.call_args_list
+        raise
+    assert call(str(folder)) not in release.call_args_list
+    assert git("-C", str(folder), "rev-parse", "HEAD^@").splitlines() == [base, app, api]
+    assert team.wo("OTHER") == other
+    assert team.wo("WEB") == {"zone": "web", "wo": "WEB", "tree": str(team.root / "gone"), "workspace": "WEB"}
+    assert "set pair: WEB taken out of the set" in capsys.readouterr().out.splitlines()
 
 
 @pytest.mark.parametrize(
@@ -174,7 +241,10 @@ def test_rename_set_releases_departed_leftover(named_set_case, tmp_path, capsys)
     ],
 )
 def test_tool_check_requires_named_set_merge(named_set_case, wo, merge, cut_partners, expected_exit, refused, capsys):
+    from dan.adapters.git import GitAdapter
+
     ports, team, git = named_set_case
+    ports.git_history = GitAdapter(ports.proc, ports.files, env=ports.env)
     ports.run_tool = run_tool
     ports.output = print
     ports.error = print
@@ -197,11 +267,14 @@ def test_tool_check_requires_named_set_merge(named_set_case, wo, merge, cut_part
     git("-C", str(web), "commit", "-m", "web side")
     team.save_wo({"zone": "web", "wo": "WEB", "tree": str(web), "workspace": "rwt-WEB"})
 
+    base = {}
     if not cut_partners:
         git("worktree", "add", "-b", f"req/app/rwt-{wo}", str(app), "zone/app")
         if merge:
             git("-C", str(app), "merge", "--no-ff", "-m", "together", "refs/heads/req/web/rwt-WEB")
-    rec = {"zone": "app", "wo": wo, "tree": str(app), "workspace": f"rwt-{wo}", "paths": ["app"]}
+            base = {"base": git("-C", str(app), "rev-parse", "HEAD")}
+            ports.history.codeteam_ccwuji = lambda *args, **kwargs: {**base, "partners": []}
+    rec = {"zone": "app", "wo": wo, "tree": str(app), "workspace": f"rwt-{wo}", "paths": ["app"], **base}
     team.save_wo({**rec, "partners": cut_partners} if cut_partners else rec)
     marker = team.root / "check-ran"
     team.m["land"] = {"check_command": [
@@ -234,7 +307,6 @@ def test_tool_check_requires_named_set_merge(named_set_case, wo, merge, cut_part
     "wo,word,expected",
     [
         pytest.param("APP", "web", ["web/WEB"], id="named"),
-        pytest.param("OTHER", "web", ["web"], id="other_request"),
         pytest.param("APP", "web/WEB0", ["web/WEB0"], id="older_qualified_request"),
     ],
 )
@@ -262,7 +334,7 @@ def test_cut_partners_allow_partner_holding_own_unjoined_work(named_set_case):
     git("checkout", "req/web/rwt-WEB")
     git("commit", "--allow-empty", "-m", "app work\n\nWuji-Zone: app\nWuji-Request: rwt-APP0")
     git("checkout", "main")
-    assert sets.cut_partners(ports, team, "app", "OTHER", ["web/WEB"]) == ["web/WEB"]
+    assert sets.cut_partners(ports, team, "app", "APP", ["web/WEB"]) == ["web/WEB"]
 
 
 def test_cut_partners_add_unnamed_members(named_set_case):
@@ -279,23 +351,41 @@ def test_cut_partners_add_unnamed_members(named_set_case):
     git("merge-base", "--is-ancestor", fix, sets.partner_side(ports, team, words[1]))
 
 
+TWO_WEB_ORDERS = [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB2"}, {"zone": "web", "wo": "WEB"}]
+
+
 @pytest.mark.parametrize(
-    "wo,recorded,expected",
+    "wo,recorded,published,members,expected",
     [
-        pytest.param("APP", None, (["web/WEB"], ["app", "web"], (
+        pytest.param("APP", None, [{"time": "2026-12-15", "zone": "web", "change_id": "W1", "wos": ["WEB"]}],
+                     TWO_WEB_ORDERS, (["web/WEB"], ["app", "web"], ("pair", [
+                         {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB2"}, {"zone": "web", "wo": "WEB"}
+                     ], "2026-12-15")), id="partner_one_of_two_orders_published"),
+        pytest.param("APP", None, [], None, (["web/WEB"], ["app", "web"], (
             "pair", [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}], "2026-12-15"
         )), id="named"),
-        pytest.param("OTHER", None, ([], ["app"], None), id="other_request"),
-        pytest.param("APP", ["web"], (["web/WEB"], ["app", "web"], (
+        pytest.param("OTHER", None, [], None, ([], ["app"], None), id="other_request"),
+        pytest.param("APP", ["web"], [], None, (["web/WEB"], ["app", "web"], (
             "pair", [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}], "2026-12-15"
         )), id="bare_zone_word"),
-        pytest.param("APP", ["web/WEB0"], (["web/WEB0"], ["app", "web"], (
+        pytest.param("APP", ["web/WEB0"], [], None, (["web/WEB0"], ["app", "web"], (
             "pair", [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}], "2026-12-15"
         )), id="older_qualified_request"),
+        pytest.param("APP", ["web"], [{"time": "2026-12-15", "zone": "web", "change_id": "W1", "wos": ["WEB"]}], None,
+                     ([], ["app"], ("pair", [{"zone": "app", "wo": "APP"}], "2026-12-15")),
+                     id="partner_named_order_published"),
+        pytest.param("APP", None, [{"time": "2026-12-15", "zone": "web", "change_id": "W1", "wos": ["OTHER"]}], None,
+                     (["web/WEB"], ["app", "web"], (
+                         "pair", [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}], "2026-12-15"
+                     )), id="partner_other_order_published"),
     ],
 )
-def test_join_view_holds_only_named_orders(named_set_case, wo, recorded, expected):
+def test_join_view_holds_only_named_orders(named_set_case, wo, recorded, published, members, expected):
     ports, team, _ = named_set_case
+    if members is not None:
+        team.save_record(team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": members}})
+    for row in published:
+        ports.files.append(team.dir / PUBLISHED_FILE, json.dumps(row) + "\n")
     for request in ("WEB0", "WEB"):
         tree = team.root / f"web-request-{request}"
         ports.files.ensure_folder(tree)
@@ -305,6 +395,50 @@ def test_join_view_holds_only_named_orders(named_set_case, wo, recorded, expecte
         rec["partners"] = recorded
     team.save_wo(rec)
     assert join_view(ports, team, rec) == expected
+
+
+@pytest.mark.parametrize(
+    "published_wo,released",
+    [
+        pytest.param("APP", True, id="named_order_published"),
+        pytest.param("OTHER", False, id="other_order_published"),
+    ],
+)
+def test_member_publish_releases_other_members(named_set_case, published_wo, released, capsys):
+    ports, team, _ = named_set_case
+    tree = team.root / "web-request"
+    subprocess.run(["git", "init", "-q", str(tree)], check=True, capture_output=True)
+    record = {"zone": "web", "wo": "WEB", "workspace": "WEB", "tree": str(tree),
+              "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]}
+    team.save_wo(record)
+    other_tree = team.root / "web-other"
+    subprocess.run(["git", "init", "-q", str(other_tree)], check=True, capture_output=True)
+    other = {"zone": "web", "wo": "WEB-OTHER", "workspace": "WEB-OTHER", "tree": str(other_tree),
+             "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]}
+    team.save_wo(other)
+    sets_before = json.loads(ports.files.read_text(team.dir / SETS_FILE))
+    ports.files.append(team.dir / PUBLISHED_FILE, json.dumps({
+        "time": "2026-12-15", "zone": "app", "change_id": "C1", "wos": [published_wo],
+    }) + "\n")
+    calls = []
+
+    def release(tree):
+        calls.append(tree)
+        return ReleaseResult("released", "base", "f", "t")
+
+    ports.history.release_folder = release
+    ports.history.codeteam_ccwuji = lambda *args, **kwargs: {"base": "base", "partners": []}
+
+    end_published_set(ports, team, "app")
+
+    assert calls == ([str(tree)] if released else [])
+    assert team.wo("WEB-OTHER") == other
+    assert team.wo("WEB") == ({"zone": "web", "wo": "WEB", "workspace": "WEB", "tree": str(tree),
+                               "base": "base", "zone_boundary": "base"} if released else record)
+    assert json.loads(ports.files.read_text(team.dir / SETS_FILE)) == sets_before
+    assert capsys.readouterr().out.splitlines() == ([
+        f"set pair: WEB drops its partner merge app in {tree}", "set pair: WEB taken out of the set",
+    ] if released else [])
 
 
 @pytest.mark.parametrize(
@@ -379,8 +513,53 @@ def test_end_set_only_after_all_named_orders_publish(named_set_case, rows, expec
     team.save_record(path, record)
     for row in rows:
         ports.files.append(team.dir / PUBLISHED_FILE, json.dumps(row) + "\n")
-    single._end_published_set(ports, team, "app")
+    end_published_set(ports, team, "app")
     assert json.loads(ports.files.read_text(path)) == (record if expected else {})
+
+
+@pytest.mark.parametrize(
+    "wo,expected",
+    [
+        pytest.param("WEB", {}, id="last-member"),
+        pytest.param("OTHER", {"pair": {"named": "2026-12-15T00:00:00+00:00", "members": [
+            {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
+        ]}}, id="member-unpublished"),
+    ],
+)
+def test_accept_positions_ends_completed_set(named_set_case, wo, expected):
+    from dan.adapters.git import GitAdapter
+    from dan.fakes.clock import FakeClock
+    from dan.landing.positions.guard import POSITIONS_FILE, cmd_accept_positions
+    from dan.landing.publication.followups import close_published_fixes, commit_header
+    from dan.landing.publication.rows import published_row
+
+    ports, team, git = named_set_case
+    ports.clock = FakeClock(1800000000)
+    ports.git_history = GitAdapter(ports.proc, ports.files, env=ports.env)
+    ports.published_row = partial(published_row, ports)
+    ports.commit_header = partial(commit_header, ports)
+    ports.close_published_fixes = partial(close_published_fixes, ports)
+    ports.output = print
+    ports.error = print
+    ports.docs_queue = Mock()
+    old = git("rev-parse", "main")
+    team.save_record(team.dir / POSITIONS_FILE, {"refs": {"refs/heads/main": old}})
+    team.save_record(team.dir / SETS_FILE, {"pair": {"named": "2026-12-15T00:00:00+00:00", "members": [
+        {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
+    ]}})
+    ports.files.append(team.dir / PUBLISHED_FILE, json.dumps({
+        "time": "2026-12-15T00:00:00+00:00", "zone": "app", "change_id": "C1", "wos": ["APP"],
+    }) + "\n")
+    git("checkout", "zone/web")
+    git("commit", "--allow-empty", "-m", f"Request: {wo}")
+    source = git("rev-parse", "HEAD")
+    git("checkout", "main")
+    git("commit", "--allow-empty", "-m",
+        f"squash\n\nWuji-Squash-Of: {source}\nWuji-Change-Id: W1\nWuji-Zone: web")
+
+    cmd_accept_positions(ports, team, None)
+
+    assert json.loads(ports.files.read_text(team.dir / SETS_FILE)) == expected
 
 
 def test_cut_without_with_includes_all_named_set_partners(named_set_case):
@@ -398,3 +577,64 @@ def test_cut_without_with_includes_all_named_set_partners(named_set_case):
     zone, selected = _cut_zone_and_partners(ports, team, "app", "APP", False, False, None)
     assert zone == "app"
     assert set(selected or []) == {"web", "api"}
+
+
+@pytest.mark.parametrize(
+    "case,zone,wo,partner,named",
+    [
+        pytest.param("refused", "api", "NEW", "web", (), id="refused-zone-outside-set"),
+        pytest.param("refused", "app", "APP", "api", (), id="refused-partner-outside-set"),
+        pytest.param("refused", "app", "OTHER", "web",
+                     ("codeteam-land {manifest} set pair app:OTHER web:WEB, in place of app:APP,",),
+                     id="refused-request-not-named"),
+        pytest.param("cuts", "app", "APP", "web", (), id="inside-set-cuts"),
+        pytest.param("warning", "app", "APP", "api", (), id="warning-outside-set-names-set-step"),
+    ],
+)
+def test_with_cut_needs_named_set(named_set_case, monkeypatch, capsys, case, zone, wo, partner, named):
+    from dan.adapters.git import GitAdapter
+    from dan.landing.wo_trees import cut
+
+    ports, team, git = named_set_case
+    team.v55 = True
+    ports.git_history = GitAdapter(ports.proc, ports.files, env=ports.env)
+    ports.cut_partners = partial(sets.cut_partners, ports)
+    team.zones["api"] = []
+    if zone != "api":
+        git("branch", "zone/api")
+    if case == "warning":
+        git("checkout", "zone/app")
+        team.save_wo({"wo": "joined", "zone": "app", "joined": "now", "partners": ["api"]})
+        git("commit", "--allow-empty", "-m", "Request: joined")
+        membership.warn_missing_partners(ports, team, zone, [])
+        stderr = capsys.readouterr().err
+        assert f"; name a set: codeteam-land {team.manifest} set NAME app:WO api:WO" in stderr
+        assert "--with" not in stderr
+        return
+
+    recorder = Mock(return_value=team.root / "request")
+    monkeypatch.setattr(cut, "wo_cut_folder", recorder)
+    args = SimpleNamespace(zone=zone, wo=wo, goal="goal", done="done", with_=[partner])
+    if case == "refused":
+        error = None
+        try:
+            cut.cmd_wo_cut(ports, team, args)
+        except SystemExit as exc:
+            error = exc
+        assert error is not None
+        assert error.code == 1
+        recorder.assert_not_called()
+        assert not team.wo_file(wo).exists()
+        if zone == "api":
+            result = subprocess.run(
+                ["git", "rev-parse", "-q", "--verify", "refs/heads/zone/api"],
+                cwd=team.repo, capture_output=True, text=True,
+            )
+            assert result.returncode != 0
+        stderr = capsys.readouterr().err
+        assert all(token in stderr for token in (
+            partner, "--with", "§17", "§19", *(t.format(manifest=team.manifest) for t in named)))
+    else:
+        cut.cmd_wo_cut(ports, team, args)
+        recorder.assert_called_once()
+        assert any(word.partition("/")[0] == "web" for word in recorder.call_args.args[5])

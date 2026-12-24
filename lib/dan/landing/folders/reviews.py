@@ -9,14 +9,16 @@ from pathlib import Path
 from dan.landing.review.findings import FindingsLock
 from dan.landing.shared.commands import die, now, run
 from dan.landing.shared.findings import hold_security_findings, security_findings
+from dan.paths.old_stored_names import OLD_STORED
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+from dan.zone.guard_file import GUARD_FILE
 from dan.zone.storage import is_file
 
 
 def review_fails(ports: LandingPorts, tree: Path) -> list[dict]:
-    """The failed reviews in request folder `tree`'s guard file (<git dir>/codeteam-test-guards.json, the git dir from
-    `git rev-parse --absolute-git-dir` in the folder): each "reviews" row whose verdict is "FAIL" and whose security
+    """The failed reviews in request folder `tree`'s guard file (<git dir>/GUARD_FILE, else the old
+    <git dir>/codeteam-test-guards.json, the git dir from `git rev-parse --absolute-git-dir` in the folder): each "reviews" row whose verdict is "FAIL" and whose security
     is not true, as {unit, review, time, findings}, its findings each {where, reason, kind} and those of kind
     "security" left out, since those are held and raised on their own (security_findings). [] when the folder is
     gone, is not a git work tree, or has no guard file or no "reviews". A guard file that cannot be parsed raises, so
@@ -25,8 +27,12 @@ def review_fails(ports: LandingPorts, tree: Path) -> list[dict]:
     if not ports.files.is_dir(tree):
         return []
     r = run(ports, tree, "git", "rev-parse", "--absolute-git-dir", check=False)
-    guards = Path(r.stdout.strip()) / "codeteam-test-guards.json"
-    if r.returncode or not r.stdout.strip() or not is_file(guards, ports=ports):
+    if r.returncode or not r.stdout.strip():
+        return []
+    git_dir = Path(r.stdout.strip())
+    guards = next((git_dir / name for name in (GUARD_FILE, OLD_STORED.test_guards) if is_file(git_dir / name, ports=ports)),
+                  None)
+    if guards is None:
         return []
     return [{"unit": row.get("unit"), "review": row.get("review"), "time": row.get("time"),
              "findings": [{key: finding.get(key) for key in ("where", "reason", "kind")}

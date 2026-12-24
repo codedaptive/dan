@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import dan.landing.folders.membership as folders_membership
 import dan.landing.folders.partners as folders_partners
 import dan.landing.moves.publish as moves_publish
 from dan.landing.folders.kept_tip import kept_tip
+from dan.landing.folders.known_partners import known_partners
 from dan.landing.folders.known_request import refuse_unknown_requests
+from dan.landing.folders.member_joined import member_joined
+from dan.landing.folders.named_live_records import named_live_records
 from dan.landing.folders.names_request import names_request
-from dan.landing.folders.retirement import gone_workspace
+from dan.landing.folders.release_member import release_member
 from dan.landing.folders.zones import folder_lock_path
 from dan.landing.land_files import (
     SETS_FILE,
@@ -31,23 +32,55 @@ def ensure_zone_branch(ports: LandingPorts, team: Team, zone: str) -> str:
 
 def cut_partners(ports: LandingPorts, team: Team, zone: str, wo: str, partners: list[str]) -> list[str]:
     refuse_unknown_requests(ports, team, partners)
-    ensure_zone_branch(ports, team, zone)
     record_set = folders_membership.zone_set(ports, team, zone)
+    if partners:
+        zones = [word.partition("/")[0] for word in partners]
+        if not record_set or not member_zones(record_set["members"]).issuperset(zones):
+            raise ValueError(
+                f"--with {' '.join(partners)} is outside a named set: name a set "
+                f"(codeteam-land {team.manifest} set NAME {zone}:WO {' '.join(f'{z}:WO' for z in zones)}, "
+                f"SPEC v5.5 §17) if the changes compile only together, or cut without --with and wait for "
+                f"{', '.join(zones)} to publish (SPEC v5.5 §19)"
+            )
+        _refuse_unnamed_request(team, record_set, zone, wo, partners, zones)
+    ensure_zone_branch(ports, team, zone)
     if record_set and names_request(record_set["members"], zone, wo):
         partners = folders_partners.set_partners(ports, team, zone, record_set["members"], partners, joining=False)
     return partners
 
 
+def _refuse_unnamed_request(team: Team, record_set: dict, zone: str, wo: str, partners: list[str], zones: list[str]):
+    members = record_set["members"]
+    if names_request(members, zone, wo):
+        return
+    current = next(f"{m['zone']}:{m['wo']}" for m in members if m["zone"] == zone)
+    named = [f"{zone}:{wo}" if m["zone"] == zone else f"{m['zone']}:{m['wo']}" for m in members]
+    raise ValueError(
+        f"--with {' '.join(partners)}: {zone}:{wo} is not named in set {record_set['name']}: name it "
+        f"(codeteam-land {team.manifest} set {record_set['name']} {' '.join(named)}, in place of {current}, "
+        f"SPEC v5.5 §17) if the changes compile only together, or cut without --with and wait for "
+        f"{', '.join(zones)} to publish (SPEC v5.5 §19)"
+    )
+
+
 def partner_side(ports: LandingPorts, team: Team, word: str) -> str:
-    partner, slash, _ = word.partition("/")
-    if slash:
-        name = folders_partners.wuji_partner(word)
-        request = f"refs/heads/req/{name}"
-        if not git(ports, team.repo, "rev-parse", "-q", "--verify", request, check=False).returncode:
-            return request
-        if kept := kept_tip(ports, team, name):
-            return kept
-    return f"refs/heads/zone/{partner}"
+    partner, slash, wo = word.partition("/")
+    zone_ref = f"refs/heads/zone/{partner}"
+    if not slash:
+        return zone_ref
+    name = folders_partners.wuji_partner(word)
+    joined = member_joined(ports, team, partner, wo)
+
+    def in_zone(ref: str) -> bool:
+        return not git(ports, team.repo, "merge-base", "--is-ancestor", ref, zone_ref, check=False).returncode
+
+    request = f"refs/heads/req/{name}"
+    if not git(ports, team.repo, "rev-parse", "-q", "--verify", request, check=False).returncode and (
+        not joined or in_zone(request)
+    ):
+        return request
+    kept = kept_tip(ports, team, name)
+    return kept if kept and in_zone(kept) else zone_ref
 
 
 def member_zones(members: list[dict]) -> set[str]:
@@ -55,15 +88,15 @@ def member_zones(members: list[dict]) -> set[str]:
     return {member["zone"] for member in members}
 
 
-def end_set(ports: LandingPorts, team: Team, name: str, record: dict | None = None) -> list[dict]:
+def end_set(ports: LandingPorts, team: Team, name: str, record: dict | None = None,
+            partners: dict[str, list[str]] | None = None) -> list[dict]:
     path = team.dir / SETS_FILE
     if record is None:
         record = read_record(ports.files, path, {}).get(name)
     kept = []
     current = None
     if record is not None:
-        records = folders_membership.set_live_records(ports, team, member_zones(record["members"]), held=True)
-        kept = release_set_folders(ports, team, name, records)
+        kept = release_set_folders(ports, team, name, named_live_records(ports, team, record["members"]), partners)
         sets = read_record(ports.files, path, {})
         current = sets.get(name)
     if current is None:
@@ -77,19 +110,16 @@ def end_set(ports: LandingPorts, team: Team, name: str, record: dict | None = No
     return kept
 
 
-def release_set_folders(ports: LandingPorts, team: Team, name: str, records: list[dict]) -> list[dict]:
+def release_set_folders(ports: LandingPorts, team: Team, name: str, records: list[dict],
+                        partners: dict[str, list[str]] | None = None) -> list[dict]:
+    known = partners or {}
     conflicted = []
     for rec in records:
-        if not folders_membership.request_partners(ports, team, rec["zone"], rec["wo"]):
+        merges = known_partners(ports, team, rec, known)
+        if not merges:
             continue
-        tree = rec["tree"]
         try:
-            if gone_workspace(ports, Path(tree)):
-                ports.emit(f"set {name}: {rec['wo']} not released: {tree} is not a git work tree")
-            elif ports.files.is_dir(Path(tree)):
-                ports.history.release_folder(tree)
-                if base := folders_partners.wuji_base(ports, tree):
-                    rec["base"] = rec["zone_boundary"] = base
+            release_member(ports, name, rec, merges)
         except JjError as ex:
             if (getattr(ex, "answer", None) or {}).get("exit") != 3:
                 raise

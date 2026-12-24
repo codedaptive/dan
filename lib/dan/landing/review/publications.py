@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dan.landing.land_files import REVIEWED_FILE
+from dan.paths.env_name import env_name
 from dan.paths.landing import PUBLISHED_FILE
 from dan.landing.records.lines import append_row, read_rows
 from dan.landing.review.features import owners, ra
@@ -69,7 +70,7 @@ def ask_review(ports: LandingPorts, team: Team, rec: dict, base: str, target: st
 def change_reviewed(ports: LandingPorts, team: Team, a) -> None:
     """reviewed under [land] v55: a reviewer after publish (owners) records that it has read the published change
     a.feature (its ID or a unique prefix) as one REVIEWED_FILE row. Nothing waits for the row."""
-    me = ports.session or die(ports, "set CODETEAM_SESSION to your session name")
+    me = ports.session or die(ports, f"set {env_name('CODETEAM_SESSION')} to your session name")
     if me not in owners(team):
         die(ports, f"{me} is not a reviewer after publish")
     row = published_change(ports, team, a.feature) or die(ports, f"{a.feature}: not a published change")
