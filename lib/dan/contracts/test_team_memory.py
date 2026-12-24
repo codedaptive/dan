@@ -134,9 +134,9 @@ def test_decisions(team_memory: TeamMemory, words: str, replaced: bool, expected
     ])
 
 
-def test_milestone_status(team_memory: TeamMemory):
+def test_milestone_status(team_memory: TeamMemory, blank_who: bool) -> None:
     assert team_memory.milestone_status() is None
     team_memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started"))
-    assert team_memory.milestone_status() == MilestoneStatus("2026-01-01", "A", "Started")
+    assert team_memory.milestone_status() == MilestoneStatus("2026-01-01", "" if blank_who else "A", "Started")
     team_memory.set_milestone_status(MilestoneStatus("2026-01-02", "B", "Finished"))
-    assert team_memory.milestone_status() == MilestoneStatus("2026-01-02", "B", "Finished")
+    assert team_memory.milestone_status() == MilestoneStatus("2026-01-02", "" if blank_who else "B", "Finished")

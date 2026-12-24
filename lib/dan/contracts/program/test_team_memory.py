@@ -21,6 +21,11 @@ def other_memory(team_memory: TeamMemory, tmp_path_factory: pytest.TempPathFacto
     return TeamMemoryFiles(LocalFiles(), tmp_path_factory.mktemp("other"))
 
 
+@pytest.fixture
+def blank_who() -> bool:
+    return False
+
+
 @pytest.fixture(params=["memory", "files"])
 def stray_memory(request: pytest.FixtureRequest, tmp_path) -> TeamMemory:
     if request.param == "memory":

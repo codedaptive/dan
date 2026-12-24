@@ -12,7 +12,7 @@ MODEL_FAMILIES = {
     },
     "claude": {
         "harnesses": ("claude",),
-        "pattern": r"(?:claude-[a-z0-9.-]+|opus|sonnet|haiku)" + _CONTEXT,
+        "pattern": r"(?:claude-[a-z0-9.-]+|opus|sonnet|haiku|fable)" + _CONTEXT,
     },
     "grok": {"harnesses": (), "pattern": None},
 }

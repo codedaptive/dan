@@ -10,7 +10,6 @@ from dan.manifest.memory_backend import MemoryBackend
 from dan.model.team import Team
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.files import Files
-from dan.ports.memory_catalog import MemoryCatalog
 from dan.ports.net import Net
 from dan.ports.team_memory import TeamMemory
 
@@ -90,43 +89,25 @@ def _machine_config(files: Files, machine_toml: Path, section: str) -> dict:
     return table
 
 
-def _forbidden(folder: Path, home: Path) -> bool:
-    return folder == home or folder.parent == home or folder.is_relative_to(home / "workers")
-
-
-def _central_folder(files: Files, value: object, user_home: Path, machine_toml: Path) -> Path:
-    if not isinstance(value, str) or not Path(value).is_absolute():
-        raise TeamMemoryError(f"[memory.central] folder in {machine_toml} must be an absolute path")
-    folder = Path(value)
-    try:
-        resolved = Path(files.realpath(folder))
-        if (_forbidden(folder, user_home) or _forbidden(resolved, Path(files.realpath(user_home)))
-                or resolved.is_relative_to(files.realpath(user_home / "workers"))):
-            raise TeamMemoryError(f"[memory.central] folder in {machine_toml} violates the HOME rule")
-    except (OSError, ValueError) as exc:
-        raise TeamMemoryError(f"invalid [memory.central] folder in {machine_toml}: {exc}") from exc
-    return folder
-
-
-def central_memory(team: str, team_home: Path, user_home: Path, machine_toml: Path, *,
+def central_memory(team: str, team_home: Path, machine_toml: Path, *,
                    repo_url: str | None, files: Files | None = None, net: Net | None = None) -> TeamMemory:
+    if not team or any(map(str.isspace, team)):
+        raise TeamMemoryError(f"invalid central team {team!r}")
     if files is None:
         files = LocalFiles()
     central = _machine_config(files, machine_toml, "central")
-    match central.get("backend"):
-        case "files":
-            folder = _central_folder(files, central.get("folder"), user_home, machine_toml)
-            return TeamMemoryFiles(files, team_home, central=folder, team_name=team)
-        case "moot":
-            url = _url(central.get("url"), "[memory.central] url", machine_toml)
-            if repo_url is not None and repo_url.strip().removesuffix("/") == url.strip().removesuffix("/"):
-                raise TeamMemoryError(f"[memory.central] url in {machine_toml} must differ from [memory] repo_url")
-            return MootTeamMemory(HttpNet() if net is None else net, team, "", TeamMemoryFiles(files, team_home),
-                                  url=url, central=True)
-    raise TeamMemoryError(f'[memory.central] backend in {machine_toml} must be "files" or "moot"')
+    if central.get("backend") != "moot":
+        raise TeamMemoryError(f'[memory.central] backend in {machine_toml} must be "moot"')
+    if "folder" in central:
+        raise TeamMemoryError(f"[memory.central] folder in {machine_toml} is refused: central memory is a MOOT")
+    url = _url(central.get("url"), "[memory.central] url", machine_toml)
+    if repo_url is not None and repo_url.strip().removesuffix("/") == url.strip().removesuffix("/"):
+        raise TeamMemoryError(f"[memory.central] url in {machine_toml} must differ from [memory] repo_url")
+    return MootTeamMemory(HttpNet() if net is None else net, team, "", TeamMemoryFiles(files, team_home),
+                          url=url, central=True)
 
 
-def memory_policy(product: str, machine_toml: Path, *, files: Files | None = None) -> MemoryCatalog:
+def memory_policy(product: str, machine_toml: Path, *, files: Files | None = None) -> TomlMemoryCatalog:
     if not product.strip():
         raise TeamMemoryError(f"[memory.policy] in {machine_toml} requires a non-empty product")
     if files is None:

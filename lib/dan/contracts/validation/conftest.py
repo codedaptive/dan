@@ -27,6 +27,11 @@ def team_memory(tmp_path: Path, moot_server: ScratchMoot) -> TeamMemory:
 
 
 @pytest.fixture
+def blank_who() -> bool:
+    return True
+
+
+@pytest.fixture
 def other_memory(tmp_path_factory: pytest.TempPathFactory, other_moot_server: ScratchMoot) -> TeamMemory:
     return _moot(tmp_path_factory.mktemp("other"), other_moot_server)
 
@@ -48,10 +53,10 @@ def scope_stores(tmp_path: Path, moot_server: ScratchMoot,
     machine.write_text(f'[memory.central]\nbackend = "moot"\nurl = "{other_moot_server.url}"\n')
     repo = build_repo({"product": team, "memory": {"backend": "moot", "repo_url": moot_server.url}},
                       str(tmp_path / "a.toml"), tmp_path / "team-a", user_home, net=BoundNet(moot_server))
-    central = build_central(team, tmp_path / "team-a", user_home,
-                            machine, repo_url=moot_server.url, net=BoundNet(other_moot_server))
-    other = build_central(other_team, tmp_path / "team-b", user_home,
-                          machine, repo_url=moot_server.url, net=BoundNet(other_moot_server))
+    central = build_central(team, tmp_path / "team-a", machine,
+                            repo_url=moot_server.url, net=BoundNet(other_moot_server))
+    other = build_central(other_team, tmp_path / "team-b", machine,
+                          repo_url=moot_server.url, net=BoundNet(other_moot_server))
     other_repo = build_repo({"product": other_team, "memory": {"backend": "moot", "repo_url": moot_server.url}},
                             str(tmp_path / "b.toml"), tmp_path / "team-b", user_home, net=BoundNet(moot_server))
     return repo, central, other, other_repo

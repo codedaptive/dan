@@ -34,6 +34,10 @@
 - Rendering writes the orchestrator role under the team home — lib/dan/contracts/test_team.py::test_session_roles
 - Each session warning is delivered once with its text intact — lib/dan/contracts/test_team.py::test_session_warning
 
+## Team memory
+
+- The `memory_check` contract (`lib/dan/contracts/test_memory_check.py`, fixture `program/test_memory_check.py`) runs the handoff rows (own, team and none reading self and another seat, an unknown target, agent narrower and agent wider, each with a refused and an allowed case) against every implementation of the port. Today that is the real `verb_access` only.
+
 ## patrol
 
 - Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/test_patrol.py::test_lead_tree_search_order

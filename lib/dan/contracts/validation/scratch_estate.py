@@ -7,6 +7,7 @@ from .child_effects_proof import child_effects_proof
 from .child_output_proof import child_output_proof
 from .planned_estate import planned_estate
 from .scratch_catalog import scratch_catalog
+from .scratch_home import scratch_home
 
 
 def scratch_estate(root: Path, env: dict[str, str], name: str = "dan-contract") -> tuple[Path, Path]:
@@ -15,7 +16,7 @@ def scratch_estate(root: Path, env: dict[str, str], name: str = "dan-contract") 
     estate = planned_estate(root, location, estates, name)
     try:
         result = subprocess.run(["mootx01", "db", "create", name, "--no-encrypt"],
-                                cwd=root, env=env, capture_output=True, text=True)
+                                cwd=scratch_home(root), env=env, capture_output=True, text=True)
     except OSError as exc:
         pytest.fail(f"Cannot register scratch estate {name}: {exc}")
     if result.returncode:

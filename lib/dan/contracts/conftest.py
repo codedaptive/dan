@@ -32,6 +32,7 @@ from dan.contracts.program.test_launchd import (
     runner_command,
 )
 from dan.contracts.program.test_mailstore import legacy_store, mail, mailbox, read_only
+from dan.contracts.program.test_memory_check import memory_check
 from dan.contracts.program.test_net import endpoint, transport
 from dan.contracts.program.test_panes import (
     agent,
@@ -50,7 +51,9 @@ from dan.contracts.program.test_patrol import evidence
 from dan.contracts.program.test_proc import mac_births, priority_processes, processes
 from dan.contracts.program.test_session import command, owned
 from dan.contracts.program.test_team import sessions
-from dan.contracts.program.test_team_memory import dated_handoff_memory, other_memory, stray_memory, team_memory
+from dan.contracts.program.test_team_memory import (
+    blank_who, dated_handoff_memory, other_memory, stray_memory, team_memory,
+)
 from dan.contracts.program.test_team_memory_scopes import (
     central_memory, other_team_central, other_team_repo, repo_memory, scope_stores,
 )

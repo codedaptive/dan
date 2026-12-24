@@ -140,12 +140,27 @@ def test_milestone_status():
     memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
     assert memory.milestone_status() is None
     memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started"))
-    assert memory.milestone_status() == MilestoneStatus("2026-01-01", "A", "Started")
+    assert ("moot_file_fact", {"subject": "dan-2x", "predicate": "milestone status dan-2x",
+                               "object": "Started", "event_time": "2026-01-01T00:00:00Z",
+                               "estate_id": "estate-123"}) in net.calls
     memory.set_milestone_status(MilestoneStatus("2026-01-02", "B", "Finished"))
-    assert memory.milestone_status() == MilestoneStatus("2026-01-02", "B", "Finished")
-    assert net.facts[0]["subject"] == "milestone status dan-2x"
+    assert memory.milestone_status() == MilestoneStatus("2026-01-02", "", "Finished")
     assert net.facts[0]["state"] == "withdrawn"
-    assert net.facts[1]["fact_id"] in net.facts[0]["reason"]
+    retire, = (args for tool, args in net.calls if tool == "moot_retire_fact")
+    assert retire["fact_id"] == net.facts[0]["fact_id"]
+    assert net.facts[1]["fact_id"] in retire["reason"]
+    assert "by A" not in json.dumps(net.calls) and "by B" not in json.dumps(net.calls)
+
+
+def test_milestone_status_other_predicate():
+    net = MootStandIn()
+    net.facts.append({"fact_id": "f1", "subject": "dan-2x", "predicate": "is", "object": "Other",
+                      "event_time": "2026-01-01T00:00:00Z", "state": "active"})
+    memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
+    assert memory.milestone_status() is None
+    memory.set_milestone_status(MilestoneStatus("2026-01-02", "B", "Finished"))
+    assert net.facts[0]["state"] == "active"
+    assert memory.milestone_status() == MilestoneStatus("2026-01-02", "", "Finished")
 
 
 def test_handoff():

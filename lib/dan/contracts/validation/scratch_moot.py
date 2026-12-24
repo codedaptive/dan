@@ -19,6 +19,7 @@ from dan.model.errors import NetworkError
 from .estate_id_proof import estate_id_proof
 from .scratch_env import scratch_env
 from .scratch_estate import scratch_estate
+from .scratch_home import scratch_home
 from .scratch_moot_record import ScratchMoot
 from .scratch_observer import scratch_observer
 from .scratch_proof import scratch_proof
@@ -64,7 +65,12 @@ def scratch_moot(root: Path) -> Iterator[ScratchMoot]:
     if shutil.which("mootx01") is None:
         pytest.fail("mootx01 is not installed")
     root = root.resolve()
-    (root / "home").mkdir(exist_ok=True)
+    if not root.is_dir():
+        pytest.fail(f"Scratch moot root is missing or not a folder: {root}")
+    try:
+        scratch_home(root).mkdir(exist_ok=True)
+    except OSError as exc:
+        pytest.fail(f"Cannot create scratch moot home under {root}: {exc}")
     env = scratch_env(root)
     estate, location = scratch_estate(root, env)
     observer = scratch_observer(root, location)
@@ -72,7 +78,7 @@ def scratch_moot(root: Path) -> Iterator[ScratchMoot]:
     url = f"http://127.0.0.1:{port}"
     with subprocess.Popen(
         ["mootx01", "serve", "--db", "dan-contract", "--in-memory", "--http", str(port)],
-        cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        cwd=scratch_home(root), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE, text=True, errors="replace",
     ) as server:
         lines: list[str] = []

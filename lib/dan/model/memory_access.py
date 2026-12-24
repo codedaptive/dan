@@ -4,6 +4,12 @@ from dan.model.memory_levels import MEMORY_LEVELS
 
 
 _Table = Mapping[str, Mapping[str, object]]
+_SCOPES = {
+    "decision": ("repo", "central"),
+    "milestone_status": ("repo", "central"),
+    "questions": ("repo",),
+    "handoff": ("repo",),
+}
 _RECORD_ACCESS = ("none", "read", "write")
 _OWN_HANDOFF = ("none", "write", "write")
 _NAMED_HANDOFF = ("none", "none", "read")
@@ -30,14 +36,14 @@ def memory_access(
     table: _Table, role: str, kind: str, scope: str, *, own: bool = True,
     parent: str | None = None, narrow: _Table | None = None, session: bool = False,
 ) -> str:
-    if kind == "handoff" and scope == "repo":
+    if scope not in _SCOPES.get(kind, ()):
+        return "none"
+    if kind == "handoff":
         field = "handoff"
         access = _OWN_HANDOFF if own else _NAMED_HANDOFF
-    elif kind in ("decision", "milestone_status") and scope in ("repo", "central"):
+    else:
         field = scope
         access = _RECORD_ACCESS
-    else:
-        return "none"
 
     level = _level(table, narrow, role, field, session)
     if parent is not None:

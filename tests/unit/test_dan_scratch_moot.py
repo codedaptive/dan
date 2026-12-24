@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 from contextlib import nullcontext
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -234,19 +235,23 @@ def test_bound_net_post(case, tool, arguments):
 
 @pytest.mark.parametrize("case", [
     "catalog-outside-root", "observer-underivable", "list-output-outside",
-    "create-output-outside", "create-no-estate",
+    "create-output-outside", "create-no-estate", "root-missing", "home-unwritable",
 ])
 def test_scratch_moot_no_server(tmp_path, monkeypatch, case):
     root = tmp_path.resolve() / "scratch"
-    root.mkdir()
+    if case != "root-missing":
+        root.mkdir()
+    if case == "home-unwritable":
+        (root / "home").touch()
     location = root / "Library/Application Support/com.mootx01.ce/databases"
     if case == "catalog-outside-root":
         location = root.parent / "outside-catalog"
     elif case == "observer-underivable":
         location = root / "databases"
-    created = []
+    created, cwds = [], []
 
     def run(args, **kwargs):
+        cwds.append(Path(kwargs["cwd"]))
         if args == ["mootx01", "db", "create", "dan-contract", "--no-encrypt"]:
             created.append(True)
             if case != "create-no-estate":
@@ -265,10 +270,17 @@ def test_scratch_moot_no_server(tmp_path, monkeypatch, case):
     monkeypatch.setattr(shutil, "which", lambda name: str(root / "mootx01"))
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(subprocess, "Popen", popen)
-    with pytest.raises(pytest.fail.Exception):
+    with pytest.raises(pytest.fail.Exception) as excinfo:
         with scratch_moot(root):
             raise AssertionError("server must not start")
     popen.assert_not_called()
+    errors = {"root-missing": "missing or not a folder", "home-unwritable": "Cannot create scratch moot home"}
+    if case in errors:
+        assert errors[case] in str(excinfo.value)
+        assert str(root) in str(excinfo.value)
+        assert cwds == []
+    else:
+        assert cwds and all(cwd == root / "home" for cwd in cwds)
     assert bool(created) is (case in {"observer-underivable", "create-output-outside", "create-no-estate"})
 
 

@@ -11,5 +11,6 @@
 - Vitest counts require a complete summary line — tests/unit/test_lane_vitest_summary.py::test_vitest_summary_parses_complete_lines
 - Coloured vitest summaries retain every count — tests/unit/test_lane_vitest_summary.py::test_vitest_summary_parses_recorded_coloured_lines
 - Pytest batch labels exclude test-one summaries — tests/unit/test_codeteam_failure_frames.py::test_pytest_failure_words
+- A pytest durations line parses to its seconds, phase and nodeid: `pytest_duration(line)` returns `(seconds, phase, nodeid)` for a line such as `0.01s call pkg/test_a.py::t1`. Seconds must have digits before any decimal point and at most one decimal point. The phase is setup, call or teardown, with any whitespace between fields. The nodeid is the rest of the line, trailing whitespace dropped, with no `::` required. The durations header, a summary line, `.5s`, `1.2.3s` and a line with no phase return `None` — tests/unit/test_dan_failures_pytest_duration.py::test_pytest_duration
 - Successful empty legs and pytest exit 5 record no run — tests/unit/test_lane_leg_ran.py::test_leg_ran
 - Failure messages carry the relevant steps and incomplete callee evidence — tests/unit/test_codeteam_integration_send_back.py::test_integration_send_back

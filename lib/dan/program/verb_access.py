@@ -1,0 +1,48 @@
+from collections.abc import Mapping
+from pathlib import Path
+
+from dan.manifest.manifest_seat_roles import ManifestSeatRoles
+from dan.model.allows import allows
+from dan.model.session_key import session_key
+from dan.model.team_memory_error import TeamMemoryError
+from dan.ports.files import Files
+from dan.program.team_memory import memory_policy
+from dan.seat.seat_memory_access import seat_memory_access
+
+
+def _seat_lookup(manifest_path: Path, seat: str) -> str:
+    return f"{manifest_path}: looked for {seat} in [[assistants]], [[lanes]] and orc_agent"
+
+
+def _caller(seat: str, role: str, agent: str | None) -> str:
+    return f"{seat} ({role})" if agent is None else f"{seat} ({role}) as {agent}"
+
+
+def verb_access(
+    manifest: Mapping, environ: Mapping[str, str], scope: str, kind: str, action: str,
+    *, machine_toml: Path, manifest_path: Path, files: Files | None = None,
+    target: str | None = None, agent: str | None = None,
+) -> str | None:
+    seat = session_key(environ)
+    if seat is None:
+        return "CODETEAM_SESSION is unset or empty"
+    try:
+        catalog = memory_policy(manifest.get("product", ""), machine_toml, files=files)
+        fault = catalog.fault()
+        if fault is not None:
+            return fault
+        roles = ManifestSeatRoles(manifest, catalog.memory_access())
+    except TeamMemoryError as exc:
+        return str(exc)
+    role = roles.role(seat)
+    if role is None:
+        return f"CODETEAM_SESSION={seat} has no role in {_seat_lookup(manifest_path, seat)}"
+    if action not in ("read", "read-write"):
+        return f"unknown action {action} for {kind} in {scope}: use read or read-write"
+    if target is not None and roles.role(target) is None:
+        return f"{target} is not a seat in {_seat_lookup(manifest_path, target)}"
+    granted = seat_memory_access(roles, catalog, environ, kind, scope, target=target, agent=agent)
+    if not allows(granted, action):
+        return (f"{_caller(seat, role, agent)} cannot use {action} for {kind} in {scope}: "
+                f"[memory-access.{role}] in {catalog.path} grants {granted}")
+    return None

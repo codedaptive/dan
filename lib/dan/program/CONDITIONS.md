@@ -18,6 +18,9 @@
 
 - `team_memory` selects a backend from the manifest, the saved team choice or the plugin record, in that order. A first automatic choice is created under `ledger/memory-backend.lock` and remains fixed when the plugin is installed or removed. An explicit key does not create or replace the choice file — zone/tests/integration/test_dan_team_memory_pick.py
 - The picker returns `TeamMemoryFiles` for `files` and `MootTeamMemory` over `TeamMemoryFiles` for `moot`; it alone names the choice, lock and plugin record paths. An unreadable plugin record counts as absent; an invalid saved choice raises `TeamMemoryError` and is not replaced.
+- `central_memory` accepts only a MOOT backend, refuses a `folder` key and requires a nonempty team name with no whitespace — tests/unit/test_dan_central_memory.py
+- Memory verbs use `verb_access` through `memory_check`. It resolves `CODETEAM_SESSION` and reads `[memory.policy]` through `memory_policy` using the supplied `machine_toml`. It returns `None` when allowed, otherwise the refusing rule's text. No seat, a missing or unreadable policy, and an unknown action each refuse and name the cause — tests/unit/test_dan_program_verb_access.py
+- `verb_access` takes kw-only `target` (the seat whose record is read; `None` is the caller) and `agent` (the subagent acting for the seat), and passes both to `seat_memory_access` without re-applying §10.8.2. A target that is not a seat of the manifest is refused, naming the target and the manifest file. A caller seat with no role is refused, naming the manifest file (`manifest_path`, required kw-only) and the key looked for in `[[assistants]]`, `[[lanes]]` and `orc_agent`. A refusal for an agent names the agent — tests/unit/test_dan_program_verb_access.py
 
 ## Scheduler
 

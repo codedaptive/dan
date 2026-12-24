@@ -38,3 +38,31 @@ def repo(tmp_path):
 ], ids=["tests-folder", "non-test", "named-library", "test-and-nontest", "conftest", "helper"])
 def test_reaching_tests(repo, changed, expected):
     assert reaching_tests(repo[0], "tests/integration", changed, (".md",), ports=repo[1]) == expected
+
+
+@pytest.mark.parametrize("changed, expected", [
+    (["lib/target.py"], [
+        "tests/integration/sub/deep_test.py",
+        "tests/integration/sub/test_deep.py",
+    ]),
+    (["tests/integration/sub/test_deep.py"], None),
+], ids=["nested-reached", "nested-changed"])
+def test_reaching_tests_nested_reached(tmp_path, changed, expected):
+    files = {
+        "tests/integration/sub/test_deep.py": "open('lib/target.py')\n",
+        "tests/integration/sub/deep_test.py": "open('lib/target.py')\n",
+        "tests/integration/sub/test_other.py": "open('lib/other.py')\n",
+        "tests/integration/sub/helper.py": "open('lib/target.py')\n",
+        "tests/integration/sub/run.sh": "open('lib/target.py')\n",
+        "tests/integration/.hidden/test_dot.py": "open('lib/target.py')\n",
+        "tests/integration/__pycache__/test_cache.py": "open('lib/target.py')\n",
+        "lib/target.py": "pass\n",
+        "lib/other.py": "pass\n",
+    }
+    ports = folder_case(tmp_path)
+    for path, text in files.items():
+        target = tmp_path / path
+        ports.files.ensure_folder(target.parent)
+        ports.files.write_text(target, text)
+    ports.proc.programs["git"] = lambda call: (0, Result(0, "\0".join(files).encode()))
+    assert reaching_tests(tmp_path, "tests/integration", changed, (".md",), ports=ports) == expected

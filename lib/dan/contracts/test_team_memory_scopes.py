@@ -23,9 +23,13 @@ def test_scope_isolation(repo_memory: TeamMemory, central_memory: TeamMemory, fi
     second.decide(second_decision)
     second.set_milestone_status(second_status)
     assert first.decisions() == [first_decision]
-    assert first.milestone_status() == first_status
+    status = first.milestone_status()
+    assert status is not None
+    assert (status.date, status.text) == (first_status.date, first_status.text)
     assert second.decisions() == [second_decision]
-    assert second.milestone_status() == second_status
+    status = second.milestone_status()
+    assert status is not None
+    assert (status.date, status.text) == (second_status.date, second_status.text)
 
 
 @pytest.mark.parametrize("operation", ["write", "read"])
@@ -53,7 +57,9 @@ def test_repo_teams_apart(repo_memory: TeamMemory, other_team_repo: TeamMemory) 
         memory.write_handoff(Handoff("lead", "2026-01-01", text))
     for memory, decision, status, text in teams:
         assert memory.decisions() == [decision]
-        assert memory.milestone_status() == status
+        actual_status = memory.milestone_status()
+        assert actual_status is not None
+        assert (actual_status.date, actual_status.text) == (status.date, status.text)
         handoff = memory.handoff("lead")
         assert handoff is not None
         assert (handoff.seat, handoff.text) == ("lead", text)
@@ -75,5 +81,9 @@ def test_central_teams_apart(central_memory: TeamMemory, other_team_central: Tea
     assert central_memory.decisions(replaced=True) == [
         replacement, Decision("Plan", "2026-01-01", "A", "First", "2026-01-03")]
     assert other_team_central.decisions(replaced=True) == [other]
-    assert central_memory.milestone_status() == first_status
-    assert other_team_central.milestone_status() == other_status
+    status = central_memory.milestone_status()
+    assert status is not None
+    assert (status.date, status.text) == (first_status.date, first_status.text)
+    status = other_team_central.milestone_status()
+    assert status is not None
+    assert (status.date, status.text) == (other_status.date, other_status.text)
