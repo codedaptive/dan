@@ -22,31 +22,39 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
     aliases, unknown = option_aliases(args[:i], envs)
     includes = config_includes(args[:i], envs)
     guarded = unread_diff_refused(ctx)
-    if includes and guarded:
+    if guarded and (includes or _expansion_includes(args[i:], aliases, envs)):
         aliases = {}
     reading = guarded and reads_stdin
     staff_lookup = not reads_stdin and (docs_seat(ctx) or spec_guard_seat(ctx))
-    lane_lookup = guarded and not reads_stdin and lane_session(ctx)
+    quiet = guarded and not reads_stdin
     missing = None
 
     def lookup(name: str, extra: list[str]) -> str | None:
         nonlocal missing
-        if (staff_lookup or lane_lookup) and unknown:
+        if quiet and any(sets_alias(source, name) for source in unknown):
             return None
-        if unknown:
+        if reading and unknown:
             _unread_config_env(name, unknown)
-        if staff_lookup or lane_session(ctx):
+        if staff_lookup or lane_session(ctx) or (quiet and folder is not None):
             return config_alias(ctx, name, folder or ctx.SWT, args, envs, extra)
         missing = name
         return None
 
-    resolve = lookup if reading or staff_lookup or lane_lookup or (guarded and includes) else None
+    resolve = lookup if reading or quiet else None
     chain = alias_chain(args[i:], aliases, envs, resolve, unknown, includes)
     refuse_shell = guarded and (reads_stdin or not lane_session(ctx))
-    result = _inspect(chain, args[i], reading, includes, unknown, refuse_shell, envs if staff_lookup else {})
+    result = _inspect(chain, args[i], reading, includes, unknown, refuse_shell, envs if quiet else {})
     if missing is not None:
         deny(f"git `{missing}` runs an alias from git config the guard cannot read: use git apply FILE")
     return result
+
+
+def _expansion_includes(words, aliases, envs):
+    found: list[str] = []
+    for _ in alias_chain(words, aliases, envs, includes=found):
+        if found:
+            return True
+    return False
 
 
 def _check_unknown(name, unknown, reading, staff_envs):
