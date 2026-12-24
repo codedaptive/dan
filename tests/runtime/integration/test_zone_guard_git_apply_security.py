@@ -31,6 +31,11 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("git zap", None, "", id="lane-no-stdin-unknown"),
     pytest.param("echo patch | git lg", "config-log", "", id="lane-pipe-config-log"),
     pytest.param("echo patch | git -c alias.a=b -c alias.b=status a", None, "", id="lane-pipe-readable-status"),
+    pytest.param("git zap {diff}", "file-apply", "BKit", id="lane-config-file-apply"),
+    pytest.param("git -c alias.zap=status -c include.path={config} zap {diff}", "file-include-apply", "BKit", id="lane-include-file-apply"),
+    pytest.param("git lg", "config-log", "", id="lane-no-stdin-config-log"),
+    pytest.param("git status", None, "", id="lane-status"),
+    pytest.param("git log", None, "", id="lane-log"),
 ])
 def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
     monkeypatch.delenv("V", raising=False)
@@ -39,6 +44,15 @@ def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
     if name and name.startswith("config-"):
         alias, target = ("zap", "apply") if name == "config-apply" else ("lg", "log")
         (guard.home / ".gitconfig").write_text(f"[alias]\n{alias} = {target}\n")
+    elif name and name.startswith("file-"):
+        (guard.a / "~").mkdir()
+        (guard.a / "~/x").symlink_to(guard.b, target_is_directory=True)
+        diff = guard.home / "change.diff"
+        diff.write_text("--- a/~/x/y\n+++ b/~/x/y\n@@ -1 +1 @@\n-old\n+new\n")
+        config = guard.home / ("inc/config" if name == "file-include-apply" else ".gitconfig")
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text("[alias]\nzap = apply\n")
+        command = command.format(diff=shlex.quote(str(diff)), config=shlex.quote(str(config)))
     elif name:
         command += f" <<'EOF'\n--- {name}\n+++ {name}\n@@ -1 +1 @@\n-old\n+new\nEOF"
     decision = guard.decide("Bash", {"command": command}, str(guard.a))
@@ -98,6 +112,10 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
     pytest.param("Kong", "git apply --whitespace README.md", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-whitespace-value"),
     pytest.param("Kong", "git apply --build-fake-ancestor README.md", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-ancestor-value"),
     pytest.param("Kong", "git apply", "b/$HOME/x", 2, "a name holding", id="kong-dollar-name"),
+    pytest.param("Kong", "git -c alias.zap=status -c include.path={config} zap change.diff", "include-apply", 2, "a name holding", id="kong-include-file-apply"),
+    pytest.param("Docs", "git -c alias.zap=status -c include.path={config} zap change.diff", "include-apply", 2, "a name holding", id="docs-include-file-apply"),
+    pytest.param("Kong", "git -c alias.zap=status -c include.path={config} zap", "include-log", 0, "", id="kong-include-file-log"),
+    pytest.param("Kong", "git lg", "config-log", 0, "", id="kong-no-stdin-config-log"),
     pytest.param("Kong", "git apply", "/tmp/$X/y", 2, "a name holding", id="kong-absolute-dollar-name"),
     pytest.param("Kong", "git apply", "b/../$X", 2, "a name holding", id="kong-climbing-dollar-name"),
     pytest.param("Kong", "git apply", "b/`id`/x", 2, "a name holding", id="kong-backtick-name"),
@@ -206,6 +224,13 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
         config = home / ".gitconfig"
         config.write_text(f"[alias]\n{alias} = {target}\n")
         env["GIT_CONFIG_GLOBAL"] = str(config)
+    elif name and name.startswith("include-"):
+        config = home / "inc/config"
+        config.parent.mkdir(parents=True)
+        config.write_text("[alias]\nzap = apply\n" if name == "include-apply" else "[alias]\nlg = log\n")
+        command = command.format(config=shlex.quote(str(config)))
+        if name == "include-apply":
+            (outside / "change.diff").write_text("--- b/$HOME/x\n+++ b/$HOME/x\n@@ -1 +1 @@\n-old\n+new\n")
     elif name:
         diff = f"--- {name}\n+++ {name}\n@@ -1 +1 @@\n-old\n+new\n"
         if name in ("b/docs/design/SPEC.md", "b/README.md"):
