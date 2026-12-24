@@ -31,17 +31,19 @@ def _holds(entry: str, path: str) -> bool:
     return inside and not any(under(f"{base}/{child}") for child in left_out)
 
 
-def reached_roots(roots: list[str], files: list[str], scope: Callable[[str], list[str] | None]) -> list[str]:
-    """Keep roots in order when their scope holds a changed file or they lie at or below a changed
-    Cargo.toml or Cargo.lock's folder. A None scope holds every file. No files: none."""
+def reached_roots(roots: list[str], files: list[str], scope: Callable[[str], list[str] | None],
+                  crates: list[str]) -> list[str]:
+    """Keep roots in order when their scope holds a changed file or they lie at or below one of crates, the
+    tree-relative folders of the crates a changed Cargo.toml or Cargo.lock names. A None scope holds every file.
+    No files: none."""
     if not files:
         return []
-    workspaces = {path.parent for path in map(PurePosixPath, files) if path.name in ("Cargo.toml", "Cargo.lock")}
+    named = [PurePosixPath(folder) for folder in crates]
     reached = []
     for root in roots:
         entries = scope(root)
         if (entries is None
-                or any(PurePosixPath(root.strip("/")).is_relative_to(folder) for folder in workspaces)
+                or any(PurePosixPath(root.strip("/")).is_relative_to(folder) for folder in named)
                 or any(_holds(entry, path) for entry in entries for path in files)):
             reached.append(root)
     return reached
