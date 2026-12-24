@@ -6,6 +6,12 @@ from dan.manifest.reader import runs_ccjin, uses_jin
 from dan.model.errors import ManifestError
 
 
+def test_ccjin_info():
+    from dan.manifest.ccjin_info import CCJIN_INFO
+
+    assert CCJIN_INFO == frozenset({"--help", "-h", "--version", "-V"})
+
+
 @pytest.mark.parametrize("manifest,expected", [
     pytest.param({}, False, id="no-land"),
     pytest.param({"land": {}}, False, id="no-jin-key"),
