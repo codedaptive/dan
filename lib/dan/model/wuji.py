@@ -3,7 +3,7 @@ import re
 
 from .errors import JjError
 
-MIN_VERSION = (0, 9, 4)
+MIN_VERSION = (0, 9, 5)
 PUBLISH_EVIDENCE = ("ccjin-proven", "g7-passed", "comments-only", "g7-no-new-failure")
 
 
