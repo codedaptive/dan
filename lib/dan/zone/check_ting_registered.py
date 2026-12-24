@@ -17,6 +17,7 @@ def check_ting_registered(root, ccting, ports) -> str | None:
         roots = [project["root"] for project in json.loads(result.stdout)["projects"]]
     except (ValueError, TypeError, KeyError) as error:
         return f"{unknown} (unreadable project list: {error!r}); nothing removed"
-    if str(root) not in roots:
+    here = ports.files.resolve(root)
+    if not any(ports.files.resolve(listed) == here for listed in roots):
         return f"{root} is not registered with Ting (no project has exactly this root); nothing removed"
     return None

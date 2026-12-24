@@ -35,12 +35,13 @@ def cmd_tingclean(args, *, ports) -> int:
                    or _project_remove(root, ccting, ports))
     except GitError as error:
         return _fail(str(error).strip())
-    if recorded and not refusal:
-        refusal = _wait_for_writer(root, index, ports)
-    files = _disposable(index, ports)
-    refusal = refusal or check_reopened(index, files, ports)
     if refusal:
         return _fail(refusal)
+    files = _disposable(index, ports)
+    refusal = (recorded and _wait_for_writer(root, index, ports)) or check_reopened(index, files, ports)
+    if refusal:
+        return _fail(f"{refusal}; {root} is no longer registered with Ting: run ccting project register {root} "
+                     "before trying again")
     size = sum(ports.files.info(path, follow=False).size for path in files)
     for path in files:
         ports.files.remove(path)

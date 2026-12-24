@@ -34,6 +34,8 @@ from dan.zone.cmd_tingclean import cmd_tingclean
     "db-symlink",
     "dirty",
     "active-job",
+    "active-job-alias",
+    "registered-alias",
     "unregistered",
     "near-match",
     "parent-only",
@@ -58,7 +60,8 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
                 return 0, Result(1, stderr=b"list failed")
             if case == "list-malformed":
                 return 0, Result(0, stdout=b"not json")
-            roots = {"unregistered": [], "near-match": [str(root) + "-x"], "parent-only": [str(root.parent)]}
+            roots = {"unregistered": [], "near-match": [str(root) + "-x"], "parent-only": [str(root.parent)],
+                     "registered-alias": [str(root / "root-link")]}
             return 0, Result(0, stdout=json.dumps({"projects": [{"root": r} for r in roots.get(case, [str(root)])]}).encode())
         if case == "writer-becomes-unreadable":
             p.files.write(index / "writer.pid", "garbage")
@@ -122,9 +125,12 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
 
     if case == "dirty":
         checkout.write("untracked.txt", "work")
-    if case == "active-job":
+    if case in ("active-job-alias", "registered-alias"):
+        p.files.symlink(root / "root-link", root)
+    if case in ("active-job", "active-job-alias"):
         job = dict(ticket="active", kind="test", state="running", submitted=1, key="k", command=["test"],
-                   worktree=str(root), test_flags=[], record="record", **{"class": "dev"})
+                   worktree=str(root / "root-link" if case == "active-job-alias" else root),
+                   test_flags=[], record="record", **{"class": "dev"})
         fake_tree(p.files, p.queue, {"active.json": json.dumps(job)})
 
     if case == "git-root":
@@ -139,7 +145,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
     result = checkout.run(cmd_tingclean)
     no_call = ("absent-index", "foreign-writer", "symlinked-index", "unresolved-root", "base-clone",
                "base-clone-no-index", "unreadable-writer", "plain-gitignore", "writer-no-db", "db-symlink",
-               "dirty", "active-job")
+               "dirty", "active-job", "active-job-alias")
     idle = case.startswith("idle-") or case == "reopen-writer"
     expected_calls = []
     lsof_argv = ("lsof", "-t", "--", str(index / "ccting.db"), str(index / "ccting.db-shm"),
@@ -159,7 +165,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
     if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root", "unreadable-writer", "base-clone",
                 "foreign-writer", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
                 "idle-sqlite-fails", "idle-held", "idle-lsof-unknown", "idle-remove-fails", "writer-no-db",
-                "db-symlink", "dirty", "active-job", "unregistered", "near-match", "parent-only", "list-fails",
+                "db-symlink", "dirty", "active-job", "active-job-alias", "unregistered", "near-match", "parent-only", "list-fails",
                 "list-malformed", "reopen-writer", "reopen-held"):
         assert result.returncode != 0
         if case == "live-writer":
@@ -174,7 +180,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         elif case in ("unreadable-writer", "foreign-writer", "plain-gitignore", "idle-foreign-schema", "idle-sqlite-fails",
                       "writer-no-db", "db-symlink"):
             assert "not proven" in result.stderr
-        elif case in ("dirty", "active-job"):
+        elif case in ("dirty", "active-job", "active-job-alias"):
             assert "not quiesced" in result.stderr
         elif case in ("unregistered", "near-match", "parent-only"):
             assert "not registered" in result.stderr
@@ -190,6 +196,9 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             assert str(index / "writer.pid") in result.stderr and "cannot be read" in result.stderr
         else:
             assert str(root) in result.stderr
+        if case in ("live-writer", "writer-becomes-unreadable", "reopen-writer", "reopen-held"):
+            assert "no longer registered" in result.stderr
+            assert "ccting project register" in result.stderr
     else:
         assert result.returncode == 0
         expected_bytes = 0 if case in ("absent-index", "base-clone-no-index") else 9 if case == "idle-ting" else 521
@@ -214,7 +223,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         kept = case in ("live-writer", "foreign-writer", "remove-fails", "unresolved-root", "unreadable-writer",
                         "base-clone", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
                         "idle-sqlite-fails", "idle-held", "idle-lsof-unknown", "idle-remove-fails", "writer-no-db",
-                        "db-symlink", "dirty", "active-job", "unregistered", "near-match", "parent-only", "list-fails",
+                        "db-symlink", "dirty", "active-job", "active-job-alias", "unregistered", "near-match", "parent-only", "list-fails",
                         "list-malformed", "reopen-writer", "reopen-held")
         for name, content in (("ccting.db", "1234"), ("ccting.db-wal", "123"), ("ccting.db-shm", "12")):
             if name == "ccting.db-shm" and case == "writer-no-db":
