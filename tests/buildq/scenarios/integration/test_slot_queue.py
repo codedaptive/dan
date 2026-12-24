@@ -95,6 +95,23 @@ def test_grant(ports, world, cargo, case, capsys):
     assert sum(p.invocation.argv[0] == cargo for p in ports.proc.processes.values()) == 1
 
 
+@pytest.mark.parametrize("count,expected", [pytest.param(10, 8, id="dev-budget-eight")])
+def test_cctao_queue_budget(ports, world, runner, count, expected):
+    from dan.buildq.runner.constants import SHARES
+    from dan.buildq.runner.guard import Guard
+    from dan.model.queue import Config
+
+    for i in range(count):
+        world.put(f"check-{i}", kind="slot", tool="cctao", command=["cctao", "check"],
+                  worktree=f"/work/team-a/tree-{i}", cost=1, submitted=i)
+    runner.jobs = {row["ticket"]: row for row in runner.queue.all()}
+    cfg = Config(budget=8, shares=SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
+    runner.start_jobs(cfg, Guard(swap=0.0, swap_max=0.9))
+    states = [world.read(f"check-{i}")["state"] for i in range(count)]
+    assert states.count("running") == expected
+    assert states.count("queued") == 2
+
+
 @pytest.mark.parametrize("name,args,env", [
     ("cargo", ["build"], {"CODETEAM_SLOT_HELD":"1"}), ("cargo", ["build"], {"CODETEAM_BUILDQ_TICKET":"x"}),
     ("cargo", ["clippy", "--version"], {}), ("cargo", ["build", "--help"], {}), ("cargo", ["check", "-V"], {}),

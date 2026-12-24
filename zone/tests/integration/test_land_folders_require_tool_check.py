@@ -2,6 +2,8 @@
 import json
 import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,6 +12,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.checks.command import cmd_tool_check
 from dan.landing.folders import checks, join as joining
 from dan.paths.wuji import ccwuji_binary
+from dan.program.landing import open_landing
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 from test_landing_sets_held import make_held_set_case
@@ -126,6 +129,67 @@ def test_tool_check_from_anywhere(tmp_path, monkeypatch, cwd, wo, paths, exit_co
         row = json.loads(record.read_text().splitlines()[-1])
         assert row["exit"] == 0
         assert row["folder"] == str(app)
+
+
+@pytest.mark.parametrize("changed", [
+    pytest.param(".github/workflows/release.yml", id="workflow"),
+    pytest.param("src/lib.rs", id="rs"),
+])
+@pytest.mark.parametrize("tao_exit", [0, 4], ids=["clean", "security-only"])
+def test_tool_check_runs_cctao_through_codeteam_slot(tmp_path, monkeypatch, changed, tao_exit):
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_")):
+            monkeypatch.delenv(key)
+    for key, value in {
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+    monkeypatch.setenv("GIT_SSH_COMMAND", "")
+    top = tmp_path / "request"
+    top.mkdir()
+    (top / "src").mkdir()
+    (top / "src/lib.rs").write_text("pub fn base() {}\n")
+    (top / "Cargo.toml").write_text('[package]\nname = "example"\nversion = "0.1.0"\n')
+    (top / "tao.toml").write_text("")
+    for args in (("init", "-b", "main"), ("add", "."), ("commit", "-m", "base")):
+        subprocess.run(["git", *args], cwd=top, check=True, capture_output=True, text=True)
+    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=top, check=True, capture_output=True, text=True).stdout.strip()
+    (top / changed).parent.mkdir(parents=True, exist_ok=True)
+    (top / changed).write_text("request change\n")
+    for args in (("add", "."), ("commit", "-m", "request")):
+        subprocess.run(["git", *args], cwd=top, check=True, capture_output=True, text=True)
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{top}"\nworktree_root = "{tmp_path}"\nbase = "main"\n[land]\nenabled = true\n')
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    team = ports.team(manifest)
+    rec = {"wo": "R", "tree": str(top), "zone_boundary": base}
+    team.save_wo(rec)
+    argv_file = tmp_path / "slot-argv.json"
+    cctao = tmp_path / "cctao"
+    cctao.write_text(f'#!{sys.executable}\nimport json, sys\n'
+                     f'print(json.dumps({{"exit": {tao_exit}, "findings": []}}))\n'
+                     f'sys.exit({tao_exit})\n')
+    cctao.chmod(0o755)
+    slot = tmp_path / "codeteam-slot"
+    slot.write_text(f'#!{sys.executable}\nimport json, subprocess, sys\n'
+                    f'with open({str(argv_file)!r}, "w") as f: json.dump(sys.argv[1:], f)\n'
+                    f'run = subprocess.run([{str(cctao)!r}, *sys.argv[2:]], capture_output=True, text=True)\n'
+                    'sys.stdout.write(run.stdout)\nsys.stderr.write(run.stderr)\nsys.exit(run.returncode)\n')
+    slot.chmod(0o755)
+    monkeypatch.setattr(ports, "find_tool", lambda name: (str(slot) if name == "codeteam-slot" else None,
+                                                        ("PATH", "home")))
+    with pytest.raises(SystemExit) as exc:
+        cmd_tool_check(ports, team, SimpleNamespace(wo="R", paths=[changed]))
+    assert exc.value.code == 0
+    row = checks.require_tool_check(ports, team, rec)
+    assert row["exit"] == 0
+    assert row["folder"] == str(top)
+    argv = json.loads(argv_file.read_text())
+    assert argv[:2] == ["cctao", "check"]
+    assert argv[7:] == [changed]
 
 
 @pytest.fixture(autouse=True)

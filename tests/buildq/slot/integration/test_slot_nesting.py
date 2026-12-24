@@ -10,25 +10,29 @@ from dan.buildq.slot.client import command
     [("CODETEAM_SLOT_HELD", "1"), ("CODETEAM_BUILDQ_TICKET", "ticket-1")],
 )
 @pytest.mark.parametrize(
-    "tool,calls,expected",
+    "tool,calls,expected,jobs,expected_jobs",
     [
-        ("cargo", [["build"], ["test"]], ["build", "test"]),
-        ("swift", [["build", "-j", "2"], ["test", "-j", "2"]],
-         ["build -j 2", "test -j 2"]),
-        ("xcodebuild", [["-scheme", "S", "build", "-jobs", "2"],
-                        ["-scheme", "S", "test", "-jobs", "2"]],
-         ["-scheme S build -jobs 2", "-scheme S test -jobs 2"]),
+        pytest.param("cargo", [["build"], ["test"]], ["build", "test"], None, None, id="cargo"),
+        pytest.param("swift", [["build", "-j", "2"], ["test", "-j", "2"]],
+                     ["build -j 2", "test -j 2"], None, None, id="swift"),
+        pytest.param("xcodebuild", [["-scheme", "S", "build", "-jobs", "2"],
+                                   ["-scheme", "S", "test", "-jobs", "2"]],
+                     ["-scheme S build -jobs 2", "-scheme S test -jobs 2"], None, None, id="xcodebuild"),
+        pytest.param("cargo", [["clippy"]], ["clippy"], None, "4", id="clippy-default"),
+        pytest.param("cargo", [["check"]], ["check"], "3", "3", id="check-configured"),
     ],
-    ids=["cargo", "swift", "xcodebuild"],
 )
-def test_nested_builds_use_parent_slot(ports, tmp_path, marker, value, tool, calls, expected):
+def test_nested_builds_use_parent_slot(ports, tmp_path, marker, value, tool, calls, expected, jobs, expected_jobs):
     stub = tmp_path / "stub"
     ports.files.ensure_folder(stub)
     fake = stub / tool
     ports.files.write_atomic(fake, tool, mode=0o755)
     queue = tmp_path / "queue"
     ports.files.ensure_folder(queue)
-    ports.env.update({"PATH": str(stub), "CODETEAM_QUEUE_DIR": str(queue), marker: value})
+    ports.env.update({"PATH": str(stub), "CODETEAM_QUEUE_DIR": str(queue), marker: value,
+                      "CODETEAM_SLOT_TICKET": "parent"})
+    if jobs:
+        ports.env["CODETEAM_JOBS_PER_SLOT"] = jobs
     commands = [command(ports, tool, args) for args in calls]
     assert [" ".join(argv[argv.index(str(fake)) + 1:]) for argv in commands] == expected
     assert ports.files.glob(queue, "*.json") == []
@@ -37,6 +41,28 @@ def test_nested_builds_use_parent_slot(ports, tmp_path, marker, value, tool, cal
         assert all(argv[:2] == [ports.python, str(ports.root / "bin/buildq/slot/xcodebuild_watch.py")] for argv in commands)
     else:
         assert all(argv[0] == str(fake) for argv in commands)
+    if expected_jobs:
+        assert ports.env["CARGO_BUILD_JOBS"] == expected_jobs
+        assert ports.env["RUST_TEST_THREADS"] == expected_jobs
+        assert ports.env["CODETEAM_SLOT_TICKET"] == "parent"
+
+
+@pytest.mark.parametrize("args,held", [
+    pytest.param(["--version"], False, id="cctao-version"),
+    pytest.param(["check", "--help"], False, id="cctao-check-help"),
+    pytest.param(["check", "--json"], True, id="cctao-check-held"),
+])
+def test_cctao_runs_without_turn(ports, tmp_path, args, held):
+    tool = tmp_path / "tools/cctao"
+    ports.files.ensure_folder(tool.parent)
+    ports.files.write_atomic(tool, "cctao", mode=0o755)
+    queue = tmp_path / "queue"
+    ports.files.ensure_folder(queue)
+    ports.env.update(PATH=str(tool.parent), CODETEAM_QUEUE_DIR=str(queue))
+    if held:
+        ports.env["CODETEAM_SLOT_HELD"] = "1"
+    assert command(ports, "cctao", args) == [str(tool), *args]
+    assert ports.files.glob(queue, "*.json") == []
 
 
 @pytest.mark.parametrize("marker,pid,kind,waits", [
@@ -106,6 +132,48 @@ def test_parallel_clippy_tickets_nested_check_held(ports, world, tmp_path):
         assert command(ports, "cargo", ["check"]) == [cargo, "check"]
         assert ports.env["CARGO_BUILD_JOBS"] == "4"
     assert len(world.files.glob(world.q, "*.json")) == 2
+
+
+@pytest.mark.parametrize("budget,third", [
+    pytest.param(2, "queued", id="budget-full-third-waits"),
+    pytest.param(3, "running", id="budget-room-third-starts"),
+])
+def test_parallel_cctao_checks_take_own_tickets(ports, world, runner, tmp_path, budget, third):
+    from dan.buildq.runner.constants import SHARES
+    from dan.buildq.runner.guard import Guard
+    from dan.model.queue import Config
+
+    stub = tmp_path / "stub"
+    ports.files.ensure_folder(stub)
+    cctao = str(stub / "cctao")
+    ports.files.write_atomic(Path(cctao), "cctao", mode=0o755)
+    ports.env.update({"PATH": str(stub), "CODETEAM_QUEUE_DIR": str(world.q), "CODETEAM_BUILDQ_TICK": "0.1"})
+    world.files.lock(world.q / ".runner.lock")
+    world.write(world.beat, {"beat": ports.clock.now()})
+    start = dict(ports.env)
+    cfg = Config(budget=budget, shares=SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
+    guard = Guard(swap=0.0, swap_max=0.9)
+
+    def decide():
+        runner.jobs = {row["ticket"]: row for row in runner.queue.all()}
+        runner.price_queued(cfg)
+        runner.start_jobs(cfg, guard)
+
+    for pid, folder in [(601, "/work/team-x/a"), (602, "/work/team-x/b")]:
+        ports.env, ports.pid, ports.cwd = dict(start), pid, Path(folder)
+        ports.git.init(folder)
+        ports.ticket_suffix = lambda pid=pid: f"p{pid}"
+        ports.clock.call_later(.1, decide)
+        assert command(ports, "cctao", ["check"])[3:] == [cctao, "check"]
+        assert ports.env["CODETEAM_SLOT_TICKET"]
+    rows = [world.read(p.stem) for p in world.files.glob(world.q, "*.json")]
+    assert sorted((r["pid"], r["command"], r["state"], r["cost"]) for r in rows) == [
+        (601, ["cctao", "check"], "running", 1), (602, ["cctao", "check"], "running", 1)]
+    assert len({r["ticket"] for r in rows}) == 2
+    world.put("check-c", kind="slot", tool="cctao", command=["cctao", "check"], team=rows[0]["team"],
+              worktree="/work/team-x/c")
+    decide()
+    assert world.read("check-c")["state"] == third
 
 
 def test_ccjin_plan_estimate_is_stored(ports, world):

@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.buildq.slot.client import gated
+from dan.buildq.slot.client import gated, with_jobs
 
 LEVELS = ["zut", "zit", "rit"]
 
@@ -36,6 +36,20 @@ def test_gated_ccjin(args, levels, expected):
 
 
 @pytest.mark.parametrize("args, expected", [
+    pytest.param(["check"], True, id="check"),
+    pytest.param(["check", "--json", "--rules", "r", "--base", "b", "x.py"], True, id="check-json"),
+    pytest.param(["check", "--", "--help"], True, id="help-after-separator"),
+    pytest.param(["--version"], False, id="version"),
+    pytest.param(["-V"], False, id="short-version"),
+    pytest.param(["--help"], False, id="help"),
+    pytest.param(["check", "--help"], False, id="check-help"),
+    pytest.param(["fmt"], False, id="fmt"),
+])
+def test_gated_cctao(args, expected):
+    assert gated("cctao", args) is expected
+
+
+@pytest.mark.parametrize("args, expected", [
     pytest.param(["check"], True, id="check-gated"),
     pytest.param(["c"], True, id="c-gated"),
     pytest.param(["clippy"], True, id="clippy-gated"),
@@ -52,3 +66,14 @@ def test_gated_ccjin(args, levels, expected):
 ])
 def test_gated_cargo(args, expected):
     assert gated("cargo", args) is expected
+
+
+@pytest.mark.parametrize("env, expected", [
+    pytest.param({}, "4", id="unset-default"),
+    pytest.param({"CODETEAM_JOBS_PER_SLOT": "3"}, "3", id="unset-jobs-per-slot"),
+    pytest.param({"CODETEAM_JOBS_PER_SLOT": "3", "RUST_TEST_THREADS": "1"}, "1", id="caller-kept"),
+])
+def test_with_jobs_rust_test_threads(ports, env, expected):
+    ports.env = dict(env)
+    assert with_jobs(ports, "cargo", ["test"]) == ["test"]
+    assert ports.env["RUST_TEST_THREADS"] == expected
