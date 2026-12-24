@@ -5,6 +5,8 @@ from pathlib import Path
 
 from dan.failures.integration import step_failed
 from dan.landing.checks.bare_test_id import bare_test_id
+from dan.landing.checks.rerun_ran_ids import rerun_ran_ids
+from dan.landing.checks.tool_fault import ToolFault
 from dan.landing.folders.failed_ids import failed_ids
 from dan.landing.landing.file_tests import file_tests
 from dan.landing.landing.roots import lane_rec
@@ -12,6 +14,7 @@ from dan.landing.landing.steps import step_results
 from dan.landing.landing.workspace import team_env
 from dan.landing.queue.followups import step_owner
 from dan.landing.queue.timing import is_test_step
+from dan.model.errors import ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -56,7 +59,8 @@ def _rerun_plan(ports: LandingPorts, team: Team, rec: dict, entries: list[dict])
         for cmd, ids in _test_commands(ports, team, name, recorded[name], entry["tests"]):
             steps.setdefault((name, cmd), []).extend(ids)
     for name, ids in crates.items():
-        steps[name, recorded[name] + " CARGO_TEST_ARGS=" + shlex.quote("-- --exact " + " ".join(ids))] = ids
+        args = shlex.quote("-- --exact " + " ".join(ids))
+        steps[name, f"( export CARGO_TEST_ARGS={args}; {recorded[name]}\n)"] = ids
     return steps
 
 
@@ -75,12 +79,32 @@ def _test_commands(ports: LandingPorts, team: Team, name: str, command: str, tes
 
 def rerun_g7_steps(ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict]) -> list[dict]:
     steps = _rerun_plan(ports, team, rec, entries)
-    results = step_results(ports, folder, list(steps), team_env(ports, team, "integration"), concurrent=False)
+    for name, command in steps:
+        _check_parses(ports, folder, name, command)
+    try:
+        results = step_results(ports, folder, list(steps), team_env(ports, team, "integration"), concurrent=False)
+    except ProcessError as error:
+        names = ", ".join(dict.fromkeys(name for name, _ in steps))
+        raise ToolFault(f"G7 rerun of {names}: could not start: {error}") from error
     failed = []
     for requested, result in zip(steps.values(), results, strict=True):
         name = result["name"]
         ports.emit(f"G7 rerun in {folder}: {name}: {result['outcome']}")
+        if requested:
+            ran = rerun_ran_ids(ports, folder, result)
+            if missing := [test for test in dict.fromkeys(requested) if bare_test_id(test) not in ran]:
+                raise ToolFault(f"G7 rerun of {name}: requested tests did not run: {', '.join(missing)}")
         if step_failed(result["outcome"]):
             failed.append({"step": name, "check": None, "outcome": result["outcome"], "requested": requested,
                            "tests": failed_ids(ports, folder, [result]) if requested else []})
     return failed
+
+
+def _check_parses(ports: LandingPorts, folder: Path, name: str, command: str) -> None:
+    try:
+        result = ports.proc.run(["/bin/sh", "-n", "-c", command], cwd=str(folder))
+    except ProcessError as error:
+        raise ToolFault(f"G7 rerun of {name}: could not start /bin/sh -n: {error}") from error
+    if result.returncode:
+        first = next(iter(result.error_text().splitlines()), "")
+        raise ToolFault(f"G7 rerun of {name}: does not parse (/bin/sh -n exit {result.returncode}): {first}")

@@ -4,7 +4,6 @@ import datetime as dt
 import json
 
 import dan.landing.checks.timing as checks_timing
-import dan.landing.landing.failure as landing_failure
 import dan.landing.landing.integration as landing_integration
 import dan.landing.landing.membership as landing_membership
 import dan.landing.moves.publish as moves_publish
@@ -13,6 +12,7 @@ import dan.landing.publication.single as publication_single
 from dan.landing.checks.held_failure import held_failure
 from dan.landing.folders.guards import jj_failures, require_seat, require_v55
 from dan.landing.land_files import LANDING_FILE
+from dan.landing.landing.fail_tool_fault import fail_tool_fault
 from dan.landing.landing.workspace import Lock
 from dan.landing.records.evidence import wuji_published
 from dan.landing.shared.commands import CONFLICT, die
@@ -56,7 +56,9 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
     ("g7_failed" == []), and a pass on a record marked "added" (land-change --all added squashes to the batch) unless
     a g7-run started at or after the add ran its steps ("g7_started" not before "added", and "g7_failed" saved) or
     the batch has no G7 step; each
-    publishes nothing and leaves the record waiting (_check_rerun, _check_added).
+    publishes nothing and leaves the record waiting (_check_rerun, _check_added); and a fail whose G7 rerun is a tool
+    fault (a step that could not start, does not parse or did not run every requested test), which tells creator,
+    assigns and sends back nothing and leaves the landing waiting on its position (fail_tool_fault).
 
     The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
     verdict is on whatever waits. On a batch (SPEC v5.5 §8) the verdict covers every member: the slow-tests flag is
@@ -79,7 +81,8 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
         path = team.dir / LANDING_FILE
         if not is_file(path, ports=ports):
             die(ports, f"{what}: no landing waits for a verdict")
-        rec = json.loads(ports.files.read_text(path))
+        text = ports.files.read_text(path)
+        rec = json.loads(text)
         _check_verdict(ports, what, rec, a, jin2(team.m))
         with jj_failures(ports, what):
             if a.change is not None:
@@ -98,14 +101,10 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
                 return
             if not jin2(team.m):
                 checks_timing.g7_slow_tests(ports, team, folder, rec)
-            if "batch" in rec:
-                if a.verdict == "fail":
-                    landing_failure.fail_batch(ports, team, rec, folder, a.failure)
-                else:
-                    publication_batch.publish_batch(ports, team, rec, folder, g7_passed=True)
-                return
             if a.verdict == "fail":
-                landing_failure.fail_landing(ports, team, rec, folder, a.failure)
+                fail_tool_fault(ports, team, what, text, rec, folder, a.failure)
+            elif "batch" in rec:
+                publication_batch.publish_batch(ports, team, rec, folder, g7_passed=True)
             else:
                 publication_single.publish_landing(
                     ports, team, rec["change_id"] if a.change is None else a.change, rec, folder, g7_passed=True

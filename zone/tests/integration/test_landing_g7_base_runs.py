@@ -1,5 +1,7 @@
 # codechi:test zit
 import json
+import os
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -8,6 +10,7 @@ import pytest
 
 from dan.integration.serial_results import serial_results
 from dan.landing.checks import comparison
+from dan.landing.checks.plan import INTEGRATION_COMMAND
 from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing import verdict
 from dan.landing.landing.membership import landing_members
@@ -24,13 +27,14 @@ from dan.testing.landing_folders import landing_case  # noqa: F401
     pytest.param("lane-test", "FAIL", 0, id="lane-test"),
     pytest.param("unnamed-fail", "FAIL", 1, id="unnamed-fail"),
     pytest.param("rust-crate", "FAIL", 0, id="rust-crate"),
+    pytest.param("rust-grouped-make", "FAIL", 0, id="grouped-make"),
     pytest.param("rust-unplaced", "FAIL", 1, id="rust-unplaced"),
     pytest.param("rust-different-failure", "FAIL", 1, id="rust-different-failure"),
     pytest.param("hung-both", "HUNG", 0, id="hung-both"),
     pytest.param("hung-vs-fail", "FAIL", 1, id="hung-vs-fail"),
     pytest.param("empty-vs-fail", "FAIL", 1, id="empty-vs-fail"),
 ])
-def test_base_run(base_red_case, case, rerun_result, expected_count):
+def test_base_run(base_red_case, tmp_path, case, rerun_result, expected_count):
     ports, team, rec, folder = base_red_case
     team.m["land"]["jin"] = 0
     rust = case.startswith("rust-")
@@ -39,6 +43,8 @@ def test_base_run(base_red_case, case, rerun_result, expected_count):
         team.m["lanes"] = [{"name": "app", "test": "make lane-app-tests"}]
     step = "tests app (tests/app)"
     command = "make lane-app-tests" if case == "lane-test" else "make --no-print-directory zone-test-one DIR=tests/app CLASS=land"
+    if case == "rust-grouped-make":
+        command = INTEGRATION_COMMAND.format("/usr/bin/lockf -k .cargo-gate.lock " + command)
     test = ("command_line::parses_flags" if rust else "tests/app/gone.py::test_x" if case == "unmappable"
             else "tests/app/test_red.py::test_base_red")
     rec["g7"] = [{"step": step, "command": command}]
@@ -56,11 +62,19 @@ def test_base_run(base_red_case, case, rerun_result, expected_count):
     commands = []
 
     def run(invocation):
+        if invocation.argv[1] == "-n":
+            return 0, Result(0, b"")
         commands.append(invocation.argv[-1])
         root = Path(invocation.cwd)
         base_test = "command_line::other" if case == "rust-different-failure" else test
         log = f"test {base_test} ... FAILED\n" if rust else f"FAILED {base_test}\n"
-        ports.files.write(root / "base.log", log if rerun_result == "FAIL" and case != "unnamed-fail" else "")
+        if rust:
+            ran = f"test {test} ... ok\n" if case == "rust-different-failure" else ""
+            count = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n"
+        else:
+            ran = f"0.01s call     {test}\n"
+            count = "1 failed in 0.10s\n" if rerun_result == "FAIL" else "1 passed in 0.10s\n"
+        ports.files.write(root / "base.log", (log if rerun_result == "FAIL" and case != "unnamed-fail" else "") + ran + count)
         record = root / ".test-record-base.json"
         ports.files.write(record, json.dumps(
             {"key": "base", "log": "base.log", "counts": [], "result": rerun_result}))
@@ -80,7 +94,17 @@ def test_base_run(base_red_case, case, rerun_result, expected_count):
         assert test in comparison._named(passing)
         assert commands == []
     elif rust:
-        assert commands == [command + " CARGO_TEST_ARGS='-- --exact command_line::parses_flags'"]
+        if case == "rust-grouped-make":
+            assert subprocess.run(["/bin/sh", "-n", "-c", commands[0]], capture_output=True).returncode == 0
+            script = tmp_path / "make"
+            script.write_text('#!/bin/sh\nprintf "CARGO_TEST_ARGS=%s\\n" "$CARGO_TEST_ARGS"\n')
+            script.chmod(0o755)
+            result = subprocess.run(["/bin/sh", "-c", commands[0]], cwd=tmp_path,
+                                    env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+                                    capture_output=True, text=True)
+            assert result.returncode == 0
+            assert result.stdout.strip() == "CARGO_TEST_ARGS=-- --exact command_line::parses_flags"
+        assert commands == ["( export CARGO_TEST_ARGS='-- --exact command_line::parses_flags'; " + command + "\n)"]
     elif case == "empty-vs-fail":
         assert commands == []
         assert step in comparison._named(passing)
@@ -121,11 +145,13 @@ def test_saved_g7_failure_verdict(base_red_case):
     commands = []
 
     def run(invocation):
+        if invocation.argv[1] == "-n":
+            return 0, Result(0, b"")
         commands.append(invocation.argv[-1])
-        assert commands == [command + " CARGO_TEST_ARGS='-- --exact command_line::parses_flags'"]
+        assert commands == ["( export CARGO_TEST_ARGS='-- --exact command_line::parses_flags'; " + command + "\n)"]
         root = Path(invocation.cwd)
         record = root / ".test-record-base.json"
-        ports.files.write(root / "base.log", f"test {test} ... FAILED\n")
+        ports.files.write(root / "base.log", f"test {test} ... FAILED\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n")
         ports.files.write(record, json.dumps({"key": "base", "log": "base.log", "counts": [], "result": "FAIL"}))
         ports.files.set_times(record, (2000000000, 2000000000))
         return 0, Result(1, f"zone-test: FAIL (exit 1); record {record}\n".encode())
@@ -135,7 +161,7 @@ def test_saved_g7_failure_verdict(base_red_case):
     with pytest.raises(RuntimeError, match="publish reached"):
         verdict.cmd_land_verdict(ports, team, SimpleNamespace(
             change=None, verdict="fail", failure=["command line flags failed"]))
-    assert commands == [command + " CARGO_TEST_ARGS='-- --exact command_line::parses_flags'"]
+    assert commands == ["( export CARGO_TEST_ARGS='-- --exact command_line::parses_flags'; " + command + "\n)"]
     assert "g7-no-new-failure" in ports.history.wuji.evidence[rec["position"]]
 
 

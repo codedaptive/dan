@@ -16,6 +16,7 @@ import dan.landing.publication.reset as publication_reset
 from dan.landing.checks.jin_again import jin_again
 from dan.landing.checks.jin_base_run import jin_base_run
 from dan.landing.checks.placed_ids import placed_ids
+from dan.landing.checks.tool_fault import ToolFault
 from dan.landing.checks.trial_holds import TrialHolds
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
@@ -111,7 +112,11 @@ def _one_out(
                 publication_reset.reset_landing(ports, team, landed, where)
             runs.append(f"without {', '.join(out)}: nothing landed")
             continue
-        failed = again(where, passing) if again else _rerun(ports, team, where, rec, passing)
+        try:
+            failed = again(where, passing) if again else _rerun(ports, team, where, rec, passing)
+        except ToolFault:
+            publication_reset.reset_landing(ports, team, landed, where)
+            raise
         if not failed:
             _send_back(ports, team, group, passing)
             holds.send_partners_back(ports, team)
