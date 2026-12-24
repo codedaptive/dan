@@ -3,11 +3,11 @@ import os
 from pathlib import Path
 
 from dan.buildq.slot.is_slot_wrapper import is_slot_wrapper
-from dan.buildq.pid_started import pid_started
+from dan.buildq.slot.held_ticket import held_ticket
 from dan.buildq.slot.real_tool_on_path import real_tool_on_path
-from dan.buildq.slot.runs_under import runs_under
+from dan.buildq.slot.slot_always import SlotAlways
+from dan.buildq.slot.ticket_env import TicketEnv
 from dan.buildq.slot.worktree import build_worktree
-from dan.buildq.read_json import read_json
 from dan.paths.queue import queue_path
 from dan.model.errors import ToolNotFound
 
@@ -93,23 +93,36 @@ def with_jobs(ports, name, args):
     return args
 
 
-def _admitted_proof(ports):
-    """An async proof already owns its runner slot. Other nested tools still need admission."""
-    ticket = ports.env.get("CODETEAM_BUILDQ_TICKET")
-    if not ticket or Path(ticket).name != ticket:
+def _admitted_proof(ports, q):
+    job = held_ticket(ports.env, q, ports.files, ports.proc, ports.pid)
+    if job and job.get(SlotAlways.JOB_FLAG) is True:
+        return True
+    runner = ports.env.get(TicketEnv.RUNNER_TICKET)
+    if not runner:
+        return False
+    if ports.env.get(TicketEnv.TICKET, runner) != runner:
+        job = held_ticket({TicketEnv.RUNNER_TICKET: runner}, q, ports.files, ports.proc, ports.pid)
+    return bool(job and job.get("jin2") is True)
+
+
+def _inherited(ports, name):
+    if TicketEnv.TICKET not in ports.env and TicketEnv.RUNNER_TICKET not in ports.env:
         return False
     q = queue_path(ports.env, ports.expand, lambda: ports.root)
-    job = read_json(ports.files, q / f"{ticket}.json") or {}
-    if job.get("state") != "running" or job.get("jin2") is not True:
-        return False
-    pid = job.get("pid")
-    return ports.proc.pid_alive(pid, started=pid_started(job)) and runs_under(ports.proc, ports.pid, pid)
+    if name == "ccjin":
+        return _admitted_proof(ports, q)
+    return held_ticket(ports.env, q, ports.files, ports.proc, ports.pid) is not None
+
+
+def _tool(ports, name):
+    tool = ports.env.get("ZONE_CCJIN") if name == "ccjin" else None
+    if not tool or not os.path.isabs(tool) or is_slot_wrapper(ports.files, Path(tool)):
+        return real_tool(ports, name)
+    return tool
 
 
 def command(ports, name, args):
-    tool = ports.env.get("ZONE_CCJIN") if name == "ccjin" else None
-    if not tool or not os.path.isabs(tool) or is_slot_wrapper(ports.files, Path(tool)):
-        tool = real_tool(ports, name)
+    tool = _tool(ports, name)
     needs_slot = gated(name, args)
     if needs_slot:
         args = with_jobs(ports, name, args)
@@ -121,13 +134,13 @@ def command(ports, name, args):
     watch = name == "xcodebuild" and needs_slot
     if watch:
         argv = [ports.python, str((ports.root / "bin") / "buildq" / "slot" / "xcodebuild_watch.py"), *argv]
-    held = ports.env.get("CODETEAM_SLOT_HELD") or ports.env.get("CODETEAM_BUILDQ_TICKET")
-    if not needs_slot or (held and (name != "ccjin" or _admitted_proof(ports))):
+    if not needs_slot or _inherited(ports, name):
         return argv
     from dan.buildq.slot.admission import wait_for_turn
     jf = wait_for_turn(ports, name, args, binary=tool)
-    ports.env["CODETEAM_SLOT_HELD"] = "1"
+    ports.env[TicketEnv.HELD] = "1"
     if jf:
+        ports.env[TicketEnv.TICKET] = jf.stem
         flag = ["--watch"] if watch else []
         argv = [ports.python, str((ports.root / "bin") / "buildq" / "slot" / "run_tool.py"), str(jf), *flag, tool, *args]
     return argv

@@ -92,6 +92,8 @@ def test_slot_wait_and_inside_job(world, runner, ports, zone, capsys):
     world.put("outer", env={"PATH": str(ports.home)})
     runner.tick()
     ports.env = world.marks["outer"][0].env.copy()
+    ports.pid = child(ports.proc, 0, 60)
+    ports.proc.processes[ports.pid].parent = world.read("outer")["pid"]
     before = world.files.glob(world.q, "*.json")
     assert command(ports, "cargo", ["build"]) == [str(tool), "build"]
     assert ports.env["CODETEAM_BUILDQ_TICKET"] == "outer"

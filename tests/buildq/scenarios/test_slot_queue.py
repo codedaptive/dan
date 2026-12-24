@@ -10,6 +10,7 @@ from dan.buildq.slot.client import command, real_tool
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.record_exit import record_exit
 from dan.buildq.slot.run_tool import run_tool
+from dan.buildq.slot.ticket_env import TicketEnv
 from dan.model.errors import ToolNotFound
 from dan.model.process import Result
 from dan.testing.buildq import locked
@@ -80,7 +81,8 @@ def test_grant(ports, world, cargo, case, capsys):
     assert row["warm_lock"] == (None if case in ("outside", "warming") else str(lock))
     assert ports.clock.now() >= row["started"] >= row["submitted"] + .4
     assert not row["fallback"] and world.files.info(path).mode == 0o600
-    assert ports.env["CODETEAM_SLOT_HELD"] == "1"
+    assert ports.env[TicketEnv.HELD] == "1"
+    assert ports.env[TicketEnv.TICKET] == row["ticket"]
     if case == "slow":
         assert sum(p.invocation.argv[0] == "launch" for p in ports.proc.processes.values()) == 1
     err = capsys.readouterr().err
@@ -94,14 +96,16 @@ def test_grant(ports, world, cargo, case, capsys):
 
 
 @pytest.mark.parametrize("args,env", [
-    (["build"], {"CODETEAM_SLOT_HELD":"1"}), (["build"], {"CODETEAM_BUILDQ_TICKET":"x"}),
-    (["clippy", "--version"], {}), (["build", "--help"], {}), (["check", "-V"], {})])
-def test_direct(ports, cargo, args, env):
+    pytest.param(["clippy", "--version"], {}, id="clippy-version"),
+    pytest.param(["build", "--help"], {}, id="build-help"),
+    pytest.param(["check", "-V"], {}, id="check-version"),
+])
+def test_direct(ports, world, cargo, args, env):
     ports.env.update(env)
     assert command(ports, "cargo", args) == [cargo, *args]
+    assert not world.files.glob(world.q, "*.json")
     assert ports.env.items() >= env.items()
     assert execute(ports, cargo, args, 7) == 7
-    assert not ports.files.glob(ports.root / "run/queue", "*.json")
 
 
 @pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator"])

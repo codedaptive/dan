@@ -108,6 +108,10 @@ prints the bytes freed per folder and in total.
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
     `fallback: true` (only while it is still `queued`) and execs `run_tool.py` on the job file it wrote, which runs the tool (`xcodebuild` under the silence watch) and
     records its exit, so the job ends `done`.
+    The fallback never applies to `codeteam-slot --always`. An `--always` call runs its command at most once and never
+    unqueued. Exit 7 means no completed run: its `ccdan slot:` line says either that the command did not start, or that
+    it started and was stopped, so a retry is not known to be safe. A grant that arrives as the deadline passes exits 4
+    and the call frees the slot at once. A held flag alone never grants a turn: only a verified running ticket does.
     It reads a blank `CODETEAM_BUILDQ_START_WAIT`, `CODETEAM_BUILDQ_TICK`, `CODETEAM_BUILDQ_STALE` or
     `CODETEAM_JOBS_PER_SLOT` as unset (the default); any other value it cannot read as a number is an error.
   - `zone-tool job submit`: the same three, and the stale heartbeat counts during `--wait` too, while the job is still

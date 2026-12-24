@@ -1,11 +1,8 @@
-"""Supervise the slot tool and forward delayed terminal signals."""
-POLL = 0.5  # seconds between checks for a due INT or QUIT while the tool runs
+POLL = 0.5
 
 
 def run_tool(ports, signals, tool: str, args: list[str]) -> int:
-    """The tool's raw return code (minus the signal number when a signal killed it); stdin, stdout and stderr are
-    inherited."""
-    child = ports.proc.start_job([tool, *args], stream=False)
+    child = ports.proc.start_job([tool, *args], stream=False, env=ports.env)
     signals.started(child)
     while True:
         t = ports.clock.monotonic()

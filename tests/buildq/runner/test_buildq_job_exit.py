@@ -4,6 +4,7 @@ import json
 import pytest
 from dan.buildq.runner import runner_reconcile
 from dan.buildq.runner.runner import Runner
+from dan.buildq.slot.slot_always import SlotAlways
 from dan.testing.buildq import child
 
 
@@ -82,6 +83,25 @@ def test_tick_queued_run_submitter(world, runner, ports, submitter, expected_sta
     saved = world.read("T")
     assert saved["state"] == expected_state
     assert saved["reason"] == reason
+
+
+@pytest.mark.parametrize("state,exit_code", [
+    pytest.param("done", 0, id="always-done-zero"),
+    pytest.param("done", 3, id="always-done-nonzero"),
+    pytest.param("running", None, id="always-running-live-holder"),
+])
+def test_tick_always_slot(world, runner, ports, state, exit_code):
+    holder = child(ports.proc, 0, 60)
+    world.put("T", kind="slot", state=state, pid=holder, tool="test-child", command=["test-child"],
+              started=ports.clock.now(), finished=ports.clock.now() if state == "done" else None,
+              exit=exit_code, cost=1, **{SlotAlways.JOB_FLAG: True})
+    before = sum(p.invocation.argv == ("test-child",) for p in ports.proc.processes.values())
+    assert before == 1
+    runner.tick()
+    saved = world.read("T")
+    assert (saved["state"], saved["exit"]) == (state, exit_code)
+    assert sum(p.invocation.argv == ("test-child",) for p in ports.proc.processes.values()) == before
+    assert world.files.glob(world.q, "*.json") == [world.q / "T.json"]
 
 
 @pytest.mark.parametrize("kind, initial_state, fallback, expected_state, expected_start, reason", [

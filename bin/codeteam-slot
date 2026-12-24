@@ -4,7 +4,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-from buildq.slot.wiring import LocalSlot, exit_like_tool
+from buildq.slot.wiring import LocalSlot, exit_like_tool, tool_signals
+from dan.buildq.slot.slot_always import SlotAlways
 from dan.buildq.slot.client import command
 from dan.buildq.slot.served import Served
 from dan.model.errors import QueueUnavailable, ToolNotFound
@@ -12,6 +13,9 @@ from dan.model.errors import QueueUnavailable, ToolNotFound
 if __name__ == "__main__":
     name, args = sys.argv[1], sys.argv[2:]
     ports = LocalSlot(ROOT)
+    if name == SlotAlways.VERB:
+        from dan.buildq.slot.run_always import run_always
+        exit_like_tool(ports, run_always(ports, tool_signals(ports), args))
     try:
         argv = command(ports, name, args)
     except Served as error:

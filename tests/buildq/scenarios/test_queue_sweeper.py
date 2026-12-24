@@ -4,12 +4,17 @@ import json
 import signal
 from pathlib import Path
 
+import pytest
+
+from dan.buildq.slot.slot_always import SlotAlways
 from dan.buildq.watchdog.sweep_queue import sweep_queue
 from dan.model.process import Result
 from dan.testing.buildq import child, job, process_listing
 
 
-def test_sweep_duplicates_and_orphans(ports, tmp_path, monkeypatch):
+@pytest.mark.parametrize('always', [pytest.param(False, id='ordinary-duplicate'),
+                                    pytest.param(True, id='always-not-stopped')])
+def test_sweep_duplicates_and_orphans(ports, tmp_path, monkeypatch, always):
     files, proc = ports.files, ports.proc
     process_listing(proc)
     now = ports.clock.now()
@@ -28,6 +33,8 @@ def test_sweep_duplicates_and_orphans(ports, tmp_path, monkeypatch):
         ticket = str(number)
         row = job(ticket, state=state, kind=kind, pid=pid, tool=tool, submitted=now + offset,
                   command=["cargo", command], worktree=tree)
+        if pid == old and always:
+            row[SlotAlways.JOB_FLAG] = True
         files.write_atomic(tmp_path / f"{ticket}.json", json.dumps(row))
 
     def cancel(call):
@@ -47,7 +54,10 @@ def test_sweep_duplicates_and_orphans(ports, tmp_path, monkeypatch):
     assert listed[0] == gone and len(listed) == 9
     lines = sweep_queue(ports, tmp_path)
     assert json.loads(files.read_text(tmp_path / "1.json"))["state"] == "broken"
-    assert proc.wait(old) == -signal.SIGTERM
+    if always:
+        assert proc.pid_alive(old)
+    else:
+        assert proc.wait(old) == -signal.SIGTERM
     assert all(proc.pid_alive(pid) for pid in (new, other, reused1, reused2, wrong))
     assert json.loads(files.read_text(tmp_path / "5.json"))["state"] == "queued"
     assert not any("hhhhhh" in line for line in lines)

@@ -1,68 +1,102 @@
 # codechi:test zit
 import pytest
+
 from dan.buildq.slot.client import command
+from dan.buildq.slot.slot_always import SlotAlways
+from dan.buildq.slot.ticket_env import TicketEnv
+from dan.testing.buildq import child, process_listing
 
 
-@pytest.mark.parametrize(
-    "marker,value",
-    [("CODETEAM_SLOT_HELD", "1"), ("CODETEAM_BUILDQ_TICKET", "ticket-1")],
-)
-@pytest.mark.parametrize(
-    "tool,calls,expected",
-    [
-        ("cargo", [["build"], ["test"]], ["build", "test"]),
-        ("swift", [["build", "-j", "2"], ["test", "-j", "2"]],
-         ["build -j 2", "test -j 2"]),
-        ("xcodebuild", [["-scheme", "S", "build", "-jobs", "2"],
-                        ["-scheme", "S", "test", "-jobs", "2"]],
-         ["-scheme S build -jobs 2", "-scheme S test -jobs 2"]),
-    ],
-    ids=["cargo", "swift", "xcodebuild"],
-)
-def test_nested_builds_use_parent_slot(ports, tmp_path, marker, value, tool, calls, expected):
-    stub = tmp_path / "stub"
+@pytest.mark.parametrize('case,expected_turns', [
+    pytest.param('held', ['cargo', 'cargo'], id='held-alone-takes-turn'),
+    pytest.param('unverified', ['cargo', 'cargo'], id='unverified-ticket'),
+    pytest.param('verified', [], id='verified-ticket'),
+])
+@pytest.mark.parametrize('tool,calls,expected', [
+    pytest.param('cargo', [['build'], ['test']], ['build', 'test'], id='cargo'),
+    pytest.param('swift', [['build', '-j', '2'], ['test', '-j', '2']],
+                 ['build -j 2', 'test -j 2'], id='swift'),
+    pytest.param('xcodebuild', [['-scheme', 'S', 'build', '-jobs', '2'],
+                               ['-scheme', 'S', 'test', '-jobs', '2']],
+                 ['-scheme S build -jobs 2', '-scheme S test -jobs 2'], id='xcodebuild'),
+])
+def test_nested_builds_use_parent_slot(ports, world, tmp_path, case, expected_turns, tool, calls, expected):
+    stub = tmp_path / 'stub'
     ports.files.ensure_folder(stub)
     fake = stub / tool
     ports.files.write_atomic(fake, tool, mode=0o755)
-    queue = tmp_path / "queue"
-    ports.files.ensure_folder(queue)
-    ports.env.update({"PATH": str(stub), "CODETEAM_QUEUE_DIR": str(queue), marker: value})
-    commands = [command(ports, tool, args) for args in calls]
-    assert [" ".join(argv[argv.index(str(fake)) + 1:]) for argv in commands] == expected
-    assert ports.files.glob(queue, "*.json") == []
-    if tool == "xcodebuild":
-        assert len(commands) == 2
-        assert all(argv[:2] == [ports.python, str(ports.root / "bin/buildq/slot/xcodebuild_watch.py")] for argv in commands)
+    ports.env.update({'PATH': str(stub), 'CODETEAM_QUEUE_DIR': str(world.q)})
+    if case == 'held':
+        ports.env[TicketEnv.HELD] = '1'
+    else:
+        ports.env[TicketEnv.RUNNER_TICKET] = 'ticket-1'
+    if case == 'verified':
+        holder = child(ports.proc, 0, 60)
+        ports.pid = child(ports.proc, 0, 60)
+        ports.proc.processes[ports.pid].parent = holder
+        process_listing(ports.proc)
+        world.put('ticket-1', kind='slot', state='running', pid=holder)
+    world.files.lock(world.q / '.runner.lock')
+    world.write(world.beat, {'beat': ports.clock.now()})
+    ports.env['CODETEAM_BUILDQ_TICK'] = '0.1'
+    commands = []
+    for index, args in enumerate(calls):
+        ports.ticket_suffix = lambda: str(index)
+        if expected_turns:
+            def grant():
+                for path in world.files.glob(world.q, '*.json'):
+                    row = world.read(path.stem)
+                    if row['state'] == 'queued':
+                        world.write(path, row | {'state': 'running', 'started': ports.clock.now()})
+            ports.clock.call_later(0.5, grant)
+        commands.append(command(ports, tool, args))
+    assert [' '.join(argv[argv.index(str(fake)) + 1:]) for argv in commands] == expected
+    files = world.files.glob(world.q, '*.json')
+    assert len(files) == (len(calls) if expected_turns else 1 if case == 'verified' else 0)
+    if expected_turns:
+        assert all(argv[0] == ports.python and 'run_tool.py' in argv[1] for argv in commands)
+    elif tool == 'xcodebuild':
+        assert all(argv[:2] == [ports.python, str(ports.root / 'bin/buildq/slot/xcodebuild_watch.py')] for argv in commands)
     else:
         assert all(argv[0] == str(fake) for argv in commands)
 
 
-@pytest.mark.parametrize(
-    "jin2,related,stamp,has_pid,expected_calls",
-    [(True, True, 0, True, []), (False, True, 0, True, ["ccjin"]), (True, False, 0, True, ["ccjin"]),
-     (True, True, -10, True, ["ccjin"]), (True, True, 0, False, ["ccjin"])],
-    ids=["jin2-ancestor", "not-jin2", "jin2-unrelated", "jin2-reused-pid", "jin2-no-pid"],
-)
-def test_ccjin_uses_only_its_own_runner_ticket(ports, tmp_path, monkeypatch, jin2, related, stamp, has_pid,
-                                               expected_calls):
-    import json
-    from dan.buildq.slot import admission
-    from dan.testing.buildq import child, process_listing
-
+@pytest.mark.parametrize('jin2,always,related,stamp,has_pid,ticket_key,expected_calls', [
+    pytest.param(True, False, True, 0, True, TicketEnv.RUNNER_TICKET, [], id='jin2-ancestor'),
+    pytest.param(False, False, True, 0, True, TicketEnv.RUNNER_TICKET, ['ccjin'], id='ordinary-ancestor'),
+    pytest.param(True, False, False, 0, True, TicketEnv.RUNNER_TICKET, ['ccjin'], id='jin2-unrelated'),
+    pytest.param(True, False, True, -10, True, TicketEnv.RUNNER_TICKET, ['ccjin'], id='jin2-reused-pid'),
+    pytest.param(True, False, True, 0, False, TicketEnv.RUNNER_TICKET, ['ccjin'], id='jin2-no-pid'),
+    pytest.param(False, True, True, 0, True, TicketEnv.RUNNER_TICKET, [], id='always-ancestor'),
+    pytest.param(False, True, False, 0, True, TicketEnv.RUNNER_TICKET, ['ccjin'], id='always-unrelated'),
+    pytest.param(False, True, True, 0, True, TicketEnv.TICKET, [], id='always-slot-ticket'),
+])
+def test_ccjin_uses_only_its_own_runner_ticket(ports, world, jin2, always, related, stamp, has_pid,
+                                               ticket_key, expected_calls):
     job_pid = child(ports.proc, 0, 60)
     middle = child(ports.proc, 0, 60)
     ports.proc.processes[middle].parent = job_pid if related else 1
     ports.pid = child(ports.proc, 0, 60)
     ports.proc.processes[ports.pid].parent = middle
     process_listing(ports.proc)
-    ticket = "ticket-1"
-    queue = tmp_path / "queue"
-    ports.files.ensure_folder(queue)
-    job = dict(state="running", jin2=jin2, pid=job_pid if has_pid else None, started=ports.clock.now() + stamp)
-    ports.files.write_text(queue / f"{ticket}.json", json.dumps(job))
-    ports.env.update(ZONE_CCJIN="/tools/ccjin", CODETEAM_QUEUE_DIR=str(queue), CODETEAM_BUILDQ_TICKET=ticket)
-    calls = []
-    monkeypatch.setattr(admission, "wait_for_turn", lambda p, name, args, **kwargs: calls.append(name))
-    args = ["prove", "--level", "zut"]
-    assert command(ports, "ccjin", args) == ["/tools/ccjin", *args]
-    assert calls == expected_calls
+    world.put('ticket-1', state='running', jin2=jin2, pid=job_pid if has_pid else None,
+              started=ports.clock.now() + stamp, **{SlotAlways.JOB_FLAG: always})
+    ports.env.update({'ZONE_CCJIN': '/tools/ccjin', 'CODETEAM_QUEUE_DIR': str(world.q), ticket_key: 'ticket-1'})
+    world.files.lock(world.q / '.runner.lock')
+    world.write(world.beat, {'beat': ports.clock.now()})
+    ports.env['CODETEAM_BUILDQ_TICK'] = '0.1'
+    if expected_calls:
+        def grant():
+            path, = [p for p in world.files.glob(world.q, '*.json') if p.stem != 'ticket-1']
+            row = world.read(path.stem)
+            world.write(path, row | {'state': 'running', 'started': ports.clock.now()})
+        ports.clock.call_later(0.5, grant)
+    args = ['prove', '--level', 'zut']
+    argv = command(ports, 'ccjin', args)
+    if expected_calls:
+        assert argv[0] == ports.python and 'run_tool.py' in argv[1]
+        assert argv[3:] == ['/tools/ccjin', *args]
+        assert len(world.files.glob(world.q, '*.json')) == 1 + len(expected_calls)
+    else:
+        assert argv == ['/tools/ccjin', *args]
+        assert len(world.files.glob(world.q, '*.json')) == 1

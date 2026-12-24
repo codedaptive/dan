@@ -1,6 +1,8 @@
 # codechi:test zit
 import pytest
 from dan.buildq.slot.client import command
+from dan.buildq.slot.ticket_env import TicketEnv
+from dan.testing.buildq import child
 
 
 @pytest.mark.parametrize(
@@ -14,17 +16,22 @@ from dan.buildq.slot.client import command
         ("jj-integration", "0", "0"),
     ],
 )
-def test_slot_cargo_incremental(ports, tmp_path, tree, given, expected):
+def test_slot_cargo_incremental(ports, world, tmp_path, tree, given, expected):
     stub = tmp_path / "stub"
     ports.files.ensure_folder(stub)
     cargo = stub / "cargo"
     ports.files.write_atomic(cargo, "cargo", mode=0o755)
+    holder = child(ports.proc, 0, 60)
+    ports.pid = child(ports.proc, 0, 60)
+    ports.proc.processes[ports.pid].parent = holder
+    world.put("parent", kind="slot", state="running", pid=holder)
     env = {
         "PATH": f"{stub}:/usr/bin:/bin",
         "HOME": str(tmp_path),
         "GIT_CEILING_DIRECTORIES": str(tmp_path),
-        "CODETEAM_QUEUE_DIR": str(tmp_path / "run" / "queue"),
-        "CODETEAM_BUILDQ_TICKET": "t1",
+        "CODETEAM_QUEUE_DIR": str(world.q),
+        TicketEnv.HELD: "1",
+        TicketEnv.TICKET: "parent",
         "RECORD": str(tmp_path / "record"),
     }
     if given is not None:
