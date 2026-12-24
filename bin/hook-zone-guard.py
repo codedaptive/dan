@@ -3,7 +3,10 @@ import os
 import sys
 
 if __name__ == "__main__":
-    from dan.paths.env_name import env_name
+    try:
+        from dan.paths.env_name import env_name
+    except ImportError:
+        raise SystemExit(0)
 
     if os.environ.get(env_name("CODETEAM_SESSION")):
         from dan.hooks.zone_guard.log import log

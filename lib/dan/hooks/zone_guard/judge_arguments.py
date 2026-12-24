@@ -5,7 +5,7 @@ from dan.hooks.words.substitutions import substitutions
 from dan.hooks.zone_guard.argument_commands import ESCAPE, argument_commands
 from dan.hooks.zone_guard.check_command_word import INPUT
 from dan.hooks.zone_guard.check_git import check_git
-from dan.hooks.zone_guard.filled_template import FILLED
+from dan.hooks.zone_guard.filled import FILLED
 from dan.hooks.zone_guard.judged_part import judged_part
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
 from dan.hooks.zone_guard.rewritten_program import rewritten_program

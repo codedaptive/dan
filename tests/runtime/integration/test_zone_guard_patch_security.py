@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 from dan.paths.env_name import env_name
 import json
 import os

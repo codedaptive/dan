@@ -1,12 +1,26 @@
 import os
 
 from dan.hooks.words.cargo_subcommand import cargo_subcommand
-from dan.hooks.words.config import TEST_ROUTE
-from dan.model.errors import Denied
-from dan.hooks.zone_guard.jin_team import refuse_direct_run
+from dan.hooks.words.config import PKG_ROUTE, TEST_ROUTE
+from dan.hooks.zone_guard.jin_team import PROVE, jin_team, refuse_direct_run
 from dan.hooks.zone_guard.runner_only_refusal import runner_only_refusal
+from dan.model.errors import Denied
 
 _TEST_HELPERS = ("moot-test-xcode.py", "swift-test-xcode", "moot-test")
+
+
+def _make(ctx, cmd: str, args: list[str]) -> None:
+    if any(a in ("-n", "--dry-run", "--just-print", "--recon", "-q", "--question") for a in args):
+        return
+    runner_only_refusal(ctx, cmd, args)
+    targets = [a for a in args if not a.startswith("-") and "=" not in a]
+    if "zone-test" not in targets or not ctx.state.AGENT_ID or ctx.state.AGENT_TYPE == "test-runner":
+        return
+    restriction = "`make zone-test` (the whole zone suite) is the coordinator's"
+    if jin_team(ctx):
+        raise Denied(f"{PKG_ROUTE}Run tests only through {PROVE}. {restriction}; "
+                     "this restriction is never lifted for a subagent.")
+    raise Denied(f"{TEST_ROUTE}{restriction}; a subagent runs only the tests its brief names, with `make zone-test-one`")
 
 
 def check_test_route(ctx, words: list[str], cwd: str | None) -> None:
@@ -16,14 +30,7 @@ def check_test_route(ctx, words: list[str], cwd: str | None) -> None:
     if cmd == "cargo" and cargo_subcommand(args) == "bench":
         why = "cargo bench"
     elif cmd in ("make", "gmake"):
-        if any(a in ("-n", "--dry-run", "--just-print", "--recon", "-q", "--question") for a in args):
-            return
-        runner_only_refusal(ctx, cmd, args)
-        targets = [a for a in args if not a.startswith("-") and "=" not in a]
-        if "zone-test" in targets and ctx.state.AGENT_ID and ctx.state.AGENT_TYPE != "test-runner":
-            refuse_direct_run(ctx, cwd, words)
-            raise Denied(TEST_ROUTE + "`make zone-test` (the whole zone suite) is the coordinator's; a subagent "
-                         "runs only the tests its brief names, with `make zone-test-one`")
+        _make(ctx, cmd, args)
     elif cmd == "zone-tool":
         runner_only_refusal(ctx, cmd, args)
     elif cmd in _TEST_HELPERS or words[0].endswith("/moot-test") or (
