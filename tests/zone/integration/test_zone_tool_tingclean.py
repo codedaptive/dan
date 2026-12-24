@@ -14,21 +14,34 @@ def test_make_tingclean_and_clean(tmp_path):
     home.mkdir()
     log = tmp_path / "ccting.log"
     stub = tmp_path / "ccting-stub"
-    stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$TING_LOG"\n', encoding="utf-8")
+    stub.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$TING_LOG"\n'
+        'if [ "$1" = project ] && [ "$2" = list ]; then cat "$TING_PROJECTS"; exit 0; fi\n'
+        'if [ "$1" = project ] && [ "$2" = remove ] && [ "$3" = "$TING_REOPEN_ROOT" ]; then\n'
+        '  cp "$TING_REOPEN_RECORD" "$3/.ccting/writer.pid"\nfi\n', encoding="utf-8",
+    )
     stub.chmod(0o755)
     (tmp_path / "ccting").symlink_to(stub)
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "HOME": str(home), "TMPDIR": str(tmp_path),
-        "CODETEAM_CCTING": str(stub), "TING_LOG": str(log),
-        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+        "CODETEAM_CCTING": str(stub), "TING_LOG": str(log), "CODETEAM_QUEUE_DIR": str(tmp_path / "queue"),
+        "TING_PROJECTS": str(tmp_path / "projects.json"), "TING_REOPEN_ROOT": str(tmp_path / "J"),
+        "TING_REOPEN_RECORD": str(tmp_path / "reopen.json"), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_AUTHOR_NAME": "Fixture", "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+        "GIT_COMMITTER_NAME": "Fixture", "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
     }
     assert not {"MAKEFILES", "CODETEAM_HOME", "ZONE_TOOL", "PYTHONPATH"} & env.keys()
-    checkouts = [tmp_path / name for name in ("A", "B", "C", "D", "E", "F", "G", "H", "I")]
+    checkouts = [tmp_path / name for name in ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M")]
     for checkout in checkouts:
         checkout.mkdir()
         subprocess.run(["git", "init", "-q", str(checkout)], env=env, check=True, capture_output=True, timeout=20)
+        (checkout / ".gitignore").write_text("/.ccting/\n/target/\n/subfolder/\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(checkout), "add", ".gitignore"], env=env, check=True, capture_output=True, timeout=20)
+        subprocess.run(["git", "-C", str(checkout), "commit", "-qm", "fixture"], env=env, check=True, capture_output=True, timeout=20)
 
-    a, b, c, d, e, f, g, h, i = checkouts
+    a, b, c, d, e, f, g, h, i, j, k, l, m = checkouts
+    (tmp_path / "queue").mkdir()
+    (tmp_path / "projects.json").write_text(json.dumps({"projects": [{"root": str(p)} for p in (a, e, h, j, l, m)]}))
     ting_ignore = "# Ting data files — local to each machine, not for committing; `*` ignores this folder, this file included.\n*\n".encode()
     child = subprocess.Popen([sys.executable, "-c", "pass"], env=env)
     assert child.wait(timeout=20) == 0
@@ -90,7 +103,7 @@ def test_make_tingclean_and_clean(tmp_path):
     assert {p.name: p.read_bytes() for p in (b / ".ccting").iterdir()} == before_b
     assert (tmp_path / ".ccting/ccting.db").read_bytes() == b"parent"
     assert (state / "state").read_bytes() == b"home"
-    assert log.read_text().splitlines() == [f"project remove {a}"]
+    assert log.read_text().splitlines() == ["project list --json", f"project remove {a}"]
 
     second = make(a, "tingclean")
     assert second.returncode == 0, second.stderr
@@ -109,7 +122,7 @@ def test_make_tingclean_and_clean(tmp_path):
     assert (f / ".ccting/ccting.db").read_bytes() == b"foreign db"
     assert (f / ".ccting/ccting-search-other.db").read_bytes() == b"foreign search"
     assert (f / ".ccting/.gitignore").read_bytes() == b"*"
-    assert log.read_text().splitlines() == [f"project remove {a}"]
+    assert log.read_text().splitlines() == ["project list --json", f"project remove {a}"]
 
     (a / ".ccting/ccting.db").write_bytes(b"fresh")
     fresh = {str(p.relative_to(a / ".ccting")): (
@@ -122,7 +135,7 @@ def test_make_tingclean_and_clean(tmp_path):
         ("link", os.readlink(p)) if p.is_symlink() else ("dir",) if p.is_dir() else ("file", p.read_bytes())
     ) for p in (a / ".ccting").rglob("*")} == fresh
     assert {p.name: p.read_bytes() for p in (b / ".ccting").iterdir()} == before_b
-    assert log.read_text().splitlines() == [f"project remove {a}"]
+    assert log.read_text().splitlines() == ["project list --json", f"project remove {a}"]
 
     (e / ".ccting").mkdir()
     writer = json.dumps({"pid": child.pid, "mode": "builder", "root": str(e), "stateDir": "state"})
@@ -144,12 +157,12 @@ def test_make_tingclean_and_clean(tmp_path):
     assert outside_clean.returncode == 0, outside_clean.stderr
     assert not (e / "target").exists()
     assert {p.name: p.read_bytes() for p in (e / ".ccting").iterdir()} == kept
-    assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}"]
+    assert log.read_text().splitlines() == ["project list --json", f"project remove {a}", "project list --json", f"project remove {e}"]
 
     tables = ("_storagekit_audit", "_storagekit_blobs", "_storagekit_migrations", "edge_overrides", "edges", "files",
               "hidden_totals", "name_segment_vocab", "nodes", "path_tombstones", "project_metadata",
               "reference_overrides", "search_lengths", "search_terms", "synthesis_inputs", "unresolved_refs")
-    for checkout, names in ((g, ("users",)), (h, tables), (i, tables)):
+    for checkout, names in ((g, ("users",)), (h, tables), (i, tables), (j, tables), (k, tables), (l, tables), (m, tables)):
         (checkout / ".ccting").mkdir()
         (checkout / ".ccting/.gitignore").write_bytes(ting_ignore)
         db = sqlite3.connect(checkout / ".ccting/ccting.db")
@@ -164,7 +177,7 @@ def test_make_tingclean_and_clean(tmp_path):
     assert "not proven" in foreign_idle.stderr
     assert (g / ".ccting/ccting.db").read_bytes() == foreign_db
     assert (g / ".ccting/.gitignore").read_bytes() == ting_ignore
-    assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}"]
+    assert log.read_text().splitlines() == ["project list --json", f"project remove {a}", "project list --json", f"project remove {e}"]
 
     idle_size = (h / ".ccting/ccting.db").stat().st_size
     idle = make(h, "tingclean")
@@ -172,7 +185,8 @@ def test_make_tingclean_and_clean(tmp_path):
     assert f"tingclean: {idle_size} bytes reclaimed from {h / '.ccting'}" in idle.stdout
     assert not (h / ".ccting/ccting.db").exists()
     assert (h / ".ccting/.gitignore").read_bytes() == ting_ignore
-    assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}", f"project remove {h}"]
+    assert log.read_text().splitlines() == ["project list --json", f"project remove {a}", "project list --json", f"project remove {e}",
+                                           "project list --json", f"project remove {h}"]
 
     held_path = i / ".ccting/ccting.db"
     held_bytes = held_path.read_bytes()
@@ -187,7 +201,55 @@ def test_make_tingclean_and_clean(tmp_path):
         assert "open" in held.stderr
         assert held_path.read_bytes() == held_bytes
         assert (i / ".ccting/.gitignore").read_bytes() == ting_ignore
-        assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}", f"project remove {h}"]
+        assert log.read_text().splitlines() == ["project list --json", f"project remove {a}", "project list --json", f"project remove {e}",
+                                           "project list --json", f"project remove {h}"]
     finally:
         holder.terminate()
         holder.communicate(timeout=20)
+
+    reopened_before = {p.name: p.read_bytes() for p in (j / ".ccting").iterdir()}
+    reopened_child = subprocess.Popen(
+        [sys.executable, "-u", "-c", "import sys; print('ready'); sys.stdin.read()"], env=env,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    try:
+        assert reopened_child.stdout.readline().strip() == "ready"
+        record = {"pid": reopened_child.pid, "root": str(j), "mode": "builder", "stateDir": "state"}
+        (tmp_path / "reopen.json").write_text(json.dumps(record), encoding="utf-8")
+        reopened = make(j, "tingclean")
+        assert reopened.returncode != 0
+        assert "reopened" in reopened.stderr
+        assert {name: (j / ".ccting" / name).read_bytes() for name in reopened_before} == reopened_before
+        assert json.loads((j / ".ccting/writer.pid").read_text()) == record
+    finally:
+        reopened_child.terminate()
+        reopened_child.communicate(timeout=20)
+
+    expected_log = ["project list --json", f"project remove {a}", "project list --json", f"project remove {e}",
+                    "project list --json", f"project remove {h}", "project list --json", f"project remove {j}"]
+    assert log.read_text().splitlines() == expected_log
+    unregistered_before = {p.name: p.read_bytes() for p in (k / ".ccting").iterdir()}
+    unregistered = make(k, "tingclean")
+    assert unregistered.returncode != 0
+    assert "not registered" in unregistered.stderr
+    assert {p.name: p.read_bytes() for p in (k / ".ccting").iterdir()} == unregistered_before
+    expected_log.append("project list --json")
+    assert log.read_text().splitlines() == expected_log
+
+    (l / "untracked.txt").write_bytes(b"work")
+    dirty_before = {p.name: p.read_bytes() for p in (l / ".ccting").iterdir()}
+    dirty = make(l, "tingclean")
+    assert dirty.returncode != 0
+    assert "not quiesced" in dirty.stderr
+    assert {p.name: p.read_bytes() for p in (l / ".ccting").iterdir()} == dirty_before
+    assert log.read_text().splitlines() == expected_log
+
+    job = dict(ticket="active", kind="test", state="running", submitted=1, key="k", command=["test"],
+               worktree=str(m), test_flags=[], record="record", **{"class": "dev"})
+    (tmp_path / "queue/active.json").write_text(json.dumps(job), encoding="utf-8")
+    active_before = {p.name: p.read_bytes() for p in (m / ".ccting").iterdir()}
+    active = make(m, "tingclean")
+    assert active.returncode != 0
+    assert "not quiesced" in active.stderr
+    assert {p.name: p.read_bytes() for p in (m / ".ccting").iterdir()} == active_before
+    assert log.read_text().splitlines() == expected_log
