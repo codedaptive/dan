@@ -5,14 +5,17 @@ from dan.model.errors import JjError
 
 _WUJI_TRAILER = re.compile(r"Wuji-[\w-]+: ")
 _REQUEST = re.compile(r"- \S+: \S.*")
+_TRAILER = re.compile(r"[\w-]+: ")
 
 
 def _split_squash(squash_message: str) -> tuple[str, list[str], list[str]]:
     text = squash_message.strip()
     paragraphs = text.split("\n\n")
     tail = paragraphs.pop().splitlines()
-    if not tail or not _WUJI_TRAILER.match(tail[-1]):
+    wuji = [index for index, line in enumerate(tail) if _WUJI_TRAILER.match(line)]
+    if not wuji or not all(_TRAILER.match(line) for line in tail[wuji[-1]:]):
         return text, [], []
+    del tail[wuji[-1] + 1:]
     while tail and _WUJI_TRAILER.match(tail[-1]):
         tail.pop()
     head = paragraphs[-1].splitlines() if paragraphs else []
