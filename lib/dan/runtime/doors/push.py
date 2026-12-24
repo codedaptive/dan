@@ -5,10 +5,7 @@ from dan.ports.session import Session
 from dan.runtime.lanes import Lanes
 from dan.runtime.output import Output
 from dan.runtime.records import Records
-from dan.runtime.say import Say
-from dan.runtime.sleep import Sleep
 from dan.runtime.worktrees import Worktrees
-from dan.seat.seat_display import seat_display
 
 import sys
 from datetime import datetime
@@ -26,6 +23,7 @@ from dan.runtime.doors.checks import (
     unit_worktree,
     walls_refusals,
 )
+from dan.runtime.doors.post_pushed import post_pushed
 from dan.runtime.doors.squash import (
     carried_trailers,
     originals,
@@ -66,8 +64,6 @@ def cmd_push_up(session: Session, t, args):
         require_record(ports, t, wt, args.lane)
     prior = team.get("features", {}).get(f)
     if prior and prior.get("state") != "lanes" and not t.lab:
-        # CW2: a commit filed under a feature that has moved on is invisible to
-        # integrate, register and promote, and sticks on exchange.
         sys.exit(f"feature {f} has moved on to {prior['state']}; push this work under a new feature name")
     rng = push_range(ports, wt, tgt, args.lane)
     body = originals(ports, wt, rng)
@@ -76,30 +72,19 @@ def cmd_push_up(session: Session, t, args):
                                                                        *carried_trailers(ports, wt, rng)]))
     if new is None:
         sys.exit(f"{tgt} has moved since your last pull-down. Run:\n  {t.cmd('pull-down')} {args.lane}")
-    git(ports, wt, "merge", "--no-edit", "-q", tgt)      # same files: keeps the lane in step
+    git(ports, wt, "merge", "--no-edit", "-q", tgt)
     Worktrees.backup(session, t, t.prefix + args.lane, tgt)
     rec = feature_rec(team, f)
     if args.lane not in rec["lanes"]:
         rec["lanes"].append(args.lane)
     rec["exchange"].append(new)
-    # The python3 and git the gate ran with are part of the record, so a Homebrew upgrade shows up as a
-    # change in the record, not as a failure.
     rec.setdefault("tool_versions", []).append({"commit": new, "python3": Lanes.tool_version(session, "python3"),
                                                 "git": Lanes.tool_version(session, "git")})
     if t.lab:
         rec["state"] = t.base
     Records.save_json(session, t.team_file, team)
     sha = new[:10]
-    coord = seat_display(t.m, args.lane, team["lanes"])
-    Say.post(session, t, t.lane_channel(args.lane), coord, "PUSHED", t.orc_name(),
-         f"{sha} feature {f}: {args.message}")
-    Say.post(session, t, t.general, coord, "PUSHED", t.orc_name(),
-         f"{args.lane} pushed feature {f} to {tgt} as {sha}; lanes waiting on it run pull-down")
-    Sleep.tell_waiting_lanes(session, t, team, f, coord)
-    if t.guard and t.guard in t.assistants and t.guard_per == "push":
-        Say.post(session, t, t.assistant_channel(t.guard), coord, "REQUEST", t.guard,
-             f"review {sha} on {t.exchange}: lane {args.lane}, feature {f}: {args.message}")
-    # The pushed work is accepted on exchange: its request worktrees go now, not at the hourly sweep.
+    post_pushed(session, t, team, args.lane, f, sha, args.message)
     start_sweep(ports, t, args.lane)
     warm_exchange(session, t, args.lane)
     print(f"pushed feature {f} to {tgt} as {sha}", file=session.ports.stdout())

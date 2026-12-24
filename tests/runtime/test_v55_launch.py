@@ -5,7 +5,6 @@ from unittest.mock import Mock
 import pytest
 from dan.model.process import Result
 from dan.runtime.roles import Roles
-from dan.runtime.team import Team
 
 
 @pytest.mark.parametrize("git,ours,ready", [(True, True, True), (False, True, False), (True, False, False)])
@@ -34,21 +33,23 @@ def test_resume_requires_local_transcript(runtime_session, tmp_path, shared_file
     assert ("starting fresh" in capsys.readouterr().out) == (asked and had and not here)
 
 
-@pytest.mark.parametrize("model,name", [("", "Docs"), ("custom", "Docs"),
-                                         pytest.param("", "zone", id="seat-display-zone")])
-def test_launch_target_docs(runtime_session, team, model, name):
+@pytest.mark.parametrize("model,expected", [("", "claude-haiku-4-5"), ("custom", "custom")])
+def test_launch_target_docs(runtime_session, team, model, expected):
     team.assistants = {"Docs": {"agent": "docs"}}
     team.m = {"land": {"docs_model": model, "enabled": True}}
     team.assistant_cwd = lambda name: team.root
     team.lane_permission_mode = "auto"
-    team.lane_classes, team.lane_model, team.lane_effort, team.lane_coder = {}, "model", "", "coder"
-    team.lane_class_of = Team.lane_class_of.__get__(team)
-    team.lane_dir = Team.lane_dir.__get__(team)
-    target = runtime_session.launch_target(team, {"lanes": {"zone": {}}}, name)
-    if name == "zone":
-        assert target[1] == "Coordinator-zone"
-    else:
-        assert target == (team.root, "Docs", "docs", team.home / "roles/Docs.md", "auto", model or "claude-haiku-4-5")
+    assert runtime_session.launch_target(team, {"lanes": {}}, "Docs") == (
+        team.root, "Docs", "docs", team.home / "roles/Docs.md", "auto", expected)
+
+
+def test_launch_target_zone(runtime_session, team):
+    team.assistants = {}
+    team.m = {"land": {"enabled": True}}
+    team.lane_permission_mode = "auto"
+    team.lane_class_of = lambda lane: ("model", "", "coder")
+    assert runtime_session.launch_target(team, {"lanes": {"zone": {}}}, "zone") == (
+        team.root, "Coordinator-zone", "coder", team.home / "roles/zone.md", "auto", "model")
 
 
 def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team):

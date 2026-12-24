@@ -5,7 +5,7 @@ import sys
 
 from dan.runtime.doors.checks import check_feature
 from dan.runtime.git import _git_env
-from dan.seat.seat_display import seat_display
+from dan.manifest.seat_display import seat_display
 
 from .resources import Resources
 from .team import Team

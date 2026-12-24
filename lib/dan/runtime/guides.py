@@ -5,7 +5,7 @@ from dan.ports.session import Session
 from dan.runtime.lanes import Lanes
 from dan.runtime.output import Output
 from dan.runtime.records import Records
-from dan.seat.seat_display import seat_display
+from dan.manifest.seat_display import seat_display
 
 from dan.runtime.git import (
     _git_env,

@@ -7,7 +7,7 @@ from pathlib import Path
 from dan.manifest.landing import land_v55, landing
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
-from dan.seat.seat_display import seat_display
+from dan.manifest.seat_display import seat_display
 
 from .resources import Resources
 

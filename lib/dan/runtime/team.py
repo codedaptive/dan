@@ -6,7 +6,7 @@ from pathlib import Path
 from dan.manifest import reader
 from dan.manifest.launch import expand_value
 from dan.runtime.git import flat, short
-from dan.seat.seat_display import seat_display
+from dan.manifest.seat_display import seat_display
 
 
 class _TeamPaths:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 
-from dan.seat.seat_display import seat_display
+from dan.manifest.seat_display import seat_display
 
 from .resources import Resources
 from .team import Team
