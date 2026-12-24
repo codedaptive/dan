@@ -472,8 +472,9 @@ def test_join_no_jin_rebases_before_tool_check(tmp_path, monkeypatch, capsys):
 ], ids=["broken-base-clean-request", "broken-base-adds-fault", "broken-base-adds-comment", "healthy-base-compare",
         "broken-head"])
 def test_tool_check_own_tree(tmp_path, monkeypatch, base_g, head, expected, mode):
-    if not shutil.which("cctao") or not shutil.which("cargo"):
-        pytest.skip("cctao and cargo must be on PATH")
+    binary = shutil.which("ccwuji")
+    if not binary or not shutil.which("cctao") or not shutil.which("cargo"):
+        pytest.skip("ccwuji, cctao and cargo must be on PATH")
     for key in tuple(os.environ):
         if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
@@ -491,6 +492,8 @@ def test_tool_check_own_tree(tmp_path, monkeypatch, base_g, head, expected, mode
         return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
 
     git("init", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
     (repo / "src").mkdir()
     (repo / "tao.toml").write_text('version = 1\nowner = "t"\nbaseline = ["standard@2"]\n\n[[rule]]\n'
                                    'id = "t-dead-code"\nengine = "clippy"\nkind = "quality"\ncheck = "dead_code"\n'
@@ -498,23 +501,31 @@ def test_tool_check_own_tree(tmp_path, monkeypatch, base_g, head, expected, mode
                                    'fix = "Delete it."\n')
     (repo / "Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\nedition = "2021"\n')
     (repo / ".gitignore").write_text('/target\n/Cargo.lock\n')
-    source = repo / "src/lib.rs"
-    source.write_text(f'pub fn f() -> u32 {{ 1 }}\npub fn g() -> u32 {{ {base_g} }}\n')
+    (repo / "src/lib.rs").write_text(f'pub fn f() -> u32 {{ 1 }}\npub fn g() -> u32 {{ {base_g} }}\n')
     git("add", ".")
     git("commit", "-m", "base")
-    git("branch", "zone/app")
-    source.write_text('pub fn f() -> u32 { 1 }\n' + head)
-    git("add", "src/lib.rs")
-    git("commit", "-m", "request")
+    remote = tmp_path / "origin.git"
+    git("init", "--bare", str(remote))
+    git("remote", "add", "origin", str(remote))
+    git("push", "origin", "main")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
                         '[land]\nenabled = true\nv55 = true\njin = 2\n'
                         '[[lanes]]\nname = "app"\npath = "src"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
     team = ports.team(manifest)
-    team.save_wo({"wo": "R", "zone": "app", "tree": str(repo), "paths": ["src"]})
+    wuji = ports.history.wuji
+    wuji.initialize(repo, "main", "integration", {"app": ["src"]})
+    wuji.zone_folder(repo, "app", tmp_path / "zone-app")
+    request = tmp_path / "wo/app/rwt-R"
+    wuji.request_folder(repo, "app", "rwt-R", request, ("src",))
+    source = request / "src/lib.rs"
+    source.write_text('pub fn f() -> u32 { 1 }\n' + head)
+    wuji.save(request, ("src/lib.rs",), "request")
+    team.save_wo({"wo": "R", "zone": "app", "tree": str(request), "paths": ["src"]})
 
-    code = tool_check(ports, team, repo, "R", [str(source)])
+    code = tool_check(ports, team, request, "R", [str(source)])
     row = json.loads((team.dir / "checks/R.jsonl").read_text().splitlines()[-1])
     assert code == expected
     assert row["exit"] == expected
