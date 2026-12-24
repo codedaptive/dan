@@ -1,0 +1,7 @@
+[marketplaces.dan-toy]
+source_type = "local"
+source = "/WORKSPACE/dan-toy-market"
+
+[plugins."ccdan@dan-toy"]
+enabled = false
+

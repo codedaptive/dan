@@ -1,5 +1,4 @@
 # codechi:test rit
-"""The v2 launch script keeps its original bytes when sharing launch configuration."""
 import json
 import shlex
 
@@ -7,6 +6,7 @@ import shlex
 import pytest
 
 from dan.model.team import Session
+from dan.paths.env_name import env_name
 from dan.team.constants import CT_HOME, V2_DIR
 from dan.team.team import Team
 from dan.testing.team import team_inputs
@@ -28,7 +28,6 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
     script = script.replace("exec claude", "exec <CLAUDE_BIN>")
     words = shlex.split(next(line for line in script.splitlines() if line.startswith("exec ")))
     settings = words[words.index("--settings") + 1]
-    # v1's auto mode prose is v1's text, not this test's subject: only its place in the settings is pinned.
     auto = json.dumps(["$defaults"] + list(team.ports.seats.environment)).replace(str(tmp_path), "<TMP>").replace(str(CT_HOME), "<CT_HOME>")
     settings = settings.replace(auto, "<AUTO_MODE>")
     location = "workcrews/alpha" if key == "alpha" else "design/Orc-Fixture"
@@ -67,9 +66,10 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
         "export EXPANDED=<TMP>/team/shared\n"
         f"export TMPDIR=<TMP>/team/{location}/scratchpad/\n"
         f"export CLAUDE_CODE_TMPDIR=<TMP>/team/{location}/scratchpad\n"
-        f"export GIT_AUTHOR_NAME={display}\nexport GIT_COMMITTER_NAME={display}\nexport CODETEAM_SESSION={key}\n"
-        "export CODETEAM_HOME=<CT_HOME>\nexport CODETEAM_MANIFEST=<TMP>/team.toml\n"
-        "export CODETEAM_CTX_WINDOW=1000000\nexport CODETEAM_MODEL=''\nexport CODETEAM_EFFORT=''\n"
+        f"export GIT_AUTHOR_NAME={display}\nexport GIT_COMMITTER_NAME={display}\nexport {env_name('CODETEAM_SESSION')}={key}\n"
+        f"export {env_name('CODETEAM_HOME')}=<CT_HOME>\nexport {env_name('CODETEAM_MANIFEST')}=<TMP>/team.toml\n"
+        f"export {env_name('CODETEAM_CTX_WINDOW')}=1000000\nexport {env_name('CODETEAM_MODEL')}=''\n"
+        f"export {env_name('CODETEAM_EFFORT')}=''\n"
         "export CODETEAM_RUNTIME=herdr\nexport CODETEAM_BIN=<V2_DIR>/bin/codeteam2\nexport HERDR_AGENT=claude\n"
         f"{extra_env}export MAKEFILES=<CT_HOME>/zone/zone.mk\n"
         'case "${SSH_AUTH_SOCK:-}" in *herdr*|"") s=$(launchctl getenv SSH_AUTH_SOCK 2>/dev/null); '

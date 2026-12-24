@@ -1,0 +1,45 @@
+╭───────────────────────────────────────────────────────────────╮
+│ ✨ Update available! 0.179.0 -> 0.180.0                       │
+│ See https://github.com/openai/codex for installation options. │
+│                                                               │
+│ See full release notes:                                       │
+│ https://github.com/openai/codex/releases/latest               │
+╰───────────────────────────────────────────────────────────────╯
+
+
+  >_ OpenAI Codex (v0.179.0)
+     /WORKSPACE/toy-repo
+  permissions: YOLO mode
+
+
+› Reply with the single word WREN.
+
+
+• WREN
+
+  Worked for 2s • 3:07 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.3-Astra low · /WORKSPACE/toy-repo · Reply with WREN
+  ← for agents · ? for shortcuts

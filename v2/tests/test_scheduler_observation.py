@@ -5,29 +5,7 @@ import unittest
 from dan.scheduler import runtime_tick
 from dan.testing import scheduler as loop
 
-from loop_support import DiskTeam, FakeHerdr, make_runtime, seed_owned  # noqa: E402
-
-
-class ObservationFreshnessFixture:
-    def setUp(self):
-        from itertools import count
-        from unittest.mock import patch
-        self.team = DiskTeam(loop.root, ["a", "b"])
-        self.team.halted = lambda: False
-        self.team.render_roles = lambda: None
-        self.herdr = FakeHerdr({"a": "idle", "b": "idle", "other-team": "working"})
-        seed_owned(self.herdr, self.team)
-        self.store = loop.FakeStore()
-        self.rt = make_runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
-        self.rt.workspace = lambda create=True: "w1"
-        clock = count(2000000000)
-        self.now = lambda: float(next(clock))
-        self.clock_patch = patch.object(loop.clock, "now", self.now)
-        self.clock_patch.start()
-        self.addCleanup(self.clock_patch.stop)
-        self.monotonic_patch = patch.object(loop.clock, "monotonic", self.now)
-        self.monotonic_patch.start()
-        self.addCleanup(self.monotonic_patch.stop)
+from loop_support import ObservationFreshnessFixture
 
 
 class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
@@ -229,25 +207,6 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
             self.rt.tick()
         self.assertEqual(calls, ["a", "b"])
         self.assertEqual([p[0] for p in self.herdr.prompts], ["b"])
-
-    def test_start_uses_fresh_labelled_pane_after_ensure(self):
-        def ensure(session, ws):
-            self.herdr.panes = lambda workspace: [{"pane_id": "new-pane", "label": "a", "tab_id": "t1"}]
-            return "old-pane"
-        self.rt.ensure_pane = ensure
-        self.rt.start(self.team.session("a"), {})
-        self.assertEqual([pane for pane, _ in self.herdr.runs], ["new-pane"])
-
-    def test_start_missing_label_raises_without_typing(self):
-        from dan.model.errors import HerdrError
-        def ensure(session, ws):
-            self.herdr.panes = lambda workspace: []
-            return "old-pane"
-        self.rt.ensure_pane = ensure
-        with self.assertRaises(HerdrError):
-            self.rt.start(self.team.session("a"), {})
-        self.assertEqual(self.herdr.runs, [])
-
 
 # Integration: the session cwd has no .claude, so starting first attempts to render roles.
 class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest.TestCase):

@@ -15,6 +15,7 @@ from dan.policy.unanswered_requests import DAY_S, unanswered_requests
 from dan.team.entries import directory
 
 from .lane_lines import lane_lines
+from .open_prompts import open_prompts
 from .parked_lines import parked_lines
 from .patrol_squash_held import patrol_squash_held
 from .queue_refusals import queue_refusals
@@ -48,8 +49,6 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     now = now or ports.clock.now()
     t, tj = ports.ledger.patrol_team(team), team.team_json()
     pending = {}
-    # per key, pending counts and wake_mail lists the store ts of waiting mail neither ride-along nor FLAG_NO_WAKE:
-    # queued it starts an absent session (runtime_tick, plan); held or behind a no-turn episode it does not, yet counts
     wake_mail = {}
     for m in store.pending(held=True):
         if not m["ride"] and not m["flags"] & FLAG_NO_WAKE:
@@ -79,24 +78,28 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
             continue
         try:
             flags += _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits)
-        except Exception:  # a patrol never fails on one check
+        except Exception:
             pass
     try:
         if directory(ports.files, t.root / "land" / "wo"):
             flags += stalled_work_orders(ports, t.root / "land", status, st, pending, now, idle_min,
                                                  landing=landing, held=held, records=records,
                                                  staged=staged_trees(ports, t, tj["lanes"], held))
-    except Exception:      # a patrol never fails on one check
+    except Exception:
         pass
     flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, landing, now, st, log=log)
     flags += request_age_lines(ports.files, t.root / "land", records, st, now, held)
     try:
         flags += waiting_reviews(ports.files, t.root / "land", now, team.manifest)
-    except Exception:      # a patrol never fails on one check
+    except Exception:
+        pass
+    try:
+        flags += open_prompts(team, status, st, now)
+    except Exception:
         pass
     try:
         flags += queue_refusals(ports.files, t.root / "land", now)
-    except Exception:      # a patrol never fails on one check
+    except Exception:
         pass
     try:
         if directory(ports.files, t.root / "land" / "wo") and not getattr(team, "halted", lambda: False)() \
@@ -113,7 +116,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     flags += patrol_squash_held(ports.files, t, now)
     try:
         flags += exception_lines(team, now)
-    except Exception:      # a patrol never fails on one check
+    except Exception:
         pass
     try:
         branches = ports.ledger.branch_leftovers(t, tj)

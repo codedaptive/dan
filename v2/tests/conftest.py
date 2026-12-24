@@ -12,6 +12,7 @@ time.tzset()
 from types import SimpleNamespace
 
 import pytest
+from dan.paths.env_name import env_name
 from dan.testing.stagger import Clock as Clock
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
@@ -25,8 +26,8 @@ from dan.testing.team import team_inputs as make_inputs
 
 @pytest.fixture(autouse=True)
 def isolate_model_turns(tmp_path, monkeypatch):
-    monkeypatch.setenv("CODETEAM_MODEL_TURNS", str(tmp_path / "model-turns.json"))
-    monkeypatch.setenv("CODETEAM_RESUME_TURN", str(tmp_path / "resume-turn.json"))
+    monkeypatch.setenv(env_name("CODETEAM_MODEL_TURNS"), str(tmp_path / "model-turns.json"))
+    monkeypatch.setenv(env_name("CODETEAM_RESUME_TURN"), str(tmp_path / "resume-turn.json"))
 
 
 @pytest.fixture(autouse=True)
@@ -83,6 +84,59 @@ def docs_dispatch(tmp_path: Path):
                                starts=starts, deliveries=deliveries)
 
     return build
+
+
+@pytest.fixture
+def rollout_stand_in():
+    def copy(codex_home: Path, name: str, lines=None) -> Path:
+        source = Path(__file__).parent / "fixtures/codex/sessions/2026/12/23" / name
+        records = source.read_text().splitlines(keepends=True)
+        path = codex_home / "sessions/2026/12/23" / name
+        loop.write(path, "".join(records[i - 1] for i in lines) if lines is not None else "".join(records))
+        return path
+
+    return copy
+
+
+@pytest.fixture
+def scenario(tmp_path):
+    from dataclasses import replace
+    from functools import partial
+    from unittest.mock import Mock
+    from dan.testing.scheduler_codex import install_record_stand_in, with_typing
+
+    team = FakeTeam(tmp_path, ["a"])
+    team.settings = SimpleNamespace(install_record=install_record_stand_in("/opt/codex/bin/codex"))
+    herdr = with_typing(FakeHerdr({"a": "idle"}), loop.clock)
+    herdr.screen = SCREEN_EMPTY
+    seed_owned(herdr, team)
+    team.state["a"]["sid"] = "T"
+    store = loop.FakeMailStore(loop.clock)
+    rt = make_runtime(team, log=Mock(), herdr=herdr, store=store)
+    rt.ports = replace(rt.ports, child_env=partial(dict, HOME=str(tmp_path / "home")))
+    return team, herdr, store, rt
+
+
+@pytest.fixture
+def compact_scenario(scenario, tmp_path):
+    from shlex import quote
+    from dan.model.process import Result
+
+    team, herdr, store, rt = scenario
+    team.manifest = team.t.manifest = "/teams/codeteam-jj.toml"
+    rt.files.ensure_folder(team.dir / "launch")
+    rt.files.write(team.dir / "launch" / "a.sh", f"export CODEX_HOME={quote(str(tmp_path / 'codex-home'))}\n")
+    root = tmp_path / "codex-home/plugins/cache/dan-codeteam-jj/ccdan/0.0.1"
+    rt.files.ensure_folder(root)
+    calls = []
+
+    def program(request):
+        calls.append(list(request.argv))
+        return 0, Result(0)
+
+    rt.ports.proc.programs["/opt/codex/bin/codex"] = program
+    return team, herdr, store, rt, root, calls
+
 
 @pytest.fixture
 def team_inputs():
@@ -266,8 +320,9 @@ def patrol_inputs():
 
 @pytest.fixture
 def docs_review_scenario(tmp_path, monkeypatch):
+    from dan.landing.documents.jobs import DocumentationJobs
     from dan.testing.docs_review import docs_review_scenario as scenario
-    return scenario(tmp_path, monkeypatch, make_runtime, SCREEN_EMPTY)
+    return scenario(tmp_path, monkeypatch, make_runtime, SCREEN_EMPTY, DocumentationJobs)
 
 @pytest.fixture
 def no_live_teams(tmp_path, monkeypatch):

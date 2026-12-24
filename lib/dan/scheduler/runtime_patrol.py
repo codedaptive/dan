@@ -3,6 +3,7 @@ summary riding along to the designers."""
 from dan.lists.reports import milestone_lines
 from dan.manifest.seats import loop_seat_name as seat_name
 from dan.model.patrol import TEXT
+from dan.paths.new_stored_names import NEW_STORED
 from dan.patrol.findings import findings
 from dan.patrol.record import record
 from dan.patrol.review_waits import review_waits
@@ -26,7 +27,7 @@ def _review_requests(self, meta, now):
             if not s:
                 self.log(f"patrol: no session for reviewer {row['reviewer']}; waiting reviews not sent")
                 continue
-            self.store.add("general", "codeteam", "REQUEST", s.display, s.key, row["line"])
+            self.store.add("general", NEW_STORED.sender, "REQUEST", s.display, s.key, row["line"])
             self.log(f"patrol: waiting reviews sent to {s.display}")
     except Exception as e:      # a patrol must never stop the loop
         self.log(f"patrol review requests skipped: {type(e).__name__}: {e}")
@@ -50,7 +51,7 @@ def _milestones(self, meta, now):
         if not designers:
             self.log("patrol: no designer session; milestone summary not sent")
         for s in designers:
-            self.store.add("general", "codeteam", "NOTE", s.display, s.key,
+            self.store.add("general", NEW_STORED.sender, "NOTE", s.display, s.key,
                            "MILESTONES (codeteam, riding along): " + " | ".join(lines), ride=True)
             self.log(f"patrol: milestone summary riding along to {s.display}")
     except Exception as e:      # a patrol must never stop the loop
@@ -85,13 +86,13 @@ def patrol(self, status, st, now):
         return
     wake, rest = patrol_wakes(new)
     if wake:
-        self.store.add("general", "codeteam", "REQUEST", seat_name(self.team.data.manifest, "orchestrator"), "orc",
+        self.store.add("general", NEW_STORED.sender, "REQUEST", seat_name(self.team.data.manifest, "orchestrator"), "orc",
                        "PATROL (codeteam): work has stopped and nothing is waking it. Act on each line now. "
                        + " | ".join(wake[:12])
                        + (f" | and {len(wake) - 12} more: {self.team.dir / 'patrol.json'}" if len(wake) > 12 else ""))
         self.log(f"patrol: {len(wake)} finding(s) of stopped work sent to the orchestrator now")
     if rest:
-        self.store.add("general", "codeteam", "REQUEST", seat_name(self.team.data.manifest, "orchestrator"), "orc",
+        self.store.add("general", NEW_STORED.sender, "REQUEST", seat_name(self.team.data.manifest, "orchestrator"), "orc",
                        TEXT + " | ".join(rest), ride=True)
         self.log(f"patrol: {len(rest)} new finding(s), riding along with the orchestrator's next prompt")
     patrol_notify(self, new)

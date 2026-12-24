@@ -9,6 +9,7 @@ of the team's last work, which stays the same until a session works again.
 import json
 from pathlib import Path
 
+from dan.patrol.joined import joined
 from dan.team.entries import entries
 from dan.timefmt.stamp import Stamp, stamp
 
@@ -18,8 +19,8 @@ QUIET = ("idle", "done", "absent")
 
 def _open_work(files, land_dir, held=frozenset()):
     """(work orders open, not queued and not held with wo-hold; queued landings held by land-hold), from the landing
-    tool's records. The landing tool's own docs- and revert- work orders are left out, as stalled_work_orders does, and
-    so is a work order whose zone the user holds (team/held/<lane>): that lane is stopped on purpose. A work order
+    tool's records. Joined, landed and retired records are left out, as are the landing tool's own docs- and revert-
+    work orders and orders in zones the user holds (team/held/<lane>): those lanes stop on purpose. A work order
     held with wo-hold is left out too: it waits on purpose. A held landing still counts: the landing tool runs it, not
     the lane. A wo record that cannot be parsed as an object counts as an open work order with no zone, and a queue
     entry like that is not a hold."""
@@ -32,7 +33,7 @@ def _open_work(files, land_dir, held=frozenset()):
             rec = _object(files.read_bytes(f))
         except OSError:
             continue
-        if (not rec.get("queued") and not rec.get("held") and rec.get("zone") not in held
+        if (not joined(rec) and not rec.get("queued") and not rec.get("held") and rec.get("zone") not in held
                 and not str(rec.get("wo", f.stem)).startswith(("docs-", "revert-"))):
             orders += 1
     holds = 0

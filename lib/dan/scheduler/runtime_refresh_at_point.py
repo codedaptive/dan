@@ -1,16 +1,12 @@
-"""Compaction at the seat's first turn end after a context warning."""
 from dan.model.mail import RUNTIME
 from dan.model.scheduler import READY
 
 from .prepare_point import context_warning, launch_context, prepare_point
 from .queue_refresh import queue_compaction
-from .transcript_usage import transcript_usage
+from .seat_usage import seat_usage
 
 
 def refresh_at_point(self, status, st, now, held, sessions, between=()):
-    """Honor a warning once, even if usage has since fallen or no new mail prompt has run.
-    Without a recorded warning, compact mode still checks the transcript at the configured point.
-    A background hold protects a seat from exit, not from compaction."""
     cfg = self.team.cfg
     skip = set(cfg.get("refresh_skip", []))
     compact = getattr(self.team, "idle_mode", "compact") != "clear" and float(cfg.get("refresh_idle_min", 50)) > 0
@@ -33,10 +29,10 @@ def refresh_at_point(self, status, st, now, held, sessions, between=()):
         else:
             if not compact or k in skip or s.display in skip:
                 continue
-            p = self.transcript(rec)
-            if not p:
+            usage = seat_usage(self, s, rec)
+            if usage is None:
                 continue
-            _, ctx, prompt = transcript_usage(self.files, p)
+            ctx, prompt = usage
             if ctx < prepare_point(self.ports, env) or refreshed and not (prompt and prompt > refreshed):
                 continue
         if any(m["kind"] == RUNTIME and m["body"].startswith("/compact") for m in self.store.pending(k)):

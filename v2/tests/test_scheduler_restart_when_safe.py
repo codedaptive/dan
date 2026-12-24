@@ -1,12 +1,17 @@
 # codechi:test rit
 """Restart marks through the real team and scheduler, with herdr at its boundary."""
+from dataclasses import replace
+
 import pytest
+from dan.failures.parse_fault_line import parse_fault_line
+from dan.paths.fault_log import fault_log_path
 from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.team import team_inputs
 
 from loop_support import (
     SCREEN_DRAFTED_SUBAGENT_VIEW,
+    SCREEN_MAIN_VIEW,
     SCREEN_SUBAGENT_VIEW,
     FakeHerdr,
     make_runtime,
@@ -43,6 +48,7 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
                              cfg=dict(idle_exit_h=0, patrol_min=0, mirror_min=0,
                                       gather_s=0 if case in ("mail", "stop-retry") else 10**10, warm_s=0)))
     team.disk_check_s = 0
+    loop.files.ensure_folder(team.session("orc").cwd)
     team.ports.files.write_text(team.settings.claude_json, "{}")
     rec = {"restart_pending": True, "status": status, "state_since": NOW - 120}
     if case == "stop-retry":
@@ -127,21 +133,24 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
     assert bool(team.load_state()[key].get("restart_pending")) is not (exit_sent or case == "absent-start")
 
 
-@pytest.mark.parametrize("age,turned,becomes_idle,exit_sent,mail", [
-    pytest.param(3600, True, False, True, False, id="past-hour-turned"),
-    pytest.param(3599, True, False, False, False, id="under-hour-turned"),
-    pytest.param(3600, False, False, False, False, id="past-hour-no-turn"),
-    pytest.param(3600, False, True, True, False, id="past-hour-becomes-idle"),
-    pytest.param(None, True, False, True, False, id="unstamped"),
-    pytest.param(3600, True, False, True, True, id="past-hour-mail"),
+@pytest.mark.parametrize("age,turned,becomes_idle,exit_sent,mail,readable", [
+    pytest.param(3600, True, False, True, False, True, id="past-hour-turned"),
+    pytest.param(3599, True, False, False, False, True, id="under-hour-turned"),
+    pytest.param(3600, False, False, False, False, True, id="past-hour-no-turn"),
+    pytest.param(3600, False, True, True, False, True, id="past-hour-becomes-idle"),
+    pytest.param(None, True, False, True, False, True, id="unstamped"),
+    pytest.param(3600, True, False, True, True, True, id="past-hour-mail"),
+    pytest.param(3600, True, False, False, False, False, id="past-hour-unreadable"),
 ])
-def test_restart_deadline(tmp_path, monkeypatch, age, turned, becomes_idle, exit_sent, mail):
+def test_restart_deadline(tmp_path, monkeypatch, age, turned, becomes_idle, exit_sent, mail, readable):
     team = Team(*team_inputs(tmp_path, product="fake", lanes=["alpha"],
                              cfg=dict(idle_exit_h=0, patrol_min=0, mirror_min=0,
                                       gather_s=0 if mail else 10**10, warm_s=0)))
     team.disk_check_s = 0
+    loop.files.ensure_folder(team.session("orc").cwd)
     team.ports.files.write_text(team.settings.claude_json, "{}")
     herdr = FakeHerdr({"fake-orc": "absent", "fake-alpha": "working"})
+    herdr.screen = SCREEN_MAIN_VIEW if readable else None
     herdr.births["fake-alpha"] = NOW - 120
     herdr.completions = {"fake-alpha": 1}
     rec = {"restart_pending": True, "status": "working", "state_since": NOW - 120, "bg_until": NOW + 600,
@@ -157,6 +166,7 @@ def test_restart_deadline(tmp_path, monkeypatch, age, turned, becomes_idle, exit
     monkeypatch.setattr(loop.clock, "now", lambda: clock[0])
     store = loop.FakeMailStore(loop.clock)
     rt = make_runtime(team, log=lambda _: None, herdr=herdr, store=store)
+    rt.ports = replace(rt.ports, child_env=lambda: {"HOME": str(tmp_path / "home")})
     loop.capture_job(rt.ports.proc, "/bin/sh", [])
     rt.tick()
     assert herdr.prompts == []
@@ -170,6 +180,10 @@ def test_restart_deadline(tmp_path, monkeypatch, age, turned, becomes_idle, exit
     if becomes_idle:
         herdr.status["fake-alpha"] = "idle"
     rt.tick()
+    if not readable:
+        clock[0] += 1
+        herdr.completions["fake-alpha"] = 3
+        rt.tick()
     assert herdr.prompts == ([("fake-alpha", "/exit")] if exit_sent else [])
     if mail:
         assert store.get(mid)["state"] == "queued"
@@ -181,3 +195,13 @@ def test_restart_deadline(tmp_path, monkeypatch, age, turned, becomes_idle, exit
     else:
         assert record["restart_pending"] is True
         assert record["restart_marked_at"] == NOW - age
+    if not readable:
+        path = fault_log_path(tmp_path / "home")
+        lines = loop.files.read_text(path).splitlines() if loop.files.exists(path) else []
+        assert len(lines) == 1
+        fault = parse_fault_line(lines[0])
+        assert fault is not None
+        assert "alpha" in fault.reason
+        notes = [row for row in store.recent() if row["kind"] == "NOTE" and row["target"] == "orc"]
+        assert len(notes) == 1
+        assert notes[0]["sender"] == "ccdan"

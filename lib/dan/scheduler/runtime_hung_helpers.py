@@ -2,6 +2,7 @@
 the session (SPEC-api-retry-wait-2026-12-02 §4.2-4.5)."""
 
 from dan.model.team import Session
+from dan.paths.new_stored_names import NEW_STORED
 from dan.timefmt.stamp import Stamp, stamp
 
 from ._dead_helpers import _dead_helpers
@@ -51,7 +52,7 @@ def hung_helpers(self, s: Session, st: dict, status: str) -> None:
     msg = ("codeteam: these helper agents of yours have waited on an API request for over 15 minutes while the API "
            f"answers again, so they look hung: {'; '.join(_named(h) for h in hung)}. Stop each of your own helpers "
            "that is hung or holds a hung one, and start it again.")
-    self.store.add("general", "codeteam", "NOTE", s.display, s.key, msg)
+    self.store.add("general", NEW_STORED.sender, "NOTE", s.display, s.key, msg)
     self.log(f"{s.display}: NOTE naming hung helper(s) {', '.join(h['id'] for h in hung)}")
 
 
@@ -70,7 +71,7 @@ def _note_dead(self, s: Session, dead: list[dict]) -> None:
            f"{'; '.join(_named_dead(h) for h in dead)}. Start a new helper for each one's work in the same folder, "
            "from what that folder holds; where one ran under one of your own helpers, stop that helper and start it "
            "again.")
-    self.store.add("general", "codeteam", "NOTE", s.display, s.key, msg)
+    self.store.add("general", NEW_STORED.sender, "NOTE", s.display, s.key, msg)
     self.log(f"{s.display}: NOTE naming dead helper(s) {', '.join(h['id'] for h in dead)}")
 
 

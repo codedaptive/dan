@@ -2,25 +2,20 @@
 from dan.manifest.seats import loop_seat_name as seat_name
 from dan.model.errors import HerdrError
 from dan.model.team import Session
+from dan.paths.new_stored_names import NEW_STORED
 
 from .constants import WALK_KEY_CAP
+from .screen_for_seat import screen_for_seat
 
 
 def leave_view(self, s: Session, text: str, st) -> None:
-    """Sends the next key of the walk back to `main` through the agent list (screen.view_key), or nothing when
-    the list has no `main` row. One key a tick: the next screen read says where the keyboard went. Keys sent are
-    counted per view episode (walk_keys; a send that raises HerdrError is not counted); once WALK_KEY_CAP have
-    gone, no more are sent and the stuck walk is raised once: a NOTE to the orchestrator, or a herdr
-    notification to Bob when the session is the orchestrator. The walk and the raise are each said once in the
-    log per view episode (screen_hold clears view_left, walk_keys and walk_capped when a read shows no view; the
-    tick clears them while the session is absent)."""
     rec = st.setdefault(s.key, {})
     if rec.get("walk_keys", 0) >= WALK_KEY_CAP:
         if not rec.get("walk_capped"):
             rec["walk_capped"] = True
             _raise_stuck(self, s, rec["view"])
         return
-    key = self.ports.screen.view_key(text)
+    key = screen_for_seat(self, s).view_key(text)
     if key is None:
         return
     try:
@@ -41,5 +36,5 @@ def _raise_stuck(self, s: Session, view) -> None:
     if s.key == "orc":
         self.herdr.notify(f"codeteam {self.team.product}: {s.display} stuck in {view}'s view", text)
     else:
-        self.store.add("general", "codeteam", "NOTE", seat_name(self.team.data.manifest, "orchestrator"), "orc", text)
+        self.store.add("general", NEW_STORED.sender, "NOTE", seat_name(self.team.data.manifest, "orchestrator"), "orc", text)
     self.log(f"walk capped: {text}")

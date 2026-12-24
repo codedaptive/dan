@@ -1,15 +1,12 @@
-"""Runtime.observe: one read of the team's agents in herdr."""
-
 from dan.model.errors import HerdrError
 
 
-def _read_observation(self, ws):
-    panes = self.panes_by_label(ws)
+def _read_observation(self, panes, sessions):
     out = {}
     rename = None
-    for s in self.team.sessions():
+    for s in sessions:
         p = panes.get(s.agent)
-        if not p:
+        if p is None:
             out[s.key] = ("absent", None, None)
             continue
         if "agent_status" in p and "agent" not in p:
@@ -29,20 +26,22 @@ def _read_observation(self, ws):
     return out, rename
 
 
-def observe(self, ws):
-    """Read only this team's labelled agents, rereading after at most one rename.
-
-    Map keys to (status, pane, state_change_seq, completion_seq, terminal_id), or
-    ("absent", pane_or_none, None). obs_at precedes the final pane and agent reads.
-    """
+def observe(self, ws: str) -> dict[str, tuple]:
     self.obs_at = self.clock.monotonic()
-    out, rename = self._read_observation(ws)
+    panes = self.panes_by_label(ws)
+    sessions = self.team.sessions()
+    adopted = {}
+    for s in sessions:
+        if s.agent not in panes and (legacy := self.legacy_pane(s, panes)) is not None:
+            adopted[s.agent] = legacy
+    out, rename = self._read_observation(panes, sessions)
     if rename is not None:
         s, pane = rename
         try:
             self.herdr.agent_rename(pane, s.agent)
         except HerdrError as e:
             self.log(f"rename {s.key}: {e}")
+    if rename is not None or adopted:
         self.obs_at = self.clock.monotonic()
-        out, _ = self._read_observation(ws)
+        out, _ = self._read_observation(adopted | self.panes_by_label(ws), sessions)
     return out

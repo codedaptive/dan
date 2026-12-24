@@ -1,107 +1,72 @@
 # codechi:test rit
-"""Process-level contract of the detached backup program against a private git and sweep executable."""
+import json
+import os
+from pathlib import Path
 import subprocess
+import sys
 
 import pytest
-from dan.program.mirror import PUSH_THEN_SWEEP
-from dan.team.constants import CT_HOME
 
 
 pytestmark = pytest.mark.program
 
 
-def fake_tools(tmp_path, push_rc):
-    """A git and a v1 that write their arguments to calls.txt; the git push answers push_rc, and 1 for any push naming
-    "refused" (a ref the repo's pre-push hook turns down: the hook fails the whole push). git rev-parse answers
-    quietly: no branch for a ref naming "gone", one for any other."""
-    calls, tools = tmp_path / "calls.txt", tmp_path / "tools"
-    tools.mkdir()
-    for name, rc in (("git", push_rc), ("codeteam", 0)):
-        verify = ('if [ "$3" = rev-parse ]; then case "$*" in *gone*) exit 1;; esac; exit 0; fi\n'
-                  f'case "$*" in *refused*) echo "{name} $*" >> "{calls}"; exit 1;; esac\n') if name == "git" else ""
-        (tools / name).write_text(f'#!/bin/sh\n{verify}echo "{name} $*" >> "{calls}"\nexit {rc}\n')
-        (tools / name).chmod(0o755)
-    return calls, tools
-
-
-def run_job(tools, *refspecs, manifest="/m.toml", remote="origin", out=None):
-    assert (CT_HOME / "bin" / "codeteam").is_file()
-    env = {"PATH": f"{tools}:/usr/bin:/bin", "CT_REPO": "/r", "CT_V1": str(tools / "codeteam"),
-           "CT_MANIFEST": manifest, "CT_REMOTE": remote}
-    return subprocess.run(["/bin/sh", "-c", PUSH_THEN_SWEEP, "backup", *refspecs], env=env,
-                          stdout=out).returncode
-
-
-def _the_sweep_runs_after_the_push_whatever_the_push_answered(tmp_path):
-    calls, tools = fake_tools(tmp_path, push_rc=1)
-    assert run_job(tools, "refs/heads/a:refs/heads/a") == 0
-    assert calls.read_text().splitlines() == ["git -C /r push --force origin refs/heads/a:refs/heads/a",
-                                              "codeteam sweep-branches /m.toml"]
-
-
-def _with_no_refspecs_the_job_only_sweeps(tmp_path):
-    calls, tools = fake_tools(tmp_path, push_rc=0)
-    assert run_job(tools) == 0
-    assert calls.read_text().splitlines() == ["codeteam sweep-branches /m.toml"]
-
-
-def _with_no_manifest_the_job_only_pushes(tmp_path):
-    calls, tools = fake_tools(tmp_path, push_rc=0)
-    assert run_job(tools, "refs/heads/a:refs/heads/a", manifest="") == 0
-    assert calls.read_text().splitlines() == ["git -C /r push --force origin refs/heads/a:refs/heads/a"]
-
-
-def _a_branch_gone_since_the_list_is_left_out_of_the_push(tmp_path):
-    """moot, 2026-11-14 06:04: a landing deleted docs-stamp-5218f2eb2d between the list and the push, and git refused
-    the whole push (src refspec does not match any), so none of the 98 branches went."""
-    calls, tools = fake_tools(tmp_path, push_rc=0)
-    assert run_job(tools, "refs/heads/a:refs/heads/a", "refs/heads/gone:refs/heads/gone", "refs/heads/b:refs/heads/b") == 0
-    assert calls.read_text().splitlines() == [
-        "git -C /r push --force origin refs/heads/a:refs/heads/a refs/heads/b:refs/heads/b",
-        "codeteam sweep-branches /m.toml"]
-
-
-def _when_every_branch_is_gone_only_the_sweep_runs(tmp_path):
-    calls, tools = fake_tools(tmp_path, push_rc=0)
-    assert run_job(tools, "refs/heads/gone:refs/heads/gone") == 0
-    assert calls.read_text().splitlines() == ["codeteam sweep-branches /m.toml"]
-
-
-def _a_refused_branch_holds_back_only_itself(tmp_path):
-    """moot, 2026-11-16 09:05-13:05: its pre-push hook (R-154) refused wo/orc/ce-zone-test-one-twins, which fails the
-    whole push, and five hourly backups of about 99 branches went nowhere (D530)."""
-    calls, tools = fake_tools(tmp_path, push_rc=0)
-    log = tmp_path / "backup.log"
-    with log.open("w") as out:
-        assert run_job(tools, "refs/heads/a:refs/heads/a", "refs/heads/refused:refs/heads/refused",
-                       "refs/heads/b:refs/heads/b", remote="mirror", out=out) == 0
-    assert calls.read_text().splitlines() == [
-        "git -C /r push --force mirror refs/heads/a:refs/heads/a refs/heads/refused:refs/heads/refused "
-        "refs/heads/b:refs/heads/b",
-        "git -C /r push --force mirror refs/heads/a:refs/heads/a",
-        "git -C /r push --force mirror refs/heads/refused:refs/heads/refused",
-        "git -C /r push --force mirror refs/heads/b:refs/heads/b",
-        "codeteam sweep-branches /m.toml"]
-    assert log.read_text().splitlines() == ["backup: the push of 3 branches failed; pushing each on its own",
-                                            "backup: not pushed: refs/heads/refused"]
-
-
-def _a_whole_push_that_goes_is_not_repeated_branch_by_branch(tmp_path):
-    calls, tools = fake_tools(tmp_path, push_rc=0)
-    assert run_job(tools, "refs/heads/a:refs/heads/a", "refs/heads/b:refs/heads/b") == 0
-    assert calls.read_text().splitlines() == [
-        "git -C /r push --force origin refs/heads/a:refs/heads/a refs/heads/b:refs/heads/b",
-        "codeteam sweep-branches /m.toml"]
-
-
-@pytest.mark.parametrize("scenario", [
-    _the_sweep_runs_after_the_push_whatever_the_push_answered,
-    _with_no_refspecs_the_job_only_sweeps,
-    _with_no_manifest_the_job_only_pushes,
-    _a_branch_gone_since_the_list_is_left_out_of_the_push,
-    _when_every_branch_is_gone_only_the_sweep_runs,
-    _a_refused_branch_holds_back_only_itself,
-    _a_whole_push_that_goes_is_not_repeated_branch_by_branch,
+@pytest.mark.parametrize("mode,refs,budget,expected_pushes,success", [
+    pytest.param("hang", ("a:a",), "3", ["a:a"], False, id="a-hanging-push-killed"),
+    pytest.param("hook", ("a:a",), "3", ["a:a"], False, id="hook-child-blocked-on-write"),
+    pytest.param("budget", ("a:a", "b:b", "c:c", "d:d"), "2.5", ["a:a b:b c:c d:d", "a:a"], False, id="budget-stops-fallback"),
+    pytest.param("success", ("a:a", "b:b"), "3", ["a:a b:b"], True, id="full-success-writes-record"),
 ])
-def test_mirror_job(tmp_path, scenario):
-    scenario(tmp_path)
+def test_mirror_program(tmp_path, mode, refs, budget, expected_pushes, success):
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo)
+    git = tools / "git"
+    git.write_text('''#!/bin/sh
+printf '%s' "$PYTHONPATH" > "$SEEN"
+if [ "$3" = rev-parse ]; then exit 0; fi
+shift 5
+printf '%s\\n' "$*" >> "$CALLS"
+case "$MODE" in
+  success) exit 0;;
+  budget) if [ "$#" -gt 1 ]; then exit 1; fi;;
+  hook) sh -c 'echo x > "$FIFO"' & echo $! > "$PIDFILE"; wait; exit 1;;
+esac
+sleep 30
+''')
+    git.chmod(0o755)
+    v1 = tools / "v1"
+    v1.write_text('#!/bin/sh\necho sweep >> "$SWEEPS"\n')
+    v1.chmod(0o755)
+    calls, sweeps, pidfile = (tmp_path / name for name in ("calls", "sweeps", "pid"))
+    calls.write_text("")
+    record = tmp_path / "record"
+    record.write_text('{"old": true}')
+    env = dict(os.environ, PATH=f"{tools}:/usr/bin:/bin", PYTHONPATH=str(Path(__file__).resolve().parents[3] / "lib"),
+               HOME=str(tmp_path), CT_REPO="/repo", CT_REMOTE="origin", CT_V1=str(v1), CT_MANIFEST="/m",
+               CT_CHILD_S="1", CT_BUDGET_S=budget, CT_RECORD=str(record), CT_FOLDER=str(tmp_path), CT_PYTHONPATH="/hooks/lib", SEEN=str(tmp_path / "seen"),
+               CALLS=str(calls), SWEEPS=str(sweeps), PIDFILE=str(pidfile), FIFO=str(fifo), MODE=mode)
+    result = subprocess.run([sys.executable, "-m", "dan.program.mirror", *refs], env=env,
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "seen").read_text() == "/hooks/lib"
+    pushes = calls.read_text().splitlines()
+    if mode == "budget":
+        assert pushes in (expected_pushes, expected_pushes + ["b:b"], expected_pushes + ["b:b", "c:c"])
+    else:
+        assert pushes == expected_pushes
+    assert sweeps.exists() is (mode != "budget")
+    data = json.loads(record.read_text())
+    if success:
+        assert set(data) == {"started", "succeeded"}
+        assert data["started"] <= data["succeeded"]
+    else:
+        assert data == {"old": True}
+    fault = tmp_path / ".local/state/code-chi/tool-faults.log"
+    faults = fault.read_text().splitlines() if fault.exists() else []
+    assert len(faults) == (0 if success else 1)
+    assert all("mirror-overrun" in line for line in faults)
+    if mode == "hook":
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(pidfile.read_text()), 0)

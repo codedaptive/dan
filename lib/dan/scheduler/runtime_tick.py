@@ -5,13 +5,13 @@ import copy
 import datetime as dt
 
 from dan.model.errors import HerdrError
-from dan.model.mail import FLAG_NO_WAKE
 from dan.model.scheduler import READY, START_GRACE_S
 from dan.policy.turn_since_start import TURN_STATUSES, turn_since_start
 from dan.ports.team import AgentCheck
 from dan.team.check_agents import check_agents
 from dan.transcripts.prompts import prompt_names
 
+from .agents_unchecked_fault import agents_unchecked_fault
 from .capture_identity import capture_identity
 from .clean_idle_lane import clean_idle_lane
 from .constants import GATHER_S, WARM_S
@@ -22,8 +22,12 @@ from .plan import plan
 from .recover_unknown_owner import recover_unknown_owner
 from .refresh_in_progress import refresh_in_progress
 from .restart_acts import restart_acts
+from .restart_unreadable import restart_unreadable
+from .start_failures import start_failures
 from .start_or_hold import start_or_hold
 from .transcript_scan import _transcript_scan
+from .unstaffed_lanes import unstaffed_lanes
+from .wakes import wakes
 
 PANE_CLOSE_DELAY_S = 5    # after a stopped session exits, before its bare-shell pane is closed
 
@@ -145,12 +149,13 @@ def tick(self):
                         "prompt_since": None, "prompt_first_seen": None, "prompt_pending": None})
         if rec.get("close_pane_at") and now >= rec["close_pane_at"] and not self._waits():
             self._close_exited_pane(k, rec, s, obs[k][1], now)
-        # Recover delivered first-prompt mail only when no newer start owns it; dropped mail stays dropped.
+        start_failures(rec, s, now, first)
         if rec.get("startup_mids") and s == "absent" and now - (rec.get("starting_at") or 0) >= START_GRACE_S:
             self._put_back_startup_mail(k, rec)
     self.ingest_v1_inboxes()
     sessions = {s.key: s for s in self.team.sessions()}
     held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
+    held |= unstaffed_lanes(self, sessions, status, st, now)
     capture_identity(self, sessions, status, st, now)
     recover_unknown_owner(self, sessions, status, st, now)
     # A lane ended for idleness (Runtime.stop's mark) gets its zone folder cleaned once herdr shows it gone, once.
@@ -218,8 +223,8 @@ def tick(self):
             continue            # nothing is prompted until the episode ends
         if rec.get("refresh_mids") and m["id"] not in rec["refresh_mids"]:
             continue            # even older mail waits until the resume turn ends
-        if m["flags"] & FLAG_NO_WAKE and status.get(m["target"]) == "absent":
-            continue            # a no-wake message (say --no-wake, a broadcast) waits for its session to run
+        if status.get(m["target"]) == "absent" and not wakes(m, rec):
+            continue
         t = dt.datetime.fromisoformat(m["ts"]).timestamp()
         pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
     if not getattr(self.team, "cfg", {}).get("deliver_between_turns", True):
@@ -253,8 +258,10 @@ def tick(self):
                 if self.stop(s, st, a[2]):
                     st[s.key].pop("restart_pending", None)
                     st[s.key].pop("restart_marked_at", None)
+                    st[s.key].pop("restart_unreadable_reported", None)
                     self.log(f"{s.display}: ended for its restart")
                 else:
+                    restart_unreadable(self, s.key, st[s.key], a[2])
                     self.deliver(s, a[3], st)
             elif a[0] == "alert":
                 self.alert(s, a[2], st)
@@ -278,12 +285,14 @@ def tick(self):
             self.log(f"{idle}: {type(e).__name__}: {e}")
         actions = AgentCheck(self.team, self.store, self.herdr, self.transcript, self.stop, self.log, self._waits)
         check_agents(self.files, self.ports.resume_turn(), actions, sessions, status, st, now, held)
+        agents_unchecked_fault(self, sessions, st)
     self.patrol(status, st, now)
     self.disk_watch(st, now)
     self.backup(st, now)
     self.docs(status, st, now)
     self.docs_review(status, st, now)
     self.timed_wake(st, now)
+    self.forward_retry(st, now)
     self.show_in_herdr(obs, waiting_n, st)
     self.team.save_state(st, base)
     return acts, status

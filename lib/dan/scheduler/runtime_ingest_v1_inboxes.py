@@ -1,6 +1,7 @@
 """Runtime.ingest_v1_inboxes: v1's inbox files brought into the store."""
 from dan.manifest.seats import loop_seat_name as seat_name
 from dan.model.mail import FLAG_NO_WAKE
+from dan.paths.new_stored_names import NEW_STORED
 
 
 def ingest_v1_inboxes(self):
@@ -18,7 +19,7 @@ def ingest_v1_inboxes(self):
                 msg = _json.loads(self.files.read_text(f))
             except (OSError, ValueError):
                 continue
-            mid = self.store.add(msg.get("chan", "general"), msg.get("from", "codeteam"), msg.get("type", "NOTE"),
+            mid = self.store.add(msg.get("chan", "general"), msg.get("from", NEW_STORED.sender), msg.get("type", "NOTE"),
                                  msg.get("to", ""), s.key, msg.get("text", ""))
             if str(msg.get("to", "")).strip() == "all" and s.key != "orc" \
                     and msg.get("from") not in (seat_name(self.team.data.manifest, "orchestrator"), "orc"):

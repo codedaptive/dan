@@ -28,6 +28,8 @@ from dan.cli.cmd_watch import cmd_watch
 from dan.cli.for_creator import for_creator
 from dan.cli.logger import logger
 from dan.cli.resolve_and_route_away import resolve_and_route_away
+from dan.cli.retry_forwards import retry_forwards
+from dan.paths.new_stored_names import NEW_STORED
 
 
 def main(argv=None):
@@ -96,7 +98,6 @@ def main(argv=None):
     prepare_session_environment(ssh=a.cmd in {"run", "up", "launch"})
     from codeteam2.program import open_team as Team, open_runtime as Runtime
     from codeteam2.command_ports import command_ports
-    # The codeteam checkout, read from this module's __file__ at call time: test_say_bare_name.py patches __file__.
     tool = Path(__file__).resolve().parents[2]
     ports = command_ports()
     if resolve_and_route_away(ports, a, tool, args):
@@ -104,8 +105,9 @@ def main(argv=None):
     team = Team(a.manifest)
     rt = Runtime(team, log=logger(ports, team))
     rt.creator_sender = partial(for_creator, ports)
-    if a.cmd == "nudge":     # v1's nudge: a NOTE that is delivered like any message
-        a.channel, a.sender, a.type, a.to, a.text = "general", "codeteam", "NOTE", a.name, a.text or ["Carry on."]
+    rt.forward_retrier = partial(retry_forwards, ports)
+    if a.cmd == "nudge":
+        a.channel, a.sender, a.type, a.to, a.text = "general", NEW_STORED.sender, "NOTE", a.name, a.text or ["Carry on."]
         return cmd_say(ports, team, rt, a)
     try:
         {"up": cmd_up, "run": cmd_run, "say": cmd_say, "watch": cmd_watch, "await": cmd_await,

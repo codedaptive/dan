@@ -1,0 +1,4 @@
+WARNING: proceeding, even though we could not create PATH aliases: Cannot create Codex helper binaries because CODEX_HOME resolves to "/WORKSPACE/codex-home" under the system temporary directory "/WORKSPACE/". Set CODEX_HOME to an existing writable directory outside the system temporary directory.
+Added plugin `ccdan` from marketplace `dan-toy`.
+Installed plugin root: /WORKSPACE/codex-home/plugins/cache/dan-toy/ccdan/0.0.1
+exit=0

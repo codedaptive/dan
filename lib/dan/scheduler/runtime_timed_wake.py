@@ -1,3 +1,5 @@
+from dan.paths.new_stored_names import NEW_STORED
+
 from .timed_wake import timed_wake as _decision
 
 
@@ -28,6 +30,6 @@ def _wake_seat(self, s, period: object, rec: dict, now: float) -> None:
         return
     if action == "send":
         rec["timed_wake_mid"] = self.store.add(
-            s.key, "codeteam", "REQUEST", s.display, s.key, f"Timed check (every {period} min): do your full check."
+            s.key, NEW_STORED.sender, "REQUEST", s.display, s.key, f"Timed check (every {period} min): do your full check."
         )
     rec["timed_wake_at"] = now

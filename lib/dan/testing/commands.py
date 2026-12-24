@@ -16,7 +16,8 @@ def commands(*, clock=None, inbox=None, env=None, **overrides):
     values = dict(files=loop.files, clock=clock or loop.clock, proc=loop.machine.proc, git=loop.machine.git,
                   env=env or {}, inbox=inbox or loop.root / "creator-inbox.log", out=print,
                   err=partial(print, file=sys.stderr), open_team=Mock(), channels=attrgetter('ports.seats.session'), record_wait=Mock(), post=Mock(),
-                  zone_folders=Mock(), someone_inside=Mock(), route_away=Mock())
+                  zone_folders=Mock(), someone_inside=Mock(), route_away=Mock(),
+                  destination=Mock(return_value=None))
     return CommandPorts(**(values | overrides))
 
 

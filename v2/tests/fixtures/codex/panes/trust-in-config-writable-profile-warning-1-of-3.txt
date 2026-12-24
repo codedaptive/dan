@@ -1,0 +1,45 @@
+╭───────────────────────────────────────────────────────────────╮
+│ ✨ Update available! 0.179.0 -> 0.180.0                       │
+│ See https://github.com/openai/codex for installation options. │
+│                                                               │
+│ See full release notes:                                       │
+│ https://github.com/openai/codex/releases/latest               │
+╰───────────────────────────────────────────────────────────────╯
+
+
+  >_ OpenAI Codex (v0.179.0)
+     /WORKSPACE/toy-repo
+  permissions: YOLO mode
+
+
+› Reply with the single word KITE.
+
+
+■ unexpected status 401 Unauthorized: {"error":"Missing API key"}, url: http://toy-proxy.local/v1/responses
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Warnings · 1 of 3 · Startup
+
+  Model metadata for `no-such-model-toy` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.
+
+
+
+
+
+
+
+
+  k keep & next · esc dismiss & close · ⌃o copy · ←/→ warning

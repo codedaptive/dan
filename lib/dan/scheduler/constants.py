@@ -1,13 +1,13 @@
 """Constants several scheduler files read, and the grace periods plan reads (kept here so plan.py stays one pass)."""
 
 
+START_GIVE_UP = 3
+PROBE_S = 3600
 TURN_GRACE_S = 50            # after a delivery, wait this long for the turn to show before the next.
                              # Claude Code writes a prompt to the transcript only after its UserPromptSubmit
                              # hooks finish, and they may take their whole 30 s timeout (2026-11-06: codegraph
                              # prompt-hook under load; 25 s here put back prompts that were running)
-COMPACT_GRACE_S = 600        # the same wait after a delivered /compact: Claude Code writes the command to the
-                             # transcript only when the compaction ends (34 to 40 s on 2026-11-12, longer for a
-                             # big context), and a second /compact compacts the summary again
+COMPACT_GRACE_S = 600
 STOP_GRACE_S = 90           # after /exit, the lane counts as leaving for this long
 STOP_RETRY_S = 30            # a stop the identity check refused waits this long before its next try, doubling
 STOP_RETRY_MAX_S = 600       # per refusal up to this cap. The wait grows because a refused stop retried every 2 s
@@ -22,13 +22,19 @@ WALK_KEY_CAP = 8             # keys leave_view sends per view episode. With one 
                              # subagent's row adds an up (live-checked for one row up; deeper rows are modelled).
                              # 8 allows that and stops a walk that is going nowhere
 READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
-DIRECT_TAB = "direct"
-STAFF_TAB = "staff"
+LEADS_TAB = "Leads"
+ORC_TAB = "Orc"
+STAFF_TAB = "Staff"
+TEAM_TAB = "Team"
 
 COMPACT_COMMAND = ("/compact Keep the Refocus report and the handoff above verbatim as the working state. "
                    "Summarize everything before them in a few lines.")
 RESUME_LINE = ("Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
                "back if needed, check the repo), then carry on with the work in progress.")
+CODEX_RESUME_LINE = ("Compaction done. Do steps 1-3 of {recover} (find your handoff, walk back if needed, check the "
+                     "repo), then carry on with the work in progress.")
+CODEX_COMMAND_LINE = "Do the steps of {path}."
+CODEX_COMMAND_ARGUMENTS = "Do the steps of {path}, with $ARGUMENTS as {args}."
 REFRESH_COMMANDS = ("/refocus", "/prepare-for-compact", COMPACT_COMMAND, "/recover-from-compact")
 
 # The end of moot_file_memory's tool name whatever its MCP prefix (mcp__plugin_mootx01_memory__moot_file_memory).

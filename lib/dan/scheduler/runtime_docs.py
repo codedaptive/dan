@@ -1,5 +1,6 @@
 """Runtime.docs: the docs seat started and handed the team's docs queue, one job at a time."""
 from dan.manifest.seats import loop_seat_name as seat_name
+from dan.paths.new_stored_names import NEW_STORED
 
 from .check_seen import check_seen
 from .in_flight import in_flight
@@ -11,7 +12,7 @@ def _hand(self, meta: dict, s, job: dict, st: dict) -> None:
     body = (f"docs fix job {job['id']}: commit {job['commit']}; report {job['report']}" if job.get("kind") == "fix"
             else f"docs job {job['id']}: squash {', '.join(job['squash'])}; requests {', '.join(job['requests'])}; "
             f"files {', '.join(job['files'])}")
-    mid = self.store.add("general", "codeteam", "REQUEST", s.display, s.key, body)
+    mid = self.store.add("general", NEW_STORED.sender, "REQUEST", s.display, s.key, body)
     meta.update(job=job, mid=mid, key=s.key, seen=False, stale=None, away=False)
     self.deliver(s, mid, st)
     check_seen(self, meta, st)

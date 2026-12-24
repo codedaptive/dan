@@ -1,4 +1,5 @@
 from dan.policy.real_mail import real_mail
+from dan.team.tool_senders import TOOL_SENDERS
 
 
 def cmd_status(ports, team, rt, a):
@@ -7,7 +8,6 @@ def cmd_status(ports, team, rt, a):
     counts = rt.store.counts()
     st = team.load_state()
     now = ports.clock.now()
-    # A non-atomic writer or damaged file can leave no valid timestamp; omit the beat in that case.
     try:
         age = now - int(ports.files.read_text(team.dir / "heartbeat").strip())
     except (OSError, ValueError):
@@ -22,27 +22,7 @@ def cmd_status(ports, team, rt, a):
         since = st.get(s.key, {}).get("state_since")
         dur = f"{int((now - since) / 60)}m" if since else ""
         c = counts.get(s.key, {})
-        rec = st.get(s.key, {})
-        notes = []
-        if team.held(s.key):
-            notes.append("HELD")
-        # Only for a session herdr shows running: the state file can be stale while the loop is down.
-        if status != "absent" and rec.get("prompt_first_seen"):
-            notes.append(f"permission prompt {int((now - rec['prompt_first_seen']) / 60)}m")
-        elif status != "absent" and rec.get("draft_since"):
-            notes.append(f"TYPING {int((now - rec['draft_since']) / 60)}m (mail held)")
-        if status != "absent" and rec.get("view_since"):
-            notes.append(f"SHOWS {rec.get('view')}'s VIEW {int((now - rec['view_since']) / 60)}m (mail held)")
-        # A running seat whose process the identity check refused: the loop sends it nothing, so its herdr status
-        # would mislead (identity_refused).
-        if status != "absent" and rec.get("unknown_owner"):
-            notes.append(rec["unknown_owner"])
-            status = "unknown"
-        if rec.get("restart_pending"):
-            notes.append("restart pending")
-        if rec.get("api_error"):
-            notes.append(f"API ERROR: {rec['api_error'][:60]}")
-        # A ride-along is delivered only with a real message, so it is not counted as waiting.
+        status, notes = _session_notes(status, st.get(s.key, {}), team.held(s.key), now)
         waiting = len(real_mail(rt.store.pending(s.key, held=True)))
         ports.out(f"  {s.display:22} {status:9} {dur:>6}  {waiting:>7} "
               f"{c.get('delivered', 0):>9}  {pane or '-'}{'  ' + '; '.join(notes) if notes else ''}")
@@ -52,7 +32,42 @@ def cmd_status(ports, team, rt, a):
         ports.out(f"  patrol ({int((now - at) / 60)} min ago):")
         for x in lines[:8]:
             ports.out(f"    {x[:160]}")
-    mine = [m for m in rt.store.recent(limit=200) if m["target"] == "user"][-3:]
+    _latest_mail(ports, rt.store.recent(limit=200))
+
+
+def _session_notes(status, rec, held, now):
+    notes = ["HELD"] if held else []
+    if status != "absent":
+        if rec.get("prompt_first_seen"):
+            notes.append(f"permission prompt {int((now - rec['prompt_first_seen']) / 60)}m")
+        elif rec.get("draft_since"):
+            notes.append(f"TYPING {int((now - rec['draft_since']) / 60)}m (mail held)")
+        if rec.get("view_since"):
+            notes.append(f"SHOWS {rec.get('view')}'s VIEW {int((now - rec['view_since']) / 60)}m (mail held)")
+        if rec.get("unknown_owner"):
+            notes.append(rec["unknown_owner"])
+            status = "unknown"
+    if rec.get("restart_pending"):
+        notes.append("restart pending")
+    if rec.get("api_error"):
+        notes.append(f"API ERROR: {rec['api_error'][:60]}")
+    return status, notes
+
+
+def _show_forward(m):
+    if m["target"] not in TOOL_SENDERS:
+        return False
+    note = m["note"] or ""
+    return note.startswith("queued for ") or (m["state"] == "queued" and note.startswith("forward to "))
+
+
+def _latest_mail(ports, recent):
+    forwards = [m for m in recent if _show_forward(m)][-3:]
+    if forwards:
+        ports.out("  forwards (latest):")
+        for m in forwards:
+            ports.out(f"    #{m['id']} {m['ts'][11:16]} {m['kind']} to {m['recipient']}: {m['note']}")
+    mine = [m for m in recent if m["target"] == "user"][-3:]
     if mine:
         ports.out("  for you (latest):")
         for m in mine:

@@ -19,8 +19,8 @@ class PluginTests(unittest.TestCase):
 
     def setUp(self):
         root = loop.root
-        loop.files.write_text(root / "a.toml", 'product = "alpha"\n[v2]\nherdr_session = "codeteam"\n')
-        loop.files.write_text(root / "b.toml", 'product = "beta"\n')                       # default session: codeteam
+        loop.files.write_text(root / "a.toml", 'product = "alpha"\n[v2]\nherdr_session = "ccdan"\n')
+        loop.files.write_text(root / "b.toml", 'product = "beta"\n')
         loop.files.write_text(root / "c.toml", 'product = "gamma"\n[v2]\nherdr_session = "other"\n')
         loop.files.ensure_folder(root / "cfg")
         loop.files.write_text(root / "cfg" / "teams.toml",
@@ -30,14 +30,14 @@ class PluginTests(unittest.TestCase):
         self.env = {
             "HERDR_PLUGIN_CONFIG_DIR": str(root / "cfg"), "HERDR_SESSION": "",
             "HERDR_PLUGIN_STATE_DIR": str(root / "state"),
-            "HERDR_SOCKET_PATH": "/Users/x/.config/herdr/sessions/codeteam/herdr.sock",
+            "HERDR_SOCKET_PATH": "/Users/x/.config/herdr/sessions/ccdan/herdr.sock",
             "HERDR_PLUGIN_CONTEXT_JSON": '{"workspace": {"workspace_id": "w2", "label": "beta"}}'}
         self.ports = plugin_inputs(environ=self.env)
         self.proc = self.ports.proc
 
     def test_session_and_teams_here(self):
-        self.assertEqual(herdr_session_name(self.ports), "codeteam")
-        self.assertEqual([p for _, p, _ in teams_here(self.ports)], ["alpha", "beta"])   # not gamma: other session
+        self.assertEqual(herdr_session_name(self.ports), "ccdan")
+        self.assertEqual([p for _, p, _ in teams_here(self.ports)], ["alpha", "beta"])
 
     def test_focused_team_from_workspace_label(self):
         self.assertTrue(focused_team(self.ports).endswith("b.toml"))
@@ -62,7 +62,7 @@ class PluginTests(unittest.TestCase):
 
     def test_startup_goes_on_after_a_failed_up(self):
         root = loop.root
-        loop.files.write_text(root / "delta.toml", 'product = "delta"\n[v2]\nherdr_session = "codeteam"\n')
+        loop.files.write_text(root / "delta.toml", 'product = "delta"\n[v2]\nherdr_session = "ccdan"\n')
         loop.files.append(root / "cfg" / "teams.toml", f'[[team]]\nmanifest = "{root}/delta.toml"\nautostart = true\n')
         with mock.patch("dan.plugin.cmd_startup.ct2", side_effect=[
                 Result(1, stderr=b"up failed"),
@@ -89,7 +89,7 @@ class PluginTests(unittest.TestCase):
         import io
         root = loop.root
         loop.files.write_text(root / "blocker", "not a directory")
-        loop.files.write_text(root / "delta.toml", 'product = "delta"\n[v2]\nherdr_session = "codeteam"\n')
+        loop.files.write_text(root / "delta.toml", 'product = "delta"\n[v2]\nherdr_session = "ccdan"\n')
         loop.files.append(root / "cfg" / "teams.toml", f'[[team]]\nmanifest = "{root}/delta.toml"\nautostart = true\n')
         out = io.StringIO()
         with mock.patch.dict(self.env, {"HERDR_PLUGIN_STATE_DIR": str(root / "blocker" / "state")}), \
@@ -103,7 +103,7 @@ class PluginTests(unittest.TestCase):
 
     def test_startup_goes_on_after_up_raises(self):
         root = loop.root
-        loop.files.write_text(root / "delta.toml", 'product = "delta"\n[v2]\nherdr_session = "codeteam"\n')
+        loop.files.write_text(root / "delta.toml", 'product = "delta"\n[v2]\nherdr_session = "ccdan"\n')
         loop.files.append(root / "cfg" / "teams.toml", f'[[team]]\nmanifest = "{root}/delta.toml"\nautostart = true\n')
         calls = []
 

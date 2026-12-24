@@ -4,14 +4,7 @@ that ends its turn: a closed helper that answered last has handed back."""
 import json
 from pathlib import Path
 
-from dan.transcripts.record_text import blocks, record_text
-
-INTERRUPT = "[Request interrupted by user"
-
-
-def _interrupted(r: dict | None) -> bool:
-    """The record is Claude Code's interrupt entry."""
-    return bool(r) and r.get("type") == "user" and record_text(r).startswith(INTERRUPT)
+from dan.transcripts.record_text import blocks, interrupted
 
 
 def _stopped(files, folder: Path, agent: str, parent: str | None) -> bool:
@@ -56,7 +49,7 @@ def _what(r: dict | None) -> str | None:
         calls = blocks(r, "tool_use")
         return f"tool call {calls[-1].get('name')}" if calls else "answer"
     if kind == "user":
-        if _interrupted(r):
+        if interrupted(r):
             return "interrupt"
         return "tool result" if blocks(r, "tool_result") else "prompt"
     return kind

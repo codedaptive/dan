@@ -1,11 +1,11 @@
 # codechi:test rit
 """Branch selection and detached job arguments over an in-memory checkout."""
+import sys
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from dan.program.mirror import PUSH_THEN_SWEEP
 from dan.team.constants import CT_HOME
 from dan.team.team import Team
 from dan.testing import scheduler as loop
@@ -64,17 +64,38 @@ def test_team_mirror_min(repo, tmp_path, monkeypatch, setting, expected):
         argv = list(started[0].argv)
         pushes_lane = "refs/heads/lane/a:refs/backup/lane/a" in argv
         assert pushes_lane
-        assert started[0].env["CT_REMOTE"] == "origin"
+        assert started[0].env["CT_REMOTE"] == str(repo / "backup.git")
+
+
+
+@pytest.mark.parametrize("setting, count", [
+    pytest.param("save_push = true\n", 0, id="save-push-on-mirror-stops"),
+    pytest.param("save_push = false\n", 1, id="save-push-off-mirror-runs"),
+    pytest.param("", 1, id="save-push-absent-mirror-runs"),
+])
+def test_team_save_push_mirror(repo, tmp_path, monkeypatch, setting, count):
+    team = Team(*team_inputs(tmp_path, cfg=tomllib.loads(setting)))
+    rt, started = backup_runtime(repo, monkeypatch, ["lane/a"])
+    rt.team.save_push = team.save_push
+    st = {}
+    rt.backup(st, 10 ** 6)
+    assert len(started) == count
+    if count:
+        assert list(started[0].argv[3:]) == ["refs/heads/lane/a:refs/backup/lane/a"]
+        assert "_save_push" not in st
+    else:
+        assert "_backup" not in st
 
 
 def backup_runtime(repo, monkeypatch, branches, manifest=PRODUCTION_MANIFEST):
     loop.machine.git.set_config(str(repo), "remote.origin.url", str(repo / "origin.git"))
     rt = runtime(repo)
+    rt.team.backup_remote = lambda: (str(repo / "backup.git"), "")
     rt.team.mirror_min, rt.team.manifest = 60, manifest
     if branches is not None:
         rt.backup_branches = lambda: branches
     started = []
-    loop.capture_job(rt.ports.proc, "/bin/sh", started)
+    loop.capture_job(rt.ports.proc, sys.executable, started)
     return rt, started
 
 
@@ -92,21 +113,21 @@ def test_backup_job(repo, monkeypatch, branches, manifest, case):
     job = started[0]
     argv, fields, new_session, stdin_devnull = list(job.argv), job.env, job.new_session, job.stdin == b""
     if case == "push-sweep":
-        argv_matches = argv == ["/bin/sh", "-c", PUSH_THEN_SWEEP, "backup",
+        argv_matches = argv == [sys.executable, "-m", "dan.program.mirror",
                                 "refs/heads/lane/a:refs/backup/lane/a", "refs/heads/exchange:refs/backup/exchange"]
         assert argv_matches
         assert fields["CT_REPO"] == str(repo)
         assert fields["CT_MANIFEST"] == PRODUCTION_MANIFEST
-        assert fields["CT_REMOTE"] == "origin"
+        assert fields["CT_REMOTE"] == str(repo / "backup.git")
         v1 = fields["CT_V1"]
         v1_matches = Path(v1) == CT_HOME / "bin" / "codeteam"
         assert v1_matches
         assert new_session is True
         assert stdin_devnull
     elif case == "empty-sweep":
-        no_refs = argv[4:] == []
+        no_refs = argv[3:] == []
         assert no_refs
     else:
         assert fields["CT_MANIFEST"] == "/elsewhere/teams/jj.toml"
-        refs_match = argv[4:] == (["refs/heads/lane/a:refs/backup/lane/a"] if case == "outside-push" else [])
+        refs_match = argv[3:] == (["refs/heads/lane/a:refs/backup/lane/a"] if case == "outside-push" else [])
         assert refs_match

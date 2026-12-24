@@ -7,7 +7,6 @@ from dan.cli.cmd_say import cmd_say
 from dan.model.process import Result
 from dan.testing import scheduler as loop
 import unittest
-from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -28,21 +27,30 @@ def say(to, kind="NOTE", text="hello", sender="Orc-Codeteam"):
 
 
 @pytest.mark.parametrize("to, kind, text, sender, rows, logged, inbox_count, mark", [
-    pytest.param("creator", "NOTE", "hello", "Orc-Codeteam", [("creator", "codeteam", "hello")],
+    pytest.param("creator", "NOTE", "hello", "Orc-Codeteam", [("creator", "ccdan", "hello")],
                  [("NOTE", "creator", "hello")], 1, None, id="creator"),
     pytest.param("creator,Kong", "NOTE", "hello", "Orc-Codeteam",
-                 [("creator", "codeteam", "hello"), ("creator,Kong", "kong", "hello")], None, 1, None,
+                 [("creator", "ccdan", "hello"), ("creator,Kong", "kong", "hello")], None, 1, None,
                  id="creator-and-session"),
     pytest.param("codeteam", "ANSWER", "idle: nothing open", "Orc-Codeteam",
-                 [("codeteam", "codeteam", "idle: nothing open")], None, 0, "for codeteam; no session",
+                 [("codeteam", "ccdan", "idle: nothing open")], None, 0, "for codeteam; no session",
                  id="answer-codeteam"),
+    pytest.param("ccdan", "ANSWER", "idle: nothing open", "Orc-Codeteam",
+                 [("ccdan", "ccdan", "idle: nothing open")], None, 0, "for codeteam; no session",
+                 id="answer-ccdan"),
+    pytest.param("CCDan", "ANSWER", "idle: nothing open", "Orc-Codeteam",
+                 [("CCDan", "ccdan", "idle: nothing open")], None, 0, "for codeteam; no session",
+                 id="answer-ccdan-case"),
     pytest.param("creator", "ANSWER", "#4371: confirmed", "Orc-Codeteam",
-                 [("creator", "codeteam", "#4371: confirmed")], None, 1, None, id="answer-creator"),
+                 [("creator", "ccdan", "#4371: confirmed")], None, 1, None, id="answer-creator"),
     pytest.param("Orc-Codeteam-jj", "NOTE", "hello", "Kong", [("Orc-Codeteam-jj", "orc", "hello")],
                  None, None, None, id="other-sender-fallback"),
 ])
 def test_cmd_say_delivery(to, kind, text, sender, rows, logged, inbox_count, mark):
-    team, store, inbox = say(to, kind=kind, text=text, sender=sender)
+    try:
+        team, store, inbox = say(to, kind=kind, text=text, sender=sender)
+    except SystemExit as exc:
+        assert False, f"say unexpectedly refused: {exc}"
     assert store.deliveries == rows
     if logged is not None:
         assert team.logged == logged
@@ -143,39 +151,45 @@ class SayTest(unittest.TestCase):
         self.assertEqual((rt.store.deliveries, team.logged), ([], []))
 
 @pytest.mark.parametrize(
-    "session,manifest,sender,to,got,expect",    # got: the session the message is stored for; None: nothing sent
+    "env,manifest,sender,to,got,expect",
     [
-        pytest.param("kong", None, "Kong", "Orc-Codeteam", "orc", None, id="match-sends"),
-        pytest.param("kong", None, "Orc-Codeteam", "Kong", None,
+        pytest.param({"CODETEAM_SESSION": "kong"}, None, "Kong", "Orc-Codeteam", "orc", None, id="match-sends"),
+        pytest.param({"CODETEAM_SESSION": "kong"}, None, "Orc-Codeteam", "Kong", None,
                      "codeteam2 say /nonexistent/teams/codeteam.toml general Kong NOTE Kong hello",
                      id="mismatch-refused"),
-        pytest.param(None, None, "Orc-Codeteam", "Kong", "kong", None, id="unset-sends"),
-        pytest.param("foo", None, "Nagatha", "Kong", None, "CODETEAM_SESSION=foo", id="unknown-session-refused"),
-        pytest.param("kong", None, "codeteam", "Kong", "kong", None, id="codeteam-sends"),     # tools post as codeteam
-        # Another team's orc saying on this team's manifest is judged in its own team, where orc is Orc-Other.
-        pytest.param("orc", "/x/teams/other.toml", "Orc-Other", "Kong", "kong", None, id="other-team-sends"),
-        pytest.param("orc", "/x/teams/other.toml", "Kong", "Orc-Codeteam", None,
+        pytest.param({}, None, "Orc-Codeteam", "Kong", "kong", None, id="unset-sends"),
+        pytest.param({"CODETEAM_SESSION": "foo"}, None, "Nagatha", "Kong", None, "CODETEAM_SESSION=foo",
+                     id="unknown-session-refused"),
+        pytest.param({"CODETEAM_SESSION": "kong"}, None, "codeteam", "Kong", "kong", None, id="codeteam-sends"),
+        pytest.param({"CODETEAM_SESSION": "kong"}, None, "ccdan", "Kong", "kong", None, id="ccdan-sends"),
+        pytest.param({"CODETEAM_SESSION": "kong"}, None, "CCDan", "Kong", "kong", None, id="ccdan-case-sends"),
+        pytest.param({"CODETEAM_SESSION": "orc"}, "/x/teams/other.toml", "Orc-Other", "Kong", "kong", None,
+                     id="other-team-sends"),
+        pytest.param({"CODETEAM_SESSION": "orc"}, "/x/teams/other.toml", "Kong", "Orc-Codeteam", None,
                      "codeteam2 say /nonexistent/teams/codeteam.toml general Orc-Other NOTE Orc-Codeteam hello",
                      id="other-team-mismatch-refused"),
-        # CODETEAM_MANIFEST is expanded where it is read (order loop-home-neutral point 1); HOME is /h below.
-        pytest.param("foo", "~/t.toml", "Nagatha", "Kong", None, "names no session of team /h/t.toml;",
-                     id="tilde-manifest-expanded"),
+        pytest.param({"CODETEAM_SESSION": "foo"}, "~/t.toml", "Nagatha", "Kong", None,
+                     "names no session of team /h/t.toml;", id="tilde-manifest-expanded"),
     ],
 )
-def test_say_sender_is_session(monkeypatch, session, manifest, sender, to, got, expect):
+def test_say_sender_is_session(monkeypatch, env, manifest, sender, to, got, expect):
     loop.files.home = Path("/h")
     team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
     orc = SimpleNamespace(key="orc", display="Orc-Other")
-    own, loaded = SimpleNamespace(session={"orc": orc, "Orc-Other": orc}.get), []   # loaded: manifests Team got
-    env = {"CODETEAM_SESSION": session} if session else {}
+    own, loaded = SimpleNamespace(session={"orc": orc, "Orc-Other": orc}.get), []
     if manifest:
         env["CODETEAM_MANIFEST"] = manifest
     ports = commands(env=env, open_team=lambda m: (loaded.append(m), own)[1])
-    with (pytest.raises(SystemExit) if expect else nullcontext()) as exc:
+    error = None
+    try:
         cmd_say(ports, team, rt, SimpleNamespace(type="NOTE", text=["hello"], channel="general", sender=sender, to=to))
+    except SystemExit as exc:
+        error = exc.code
     if expect:
-        assert exc.value.code not in (None, 0)
-        assert expect in str(exc.value.code)
+        assert error not in (None, 0)
+        assert expect in str(error)
+    else:
+        assert error is None
     assert rt.store.deliveries == ([(to, got, "hello")] if got else [])
     assert team.logged == ([("NOTE", to, "hello")] if got else [])
     assert loaded == ([manifest] if manifest else [])

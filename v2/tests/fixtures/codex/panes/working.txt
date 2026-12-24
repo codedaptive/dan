@@ -1,0 +1,45 @@
+╭───────────────────────────────────────────────────────────────╮
+│ ✨ Update available! 0.179.0 -> 0.180.0                       │
+│ See https://github.com/openai/codex for installation options. │
+│                                                               │
+│ See full release notes:                                       │
+│ https://github.com/openai/codex/releases/latest               │
+╰───────────────────────────────────────────────────────────────╯
+
+
+  >_ OpenAI Codex (v0.179.0)
+     /WORKSPACE/toy-repo
+  permissions: YOLO mode
+
+
+› Run the shell command sleep 10; cat calc.py and then tell me in one line what calc.py does.
+
+
+• I’ll run the command and summarize calc.py in one line.
+
+    ▸ Running sleep 10; cat calc.py
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+• Working (3s • esc to interrupt) · 1 background terminal running · /ps to view · /stop to close
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.3-Astra low · /WORKSPACE/toy-repo · Summarize calc.py after delay
+  ← for agents · ? for shortcuts                                                                                   ⚠ 1 warning · f2 to view

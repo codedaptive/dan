@@ -1,4 +1,3 @@
-"""Build the loop's session and history on demand, shared within this process."""
 import os
 import sys
 from functools import cache, partial
@@ -8,8 +7,10 @@ from dan.adapters.git import GitAdapter
 from dan.adapters.team import LegacySeats
 from dan.model.scheduler import Mirror
 from dan.model.team import TeamSettings
+from dan.paths.env_name import env_name
 from dan.ports.team import TeamPorts
 from dan.program.session import open_session, runtime_ports
+from dan.runtime.backup_remote import backup_remote
 from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
 from dan.team.install import install_record
@@ -46,12 +47,12 @@ def open_team(manifest, *, session=None):
     try:
         record = install_record(files=files)
     except Exception as error:
-        # Report a broken installer only when a session requests trust.
         record = error.with_traceback(None)
-    config = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json")).expanduser()
+    config = Path(os.environ.get(env_name("CODETEAM_CLAUDE_JSON"), Path.home() / ".claude.json")).expanduser()
     team = Team(path, TeamSettings(os.environ.get("CT_LANE_CAP", "16"), config, record), ports)
     team.mirror = Mirror(legacy.repo, legacy.m, legacy.prefix, legacy.exchange, legacy.integration,
                          legacy.base, legacy.lab)
+    team.backup_remote = partial(backup_remote, session.ports, legacy)
     return team
 
 
@@ -60,8 +61,8 @@ def machine_path(variable, name):
     return Path(override) if override else Path.home() / ".local/state/codeteam2" / name
 
 
-model_turns_path = partial(machine_path, "CODETEAM_MODEL_TURNS", "model-turns.json")
-resume_turn_path = partial(machine_path, "CODETEAM_RESUME_TURN", "resume-turn.json")
+model_turns_path = partial(machine_path, env_name("CODETEAM_MODEL_TURNS"), "model-turns.json")
+resume_turn_path = partial(machine_path, env_name("CODETEAM_RESUME_TURN"), "resume-turn.json")
 
 
 def open_runtime(team, log=print, herdr=None, store=None, transport=None):
@@ -71,7 +72,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     from dan.adapters.net import HttpNet
     from dan.adapters.patrol import SessionLedger
     from dan.ports.scheduler import SchedulerPorts
-    from dan.program.mirror import PUSH_THEN_SWEEP
+    from dan.program.mirror import MIRROR_PROGRAM
     from dan.scheduler.runtime import Runtime
     from dan.screen import reader as screen
     from dan.screen.own_paste import own_paste
@@ -90,5 +91,5 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
         screen=screen, own_paste=own_paste, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
-        context=os.getenv, child_env=os.environ.copy, mirror_script=PUSH_THEN_SWEEP)
+        context=os.getenv, child_env=os.environ.copy, mirror_script=MIRROR_PROGRAM)
     return Runtime(team, ports, log)

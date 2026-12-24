@@ -5,6 +5,7 @@ import pytest
 
 from dan.patrol.lead_start import lead_start
 from dan.patrol.request_rebases import request_rebases
+from dan.patrol.work_order_records import work_order_records
 
 
 @pytest.mark.parametrize("rows,rebases,expected", [
@@ -26,13 +27,19 @@ def test_request_rebases(patrol_inputs, tmp_path, rows, rebases, expected):
     assert request_rebases(ports.files, tmp_path, records) == expected
 
 
-@pytest.mark.parametrize("start,ended,expected", [
-    ("2026-12-12T07:59:00Z", False, ["loop: OLD LEAD on example, started over 4 h ago"]),
-    ("2026-12-12T08:00:00Z", False, []),
-    ("2026-12-12T08:01:00Z", False, []),
-    ("2026-12-12T07:59:00Z", True, []),
+OLD = ["loop: OLD LEAD on example, started over 4 h ago"]
+
+
+@pytest.mark.parametrize("start,ended,joined,marker_time,expected", [
+    pytest.param("2026-12-12T07:59:00Z", False, False, 1797076800, OLD, id="not-joined-fresh"),
+    pytest.param("2026-12-12T07:59:00Z", False, False, 1797058800, OLD, id="not-joined-stale"),
+    pytest.param("2026-12-12T07:59:00Z", False, True, 1797076800, [], id="joined-fresh"),
+    pytest.param("2026-12-12T07:59:00Z", False, True, 1797058800, [], id="joined-stale"),
+    pytest.param("2026-12-12T08:00:00Z", False, False, 1797076800, []),
+    pytest.param("2026-12-12T08:01:00Z", False, False, 1797076800, []),
+    pytest.param("2026-12-12T07:59:00Z", True, False, 1797076800, []),
 ])
-def test_lead_start(patrol_inputs, tmp_path, start, ended, expected):
+def test_lead_start(patrol_inputs, tmp_path, start, ended, joined, marker_time, expected):
     ports = patrol_inputs(tmp_path)
     tree = tmp_path / "tree"
     ports.files.ensure_folder(tree)
@@ -47,5 +54,14 @@ def test_lead_start(patrol_inputs, tmp_path, start, ended, expected):
                       "message": {"role": "assistant" if ended else "user", "content": "Done" if ended else "Continue",
                                   **({"stop_reason": "end_turn"} if ended else {})}}) + "\n",
     )
-    records = [{"tree": str(tree), "zone": "loop", "wo": "example"}]
-    assert lead_start(ports.files, records, {"loop": {"transcript": str(transcript)}}, 1797076800) == expected
+    ports.files.write_text(tree / ".lead", "lead")
+    ports.files.set_times_ns(tree / ".lead", marker_time * 1_000_000_000, marker_time * 1_000_000_000)
+    land = tmp_path / "land"
+    ports.files.ensure_folder(land / "wo")
+    record = {"tree": str(tree), "zone": "loop", "wo": "example"}
+    if joined:
+        record["joined"] = "2026-12-12T08:00:00Z"
+    ports.files.write_text(land / "wo" / "example.json", json.dumps(record))
+    lines = lead_start(ports.files, work_order_records(ports.files, land),
+                       {"loop": {"transcript": str(transcript)}}, 1797076800)
+    assert lines == expected

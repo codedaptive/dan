@@ -828,7 +828,7 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pi
                for r in store.recent() if r["target"] == "orc"]
     assert (herdr.keys, notices) == (
         [("a", k) for k in keys],
-        [("general", "codeteam", "NOTE", team.t.orc_name(), "orc")] if raised else [],
+        [("general", "ccdan", "NOTE", team.t.orc_name(), "orc")] if raised else [],
     )
     if delivered:
         assert [(agent, "for the session, not its lead" in text) for agent, text in herdr.prompts] == [("a", True)]
@@ -852,9 +852,8 @@ _UNSTOPPED = {"stopping_at": None, "stop_reason": None, "exit_confirmed": None}
                  id="read-after-exit-fails-dropped"),
     pytest.param(1, "unchanged", "enter", [], False, [("extract", "1")], _DROPPED, _CANCELLED,
                  id="enter-after-exit-fails-dropped"),
-    # screen_hold's read shows the dialog, confirm_exit's read right after does not: no /exit stands behind
-    # the forced record, so the stop fields go back as they were.
-    pytest.param(1, "close", None, ["❯ "], False, [], _UNSTOPPED, "left for a person",
+    pytest.param(1, "close", None, [ExitDialogPane(1, "close").screen(), "❯ "], False, [], _UNSTOPPED,
+                 "left for a person",
                  id="dialog-gone-on-confirm-restored"),
 ])
 def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails, reads, stopped, keys, fields,

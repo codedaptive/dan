@@ -19,7 +19,8 @@
 - Process ownership is checked before mail or keys reach the pane — v2/tests/test_scheduler_kill_by_identity.py::test_deliver_identity
 - Unknown ownership triggers one recovery check per ten-minute episode — v2/tests/test_scheduler_unknown_owner.py::test_tick_unknown_owner
 - A safe restart waits for work and background activity, not queued mail, and a refused restart stop delivers the mail it held — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
-- A marked seat kept busy is restarted at its first turn end an hour after the mark — v2/tests/test_scheduler_restart_when_safe.py::test_restart_deadline
+- A busy marked seat with a readable screen restarts at its first turn end at least an hour after the mark — v2/tests/test_scheduler_restart_when_safe.py::test_restart_deadline
+- An unreadable screen holds the deadline restart without /exit and raises one fault and one NOTE to the orchestrator per episode — v2/tests/test_scheduler_restart_when_safe.py::test_restart_deadline
 - Restart actions stamp an unstamped mark and drop a restarting seat's deliveries, carrying their ids — v2/tests/test_scheduler_restart_acts.py::test_restart_acts
 - API retry interrupts wait for same-family recovery and confirmation — v2/tests/test_api_retry_wait.py::test_retry_confirmation
 - Quiet helper recovery observes the helper transcript and reports each episode once — v2/tests/test_api_retry_wait_helpers.py::test_quiet_helpers_tick
@@ -35,8 +36,8 @@
 - The detached mirror and sweep respect their shared deadline even when pushing is disabled — v2/tests/test_backup_sweep.py::test_backup_sweep
 - Low free space is sampled once a minute and logged once per level — v2/tests/test_disk_watch.py::DiskWatchTest::test_checked_once_a_minute_and_logged_once
 - Free space under 100 GB raises one DISK LOW alarm per crossing, to creator and to Bob, re-armed only after 2 h at 100 GB or more; an unreadable reading keeps the crossing state — v2/tests/test_scheduler_disk_alarm.py::test_disk_alarm
-- The idle end never sends /exit while a background task runs, a run_in_background call or a foreground call moved to the background at its timeout, until its task-notification or an is_error result; such a stop is held for BG_HOLD_S — v2/tests/test_scheduler_background.py::test_idle_stop_spares_moved_background_work
-- A moved-to-background call counts as a background task until its task-notification — v2/tests/test_background_tasks.py::test_background_tasks
+- The idle end never sends /exit while a background task runs, a run_in_background call or a foreground call moved to the background at its timeout with a backgroundTaskId, until its task-notification or an is_error result; such a stop is held for BG_HOLD_S — v2/tests/test_scheduler_background.py::test_idle_stop_spares_moved_background_work
+- A moved-to-background call counts as a background task until its task-notification only if it carries a backgroundTaskId — v2/tests/test_background_tasks.py::test_background_tasks
 - confirm_exit reads the exit dialog with agent_screen and finds the ❯ row on plain lines — v2/tests/test_confirm_exit_sleep.py::test_confirm_exit
 - The docs seat receives one job at a time and delivery failures retain the job — v2/tests/test_scheduler_docs_dispatch.py::test_docs_dispatch
 - The docs review seat defaults to docs-review when omitted or empty — v2/tests/test_team_seat_name.py::test_docs_review_seat_name
@@ -48,3 +49,10 @@
 - A seat whose [[assistants]] entry sets timed_wake_min gets one timed-check REQUEST per period on its own channel, never two waiting, none while the team is halted or down or the seat is held, and a restarted loop does not send early — v2/tests/test_scheduler_timed_wake.py::test_timed_wake
 - Each seat's herdr tab: Director and designer in direct, orchestrator and lander in Orc-<team>, other staff in staff, a lane in its own tab — v2/tests/test_scheduler_tab.py::test_tab_of
 - A workspace's first tab is named Orc-<team>, a new one at creation and an existing one once per Runtime, and a herdr error leaves the rename for the next tick — v2/tests/test_scheduler_tab.py::test_workspace
+- An absent seat whose launch folder is missing, or whose three starts in a row never came up, is not started and its mail stays queued — v2/tests/test_scheduler_unstaffed_target.py::TestUnstaffedTarget::test_failed_starts_give_up
+- A start the seat was seen up after is never counted as a failed start — v2/tests/test_scheduler_unstaffed_probe.py::TestUnstaffedProbe::test_seen_up_start_is_not_a_failed_start
+- Each unstaffed episode writes one fault line, and a seat with nothing queued is recorded as not started — v2/tests/test_scheduler_unstaffed_target.py::TestUnstaffedTarget::test_missing_cwd_gives_up_immediately
+- A seat held for failed starts gets one probe start an hour, staggered across held seats; a missing launch folder gets none — v2/tests/test_scheduler_unstaffed_probe.py::TestUnstaffedProbe::test_simultaneous_holds_probe_on_different_ticks
+- A failed-start hold's hourly probe goes only to a seat plan would start: one with mail that wakes it or a wake asked for, and not held by the user — v2/tests/test_scheduler_unstaffed_probe.py::TestUnstaffedProbe::test_probe_goes_to_a_seat_plan_would_start
+- The first prompt carries no no-wake mail — v2/tests/test_scheduler_unstaffed_target.py::TestUnstaffedTarget::test_first_prompt_excludes_no_wake_mail
+- A start is refused while the team is down or halted — v2/tests/test_scheduler_unstaffed_target.py::TestUnstaffedTarget::test_direct_start_respects_team_stop

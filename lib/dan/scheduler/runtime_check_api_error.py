@@ -1,39 +1,32 @@
-"""Runtime.check_api_error: a turn that ended on an API error opens a stall, reported once
-(SPEC-api-retry-wait-2026-12-02 §3)."""
 from dan.manifest.seats import loop_seat_name as seat_name
+from dan.model.team import Session
+from dan.paths.new_stored_names import NEW_STORED
 
+from .codex_seat import codex_seat
 from .ended_on_api_error import ended_on_api_error
 from .last_request_model import last_request_model
 from .model_family import model_family
+from .screen_for_seat import screen_for_seat
+from .seat_turn import seat_turn
 
 
 def check_api_error(self, key, rec):
-    """Called by tick when a working session's turn ends. A turn ended on an API error when its pane shows an API
-    error line and its transcript's last answer is Claude Code's API error record (ended_on_api_error, §3.1): a pane
-    that only quotes "API Error" after a healthy answer is nothing. Such a turn opens the stall, rec["api_stall"],
-    with the family of the model its last api-request named; runtime_api_stall resumes and ends it. The stall is
-    reported once: logged, a herdr notice to Bob, and a NOTE for the orchestrator's next prompt (none about the
-    orchestrator itself). A turn that ends on an API error again while the stall is open after its resume line gets
-    one NOTE that the resume did not take, and nothing more. Nothing is done while an API retry episode the loop sent
-    its Esc to is open: a turn the loop interrupted is not one that ended on an error (§2.6). An episode with no Esc
-    does not stop the check: a wait Claude Code ends with an error by itself is a turn that ended on one (§3).
-    The session otherwise takes mail as usual."""
     if (rec.get("api_retry") or {}).get("esc_at") is not None:
         return
     s = self.team.session(key) if hasattr(self.team, "session") else None
     if not s:
         return
     text = self.screen(s)
-    err = self.ports.screen.api_error(text) if text else None
+    err = screen_for_seat(self, s).api_error(text) if text else None
     if not err:
         return
-    path = self.transcript(rec)
-    if not (path and ended_on_api_error(self.files, path)):
+    ended, family = _ended_on_api_error(self, s, rec)
+    if not ended:
         return
     stall = rec.get("api_stall")
     if stall is None:
         rec["api_stall"] = {"since": self.clock.now(), "line": err, "resumed": False, "failed_noted": False,
-                            "family": model_family(last_request_model(self.files, path))}
+                            "family": family}
         rec["api_error"] = err
         msg = f"{s.display}'s last turn ended on an API error: {err}"
         self.log(msg)
@@ -47,6 +40,16 @@ def check_api_error(self, key, rec):
         _note(self, key, msg + ".")
 
 
+def _ended_on_api_error(self, s: Session, rec: dict) -> tuple[bool, str | None]:
+    if codex_seat(self, s.key):
+        turn = seat_turn(self, s, rec)
+        return (turn is not None and turn.error is not None), model_family(turn.model if turn else None)
+    path = self.transcript(rec)
+    if not (path and ended_on_api_error(self.files, path)):
+        return False, None
+    return True, model_family(last_request_model(self.files, path))
+
+
 def _note(self, key, msg):
     if key != "orc":
-        self.store.add("general", "codeteam", "NOTE", seat_name(self.team.data.manifest, "orchestrator"), "orc", msg, ride=True)
+        self.store.add("general", NEW_STORED.sender, "NOTE", seat_name(self.team.data.manifest, "orchestrator"), "orc", msg, ride=True)

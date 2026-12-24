@@ -8,14 +8,51 @@ from loop_support import (SCREEN_EMPTY, SCREEN_PERMISSION, SCREEN_PERMISSION_FIT
 
 
 @pytest.mark.parametrize("text, expected", [
-    pytest.param(SCREEN_PERMISSION, {"no": "2", "command": "bash -c 'rm -rf /tmp/scratch'"}, id="two-rows"),
-    pytest.param(SCREEN_PERMISSION_FITTED, {"no": "2", "command": "bash -c 'rm -rf /tmp/scratch'"}, id="fitted-title"),
-    pytest.param(SCREEN_PERMISSION_THREE, {"no": "3", "command": "bash -c 'rm -rf /tmp/scratch'"}, id="three-rows"),
-    pytest.param(SCREEN_PERMISSION_NO_COMMAND, {"no": "2", "command": None}, id="no-command"),
+    pytest.param(SCREEN_PERMISSION, {"no": "2", "command": "bash -c 'rm -rf /tmp/scratch'", "selected": "1"}, id="two-rows"),
+    pytest.param(SCREEN_PERMISSION_FITTED, {"no": "2", "command": "bash -c 'rm -rf /tmp/scratch'", "selected": "1"}, id="fitted-title"),
+    pytest.param(SCREEN_PERMISSION_THREE, {"no": "3", "command": "bash -c 'rm -rf /tmp/scratch'", "selected": "1"}, id="three-rows"),
+    pytest.param(SCREEN_PERMISSION_NO_COMMAND, {"no": "2", "command": None, "selected": "1"}, id="no-command"),
     pytest.param(SCREEN_TYPED, None, id="draft"),
     pytest.param(SCREEN_EMPTY, None, id="empty"),
     pytest.param(SCREEN_SUGGESTION, None, id="suggestion"),
     pytest.param(SCREEN_PERMISSION_QUOTED, None, id="quoted-above-input"),
+    pytest.param(
+        "Edit file\nDo you want to make this edit to app.py?\n❯ 1. Yes\n"
+        "2. Yes, allow all edits during this session (shift+tab)\n"
+        "3. No, and tell Claude what to do differently (esc)",
+        {"no": "3", "command": None, "selected": "1"}, id="edit-file",
+    ),
+    pytest.param(
+        "Edit file\nDo you want to create notes.md?\n❯ 1. Yes\n"
+        "2. No, and tell Claude what to do differently (esc)",
+        {"no": "2", "command": None, "selected": "1"}, id="create-file",
+    ),
+    pytest.param(
+        "Fetch\nDo you want to allow Claude to fetch this content?\n❯ 1. Yes\n"
+        "2. No, and tell Claude what to do differently (esc)",
+        {"no": "2", "command": None, "selected": "1"}, id="web-fetch",
+    ),
+    pytest.param(
+        "Tool use\nDo you want to proceed?\n❯ 1. Yes\n"
+        "2. No, and tell Claude what to do differently (esc)",
+        {"no": "2", "command": None, "selected": "1"}, id="mcp-tool",
+    ),
+    pytest.param(
+        "Tool use\nDo you want to proceed?\n❯ Yes\n"
+        "No, and tell Claude what to do differently (esc)",
+        {"no": None, "command": None, "selected": "Yes"}, id="hidden-index",
+    ),
+    pytest.param(
+        "Edit file\nDo you want to make this edit to app.py?\n1. Yes\n"
+        "2. Yes, allow all edits during this session (shift+tab)\n"
+        "❯ 3. No, and tell Claude what to do differently (esc)",
+        {"no": "3", "command": None, "selected": "3"}, id="selected-no",
+    ),
+    pytest.param(
+        "Earlier this dialog appeared:\nEdit file\nDo you want to make this edit to app.py?\n"
+        "❯ 1. Yes\n2. No, and tell Claude what to do differently (esc)\n❯ Type a message",
+        None, id="edit-quoted-above-input",
+    ),
 ])
 def test_permission_prompt(text, expected):
     assert permission_prompt(text) == expected

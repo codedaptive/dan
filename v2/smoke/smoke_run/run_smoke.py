@@ -27,7 +27,6 @@ def run_smoke(a):
     c2 = str(V2 / "bin" / "codeteam2")
     t0 = time.time()
 
-    # 0. A previous run of this name: take it down and remove it (sandbox paths only).
     if mpath.exists():
         subprocess.run([c2, "down", str(mpath), "--close"], env=ENV, capture_output=True)
         time.sleep(3)
@@ -36,7 +35,7 @@ def run_smoke(a):
             assert str(p).startswith(str(SANDBOX) + "/"), p
             shutil.rmtree(p)
 
-    # 1. The project.
+    SANDBOX.mkdir(parents=True, exist_ok=True)
     sh("git", "init", "-q", "--bare", "-b", "main", str(origin))
     project.mkdir(parents=True)
     sh("git", "init", "-q", "-b", "main", cwd=project)

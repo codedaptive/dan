@@ -31,5 +31,5 @@ def test_disk_alarm(readings, times, counts, creator):
             assert len(rt.creator_sender.call_args_list) == count
             for c in rt.creator_sender.call_args_list:
                 assert c.args[0] is team
-                assert c.args[1].sender == "codeteam"
+                assert c.args[1].sender == "ccdan"
                 assert c.args[2:] == ("NOTE", "creator", line)

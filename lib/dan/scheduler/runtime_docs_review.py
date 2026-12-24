@@ -1,6 +1,8 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+from dan.paths.new_stored_names import NEW_STORED
+
 from .check_seen import check_seen
 from .in_flight import in_flight
 from .ready import ready
@@ -50,7 +52,7 @@ def _dispatch(self, status, st, now, meta, queue, manifest) -> str | None:
     if ready(status, st, s.key, now):
         body = (f"docs review {job['id']}: commit {commit}; squash {job['squash']}; "
                 f"write your report to {report}; its last line is GOOD or FIX")
-        mid = self.store.add("general", "codeteam", "REQUEST", s.display, s.key, body)
+        mid = self.store.add("general", NEW_STORED.sender, "REQUEST", s.display, s.key, body)
         meta.update(job=job, mid=mid, key=s.key, seen=False, stale=None, away=False)
         self.deliver(s, mid, st)
         check_seen(self, meta, st)

@@ -2,6 +2,7 @@
 from dan.manifest.seats import loop_seat_name as seat_name
 from dan.model.mail import FLAG_NO_TURN_NOTED
 from dan.model.team import Session
+from dan.paths.new_stored_names import NEW_STORED
 
 from .transcript_state import transcript_state
 
@@ -44,7 +45,7 @@ def redeliver(self, s: Session, mids, st):
     what = (f"three prompts started no turn; its mail waits until something changes for it. "
             f"Look at its pane: herdr agent read {s.agent}.")
     if s.key != "orc":
-        self.store.add("general", "codeteam", "NOTE", seat_name(self.team.data.manifest, "orchestrator"), "orc",
+        self.store.add("general", NEW_STORED.sender, "NOTE", seat_name(self.team.data.manifest, "orchestrator"), "orc",
                        f"codeteam could not get {', '.join(named)} to {s.display}: {what}")
     self.herdr.notify(f"codeteam {self.team.product}: {s.display} takes no turn",
                       f"{s.display}: {what} Held: {', '.join(named)}.")

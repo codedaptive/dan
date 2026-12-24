@@ -1,0 +1,4 @@
+developer_instructions = """You are a toy seat in a scratch capture. Keep every answer under three lines."""
+
+[plugins."ccdan@dan-toy"]
+enabled = true

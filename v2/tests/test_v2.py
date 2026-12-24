@@ -98,7 +98,6 @@ class PatrolTests(unittest.TestCase):
         self.assertEqual(latest(ports.files, p), (2, ["x: DEAD LEAD on r1", "y: SERIAL"]))
 
     def test_a_parked_flag_names_the_same_wait_form_for_every_team(self):
-        """The parked flag names the wait stage understood by patrol on both kinds of team."""
         from dan.fakes.mailstore import FakeMailStore
         from dan.patrol.findings import findings
         from dan.testing.patrol import patrol_inputs
@@ -106,7 +105,7 @@ class PatrolTests(unittest.TestCase):
         def parked(land):
             ports = patrol_inputs("/team")
             ports.ledger.rows["alpha"] = [["r", "x", "-"], ["s", "x", "-"]]
-            t = SimpleNamespace(root=Path("/team"), m={"land": {"enabled": True, "v55": False}} if land else {})
+            t = SimpleNamespace(root=Path("/team"), m={"land": {"enabled": True, "v55": True}} if land else {})
             team = SimpleNamespace(t=t, team_json=lambda: {"lanes": {"alpha": {}}}, manifest="/m.toml",
                                    held=lambda k: False)
             lines = findings(ports, team, {}, {}, FakeMailStore(ports.clock), now=1000.0)

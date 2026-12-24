@@ -7,7 +7,7 @@ from dan.transcripts.record_text import blocks
 
 from ._records import _records
 from .constants import FILE_MEMORY
-from .moot_call import moot_call
+from dan.ports.moot_call import moot_call
 
 
 def handoff_read_back(files, net, transcript: str | Path, key: str, since: float) -> bool:

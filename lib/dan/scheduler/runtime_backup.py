@@ -1,66 +1,106 @@
-"""Runtime.backup: the team's branches pushed to the mirror's remote, then v1's branch sweep, in one job."""
-from dan.model.errors import GitError
+import json
+import sys
+from hashlib import sha1
+
 from dan.team.constants import CT_HOME
 from dan.timefmt.stamp import Stamp, stamp
 
 
-def _mirror_remote(t) -> str:
-    """The manifest's mirror remote: "" (off) under local_only or mirror_remote = "", origin when mirror_remote
-    is absent."""
-    m = getattr(t, "m", None) or {}
-    return "" if m.get("local_only") else m.get("mirror_remote", "origin")
+def _target(self, meta) -> str:
+    resolve = getattr(self.team, "backup_remote", None)
+    remote, reason = resolve() if resolve is not None else ("", "")
+    if remote:
+        meta.pop("warning", None)
+        return remote
+    detail = f" ({reason})" if reason else ""
+    warning = f"mirror: no backup target{detail}; nothing pushed"
+    if meta.get("warning") != warning:
+        self.log(warning)
+        meta["warning"] = warning
+    return ""
 
 
-def _pushable(self, t, remote: str) -> bool:
-    """A named remote of the repo, or else a URL or path (it holds ':' or '/'), pushed as given. Any other name
-    is not a remote: one log line, and no push."""
+def _due(files, record, meta, now, budget) -> bool:
+    if "at" in meta:
+        meta.setdefault("started", meta.pop("at"))
     try:
-        named = self.ports.session_git.has_remote(str(t.repo), remote)
-    except GitError:
-        named = False
-    if named or ":" in remote or "/" in remote:
-        return True
-    self.log(f"mirror: no remote named {remote}; nothing pushed")
-    return False
+        result = json.loads(files.read_text(record))
+    except (OSError, ValueError):
+        result = None
+    if isinstance(result, dict) and "succeeded" in result:
+        meta["succeeded"] = result["succeeded"]
+    if now - (meta.get("started") or 0) < budget:
+        return False
+    meta["started"] = now
+    return True
 
 
-def backup(self, st, now):
-    """Every mirror_min (60), push the team's branches to the mirror's remote in one background push, so each
-    coordinator's commits are off the machine within the hour even when no codeteam command moved them.
-    The remote is the manifest's mirror_remote (origin when absent); none under local_only, mirror_remote = "",
-    mirror_min 0 or a name the repo has no remote for. Force: the machine is the source of truth.
-    Every branch goes to refs/backup/<branch> on the remote, never refs/heads: a remote's
-    fetch refspec maps refs/heads/* only, so the push writes no remote-tracking ref into the team's
-    folders (S-23). Restore with `git fetch <remote> 'refs/backup/*:refs/heads/restored/*'`.
-    After the push, the same job runs v1's `sweep-branches`, which deletes landed branches here and on the remote.
-    The loop sweeps for a v2 team in place of cron's `sweep`, so the job sweeps whether or not it pushes, hourly
-    when the push is off."""
+def _launch(self, repo, remote, branches, manifest, record, budget) -> None:
+    folder = self.team.dir
+    key = sha1(f"{repo}\0{remote}".encode()).hexdigest()[:12]
+    path = folder / f"mirror-{key}.lock"
+    token = self.files.lock(path, timeout=0)
+    if token is None:
+        try:
+            holder = self.files.read_text(path).strip() or "unknown"
+        except (OSError, UnicodeError):
+            holder = "unknown"
+        self.log(f"mirror: a run (pid {holder}) still holds {path.name}; skipping this hour")
+        return
+    try:
+        then = ", then sweep-branches" if manifest else ""
+        logf = folder / "backup.log"
+        self.files.append(logf, f"{stamp(self.clock.now(), Stamp.LOG)} push {len(branches)} branch(es){then}\n")
+        inherited = self.ports.child_env()
+        env = {**inherited, "CT_PYTHONPATH": inherited.get("PYTHONPATH", ""), "CT_REPO": str(repo), "CT_REMOTE": remote,
+               "CT_V1": str(CT_HOME / "bin" / "codeteam"),
+               "CT_MANIFEST": str(manifest) if manifest else "",
+               "CT_CHILD_S": str(float((getattr(self.team, "mirror_child_min", None) or 20) * 60)),
+               "CT_BUDGET_S": str(float(budget)), "CT_RECORD": str(record),
+               "CT_FOLDER": str(folder), "PYTHONPATH": str(CT_HOME / "lib")}
+        refs = [f"refs/heads/{b}:refs/backup/{b}" for b in branches]
+        pid = self.ports.proc.spawn_detached(
+            [sys.executable, "-m", self.ports.mirror_script, *refs], env=env, log=str(logf),
+            pass_fds=(self.files.lock_descriptor(token),),
+        )
+        self.files.write_locked(token, f"{pid}\n")
+    finally:
+        self.files.unlock(token)
+    if remote:
+        self.log(f"mirror: pushing {len(branches)} branch(es) to {remote}{then}, in the background "
+                 f"(team/v2/backup.log)")
+
+
+def _save_push(self) -> bool:
+    return bool(getattr(self.team, "save_push", False))
+
+
+def _mirror_off(self, st: dict) -> None:
+    line = "mirror: off, save-push is live; no hourly backup"
+    note = st.setdefault("_save_push", {})
+    if note.get("warning") != line:
+        self.log(line)
+        note["warning"] = line
+
+
+def backup(self, st: dict, now: float) -> None:
     every = getattr(self.team, "mirror_min", 0)
     t = getattr(self.team, "mirror", None)
     try:
         manifest = getattr(self.team, "manifest", None)
-        sweep = bool(t and manifest)
-        remote = _mirror_remote(t) if t else ""
-        push = bool(t and every and remote)
-        if not sweep and not push:
+        if not t or not (manifest or every):
+            return
+        if _save_push(self):
+            _mirror_off(self, st)
             return
         meta = st.setdefault("_backup", {})
-        if now - (meta.get("at") or 0) < (every or 60) * 60:
+        record = self.team.dir / "mirror-success.json"
+        budget = (every or 60) * 60
+        if not _due(self.files, record, meta, now, budget):
             return
-        meta["at"] = now
-        push = push and _pushable(self, t, remote)
-        branches = self.backup_branches() if push else []
-        if not branches and not sweep:
-            return
-        then = ", then sweep-branches" if sweep else ""
-        logf = self.team.dir / "backup.log"
-        self.files.append(logf, f"{stamp(self.clock.now(), Stamp.LOG)} push {len(branches)} branch(es){then}\n")
-        env = {**self.ports.child_env(), "CT_REPO": str(t.repo), "CT_REMOTE": remote if push else "",
-               "CT_V1": str(CT_HOME / "bin" / "codeteam"),
-               "CT_MANIFEST": str(self.team.manifest) if sweep else ""}
-        refs = [f"refs/heads/{b}:refs/backup/{b}" for b in branches]
-        self.ports.proc.spawn_detached(["/bin/sh", "-c", self.ports.mirror_script, "backup", *refs], env=env, log=str(logf))
-        self.log(f"mirror: pushing {len(branches)} branch(es) to {remote}{then}, in the background "
-                 f"(team/v2/backup.log)")
+        remote = _target(self, meta) if every else ""
+        branches = self.backup_branches() if remote else []
+        if branches or manifest:
+            _launch(self, t.repo, remote, branches, manifest, record, budget)
     except Exception as e:
         self.log(f"backup skipped: {type(e).__name__}: {e}")
