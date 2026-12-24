@@ -5,7 +5,7 @@
 - A warm clone skips an occupied integration tree — lib/dan/integration/tests/test_records.py::test_warm_lock_is_nonblocking
 - Only identical regular files outside build directories inherit their source modification times — lib/dan/integration/tests/test_records.py::test_clone_timestamps
 - Test selection follows helper imports and reports unknown reach separately — lib/dan/integration/tests/test_selection.py::test_reach_follows_helper
-- A reached integration folder's scripts are its top-level `*.py` and `*.sh` (except `conftest.py` and `__init__.py`), plus nested `test_*.py` and `*_test.py`, skipping dot folders and `__pycache__`, `node_modules`, `cargo-target` and `.build`. A changed file inside the folder that is not a top-level script runs the whole folder — tests/unit/test_codeteam_reaching_tests.py
+- A reached integration folder's scripts are its top-level `*.py` and `*.sh` (except `conftest.py` and `__init__.py`), plus nested `test_*.py` and `*_test.py`, skipping dot folders and `__pycache__`, `node_modules`, `cargo-target`, `.build`, `build`, `dist` and `venv`. A changed file inside the folder that is not a top-level script runs the whole folder — tests/unit/test_codeteam_reaching_tests.py
 - The selector ignores build products and non-test roots — lib/dan/integration/tests/test_selection.py::test_selector_prunes_builds
 - Integration steps use the located Jin executable and quote its path — lib/dan/integration/tests/test_selection.py::test_rit_uses_tool_lookup
 - Individually owned tests outside test roots run once — lib/dan/integration/tests/test_selection.py::test_owned_outside_roots
