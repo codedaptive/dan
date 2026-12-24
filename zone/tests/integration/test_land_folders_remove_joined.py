@@ -53,7 +53,7 @@ class TestJoinRemoval:
         default_make = ports.proc.programs["make"]
 
         def make(call):
-            make_calls.append((call.argv, call.cwd))
+            make_calls.append((call.argv, call.cwd, ports.files.exists(call.cwd)))
             if name == "clean-failed-still-removed" and "clean" in call.argv:
                 return 0, Result(7, b"", b"boom\n")
             return default_make(call)
@@ -92,11 +92,11 @@ class TestJoinRemoval:
         output = capsys.readouterr()
         assert exit_code == expected_exit
         if name == "clean-failed-still-removed":
-            assert "boom" in output.err and "7" in output.err
+            assert "boom" in output.err and f"make clean exited 7 in {tree}" in output.err
         else:
             assert sorted(output.err.splitlines()) == sorted(expected_err)
         if name in ("join-build", "clean-ran", "clean-failed-still-removed"):
-            assert make_calls == [(("make", "--no-print-directory", "clean", f"ZONE_ROOT={tree}"), str(tree))]
+            assert make_calls == [(("make", "--no-print-directory", "clean", f"ZONE_ROOT={tree}"), str(tree), True)]
         findings = list(all_findings(team, ports=ports))
         assert len(findings) == int(refuse)
         if refuse:
