@@ -1,7 +1,7 @@
 from collections.abc import Iterator, Sequence
 
+from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.words.long_option import long_option
-from dan.hooks.zone_guard.glued_tilde import glued_tilde
 
 _TAKES_VALUE = "pC"
 _LONG_VALUE = {"--exclude", "--include", "--whitespace", "--directory", "--build-fake-ancestor"}

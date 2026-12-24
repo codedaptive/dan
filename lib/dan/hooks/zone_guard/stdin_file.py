@@ -1,6 +1,7 @@
 import os
 from dan.model.errors import FalsyMarker
 
+from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
 from dan.hooks.zone_guard.redirect_operator import redirect_operator
 from dan.hooks.zone_guard.resolve import resolve
 
@@ -29,6 +30,5 @@ def stdin_file(ctx, seg, cwd, inherited=None):
         target = seg[i + 1] if t == "<" and i + 1 < len(seg) else ""
         plain = target and "$" not in target and "`" not in target and target[0] not in ";&|<>()"
         known = plain and (cwd is not None or os.path.isabs(ctx.expand(target)))
-        known = known and not (target.startswith("~") and ctx.state.TILDE_QUOTES.get(target) is not False)
-        path = resolve(ctx, target, cwd) if known else UNREAD
+        path = resolve(ctx, target, cwd) if known and not quoted_tilde(ctx, target) else UNREAD
     return path

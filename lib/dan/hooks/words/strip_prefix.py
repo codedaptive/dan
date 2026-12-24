@@ -2,6 +2,7 @@ import os
 import re
 import shlex
 
+from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.words.long_option import long_option
 from dan.hooks.words.runner_line import runner_line
 from dan.hooks.words.skip_wrapper_options import skip_wrapper_options
@@ -50,9 +51,6 @@ def _sudo_cwd(seen, letter, val, envs, start):
 
 
 def _skip_su_options(base, words, i, envs):
-    """Skips sudo's, sudoedit's or doas's options from words[i], `--` included; returns the index of the command,
-    whether -s/-i hands it to a shell and whether the words after are files to edit (sudoedit, sudo -e/--edit). A
-    value is taken attached (-ubob, --user=bob, -Eubob) or as the next word."""
     su = _SU[base]
     shell, edit, takes, start = False, base == "sudoedit", _TAKES_VALUE[su], envs.get(" cwd", "")
     while i < len(words) and words[i].startswith("-"):
@@ -63,10 +61,12 @@ def _skip_su_options(base, words, i, envs):
         if opt.startswith("--"):
             name, eq, val = opt.partition("=")
             flags, letter, val = "", _sudo_long(name) if su == "sudo" else "-", val if eq else None
-        else:       # a cluster: letters up to the first that takes a value, whose value is the rest or the next word
+        else:
             k = next((k for k, c in enumerate(opt[1:], 1) if c in takes), len(opt))
             flags, letter, val = opt[1:k], opt[k:k + 1] or "-", opt[k + 1:] or None
-        if letter in takes and val is None and i < len(words):
+        if val is not None:
+            val = glued_tilde(val)
+        elif letter in takes and i < len(words):
             val = words[i]
             i += 1
         shell = shell or any(c in _SHELL[su] for c in flags + letter)

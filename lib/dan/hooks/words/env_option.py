@@ -2,6 +2,7 @@ import os
 
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
+from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.words.long_option import long_option
 
 # env's short options that take a value (-C dir, -S line, -u name, -P path, GNU's -a argv0), attached (-Cdir) or as
@@ -35,16 +36,12 @@ def _chdir(envs, new):
 
 
 def env_option(opt, words, i, envs):
-    """One env option from words[i - 1]; returns the index after its value. -C/--chdir moves the folder the command
-    runs in, -S/--split-string carries a command line; both go back to _check_segment under keys no shell variable
-    can have. A short option's value is the rest of its word (-Cdir, -iSline, -uNAME), a long one's (_long_name)
-    what follows its `=`; without one it is the next word. `--` is skipped as an option with no value."""
     if opt == "--":
         return i
     if opt.startswith("--"):
         long, eq, val = opt.partition("=")
         name = _long_name(long)
-    else:       # a cluster: flags up to the first letter that takes a value
+    else:
         k = next((k for k, c in enumerate(opt[1:], 1) if c in _ENV_VALUED), len(opt))
         name, val = "-" + opt[k:k + 1] if k < len(opt) else None, opt[k + 1:]
         eq = val
@@ -55,7 +52,7 @@ def env_option(opt, words, i, envs):
             return i
         val, i = words[i], i + 1
     if name == "-C":
-        _chdir(envs, val)
+        _chdir(envs, glued_tilde(val) if eq else val)
     elif name == "-S":
         envs[" split"] = val
     return i

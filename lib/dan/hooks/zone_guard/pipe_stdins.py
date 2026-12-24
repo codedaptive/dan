@@ -1,5 +1,6 @@
 import os
 
+from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.segment_command import SegmentCommand
 from dan.hooks.zone_guard.stdin_file import PIPED
@@ -7,7 +8,8 @@ from dan.hooks.zone_guard.stdin_file import PIPED
 
 def _plain(ctx, word, cwd):
     known = cwd is not None or os.path.isabs(ctx.expand(word))
-    return known and not word.startswith("-") and not any(c in word for c in "$`*?[{")
+    literal = not word.startswith("-") and not any(c in word for c in "$`*?[{")
+    return known and literal and not quoted_tilde(ctx, word)
 
 
 def _ends_line(ctx, path):

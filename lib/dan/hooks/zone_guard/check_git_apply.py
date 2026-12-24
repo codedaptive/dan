@@ -9,8 +9,8 @@ from dan.hooks.zone_guard.diff_folder_strict import diff_folder_strict
 from dan.hooks.words.deny import deny
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.words.git_options import git_options
+from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.git_diff_names import git_diff_names
-from dan.hooks.zone_guard.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.patch_readings import patch_readings
 from dan.hooks.zone_guard.refuse_nul_names import refuse_nul_names
 from dan.hooks.zone_guard.resolve import resolve

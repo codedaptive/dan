@@ -5,8 +5,8 @@ from dan.hooks.zone_guard.as_file import as_file
 from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.zone_guard.diff_folder_strict import diff_folder_strict
 from dan.hooks.words.deny import deny
+from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.words.long_option import long_option
-from dan.hooks.zone_guard.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.patch_backups import patch_backups
 from dan.hooks.zone_guard.patch_diff_names import patch_diff_names
 from dan.hooks.zone_guard.patch_readings import patch_readings
