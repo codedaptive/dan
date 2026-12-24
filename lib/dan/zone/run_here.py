@@ -60,14 +60,15 @@ def run_here(q, ticket, why, test_args, *, ports):
 
 def _spawn(q, ticket, test_args, *, ports):
     """Start this module's main for the job in a new session (stdin /dev/null, stdout and stderr appended to the job
-    log), its environment this process's plus CODETEAM_BUILDQ_TICKET, using the checkout's entry directory so the caller's folder cannot shadow dan.zone. The job's pid becomes the child's at once, only while the job is
-    still running, so the runner sees a live pid for as long as the run lasts; a pid write that fails leaves the
-    client's pid and is not a failed start, so the test never runs twice."""
+    log), its environment this process's plus CODETEAM_BUILDQ_TICKET, using the checkout's entry directory so the caller's folder cannot shadow dan.zone. The job's pid becomes the child's at once, with started the
+    clock read just after the child started, only while the job is still running, so the runner sees a live pid
+    for as long as the run lasts and a held-ticket check reads the child's own start; a write that fails leaves
+    the client's pid and claim stamp and is not a failed start, so the test never runs twice."""
     argv = [sys.executable, ports.fallback, str(q), ticket, *test_args]
     child = ports.proc.start_job(argv, env={**ports.env, TICKET: ticket}, new_session=True,
                                  log=str(q / f"{ticket}.log"))
     with contextlib.suppress(OSError):
-        update_job(q, ticket, when="running", pid=child, ports=ports)
+        update_job(q, ticket, when="running", pid=child, started=ports.clock.now(), ports=ports)
     return child
 
 

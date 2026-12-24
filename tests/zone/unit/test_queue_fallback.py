@@ -1,6 +1,7 @@
 # codechi:test zit
 """Record answers, fallback ownership and runner transitions."""
 import json
+import sys
 
 import pytest
 from dan.model.process import Result
@@ -95,6 +96,32 @@ def test_fallback_previous_mtime(runner):
     assert isinstance(job["started"], float) and abs(job["record_mtime"] - mtime) < 0.001
 
 
+def test_fallback_started_at_spawn(runner):
+    p = runner.p
+    p.files.ensure_folder(p.queue)
+    p.files.lock(p.queue / ".runner.lock")
+    runner.beat(1000)
+    p.proc.programs[sys.executable] = lambda call: (1, Result(0))
+    start_job = p.proc.start_job
+    claimed, spawned = [], []
+
+    def delayed_start(argv, **kwargs):
+        job, = runner.jobs().values()
+        claimed.append(job["started"])
+        p.clock.sleep(5)
+        child = start_job(argv, **kwargs)
+        spawned.append(p.clock.now())
+        return child
+
+    p.proc.start_job = delayed_start
+    result = runner.repo.run(cmd_job_submit, "--", "true")
+    job, = runner.jobs().values()
+    assert result.returncode == 0 and job["state"] == "done" and job["fallback"] is True
+    assert spawned[0] == claimed[0] + 5
+    assert job["started"] == spawned[0]
+    assert job["started"] != claimed[0]
+
+
 @pytest.mark.parametrize("scope", [False, True])
 def test_cached_does_not_submit(runner, scope):
     calls = []
@@ -131,7 +158,6 @@ def test_cached_wait(runner, command, code):
 
 def test_fallback_child_killed_records_signal(runner):
     import signal
-    import sys
 
     p = runner.p
     p.files.ensure_folder(p.queue)
