@@ -18,15 +18,7 @@ from dan.ports.team import LandingTeam as Team
 
 
 def _rerun(ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict]) -> list[dict]:
-    run, skipped = checks_failures.rerun_g7_steps(ports, team, folder, rec, entries)
-    failed = checks_failures.failing_entries(entries, run)
-    unresolved = []
-    for entry in entries:
-        if entry in unresolved:
-            continue
-        if entry in failed or any((entry["step"], test) in skipped for test in entry["tests"]):
-            unresolved.append(entry)
-    return unresolved
+    return checks_failures.failing_entries(entries, checks_failures.rerun_g7_steps(ports, team, folder, rec, entries))
 
 
 def base_run(ports: LandingPorts, team: Team, rec: dict, folder: Path) -> tuple[list[dict], bool]:
@@ -115,7 +107,7 @@ def _one_out(
             )
             return None
         publication_reset.reset_landing(ports, team, landed, where)
-        runs.append(f"without {', '.join(out)}: {_named(again)} still fail or were skipped")
+        runs.append(f"without {', '.join(out)}: {_named(again)} still fail")
     return runs
 
 

@@ -228,7 +228,8 @@ def parser():
     p.add_argument(
         "--all",
         action="store_true",
-        help="land every approved squash as one batch, or add them to the landing that waits, before its G7",
+        help="land every approved squash as one batch, or add them to the landing that waits, "
+        "before its combined integration tests start",
     )
     p = sp.add_parser("land-verdict")
     p.add_argument("change", nargs="?")

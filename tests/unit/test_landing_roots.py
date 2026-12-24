@@ -110,7 +110,7 @@ def test_test_folders_narrows_both_groups_and_adds_rust():
     with (
         patch.object(roots, "test_folder", return_value=True),
         patch.object(ports, "zone_tool", return_value=zt),
-        patch.object(roots, "_kit_crates", side_effect=lambda ports, tree, root: ["kit/rust"] if root == "kit" else []),
+        patch.object(roots, "kit_crates", side_effect=lambda ports, tree, root: ["kit/rust"] if root == "kit" else []),
     ):
         for group in ("unit", "integration"):
             assert roots.test_folders(ports, the_team, "/tree", "owner", group, ["kit/rust/src/lib.rs"]) == [
@@ -128,7 +128,7 @@ def test_test_folders_dependency_document_reaches_no_dependent_root():
     with (
         patch.object(roots, "test_folder", return_value=True),
         patch.object(ports, "zone_tool", return_value=zt),
-        patch.object(roots, "_kit_crates", return_value=[]),
+        patch.object(roots, "kit_crates", return_value=[]),
         patch.object(roots, "is_file", lambda self, ports: str(self) in packages),
     ):
         assert roots.test_folders(ports, the_team, "/tree", "owner", "unit", ["kit/AGENTS.md"]) == []

@@ -50,7 +50,8 @@ def require_seat(ports: LandingPorts, team: Team, what: str, *, batch: bool = Fa
             rec = without_dead_g7(ports, json.loads(ports.files.read_text(waiting)))
             if "g7_started" not in rec:
                 return
-        hint = "; the orchestrator may only add to a waiting landing with land-change --all before its G7 starts"
+        hint = ("; the orchestrator may only add to a waiting landing with land-change --all "
+                "before its combined integration tests start")
     name = "the integrator" if integrator is None else f"the integrator ({integrator})"
     die(ports, f"{what}: only {name} lands and gives verdicts; {me} may not{hint}")
 

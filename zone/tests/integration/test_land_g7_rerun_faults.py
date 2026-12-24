@@ -22,8 +22,6 @@ from dan.testing.landing_folders import folder_case
 
 
 STEP = "tests land (lib/dan/landing)"
-TEST = "tests/unit/test_example.py::test_one"
-OTHER = "tests/unit/test_example.py::test_two"
 
 
 @pytest.fixture
@@ -38,39 +36,20 @@ def land_case():
     return ports, team, folder
 
 
-@pytest.mark.parametrize("scenario,log,requested,code,expected", [
-    pytest.param("parse", "", [], 0, None, id="preflight-bad-second-command"),
-    pytest.param("parse-error", "", [], 0, None, id="preflight-launch-error"),
-    pytest.param("launch", "", [], 0, None, id="step-launch-error"),
-    pytest.param("broken", "", [], 3, None, id="last-verdict-broken"),
-    pytest.param("no-record", "", [], 1, None, id="test-fails-without-record"),
-    pytest.param("record", "0.01s call tests/unit/test_example.py::test_one\n", [TEST], 0, ([], set()), id="call-line"),
-    pytest.param("record", "0.00s setup tests/unit/test_example.py::test_one\nERROR tests/unit/test_example.py::test_one\n",
-                 [TEST], 1, ([{"step": STEP, "check": None, "tests": [TEST]}], set()), id="setup-error"),
-    pytest.param("record", "FAILED tests/unit/test_example.py::test_one\n", [TEST], 1,
-                 ([{"step": STEP, "check": None, "tests": [TEST]}], set()), id="failed-summary"),
-    pytest.param("record", "0.00s setup tests/unit/test_example.py::test_one\n"
-                 "0.00s teardown tests/unit/test_example.py::test_one\n", [TEST], 0,
-                 ([], {(STEP, TEST)}), id="skipped-on-passing-step"),
-    pytest.param("record", "FAILED tests/unit/test_example.py::test_one\n"
-                 "0.00s setup tests/unit/test_example.py::test_two\n"
-                 "0.00s teardown tests/unit/test_example.py::test_two\n", [TEST, OTHER], 1,
-                 ([{"step": STEP, "check": None, "tests": [TEST]}], {(STEP, OTHER)}), id="skipped-beside-failed"),
-    pytest.param("record", "0.01s call tests/unit/test_example.py::test_two\n", [TEST], 0, None, id="not-named"),
-    pytest.param("missing-record", "", [TEST], 0, None, id="unreadable-record"),
-    pytest.param("missing-record", "", [], 1, None, id="failed-missing-record-no-ids"),
-    pytest.param("invalid-record", "", [], 1, None, id="failed-invalid-record-no-ids"),
-    pytest.param("missing-log", "", [TEST], 0, None, id="unreadable-log"),
-    pytest.param("record", "FAILED tests/unit/test_example.py::test_one\n0.01s call tests/unit/test_example.py::test_two\n",
-                 [TEST, OTHER], 1, ([{"step": STEP, "check": None, "tests": [TEST]}], set()), id="union-failing-only"),
-    pytest.param("record", "", [], 1, ([{"step": STEP, "check": None, "tests": []}], set()), id="failure-whole-step"),
-    pytest.param("record", "", [], 0, ([], set()), id="passing-step"),
+@pytest.mark.parametrize("scenario,reason,code,expected", [
+    pytest.param("parse", "does not parse", 0, None, id="preflight-bad-second-command"),
+    pytest.param("parse-error", "could not start", 0, None, id="preflight-launch-error"),
+    pytest.param("launch", "could not start", 0, None, id="step-launch-error"),
+    pytest.param("broken", "zone-test: BROKEN", 3, None, id="last-verdict-broken"),
+    pytest.param("no-record", "named no record", 1, None, id="test-fails-without-record"),
+    pytest.param("missing-record", "cannot be read", 1, None, id="failed-missing-record"),
+    pytest.param("invalid-record", "cannot be read", 1, None, id="failed-invalid-record"),
+    pytest.param("record", None, 1, [{"step": STEP, "check": None, "tests": []}], id="failure-whole-step"),
+    pytest.param("record", None, 0, [], id="passing-step"),
 ])
-def test_rerun_g7_steps(land_case, scenario, log, requested, code, expected):
+def test_rerun_g7_steps(land_case, scenario, reason, code, expected):
     ports, team, folder = land_case
-    entries = [{"step": STEP, "check": None, "tests": [test]} for test in requested]
-    if not entries:
-        entries = [{"step": STEP, "check": None, "tests": []}]
+    entries = [{"step": STEP, "check": None, "tests": []}]
     rec = {"g7": [{"step": STEP, "command": "run-one"}]}
     if scenario == "parse":
         rec["g7"].append({"step": "unit tests (tests/unit)", "command": "bad-command"})
@@ -87,9 +66,7 @@ def test_rerun_g7_steps(land_case, scenario, log, requested, code, expected):
             raise ProcessError("step unavailable")
         record = folder / "test-record.json"
         if scenario not in ("missing-record", "broken", "no-record"):
-            ports.files.write_text(record, "not-json" if scenario == "invalid-record" else json.dumps({"log": "test.log"}))
-        if scenario == "record":
-            ports.files.write_text(folder / "test.log", log)
+            ports.files.write_text(record, "not-json" if scenario == "invalid-record" else "{}")
         if scenario == "broken":
             text = "zone-test: PASS (exit 0)\nzone-test: BROKEN (exit 3)\n"
         elif scenario == "no-record":
@@ -99,11 +76,9 @@ def test_rerun_g7_steps(land_case, scenario, log, requested, code, expected):
         return 0, Result(code, text.encode())
 
     ports.proc.programs["/bin/sh"] = run
-    if expected is None:
-        with pytest.raises(ToolFault) as stopped:
+    if reason is not None:
+        with pytest.raises(ToolFault, match=reason):
             rerun_g7_steps(ports, team, folder, rec, entries)
-        if requested and scenario in ("record", "missing-record", "missing-log"):
-            assert TEST in str(stopped.value)
     else:
         assert rerun_g7_steps(ports, team, folder, rec, entries) == expected
     if scenario in ("parse", "parse-error"):
@@ -113,28 +88,27 @@ def test_rerun_g7_steps(land_case, scenario, log, requested, code, expected):
             assert [call.argv[-1] for call in calls] == ["run-one", "bad-command"]
 
 
-@pytest.mark.parametrize("log", [
-    pytest.param("0.00s setup tests/unit/test_example.py::test_one\n"
-                 "0.00s teardown tests/unit/test_example.py::test_one\n", id="skipped-on-base"),
+@pytest.mark.parametrize("code,verdict,expected", [
+    pytest.param(1, "FAIL", ([], True), id="fails-on-base"),
+    pytest.param(0, "PASS", ([{"step": STEP, "check": None, "tests": []}], True), id="passes-on-base"),
 ])
-def test_base_run_excludes_skipped(land_case, monkeypatch, log):
+def test_base_run(land_case, monkeypatch, code, verdict, expected):
     ports, team, folder = land_case
     record = folder / "record.json"
-    ports.files.write_text(record, json.dumps({"result": "PASS", "log": "run.log"}))
-    ports.files.write_text(folder / "run.log", log)
+    ports.files.write_text(record, json.dumps({"result": verdict}))
     ports.proc.programs["/bin/sh"] = lambda invocation: (
-        0, Result(0, b"" if invocation.argv[1] == "-n" else
-                  f"zone-test: PASS (exit 0); record {record}\n".encode()))
+        0, Result(0) if invocation.argv[1] == "-n" else
+        Result(code, f"zone-test: {verdict} (exit {code}); record {record}\n".encode()))
     reset = Mock()
     monkeypatch.setattr(comparison.publication_reset, "reset_landing", reset)
-    entry = {"step": STEP, "check": None, "tests": [TEST]}
+    entry = {"step": STEP, "check": None, "tests": []}
     rec = {"change_id": "A", "g7": [{"step": STEP, "command": "run-one"}], "g7_failures": [entry]}
-    assert comparison.base_run(ports, team, rec, folder) == ([], True)
+    assert comparison.base_run(ports, team, rec, folder) == expected
     reset.assert_called_once_with(ports, team, rec, folder)
 
 
 @pytest.mark.parametrize("scenario", [pytest.param("fault", id="trial-fault"),
-                                      pytest.param("skipped", id="trial-skipped")])
+                                      pytest.param("still-fails", id="trial-still-fails")])
 def test_one_out_resets_trial_on_fault(land_case, monkeypatch, scenario):
     ports, team, folder = land_case
     git, repo = ports.git_history, str(team.repo)
@@ -157,25 +131,21 @@ def test_one_out_resets_trial_on_fault(land_case, monkeypatch, scenario):
     monkeypatch.setattr(comparison.landing_assemble, "land_batch", land)
     monkeypatch.setattr(comparison.publication_reset, "reset_landing", reset)
     rec = {"batch": members, "g7": [{"step": STEP, "command": "run-one"}]}
+    entries = [{"step": STEP, "check": None, "tests": []}]
     if scenario == "fault":
         ports.proc.programs["/bin/sh"] = lambda invocation: (0, Result(2))
-        entries = [{"step": STEP, "check": None, "tests": []}]
         with pytest.raises(ToolFault):
             comparison._one_out(ports, team, rec, folder, "land-verdict", entries, [[members[0]]])
         reset.assert_called_once_with(ports, team, landed, folder)
     else:
         record = folder / "record.json"
-        ports.files.write_text(record, json.dumps({"result": "PASS", "log": "run.log"}))
-        ports.files.write_text(folder / "run.log", "0.00s setup tests/unit/test_example.py::test_one\n"
-                               "0.00s teardown tests/unit/test_example.py::test_one\n")
+        ports.files.write_text(record, json.dumps({"result": "FAIL"}))
         ports.proc.programs["/bin/sh"] = lambda invocation: (
-            0, Result(0, b"" if invocation.argv[1] == "-n" else
-                      f"zone-test: PASS (exit 0); record {record}\n".encode()))
-        entries = [{"step": STEP, "check": None, "tests": [TEST]}]
+            0, Result(0) if invocation.argv[1] == "-n" else
+            Result(1, f"zone-test: FAIL (exit 1); record {record}\n".encode()))
         runs = comparison._one_out(ports, team, rec, folder, "land-verdict", entries,
                                    [[members[0]], [members[1]]])
-        assert runs is not None and len(runs) == 2
-        assert "A" in runs[0] and "B" in runs[1]
+        assert runs == [f"without A: {STEP} still fail", f"without B: {STEP} still fail"]
         assert land.call_count == 2
         assert reset.call_count == 2
         assert all(call.args == (ports, team, landed, folder) for call in reset.call_args_list)

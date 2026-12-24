@@ -41,7 +41,8 @@ def test_g7_run_respects_existing_marker(case, monkeypatch, capsys, state: str) 
     if state == "live":
         assert stop.value.code == 5
         assert (
-            f"combined integration tests started at then (combined-tests run pid {rec['g7_pid']}) still run"
+            f"combined-tests-run: combined integration tests started at then "
+            f"(combined-tests run pid {rec['g7_pid']}) still run"
             in capsys.readouterr().err
         )
         assert saved == rec
