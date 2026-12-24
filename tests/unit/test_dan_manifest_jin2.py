@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dan.manifest.landing import jin2, land_v55, uses_v55
+from dan.manifest.landing import jin2, land_v55, landing, uses_v55
 from dan.manifest.reader import runs_ccjin
 
 
@@ -34,6 +34,7 @@ def test_jin2(manifest, expected):
 def test_land_v55(manifest, expected):
     assert land_v55(SimpleNamespace(m=manifest)) is expected
     assert uses_v55(manifest) is expected
+    assert landing(SimpleNamespace(m=manifest)) is expected
 
 
 @pytest.mark.parametrize("landing,expected", [
