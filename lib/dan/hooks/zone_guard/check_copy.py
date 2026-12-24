@@ -5,6 +5,7 @@ from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.zone_guard.copy_destination import copy_destination
 from dan.hooks.zone_guard.expand_target import expand_target
 from dan.hooks.words.glob_matches import glob_matches
+from dan.hooks.zone_guard.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.hard_link import hard_link
 from dan.hooks.zone_guard.holds_zone import holds_zone
 from dan.hooks.zone_guard.literal_paths import literal_paths
@@ -67,6 +68,13 @@ def _literal_sources(ctx, words, cwd, how, destructive=False):
 
 
 def check_copy(ctx, cmd, args, cwd):
+    _check_copy(ctx, cmd, args, cwd)
+    glued = [glued_tilde(a) if ctx.state.TILDE_QUOTES.get(a) is True else a for a in args]
+    if glued != args:
+        _check_copy(ctx, cmd, glued, cwd)
+
+
+def _check_copy(ctx, cmd, args, cwd):
     """Check lane writes to copy, move and link destinations or landing names, including the implicit name
     of a one-path ln and explicit target directories. Check sources too for moves and hard links.
     Consider both expanded and literal braces."""

@@ -22,6 +22,8 @@ import pytest
     pytest.param("tilde", 'rm -f "~/x/f*"', "BKit/app/~/x", id="quoted-tilde-glob"),
     pytest.param("lane", 'rm -f "~/x/f*"', "matches no file", id="quoted-tilde-glob-unmatched"),
     pytest.param("tilde", "rm -f [~]/x/f*", "BKit/app/~/x", id="bracket-tilde-glob"),
+    pytest.param("tilde", 'mv "~/x/f*" {d}', "BKit/app/~/x", id="quoted-tilde-glob-mv-source"),
+    pytest.param("tilde", 'cp {d} "~/x/{{a,b}}"', "BKit/app/~/x", id="quoted-tilde-brace-cp"),
     pytest.param("lane", "patch -p$N -i {d}", "strip count", id="strip-dollar"),
     pytest.param("lane", "patch -p`true` -i {d}", "strip count", id="strip-backtick"),
     pytest.param("staff", "patch -p$N -i {d}", "strip count", id="staff-strip-dollar"),
