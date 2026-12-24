@@ -96,3 +96,16 @@ built.
   config "can move its zone ref". Amendment 2's example, `git status`, moves no ref, so it is untouched.
 - **What it costs.** Only a ref-moving command run under a pointer is refused. A test that sets `HOME` to a scratch
   folder and runs `git status` or `git log` is not refused.
+
+## Amendment 4 (2026-12-24): a bang alias from a config file is a lane's accepted limit
+
+- **Who decided:** the designer, on hooks #51157 (ff-git-alias-config-read, Kong sev 1), under Bob's guardrails
+  ruling (creator #50151). This differs from hooks' pick, which was to refuse it on lanes as on Kong's seats. hooks
+  names the limit in the zone guard SPEC in its docs pass.
+- **What changes.** On a lane, a `!` alias defined in a config file and then run, such as `zap = !git apply FILE`
+  followed by `git zap`, is not refused. It is an accepted limit, sev 3, named in the zone guard SPEC.
+- **Why.** Writing a `!` alias into config and then running it is a line built on purpose. It is the same class as
+  amendment 2's `core.fsmonitor` or `core.pager` through a pointed config. Bob's ruling makes such a line a
+  documented limit that opens no new round of fixes until a recorded case recurs, and Kong's review stays the check.
+- **The read-only seats keep their refusal** (amendment 1). Those seats may run no shell outside their walls, so a `!`
+  alias is outside their job. A lane may run shell inside its walls.
