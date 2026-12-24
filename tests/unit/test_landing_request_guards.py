@@ -20,6 +20,7 @@ def request_case():
     team = RequestTeam(ports)
     ports.here = team.root / "bin"
     team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
+    team.m["land"] = {"enabled": True}
     team.zones = {"app": ["app"]}
     ports.files.ensure_folder(team.dir / "queue")
     return team, ports
@@ -160,6 +161,7 @@ def test_landing_off_refuses_folder_commands_before_reading_request(request_case
     from dan.landing.folders import join
 
     team, ports = request_case
+    team.m["land"] = {}
     with pytest.raises(SystemExit) as refused:
         (join.cmd_join if command == "join" else zit.cmd_zit)(ports, team, SimpleNamespace())
     assert refused.value.code == 5 and not ports.proc.processes

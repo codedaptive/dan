@@ -20,7 +20,7 @@ def setup(ports, monkeypatch, tmp_path):
     rec = {"workspace": "request-w", "tree": str(base / "request"), "paths": ["app"], "zone": "app"}
     file = tmp_path / "record"
     ports.files.write_text(file, "record")
-    team = SimpleNamespace(wo_file=Mock(return_value=file), wo=Mock(return_value=rec))
+    team = SimpleNamespace(cfg={"enabled": True}, wo_file=Mock(return_value=file), wo=Mock(return_value=rec))
     args = SimpleNamespace(wo="w", tree=str(base / "request"), check=False)
     widen = Mock(return_value=())
     monkeypatch.setattr(subject, "widen_request_folder", lambda deps, *args: widen(*args))
@@ -36,8 +36,12 @@ def assert_noop(ports, setup, capsys):
     assert out.err == ""
 
 
-def test_folder_widen_without_a_record_is_quiet(ports, setup, capsys):
-    ports.files.remove(setup.file)
+@pytest.mark.parametrize("case", ["no-record", "landing-off"])
+def test_folder_widen_is_quiet(ports, setup, capsys, case):
+    if case == "no-record":
+        ports.files.remove(setup.file)
+    else:
+        setup.team.cfg = {}
     assert_noop(ports, setup, capsys)
     setup.team.wo.assert_not_called()
 

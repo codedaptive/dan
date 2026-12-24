@@ -16,7 +16,7 @@ from dan.testing.validation import validation_inputs
 
 @pytest.fixture
 def team():
-    return SimpleNamespace(dir=Path("/checkout"), repo=Path("/checkout"), m={},
+    return SimpleNamespace(dir=Path("/checkout"), repo=Path("/checkout"), m={}, cfg={"enabled": True},
                            manifest=Path("demo.toml"), integration="integration")
 
 
