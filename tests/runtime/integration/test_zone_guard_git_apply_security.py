@@ -32,7 +32,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("echo patch | git lg", "config-log", "", id="lane-pipe-config-log"),
     pytest.param("echo patch | git -c alias.a=b -c alias.b=status a", None, "", id="lane-pipe-readable-status"),
     pytest.param("git zap {diff}", "file-apply", "BKit", id="lane-config-file-apply"),
-    pytest.param("git -c alias.zap=status -c include.path={config} zap {diff}", "file-include-apply", "include.path", id="lane-include-file-apply"),
+    pytest.param("git -c alias.zap=status -c include.path={config} zap {diff}", "file-include-apply", "BKit", id="lane-include-file-apply"),
     pytest.param("git lg", "config-log", "", id="lane-no-stdin-config-log"),
     pytest.param("git status", None, "", id="lane-status"),
     pytest.param("git log", None, "", id="lane-log"),
