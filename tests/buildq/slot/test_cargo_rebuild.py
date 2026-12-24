@@ -1,7 +1,7 @@
 # codechi:test zit
 """Repeated builds outside request folders retain Cargo incremental settings."""
 from dan.buildq.slot.client import command
-from dan.buildq.slot.ticket_env import TicketEnv
+from dan.paths.ticket_env import TicketEnv
 from dan.testing.buildq import child
 
 

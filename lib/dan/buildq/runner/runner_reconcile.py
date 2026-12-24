@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.buildq.log_answered import log_answered
-from dan.buildq.pid_started import pid_started
 from dan.buildq.process_table import process_table
 from dan.buildq.ps_command import ps_command
 from dan.buildq.read_json import read_json
@@ -14,6 +13,7 @@ from dan.buildq.runner.proof import proof_fields
 from dan.buildq.runner.record_mtime import record_mtime
 from dan.buildq.runner.runner_settle_over import RunnerSettleOver
 from dan.model.exit_fields import ADOPTED, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
+from dan.paths.pid_started import pid_started
 
 if TYPE_CHECKING:
     from dan.model.queue import Config

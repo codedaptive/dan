@@ -3,9 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
-from dan.buildq.pid_started import pid_started
 from dan.buildq.queue import Queue
 from dan.buildq.slot.slot_always import SlotAlways
+from dan.paths.pid_started import pid_started
 
 
 def queued_twin(ports: SlotPorts, q: Path, job: dict) -> Path | None:

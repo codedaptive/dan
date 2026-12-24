@@ -2,12 +2,12 @@ import json
 import signal
 from pathlib import Path
 
-from dan.buildq.pid_started import pid_started
 from dan.buildq.slot.slot_always import SlotAlways
-from dan.paths.queue import queue_path
 from dan.buildq.watchdog.cancel_job import cancel_job
 from dan.buildq.watchdog.runs import runs
 from dan.model.errors import ProcessError
+from dan.paths.pid_started import pid_started
+from dan.paths.queue import queue_path
 from dan.timefmt.stamp import Stamp, stamp
 
 

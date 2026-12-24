@@ -10,9 +10,9 @@ from dan.buildq.slot.client import command, real_tool
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.record_exit import record_exit
 from dan.buildq.slot.run_tool import run_tool
-from dan.buildq.slot.ticket_env import TicketEnv
 from dan.model.errors import ToolNotFound
 from dan.model.process import Result
+from dan.paths.ticket_env import TicketEnv
 from dan.testing.buildq import locked
 
 

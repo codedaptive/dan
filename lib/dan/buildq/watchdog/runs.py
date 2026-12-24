@@ -1,5 +1,5 @@
-from dan.buildq.pid_started import pid_started
 from dan.buildq.ps_command import ps_command
+from dan.paths.pid_started import pid_started
 
 
 def runs(ports, job):

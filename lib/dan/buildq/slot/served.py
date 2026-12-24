@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
-from dan.buildq.pid_started import pid_started
+from dan.paths.pid_started import pid_started
 from dan.timefmt.env_seconds import env_seconds
 
 

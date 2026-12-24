@@ -1,8 +1,9 @@
 # codechi:test zit
 import pytest
 
-from dan.buildq.slot.held_ticket import held_ticket
-from dan.buildq.slot.ticket_env import TicketEnv
+from dan.buildq.process_table import process_table
+from dan.paths.held_ticket import held_ticket
+from dan.paths.ticket_env import TicketEnv
 from dan.testing.buildq import child, process_listing
 
 
@@ -33,5 +34,5 @@ def test_held_ticket(ports, world, case):
     elif case == "slash":
         ticket = "bad/name"
     env = {} if case == "none" else {TicketEnv.RUNNER_TICKET if case == "runner" else TicketEnv.TICKET: ticket}
-    actual = held_ticket(env, world.q, ports.files, ports.proc, caller)
+    actual = held_ticket(env, world.q, ports.files, ports.proc, caller, lambda: process_table(ports.proc))
     assert actual == (row if case in ("ticket", "runner", "self") else None)
