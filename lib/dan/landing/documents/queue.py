@@ -35,7 +35,7 @@ def queue_docs_job(ports: LandingPorts, team: Team, rec: dict, target: str, row:
         if "wos" in row and docs_seat_commit(ports, folder, rec["commit"]):
             ports.docs_queue().record_docs_landed(team.root, rec["change_id"], rec.get("review_commit", target))
             return
-        ports.docs_queue().append_docs_job(team.root, rec["change_id"], target, row.get("wos", []), rec["changed"])
+        ports.docs_queue().append_docs_job(team.root, rec["change_id"], row.get("landed", target), row.get("wos", []), rec["changed"])
     except Exception as e:
         ports.error(f"docs job for {rec['change_id']} not queued: {e}")
 
