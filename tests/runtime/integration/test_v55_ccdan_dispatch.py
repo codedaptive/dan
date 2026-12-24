@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from dan.paths.mail_outbox import mail_outbox
+
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -136,7 +138,7 @@ def test_split_install_dispatch(tmp_path):
     shutil.copyfile(ROOT / "bin/ccdan", checkout / "bin/ccdan")
     (checkout / "lib").symlink_to(ROOT / "lib")
     home = tmp_path / "home"
-    (home / "devlop/.codeteam-mail-outbox").mkdir(parents=True)
+    mail_outbox(home).mkdir(parents=True)
     result = subprocess.run(
         [sys.executable, str(checkout / "bin/ccdan"), "mail-forward"],
         env={"HOME": str(home), "TMPDIR": str(tmp_path), "PATH": os.environ["PATH"]},
