@@ -13,7 +13,7 @@ def read_codex_rollout(data: bytes) -> CodexRollout:
             meta = payload
         elif kind == "turn_context":
             turn = payload
-        elif (usage := _usage(payload)) is not None:
+        elif kind == "token_count" and (usage := _usage(payload)) is not None:
             latest = CodexTokens.from_usage(usage)
             growth = latest - total
             total = latest
