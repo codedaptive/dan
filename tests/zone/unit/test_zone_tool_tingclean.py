@@ -1,5 +1,5 @@
 # codechi:test zut
-"""The checkout's disposable Ting index is removed only after its writer stops."""
+"""Only specified regular files in this checkout's Ting index are disposable."""
 import json
 
 import pytest
@@ -17,6 +17,8 @@ from dan.zone.cmd_tingclean import cmd_tingclean
     "second-run",
     "remove-fails",
     "git-root",
+    "symlinked-index",
+    "unresolved-root",
 ])
 def test_cmd_tingclean(zone_ports, tmp_path, case):
     p = zone_ports
@@ -35,45 +37,64 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         p.proc.programs["writer"] = lambda call: (1000, Result(0))
         pid = p.proc.spawn_detached(["writer"])
 
-    if case != "absent-index":
+    checkout = Checkout(p, {"initial.txt": "x"})
+    if case == "symlinked-index":
+        fake_tree(p.files, root / "external", {"ccting.db": "protected"})
+        p.files.symlink(index, root / "external")
+    elif case != "absent-index":
         writer_root = root / "other" if case == "foreign-writer" else root
         writer = json.dumps({"pid": pid, "mode": "builder", "root": str(writer_root), "stateDir": "state"})
         assert len(writer) <= 512
         fake_tree(p.files, index, {
             "ccting.db": "1234", "ccting.db-wal": "123", "ccting.db-shm": "12",
-            "ccting-search-main/part": "12345", "ccting-search-extra": "1234",
-            "writer.pid": writer.ljust(512), ".gitignore": "*", "config": "keep",
+            "ccting-search-main.db": "12345", "ccting-search-main.db-shm": "123456",
+            "ccting-search-main.db-wal": "1234567", "writer.pid": writer.ljust(512),
+            "ccting-search-main/part": "folder", "ccting-search-extra": "extra",
+            "ccting.db.bak": "backup", "notes": "notes", ".gitignore": "*",
         })
+        fake_tree(p.files, root, {"outside-file": "protected"})
+        p.files.symlink(index / "ccting-search-link.db", root / "outside-file")
 
     if case == "git-root":
         p.root = root / "elsewhere"
         p.cwd = root / "subfolder"
         fake_tree(p.files, p.root / ".ccting", {"ccting.db": "neighbour"})
+    if case == "unresolved-root":
+        p.cwd = root.parent / (root.name + "-not-a-repository")
 
-    checkout = Checkout(p, {"initial.txt": "x"})
     result = checkout.run(cmd_tingclean)
-    expected_calls = [] if case in ("absent-index", "foreign-writer") else [
-        ("ting-stub", "project", "remove", str(root))
-    ]
+    no_call = ("absent-index", "foreign-writer", "symlinked-index", "unresolved-root")
+    expected_calls = [] if case in no_call else [("ting-stub", "project", "remove", str(root))]
     assert calls == expected_calls
-    if case in ("live-writer", "remove-fails"):
+    if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root"):
         assert result.returncode != 0
         if case == "live-writer":
             assert str(pid) in result.stderr and "still running" in result.stderr
             assert p.proc.pid_alive(pid)
-        else:
+        elif case == "remove-fails":
             assert "remove failed deliberately" in result.stderr
+        elif case == "symlinked-index":
+            assert str(index) in result.stderr
+        else:
+            assert "no repository" in result.stderr
     else:
         assert result.returncode == 0
-        expected_bytes = 0 if case in ("absent-index", "foreign-writer") else 530
+        expected_bytes = 0 if case in ("absent-index", "foreign-writer") else 539
         assert result.stdout.strip() == f"tingclean: {expected_bytes} bytes reclaimed from {index}"
 
-    if case != "absent-index":
-        assert p.files.read_text(index / ".gitignore") == "*"
-        assert p.files.read_text(index / "config") == "keep"
-        kept = case in ("live-writer", "foreign-writer", "remove-fails")
-        for name in ("ccting.db", "ccting.db-wal", "ccting.db-shm", "ccting-search-main/part",
-                     "ccting-search-extra", "writer.pid"):
+    if case == "symlinked-index":
+        assert p.files.is_link(index)
+        assert p.files.read_text(root / "external/ccting.db") == "protected"
+    elif case != "absent-index":
+        for name, content in ((".gitignore", "*"), ("notes", "notes"), ("ccting.db.bak", "backup"),
+                              ("ccting-search-extra", "extra"), ("ccting-search-main/part", "folder")):
+            assert p.files.read_text(index / name) == content
+        assert p.files.is_link(index / "ccting-search-link.db")
+        assert p.files.link_target(index / "ccting-search-link.db") == str(root / "outside-file")
+        assert p.files.read_text(root / "outside-file") == "protected"
+        kept = case in ("live-writer", "foreign-writer", "remove-fails", "unresolved-root")
+        for name in ("ccting.db", "ccting.db-wal", "ccting.db-shm", "ccting-search-main.db",
+                     "ccting-search-main.db-shm", "ccting-search-main.db-wal", "writer.pid"):
             assert p.files.exists(index / name) is kept
 
     if case == "foreign-writer":

@@ -21,12 +21,12 @@ def test_make_tingclean_and_clean(tmp_path):
         "PYTHONPATH": str(repo / "lib"), "CODETEAM_CCTING": str(stub), "TING_LOG": str(log),
         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
     }
-    checkouts = [tmp_path / name for name in ("A", "B", "C")]
+    checkouts = [tmp_path / name for name in ("A", "B", "C", "D")]
     for checkout in checkouts:
         checkout.mkdir()
         subprocess.run(["git", "init", "-q", str(checkout)], env=env, check=True, capture_output=True, timeout=20)
 
-    a, b, c = checkouts
+    a, b, c, d = checkouts
     child = subprocess.Popen([sys.executable, "-c", "pass"], env=env)
     assert child.wait(timeout=20) == 0
     for checkout in (a, b):
@@ -39,6 +39,16 @@ def test_make_tingclean_and_clean(tmp_path):
         (index / "ccting.db-wal").write_bytes(b"123")
         (index / ".gitignore").write_bytes(b"*")
     before_b = {p.name: p.read_bytes() for p in (b / ".ccting").iterdir()}
+    (a / ".ccting/notes").write_bytes(b"foreign")
+    (a / ".ccting/ccting-search-dir").mkdir()
+    (a / ".ccting/ccting-search-dir/x.db").write_bytes(b"nested")
+    outside = tmp_path / "outside-file"
+    outside.write_bytes(b"protected")
+    (a / ".ccting/ccting-search-link.db").symlink_to(outside)
+    linked_index = tmp_path / "linked-index"
+    linked_index.mkdir()
+    (linked_index / "ccting.db").write_bytes(b"linked protected")
+    (d / ".ccting").symlink_to(linked_index, target_is_directory=True)
     (a / "target").mkdir()
     (a / "target/product").write_bytes(b"build")
     (a / "subfolder").mkdir()
@@ -58,8 +68,15 @@ def test_make_tingclean_and_clean(tmp_path):
     assert first.returncode == 0, first.stderr
     assert f"tingclean: 519 bytes reclaimed from {a / '.ccting'}" in first.stdout
     print("tingclean reclaimed 519 bytes")
-    assert {p.name for p in (a / ".ccting").iterdir()} == {".gitignore"}
+    assert {p.name for p in (a / ".ccting").iterdir()} == {
+        ".gitignore", "notes", "ccting-search-dir", "ccting-search-link.db",
+    }
     assert (a / ".ccting/.gitignore").read_bytes() == b"*"
+    assert (a / ".ccting/notes").read_bytes() == b"foreign"
+    assert (a / ".ccting/ccting-search-dir/x.db").read_bytes() == b"nested"
+    assert (a / ".ccting/ccting-search-link.db").is_symlink()
+    assert os.readlink(a / ".ccting/ccting-search-link.db") == str(outside)
+    assert outside.read_bytes() == b"protected"
     assert (a / "target/product").read_bytes() == b"build"
     assert {p.name: p.read_bytes() for p in (b / ".ccting").iterdir()} == before_b
     assert (tmp_path / ".ccting/ccting.db").read_bytes() == b"parent"
@@ -72,13 +89,22 @@ def test_make_tingclean_and_clean(tmp_path):
     absent = make(c, "tingclean")
     assert absent.returncode == 0, absent.stderr
     assert f"tingclean: 0 bytes reclaimed from {c / '.ccting'}" in absent.stdout
+    linked = make(d, "tingclean")
+    assert linked.returncode != 0
+    assert str(d / ".ccting") in linked.stderr
+    assert (d / ".ccting").is_symlink()
+    assert (linked_index / "ccting.db").read_bytes() == b"linked protected"
     assert log.read_text().splitlines() == [f"project remove {a}"]
 
     (a / ".ccting/ccting.db").write_bytes(b"fresh")
-    fresh = {p.name: p.read_bytes() for p in (a / ".ccting").iterdir()}
+    fresh = {str(p.relative_to(a / ".ccting")): (
+        ("link", os.readlink(p)) if p.is_symlink() else ("dir",) if p.is_dir() else ("file", p.read_bytes())
+    ) for p in (a / ".ccting").rglob("*")}
     clean = make(a, "clean")
     assert clean.returncode == 0, clean.stderr
     assert not (a / "target").exists()
-    assert {p.name: p.read_bytes() for p in (a / ".ccting").iterdir()} == fresh
+    assert {str(p.relative_to(a / ".ccting")): (
+        ("link", os.readlink(p)) if p.is_symlink() else ("dir",) if p.is_dir() else ("file", p.read_bytes())
+    ) for p in (a / ".ccting").rglob("*")} == fresh
     assert {p.name: p.read_bytes() for p in (b / ".ccting").iterdir()} == before_b
     assert log.read_text().splitlines() == [f"project remove {a}"]
