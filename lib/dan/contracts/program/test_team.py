@@ -16,7 +16,7 @@ def sessions(request, tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("CODETEAM_RC_OFF", raising=False)
     tool = Path(__file__).resolve().parents[4]
 
-    def build(*, v55=True):
+    def build(*, enabled=True):
         source = f'''product = "fixture"
 repo = "{tmp_path}/repo"
 worktree_root = "{tmp_path}/base"
@@ -50,8 +50,7 @@ coder = "worker"
 model = "lane-model"
 effort = "medium"
 [land]
-v55 = {str(v55).lower()}
-enabled = {str(v55).lower()}
+enabled = {str(enabled).lower()}
 [seats]
 orchestrator = "Orc-Fixture"
 coordinator = "Coord"

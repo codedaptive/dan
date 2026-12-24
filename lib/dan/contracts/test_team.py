@@ -82,15 +82,15 @@ def test_launch_order(sessions, tmp_path, key, agent, model, effort):
         assert len(tail) == 2
 
 
-def test_pre_v55_and_live_lanes(sessions, tmp_path):
-    ports, _, _ = sessions(v55=False)
+def test_landing_off_and_live_lanes(sessions, tmp_path):
+    ports, _, _ = sessions(enabled=False)
     seats = ports.seats
     team = seats.team_json()
     target = seats.launch_target(team, "alpha")
     paths = seats.lane_paths("alpha", team["lanes"]["alpha"])
     assert paths.worktree == paths.ledger and target.cwd == paths.worktree / "pkg/alpha"
     rows = seats.launch_config("alpha", target).exports
-    assert [v for k, v in rows if k == "JJ_CONFIG"] == ["/ignored"]
+    assert [v for k, v in rows if k == "JJ_CONFIG"] == [None]
     team["lanes"]["alpha"]["workdir"] = "~/changed"
     assert seats.team_json() != team
     ports.files.write_text(seats.data.home / "team.json", json.dumps(team))
@@ -107,7 +107,7 @@ def test_session_machine(sessions, tmp_path, monkeypatch):
 
 
 def test_session_roles(sessions):
-    ports, _, _ = sessions(v55=False)
+    ports, _, _ = sessions(enabled=False)
     ports.seats.render_roles({"lanes": {}})
     assert ports.files.read_text(ports.seats.data.home / "roles/orc.md").strip()
 
