@@ -384,6 +384,17 @@ def test_patrol_history_reads(repository, history_calls):
         ]
 
 
+def test_literal_files(repository):
+    """The adapter lists the tracked files under each path as written when literal, and reads short pathspec magic otherwise."""
+    g, r = repository.git, repository.repo
+    for name in ("[slug]/target/x", ":abc/target/y", "abc/target/z", "s/target/w"):
+        repository.write(name, b"tracked")
+    g.stage(r)
+    assert g.files(r, paths=("[slug]/target", ":abc/target"), literal=True) == [":abc/target/y", "[slug]/target/x"]
+    assert g.files(r, paths=(":abc/target",)) == ["abc/target/z"]
+    assert g.files(r, paths=(":!abc", ":^s")) == [":abc/target/y", "[slug]/target/x", "bytes", "dir/file"]
+
+
 def test_unborn_snapshot(empty_repository):
     """The adapter uses a private Git repository and separate Git commands to inspect a repository before its first commit."""
     g, r = empty_repository.git, empty_repository.repo

@@ -19,6 +19,8 @@ from dan.paths.is_build_output import is_build_output
     pytest.param("pkg/target", (), (), True, id="nested-target-empty"),
     pytest.param("pkg/target", ("pkg/target/tracked.txt",), (), False, id="nested-target-tracked"),
     pytest.param("target", (), ("target/untracked.txt",), True, id="target-untracked"),
+    pytest.param("app/[slug]/target", ("app/[slug]/target/tracked.txt",), (), False, id="bracketed-parent-tracked"),
+    pytest.param(":app/target", (":app/target/tracked.txt",), (), False, id="colon-parent-tracked"),
 ])
 def test_is_build_output(rel, tracked, untracked, expected):
     git = FakeGit(FakeClock())
