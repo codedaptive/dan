@@ -195,6 +195,25 @@ def _check_config_write(setup, command, refused):
         ), 1)
     ],
     *[
+        pytest.param(seat, "echo x | xargs -I{} sudo -s", False, id=f"{seat}-xargs-stdin-dev-null-sudo")
+        for seat in ("orc", "kong", "zoned")
+    ],
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", token,
+                     id=f"{seat}-xargs-stdin-{name}")
+        for seat, token in (("orc", True), ("kong", True), ("zoned", REMOTE))
+        for name, form in (
+            ("open-tty-short", "xargs -o sh -s"),
+            ("open-tty-long", "xargs --open-tty sh -s"),
+            ("open-tty-combined", "xargs -oI{} sh -s"),
+            ("plain", "xargs sh -s"),
+            ("unknown-option", "xargs --frob sh -s"),
+        )
+        if (seat, name) != ("zoned", "unknown-option")
+    ],
+    pytest.param("zoned", "echo 'git config --global x.y z' | xargs --frob sh -s", "command word `$RUNNER_COMMAND`",
+                 id="zoned-xargs-stdin-unknown-option"),
+    *[
         pytest.param(seat, f"echo 'git config --global x.y z' | {form}", True, id=f"{seat}-stdin-pin-{n}")
         for seat in ("orc", "kong", "packages-lane")
         for n, form in enumerate(("env -S 'sh'", "xargs -I{} sh -c '{}'"), 1)

@@ -2,6 +2,7 @@ from functools import partial
 from itertools import repeat
 import os
 import re
+import shlex
 
 from dan.hooks.words.joined_line import joined_line
 from dan.hooks.zone_guard.config_exports import config_exports
@@ -20,6 +21,7 @@ from dan.hooks.zone_guard.held_substitutions import held_substitutions
 from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.log import log
+from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.stdin_file import stdin_file
@@ -62,6 +64,8 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
 def _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, passed):
     if stdin is not None and empty_su_split(envs[" split"], prefix):
         deny(STDIN_SHELL_REFUSAL)
+    if " unfed" in envs and not rewritten_stdin(shlex.split(envs[" split"])):
+        stdin = None
     here = _folder(ctx, envs.get(" cwd"), cwd, prefix)
     for line in (envs[" split"], envs.get(" shell")):
         if line is not None:

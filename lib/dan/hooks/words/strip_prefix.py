@@ -5,6 +5,7 @@ import shlex
 from dan.hooks.words.long_option import long_option
 from dan.hooks.words.runner_line import runner_line
 from dan.hooks.words.skip_wrapper_options import skip_wrapper_options
+from dan.hooks.words.xargs_feeds_children import xargs_feeds_children
 
 _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command", "builtin",
             "exec", "stdbuf", "chronic", "unbuffer", "noglob", "nocorrect", "!"}
@@ -136,6 +137,8 @@ def strip_prefix(words):
         line = None if " split" in envs else runner_line(words[i:], envs)
         if line is not None:
             envs[" split"] = line
+            if base == "xargs" and not xargs_feeds_children(words[i + 1:]):
+                envs[" unfed"] = ""
             return envs, []
         break
     return envs, words[i:]
