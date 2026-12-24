@@ -19,14 +19,31 @@ def refuse(message, code=5):
     raise SystemExit(code)
 
 
+def install_make(ports):
+    def make(call):
+        zone_mk = getattr(ports, "here", Path("/repo/bin")).parent / "zone" / "zone.mk"
+        if "zone-clean" in call.argv and ports.files.exists(zone_mk):
+            for line in ports.files.read_text(zone_mk).splitlines():
+                name, sep, words = line.partition("?=")
+                if sep and name.strip() == "CLEAN_DIRS":
+                    for name in words.split():
+                        path = Path(call.cwd) / name
+                        if ports.files.is_dir(path):
+                            ports.files.remove_tree(path)
+        return 0, Result(0)
+    ports.proc.programs["make"] = make
+
+
 def folder_case(*roots, pid=101, home=Path("/home/test"), **services):
     clock = FakeClock(100)
     files = FakeFiles(*roots, clock=clock)
     proc = FakeProc(clock, files=files)
     proc.programs["lsof"] = lambda call: (0, Result(0, b""))
-    return SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, clock=clock, files=files, proc=proc,
-                           git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
-                           GATE=3, CONFLICT=2, pid=pid, home=home, **services)
+    ports = SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, clock=clock, files=files, proc=proc,
+                            git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
+                            GATE=3, CONFLICT=2, pid=pid, home=home, **services)
+    install_make(ports)
+    return ports
 
 
 def memory():
