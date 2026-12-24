@@ -1,5 +1,6 @@
 # codechi:test zut
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -83,8 +84,17 @@ _LINK_CASES = [
 ]
 
 
+@pytest.fixture
+def utc_timezone(monkeypatch):
+    with monkeypatch.context() as context:
+        context.setenv('TZ', 'UTC')
+        time.tzset()
+        yield
+    time.tzset()
+
+
 @pytest.mark.parametrize('link', _LINK_CASES)
-def test_queue(link):
+def test_queue(link, utc_timezone):
     route, files, outbox, _, args = _mail_route()
     program = '/Users/x/devlop/team-ccdan/design/ccdan/v2/bin/codeteam2'
     if link is None:
@@ -94,11 +104,17 @@ def test_queue(link):
     assert files.is_dir(outbox)
     assert files.list_folder(outbox) == ['1000000000-42.json']
     entry = json.loads(files.read_text(outbox / '1000000000-42.json'))
-    assert set(entry) == ({'to', 'program', 'args', 'queued'} if link is None
-                          else {'to', 'program', 'args', 'queued', 'link'})
-    assert entry['program'] == 'devlop/team-ccdan/design/ccdan/v2/bin/codeteam2'
+    expected = {
+        'to': 'omega',
+        'program': 'devlop/team-ccdan/design/ccdan/v2/bin/codeteam2',
+        'args': ['say', {'home': 'devlop/team-moot/team/manifest/moot.toml'},
+                 'general', 'creator', 'NOTE', 'Orc-Moot', 'hi'],
+        'queued': '1970-01-01T00:00:01',
+    }
     if link is not None:
-        assert entry['link'] == link
+        expected['link'] = {'channel': 'general', 'sender': 'Orc-Moot', 'kind': 'NOTE',
+                            'to': 'creator', 'text': 'hi'}
+    assert entry == expected
 
 
 @pytest.mark.parametrize('program, cwd', [
