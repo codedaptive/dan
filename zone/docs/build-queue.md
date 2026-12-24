@@ -117,9 +117,12 @@ prints the bytes freed per folder and in total.
   - `zone-tool job submit`: the same three, and the stale heartbeat counts during `--wait` too, while the job is still
     queued. It marks its job `running` with `fallback: true` and `record_mtime` (only while still `queued` and no live
     running job holds its worktree and port, `tree_busy`; port `*` holds the whole tree) and runs `zone-tool test`
-    in a detached child in its own session, with `CODETEAM_BUILDQ_TICKET` set to the job's ticket, so a nested
-    `codeteam-slot` build starts at once and a nested `job submit` runs in place; the job's pid becomes the child's,
-    and the child marks the job `done` with its exit (a child that cannot start leaves the test to run in the
+    in a detached child in its own session, with `CODETEAM_BUILDQ_TICKET` set to the job's ticket. A nested
+    `codeteam-slot` build inherits a turn only when the ticket verifies a running job with a live holder whose
+    recorded start time matches and who is the caller or an ancestor; stale, unrelated or reused-pid tickets
+    take a new turn. A fallback run job has no accepted start bound and does not grant an inherited turn. A nested
+    `job submit` runs in place; the job's pid becomes the child's, and the child marks the job `done` with its exit
+    (a child that cannot start leaves the test to run in the
     client's own process). With no ticket (the queue failed) it runs at once. While the tree is busy,
     with `--wait` it prints `WAITING: the runner is not responding and a job is running in this worktree; waiting for it
     before running here` once and retries every `CODETEAM_BUILDQ_TICK` until the `--wait` limit (0: no limit), then
