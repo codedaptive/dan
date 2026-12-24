@@ -1,0 +1,15 @@
+from collections.abc import Callable, Mapping
+from pathlib import Path
+
+from dan.manifest.seat_display import seat_display
+
+
+def seat_home(m: Mapping[str, object], root: Path, key: str, expand: Callable[[str], str | Path]) -> Path:
+    if key == "orc":
+        return root / "design" / seat_display(m, key, ())
+    a = {x["name"]: x for x in m.get("assistants", ())}.get(key)
+    if a is not None:
+        if a.get("external"):
+            return Path(expand(a.get("home") or a.get("worktree", "")))
+        return root / (a.get("tier") or "design") / seat_display(m, key, ())
+    return root / "workcrews" / key

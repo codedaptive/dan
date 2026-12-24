@@ -87,8 +87,17 @@ def test_check_team(tmp_path, launch):
     ("bin/codeteam-question", ["sample.toml", "list"], "0 open questions"),
 ])
 def test_read_manifest(tmp_path, launch, entry, args, expected):
-    (tmp_path / "sample.toml").write_text(f'product = "sample"\nrepo = "{tmp_path}"\nbase = "main"\n')
-    result = launch(ROOT / entry, *args)
+    (tmp_path / "sample.toml").write_text(
+        f'product = "sample"\nrepo = "{tmp_path}"\nbase = "main"\n'
+        '[[assistants]]\nname = "seat"\nagent = "repo-designer"\ntier = "design"\n')
+    if entry == "bin/codeteam-question":
+        machine = tmp_path / ".codeteam/machine.toml"
+        machine.parent.mkdir(parents=True)
+        machine.write_text(f'[memory.policy]\ncatalog = {json.dumps(str(tmp_path / "catalog"))}\n')
+        policy = tmp_path / "catalog/products/sample/memory-access.toml"
+        policy.parent.mkdir(parents=True)
+        policy.write_text('[memory-access.repo-designer]\nrepo = "read-write"\n')
+    result = launch(ROOT / entry, *args, env={"CODETEAM_SESSION": "seat"})
     assert result.returncode == 0 and expected in result.stdout, result.stdout + result.stderr
 
 

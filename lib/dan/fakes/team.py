@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dan.manifest import launch, reader
 from dan.manifest.seat_display import seat_display
+from dan.manifest.seat_home import seat_home
 from dan.model.team import (
     LanePaths,
     LaunchConfig,
@@ -94,30 +95,28 @@ class FakeSeats:
         return next((c for c in m.get("lane_class", {}).values() if key in c.get("lanes", ())), None)
 
     def launch_target(self, team: TeamJson, key: str, resume_sid: str | None = None) -> LaunchTarget:
-        m, root = self.data.manifest, self.data.root
+        m = self.data.manifest
+        folder = seat_home(m, self.data.root, key, partial(self.files.expanduser, strict=True))
         model = m.get("model", "")
         mode = m.get("lane_permission_mode", m.get("permission_mode", ""))
         if key == "orc":
             display = seat_display(m, key, team["lanes"])
-            cwd, folder = self._tier("design"), root / "design" / display
+            cwd = self._tier("design")
             agent, model = m.get("orc_agent", ""), m.get("orc_model", model)
             mode = m.get("orc_permission_mode", m.get("permission_mode", ""))
         elif key in self.data.assistants:
             a = self.data.assistants[key]
             tier = a.get("tier") if not a.get("external") else None
             display, agent, mode = key, a.get("agent", ""), a.get("permission_mode", mode)
-            folder = root / (tier or "design") / key
             if tier:
                 cwd = folder if tier != "design" and m.get("land", {}).get("enabled") else self._tier(tier)
             else:
                 cwd = self._path(a.get("home") or a["worktree"])
-                if a.get("external"):
-                    folder = cwd
             if agent == "docs":
                 model = m.get("land", {}).get("docs_model") or "claude-haiku-4-5"
             model = a.get("model", model)
         else:
-            cwd, folder = self._lane_cwd(key, team["lanes"][key]), self.data.workcrews / key
+            cwd = self._lane_cwd(key, team["lanes"][key])
             spec = self._lane_class(key) or {}
             display, agent = seat_display(m, key, team["lanes"]), spec.get("coder", m.get("lane_coder", "bilby-mid"))
             model = spec.get("model", m.get("lane_model", model))

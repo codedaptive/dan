@@ -1,7 +1,7 @@
 - Text and UTF-8 bytes preserve seats, lanes, paths, explicit flags and unknown tables — tests/unit/test_dan_manifest.py::test_team_tables
 - Parsing adds no fields and requires no program-specific keys — tests/unit/test_dan_manifest.py::test_partial_manifest
 - Invalid TOML and invalid UTF-8 remain distinct errors for the caller — tests/unit/test_dan_manifest.py::test_bad_input
-- The zone and queue checks use the land root_files marker for Jin — tests/unit/test_dan_manifest.py::test_jin_marker
+- The zone and queue checks use `jin.toml` in `[land] root_files` when `jin` is not an integer — tests/unit/test_dan_manifest.py::test_jin_marker
 - Runtime defaults match a team without a v2 table — tests/unit/test_dan_manifest.py::test_runtime_defaults
 - Runtime overrides preserve zeros, false flags and the conversion from hours to minutes — tests/unit/test_dan_manifest.py::test_runtime_overrides
 - Invalid numeric settings raise ValueError — tests/unit/test_dan_manifest.py::test_runtime_bad_number
@@ -29,6 +29,7 @@
 
 - Seat names retain defaults and coordinator suffixes — zone/tests/test_codeteam_seat_name.py::test_seat_name
 - Loop lookups treat blank names as absent — v2/tests/test_team_seat_name.py::test_seat_name
+- `seat_home(m, root, key, expand)` is the seat's home folder, the one holding its ledger/ and scratchpad/: orc is `root/design/<orc display>`; a managed assistant is `root/<tier or design>/<display>`; an external assistant is `expand(home or worktree)`; any other key is `root/workcrews/<key>`. It is pure; `expand` is the caller's `~` expander and is called only for an external seat. The last entry for a repeated assistant name decides its home — tests/unit/test_dan_manifest_seat_home.py
 
 ## Launch
 
@@ -36,5 +37,5 @@
 - Pre-v5.5 launch environments preserve JJ_CONFIG — lib/dan/contracts/test_team.py::test_pre_v55_and_live_lanes
 - Model selection and the compaction percentage set the exported window — lib/dan/contracts/test_team.py::test_model_override_and_empty_flags
 - Landing selection preserves legacy enabled teams and the strict boolean v5.5 switch — v2/tests/test_patrol_ports.py::test_landing_settings
-- Only the integer 2 enables Jin 2 in the landing table — tests/unit/test_dan_manifest_jin2.py::test_jin2
-- Session plans and landing folders recognize Jin by the root file list — tests/runtime/test_plan_check.py::test_plan_walls, tests/unit/test_land_folders_setup.py::test_ensure_ccwuji_repo
+- An explicit `[land] jin` integer decides: 2 is true, any other integer is false. `jin.toml` in `root_files` counts only when `jin` is unset or not an integer (a bool or a string) — tests/unit/test_dan_manifest_jin2.py::test_jin2
+- Session plans and landing folders use `runs_ccjin`, which follows `jin2` even when `jin = 0` and `root_files` lists `jin.toml` — tests/unit/test_dan_manifest_jin2.py::test_runs_ccjin, tests/runtime/test_plan_check.py::test_plan_walls, tests/unit/test_land_folders_setup.py::test_ensure_ccwuji_repo

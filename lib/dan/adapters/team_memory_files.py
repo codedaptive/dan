@@ -13,26 +13,22 @@ from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_line import QuestionLine
 from dan.model.question_record import QuestionRecord
-from dan.model.require_repo_handoff import require_repo_handoff
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.files import Files
 from dan.timefmt.stamp import Stamp, stamp
 
 
 class TeamMemoryFiles:
-    def __init__(self, files: Files, team: Path, *, now: Callable[[], float] = time.time,
-                 central: Path | None = None, team_name: str = "") -> None:
-        self._central = central is not None
-        self._lines_for_team = DecisionLine(team_name if self._central else None)
+    def __init__(self, files: Files, team: Path, *, now: Callable[[], float] = time.time) -> None:
+        self._decision_lines = DecisionLine()
         self._files = files
         self._now = now
         self._open = team / "questions.md"
         self._closed = team / "questions-closed.md"
-        ledger = central if central is not None else team / "ledger"
+        ledger = team / "ledger"
         self._current = ledger / "decisions.md"
         self._replaced = ledger / "decisions-replaced.md"
-        self._status = (ledger / "milestone-status" / f"{team_name}.md" if self._central
-                        else ledger / "milestone-status.md")
+        self._status = ledger / "milestone-status.md"
         self._handoffs = ledger / "handoffs"
 
     @contextmanager
@@ -106,14 +102,14 @@ class TeamMemoryFiles:
 
     def decide(self, decision: Decision) -> None:
         with self._locked(self._current):
-            current, archived = self._lines_for_team.update(self._lines(self._current), decision)
+            current, archived = self._decision_lines.update(self._lines(self._current), decision)
             for line in archived:
                 self._files.append(self._replaced, line + "\n")
             self._files.write_atomic(self._current, current)
 
     def decisions(self, words: str = "", replaced: bool = False) -> list[Decision]:
-        records = self._lines_for_team.records(self._lines(self._replaced), replaced=True)
-        records.extend(self._lines_for_team.records(self._lines(self._current)))
+        records = self._decision_lines.records(self._lines(self._replaced), replaced=True)
+        records.extend(self._decision_lines.records(self._lines(self._current)))
         return decision_rules(records, words, replaced)
 
     def _handoff_path(self, seat: str) -> Path:
@@ -122,13 +118,11 @@ class TeamMemoryFiles:
         return self._handoffs / f"{seat}.md"
 
     def write_handoff(self, handoff: Handoff) -> None:
-        require_repo_handoff(self._central)
         path = self._handoff_path(handoff.seat)
         with self._locked(path):
             self._files.write_atomic(path, f"{stamp(self._now(), Stamp.UTC)}\n{handoff.text}")
 
     def handoff(self, seat: str) -> Handoff | None:
-        require_repo_handoff(self._central)
         data = self._read(self._handoff_path(seat))
         if data is None:
             return None

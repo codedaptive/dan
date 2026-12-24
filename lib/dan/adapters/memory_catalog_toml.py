@@ -18,11 +18,25 @@ class TomlMemoryCatalog(MemoryCatalog):
     def for_product(cls, files: Files, catalog_root: FilePath, product: str) -> Self:
         return cls(files, Path(catalog_root) / "products" / product / "memory-access.toml")
 
-    def memory_access(self) -> Mapping[str, Mapping[str, object]]:
+    @property
+    def path(self) -> FilePath:
+        return self._path
+
+    def _read(self) -> tuple[Mapping[str, Mapping[str, object]], str | None]:
         try:
-            table = tomllib.loads(self._files.read_text(self._path)).get("memory-access")
-        except (OSError, TextError, tomllib.TOMLDecodeError):
-            return {}
+            if not self._files.exists(self.path):
+                return {}, f"missing memory policy: {self.path}"
+            table = tomllib.loads(self._files.read_text(self.path)).get("memory-access")
+        except (OSError, TextError):
+            return {}, f"unreadable memory policy: {self.path}"
+        except tomllib.TOMLDecodeError:
+            return {}, f"malformed TOML in {self.path}"
         if not isinstance(table, dict) or not all(isinstance(row, dict) for row in table.values()):
-            return {}
-        return table
+            return {}, f"malformed [memory-access] in {self.path}"
+        return table, None
+
+    def fault(self) -> str | None:
+        return self._read()[1]
+
+    def memory_access(self) -> Mapping[str, Mapping[str, object]]:
+        return self._read()[0]

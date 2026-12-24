@@ -9,9 +9,11 @@ test file nothing names (dan.paths.testfile_rules.is_test_file) reaches no scrip
 """
 import re
 from collections import defaultdict
+from fnmatch import fnmatch
 from pathlib import Path
 
 from dan.paths.testfile_rules import is_test_file
+from dan.zone.plan import TEST_ONE_SKIP_DIRS
 from dan.zone.storage import is_file
 
 TOKEN = re.compile(r"[\w.-]+")
@@ -52,10 +54,21 @@ def _named(text: str, trie: dict, odd: list[str], by_base: dict, by_stem: dict) 
     return found
 
 
+def _nested_test(rel: Path) -> bool:
+    if not rel.parent.parts or not (fnmatch(rel.name, "test_*.py") or fnmatch(rel.name, "*_test.py")):
+        return False
+    return not any(part.startswith(".") or part in TEST_ONE_SKIP_DIRS for part in rel.parent.parts)
+
+
 def _scripts(ports, root: Path, folder: str, prefix: str) -> list[str]:
-    """The folder's top-level *.py and *.sh but conftest.py and __init__.py, sorted repo paths."""
-    return sorted(f"{prefix}{p.name}" for pattern in ("*.py", "*.sh") for p in ports.files.glob(root / folder, pattern)
-                  if is_file(p, ports=ports) and p.name not in ("conftest.py", "__init__.py"))
+    path = root / folder
+    scripts = {f"{prefix}{p.name}" for pattern in ("*.py", "*.sh") for p in ports.files.glob(path, pattern)
+               if is_file(p, ports=ports) and p.name not in ("conftest.py", "__init__.py")}
+    for p in ports.files.walk_files(path):
+        rel = p.relative_to(path)
+        if _nested_test(rel):
+            scripts.add(f"{prefix}{rel.as_posix()}")
+    return sorted(scripts)
 
 
 def _nodes(ports, tree, docs: tuple[str, ...], tests: list[str], changed: list[str]) -> list[str]:
@@ -116,16 +129,15 @@ def _unnamed_non_test(changed: list[str], tests: list[str], namers: defaultdict)
 
 
 def reaching_tests(tree, folder: str, files: list[str], docs: tuple[str, ...], *, ports) -> list[str] | None:
-    """The test files in `folder` (its top-level *.py and *.sh but conftest.py and __init__.py), sorted repo paths,
-    whose reach holds a changed non-doc file in `files`, plus the scripts that name nothing tracked; None to run the
-    whole folder (a changed file in `folder` that is not one of its scripts, or a changed non-test file nothing
-    names); [] when only documents changed. A changed test file nothing names reaches no script (D562)."""
+    """Sorted repo paths of scripts that reach a changed non-doc file or name nothing tracked.
+    Return None to run the whole folder, or [] when only documents changed."""
     changed = [f for f in files if not f.endswith(docs)]
     if not changed:
         return []
     root, prefix = Path(tree), folder.strip("/") + "/"
     tests = _scripts(ports, root, folder, prefix)
-    if any(f.startswith(prefix) and f not in tests for f in changed):
+    top = {t for t in tests if "/" not in t[len(prefix):]}
+    if any(f.startswith(prefix) and f not in top for f in changed):
         return None
     namers, runs_always = _namers(ports, root, _nodes(ports, tree, docs, tests, changed))
     if _unnamed_non_test(changed, tests, namers):

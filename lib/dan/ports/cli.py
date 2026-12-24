@@ -38,3 +38,4 @@ class CommandPorts:
     zone_folders: Callable
     someone_inside: Callable
     route_away: Callable
+    memory_check: Callable[..., str | None]

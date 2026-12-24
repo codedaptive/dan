@@ -74,6 +74,8 @@
 - `Team` carries an optional memory table.
 - The seat key is the environment's `CODETEAM_SESSION`; an unset or empty value gives `None` — tests/unit/test_dan_model_session_key.py::test_session_key
 - A session answers its key or agent name exactly, or its display name in any case — tests/unit/test_dan_model_session_answers.py::test_session_answers
+- A session's `home` is kept when supplied — tests/unit/test_dan_model_session_home.py
+- A session's `home` defaults to `None` — tests/unit/test_dan_model_session_home.py
 - A team view supplies report settings and seat list IDs — v2/tests/test_list_reports.py::test_reports
 - Launch configuration groups flags, settings, exports and paths — lib/dan/contracts/test_team.py::test_session_inputs
 - Seat data separates managed staff and live launch targets — lib/dan/contracts/test_team.py::test_session_inputs

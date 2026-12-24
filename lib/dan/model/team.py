@@ -66,6 +66,7 @@ class Session:
     kind: str
     agent: str
     cwd: Path
+    home: Path | None = None
 
     def answers(self, name: str) -> bool:
         return name in (self.key, self.display, self.agent) or name.lower() == self.display.lower()

@@ -24,3 +24,4 @@ class HookPorts(Protocol):
     generated_crossing: Callable
     team_memory: TeamMemory
     team: HookTeam
+    memory_check: Callable[..., str | None]

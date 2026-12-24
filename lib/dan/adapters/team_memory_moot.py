@@ -35,6 +35,7 @@ class MootTeamMemory:
         self._net = net
         self._url = url
         self._estate_id: str | None = None
+        self._team = team
         self._decision = f"decision {team}"
         self._status = f"milestone status {team}"
         self._product = product
@@ -77,14 +78,20 @@ class MootTeamMemory:
     def _decision_facts(self) -> list[dict]:
         return self._items("moot_fact_search", "facts", _FACT_FIELDS, query=self._decision, limit=500)
 
-    def _active(self, subject: str) -> list[dict]:
+    def _active(self, subject: str, predicate: str | None = None) -> list[dict]:
         return [f for f in self._items("moot_fact_search", "facts", _FACT_FIELDS, subject=subject, limit=500)
-                if f["subject"] == subject and f["state"] == "active"]
+                if f["subject"] == subject and f["state"] == "active"
+                and (predicate is None or f["predicate"] == predicate)]
 
     def _replace(self, subject: str, record: Decision | MilestoneStatus) -> None:
-        old = self._active(subject)
-        facts = old + self._decision_facts() if isinstance(record, Decision) else old
-        new, = self._items("moot_file_fact", None, ("fact_id",), subject=subject, predicate=f"by {record.who}",
+        if isinstance(record, Decision):
+            predicate = f"by {record.who}"
+            old = self._active(subject)
+            facts = old + self._decision_facts()
+        else:
+            predicate = self._status
+            old = facts = self._active(subject, predicate)
+        new, = self._items("moot_file_fact", None, ("fact_id",), subject=subject, predicate=predicate,
                            object=record.text, event_time=next_fact_time(record.date, facts))
         for fact in old:
             self._call("moot_retire_fact", fact_id=fact["fact_id"], reason=f"Replaced by fact {new['fact_id']}.")
@@ -110,10 +117,10 @@ class MootTeamMemory:
         return [decision for _, decision in matches]
 
     def set_milestone_status(self, status: MilestoneStatus) -> None:
-        self._replace(self._status, status)
+        self._replace(self._team, status)
 
     def milestone_status(self) -> MilestoneStatus | None:
-        latest = max(self._active(self._status), key=itemgetter("event_time"), default=None)
+        latest = max(self._active(self._team, self._status), key=itemgetter("event_time"), default=None)
         return MilestoneStatus(*_fields(latest)) if latest is not None else None
 
     def _key(self, seat: str) -> str:
