@@ -6,7 +6,7 @@ from dan.landing.checks.bare_test_id import bare_test_id
 from dan.landing.checks.base_failure_lines import base_failure_lines
 from dan.landing.checks.failure_mentions import failure_mentions
 from dan.landing.checks.held_failure import held_failure
-from dan.landing.folders.ting_index import index_folder
+from dan.landing.folders.ting_index import forget_folder, index_folder
 from dan.landing.landing.g7_fix_forward import g7_fix_forward
 from dan.landing.landing.placement import PLACE
 from dan.landing.landing.workspace import team_env
@@ -34,6 +34,7 @@ def base_rows(ports: LandingPorts, team: LandingTeam, base: str, paths: list[str
             team.notify("creator", "NOTE", message)
             die(ports, message, 1)
         finally:
+            forget_folder(ports, tree)
             ports.git_history.remove_worktree(str(team.repo), str(tree), force=1)
     finally:
         ports.files.discard_folder(scratch)

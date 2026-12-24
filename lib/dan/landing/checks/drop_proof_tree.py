@@ -2,6 +2,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 
+from dan.landing.folders.ting_index import forget_folder
 from dan.ports.landing import LandingPorts
 
 
@@ -10,6 +11,10 @@ def drop_proof_tree(
 ) -> None:
     tree = scratch / "tree"
     warnings = []
+    try:
+        forget_folder(ports, tree)
+    except Exception as error:
+        warnings.append(f"Proof index cleanup failed: {error}")
     try:
         ports.git_history.remove_worktree(repo, str(tree), force=1)
         removed = True

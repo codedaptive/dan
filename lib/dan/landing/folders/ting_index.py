@@ -41,6 +41,13 @@ def index_folder_later(ports: LandingPorts, folder: Path) -> None:
         print(f"ccting {folder}: {error}", file=sys.stderr)
 
 
+def forget_folder(ports: LandingPorts, folder: Path) -> None:
+    """`ccting project remove <folder>` before the folder goes: drops the registration only, deletes no files."""
+    ccting = _ccting(ports)
+    if ccting and getattr(ports, "files", None) and ports.files.is_dir(folder):
+        _ting(ports, [ccting, "project", "remove", str(folder)], folder)
+
+
 def _index_args(folder: Path, base: Path | None) -> list[str]:
     if base is None:
         return ["init", "-y", str(folder)]
