@@ -19,7 +19,7 @@ def cmd_publish(session: Session, t: Team, args: Namespace) -> None:
             print(line, file=session.ports.stdout())
         sys.exit(1)
     try:
-        land.ccwuji(["promote", "main", sha], t.repo)
+        land.promote(t.repo, "main", sha)
     except JjError as error:
         sys.exit(str(error))
     print(f"Published {sha[:12]} to main", file=session.ports.stdout())
