@@ -20,6 +20,9 @@ from dan.zone.cmd_tingclean import cmd_tingclean
     "symlinked-index",
     "unresolved-root",
     "unreadable-writer",
+    "writer-becomes-unreadable",
+    "plain-gitignore",
+    "no-writer",
     "base-clone",
     "base-clone-no-index",
 ])
@@ -29,9 +32,12 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
     index = root / ".ccting"
     p.env["CODETEAM_CCTING"] = "ting-stub"
     calls = []
+    ting_ignore = "# Ting data files — local to each machine, not for committing; `*` ignores this folder, this file included.\n*\n"
 
     def ting(call):
         calls.append(call.argv)
+        if case == "writer-becomes-unreadable":
+            p.files.write(index / "writer.pid", "garbage")
         return 0, Result(1, stderr=b"remove failed deliberately") if case == "remove-fails" else Result(0)
 
     p.proc.programs["ting-stub"] = ting
@@ -53,10 +59,13 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         fake_tree(p.files, index, {
             "ccting.db": "1234", "ccting.db-wal": "123", "ccting.db-shm": "12",
             "ccting-search-main.db": "12345", "ccting-search-main.db-shm": "123456",
-            "ccting-search-main.db-wal": "1234567", "writer.pid": writer.ljust(512),
-            "ccting-search-main/part": "folder", "ccting-search-extra": "extra",
-            "ccting.db.bak": "backup", "notes": "notes", ".gitignore": "*",
+            "ccting-search-main.db-wal": "1234567", "ccting-search-other.db": "other",
+            "writer.pid": writer.ljust(512), "ccting-search-main/part": "folder",
+            "ccting-search-extra": "extra", "ccting.db.bak": "backup", "notes": "notes",
+            ".gitignore": "*" if case == "plain-gitignore" else ting_ignore,
         })
+        if case == "no-writer":
+            p.files.remove(index / "writer.pid")
         fake_tree(p.files, root, {"outside-file": "protected"})
         p.files.symlink(index / "ccting-search-link.db", root / "outside-file")
 
@@ -71,10 +80,11 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
 
     result = checkout.run(cmd_tingclean)
     no_call = ("absent-index", "foreign-writer", "symlinked-index", "unresolved-root", "base-clone",
-               "base-clone-no-index")
+               "base-clone-no-index", "unreadable-writer", "plain-gitignore", "no-writer")
     expected_calls = [] if case in no_call else [("ting-stub", "project", "remove", str(root))]
     assert calls == expected_calls
-    if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root", "unreadable-writer", "base-clone"):
+    if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root", "unreadable-writer", "base-clone",
+                "foreign-writer", "writer-becomes-unreadable", "plain-gitignore", "no-writer"):
         assert result.returncode != 0
         if case == "live-writer":
             assert str(pid) in result.stderr and "still running" in result.stderr
@@ -85,13 +95,15 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             assert str(index) in result.stderr
         elif case == "unresolved-root":
             assert "no repository" in result.stderr
-        elif case == "unreadable-writer":
-            assert str(index / "writer.pid") in result.stderr
+        elif case in ("unreadable-writer", "foreign-writer", "plain-gitignore", "no-writer"):
+            assert "not proven" in result.stderr
+        elif case == "writer-becomes-unreadable":
+            assert result.stderr
         else:
             assert str(root) in result.stderr
     else:
         assert result.returncode == 0
-        expected_bytes = 0 if case in ("absent-index", "foreign-writer", "base-clone-no-index") else 539
+        expected_bytes = 0 if case in ("absent-index", "base-clone-no-index") else 521
         assert result.stdout.strip() == f"tingclean: {expected_bytes} bytes reclaimed from {index}"
         if case == "base-clone-no-index":
             assert result.stdout == f"tingclean: 0 bytes reclaimed from {index}\n"
@@ -101,20 +113,25 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         assert p.files.is_link(index)
         assert p.files.read_text(root / "external/ccting.db") == "protected"
     elif case not in ("absent-index", "base-clone-no-index"):
-        for name, content in ((".gitignore", "*"), ("notes", "notes"), ("ccting.db.bak", "backup"),
-                              ("ccting-search-extra", "extra"), ("ccting-search-main/part", "folder")):
+        for name, content in ((".gitignore", "*" if case == "plain-gitignore" else ting_ignore),
+                              ("notes", "notes"), ("ccting.db.bak", "backup"), ("ccting-search-extra", "extra"),
+                              ("ccting-search-main/part", "folder"), ("ccting-search-main.db", "12345"),
+                              ("ccting-search-main.db-shm", "123456"), ("ccting-search-main.db-wal", "1234567"),
+                              ("ccting-search-other.db", "other")):
             assert p.files.read_text(index / name) == content
         assert p.files.is_link(index / "ccting-search-link.db")
         assert p.files.link_target(index / "ccting-search-link.db") == str(root / "outside-file")
         assert p.files.read_text(root / "outside-file") == "protected"
-        kept = case in ("live-writer", "foreign-writer", "remove-fails", "unresolved-root",
-                        "unreadable-writer", "base-clone")
-        for name, content in (("ccting.db", "1234"), ("ccting.db-wal", "123"), ("ccting.db-shm", "12"),
-                              ("ccting-search-main.db", "12345"), ("ccting-search-main.db-shm", "123456"),
-                              ("ccting-search-main.db-wal", "1234567"), ("writer.pid", writer.ljust(512))):
+        kept = case in ("live-writer", "foreign-writer", "remove-fails", "unresolved-root", "unreadable-writer",
+                        "base-clone", "writer-becomes-unreadable", "plain-gitignore", "no-writer")
+        for name, content in (("ccting.db", "1234"), ("ccting.db-wal", "123"), ("ccting.db-shm", "12")):
             assert p.files.exists(index / name) is kept
             if kept:
                 assert p.files.read_text(index / name) == content
+        assert p.files.exists(index / "writer.pid") is (kept and case != "no-writer")
+        if kept and case != "no-writer":
+            expected_writer = "garbage" if case == "writer-becomes-unreadable" else writer.ljust(512)
+            assert p.files.read_text(index / "writer.pid") == expected_writer
 
     if case == "foreign-writer":
         assert p.proc.pid_alive(pid)

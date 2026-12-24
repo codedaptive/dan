@@ -22,12 +22,13 @@ def test_make_tingclean_and_clean(tmp_path):
         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
     }
     assert not {"MAKEFILES", "CODETEAM_HOME", "ZONE_TOOL", "PYTHONPATH"} & env.keys()
-    checkouts = [tmp_path / name for name in ("A", "B", "C", "D", "E")]
+    checkouts = [tmp_path / name for name in ("A", "B", "C", "D", "E", "F")]
     for checkout in checkouts:
         checkout.mkdir()
         subprocess.run(["git", "init", "-q", str(checkout)], env=env, check=True, capture_output=True, timeout=20)
 
-    a, b, c, d, e = checkouts
+    a, b, c, d, e, f = checkouts
+    ting_ignore = "# Ting data files — local to each machine, not for committing; `*` ignores this folder, this file included.\n*\n".encode()
     child = subprocess.Popen([sys.executable, "-c", "pass"], env=env)
     assert child.wait(timeout=20) == 0
     for checkout in (a, b):
@@ -38,7 +39,12 @@ def test_make_tingclean_and_clean(tmp_path):
         (index / "writer.pid").write_text(writer.ljust(512), encoding="utf-8")
         (index / "ccting.db").write_bytes(b"1234")
         (index / "ccting.db-wal").write_bytes(b"123")
-        (index / ".gitignore").write_bytes(b"*")
+        (index / ".gitignore").write_bytes(ting_ignore)
+    (a / ".ccting/ccting-search-other.db").write_bytes(b"search kept")
+    (f / ".ccting").mkdir()
+    (f / ".ccting/ccting.db").write_bytes(b"foreign db")
+    (f / ".ccting/ccting-search-other.db").write_bytes(b"foreign search")
+    (f / ".ccting/.gitignore").write_bytes(b"*")
     before_b = {p.name: p.read_bytes() for p in (b / ".ccting").iterdir()}
     (a / ".ccting/notes").write_bytes(b"foreign")
     (a / ".ccting/ccting-search-dir").mkdir()
@@ -70,9 +76,10 @@ def test_make_tingclean_and_clean(tmp_path):
     assert f"tingclean: 519 bytes reclaimed from {a / '.ccting'}" in first.stdout
     print("tingclean reclaimed 519 bytes")
     assert {p.name for p in (a / ".ccting").iterdir()} == {
-        ".gitignore", "notes", "ccting-search-dir", "ccting-search-link.db",
+        ".gitignore", "notes", "ccting-search-dir", "ccting-search-link.db", "ccting-search-other.db",
     }
-    assert (a / ".ccting/.gitignore").read_bytes() == b"*"
+    assert (a / ".ccting/.gitignore").read_bytes() == ting_ignore
+    assert (a / ".ccting/ccting-search-other.db").read_bytes() == b"search kept"
     assert (a / ".ccting/notes").read_bytes() == b"foreign"
     assert (a / ".ccting/ccting-search-dir/x.db").read_bytes() == b"nested"
     assert (a / ".ccting/ccting-search-link.db").is_symlink()
@@ -95,6 +102,12 @@ def test_make_tingclean_and_clean(tmp_path):
     assert str(d / ".ccting") in linked.stderr
     assert (d / ".ccting").is_symlink()
     assert (linked_index / "ccting.db").read_bytes() == b"linked protected"
+    foreign = make(f, "tingclean")
+    assert foreign.returncode != 0
+    assert "not proven" in foreign.stderr
+    assert (f / ".ccting/ccting.db").read_bytes() == b"foreign db"
+    assert (f / ".ccting/ccting-search-other.db").read_bytes() == b"foreign search"
+    assert (f / ".ccting/.gitignore").read_bytes() == b"*"
     assert log.read_text().splitlines() == [f"project remove {a}"]
 
     (a / ".ccting/ccting.db").write_bytes(b"fresh")
@@ -115,7 +128,7 @@ def test_make_tingclean_and_clean(tmp_path):
     assert len(writer) <= 512
     (e / ".ccting/writer.pid").write_text(writer.ljust(512), encoding="utf-8")
     (e / ".ccting/ccting.db").write_bytes(b"123456")
-    (e / ".ccting/.gitignore").write_bytes(b"*")
+    (e / ".ccting/.gitignore").write_bytes(ting_ignore)
     (e / ".ccting/notes").write_bytes(b"keep")
     (e / "target").mkdir()
     (e / "target/product").write_bytes(b"build")
@@ -124,7 +137,7 @@ def test_make_tingclean_and_clean(tmp_path):
     assert f"tingclean: 518 bytes reclaimed from {e / '.ccting'}" in outside_tingclean.stdout
     print("outside make tingclean reclaimed 518 bytes")
     kept = {p.name: p.read_bytes() for p in (e / ".ccting").iterdir()}
-    assert kept == {".gitignore": b"*", "notes": b"keep"}
+    assert kept == {".gitignore": ting_ignore, "notes": b"keep"}
     assert (e / "target/product").read_bytes() == b"build"
     outside_clean = make(e, "clean", from_outside=True)
     assert outside_clean.returncode == 0, outside_clean.stderr
