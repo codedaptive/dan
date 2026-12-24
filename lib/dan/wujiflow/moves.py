@@ -25,7 +25,8 @@ def move_zones(self, repo, origin, folders, *, approved=None, try_lock=None, pub
 
     `ccwuji after-publish` takes the optional published zone ("zone/<z>") and --move for each other free zone.
     With published None or "", every free zone is a --move, except one whose squash origin already holds: that zone
-    is left out of the call and is "refused", its error saying to name it as the published zone. If the published
+    is left out of the call and is "refused", its error saying to name it as the published zone, unless ccwuji
+    answers busy. If the published
     zone is locked, or published is None or "" and no zone is left to move, every other zone is "later" and ccwuji
     does not run. A zone
     ccwuji left in place is "conflicted" with the commit whose replay conflicts and its files, and a zone ccwuji found
@@ -60,19 +61,20 @@ def move_zones(self, repo, origin, folders, *, approved=None, try_lock=None, pub
             return moves
         outs = {key: _squash_out(self, repo, origin, key) for key in folders if key != published and free(key)}
         landed = {key: out[0] for key, out in outs.items() if out and out[1] is None}
-        moves |= {key: ZoneMove("refused", {}, None, None,
-                                f"zone {_bare(key)}'s squash {commit} is on origin: name it as the published zone")
-                  for key, commit in landed.items()}
+        refused = {key: ZoneMove("refused", {}, None, None,
+                                 f"zone {_bare(key)}'s squash {commit} is on origin: name it as the published zone")
+                   for key, commit in landed.items()}
         outs = {key: out for key, out in outs.items() if key not in landed}
         if not published and not outs:
-            return moves
+            return moves | refused
         called = [key for key in folders if key == published or key in outs]
         try:
             answer, error = _after_publish(self, repo, published, outs)
         except JjError as failure:
-            return {**moves, **dict.fromkeys(called, ZoneMove("failed", {}, None, None, str(failure)))}
+            return {**moves, **refused, **dict.fromkeys(called, ZoneMove("failed", {}, None, None, str(failure)))}
         if error is not None and _ccwuji_busy(error):
             return moves
+        moves |= refused
         stopped = {self.files.resolve(path)
                    for path in (*answer.get("folders_refused", ()), *answer.get("folders_failed", ()))}
         conflicts = _conflicts(answer.get("lines", ()))
