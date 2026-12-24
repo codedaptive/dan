@@ -69,6 +69,26 @@ def test_session_ended_needs_two_answered_absences(runtime_session, shared_files
     assert ("sid" in firsts) == (second != "")
 
 
+@pytest.mark.parametrize("v2, expected", [
+    pytest.param("", "codeteam", id="default"),
+    pytest.param('\n[v2]\nherdr_session = "lane-x"', "lane-x", id="configured"),
+    pytest.param('\n[v2]\nsave_push = "yes"', None, id="invalid-settings"),
+])
+def test_seat_of_herdr_session(runtime_session, shared_files, tmp_path, v2, expected):
+    runtime_session.ports.env["CODETEAM_HOME"] = str(tmp_path)
+    runtime_session.ports.agent_name = lambda product, key: f"{product}-{key}"
+    shared_files.ensure_folder(tmp_path / "teams")
+    shared_files.write_text(tmp_path / "teams/t.toml", 'product="t"' + v2)
+    state = tmp_path / "devlop/t-team/team/v2/state.json"
+    shared_files.ensure_folder(state.parent)
+    shared_files.write_text(state, json.dumps({"cli": {"sid": "s1"}}))
+    seat = runtime_session.seat_of("s1")
+    if expected is None:
+        assert seat is None
+    else:
+        assert seat["herdr_session"] == expected
+
+
 def test_restarted_seat_skips_pane_probe(runtime_session, shared_files, tmp_path):
     runtime_session.ports.env[env_name("CODETEAM_HOME")] = str(tmp_path)
     runtime_session.ports.agent_name = lambda product, key: f"{product}-{key}"
