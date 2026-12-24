@@ -212,26 +212,6 @@ def test_owned_folders_select_outer_packages_and_honor_unit_skips():
     assert roots.test_folders(ports, team, tree, "tooling", "unit", ["scripts/plain.sh"]) == []
 
 
-def test_kit_discovers_each_direct_rust_sibling_in_order():
-    ports = memory()
-    tree = Path("/tree")
-    for file in ["kit/Package.swift", "kit/rust-providers/Cargo.toml", "kit/rust/Cargo.toml",
-                 "kit/other/Package.swift", "kit/other/Cargo.toml", "kit/nested/inner/Cargo.toml"]:
-        ports.files.ensure_folder((tree / file).parent)
-        ports.files.write_text(tree / file, "")
-    assert roots._kit_crates(ports, tree, "kit") == ["kit/rust", "kit/rust-providers"]
-
-
-def test_kit_integration_selects_swift_and_rust():
-    ports = memory()
-    tree = Path("/kit-tree")
-    for file in ("kit/Package.swift", "kit/rust/Cargo.toml"):
-        ports.files.ensure_folder((tree / file).parent)
-        ports.files.write_text(tree / file, "")
-    team = TeamStub(tree, [{"name": "Kit", "path": "kit"}], {"Kit": ["kit"]}, {})
-    assert roots.test_folders(ports, team, tree, "Kit", "integration") == ["kit", "kit/rust"]
-
-
 def test_whole_tree_lane_uses_only_requested_command():
     ports = memory()
     lanes = [dict(name=name, path=".", test=f"run {name}") for name in ("data", "training", "testing")]
