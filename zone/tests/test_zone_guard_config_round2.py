@@ -163,8 +163,12 @@ def test_config_write_round2(tmp_path, seat, command, refused):
         for fed, prefix in (("bare", ""), ("fed", "echo x | "))
     ],
     *[
-        pytest.param(seat, '"$PY" -c "print(1)"', True, id=f"{seat}-program-word-rewritten")
-        for seat in ("orc", "kong")
+        pytest.param(seat, '=python3 -c "-1"', refusal, id=f"{seat}-program-word-rewritten")
+        for seat, refusal in (
+            ("zoned", "the command word `=python3` is rewritten by the shell"),
+            ("orc", "git config write outside the clone"),
+            ("kong", "git config write outside the clone"),
+        )
     ],
 ])
 def test_program_text_argument(tmp_path, seat, command, refused):
