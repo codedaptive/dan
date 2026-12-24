@@ -84,8 +84,7 @@ def _git_not_run(error) -> bool:
 def _need(self, repo, folder, path, *, wait) -> None:
     """Add path with `ccwuji need`, once more when git could not be run; raise JjError as add_request_folder says."""
     def need():
-        # need is the request's own verb, so it carries no --actor.
-        self.wuji.need(folder, path, wait=wait)
+        self.wuji.need(folder, (path,), wait=wait)
     try:
         try:
             need()
