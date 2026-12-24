@@ -95,12 +95,13 @@ event (argv[1]):
             The record is <worktree root>/team/hand-steps/<name>.toml, with string
             folder, tool, reason and by fields and timezone-aware written and expires
             datetimes; it is live when written <= now < expires and its interval is at
-            most four hours. The working folder and each absolute, ~ or .. path word,
-            including the program, must lie inside the record folder. The check reads
-            brace expansions, $HOME and CODETEAM_* expansions, attached short-option
-            paths, --option=value and pieces after comma, equals or colon. Relative
-            words without .. are not checked as paths, and short-option stripping only
-            removes leading letters, so not every attached path is recognized. A word it
+            most four hours. The working folder and resolved run words, including the
+            program and command-prefix environment values, must lie inside the record
+            folder. The check reads brace expansions, $HOME and CODETEAM_* expansions,
+            attached short-option values including leading punctuation, --option=value
+            and pieces after comma, equals or colon. An earlier export segment does not
+            reach this check, and a non-option word such as @/outside/args resolves
+            relative to the working folder rather than as /outside/args. A word it
             cannot expand or one with a backtick cannot lift the refusal. An unreadable
             parallel command is never lifted, nor may a subagent use the lift to run
             make zone-test. Only the orchestrator seat may write these records.
@@ -210,8 +211,9 @@ unresolved Bash words are refused to other seats when a layout exists. With no l
 there is no layout check; invalid or unreadable layout and errors checking base or
 ignore rules fail open and are logged.
 
-A plain `rm` or `unlink` judges its final component without following it, resolving
-its parent as the kernel walks it. A link inside the walls may therefore be removed
+The zone and harness guards resolve judged paths as the kernel walks them, following
+a symlinked folder before a later `..`. A plain `rm` or `unlink` instead judges its
+final component without following it, resolving its parent as the kernel walks it. A link inside the walls may therefore be removed
 regardless of its target, except links to the guard allow-list file. Recursive removal,
 a trailing slash, a final `.` or `..`, other writes and packages-only checks retain
 their target-following judgment.
