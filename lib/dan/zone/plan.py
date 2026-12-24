@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.zone._pytest_name import _is_py_test
 from dan.zone._runs_under_pytest import _runs_under_pytest
+from dan.zone.is_helper_module import is_helper_module
 from dan.zone.cargo_test_file_command import cargo_test_file_command
 from dan.zone.storage import children, is_dir, is_file, matches, walk
 
@@ -23,14 +24,13 @@ def _kind_folder_group(norm_dir):
 
 
 def _repo_script_kind(path, *, ports):
-    """How a file directly inside a repo test folder runs: "sh" (bash), "py" (pytest, for a script with test functions
-    that is not a program of its own: _runs_under_pytest), "script" (python3 FILE), or None (a pytest file by name,
-    which pytest runs, or conftest.py, __init__.py and other files, which do not run)."""
     name = path.name
     if name.endswith(".sh"):
         return "sh"
     if name.endswith(".py") and not _is_py_test(name) and name not in REPO_TEST_NOT_SCRIPTS:
-        return "py" if _runs_under_pytest(path, ports=ports) else "script"
+        if _runs_under_pytest(path, ports=ports):
+            return "py"
+        return "helper" if is_helper_module(path, ports=ports) else "script"
     return None
 
 
@@ -67,28 +67,13 @@ def _rust_test(path, norm, rust_root, group, *, ports):
 
 
 def plan_tests(path, rel, owned, group="unit", kinds=False, *, rust_root: Path | None = None, ports):
-    """The runs for one path as [(kind, rel)], kind "py" (pytest), "script" (python3 FILE), "sh" (bash) or
-    "cargo" (a .rs test file or a folder's crates' tests/<stem>.rs files, in the unit group with rust_root set
-    to the repo root), plus the skipped paths as [(rel, why)], why "run.sh" or the group a skipped test file belongs to.
-    kinds (CODETEAM_KINDS_BY_NAME=1): every other shell test, found in a tests folder, owned or given as DIR, runs
-    only when its shell_test_kind is this group or None (a script that reads the group itself); one of another
-    kind is skipped with that kind. A script directly inside a repo test folder keeps that folder's gate below.
-    owned: the path came from CODETEAM_OWNS, where a FILE runs only if it is a test by name or path
-    (a Python test file, a .sh in a folder named tests or a cargo test file) or a script in a repo test folder;
-    given directly as DIR, any .py or .sh file runs. A repo test folder (REPO_TEST_FOLDERS), or a
-    folder holding one, also runs each script directly inside it (the files Stage 2 runs), but only in that
-    folder's group; an owned script outside its group is skipped too, while one given as DIR runs.
-    An owned pytest file or folder whose kind (folder_kind; for a folder, its own kind) is a named kind other than
-    group is not run, kinds by name or not: each of its pytest test files is skipped with that kind.
-    The kind folders of the path's own tests folder (<path>/tests/unit, /integration, /validation;
-    KIND_FOLDERS, D501), and the path itself when it is one, count as repo test folders of that kind.
-    A file named run.sh is never run: by convention it is a manual runner for the folder's other
-    tests (codeteam's tests/run.sh is slow and makes worktrees)."""
     runs, skipped, shells = [], [], []
     norm = os.path.normpath(rel)
 
     def script(rel_file, kind, folder_group, gate):
-        if gate and folder_group != group:
+        if kind == "helper":
+            skipped.append((rel_file, "helper"))
+        elif gate and folder_group != group:
             skipped.append((rel_file, folder_group))
         elif kind == "sh":
             shells.append((rel_file, None))

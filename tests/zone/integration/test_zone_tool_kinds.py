@@ -70,6 +70,29 @@ def test_pytest_command_and_pythonpath_follow_switch(zone_ports, kinds_tree, mon
         assert not any(arg.startswith('--codeteam-kind=') for arg in cmd)
 
 
+def test_cmd_test_one_reports_helper_module(zone_ports, plan_tree, monkeypatch, patch_zt, capsys):
+    from dan.zone.cmd_test_one import cmd_test_one
+
+    zone_ports.env["CODETEAM_TEST_GROUP"] = "integration"
+    zone_ports.files.write_atomic(
+        plan_tree / "zone/tests/integration/real_requests.py",
+        "import subprocess\n\ndef real_request(tmp_path):\n    return subprocess.run\n",
+    )
+    calls = []
+
+    def run(runs, cmd, py, root, env, target, *, ports):
+        calls.append(runs)
+        return 0
+
+    monkeypatch.setattr("dan.zone.cmd_test_one.run_planned", run)
+    assert cmd_test_one(["zone"], ports=zone_ports) == 0
+    output = capsys.readouterr().out
+    assert "zone/tests/integration/real_requests.py is a helper module" in output
+    assert "the helper group's" not in output
+    assert calls == [[("py", "zone"), ("script", "zone/tests/integration/land-alpha.py"),
+                      ("sh", "zone/tests/guard.sh")]]
+
+
 @pytest.mark.parametrize('record_kind,switch,hit', [
     (None, None, True), (None, '1', False), ('by-name', '1', True), ('by-name', None, False),
 ])

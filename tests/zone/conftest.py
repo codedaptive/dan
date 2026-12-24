@@ -16,14 +16,20 @@ def root():
 @pytest.fixture
 def plan_tree(tmp_path, zone_ports):
     """Repo test folders (tests/...) and a zone's own kind folders (zone/tests/...), for test-one's plan."""
-    return fake_tree(zone_ports.files, tmp_path, dict.fromkeys((
-        "tests/unit/land-a.py", "tests/unit/test_b.py", "tests/unit/conftest.py", "tests/unit/__init__.py",
-        "tests/unit/c.sh", "tests/unit/notes.txt", "tests/integration/land-flow.py", "tests/integration/test_e2e.py",
-        "tests/validation/land-docs.py", "tests/validation/test_rate.py", "tests/name_of.py", "tests/zone-guard.sh",
-        "tests/run.sh", "zone/tests/test_tool.py", "zone/tests/guard.sh", "zone/tests/integration/land-alpha.py",
-        "zone/tests/integration/test_flow.py", "zone/tests/integration/conftest.py", "zone/tests/unit/land-unit.py",
-        "zone/tests/validation/land-docs.py", "zone/integration/land-not-kind.py",
-        "zone/sub/tests/integration/land-deep.py"), ""))
+    return fake_tree(zone_ports.files, tmp_path, {
+        **dict.fromkeys((
+            "tests/unit/test_b.py", "tests/unit/conftest.py", "tests/unit/__init__.py",
+            "tests/unit/c.sh", "tests/unit/notes.txt", "tests/integration/test_e2e.py",
+            "tests/validation/test_rate.py", "tests/name_of.py", "tests/zone-guard.sh",
+            "tests/run.sh", "zone/tests/test_tool.py", "zone/tests/guard.sh",
+            "zone/tests/integration/test_flow.py", "zone/tests/integration/conftest.py",
+            "zone/integration/land-not-kind.py"), ""),
+        **dict.fromkeys((
+            "tests/unit/land-a.py", "tests/integration/land-flow.py", "tests/validation/land-docs.py",
+            "zone/tests/integration/land-alpha.py", "zone/tests/unit/land-unit.py",
+            "zone/tests/validation/land-docs.py", "zone/sub/tests/integration/land-deep.py"),
+            'if __name__ == "__main__":\n    pass\n'),
+    })
 
 
 @pytest.fixture
@@ -40,7 +46,8 @@ def kinds_tree(tmp_path, zone_ports):
         "pkg/tests/plain.sh": "echo ok\n",
         "pkg/tests/gated.sh": '[ "${CODETEAM_TEST_GROUP:-unit}" = validation ] || exit 0\n',
         "pkg/tests/run.sh": "echo manual\n", "pkg/tests/test_a.py": "def test_a(): pass\n",
-        "tests/unit/land-a.py": "", "tests/integration/land-b.py": ""})
+        "tests/unit/land-a.py": 'if __name__ == "__main__":\n    pass\n',
+        "tests/integration/land-b.py": 'if __name__ == "__main__":\n    pass\n'})
 
 
 @pytest.fixture

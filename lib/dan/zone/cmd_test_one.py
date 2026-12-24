@@ -80,9 +80,6 @@ def _run_paths(root: Path, target: str, *, ports) -> int:
 
 
 def _planned(paths, root, group, kinds, *, rust_root, ports):
-    """The planned runs of DIR's paths for `group`, after printing the skipped lines, and the --ignore words
-    _kind_runs gives. _kind_runs applies with kinds by name, and to owned paths without it too, so an owned folder
-    that names no kind never collects a named folder of another kind (pkg's tests/integration in a unit run)."""
     runs, skipped = [], []
     for rel, owned in paths:
         r, s = plan_tests(root / rel, rel, owned, group, kinds, rust_root=rust_root, ports=ports)
@@ -97,6 +94,8 @@ def _planned(paths, root, group, kinds, *, rust_root, ports):
     for s, why in skipped:
         if why == "run.sh":
             print(f"skipped {s}: run.sh is a manual runner")
+        elif why == "helper":
+            print(f"{s} is a helper module (no test function, no __main__); no run")
         else:
             other_group.setdefault((os.path.dirname(os.path.normpath(s)), why), []).append(s)
     for (folder, why), files in other_group.items():
