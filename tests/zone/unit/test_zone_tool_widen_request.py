@@ -65,8 +65,9 @@ def test_only_held_tickets_skip_queue_guard_and_widen(runner, patch_zt, site, ca
     p.proc.processes[holder] = Process(Invocation(("holder",), "/", {}, b"", False),
                                         p.clock.now_ns() // 1000, 1, 1, p.clock.monotonic() + 100)
     p.read_table = lambda: {p.pid: (1 if case == "unrelated" else holder, 0.0), holder: (1, 0.0)}
-    job = {"kind": "slot", "state": "done" if case == "stale" else "running", "pid": holder,
-           "submitted": p.clock.now() - (10 if case == "reused" else 0)}
+    stamp = "submitted" if case == "slot" else "started"
+    job = {"kind": "slot" if case == "slot" else "run", "state": "done" if case == "stale" else "running",
+           "pid": holder, stamp: p.clock.now() - (10 if case == "reused" else 0)}
     p.files.write_atomic(p.queue / f"{ticket}.json", json.dumps(job))
     key = "CODETEAM_SLOT_TICKET" if case == "slot" else "CODETEAM_BUILDQ_TICKET"
     if case == "held-only":
