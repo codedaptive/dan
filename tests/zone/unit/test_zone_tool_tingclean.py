@@ -21,6 +21,7 @@ from dan.zone.cmd_tingclean import cmd_tingclean
     "unresolved-root",
     "unreadable-writer",
     "base-clone",
+    "base-clone-no-index",
 ])
 def test_cmd_tingclean(zone_ports, tmp_path, case):
     p = zone_ports
@@ -43,7 +44,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
     if case == "symlinked-index":
         fake_tree(p.files, root / "external", {"ccting.db": "protected"})
         p.files.symlink(index, root / "external")
-    elif case != "absent-index":
+    elif case not in ("absent-index", "base-clone-no-index"):
         writer_root = root / "other" if case == "foreign-writer" else root
         writer = json.dumps({"pid": pid, "mode": "builder", "root": str(writer_root), "stateDir": "state"})
         if case == "unreadable-writer":
@@ -65,11 +66,12 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         fake_tree(p.files, p.root / ".ccting", {"ccting.db": "neighbour"})
     if case == "unresolved-root":
         p.cwd = root.parent / (root.name + "-not-a-repository")
-    if case == "base-clone":
+    if case in ("base-clone", "base-clone-no-index"):
         p.git.add_worktree(str(root), str(root.parent / (root.name + "-linked")), "HEAD", detached=True)
 
     result = checkout.run(cmd_tingclean)
-    no_call = ("absent-index", "foreign-writer", "symlinked-index", "unresolved-root", "base-clone")
+    no_call = ("absent-index", "foreign-writer", "symlinked-index", "unresolved-root", "base-clone",
+               "base-clone-no-index")
     expected_calls = [] if case in no_call else [("ting-stub", "project", "remove", str(root))]
     assert calls == expected_calls
     if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root", "unreadable-writer", "base-clone"):
@@ -89,13 +91,16 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             assert str(root) in result.stderr
     else:
         assert result.returncode == 0
-        expected_bytes = 0 if case in ("absent-index", "foreign-writer") else 539
+        expected_bytes = 0 if case in ("absent-index", "foreign-writer", "base-clone-no-index") else 539
         assert result.stdout.strip() == f"tingclean: {expected_bytes} bytes reclaimed from {index}"
+        if case == "base-clone-no-index":
+            assert result.stdout == f"tingclean: 0 bytes reclaimed from {index}\n"
+            assert not p.files.exists(index)
 
     if case == "symlinked-index":
         assert p.files.is_link(index)
         assert p.files.read_text(root / "external/ccting.db") == "protected"
-    elif case != "absent-index":
+    elif case not in ("absent-index", "base-clone-no-index"):
         for name, content in ((".gitignore", "*"), ("notes", "notes"), ("ccting.db.bak", "backup"),
                               ("ccting-search-extra", "extra"), ("ccting-search-main/part", "folder")):
             assert p.files.read_text(index / name) == content

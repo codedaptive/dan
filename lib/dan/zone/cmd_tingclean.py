@@ -21,14 +21,16 @@ def cmd_tingclean(args, *, ports) -> int:
     try:
         root = Path(ports.git.root(str(ports.cwd)))
         index = root / ".ccting"
-        refusal = _refusal(root, index, ports)
+        if ports.files.is_link(index):
+            return _fail(f"{index} is a symlink; nothing removed")
+        if _foreign_writer(root, index, ports) or not _disposable(index, ports):
+            print(f"tingclean: 0 bytes reclaimed from {index}")
+            return 0
+        refusal = _base_clone(root, ports)
     except GitError as error:
         return _fail(str(error).strip())
     if refusal:
         return _fail(refusal)
-    if _foreign_writer(root, index, ports) or not _disposable(index, ports):
-        print(f"tingclean: 0 bytes reclaimed from {index}")
-        return 0
     failure = _project_remove(root, ports) or _wait_for_writer(root, index, ports)
     if failure:
         return _fail(failure)
@@ -45,10 +47,8 @@ def _fail(message):
     return 1
 
 
-def _refusal(root, index, ports):
-    """Why this checkout's index must stay, or None."""
-    if ports.files.is_link(index):
-        return f"{index} is a symlink; nothing removed"
+def _base_clone(root, ports):
+    """Why a main checkout's index must stay while worktrees overlay it, or None."""
     count = len(ports.git.worktrees(str(root)))
     own, common = (ports.files.resolve(root / ports.git.git_dir(str(root), common=shared)) for shared in (False, True))
     if count > 1 and own == common:
