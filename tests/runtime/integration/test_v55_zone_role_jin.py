@@ -25,10 +25,11 @@ def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched, a
     g1 = next(line for line in lines if line.startswith("2. **G1, G2:**"))
     g4 = next(line for line in lines if line.startswith("4. **G4, after each join:**"))
     assert "`make clean`" in g4
-    assert "`make tingclean`" in g4
+    assert "tingclean" not in text
     where_files = next(line for line in lines if line.startswith("- Where files go:"))
     assert "`make clean`" in where_files
-    assert "`make tingclean`" in where_files
+    assert "join" in where_files
+    assert "zit" not in where_files
     join = next(line for line in lines if line.startswith("- Join the zone:"))
     leads = next(line for line in lines if line.startswith("- The lead runs only"))
     if switched:

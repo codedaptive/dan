@@ -9,11 +9,13 @@ from dan.model.process import Result
 from dan.paths.env_name import env_name
 from dan.runtime.api_resume.activity import _last_activity
 from dan.runtime.api_resume.builds import _remove_merged_unit, _sweep_tree, _unit_candidate
-from dan.runtime.api_resume.cleanup import sweep_land_tmp
+from dan.runtime.api_resume.cleanup import sweep_land_tmp, sweep_scratchpads
 from dan.runtime.api_resume.settings import LAND_TMP_AGE_HOURS
 from dan.runtime.api_resume.wake import cmd_wake, cron_lock, run_elsewhere
 from dan.runtime.doors import accept
 from dan.runtime.doors.push import warm_exchange
+from dan.runtime.registry import Registry
+from dan.runtime.supervisor import Supervisor
 
 
 @pytest.mark.parametrize("route", ["cron-wake", "wake-launch", "sweep-accepted", "push-warm"])
@@ -56,6 +58,33 @@ def test_children_carry_manifest(runtime_session, shared_files, tmp_path, route)
         argv = ("nice", "-n", "10", "make", "--no-print-directory", "warm-build")
 
     assert [p.invocation.env.get(key) for p in ports.proc.processes.values() if p.invocation.argv == argv] == [str(t.manifest)]
+
+
+@pytest.mark.parametrize("state", ["asleep", "running"], ids=["asleep", "running"])
+def test_scratchpad_sweep_keeps_tool_check_trees(runtime_session, shared_files, tmp_path, state):
+    manifest = tmp_path / "team.toml"
+    shared_files.ensure_folder(tmp_path)
+    shared_files.write_text(manifest, f'product = "p"\nrepo = "{tmp_path}/repo"\nbase = "main"\n'
+                                     f'worktree_root = "{tmp_path}/root"\nrepo_name = "repo"\n')
+    t = runtime_session.Team(manifest)
+    shared_files.ensure_folder(t.home)
+    shared_files.write_text(Registry.registry_file(t), json.dumps({"runtime": {"state": state}}))
+    shared_files.write_text(t.sessions_file, json.dumps({"runtime": {}}))
+    ports = runtime_session.ports
+    ports.process_tools = lambda: Supervisor(ports)
+    ports.proc.programs["pgrep"] = lambda request: (0, Result(1))
+    pad = t.scratchpad("runtime")
+    protected = pad / "dan-tool-check-abc123"
+    shared_files.ensure_folder(protected)
+    shared_files.write_text(protected / "file", "data")
+    shared_files.write_text(pad / "old-notes", "data")
+    shared_files.clock.sleep(6 * 3600 + 1)
+
+    sweep_scratchpads(runtime_session, t, {"lanes": {"runtime": {}}}, False)
+
+    assert not shared_files.exists(pad / "old-notes")
+    assert shared_files.is_dir(protected)
+    assert shared_files.exists(protected / "file")
 
 
 @pytest.mark.parametrize("dry", [True, False])
