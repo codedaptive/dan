@@ -4,14 +4,14 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-
+from dan.paths.env_name import env_name
 
 
 @pytest.mark.parametrize("selector,kept", [
     ("", [0, 1, 2]), ("rit_", [0, 2]), ("other", [1]), ("absent", []),
 ])
 def test_collection(selector, kept, monkeypatch, select_runtime_items):
-    monkeypatch.setenv("CODETEAM_RIT_SELECTOR", selector)
+    monkeypatch.setenv(env_name("CODETEAM_RIT_SELECTOR"), selector)
     items = [SimpleNamespace(nodeid="suite.py::" + name, name=name)
              for name in ("test_rit_a", "test_other", "test_param[rit_b]")]
     original = items.copy()
