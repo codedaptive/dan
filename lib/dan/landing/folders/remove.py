@@ -152,8 +152,8 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     whose branch is not contained in the zone and keeps its tip under refs/wuji/dropped/; a JjError from the removal
     propagates. The security findings and the failed reviews in the folder's guard file are read first
     (security_findings, review_fails); a guard file that cannot be read dies with the folder kept. A real
-    directory then gets `make zone-clean`, with force too (clean_folder): rec["clean"] holds its exit, and a failed
-    clean prints make's output and dies with the folder kept. A joined rec's
+    directory then gets `make clean`, with force too (clean_folder): rec["clean"] holds its exit, and a failed
+    clean is reported with make's output while the removal goes on. A joined rec's
     findings are then held for the zone's next publish (hold_security_findings), before the removal, since a joined
     folder's code lands with the zone's next squash; the failed reviews, joined or not, are carried to
     <team.dir>/reviews/<zone>.jsonl (carry_review_fails) for findings-count's G2 count. A removal that raises or dies
@@ -172,7 +172,7 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
         request_worktree(ports, team.repo, tree, rec["zone"], rec["workspace"])
     findings, fails = read_reviews(ports, rec, tree)
     if ports.files.is_dir(tree) and not ports.files.is_link(tree):
-        clean_folder(ports, team, rec, tree)
+        clean_folder(ports, rec, tree)
     with hold_reviews(ports, team, rec, findings, fails) as states:
         if ports.files.is_dir(tree):
             for record in ports.files.glob(tree, '.test-record*'):
