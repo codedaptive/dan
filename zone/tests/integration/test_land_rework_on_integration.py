@@ -1,4 +1,5 @@
 # codechi:test zit
+import shlex
 from types import SimpleNamespace
 
 import pytest
@@ -9,7 +10,7 @@ from dan.landing.approval.send_back import cmd_send_back
 from dan.landing.approval.squash import cmd_squash
 from dan.landing.approval.storage import approved_commit, save_approval
 from dan.landing.folders.zit import cmd_zit
-from dan.landing.land_files import LANDING_FILE
+from dan.landing.land_files import LANDING_FILE, SETS_FILE
 from dan.landing.landing.unapproved import unapproved_members
 from dan.landing.moves.locks import approvals_lock
 from dan.landing.publication.rows import published_row
@@ -121,3 +122,24 @@ def test_rework_on_integration(lone_case, tmp_path, capsys, case):
         assert code == 0
         assert any(row.get("commit_id") == landed for _, row in approval_files(ports, team))
         assert unapproved_members(ports, team, record) == []
+
+
+def test_set_member_approval_notice_waits(lone_case, monkeypatch):
+    ports, team, git, repo, _ = lone_case
+    team.m["land"]["jin"] = 0
+    cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
+    cmd_squash(ports, team, SimpleNamespace(zone="app", message=None, fixes=[]))
+    commit = git(repo, "rev-parse", "refs/wuji/squash/app")
+    save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
+        {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
+    ]}})
+    team.m["assistants"] = [{"name": "builder", "agent": "integration-builder"}]
+    team.cfg["notify"] = "notify {to} {kind} {text}"
+    commands = []
+    monkeypatch.setattr(ports.proc, "spawn_detached", lambda argv, **kwargs: commands.append(argv))
+    cmd_approve(ports, team, SimpleNamespace(change=commit, commit=commit, with_fix=None))
+    notices = [shlex.split(argv[2]) for argv in commands]
+    ready = [parts[3] for parts in notices if parts[:3] == ["notify", "builder", "READY"]]
+    assert len(ready) == 1
+    assert "pair" in ready[0] and "waits for" in ready[0]
+    assert "land it now" not in ready[0]

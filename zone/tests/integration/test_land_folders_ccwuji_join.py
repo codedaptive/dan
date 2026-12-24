@@ -281,7 +281,7 @@ def test_join_retries_sibling_status_refusal(tmp_path, monkeypatch, capsys, scen
     assert sleeps == [2]
 
 
-@pytest.mark.parametrize("scenario", ["joined", "indexed-ancestor", "dirty", "already-gone"])
+@pytest.mark.parametrize("scenario", [pytest.param("joined", id="joined-tip-recorded"), "indexed-ancestor", "dirty", "already-gone"])
 def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
     repo, ports, team, wuji, request, git = real_join_case(tmp_path, monkeypatch)
     if scenario in ("joined", "indexed-ancestor"):
@@ -336,6 +336,7 @@ def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
             assert not any(call.startswith("project remove ") for call in calls)
         else:
             assert f"project remove {request}" in calls
+            assert json.loads(retired.read_text()).get("joined_tip") == git(repo, "rev-parse", "zone/app")
         assert not any(call == "uninit" or call.startswith("uninit ") for call in calls)
         assert git(repo, "rev-parse", "zone/app") == tip
         refs = git(repo, "for-each-ref", "--format=%(refname)", "refs/wuji/dropped/app/rwt-R/").splitlines()
