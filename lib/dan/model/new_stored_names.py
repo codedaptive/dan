@@ -16,7 +16,6 @@ NEW_STORED = StoredNames(
     effort_cache="ccdan",
     zone_guard_actor="ccdan-zone-guard",
     email="ccdan@local",
-    prepared="ccdan-prepared",
     adopt="ccdan-adopt",
     hook_config_prefix="hook.ccdan-land.",
     check_ref_prefix="refs/ccdan/check/",
