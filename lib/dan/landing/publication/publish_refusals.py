@@ -1,5 +1,6 @@
 from dan.landing.publication.followups import published_squash, squash_wos
 from dan.landing.review.findings import all_findings
+from dan.landing.review.open_on_change import open_on_change
 from dan.landing.review.publications import published_rows
 from dan.landing.shared.commands import out
 from dan.ports.landing import LandingPorts
@@ -53,15 +54,7 @@ def publish_refusals(ports: LandingPorts, team: LandingTeam, main: str, candidat
     revisions = f"{main}..{candidate}"
     commits = set(out(ports, team.repo, "rev-list", revisions).splitlines())
     changes, wos, refusals = _published_range(ports, team, commits)
-    for finding in all_findings(team, ports=ports):
-        if finding.get("state") != "open":
-            continue
-        if (
-            finding.get("commit") in commits
-            or not commits.isdisjoint(finding.get("commits", ()))
-            or finding.get("change_id") in changes
-            or not wos.isdisjoint(finding.get("wos", ()))
-        ):
-            if reason := _reason(finding, revisions):
-                refusals.append(reason)
+    for finding in open_on_change(all_findings(team, ports=ports), changes, commits, wos):
+        if reason := _reason(finding, revisions):
+            refusals.append(reason)
     return refusals
