@@ -1,6 +1,7 @@
 # 2015: team memory in two scopes, the repository's and the central, on MOOT and on files
 
-- **Status:** accepted, not built. The role table is a draft that Bob is reviewing.
+- **Status:** accepted, not built. Bob approved the role table's defaults as the starting configuration (creator
+  #3864).
 - **Date:** 2026-12-23
 - **Who decided:** Bob confirmed that Dan 2.x includes MOOT memory, with one central system MOOT and one per repository
   (creator #3033). Creator settled the designer's open points (#3147). The designer wrote the design (proposal #3106).
@@ -14,10 +15,15 @@
 - **A role access table** that keeps decisions and milestone status apart from handoffs:
   - the catalog sets each role's default, and the manifest may only narrow it;
   - nothing widens access on its own;
-  - named reads stay in the caller's team, and the import writes only to `repo`.
+  - named reads stay in the caller's team, and the import writes only to `repo`;
+  - the values live in the catalog's policy file, `products/<product>/memory-access.toml`, keyed by each role's stable
+    agent key, so a policy change needs no code edit;
+  - a seat resolves to its role through its `[[assistants]]` entry, and a subagent through its agent type. Display
+    names and persona names are never read for access (creator #3864).
 - **Enforcement** in the verbs and in the zone guard, covering direct MOOT tools and direct files.
 - **Isolation tests** in the one contract suite: scope, cross-team denial, no-access roles, named reads and the
-  import, helper inheritance, direct tools and files.
+  import, helper inheritance, direct tools and files, the policy file deciding, aliases carrying nothing, and
+  `spec-guard-check` kept apart from `spec-guard`.
 - **§10.3, fails closed:** today's contract suite fails, and never skips, when its MOOT run cannot prove its server
   is scratch. An address from a manifest, an environment variable or a default is not proof. This binds the
   one-scope suite now, before the scopes are built: its MOOT run reached a live MOOT twice on 2026-12-23
@@ -32,6 +38,8 @@
 - **The central store's backend is set once for the machine.** One team's own pick would split a store that every
   team shares.
 - **No team's records move.** A store switch for a team that is running is a separate decision.
+- **Access keys on the role, not the name.** A persona or display name can be renamed or shared, so access read from
+  one could move with it. The agent key is stable.
 
 ## What a user sees
 - `codeteam2 decide` and `decisions` take `--scope central`. A seat whose role may not use it is refused with the

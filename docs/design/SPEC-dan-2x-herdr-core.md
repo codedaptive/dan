@@ -265,10 +265,17 @@ team's folder, and the manifest picks one.
     anything there (moot's rule).
   - The run never posts to the team's moot address. The adapter is given the scratch server's address, and reads
     the `estate_id` from `moot_estate_status` at the start of the run.
-  - **Fails closed** (#3056, #3066). The moot run goes ahead only when it can prove that its server is scratch: the
-    server is on a free port the run started itself, its database is `dan-contract`, and its `estate_id` is not a
-    live store's. An address taken from a manifest, an environment variable or a default never counts as proof.
-    When the run cannot prove it, it fails; it never skips. Files runs work under the team's scratchpad, never in HOME.
+  - **Fails closed** (#3056, #3066). The moot run goes ahead only when it can prove that its server is scratch. The
+    proof is by construction, and all four parts must hold:
+    - the run started the server itself, on a free port of its own;
+    - the server runs with its home under the run's scratch folder, on the database `dan-contract`;
+    - a check of the files the server opens shows no catalog, config, stats or estate file outside that scratch
+      folder;
+    - every call goes to the `estate_id` the run read from that server at the start, and a call bound to any other
+      id is refused.
+
+    An address taken from a manifest, an environment variable or a default never counts as proof. When the run
+    cannot prove it, it fails; it never skips. Files runs work under the team's scratchpad, never in HOME.
 - **Only the program picks the adapter,** from the manifest. No other Dan code names the files or the moot subjects.
   The one exception is the status bar's count, which always uses the files adapter (§10.5).
   The handoff key `seat/<product>/<seat key>/handoff` is a moot subject, so it lives in the moot adapter.
@@ -402,8 +409,8 @@ team's records stay where they are until a separate switch, and no test writes t
 
 | Scope | What it holds | MOOT | Files |
 |---|---|---|---|
-| `repo` | The team's own memory: its decisions, its milestone status, its seats' handoffs and its questions. | The repository's own MOOT, at the address in the manifest's `[memory] repo_url`. | `<team home>/ledger/`, as §10.4 has it. |
-| `central` | The system's decisions and milestone statuses, shared by every team. It holds no handoffs and no questions. | The machine's central MOOT, at its one configured address. | The machine's central memory folder, at its one configured path, never in HOME. |
+| `repo` | The team's own memory: its decisions, its milestone status, its seats' handoffs and its questions. | The repository's own MOOT, at the address in the manifest's `[memory] repo_url` (§10.8.6). | `<team home>/ledger/`, as §10.4 has it. |
+| `central` | The system's decisions and milestone statuses, shared by every team. It holds no handoffs and no questions. | The machine's central MOOT, at the `url` in `machine.toml`'s `[memory.central]` (§10.8.6). | The machine's central memory folder, at the `folder` in `[memory.central]`, never in HOME (§10.8.6). |
 
 - **One port, one store per instance.** The program builds one `TeamMemory` for each scope a caller may use. Each
   instance is bound to one store, either one MOOT address with its `estate_id` or one root folder, and cannot reach
@@ -423,23 +430,53 @@ team's records stay where they are until a separate switch, and no test writes t
 
 #### 10.8.2 Access
 
-Each seat and subagent has one access level for each kind of record:
+Bob approved these defaults as the starting configuration (creator #3864). Each role has three settings:
+- **`repo`:** decisions and milestone status in `repo`, set to `none`, `read` or `read-write`;
+- **`central`:** the same records in `central`, set to `none` or `read-write`;
+- **`handoff`:** `none`, `own` (the seat's own handoff), or `team` (its own, and another seat's of its own team).
 
-| Role | Decisions and milestone status, `repo` | The same, `central` | Handoffs |
+| Role key | `repo` | `central` | `handoff` |
 |---|---|---|---|
-| Designer, Director, orchestrator | read and write | read and write | its own; another seat's of its own team |
-| Zone coordinator, request lead, Kong, Nagatha, docs, docs-review | read and write | none | its own |
-| Perkins (security reviewer) | read | none | its own, when it runs as a session |
-| Coders, test writer, test runner, preflight checker, change reviewer, root-cause investigator, test scout and mover, bake-off worker | none | none | none |
+| `repo-orchestrator`, `repo-designer`, `director` | read-write | read-write | team |
+| `spec-guard`, `zone-coordinator`, `request-lead`, `integration-builder`, `docs`, `docs-review` | read-write | none | own |
+| `security-reviewer` | read | none | own, only when it runs as a session |
+| `preflight-checker`, `test-writer`, `port-coder`, `mechanical-coder`, `test-runner`, `change-reviewer`, `spec-guard-check`, `root-cause-investigator`, `test-scout`, `test-mover`, `bakeoff-worker` | none | none | none |
 
-- **This table is the draft that Bob is reviewing** (creator #3147). Each role's default comes from the agent catalog,
-  and the team's manifest may narrow a seat's access, never widen it.
+- **The policy file is the authority.** These values live in the product's policy file in the agent catalog,
+  `products/<product>/memory-access.toml`, with one `[memory-access.<role key>]` table per role. Creator keeps the
+  file, and for dan-2x it covers the 20 catalog roles and `director`. The program finds the file as §10.8.6
+  says. No access value is written in code, so a change to the file changes access with no code edit. A role the
+  file does not list has none. A missing, unreadable or malformed file gives every role none: the verbs refuse,
+  naming the file.
+  - **Session-only handoff** is data in the same file: `handoff_session_only = true` on a role's table means the
+    role's `handoff` holds only when it runs as a session, and as a subagent it has none. `security-reviewer` sets it.
+    When the key is absent, it is false.
+- **Roles are named only by their stable agent key,** the catalog's agent file name (`spec-guard`,
+  `integration-builder`, `security-reviewer`). `port-coder` covers `port-coder-1..3`, and `mechanical-coder` covers
+  `mechanical-coder-1..3`. `spec-guard-check` is a role of its own, with no access, whatever `spec-guard` has.
+- **How a caller resolves to its role:**
+  - **A seat:** `CODETEAM_SESSION`, read through `session_key`, names the seat. The seat's `[[assistants]]` entry in
+    the manifest gives its agent key, and the agent key gives its row.
+  - **A subagent:** its agent key is the agent type the harness reports to the zone guard's hook. Its access is
+    the narrower of its own row and its seat's, on each setting.
+  - A caller whose key cannot be found has none.
+- **Aliases are never read for access.** A seat's display name (`[seats]`, SPEC v5.5 §24 item 3), a team's private
+  persona names (the team's crew table), and the shipped names (`agents-bundle/mapping.toml`, SPEC v5.5 §24 item 2) are
+  for people and mail only. Authorization never looks one up. Renaming a seat leaves its access unchanged, and two
+  seats that share a display name each keep their own row.
+- **The manifest may narrow, never widen.** The narrowing is per seat, never per role. A seat's `[[assistants]]`
+  entry may hold a `memory-access` table with any of `repo`, `central` and `handoff`, each set lower than its role's
+  value, so two seats of one role, two zones' coordinators for example, can differ. A key it leaves out keeps the
+  role's value. A value higher than the policy's is refused when the manifest is read, naming the seat and the key,
+  and is never quietly lowered.
 - **Nothing widens on its own.** A subagent or helper has at most the access of the seat that started it, on every
-  row. A missing or unreadable setting means none.
-- **Named reads stay in the team.** `handoff --read <seat>` for another seat is allowed only for the three roles in the
-  first row, and only for a seat of the caller's own team. The one-time import of a seat's `ledger/reports/handoff.md`
-  (§10.5) runs only inside a read that is allowed. It reads only that seat's own home in this team, and writes only to
-  `repo`.
+  setting. A missing or unreadable setting means none.
+- **Writes are the caller's own.** A seat writes only its own handoff (§10.2). `team` lets a seat read another
+  seat's handoff but never write it.
+- **Named reads stay in the team.** `handoff --read <seat>` for another seat is allowed only to a role whose
+  `handoff` is `team`, and only for a seat of the caller's own team. The one-time import of a seat's
+  `ledger/reports/handoff.md` (§10.5) runs only inside a read that is allowed. It reads only that seat's own home in
+  this team, and writes only to `repo`.
 
 #### 10.8.3 Where it is enforced
 
@@ -468,13 +505,63 @@ These are in the one contract suite, run on the fake, the files store and two sc
    own. A caller of team A is refused the decisions, the milestone status and the handoffs of team B.
 3. **No-access roles:** a role with none on a row is refused every verb on that row. Both stores are byte for byte
    unchanged afterwards.
-4. **Named reads and the import:** a role not in the first row is refused `--read` for another seat, and the import
-   does not run. An allowed read imports only into `repo`, and only from that seat's own home.
+4. **Named reads and the import:** a role whose `handoff` is not `team` is refused `--read` for another seat, and the
+   import does not run. An allowed read imports only into `repo`, and only from that seat's own home. A `team` role is
+   refused a write to another seat's handoff.
 5. **Helpers:** a subagent or helper of a `repo`-only seat is refused `central`, and one of a no-access seat is refused
    everything.
 6. **Direct tools and files:** the zone guard refuses a MOOT call to a server the agent may not use, and a read or
    write of a handoff file, ledger or central folder the table does not allow.
 7. **Fails closed:** each MOOT run, on both scratch servers, proves its server is scratch as §10.3 says, or fails.
+8. **The policy file decides.** These tests run against a scratch policy file, never the catalog's own.
+   - Changing one role's entry changes what the verbs and the zone guard allow, with no code change.
+   - A role missing from the file has none.
+   - A manifest value above the policy's is refused, and one below it narrows the seat.
+9. **Aliases carry nothing.**
+   - Renaming a seat in `[seats]`, or changing its persona or shipped name, leaves its access unchanged.
+   - Two seats given the same display name each keep their own role's access, so a shared alias cannot carry one
+     seat's access to another.
+   - No access answer changes when the persona and shipped-name tables are removed.
+10. **Distinct roles:** `spec-guard-check` is refused every verb while `spec-guard` is allowed `repo`. A
+   `security-reviewer` subagent has no handoff, and as a session it has only its own.
+11. **Machine configuration (§10.8.6):** a missing or broken `machine.toml`, a missing `[memory.central]` or
+   `[memory.policy]`, a team on `moot` with no `repo_url`, and a central folder the HOME rule refuses each refuse
+   before any store is touched. The fixtures use a disposable `machine.toml`, catalog copy and folders under
+   scratch, never `~/.codeteam` or the pilot catalog.
+
+#### 10.8.6 Where the configuration is found
+
+The program alone reads these settings and passes them to the code that uses them. No other code works out an
+address, a folder or a path for itself.
+
+| Setting | Where it is | Keys |
+|---|---|---|
+| The machine's memory settings | `~/.codeteam/machine.toml`, beside the installer's record `~/.codeteam/install.toml` (SPEC v5.5 §25 step 1, ADR 0138), so machine setup has one home. The folder follows SPEC v5.5 §30's rename when 2.x ports it. | `[memory.central]` holds `backend` (`files` or `moot`), plus `url` for `moot` or `folder` for `files`. `[memory.policy]` holds `catalog`, the absolute path of the agent catalog root. |
+| The access policy | `<catalog>/products/<product>/memory-access.toml`, where `<product>` is the manifest's `product` key. | §10.8.2. |
+| The repository's store | The team's manifest. | `[memory]` holds `backend` (or the one-time pick of §10.4) and, for `moot`, `repo_url`. |
+
+- **Nothing is inferred.** Every address and path is named where the table says, and there is no default:
+  - `repo_url` never falls back to the central address or to any built-in one, and a team on `moot` with no
+    `repo_url` is refused;
+  - the central scope never reads the manifest, and the repository scope never reads `machine.toml`.
+- **A team keeps its records by naming their store.** A team whose records live in today's MOOT (§10.8.4) sets
+  `repo_url` to that MOOT's address, which creator does as team setup. The records stay where they are, and the
+  address is written down rather than assumed.
+- **The central folder is never in HOME** (creator #3057). It is an absolute path inside a team tree under
+  `~/devlop`. HOME itself, a folder directly in HOME, and anything under `~/workers` are refused.
+- **Who writes what** (creator #3975).
+  - **`machine.toml`** is machine setup, and creator owns it. For a release, the installer (`codeteam install`, ADR
+    0138) writes it from settings given to it explicitly: the central store's endpoint, and the catalog path, which
+    each install sets. It keeps what an operator has already edited, and refuses to write when a required value is
+    missing. It never fills in a default.
+  - **The manifest's `[memory]` keys** are team setup, also creator's. Dan 2.x's manifest keeps today's effective
+    `repo_url`, written out. A new team gets no fallback.
+  - **The pilot** runs on injected fixtures only, until rollout.
+- **Missing means refused.** A missing or unreadable `machine.toml`, or one with no `[memory.central]`, refuses the
+  central scope. One with no `[memory.policy]`, or a policy file that is missing or broken, gives every role none
+  (§10.8.2). Each refusal names the file and the key.
+- **Tests inject them.** A test passes the program a `machine.toml`, a catalog copy and store folders under the
+  team's scratchpad, and never reads `~/.codeteam`, the pilot catalog or a live address.
 
 ## 11. One seat end to end (step 2)
 
