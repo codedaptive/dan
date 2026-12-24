@@ -1,5 +1,7 @@
 """The landing settings shared by patrol and the session library."""
 
+from pathlib import PurePath
+
 
 def jin2(manifest) -> bool:
     land = manifest.get("land") or {}
@@ -34,3 +36,9 @@ def jin_explicitly_off(team) -> bool:
         return False
     jin = land.get("jin")
     return type(jin) is int and jin == 0
+
+
+def jin_off_team_tree(team, folder: str, team_root: str | None) -> bool:
+    if not (isinstance(folder, str) and isinstance(team_root, str) and team_root):
+        return False
+    return jin_explicitly_off(team) and PurePath(folder).is_relative_to(PurePath(team_root))

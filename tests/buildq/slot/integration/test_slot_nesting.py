@@ -244,15 +244,16 @@ def test_command_jin_off_refusal(ports, world, capsys, args, mode):
     assert ("CODETEAM_SLOT_HELD" in ports.env) == (mode == "held")
 
 
-@pytest.mark.parametrize("args,jin,manifest_set", [
-    pytest.param(["prove"], 2, True, id="jin-two-prove"),
-    pytest.param(["prove"], 0, False, id="manifest-unset-prove"),
-    pytest.param(["show"], 0, True, id="jin-zero-show"),
-    pytest.param(["prove", "--plan"], 0, True, id="jin-zero-plan"),
+@pytest.mark.parametrize("args,jin,manifest_set,location", [
+    pytest.param(["prove"], 2, True, "team", id="jin-two-prove"),
+    pytest.param(["prove"], 0, False, "team", id="manifest-unset-prove"),
+    pytest.param(["show"], 0, True, "team", id="jin-zero-show"),
+    pytest.param(["prove", "--plan"], 0, True, "team", id="jin-zero-plan"),
+    pytest.param(["prove"], 0, True, "outside", id="outside-team-prove"),
 ])
-def test_command_jin_off_allows(ports, world, args, jin, manifest_set):
+def test_command_jin_off_allows(ports, world, args, jin, manifest_set, location):
     root = ports.home / "team"
-    ports.cwd = root / "checkout"
+    ports.cwd = root / "checkout" if location == "team" else ports.home / "elsewhere" / "repo"
     ports.git.init(str(ports.cwd))
     manifest = ports.home / "example.toml"
     ports.files.write_text(manifest, f'worktree_root = "{root}"\n[land]\njin = {jin}\n')

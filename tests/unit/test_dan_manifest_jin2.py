@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.manifest.landing import jin2, jin_explicitly_off
+from dan.manifest.landing import jin2, jin_explicitly_off, jin_off_team_tree
 from dan.manifest.reader import runs_ccjin, uses_jin
 
 
@@ -64,3 +64,18 @@ def test_uses_jin(land, expected):
 ])
 def test_jin_explicitly_off(team, expected):
     assert jin_explicitly_off(team) is expected
+
+
+@pytest.mark.parametrize("team,folder,team_root,expected", [
+    pytest.param({"land": {"jin": 0}}, "/t/team", "/t/team", True, id="root"),
+    pytest.param({"land": {"jin": 0}}, "/t/team/zwt/shared", "/t/team", True, id="below-root"),
+    pytest.param({"land": {"jin": 0}}, "/t/other", "/t/team", False, id="outside"),
+    pytest.param({"land": {"jin": 0}}, "/t/team2", "/t/team", False, id="sibling-prefix"),
+    pytest.param({"land": {"jin": 0}}, "/t/team", None, False, id="no-root"),
+    pytest.param({"land": {"jin": 0}}, "/t/team", "", False, id="empty-root"),
+    pytest.param({"land": {"jin": 2}}, "/t/team/zwt/shared", "/t/team", False, id="jin-two"),
+    pytest.param({"land": {}}, "/t/team/zwt/shared", "/t/team", False, id="no-jin-key"),
+    pytest.param({"land": {"jin": False}}, "/t/team/zwt/shared", "/t/team", False, id="jin-false"),
+])
+def test_jin_off_team_tree(team, folder, team_root, expected):
+    assert jin_off_team_tree(team, folder, team_root) is expected

@@ -105,6 +105,11 @@ def test_with_jobs_rust_test_threads(ports, env, expected):
     pytest.param("ccjin", ["prove"], "jin = 0", "missing", False, id="manifest-missing"),
     pytest.param("ccjin", ["prove"], "jin = [", "team", False, id="bad-toml"),
     pytest.param("cargo", ["test"], "jin = 0", "team", False, id="other-tool"),
+    pytest.param("ccjin", ["prove"], "jin = 0", "outside-team", False, id="outside-team"),
+    pytest.param("ccjin", ["prove"], "jin = 0", "default-root", True, id="default-root"),
+    pytest.param("ccjin", ["prove"], "jin = 0", "default-root-outside", False, id="default-root-outside"),
+    pytest.param("ccjin", ["prove"], "jin = 0", "cwd-without-git", True, id="cwd-without-git"),
+    pytest.param("ccjin", ["prove"], "jin = 0", "cwd-without-git-outside", False, id="cwd-without-git-outside"),
 ])
 def test_jin_off(ports, name, args, land, location, refused):
     from dan.buildq.slot.jin_off import jin_off
@@ -112,8 +117,23 @@ def test_jin_off(ports, name, args, land, location, refused):
     manifest = ports.home / "example.toml"
     if location != "unset":
         ports.env["CODETEAM_MANIFEST"] = str(manifest)
+    if location not in ("unset", "missing"):
+        root = ports.home / "team"
+        ports.cwd = {
+            "team": root / "checkout",
+            "outside-team": ports.home / "elsewhere" / "repo",
+            "default-root": ports.home / "devlop" / "team-example" / "checkout",
+            "default-root-outside": ports.home / "elsewhere" / "repo",
+            "cwd-without-git": root / "plain",
+            "cwd-without-git-outside": ports.home / "elsewhere" / "plain",
+        }[location]
+        ports.files.ensure_folder(ports.cwd)
+        if not location.startswith("cwd-without-git"):
+            ports.git.init(str(ports.cwd))
     if location != "missing":
-        ports.files.write_text(manifest, "land = 1\n" if land is None else f"[land]\n{land}\n")
+        prefix = f'worktree_root = "{root}"\n' if location not in (
+            "unset", "default-root", "default-root-outside") else ""
+        ports.files.write_text(manifest, prefix + ("land = 1\n" if land is None else f"[land]\n{land}\n"))
     result = jin_off(ports, name, args)
     if refused:
         assert isinstance(result, str)
