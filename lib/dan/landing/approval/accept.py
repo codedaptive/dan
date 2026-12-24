@@ -5,6 +5,7 @@ import dan.landing.approval.verify as approval_verify
 import dan.landing.landing.integration as landing_integration
 import dan.landing.landing.membership as landing_membership
 import dan.landing.moves.locks as moves_locks
+from dan.landing.approval.on_integration import on_integration
 from dan.landing.approval.records import approval_record, fix_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
 from dan.landing.folders.guards import jj_failures, require_v55
@@ -21,6 +22,9 @@ def cmd_approve(ports: LandingPorts, team, a):
     Kong's fix request REQUEST into the squash: the approval sits at the reviewed commit and records the request's
     name, tip and diff from its start commit (_approve_with_fix). Without a commit, re-record the approval at the current commit when rerecord_approval keeps
     it; exit 3 when it changed, or when the current commit was made before the approval or their order cannot be shown.
+    While the squash is on integration (on_integration), exit 5 on any path for an approval at another commit whose
+    patch differs from the landed one's; one at another commit with the same patch is re-recorded from the landed
+    commit (save_kept_approval), keeping the landed approval (SPEC v5.5 §7 step 1).
     Each save runs under the approvals lock (SPEC v5.5 §9); each approval saved tells the
     integration builder (ready_to_builder), with when it lands (landing_when, SPEC v5.5 §8)."""
     require_v55(ports, "approve", team)
@@ -28,6 +32,7 @@ def cmd_approve(ports: LandingPorts, team, a):
         change_id, current = ports.history.resolve_revision(team.repo, a.change)
         zone = landing_integration.zone_at_commit(ports, team, current, f"approve {a.change}")
         previous = approval_storage.approved_commit(ports, team, zone, current)
+        landed = _landed_member(ports, team, a.change, change_id, current)
         if getattr(a, "with_fix", None):
             _approve_with_fix(ports, team, a, change_id, zone, current, previous)
             return
@@ -37,9 +42,30 @@ def cmd_approve(ports: LandingPorts, team, a):
         if a.commit != current:
             die(ports, f"approve {a.change}: it is at {current}, not {a.commit}; review it again")
         with moves_locks.approvals_lock(ports, team):
-            approval_storage.save_approval(ports, team, zone, current, "review", previous)
+            if landed and landed["commit"] != current:
+                save_kept_approval(ports, team, zone, change_id, current, ("re-record", landed["commit"]), previous)
+            else:
+                approval_storage.save_approval(ports, team, zone, current, "review", previous)
         ports.emit(f"approved {change_id} {current}")
         ready_to_builder(team, zone, change_id, current, landing_membership.landing_when(ports, team, zone, current))
+
+
+def _landed_member(ports: LandingPorts, team, change: str, change_id: str, current: str) -> dict | None:
+    """The landed member of change_id while it is on integration (on_integration), or None; dies with exit 5 when
+    current is another commit whose patch differs from the landed one's (SPEC v5.5 §7 step 1)."""
+    found = on_integration(ports, team, change_id)
+    if found is None:
+        return None
+    record, member = found
+    if member["commit"] != current and not ports.workflow.unchanged_since(team.repo, current, member["commit"]):
+        die(
+            ports,
+            f"approve {change}: {change_id} is on integration at {member['commit']} in the landing "
+            f"{' '.join(m['change_id'] for m in landing_membership.landing_members(record))}"
+            f"{' at ' + record['position'] if record.get('position') else ''}; approve it again after that landing "
+            "publishes or the squash is backed out",
+        )
+    return member
 
 
 def _approve_with_fix(ports: LandingPorts, team, a, change_id, zone, current, previous):
