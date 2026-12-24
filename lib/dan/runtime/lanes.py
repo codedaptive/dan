@@ -8,7 +8,7 @@ from pathlib import Path
 from dan.manifest.landing import land_v55, landing
 from dan.runtime.git import branch_exists, git, ref_exists, short
 
-from .covering_lane import drop_covered
+from .covering_lane import drop_covered, say_covered
 from .lane_declared import glob_parts, lane_declared
 from .resources import Resources
 from dan.ports.files import is_file
@@ -157,8 +157,7 @@ class Lanes(Resources):
         lanes = team["lanes"]
         names = sorted(found.keys() - lanes.keys())
         covered = drop_covered(names, {**lanes, **found}, t.lane_specs)
-        for n, owner in covered.items():
-            self.say_line(f"lanes: {n} is covered by lane {owner}; not added")
+        say_covered(covered, self.say_line)
         remaining = [n for n in names if n not in covered]
         if remaining and "lane_subset" in team:
             self.say_line("lanes: lane_subset skips " + ", ".join(remaining))
