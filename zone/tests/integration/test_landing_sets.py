@@ -241,9 +241,13 @@ def test_end_keeps_unnamed_two_partner_merge(named_set_case, capsys):
     ],
 )
 def test_tool_check_requires_named_set_merge(named_set_case, wo, merge, cut_partners, expected_exit, refused, capsys):
+    from pathlib import Path
+
     from dan.adapters.git import GitAdapter
+    from dan.program.zone import zone_ports
 
     ports, team, git = named_set_case
+    ports.zone_ports = zone_ports
     ports.git_history = GitAdapter(ports.proc, ports.files, env=ports.env)
     ports.run_tool = run_tool
     ports.output = print
@@ -274,6 +278,8 @@ def test_tool_check_requires_named_set_merge(named_set_case, wo, merge, cut_part
             git("-C", str(app), "merge", "--no-ff", "-m", "together", "refs/heads/req/web/rwt-WEB")
             base = {"base": git("-C", str(app), "rev-parse", "HEAD")}
             ports.history.codeteam_ccwuji = lambda *args, **kwargs: {**base, "partners": []}
+    git_dir = Path(git("-C", str(app), "rev-parse", "--absolute-git-dir"))
+    (git_dir / "wuji-folder.json").write_text(json.dumps({"kind": "request", "zone": "app"}))
     rec = {"zone": "app", "wo": wo, "tree": str(app), "workspace": f"rwt-{wo}", "paths": ["app"], **base}
     team.save_wo({**rec, "partners": cut_partners} if cut_partners else rec)
     marker = team.root / "check-ran"
