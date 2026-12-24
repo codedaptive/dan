@@ -10,6 +10,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.folders import join
 from dan.landing.folders import retirement as folders_retirement
 from dan.landing.folders import reviews as folders_reviews
+from dan.landing.review.findings import all_findings
 from dan.model.errors import JjError
 from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
@@ -78,6 +79,11 @@ class TestJoinRemoval:
         output = capsys.readouterr()
         assert exit_code == expected_exit
         assert sorted(output.err.splitlines()) == sorted(expected_err)
+        findings = list(all_findings(team, ports=ports))
+        assert len(findings) == int(refuse)
+        if refuse:
+            assert {key: findings[0][key] for key in ("state", "where", "zone", "by", "kind")} == {
+                "state": "open", "where": str(tree), "zone": "app", "by": "kept-folder", "kind": "other"}
         live = team.wo_file(name)
         archived = live.with_suffix(".retired.json")
         assert ports.files.exists(archived) == retired
