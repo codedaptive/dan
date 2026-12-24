@@ -166,6 +166,7 @@ class Session(
         lane_worktree,
         unit_worktree,
     )
+    from dan.runtime.doors.cmd_pull_down import cmd_pull_down
     from dan.runtime.doors.features import (
         cmd_approve,
         cmd_backup,
@@ -174,9 +175,10 @@ class Session(
         cmd_unit,
     )
     from dan.runtime.doors.integration import cmd_discard, cmd_integrate, cmd_promote
-    from dan.runtime.doors.push import cmd_pull_down, cmd_push_up, warm_exchange
+    from dan.runtime.doors.push import cmd_push_up
     from dan.runtime.doors.ready import cmd_ready, cmd_register, require_ready
     from dan.runtime.doors.squash import merge_into
+    from dan.runtime.doors.warm_exchange import warm_exchange
     from dan.runtime.git import clean_git_locks
     from dan.runtime.guides import cmd_link_guides
     from dan.runtime.init.create import cmd_init

@@ -1,0 +1,2 @@
+class LaunchRefused(Exception):
+    pass

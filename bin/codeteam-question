@@ -15,25 +15,28 @@ the team takes), or a problem ending in the question with two or more options an
 The tool does not judge what a plain sentence says, so the asker keeps out what is not a question: a notice, a report,
 a thing that waits on something else, a question already answered. `answered` or `withdraw` takes a line out the
 moment it stops being one (it is kept with the team's closed questions, so nothing is lost).
-Who may write: the team's designers; the orchestrator in a team with no designer; a person at a terminal.
+Who may: the caller's seat (CODETEAM_SESSION), as the team's memory-access policy allows at repo scope; list and
+check need read, ask, answered and withdraw need read-write; no seat is refused.
 Exit codes: 0 done; 1 check found lines that are not questions; 2 refused.
 """
 import argparse
 import datetime as dt
 import os
 import sys
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
 from dan.manifest import reader
-from dan.manifest.seats import seat_name
 from dan.model.errors import JjError
 from dan.model.question_line import QuestionLine
 from dan.model.question_record import QuestionRecord
+from dan.model.session_key import session_key
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.team_memory import TeamMemory
 from dan.program.session import runtime_ports
 from dan.program.team_memory import team_memory
+from dan.program.verb_access import verb_access
 from dan.runtime.question import Question
 
 
@@ -56,25 +59,17 @@ def main(argv):
     m = reader.loads(mpath.read_text())
     root = Path(os.path.expanduser(m.get("worktree_root") or f"~/devlop/team-{mpath.stem}"))
     questions = Question(runtime_ports())
-    read_only = a.cmd in ("list", "check")
-    me = "" if read_only else _writer(m, questions)
+    questions.require_access(
+        a.cmd, partial(verb_access, m, os.environ, machine_toml=Path.home() / ".codeteam" / "machine.toml",
+                       manifest_path=mpath))
     try:
         memory = team_memory(m, str(mpath), root / "team", Path.home())
-        if read_only:
+        if a.cmd in ("list", "check"):
             return _status(a, memory)
+        me = session_key(os.environ) or ""
         return _update(a, questions, memory, me)
     except (TeamMemoryError, JjError) as error:
         questions.die(str(error))
-
-
-def _writer(m, questions: Question) -> str:
-    me = os.environ.get("CODETEAM_SESSION", "")
-    designers = [x.get("name") for x in m.get("assistants", []) if x.get("role") == "designer"]
-    if not me or me == "codeteam" or me in designers:
-        return me
-    if designers or me not in ("orc", seat_name(m, "orchestrator")):
-        questions.die(f"{me} does not keep the questions file; send the question to {' or '.join(designers) or 'the orchestrator'}")
-    return me
 
 
 def _status(a: argparse.Namespace, memory: TeamMemory) -> int:
@@ -113,7 +108,7 @@ def _update(a: argparse.Namespace, questions: Question, memory: TeamMemory, me: 
             questions.die(f"no open question {a.id}")
         outcome: Literal["answered", "withdrawn"]
         outcome, text = ("answered", a.answer) if a.cmd == "answered" else ("withdrawn", a.reason)
-        memory.close(a.id, outcome, " ".join(text.split()), today, me or "Bob")
+        memory.close(a.id, outcome, " ".join(text.split()), today, me)
         action = a.cmd
     print(f"{a.id}: {action}; the status bar now shows {len(memory.open_questions())}")
     return 0

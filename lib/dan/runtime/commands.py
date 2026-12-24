@@ -15,6 +15,7 @@ from dan.runtime.doors.accept import (
     cmd_remove_worktree,
     cmd_sweep_accepted,
 )
+from dan.runtime.doors.cmd_pull_down import cmd_pull_down
 from dan.runtime.doors.features import (
     cmd_approve,
     cmd_backup,
@@ -23,7 +24,7 @@ from dan.runtime.doors.features import (
     cmd_unit,
 )
 from dan.runtime.doors.integration import cmd_discard, cmd_integrate, cmd_promote
-from dan.runtime.doors.push import cmd_pull_down, cmd_push_up
+from dan.runtime.doors.push import cmd_push_up
 from dan.runtime.doors.ready import cmd_ready, cmd_register
 from dan.runtime.guides import cmd_link_guides
 from dan.runtime.init.create import cmd_init

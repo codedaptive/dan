@@ -96,8 +96,8 @@ def test_wait_retries_interrupted_child(runtime_session, status, expected):
 def test_question_options_and_recommendation(runtime_session):
     question = Question(runtime_session.ports)
     args = SimpleNamespace(id="7", problem="Which\n one?", option=["one", "two"], pick="two", detail="see  notes")
-    assert question.ask_line(args, "today", "") == QuestionRecord(
-        "7", "today", "Bob", "Which one? | Options: (a) one; (b) two | Recommend: two | Detail: see notes")
+    assert question.ask_line(args, "today", "orc") == QuestionRecord(
+        "7", "today", "orc", "Which one? | Options: (a) one; (b) two | Recommend: two | Detail: see notes")
 
 
 @pytest.mark.parametrize("text", ["  ", "x|y", "a" * 201])
