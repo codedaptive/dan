@@ -143,10 +143,9 @@ def test_could_not_run_steps(tmp_path, results, expected):
             assert "no verdict on the code" in text
             assert f"finding-drop {finding['id']}" in text
             assert "--fixes" not in text
-            assert "Route as a work order" not in text
+            assert "Route as a request" not in text
         else:
-            assert "Route as a work order" in text
-            assert f"--fixes {finding['id']}" in text
+            assert f"squash {zone} --fixes {finding['id']}" in text
 
 
 def test_exception_is_logged_and_does_not_escape(tmp_path):

@@ -27,7 +27,7 @@ def test_session_variables(defaults, env, expected):
 @pytest.mark.parametrize('product,team', [('alpha', 'alpha'), (None, 'team'), ('', 'team')], ids=['product', 'none', 'empty'])
 def test_export_rows(product, team):
     rows = export_rows(
-        {"JJ_CONFIG": "/ignored", "EXAMPLE": "value"}, "/scratch", "seat", "Display", "/tool",
+        {"EXAMPLE": "value"}, "/scratch", "seat", "Display", "/tool",
         "/team.toml", "model", "high", None, 100000, ["/tool/bin", "/other/bin"], raw_env={},
         product=product,
     )

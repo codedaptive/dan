@@ -117,10 +117,7 @@ class LandingPorts(WorktreePorts):
     diagnostic: Callable = field(init=False)
 
     code_package_folder: Callable = field(init=False)
-    code_read_docs: Callable = field(init=False)
     cut_partners: Callable = field(init=False)
-    doc_fix_crew_docs: Callable = field(init=False)
-    doc_fix_crew_refusal: Callable = field(init=False)
     held_squash_rows: Callable = field(init=False)
     hold_squash: Callable = field(init=False)
     moves_after_lock: Callable = field(init=False)
@@ -131,7 +128,6 @@ class LandingPorts(WorktreePorts):
     sent_back_open: Callable = field(init=False)
     serial_results: Callable = field(init=False)
     unscoped_reach: Callable = field(init=False)
-    warm_itest: Callable = field(init=False)
     zone_steps: Callable = field(init=False)
 
     @property
