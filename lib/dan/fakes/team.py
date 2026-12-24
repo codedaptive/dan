@@ -170,6 +170,8 @@ class RequestTeam:
         self.notifications = []
         self.die = ports.die
         self.repo = root / "repo"
+        self.heads_remote = None
+        self.local_only = False
         self.files = ports.files
         self.files.ensure_folder(self.dir / "wo")
         self.files.ensure_folder(self.repo)
