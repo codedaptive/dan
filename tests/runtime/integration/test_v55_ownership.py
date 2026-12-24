@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.runtime.seats import GRACE_S, SIDECAR
 
 
@@ -69,7 +70,7 @@ def test_session_ended_needs_two_answered_absences(runtime_session, shared_files
 
 
 def test_restarted_seat_skips_pane_probe(runtime_session, shared_files, tmp_path):
-    runtime_session.ports.env["CODETEAM_HOME"] = str(tmp_path)
+    runtime_session.ports.env[env_name("CODETEAM_HOME")] = str(tmp_path)
     runtime_session.ports.agent_name = lambda product, key: f"{product}-{key}"
     shared_files.ensure_folder(tmp_path / "teams")
     shared_files.write_text(tmp_path / "teams/t.toml", 'product="t"')
