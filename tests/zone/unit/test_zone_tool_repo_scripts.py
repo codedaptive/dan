@@ -50,6 +50,7 @@ BODIES = {
     # integration/ outside a tests folder is no kind folder; only the path's own tests folder counts, not a deeper one.
     ("zone/integration/land-not-kind.py", False, "unit", [("py", "zone/integration/land-not-kind.py")], []),
     ("zone/sub", True, "integration", [("script", "zone/sub/tests/integration/land-deep.py")], []),
+    ("pkgbuild", False, "unit", [], []),
 ])
 def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
     if rel in BODIES:

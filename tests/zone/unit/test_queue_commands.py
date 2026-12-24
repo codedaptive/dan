@@ -26,7 +26,8 @@ def test_ticket_fields(runner):
     job = runner.jobs()[ticket]
     assert runner.starts == 1 and job["kind"] == "run" and job["class"] == "dev"
     assert job["key"] == "one pkg" and job["command"] == ["true"] and job["test_flags"] == flags
-    assert job["state"] == "queued" and job["session"] == "S1" and job["team"] == "team-x"
+    assert job["state"] == "queued" and job["session"] == "S1"
+    assert job["team"] == next(part for part in p.cwd.parts if part.startswith("team-"))
     assert job["submitter"] is None
     assert p.files.info(p.queue / (ticket + ".json")).mode == 0o600
     assert job["worktree"] == str(p.cwd) and job["tool"] == str(p.root / "bin/zone-tool")
