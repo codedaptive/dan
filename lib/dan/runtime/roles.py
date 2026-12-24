@@ -66,7 +66,9 @@ class Roles(Resources):
                     t.root / "wo" / name,
                     "Your work order trees, one per work order, cut from "
                     f"`{t.base if self.lab_lands(t) else t.integration}` by {program_name('codeteam')} when a lead "
-                    "starts; removed when it joins (at the latest at the zone's zit pass), so it holds only the request's code and tests. "
+                    "starts; when it joins (at the latest at the zone's zit pass) the landing tool runs `make clean`, "
+                    "then, as a separate step, `make tingclean`, in it and removes it; nobody runs them or removes it "
+                    "by hand. So it holds only the request's code and tests. "
                     f"Notes, plans and hand-backs go in `{led}/notes/<wo>/`.",
                 )
             )
