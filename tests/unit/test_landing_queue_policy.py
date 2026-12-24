@@ -156,8 +156,8 @@ def test_check_slot_precedence_before_gates(team, check, slot, expected, monkeyp
         ("integration tests (tests/integration)", "zone-tool job submit --class land --wait 0 --key 'repo tests/integration test-group=integration only=test_a.py' -- sh -c 'rc=0; python3 -m pytest -q tests/integration/test_a.py || rc=1; exit $rc'")
     ], id="narrowed-key"),
     pytest.param("suite", ["test_a.py", "test_c.py", "sub/test_b.py"], ["suite/test_a.py", "suite/test_c.py"], "unit", [
-        ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; exit $rc'")
-    ], id="all-reached-keeps-nested"),
+        ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit only=test_a.py,test_c.py' -- sh -c 'rc=0; python3 -m pytest -q suite/test_a.py suite/test_c.py || rc=1; exit $rc'")
+    ], id="top-reached-drops-unreached-nested"),
     pytest.param("suite", ["test_a.py", "test_c.py", "sub/test_b.py"], ["suite/test_a.py"], "unit", [
         ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit only=test_a.py' -- sh -c 'rc=0; python3 -m pytest -q suite/test_a.py || rc=1; exit $rc'")
     ], id="narrowed-top-level"),
@@ -165,7 +165,12 @@ def test_check_slot_precedence_before_gates(team, check, slot, expected, monkeyp
     pytest.param("suite", ["test_a.py", "integration/test_i.py"], ["suite/test_a.py"], "unit", [
         ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite/test_a.py || rc=1; exit $rc'")
     ], id="all-reached-group-drops-nested"),
-    pytest.param("suite", ["sub/test_b.py"], [], "unit", [], id="nested-only-reached-nothing"),
+    pytest.param("suite", ["sub/test_b.py"], ["suite/sub/test_b.py"], "unit", [
+        ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit only=sub/test_b.py' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; exit $rc'")
+    ], id="nested-only-reached"),
+    pytest.param("suite", ["test_a.py", "sub/test_b.py"], ["suite/sub/test_b.py"], "unit", [
+        ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit only=sub/test_b.py' -- sh -c 'rc=0; python3 -m pytest -q suite/sub/test_b.py || rc=1; exit $rc'")
+    ], id="top-unreached-nested-reached"),
 ])
 def test_narrowed_scripts_have_distinct_record_key(folder, names, reached, group, expected):
     ports = queue_ports(Path("/tree") / folder)
