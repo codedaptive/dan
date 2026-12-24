@@ -75,6 +75,15 @@ def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
     pytest.param("git apply {}", "~/x/y", "BKit", id="lane-diff-name-tilde"),
     pytest.param('git apply --directory="~/x" {}', "x", "BKit", id="lane-directory-attached-tilde"),
     pytest.param("git -C ~/x apply {}", "x", None, id="lane-c-unquoted-tilde"),
+    pytest.param('git apply < "~/p.diff"', "x", "cannot read the diff", id="sec-tilde-lane-stdin-double"),
+    pytest.param("git apply < '~/p.diff'", "x", "cannot read the diff", id="sec-tilde-lane-stdin-single"),
+    pytest.param("git apply < ~/p.diff", "x", None, id="sec-tilde-lane-stdin-unquoted"),
+    pytest.param('cd "~/x" && git apply x.diff', "x", "the folder `~/x`", id="sec-tilde-lane-cd-double"),
+    pytest.param("cd '~/x' && git apply x.diff", "x", "the folder `~/x`", id="sec-tilde-lane-cd-single"),
+    pytest.param('pushd "~/x" && git apply x.diff', "x", "the folder `~/x`", id="sec-tilde-lane-pushd"),
+    pytest.param('env -C "~/x" git apply x.diff', "x", "the folder `~/x`", id="sec-tilde-lane-env-c"),
+    pytest.param("cd ~/x && git apply x.diff", "x", None, id="sec-tilde-lane-cd-unquoted"),
+    pytest.param("env -C ~/x git apply x.diff", "x", None, id="sec-tilde-lane-env-c-unquoted"),
 ])
 def test_lane_git_apply_tilde(guard, template, name, expected):
     (guard.home / "x").symlink_to(guard.a, target_is_directory=True)
@@ -82,6 +91,10 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
     (guard.a / "~/x").symlink_to(guard.b, target_is_directory=True)
     diff = guard.home / "change.diff"
     diff.write_text(f"--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-old\n+new\n")
+    (guard.home / "p.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (guard.a / "x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (guard.b / "x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (guard.a / "~/p.diff").write_text("--- a/../../BKit/app/x\n+++ b/../../BKit/app/x\n@@ -1 +1 @@\n-old\n+new\n")
     command = template.format(shlex.quote(str(diff)))
     decision = guard.decide("Bash", {"command": command}, str(guard.a))
     if expected:
@@ -92,6 +105,19 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
 
 
 @pytest.mark.parametrize("session,command,name,expected,token", [
+    *[
+        pytest.param(seat, command, None, expected, token, id=f"sec-tilde-{seat.lower()}-{form}")
+        for seat in ("Kong", "Docs")
+        for form, command, expected, token in (
+            ("stdin-double", 'git apply < "~/p.diff"', 2, "cannot read the diff"),
+            ("stdin-single", "git apply < '~/p.diff'", 2, "cannot read the diff"),
+            ("stdin-unquoted", "git apply < ~/p.diff", 0, ""),
+            ("cd-double", 'cd "~/x" && git apply x.diff', 2, "unknown folder"),
+            ("env-c", 'env -C "~/x" git apply x.diff', 2, "unknown folder"),
+            ("cd-unquoted", "cd ~/x && git apply x.diff", 0, ""),
+            ("env-c-unquoted", "env -C ~/x git apply x.diff", 0, ""),
+        )
+    ],
     *[
         pytest.param(seat, command, None, 2, "`!` alias", id=f"r4-1-{seat.lower()}-{form}")
         for seat in ("Kong", "Docs")
@@ -204,6 +230,12 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
     folder.parent.mkdir(parents=True)
     outside.mkdir()
     (outside / "README.md").write_text("not a diff\n")
+    (home / "x").mkdir()
+    (outside / "~/x").mkdir(parents=True)
+    (home / "p.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (home / "x/x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (outside / "~/p.diff").write_text(f"--- {folder}/docs/design/SPEC.md\n+++ {folder}/docs/design/SPEC.md\n@@ -1 +1 @@\n-old\n+new\n")
+    (outside / "~/x/x.diff").write_text(f"--- {folder}/docs/design/SPEC.md\n+++ {folder}/docs/design/SPEC.md\n@@ -1 +1 @@\n-old\n+new\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
     env.pop("V", None)
     env.update(HOME=str(home), **{env_name('CODETEAM_HOME'): str(home / "devlop/codeteam")},
