@@ -4,12 +4,14 @@ from pathlib import Path
 
 import dan.landing.approval.storage as approval_storage
 import dan.landing.approval.verify as approval_verify
+import dan.landing.folders.membership as folders_membership
 import dan.landing.landing.blast as landing_blast
 import dan.landing.landing.documentation as landing_documentation
 import dan.landing.landing.integration as landing_integration
 import dan.landing.moves.locks as moves_locks
 from dan.landing.approval.records import approval_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
+from dan.landing.folders.set_member import set_member
 from dan.landing.land_files import (
     INTEGRATION_FOLDER,
 )
@@ -31,11 +33,6 @@ DOCS_SUBJECT = "docs: follow squash "
 
 
 def docs_seat_squash(ports: LandingPorts, team: Team, zone: str, subjects: list[str], made) -> bool:
-    """Approve the zone's squash made (SPEC v5.5 §26 step 3) when its members' subjects are all docs-seat commits, it
-    is comment-only and it would merge onto integration cleanly: save the approval as "docs-seat" under the approvals
-    lock, print it and send the builder READY to land it now. True when it approved. Under that lock the zone's current
-    squash commit is read again (zone_squash_commit); when it is no longer made's, exit 5 naming the zone, made's commit
-    and the current one, with nothing approved."""
     commit = made.commit_id
     if not subjects or not all(subject.startswith(DOCS_SUBJECT) for subject in subjects):
         return False
@@ -51,7 +48,7 @@ def docs_seat_squash(ports: LandingPorts, team: Team, zone: str, subjects: list[
             ports, team, zone, commit, "docs-seat", approval_storage.approved_commit(ports, team, zone)
         )
     ports.emit(f"approved {made.change_id} {commit} by the landing tool (docs, no review)")
-    ready_to_builder(team, zone, made.change_id, commit, "it crosses no zone: land it now")
+    ready_to_builder(team, zone, made.change_id, commit, landing_when(ports, team, zone, commit))
     return True
 
 
@@ -95,9 +92,9 @@ def crosses_zones(ports: LandingPorts, team: Team, zone: str, commit: str) -> bo
 
 
 def landing_when(ports: LandingPorts, team: Team, zone: str, commit: str) -> str:
-    """When the approved squash at commit lands, for the builder's READY (SPEC v5.5 §8, "A squash that crosses no zone
-    lands at once"): at once when it crosses no zone (crosses_zones), else possibly with a squash about to be
-    approved."""
+    landing_set = folders_membership.zone_set(ports, team, zone)
+    if landing_set is not None and set_member(ports, team, zone):
+        return f"it is in landing set {landing_set['name']}: it waits for the set"
     if crosses_zones(ports, team, zone, commit):
         return "it crosses zones: it may wait for a squash about to be approved"
     return "it crosses no zone: land it now"
