@@ -3,8 +3,6 @@ from contextlib import nullcontext
 
 import pytest
 
-from assert_make_with_lead import assert_make_with_lead
-
 
 @pytest.mark.parametrize("line,expectation", [
     pytest.param("test-writers may run make zone-test-one through the lead's test-runner", pytest.raises(AssertionError), id="modal"),
@@ -17,7 +15,7 @@ from assert_make_with_lead import assert_make_with_lead
     pytest.param("writers also run make zone-test-one through the lead's test-runner", pytest.raises(AssertionError), id="also"),
     pytest.param("coders will run make zone-test-one through the lead's test-runner", pytest.raises(AssertionError), id="will"),
 ])
-def test_make_with_lead_guard(line, expectation):
+def test_make_with_lead_guard(line, expectation, assert_make_with_lead):
     walls = "every agent you start on the lead's granted turn normally through its test-runner never run tests or checks of their own"
     with expectation:
         assert_make_with_lead([walls, line])
