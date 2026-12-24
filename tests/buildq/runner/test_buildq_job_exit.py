@@ -66,6 +66,24 @@ def test_reconcile_job_exit(ports, monkeypatch, tmp_path, kind, child_exit, reco
         assert saved.get("exit_reason") == exit_reason
 
 
+@pytest.mark.parametrize("submitter, expected_state, reason", [
+    pytest.param("gone", "broken", "submitter gone before start", id="run-submitter-gone"),
+    pytest.param("alive", "queued", None, id="run-submitter-alive"),
+    pytest.param("absent", "queued", None, id="run-submitter-absent"),
+])
+def test_tick_queued_run_submitter(world, runner, ports, submitter, expected_state, reason):
+    ports.env["CODETEAM_BUILD_BUDGET"] = "1"
+    runner.start(world.put("blocker", cost=1))
+    fields = {}
+    if submitter != "absent":
+        fields["submitter"] = child(ports.proc, 0, duration=60 if submitter == "alive" else 0)
+    world.put("T", **fields)
+    runner.tick()
+    saved = world.read("T")
+    assert saved["state"] == expected_state
+    assert saved["reason"] == reason
+
+
 @pytest.mark.parametrize("kind, initial_state, fallback, expected_state, expected_start, reason", [
     pytest.param("run", "running", False, "broken", 101.5, "process gone without a fresh record", id="adopted-reused"),
     pytest.param("run", "running", True, "running", None, None, id="fallback-running"),

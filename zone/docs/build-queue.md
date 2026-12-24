@@ -51,6 +51,19 @@ prints the bytes freed per folder and in total.
   recorded runs whose median wall time is under 60 s (`QUICK_WALL_S`). It obeys the same holds as the team guarantee.
   Such a start writes `guarantee: "quick"` into the job file with its `running` mark, and the shared pool does not
   count it among the running jobs.
+- **A ccjin exit 4** (SPEC-build-job-exit §2 point 6, ADR 2017): a ccjin slot job that exits 4 goes back to `queued`
+  with `front` and `ting_wait`; the runner starts no job carrying `ting_wait`. The client waits for Ting's index
+  (`ccting status --json`) holding no slot, clears `ting_wait`, waits for its turn, runs once more and settles `done`
+  with that run's exit. If the queue fails while it waits (a `Q/.lock` stall included) it settles `done` with exit 4;
+  every write on that path is bounded by `CODETEAM_BUILDQ_LOCK_WAIT`. A ccjin run job whose first exit 4 ends its
+  process goes back to `queued` with `front`, clearing `submitter`, `guarantee` and `repeated`; a second exit 4
+  settles it as before. A `front` job starts first in its class order and in the team guarantee.
+- **Merged slot jobs.** A slot submit that finds a live queued job of the same worktree and command writes no job: it
+  waits on that job holding no slot and ends with its exit (an exit that is not a number ends it 1; a signal exit ends
+  it by that signal). It submits afresh when that job never started or its owner died first. A running same build is
+  still waited on and then run again. Each slot job a client writes carries `binary`, the real tool path it resolved.
+- **Submitter gone** (SPEC-build-job-exit §1 point 5): a queued job whose submitter (`pid` for a slot job, `submitter`
+  for a run job when present) is gone before it starts settles `broken`, "submitter gone before start", and never runs.
 - **Classes**, in start order after the team guarantee and the quick lane (the shared pool): `land` (guaranteed 2, no ceiling), `full` (1, 1), `post` (1, 2), `pre` (1, 2), `dev` (1, no ceiling). A job
   may start when its class is under its guaranteed share, or when the budget has room for its cost plus what the other
   classes' waiting jobs reserve, and its class is under its ceiling. Inside a class the next job is the oldest of the team
@@ -162,7 +175,7 @@ without `Q/.lock`. A decision that raises, including one whose lock wait gave up
 and the next decision writes no wait beat, so a runner whose decisions keep raising, or whose `Q/.lock` is never let go,
 goes stale, and clients build for themselves. A raise in one job's work, other than a lock stall, ends nothing: that
 job sits out its own steps and the others go on. The slot client's write of its tool's exit waits for `Q/.lock` with no
-bound.
+bound; the exit-4 retry's own writes are bounded (above).
 
 **Known limit.** The runner never kills a slot job: it cannot see the job's output. A hung direct `swift test` or
 `cargo test` holds its slot until someone stops it. A gated `xcodebuild` (an info-flag call execs

@@ -1,22 +1,22 @@
-"""Slot admission, waiting and fallback."""
-from dan.paths.worktree import worktree_team
+from __future__ import annotations
+
 import json
 from pathlib import Path
 
 from dan.buildq.launch import start_runner
 from dan.buildq.pid_started import pid_started
 from dan.buildq.queue import queue_lock, store_job
+from dan.buildq.slot.queued_twin import queued_twin
+from dan.buildq.slot.served import Served
 from dan.buildq.slot.worktree import build_worktree
 from dan.model.errors import QueueUnavailable
 from dan.paths.queue import queue_path
+from dan.paths.worktree import worktree_team
 from dan.timefmt.env_seconds import env_seconds
 from dan.timefmt.stamp import Stamp, stamp
 
 
 def warm_lock(ports):
-    """The worktree's warm lock file when it exists, for the runner to hold the build until the warm that holds it
-    ends. The warm's own builds (CODETEAM_WARMING) never wait for themselves. Never raises: it runs on every
-    gated build."""
     if ports.env.get("CODETEAM_WARMING"):
         return None
     try:
@@ -28,11 +28,6 @@ def warm_lock(ports):
 
 
 def slot_class(ports):
-    """The build queue class of a gated build (production 98696d9, D616): the landing tool's builds (CODETEAM_LANDING=1,
-    set by its team env) are class land, or full for a validation run, so a repo's own check script that calls swift
-    or xcodebuild is not queued behind every team's development builds (moot, 2026-11-22: a batch sat as number 45
-    among dev jobs and its AriaMcpKit check took 47 minutes). CODETEAM_SLOT_CLASS overrides; everything else stays
-    dev."""
     if ports.env.get("CODETEAM_SLOT_CLASS"):
         return ports.env["CODETEAM_SLOT_CLASS"]
     if ports.env.get("CODETEAM_LANDING") == "1":
@@ -40,7 +35,7 @@ def slot_class(ports):
     return "dev"
 
 
-def write_job(ports, q, name, args, *, format_stamp=stamp):
+def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=stamp, front=False) -> Path:
     worktree = build_worktree(ports)
     ticket = format_stamp(ports.clock.now(), Stamp.TICKET) + "-" + ports.ticket_suffix()
     job = {"ticket": ticket, "kind": "slot", "class": slot_class(ports), "key": f"slot {name}", "command": [name, *args],
@@ -50,14 +45,19 @@ def write_job(ports, q, name, args, *, format_stamp=stamp):
            "record": None, "cost": None, "estimated_start": None, "warm_lock": warm_lock(ports), "test_flags": [],
            "tool": name, "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
            "position": None}
+    if binary:
+        job["binary"] = binary
+    if front:
+        job["front"] = True
     ports.files.ensure_folder(q, private=not ports.files.exists(q))
     with queue_lock(ports, q):
+        if twin := queued_twin(ports, q, job):
+            return twin
         store_job(ports, q, ticket, job)
     return q / f"{ticket}.json"
 
 
 def runner_alive(ports, q):
-    """The runner holds Q/.runner.lock while it serves Q, so a lock this probe can take means none serves it."""
     token = ports.files.lock(q / ".runner.lock", timeout=0)
     if token is None:
         return True
@@ -66,8 +66,6 @@ def runner_alive(ports, q):
 
 
 def ensure_runner(ports, q):
-    """Request a runner when none holds the lock, then wait for it to come alive. Returns the
-    time before which an old heartbeat file means only that the runner has not written its first beat yet."""
     if runner_alive(ports, q):
         return 0.0
     if (why := start_runner(ports, q)):
@@ -89,15 +87,13 @@ def heartbeat_age(ports, q):
 
 
 def wait_in_queue(ports, q, jf, quiet_until):
-    """Polls the job file until the runner marks it running. The runner writes the job's place among the queued
-    jobs of its class (a place of 1 is next in line and says nothing) and a hold of "warm" while the worktree's warm runs."""
     tick = env_seconds("CODETEAM_BUILDQ_TICK", 1.0, env=ports.env)
     stale = env_seconds("CODETEAM_BUILDQ_STALE", 60, env=ports.env)
     told, warned = None, False
     while True:
         job = json.loads(ports.files.read_text(jf))
         if job["state"] == "running":
-            ports.files.chmod(jf, 0o600)    # the runner writes job files 0600 too; this keeps the file private whatever wrote it
+            ports.files.chmod(jf, 0o600)
             break
         if job["state"] != "queued":
             raise QueueUnavailable(f"the runner ended the job ({job['state']})")
@@ -117,22 +113,19 @@ def wait_in_queue(ports, q, jf, quiet_until):
 
 
 def claim_fallback(ports, q, jf, why):
-    """Compare-and-swap under the queue lock: this build takes its own turn only while the runner has not granted
-    one. Returns the state the job was in before, so a caller finding "running" runs as the granted turn."""
     with queue_lock(ports, q):
         job = json.loads(ports.files.read_text(jf))
         before = job["state"]
         if before == "queued":
-            job.update(state="running", started=ports.clock.now(), fallback=True, reason=f"fallback: {why}", position=None)
+            if job.get("tool") == "ccjin":
+                job.update(state="broken", finished=ports.clock.now(), reason=why)
+            else:
+                job.update(state="running", started=ports.clock.now(), fallback=True, reason=f"fallback: {why}", position=None)
             store_job(ports, q, job["ticket"], job)
         return before
 
 
 def same_build_running(ports, q, name, args):
-    """A live slot job (its pid alive and not a reused one, by pid_started) in this worktree running the same
-    command, or None. A lead whose shell gave up after its 30-min limit runs the same `cargo check` again, and the
-    first one is still building (2026-11-08: the same command three times in one tessera tree, 30 minutes apart, each
-    waiting on the others' cargo lock)."""
     worktree, cmd = build_worktree(ports), [name, *args]
     try:
         names = ports.files.list_folder(q)
@@ -146,15 +139,15 @@ def same_build_running(ports, q, name, args):
             j = json.loads(ports.files.read_text(f))
         except (OSError, ValueError):
             continue
-        if j.get("kind") == "slot" and j.get("state") in ("queued", "running") and j.get("worktree") == worktree \
-                and j.get("command") == cmd and j.get("pid") and j["pid"] != ports.pid:
-            if ports.proc.pid_alive(j["pid"], started=pid_started(j)):
-                return j
+        if (j.get("kind"), j.get("state"), j.get("worktree"), j.get("command")) != ("slot", "running", worktree, cmd):
+            continue
+        pid = j.get("pid")
+        if pid and pid != ports.pid and ports.proc.pid_alive(pid, started=pid_started(j)):
+            return j
     return None
 
 
 def wait_for_same_build(ports, q, name, args):
-    """Wait while the same build already runs in this tree; then this one runs on its output (fast, incremental)."""
     told = False
     while (j := same_build_running(ports, q, name, args)) is not None:
         if not told:
@@ -164,34 +157,28 @@ def wait_for_same_build(ports, q, name, args):
         ports.clock.sleep(5)
 
 
-def wait_for_turn(ports, name, args):
-    """Waits for this build's turn, or falls back to running it now. Returns the job file, or None when none could be
-    written."""
+def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False) -> Path | None:
     q = queue_path(ports.env, ports.expand, lambda: ports.root)
     jf = None
     try:
-        wait_for_same_build(ports, q, name, args)
-        jf = write_job(ports, q, name, args)
+        while True:
+            wait_for_same_build(ports, q, name, args)
+            path = write_job(ports, q, name, args, binary=binary, front=front)
+            if not Served.wait_if_joined(ports, path, name):
+                jf = path
+                break
         wait_in_queue(ports, q, jf, ensure_runner(ports, q))
+    except Served:
+        raise
     except Exception as e:
         why = str(e) if isinstance(e, QueueUnavailable) else f"{type(e).__name__}: {e}"
-        if name == "ccjin":
-            # A fallback launch would bypass the machine limit.
-            if jf:
-                with queue_lock(ports, q):
-                    job = json.loads(ports.files.read_text(jf))
-                    if job["state"] == "running":
-                        return jf
-                    if job["state"] == "queued":
-                        job.update(state="broken", finished=ports.clock.now(), reason=why)
-                        store_job(ports, q, job["ticket"], job)
-            raise QueueUnavailable(why) from e
-        granted = False
         if jf:
             try:
-                granted = claim_fallback(ports, q, jf, why) == "running"
+                if claim_fallback(ports, q, jf, why) == "running":
+                    return jf
             except Exception:
                 pass
-        if not granted:
-            ports.report(f"codeteam-slot: build queue unavailable ({why}); running the build now")
+        if name == "ccjin":
+            raise QueueUnavailable(why) from e
+        ports.report(f"codeteam-slot: build queue unavailable ({why}); running the build now")
     return jf

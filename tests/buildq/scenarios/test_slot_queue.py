@@ -72,6 +72,7 @@ def test_grant(ports, world, cargo, case, capsys):
     path = Path(argv[2])
     row = world.read(path.stem)
     assert row["kind"] == "slot" and row["class"] == "dev" and row["pid"] == ports.pid
+    assert row.get("binary") == cargo
     assert row["command"] == ["cargo", "build"] and row["tool"] == "cargo" and row["key"] == "slot cargo"
     assert row["worktree"] == (None if case == "outside" else str(ports.cwd))
     assert row["team"] == (None if case == "outside" else "team-x")

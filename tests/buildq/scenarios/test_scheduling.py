@@ -4,7 +4,7 @@ import json
 
 import pytest
 from dan.buildq.runner.main import main
-from dan.testing.buildq import locked
+from dan.testing.buildq import child, locked
 
 
 def test_run_lifecycle(world, runner, ports):
@@ -32,9 +32,29 @@ def test_run_lifecycle(world, runner, ports):
     assert all(world.files.info(p).mode == 0o600 for p in world.files.glob(world.q, "*"))
 
 
-@pytest.mark.parametrize("budget", [1, 2])
-def test_class_order(world, runner, ports, budget):
+@pytest.mark.parametrize("budget,front", [
+    (1, False), (2, False), pytest.param(1, True, id="front-before-older"),
+    pytest.param(1, "team-front", id="team-front-before-older"),
+])
+def test_class_order(world, runner, ports, budget, front):
     ports.env["CODETEAM_BUILD_BUDGET"] = str(budget)
+    if front == "team-front":
+        manifest = world.q.parent / "job.toml"
+        ports.files.write_text(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+        ports.files.write_text(world.conf, "ccjin_slots = 1\n")
+        env = {"CODETEAM_MANIFEST": str(manifest)}
+        world.put("older", team="", worktree="/work/team-a/older", env=env, submitted=ports.clock.now())
+        world.put("retry", team="", worktree="/work/team-b/retry", env=env,
+                  submitted=ports.clock.now() + 1, front=True)
+        runner.tick()
+        assert (world.read("retry")["state"], world.read("older")["state"]) == ("running", "queued")
+        return
+    if front:
+        world.put("older", submitted=1000)
+        world.put("retry", submitted=1001, front=True)
+        runner.tick()
+        assert (world.read("retry")["state"], world.read("older")["state"]) == ("running", "queued")
+        return
     world.put("D1")
     if budget == 2:
         world.put("D2")
@@ -128,6 +148,15 @@ def test_estimate_refreshed(world, runner, ports):
     world.files.append(world.history, '{"hkey":"k-est1","cpu_seconds":2,"wall_seconds":5,"finished":1}\n')
     runner.tick()
     assert world.read("E2")["estimated_start"] == pytest.approx(world.read("E1")["started"] + 5, abs=.5)
+
+
+@pytest.mark.parametrize("ting_wait,expected", [(True, "queued"), (False, "running")], ids=["index-wait", "ready"])
+def test_index_wait_scheduling(world, runner, ports, ting_wait, expected):
+    fields = {"ting_wait": True} if ting_wait else {}
+    world.put("T1", kind="slot", tool="ccjin", command=["ccjin", "prove"], front=True,
+              pid=child(ports.proc, 0, 60), **fields)
+    runner.tick()
+    assert world.read("T1")["state"] == expected
 
 
 @pytest.mark.parametrize("hold", ["swap", "warm"])

@@ -18,6 +18,10 @@ def queue_services(folder):
     from dan.fakes.panes import FakePanes
     from dan.fakes.proc import FakeProc
 
+    class ReadyIndex:
+        def ready(self, folder: str) -> bool:
+            return True
+
     def expand(value):
         path = Path(value)
         return folder.joinpath(*path.parts[1:]) if path.parts[:1] in (("~",), ("~builder",)) else path
@@ -28,7 +32,7 @@ def queue_services(folder):
     jobs.files = files
     proc = FakeProc(clock, files=files)
     return dict(files=files, clock=clock, proc=proc, launchd=jobs, git=FakeGit(clock),
-                jin=FakeJin(clock, {}, proc=proc),
+                jin=FakeJin(clock, {}, proc=proc), ting_index=ReadyIndex(),
                 panes=FakePanes(clock), root=folder / "checkout", home=folder, cwd=folder,
                 expand=expand, emit=partial(print, flush=True), report=lambda message: print(message, file=sys.stderr, flush=True),
                 pid=4242, uid=1234, cores=8, priority=0, env={}, ticket_suffix=lambda: "abc123")

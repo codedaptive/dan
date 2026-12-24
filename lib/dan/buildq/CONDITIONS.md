@@ -5,7 +5,7 @@
 - Settlement clears the environment in both the returned and published record — tests/buildq/runner/test_buildq_settled_env.py::test_queue_update_returns_and_writes_empty_settled_env
 - Process identity uses the job’s earliest applicable start time — tests/buildq/runner/test_buildq_pid_started.py::test_pid_started
 - Retirement stops at the first old label still loaded — tests/buildq/watchdog/test_retire_old_jobs.py::test_retire_old_jobs
-- Zone reports position, output and completion even after the submitter exits — tests/buildq/scenarios/test_zone_clients.py::test_wait_and_orphaned_submit
+- A started job reports position, output and completion after its submitter exits; a queued job whose submitter is gone before it starts settles broken, never runs; a slot job that exits 4 waits for Ting at the front holding no slot, runs once more and settles with that run's exit, or done with exit 4 when the queue fails meanwhile — tests/buildq/scenarios/test_zone_clients.py::test_wait_and_orphaned_submit, tests/buildq/runner/test_buildq_job_exit.py::test_tick_queued_run_submitter, tests/buildq/slot/test_run_slot_job.py::test_run_slot_job, tests/buildq/slot/test_run_slot_job.py::test_run_slot_job_retry_failure
 - A cached submission prints the direct result without creating a ticket — tests/buildq/scenarios/test_zone_clients.py::test_cached_submit_matches_direct
 - Zone reads a slot exit and nested tools inherit the granted turn — tests/buildq/scenarios/test_zone_clients.py::test_slot_wait_and_inside_job
 - Launch and plist paths expand named accounts — tests/buildq/runner/test_slot_start_runner.py::test_named_home_launch_and_plist

@@ -46,7 +46,8 @@
 - Temporary resource holds clear when capacity returns — tests/buildq/scenarios/test_scheduling.py::test_transient_hold
 - A standby runner waits for the previous owner — tests/buildq/scenarios/test_scheduling.py::test_standby
 - Large settled queues remain readable — tests/buildq/scenarios/test_scheduling.py::test_many_finished
-- Class priority respects admission limits — tests/buildq/scenarios/test_scheduling.py::test_class_order
+- Class priority respects admission limits, and a front job starts first in its class order and in the team guarantee — tests/buildq/scenarios/test_scheduling.py::test_class_order
+- A job waiting on Ting's index is not started — tests/buildq/scenarios/test_scheduling.py::test_index_wait_scheduling
 - Active jobs consume the configured budget — tests/buildq/scenarios/test_scheduling.py::test_budget
 - Eligible teams take turns — tests/buildq/scenarios/test_scheduling.py::test_round_robin
 - A run keeps its ticket, priority, arguments and result across decisions — tests/buildq/scenarios/test_scheduling.py::test_run_lifecycle
@@ -54,7 +55,8 @@
 - The heartbeat, hold log and history match the records written by main byte for byte — tests/buildq/runner/test_main_queue.py::test_main_runner_files
 - A stalled settlement keeps the original exit even when another ticket acquires the same pid — tests/buildq/scenarios/test_restart.py::test_exit_survives_pid_reuse
 
-- A Jin 2 job proves in its worktree, repeats exit 5 once and settles; a repeat that exits 5 again settles broken with the work-remains reason, without record history — tests/buildq/runner/test_buildq_prove.py::test_proof_job
+- A Jin 2 job proves in its worktree, repeats exit 5 once and settles; a repeat that exits 5 again settles broken with the work-remains reason, without record history; a first exit 4 goes back to queued at the front, clearing submitter, guarantee and repeated — tests/buildq/runner/test_buildq_prove.py::test_proof_job
+- A queued run job whose submitter is gone settles broken before it starts — tests/buildq/runner/test_buildq_job_exit.py::test_tick_queued_run_submitter
 - A broken proof names the refusal, error or unexpected exit — tests/buildq/runner/test_buildq_prove.py::test_broken_reasons
 - Malformed, incomplete and previous batch reports cannot give a verdict — tests/buildq/runner/test_buildq_prove.py::test_invalid_or_previous_report
 - A trailing diagnostic preserves the entire large report — tests/buildq/runner/test_buildq_prove.py::test_full_report_before_diagnostic

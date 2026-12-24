@@ -31,3 +31,8 @@
 - The slot records the executed tool’s exit — tests/program/test_child_entries.py::test_slot_exec_records_exit
 - Informational requests do not start a process during admission — tests/buildq/slot/test_slot_startup.py::test_version_bypasses_queue
 - A named home in the runner override and plist selects the same queue — tests/buildq/runner/test_slot_start_runner.py::test_named_home_launch_and_plist
+- A ccjin exit 4 requeues the same job at the front, waits for Ting's index holding no slot, runs once more and settles with that run's exit — tests/buildq/slot/test_run_slot_job.py::test_run_slot_job
+- A queue failure during the exit-4 retry settles the job done with exit 4 through bounded writes — tests/buildq/slot/test_run_slot_job.py::test_run_slot_job_retry_failure
+- A submit that finds an identical live queued job writes none and takes that job's exit — tests/buildq/runner/test_slot_same_build.py::test_command_joins_queued_job
+- A served exit that is not a number ends 1, and a signal exit ends the waiter by that signal — tests/buildq/slot/test_served.py::test_served_code, tests/buildq/slot/integration/test_served_exit.py::test_served_exit_like_tool
+- Ting's index reads ready only when its status says so — tests/buildq/slot/test_ting_index.py::test_ting_index_ready

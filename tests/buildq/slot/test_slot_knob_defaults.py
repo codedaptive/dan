@@ -31,7 +31,7 @@ def test_ccjin_never_runs_without_admission(ports, monkeypatch):
     from dan.buildq.slot import admission
     from dan.model.errors import QueueUnavailable
 
-    def unavailable(*args):
+    def unavailable(*args, **kwargs):
         raise QueueUnavailable("queue offline")
 
     monkeypatch.setattr(admission, "write_job", unavailable)

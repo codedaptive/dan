@@ -1,23 +1,12 @@
 #!/usr/bin/env python3
-"""Build queue client. `swift`, `cargo` and `xcodebuild` in codeteam's bin (first on every session's PATH) run
-their build and test commands through here. A gated command writes a slot job file into the build queue
-(settled S-16), makes sure the queue's runner (bin/codeteam-buildq) is running, and waits until the runner marks
-the job running: that is its turn, and the runner decides it (class shares, swap, a worktree still being warmed).
-Then it sets CODETEAM_SLOT_HELD and execs buildq/slot/run_tool.py, which keeps this process's pid (the one the job
-file names and the deck reads), runs the real tool as its child (a gated xcodebuild under the silence watch, which
-ends it when it is silent and idle too long), records the tool's exit in the job file and ends the way the tool did.
-A command that is not gated, or that already holds a turn (CODETEAM_SLOT_HELD, or CODETEAM_BUILDQ_TICKET inside a
-job the runner started), execs the real tool at once (a gated xcodebuild, its watch,
-buildq/slot/xcodebuild_watch.py) and writes nothing.
-If the queue folder is unwritable, a runner start fails or the runner goes quiet, the client falls back to
-running the build directly and says why on stderr; a job file it wrote still gets the tool's exit."""
 import os
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-from buildq.slot.wiring import LocalSlot
+from buildq.slot.wiring import LocalSlot, exit_like_tool
 from dan.buildq.slot.client import command
+from dan.buildq.slot.served import Served
 from dan.model.errors import QueueUnavailable, ToolNotFound
 
 if __name__ == "__main__":
@@ -25,6 +14,8 @@ if __name__ == "__main__":
     ports = LocalSlot(ROOT)
     try:
         argv = command(ports, name, args)
+    except Served as error:
+        exit_like_tool(ports, error.code)
     except (ToolNotFound, QueueUnavailable) as error:
         sys.exit(str(error))
     os.execve(argv[0], argv, ports.env)

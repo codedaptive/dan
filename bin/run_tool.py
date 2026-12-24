@@ -11,11 +11,12 @@ if __name__ == "__main__":
     tool, *args = rest[1:] if watch else rest
     if watch:
         from buildq.wiring import LocalQueue
-        from dan.buildq.slot.watch_build import watch_build as run
+        from dan.buildq.slot.watch_build import watch_build
         ports = LocalQueue(ROOT)
+        code = watch_build(ports, tool_signals(ports), tool, args)
+        record_exit(ports, job_file, code)
     else:
-        from dan.buildq.slot.run_tool import run_tool as run
+        from dan.buildq.slot.run_slot_job import run_slot_job
         ports = LocalSlot(ROOT)
-    code = run(ports, tool_signals(ports), tool, args)
-    record_exit(ports, job_file, code)
+        code = run_slot_job(ports, tool_signals(ports), job_file, tool, args)
     exit_like_tool(ports, code)

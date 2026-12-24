@@ -38,8 +38,6 @@ class RunnerStart(RunnerChild):
                 self.guarded(job, lambda j: self.write(j["ticket"], {"cost": self.cost_of(j, cfg)}, expect="queued"))
 
     def class_order(self, cls: str, jobs: list[dict]) -> list[dict]:
-        """The class's queued jobs in start order (round_robin over each team's last start). A job whose reading
-        raises, or that raised earlier in this decision, is left out (RunnerJobRaise.guarded)."""
         last: dict = {}
 
         def note(j: dict) -> None:
@@ -47,20 +45,17 @@ class RunnerStart(RunnerChild):
         for j in jobs:
             if j.get("class") == cls and j.get("started") is not None:
                 self.guarded(j, note)
-        return round_robin([j for j in jobs if j.get("class") == cls and j.get("state") == "queued"
-                            and j["ticket"] not in self.raised], last)
+        front, regular = [], []
+        for j in jobs:
+            if j.get("class") == cls and j.get("state") == "queued" and j["ticket"] not in self.raised:
+                (front if j.get("front") else regular).append(j)
+        return sorted(front, key=lambda j: j["submitted"]) + round_robin(regular, last)
 
     def head(self, cls: str, jobs: list[dict], startable: Callable[[dict], bool]) -> dict | None:
         """The class's next job: the first in its start order that is startable; a job whose test raises is not."""
         return next((j for j in self.class_order(cls, jobs) if self.guarded(j, startable, False)), None)
 
     def next_job(self, cfg: Config, guard: Guard) -> tuple[dict, str | None] | None:
-        """The job to start next and the guarantee it starts under. The team guarantee comes first, ahead of the
-        shared pool (Bob 2026-11-17, D555): a team with a startable job waiting and nothing running starts its job
-        ("team"), over the budget, the ceilings and the reservation if need be. Then the quick lane (Bob 2026-11-22,
-        production D618): while fewer than QUICK_MAX quick jobs run, the oldest queued job that takes seconds
-        (is_quick) starts ("quick") outside the budget. Otherwise the shared pool picks among the class heads (None),
-        counting no quick job. All three obey the same holds (dan.paths.worktree.startable)."""
         jobs = list(self.jobs.values())
         running = [j for j in jobs if j.get("state") == "running"]
         warm = partial(warm_held, self.ports.files)
@@ -68,12 +63,16 @@ class RunnerStart(RunnerChild):
         full = sum(job_jin(self.ports, job) for job in running) >= cfg.ccjin_slots
 
         def startable(job):
+            if job.get("ting_wait"):
+                return False
             if full and job_jin(self.ports, job):
                 return False
             return self.ports.rules.startable(job, jobs, guard.hold, warm, port)
 
         ok = lambda j: self.guarded(j, startable, False)  # noqa: E731
-        if (job := self.ports.rules.team_slot(jobs, CLASSES, ok)) is not None:
+        front = [j for j in jobs if j.get("state") == "running" or j.get("front")]
+        team = self.ports.rules.team_slot
+        if (job := team(front, CLASSES, ok) or team(jobs, CLASSES, ok)) is not None:
             return job, "team"
         if sum(1 for j in running if j.get("guarantee") == "quick") < QUICK_MAX:
             quick = [j for j in jobs if j.get("state") == "queued" and ok(j)

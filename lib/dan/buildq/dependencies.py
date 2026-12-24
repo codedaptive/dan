@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from dan.buildq.slot.ting_status import TingStatus
     from dan.ports.ccjin import Jin
     from dan.ports.clock import Clock
     from dan.ports.files import Files
@@ -52,6 +53,7 @@ class SlotPorts:
     proc: Proc
     launchd: Launchd
     git: GitCheckout
+    ting_index: TingStatus
     rules: SlotRules
     root: Path
     home: Path

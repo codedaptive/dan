@@ -110,26 +110,24 @@ def command(ports, name, args):
     tool = ports.env.get("ZONE_CCJIN") if name == "ccjin" else None
     if not tool or not os.path.isabs(tool) or is_slot_wrapper(ports.files, Path(tool)):
         tool = real_tool(ports, name)
-    if gated(name, args):
+    needs_slot = gated(name, args)
+    if needs_slot:
         args = with_jobs(ports, name, args)
     if name == "cargo":
         cargo_target(ports)
         if request_folder(build_worktree(ports)):
             ports.env["CARGO_INCREMENTAL"] = "0"
     argv = [tool, *args]
-    watch = name == "xcodebuild" and gated(name, args)
+    watch = name == "xcodebuild" and needs_slot
     if watch:
         argv = [ports.python, str((ports.root / "bin") / "buildq" / "slot" / "xcodebuild_watch.py"), *argv]
     held = ports.env.get("CODETEAM_SLOT_HELD") or ports.env.get("CODETEAM_BUILDQ_TICKET")
-    if not gated(name, args) or (held and (name != "ccjin" or _admitted_proof(ports))):
+    if not needs_slot or (held and (name != "ccjin" or _admitted_proof(ports))):
         return argv
     from dan.buildq.slot.admission import wait_for_turn
-    jf = wait_for_turn(ports, name, args)
+    jf = wait_for_turn(ports, name, args, binary=tool)
     ports.env["CODETEAM_SLOT_HELD"] = "1"
     if jf:
-        # An exec, not a child of this process: the pid the slot job file names lives until the build ends. The tool's
-        # path stays on the command line, so ps shows the tool (the runner's check that the pid still runs it), and
-        # the process stops reading as codeteam-slot, which moot's idle watch counts as waiting for a slot.
         flag = ["--watch"] if watch else []
         argv = [ports.python, str((ports.root / "bin") / "buildq" / "slot" / "run_tool.py"), str(jf), *flag, tool, *args]
     return argv

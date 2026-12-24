@@ -7,7 +7,7 @@ import pytest
 from dan.buildq.runner.proof import log_offset, proof_fields
 from dan.fakes.ccjin import Check
 from dan.model.errors import LockStall
-from dan.testing.buildq import locked
+from dan.testing.buildq import child, locked
 
 
 @pytest.fixture
@@ -22,8 +22,20 @@ def queued(world, ports):
 @pytest.mark.parametrize("count,passes,code,verdict,calls", [
     (0, True, 0, "PASS", 1), (1, True, 0, "PASS", 1), (1, False, 1, "FAIL", 1),
     (2, True, 0, "PASS", 2), (2, False, 1, "FAIL", 2), (3, True, 5, None, 2),
+    pytest.param(0, True, 4, "REQUEUE", 1, id="exit-4-requeues-front"),
+    pytest.param(0, True, 4, "BROKEN", 1, id="exit-4-twice-settles"),
 ])
-def test_proof_job(queued, world, runner, ports, count, passes, code, verdict, calls):
+def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict, calls):
+    if code == 4:
+        ports.env["CODETEAM_BUILD_BUDGET"] = "1"
+        runner.start(world.put("B", cost=1))
+        monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4})
+        if verdict == "BROKEN":
+            queued = queued | {"front": True}
+            world.write(world.q / "T.json", queued)
+        else:
+            queued = queued | {"submitter": child(ports.proc, 0, 60), "guarantee": "team", "repeated": True}
+            world.write(world.q / "T.json", queued)
     ports.jin.tests = {f"case{i}": Check((), lambda files: passes) for i in range(count)}
     ports.jin.pending = max(0, count - 1)
     world.write(queued["record"], {"result": "FAIL", "exit": 42})
@@ -34,6 +46,15 @@ def test_proof_job(queued, world, runner, ports, count, passes, code, verdict, c
     assert call.argv == ("ccjin", "prove", "--level", "zut", "--json") and call.cwd == queued["worktree"]
     assert call.new_session and call.env["CODETEAM_BUILDQ_TICKET"] == "T"
     assert call.env["PATH"] == "/team" and call.env["CODETEAM_SLOT_HELD"] == "1"
+    if code == 4:
+        runner.tick()
+        job = world.read("T")
+        if verdict == "REQUEUE":
+            assert (job["state"], job["pid"], job["started"], job.get("front")) == ("queued", None, None, True)
+            assert (job["submitter"], job["guarantee"], job["repeated"]) == (None, None, None)
+        else:
+            assert (job["state"], job["reason"]) == ("broken", "ccjin prove reported an error.")
+        return
     runner.reconcile_run(first, {})
     for _ in range(calls - 1):
         second = world.read("T")
