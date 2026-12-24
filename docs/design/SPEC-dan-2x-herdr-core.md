@@ -238,7 +238,7 @@ team's folder, and the manifest picks one.
 | `codeteam2 handoff <manifest>` | Writes the calling seat's handoff from standard input. `--read [<seat>]` prints a seat's handoff. | Writing `ledger/reports/handoff.md` by hand, and the handoff entry in moot's journal. |
 | `codeteam2 decide <manifest> <subject> <text> [--by <who>]` | Records the decision on a subject. It replaces the decision already on that subject, which is kept as replaced. | The interim moot fact `decision <team> <subject>`. |
 | `codeteam2 decisions <manifest> [<words>] [--replaced]` | Lists the decisions whose subject holds the words, newest first. `--replaced` adds the replaced ones. | Searching moot's facts. |
-| `codeteam2 milestone-status <manifest> [<text>]` | With text, sets the team's milestone status, replacing it. Without text, prints it. | The interim moot fact `milestone status <team>`. |
+| `codeteam2 milestone-status <manifest> [<text>]` | With text, sets the team's milestone status, replacing it. Without text, prints it. | The interim moot fact on the team's milestone status, in the shape of §10.4. |
 
 - Each verb records who called it, from `CODETEAM_SESSION` read through `session_key` (§10.5), as `say` does. A seat writes only its own handoff.
 - `decide` is the name of 1.x's interim verb. If 1.x's verb ships first, 2.x keeps its arguments. It also keeps 1.x's
@@ -319,8 +319,18 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 |---|---|---|
 | Questions | `<team home>/questions.md` and `questions-closed.md`, as today. The moot adapter uses the same files. | The same files. |
 | A decision | One line in `<team home>/ledger/decisions.md`: `- <subject> \| <date> \| <who> \| <text>`. A replaced line moves to `decisions-replaced.md`, with the date it was replaced. | A fact with the subject `decision <team> <subject>`. A replaced fact is retired, naming what replaced it. |
-| The milestone status | `<team home>/ledger/milestone-status.md`, replaced whole. | A fact with the subject `milestone status <team>`. The old fact is retired. |
+| The milestone status | `<team home>/ledger/milestone-status.md`, replaced whole. | A fact with the subject `<team>` and the predicate `milestone status <team>`, the status text as its object, which is Dan 1.x's shape (`codeteam milestone`). The old fact is retired. |
 | A seat's handoff | `<team home>/ledger/handoffs/<seat>.md`, replaced whole. | A memory at `seat/<product>/<seat key>/handoff`, the key that idle clear already uses. |
+
+- **One milestone shape for both versions** (creator #4121, Orc #4125). Dan 1.x's `codeteam milestone` already
+  files the milestone status as above, so 2.x writes and reads that same fact. A reader that lists a team's records
+  for a report (the Director's, the designer's) reads the milestone status through `milestone-status`, beside
+  `decisions`, never through a search of decision facts alone. The moot fact does not record who set the status:
+  1.x's shape has no place for it, and the files adapter keeps it.
+- **Decisions keep 2.x's shape** (`decision <team> <subject>`), on purpose. 1.x files a decision under its bare
+  subject, which would clash in the central store that every team shares (§10.8.1).
+- **The interim facts move once.** The orchestrator's facts with the subject `milestone status <team>` are filed
+  again in the shape above and then retired, so no reader has to know two shapes.
 
 - **Questions stay in the file under both adapters.** The status bar counts them on every refresh and must always
   show that number (Bob, 2026-11-09). The count must not depend on a network call or on moot being up.
@@ -415,13 +425,14 @@ team's records stay where they are until a separate switch, and no test writes t
 | Scope | What it holds | MOOT | Files |
 |---|---|---|---|
 | `repo` | The team's own memory: its decisions, its milestone status, its seats' handoffs and its questions. | The repository's own MOOT, at the address in the manifest's `[memory] repo_url` (§10.8.6). | `<team home>/ledger/`, as §10.4 has it. |
-| `central` | The system's decisions and milestone statuses, shared by every team. It holds no handoffs and no questions. | The machine's central MOOT, at the `url` in `machine.toml`'s `[memory.central]` (§10.8.6). | The machine's central memory folder, at the `folder` in `[memory.central]`, never in HOME (§10.8.6). |
+| `central` | The system's decisions and milestone statuses, shared by every team. It holds no handoffs and no questions. | The machine's central MOOT, at the `url` in `machine.toml`'s `[memory.central]` (§10.8.6). | The machine's central memory folder, at the `folder` in `[memory.central]`, never in HOME, by §10.8.6's three refusals. |
 
 - **One port, one store per instance.** The program builds one `TeamMemory` for each scope a caller may use. Each
   instance is bound to one store, either one MOOT address with its `estate_id` or one root folder, and cannot reach
   another. The two scopes have separate configured addresses and folders, and no code works one out from the other.
-- **The same operations and records in both scopes,** on both stores. The subjects already name the team
-  (`decision <team> <subject>`, `milestone status <team>`), so many teams share the central store without clashing. In
+- **The same operations and records in both scopes,** on both stores. The records already name the team (a
+  decision's subject `decision <team> <subject>`, a milestone status's subject `<team>` and predicate
+  `milestone status <team>`, §10.4), so many teams share the central store without clashing. In
   the central folder, `decisions.md` lines carry the team, and each team's milestone status is
   `milestone-status/<team>.md`.
 - **Handoffs are private, and only in `repo`.** A seat's handoff is its own working state, never a system record, so
@@ -451,8 +462,8 @@ Bob approved these defaults as the starting configuration (creator #3864). Each 
   `products/<product>/memory-access.toml`, with one `[memory-access.<role key>]` table per role. Creator keeps the
   file, and for dan-2x it covers the 20 catalog roles and `director`. The program finds the file as §10.8.6
   says. No access value is written in code, so a change to the file changes access with no code edit. A role the
-  file does not list has none. A missing, unreadable or malformed file gives every role none: the verbs refuse,
-  naming the file.
+  file does not list has none. A missing, unreadable or malformed file refuses every verb that checks access,
+  naming the file, so no role reaches a store.
   - **Session-only handoff** is data in the same file: `handoff_session_only = true` on a role's table means the
     role's `handoff` holds only when it runs as a session, and as a subagent it has none. `security-reviewer` sets it.
     When the key is absent, it is false.
@@ -498,8 +509,12 @@ Bob approved these defaults as the starting configuration (creator #3864). Each 
 
 #### 10.8.4 What does not change
 
-- No team's records move. dan-2x's records in the central MOOT today stay there and are read as they are. Moving them
-  to the repository's store is a separate switch, decided when it is made.
+- No team's records move. dan-2x's records stay in the MOOT at `127.0.0.1:4242`, which its manifest names as its
+  `repo_url` (§10.8.6), and are read as they are. For dan-2x, that MOOT is its repository's store. Moving them to a
+  MOOT of the repository's own is a separate switch, decided when it is made.
+- The central store is a different one. The central and repository scopes never share an address or a folder, and a
+  `[memory.central]` that names a team's `repo_url` is refused for that team. Which store is central is machine setup,
+  creator's, decided before anyone writes `machine.toml`.
 - The status bar counts the repository's question file under every setting.
 
 #### 10.8.5 Isolation tests
@@ -563,8 +578,8 @@ address, a folder or a path for itself.
     `repo_url`, written out. A new team gets no fallback.
   - **The pilot** runs on injected fixtures only, until rollout.
 - **Missing means refused.** A missing or unreadable `machine.toml`, or one with no `[memory.central]`, refuses the
-  central scope. One with no `[memory.policy]`, or a policy file that is missing or broken, gives every role none
-  (§10.8.2). Each refusal names the file and the key.
+  central scope. One with no `[memory.policy]`, or a policy file that is missing or broken, refuses every verb that
+  checks access, so no role reaches a store (§10.8.2). Each refusal names the file and the key.
 - **Tests inject them.** A test passes the program a `machine.toml`, a catalog copy and store folders under the
   team's scratchpad, and never reads `~/.codeteam`, the pilot catalog or a live address.
 
