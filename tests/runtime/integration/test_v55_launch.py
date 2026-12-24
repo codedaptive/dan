@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.runtime.roles import Roles
 
 
@@ -112,9 +113,9 @@ def test_forward_link_logs_only_after_acceptance(runtime_session, team, tmp_path
                                                  logged):
     team.assistant_links, team.product = lambda sender: ["peer"], "demo"
     runtime_session._peer_manifest = lambda t, other: "/peer.toml"
-    runtime_session.ports.env["CODETEAM_SESSION"] = "local"
+    runtime_session.ports.env[env_name("CODETEAM_SESSION")] = "local"
     def say(request):
-        assert "CODETEAM_SESSION" not in request.env
+        assert env_name("CODETEAM_SESSION") not in request.env
         assert request.argv[1:] == ("say", "/peer.toml", "general", "Me", "NOTE", "orc", "[from team demo] text")
         return 0, Result(code, stdout=stdout, stderr=b"refused")
     runtime_session.ports.proc.programs["/tools/v2/bin/codeteam2"] = say
@@ -185,7 +186,7 @@ home="~/director-home"
     home = tmp_path / "director-home"
     cfg = tmp_path / ".claude.json"
     outside = tmp_path / "elsewhere/notes.md"
-    runtime_session.ports.env["CODETEAM_CLAUDE_JSON"] = str(cfg)
+    runtime_session.ports.env[env_name("CODETEAM_CLAUDE_JSON")] = str(cfg)
     runtime_session.ports.proc.programs["pgrep"] = lambda request: (0, Result(1))
     runtime_session.render_roles = lambda *args: None
     shared_files.ensure_folder(team.team_file.parent)

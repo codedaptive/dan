@@ -6,6 +6,8 @@ import subprocess
 import sys
 
 import pytest
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 
 
 @pytest.mark.parametrize("case", ["partial-copy", "rerun", "rerun-differs", "remote-old-untouched", "busy"])
@@ -54,14 +56,14 @@ HOME="$HOME/remotes/$target" /bin/bash -c "$*"
         executable.write_text(content)
         executable.chmod(0o755)
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CCDAN_", "CODETEAM_", "CT_"))}
+           if not key.startswith((*INHERITED_PREFIXES, "CT_"))}
     env.update({
         "HOME": str(tmp_path),
         "TMPDIR": str(tmp_path),
         "PATH": f"{tools}:/usr/bin:/bin",
-        "CODETEAM_MOVE_NODE": "fixture-mac",
-        "CODETEAM_MOVE_PY": sys.executable,
-        "CODETEAM_MOVE_RSYNC": str(tools / "rsync"),
+        env_name("CODETEAM_MOVE_NODE"): "fixture-mac",
+        env_name("CODETEAM_MOVE_PY"): sys.executable,
+        env_name("CODETEAM_MOVE_RSYNC"): str(tools / "rsync"),
     })
     if case in ("partial-copy", "rerun", "rerun-differs"):
         env["TEST_FAIL_COPY"] = "middle-host"
