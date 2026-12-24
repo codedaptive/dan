@@ -16,7 +16,7 @@ The record of why is ADR 2011.
    |---|---|---|
    | OpenAI GPT (`gpt`) | Appendix A's GPT pattern: `gpt-(6.3-astra\|6.1-(sol\|terra))`, optional `(<effort>)`, optional `[1m]` | Claude Code (`claude`), Codex (`codex`) |
    | Neon and Helium (`agy`) | the eight agy models: `gemini-4-neon-<effort>`, `gemini-helium-<effort>` | agy (`agy`) only |
-   | Claude (`claude`) | `claude-` followed by lowercase letters, digits, `-` and `.`, or the alias `opus`, `sonnet` or `haiku`, each with optional `[1m]` | Claude Code (`claude`) |
+   | Claude (`claude`) | `claude-` followed by lowercase letters, digits, `-` and `.`, or the alias `opus`, `sonnet`, `haiku` or `fable`, each with optional `[1m]` | Claude Code (`claude`) |
    | Grok (`grok`) | none yet | none yet |
 
    - **Effort.** `<effort>` is `low`, `medium`, `high` or `xhigh`. Each family has one form. A GPT model carries it in
@@ -42,7 +42,14 @@ The record of why is ADR 2011.
    Each one gives the family table's harness check, and the team's own list where it has one (rule 6).
 3. **One explicit model per launch, with nothing left to resolve.** A launch line carries exactly one `--model`, and
    at most one fallback model, both checked. A settings file, a Codex profile or config, or an agent override that
-   would pick the model later is resolved into the line first, or refused.
+   would pick the model later is resolved into the line first, or checked where it lies and the seat refused.
+   - **Checked where it lies** (runtime #3144). The launch reads each settings file the seat will load: the seat
+     folder's `.claude/settings.json` and `.claude/settings.local.json`, and `~/.claude/settings.json` unless the seat
+     runs isolated. Every model one names, in a model key or in the environment it sets, goes through the family table
+     and the team's list. One that fails refuses the seat. A file that passes is left as it is: it is not written into
+     the line.
+   - **The seat's own `--agent` front matter is not a launch source.** The line's `--model` outranks it for the seat.
+     The front-matter models of the agents a seat starts are checked when each subagent starts (§2).
 4. **A child stays in its parent's harness.** A subagent, lead or helper runs in the harness of the seat that
    started it, on a model that harness allows. A helper on another family's model is a peer seat in that family's
    harness, and the two talk through Dan's messages (Appendix C, rule 3). A cross-harness child is refused.
@@ -81,6 +88,12 @@ The record of why is ADR 2011.
   the seat. A refusal names the seat, the model, the source that set it and the harnesses that family allows.
 - **At a subagent start:** the hook that already sees each `Agent` or `Task` call checks the resolved model the
   child will run: the agent file's model, or `CLAUDE_CODE_SUBAGENT_MODEL` when it is set.
+  - **A bake-off is checked too** (hooks #3158). A `bakeoff-worker` keeps the model it is given, instead of having it
+    dropped, because a bake-off compares models. That model is still routed. One the harness does not allow, or that
+    the team's list leaves out, refuses the start. This replaces the zone spec's earlier line that a bake-off is never
+    refused for its model.
+  - **`fable` is a Claude alias.** Claude Code's `Agent` tool accepts it beside `opus`, `sonnet` and `haiku`, so the
+    Claude row names it (rule 1).
 - **At a `/model` switch:** the loop reads each turn's model from the transcript, as it already does for the
   effort mode. A model the seat may not run stops that seat and is reported. The loop doesn't change it back on its
   own.

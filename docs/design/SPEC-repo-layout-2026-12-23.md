@@ -19,12 +19,22 @@ doesn't own it.
 ## 2. The layout file
 
 - **Where:** `layout.toml` at the repository's root. One file, one source of truth. It travels with the branch, so
-  every folder checks against the layout of the commit it was cut from.
+  every folder checks against its own working tree's `layout.toml` (hooks #3196). For a lane's folder that is the
+  layout of the commit it was cut from, since no lane can change the file. For an orc request that changes it, it is
+  the request's new layout (§3).
 - **Who changes it:** only the orc zone, as a workshop file. Dan treats `layout.toml` as a workshop file on every
-  team, as it treats the manifest's `workshop_files`, so the guard refuses it to every floor seat. A layout change is
-  the designer's, or Bob's, and reaches the repository in an orc squash that Kong reviews. A lane never changes the
-  layout as a side effect of its work. A lane that needs a new place asks the orchestrator, who brings it to the
-  designer.
+  team, as it treats the manifest's `workshop_files`, so the guard refuses it to every floor seat. Nobody needs to
+  list it in `workshop_files`. A layout change is the designer's, or Bob's, and reaches the repository in an orc
+  squash that Kong reviews. A lane never changes the layout as a side effect of its work. A lane that needs a new
+  place asks the orchestrator, who brings it to the designer.
+  - **The docs seat may not write it either.** Its leave to write other workshop files (the spec files it brings in
+    line, SPEC v5.5 §26) does not cover the layout, which is not documentation. A docs file that needs a new place
+    goes to the designer like any other.
+  - **The guard protects only a file that exists** (hooks #3196). A shell command whose target the guard cannot
+    resolve, and that could delete or overwrite a file, is refused when the team has a workshop file to lose: a
+    `layout.toml`, or an entry in `workshop_files`. On a team with neither, there is nothing to protect, and the
+    guard does not refuse for this reason. This is the narrower gate, and it changes no refusal on a team with
+    neither.
 - **No file:** a repository with no `layout.toml` is not checked. Patrol reports it once a day as "no layout
   declared" until it has one.
 
@@ -98,9 +108,19 @@ ignores is never checked at these steps.
   `reports/layout-drift.md`, replaced whole. Patrol sends no message when the report is empty.
 - **Drift is:**
   - a tracked file on `develop-2.x` (the team's base) outside the layout;
-  - an untracked file or folder in a zone folder that git doesn't ignore and that lies outside the layout;
+  - an untracked file or folder in a zone folder that git doesn't ignore and that lies outside the layout. A zone
+    folder is each lane's folder under the team's `<root>/zwt`, whatever the lane's `path` (on dan-2x every lane's
+    `path` is `.`);
   - an entry in the manifest's `owns`, `orchestrator_owns` or `lane_shared` that the layout has no place for, so a
     lane owns a place where no file may live.
+    - An entry is a file, a folder or a glob (`lib/dan/patrol`, `lib/dan/team/agent_*`), not only a file. It has a
+      place when its first part is in `top` and either it has only that one part, or some root's `path` matches the
+      entry or one of its parents.
+    - The check asks only whether the entry lies under the layout. It does not ask whether a root's kinds would let
+      a file live there, so an entry under a root with no matching glob is not drift on this count. Its files are
+      judged one by one, as tracked files are.
+    - Shared builds this once in `lib/dan/layout/`, beside `place`, for land's and loop's drift checks (Orc-Dan2x
+      #2892, from Coord-loop #2875).
 - **What the orchestrator does with it:** drift on the base is fixed by a planned conversion order in the owning
   zone (house design rule, "Existing code"), or the layout changes through the designer. Drift is never a reason to
   stop work.

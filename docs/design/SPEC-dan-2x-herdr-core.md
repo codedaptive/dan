@@ -265,6 +265,10 @@ team's folder, and the manifest picks one.
     anything there (moot's rule).
   - The run never posts to the team's moot address. The adapter is given the scratch server's address, and reads
     the `estate_id` from `moot_estate_status` at the start of the run.
+  - **Fails closed** (#3056, #3066). The moot run goes ahead only when it can prove that its server is scratch: the
+    server is on a free port the run started itself, its database is `dan-contract`, and its `estate_id` is not a
+    live store's. An address taken from a manifest, an environment variable or a default never counts as proof.
+    When the run cannot prove it, it fails; it never skips. Files runs work under the team's scratchpad, never in HOME.
 - **Only the program picks the adapter,** from the manifest. No other Dan code names the files or the moot subjects.
   The one exception is the status bar's count, which always uses the files adapter (§10.5).
   The handoff key `seat/<product>/<seat key>/handoff` is a moot subject, so it lives in the moot adapter.
@@ -317,6 +321,12 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 - **`<team>` in the moot subjects** is the manifest's `product` when it is set and not empty, else the manifest
   file's name without `.toml` (`lib/dan/program/team_memory.py`). dan-2x's is `dan-2x`, its `product`.
 - **A files-adapter write** takes the file's lock and replaces the file whole, as `codeteam-question` does.
+- **A handoff carries when it was written, to the second** (creator #3027, for idle clear through the port).
+  - The moot adapter takes the time from the memory's `filed_at`.
+  - The files adapter writes the handoff file's first line as the UTC time, `YYYY-MM-DDTHH:MM:SSZ`. A first line
+    that holds only a date, as files written before this do, reads as 00:00 that day.
+  - Idle clear counts a seat's handoff as read back when the port returns one written at or after the moment the
+    clear began. It reads only through the port, and never the transcript or a moot memory id.
 
 ### 10.5 What moves behind the port
 
@@ -377,6 +387,94 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 3. The readers named in §10.5 go through the port. No Dan code outside the two adapters names the files or the moot
    subjects. The status bar's use of the files adapter for its count (§10.5) is the one place a program picks an
    adapter other than from the manifest.
+4. Both scopes of §10.8 pass the contract suite on the fake, the files store and a scratch MOOT.
+5. The isolation tests of §10.8.5 pass on the fake, the files store and a scratch MOOT.
+6. The verbs and the zone guard refuse as §10.8.3 says.
+
+### 10.8 Two scopes: the repository's and the central
+
+Bob confirms that Dan 2.x includes MOOT memory: one central system MOOT, plus a separate one for each repository
+(creator #3033, #3147). The MOOT store and the files store are designed and built together, with the same operations,
+the same records and one contract suite. ADR 2015 records the calls. No team's records move as part of this. The
+team's records stay where they are until a separate switch, and no test writes to a live store.
+
+#### 10.8.1 The scopes
+
+| Scope | What it holds | MOOT | Files |
+|---|---|---|---|
+| `repo` | The team's own memory: its decisions, its milestone status, its seats' handoffs and its questions. | The repository's own MOOT, at the address in the manifest's `[memory] repo_url`. | `<team home>/ledger/`, as §10.4 has it. |
+| `central` | The system's decisions and milestone statuses, shared by every team. It holds no handoffs and no questions. | The machine's central MOOT, at its one configured address. | The machine's central memory folder, at its one configured path, never in HOME. |
+
+- **One port, one store per instance.** The program builds one `TeamMemory` for each scope a caller may use. Each
+  instance is bound to one store, either one MOOT address with its `estate_id` or one root folder, and cannot reach
+  another. The two scopes have separate configured addresses and folders, and no code works one out from the other.
+- **The same operations and records in both scopes,** on both stores. The subjects already name the team
+  (`decision <team> <subject>`, `milestone status <team>`), so many teams share the central store without clashing. In
+  the central folder, `decisions.md` lines carry the team, and each team's milestone status is
+  `milestone-status/<team>.md`.
+- **Handoffs are private, and only in `repo`.** A seat's handoff is its own working state, never a system record, so
+  the central scope refuses `handoff`.
+- **Questions stay in the repository's file** (§10.4), whatever the scope.
+- **`repo` is the default.** A verb uses `central` only when the caller names it (`--scope central`). Nothing picks
+  `central` on its own.
+- **The backend pick.** The repository's pick is as §10.4 has it (ADR 2007). The central store's backend and address
+  are set once for the machine, as setup, and no team picks them, because one team's pick would split a store that
+  every team shares.
+
+#### 10.8.2 Access
+
+Each seat and subagent has one access level for each kind of record:
+
+| Role | Decisions and milestone status, `repo` | The same, `central` | Handoffs |
+|---|---|---|---|
+| Designer, Director, orchestrator | read and write | read and write | its own; another seat's of its own team |
+| Zone coordinator, request lead, Kong, Nagatha, docs, docs-review | read and write | none | its own |
+| Perkins (security reviewer) | read | none | its own, when it runs as a session |
+| Coders, test writer, test runner, preflight checker, change reviewer, root-cause investigator, test scout and mover, bake-off worker | none | none | none |
+
+- **This table is the draft that Bob is reviewing** (creator #3147). Each role's default comes from the agent catalog,
+  and the team's manifest may narrow a seat's access, never widen it.
+- **Nothing widens on its own.** A subagent or helper has at most the access of the seat that started it, on every
+  row. A missing or unreadable setting means none.
+- **Named reads stay in the team.** `handoff --read <seat>` for another seat is allowed only for the three roles in the
+  first row, and only for a seat of the caller's own team. The one-time import of a seat's `ledger/reports/handoff.md`
+  (§10.5) runs only inside a read that is allowed. It reads only that seat's own home in this team, and writes only to
+  `repo`.
+
+#### 10.8.3 Where it is enforced
+
+- **The verbs.** Each verb finds its caller (`CODETEAM_SESSION`, through `session_key`) and checks the table before it
+  touches a store. A refusal exits non-zero, names the rule, and reads and writes nothing.
+- **Direct MOOT tools.** A seat's MOOT tools are set up as two named servers, one for `repo` and one for `central`, at
+  the two configured addresses. The zone guard refuses a call to a server the agent's access does not allow, as it
+  refuses a write outside the walls. An agent with no access gets no MOOT tool. The seats' tool setup is the
+  harness's, which creator owns.
+- **Direct file access.** The zone guard refuses a read or write of another seat's handoff file, of another team's
+  ledger, and of the central folder, unless the table allows it to the agent.
+- **Idle clear** reads only the seat's own handoff, in `repo`. Today's idle clear stays until the scoped verbs and
+  these tests are verified (creator #3052).
+
+#### 10.8.4 What does not change
+
+- No team's records move. dan-2x's records in the central MOOT today stay there and are read as they are. Moving them
+  to the repository's store is a separate switch, decided when it is made.
+- The status bar counts the repository's question file under every setting.
+
+#### 10.8.5 Isolation tests
+
+These are in the one contract suite, run on the fake, the files store and two scratch MOOT servers.
+1. **Scope:** a record written in `repo` is not seen in `central`, and the other way round, for each kind.
+2. **Repository and team:** two `repo` instances write the same subject and seat key, and each reads back only its
+   own. A caller of team A is refused the decisions, the milestone status and the handoffs of team B.
+3. **No-access roles:** a role with none on a row is refused every verb on that row. Both stores are byte for byte
+   unchanged afterwards.
+4. **Named reads and the import:** a role not in the first row is refused `--read` for another seat, and the import
+   does not run. An allowed read imports only into `repo`, and only from that seat's own home.
+5. **Helpers:** a subagent or helper of a `repo`-only seat is refused `central`, and one of a no-access seat is refused
+   everything.
+6. **Direct tools and files:** the zone guard refuses a MOOT call to a server the agent may not use, and a read or
+   write of a handoff file, ledger or central folder the table does not allow.
+7. **Fails closed:** each MOOT run, on both scratch servers, proves its server is scratch as §10.3 says, or fails.
 
 ## 11. One seat end to end (step 2)
 

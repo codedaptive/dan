@@ -17,6 +17,9 @@ exit a job file records. This file adds that, and how a run job on a ccjin team 
    run job the runner adopted after a restart, and with a slot client killed by SIGKILL. The record never shows an
    empty exit (`None`) for a job that has ended.
 4. **`job wait` prints what the record holds,** so a job that ended clean prints its exit 0.
+5. **A queued job whose submitter is gone** before the job starts settles `broken`, with the reason
+   `submitter gone before start`, and never runs (Orc-Dan2x #3109). This holds for a slot job and a run job alike,
+   and for a job waiting again after an exit 4 (section 2, point 6).
 
 ## 2. How a slot job knows its exit
 1. **`codeteam-slot` keeps a gated build tool as its child** instead of exec'ing it, so it can collect the tool's
@@ -37,6 +40,19 @@ exit a job file records. This file adds that, and how a run job on a ccjin team 
    A kill of the whole process tree reaches the tool too: the runner's hang backstop sends one to a hung run job,
    and so to any slot inside it. So does a kill of the process group. Only a kill aimed at the slot's own PID leaves
    the tool behind.
+6. **A ccjin slot job that exits 4 runs once more** (Dan 1.x 57981b443, ported by buildq's port-1x-queue-waste,
+   Orc-Dan2x #3237; ADR 2017). Exit 4 is ccjin's tool fault, such as Ting's index not being ready, which is no verdict
+   on the code. Under Bob's METHOD-no-false-stops rule it takes a slower path, never a stop.
+   - The job does not settle. It goes back to `queued`, at the front, marked to wait for Ting's index. While it waits
+     it holds no slot, and the runner starts no job that is marked so.
+   - Once Ting answers, the mark clears and the job waits for its turn. It then runs again and settles once, with the
+     second run's exit, as point 3 records it.
+   - It runs again only once. If the queue fails while the job waits, a lock stall included, the job settles `done`
+     with exit 4, and the client ends with exit 4.
+   - A waiter joined to the job takes the job's final exit.
+
+   This comes before section 3's rule that exit 4 settles `broken`. That rule covers a run job, and a slot job's
+   second exit 4.
 
 ## 3. A run job on a ccjin team
 **Source.** Creator #23470 (2026-12-02, required, a throughput fast pass). On a ccjin team, run jobs that ccjin had
@@ -101,7 +117,7 @@ stopped. Buildq builds items 1 to 3 and 5 (`ccjin-run-settles`, buildq #23480). 
        nested FAIL can come before it.
      - **Exit 0 stays PASS**, whatever SKIPPED lines its output holds.
    - **Another code for every other end.** That covers a run where no check failed but one was neither proven nor
-     failed, ccjin's `no tests` (4), a ccjin error, a status answer that lists problems or has no checks list, and an error in
+     failed, ccjin's `no tests` (4, which a slot job first runs once more: section 2, point 6), a ccjin error, a status answer that lists problems or has no checks list, and an error in
      zone-tool itself. None of these exits 0, 1 or the no-check code, so the runner settles each `broken`.
 5. **Every other run job** keeps the fresh-record rule: a job whose process is gone without a record newer than
    `record_mtime` is `broken`, whatever its exit. SPEC-build-queue (Restart) gives it two exceptions:
