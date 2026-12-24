@@ -9,7 +9,7 @@ from dan.hooks.zone_guard.idle_mode import TURN_END_STEPS, idle_mode
 from dan.hooks.zone_guard.lane_rule import lane_rule
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.log import log
-from dan.hooks.zone_guard.route_for_tests import route_for_tests
+from dan.hooks.zone_guard.proving_route import proving_route
 from dan.hooks.zone_guard.rule_text import rule_text
 from dan.hooks.zone_guard.save_state import save_state
 from dan.hooks.zone_guard.start_memory import start_memory
@@ -62,7 +62,7 @@ def _zone_intro(ctx):
 
 def _unwalled_notice(ctx):
     return (f"You work for the {ctx.LANE} lane on the whole repository. "
-            f"Run tests through `{route_for_tests(ctx)}`. "
+            f"Run tests through `{proving_route(ctx)}`. "
             "The guard's main refusals: package managers, direct test runners, du and df, "
             "and edits to workshop files.")
 

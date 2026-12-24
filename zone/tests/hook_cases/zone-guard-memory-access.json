@@ -325,10 +325,11 @@
         "CODETEAM_SESSION": "skippy",
         "CLAUDE_CODE_TMPDIR": "/home/devlop/team-x/design/Skippy/scratchpad"
       },
-      "memory_grants": ["repo handoff read", "repo handoff read-write", "repo handoff read target=hooks"],
+      "memory_grants": ["repo handoff read", "repo handoff read-write", "repo handoff read target=hooks", "repo handoff read target=designer-x"],
       "seats": [
         {"key": "hooks", "display": "Hooks", "home": "/home/devlop/team-x/workcrews/hooks"},
-        {"key": "simms", "display": "Simms", "home": null}
+        {"key": "simms", "display": "Simms", "home": null},
+        {"key": "designer-x", "display": "Designer-X", "home": "/home/elsewhere/Designer-X"}
       ],
       "folders": [],
       "files": {
@@ -336,12 +337,18 @@
         "/home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md": "other old\n",
         "/home/devlop/team-x/workcrews/simms/ledger/reports/handoff.md": "no home\n",
         "/home/devlop/team-x/workcrews/ghost/ledger/reports/handoff.md": "no session\n",
-        "/home/elsewhere/hooks/ledger/reports/handoff.md": "lookalike\n"
+        "/home/elsewhere/hooks/ledger/reports/handoff.md": "lookalike\n",
+        "/home/elsewhere/Designer-X/ledger/reports/handoff.md": "external assistant old\n"
       },
       "tracked": {},
       "links": {}
     },
     "cases": [
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "cat /home/elsewhere/Designer-X/ledger/reports/handoff.md"}, "cwd": "/home"},
+        "exit": 0, "stdout": "", "stderr": ""
+      },
       {
         "mode": "pretool",
         "event": {"tool_name": "Bash", "tool_input": {"command": "cat /home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md"}, "cwd": "/home"},
@@ -385,12 +392,14 @@
       "memory_grants": ["repo handoff read", "repo handoff read-write"],
       "seats": [
         {"key": "hooks", "display": "Hooks", "home": "/home/devlop/team-x/workcrews/hooks"},
-        {"key": "simms", "display": "Simms", "home": null}
+        {"key": "simms", "display": "Simms", "home": null},
+        {"key": "designer-x", "display": "Designer-X", "home": "/home/elsewhere/Designer-X"}
       ],
       "folders": [],
       "files": {
         "/home/devlop/team-x/team/manifest.toml": "product = \"x\"\nworktree_root = \"/home/devlop/team-x\"\n",
-        "/home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md": "other old\n"
+        "/home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md": "other old\n",
+        "/home/elsewhere/Designer-X/ledger/reports/handoff.md": "external assistant old\n"
       },
       "tracked": {},
       "links": {}
@@ -401,6 +410,12 @@
         "event": {"tool_name": "Bash", "tool_input": {"command": "cat /home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md"}, "cwd": "/home"},
         "exit": 2, "stdout": "",
         "stderr": "Zone guard: reading `/home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md` is another seat's handoff (hooks): no read for handoff in repo for hooks (herdr-core §10.8.3)\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "cat /home/elsewhere/Designer-X/ledger/reports/handoff.md"}, "cwd": "/home"},
+        "exit": 2, "stdout": "",
+        "stderr": "Zone guard: reading `/home/elsewhere/Designer-X/ledger/reports/handoff.md` is another seat's handoff (designer-x): no read for handoff in repo for designer-x (herdr-core §10.8.3)\n"
       }
     ]
   }
