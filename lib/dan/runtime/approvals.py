@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dan.manifest.reader import runs_ccjin
 from dan.manifest.seats import seat_name
+from dan.runtime.jin_role_values import jin_role_values
 from dan.runtime.policy import approval_mode, review_mode
 
 from .resources import Resources
@@ -102,9 +103,6 @@ class Approvals(Resources):
                 ),
                 "zone_rework_review": f"{reviewer} reviews what changed.",
             }
-        ccjin = ""
-        if runs_ccjin(t):
-            ccjin = f" and `{self.CCJIN} prove --level zit` passes"
         return {
             **_SCRIPTED,
             "zone_withdraw_retired": f"and {lander} is told when the squash was approved",
@@ -113,7 +111,8 @@ class Approvals(Resources):
             ),
             "zone_kong_review": (
                 "The landing tool approves the squash itself (SPEC v5.5 §21.2): no seat reviews it before it lands. It "
-                f"approves a squash that would merge onto integration cleanly{ccjin}, records the approval against the "
+                f"approves a squash that would merge onto integration cleanly{jin_role_values(t)['scripted_proof']}, "
+                "records the approval against the "
                 f"change ID and the commit ID, and sends {lander} the READY; each new commit of the squash, a rework "
                 "included, is approved again the same way. A conflict only in `Cargo.toml`, `Cargo.lock` or a shared list "
                 f"file counts as clean: {lander} resolves it at landing. Not approved, the tool tells you the conflicted "
