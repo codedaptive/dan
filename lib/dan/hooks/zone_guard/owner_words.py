@@ -22,7 +22,7 @@ def _other_tree(ctx, p: str) -> str:
             return ORCHESTRATOR_OWNS + overlap_words(rule, rel, ORCHESTRATOR)
         lane = top.relative_to(team).parts[1]
         if lane in rule.lanes:
-            return f"is in the {lane} lane's folder"
+            return f"is in the {lane} lane's folder" + overlap_words(rule, rel, lane)
     return "is in another lane's folder"
 
 

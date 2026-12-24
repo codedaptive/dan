@@ -29,7 +29,8 @@ class Session:
         self.ZONE = env.get(env_name("CODETEAM_ZONE"), "").strip().strip("/")
         self.SWT = self.expand(env.get(env_name("CODETEAM_SWT"), ""))
         self.LANE = env.get(env_name("CODETEAM_SESSION"), "")
-        self.CT_HOME = self.expanded(Path(env.get(env_name("CODETEAM_HOME"), self.HOME / "devlop/codeteam")))
+        ct_home = env.get(env_name("CODETEAM_HOME"), "")
+        self.CT_HOME = self.expanded(ct_home if ct_home.strip() else self.HOME / "devlop/codeteam")
         self.CT_BIN = self.expand(env.get(env_name("CODETEAM_BIN")) or str(self.CT_HOME / "bin/codeteam"))
         self.LOG = self.HOME / ".claude/audit/hook-events.log"
         self.CCWUJI = self.expand(env.get(env_name("CODETEAM_CCWUJI")) or "ccwuji")
