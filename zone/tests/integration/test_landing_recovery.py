@@ -29,7 +29,8 @@ from dan.testing.validation import validation_inputs
 @pytest.fixture
 def team():
     return SimpleNamespace(dir=Path("/checkout"), repo=Path("/checkout"), m={}, v55=False,
-                           manifest=Path("demo.toml"), integration="integration", landing="landing")
+                           manifest=Path("demo.toml"), integration="integration", landing="landing",
+                           c=lambda key, default: default)
 
 
 def test_replay_uses_recorded_commit_and_retains_failed_intent(monkeypatch, team):

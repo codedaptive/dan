@@ -16,4 +16,5 @@ def queue_ports(*folders, tool=Path("/bin/zone-tool")):
         emit=print, stderr=lambda: sys.stderr, environment=dict, files=files, clock=clock,
         proc=FakeProc(clock, files=files), zone_tool_path=tool, term_handlers=lambda handler: nullcontext(),
         zone_ports=lambda: SimpleNamespace(files=files),
+        home=Path("/home/test"), pid=101,
     )

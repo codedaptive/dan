@@ -42,7 +42,7 @@ def review_case(files):
     clock = files.clock
     ports = SimpleNamespace(error=lambda text: print(text, file=sys.stderr), emit=print, stderr=lambda: sys.stderr, environment=dict, files=files, clock=clock, proc=FakeProc(clock, files=files),
                             now=lambda: stamp(clock.now()), save_record=save_record, die=die, GATE=3,
-                            MADE_BY="Made-By: ccdan land")
+                            MADE_BY="Made-By: ccdan land", home=root, pid=101)
     return team, ports
 
 
