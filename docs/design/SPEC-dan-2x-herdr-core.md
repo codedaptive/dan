@@ -282,6 +282,7 @@ team's folder, and the manifest picks one.
     Before serving, the scratch MOOT also checks its `db list` and `db create` children: their environment has the
     home keys under `<root>/home` and no `MOOT*`, `*ESTATE*` or other `XDG_*` keys; their output names only paths
     starting with `<root>/` and HTTP(S) URLs; and the estate folder and another new path appear under the root.
+    The children run with `<root>/home` as their working directory; a missing or unwritable scratch root fails closed.
     A failed proof prevents the server from starting. The children's opens outside the root are not observed.
 - **Only the program picks the adapter,** from the manifest. No other Dan code names the files or the moot subjects.
   The one exception is the status bar's count, which always uses the files adapter (§10.5).
@@ -376,6 +377,11 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   `codeteam2 handoff <manifest> --read`.
   - The hook finds the seat through `HookPorts.team`, a `HookTeam` (`lib/dan/ports/hook_team.py`):
     `session(key, /)` returns the `dan.model.team.Session` the key names, or `None`. The loop's `Team` satisfies it.
+    A `Session` also carries `home: Path | None`, the seat's home folder; it defaults to `None` and does not change `cwd`.
+    The pure `seat_home(manifest, root, key, expand)` resolves the orc to `root/design/<display>`, a managed assistant
+    to `root/<tier or design>/<display>`, and an external assistant to `expand(home or worktree)` as a path. Other keys
+    resolve to `root/workcrews/<key>`. The last assistant entry with a matching name decides; `expand` is supplied by
+    the caller and used for external assistants.
     `Session.answers(name)` matches the session's key or agent exactly, or its display name without regard to case.
     `FakeHookTeam` uses this rule on its seeded sessions and returns the first match, or `None`.
     `dan.team.team_hook.team_hook(files, manifest)` builds a lightweight `HookTeam` by reading the manifest and
@@ -493,7 +499,9 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
 - The pure `dan.model.memory_access` function takes role policy tables; `dan.seat.seat_memory_access` resolves the
   seat and reads the policy through the catalog and seat-role ports.
 - **One check for every verb.** Each verb asks the program's one call, `verb_access`, through the `memory_check`
-  port, and no verb reads the policy or the manifest for access itself.
+  port, and no verb reads the policy or the manifest for access itself. `verb_access` returns `None` when allowed,
+  otherwise a refusal string. It takes the manifest path for lookup errors, and optional target seat and agent keys;
+  it refuses an unknown target or an action other than `read` or `read-write`.
 - **Aliases are never read for access.** A seat's display name (`[seats]`, SPEC v5.5 §24 item 3), a team's private
   persona names (the team's crew table), and the shipped names (`agents-bundle/mapping.toml`, SPEC v5.5 §24 item 2) are
   for people and mail only. Authorization never looks one up. Renaming a seat leaves its access unchanged, and two

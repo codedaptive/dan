@@ -65,10 +65,12 @@ event (argv[1]):
             that file or a folder above it), ends with how to ask Orc to add one. A write to that file by a lane (not the orchestrator's zone) is
             refused wherever a path the guard reads lies, a hard link included
             (is_allow_file.py), with no such ask.
-            On a team whose manifest's [land] root_files holds jin.toml, an Edit, Write, MultiEdit or
-            NotebookEdit under a worktree's validation/jin/ (matched case-folded) is refused to every
+            On a ccjin team, an Edit, Write, MultiEdit or NotebookEdit under a worktree's
+            validation/jin/ (matched case-folded) is refused to every
             session the pretool hook judges, the package-manager-only sessions below included: only ccjin
-            writes there (jin_write.py, mode_packages.py); a Bash ccjin run is not refused.
+            writes there (jin_write.py, mode_packages.py); a Bash ccjin run is not refused. An integer
+            [land] jin selects ccjin only when it is 2; without an integer, a list or tuple [land] root_files
+            containing jin.toml selects it.
             An edit, a shell write, or git add, rm, mv, restore or checkout on a path under the manifest's
             top-level workshop_files, or a removal, move source, git rm, mv, restore or checkout of a folder above
             one, is refused to every session but the designer's and the docs seat's, the orchestrator's zone
