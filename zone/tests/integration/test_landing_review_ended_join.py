@@ -12,6 +12,8 @@ from dan.landing.review import ended
 from dan.model.errors import JjError, ProcessError
 from dan.model.process import Result
 from dan.paths.fault_log import fault_log_path
+from dan.program import landing_commands as landing_commands_module
+from dan.program.landing_commands import commands
 from dan.testing.landing_jobs import isolate
 from dan.testing.landing_review import review_case
 from real_requests import real_request
@@ -74,12 +76,12 @@ def test_ended_join_probes_before_check_and_only_joins_a_pass(shared_files, reas
     ports.tool_check = Mock(return_value=1 if reason == "failed" else 0)
     ports.tool_version = Mock(return_value="v1")
     ports.cmd_join = Mock()
-    ports.git = Mock(return_value=Mock(stdout="tip\n"))
+    ports.git = Mock(side_effect=lambda tree, *args: Mock(stdout={"HEAD": "head\n", "zone/app": "zone\n"}[args[1]]))
     ended._finish_ended_folders_join(team, rec, ports=ports)
     ports.zit_lock.assert_called_once_with(team.repo, "zone/app", lock=ports.try_exclusive)
     expected = dict(rec)
     if reason == "failed":
-        expected["known_failure"] = {"exit": 1, "step": "tool-check", "head": "tip", "zone_tip": "tip", "tool": "v1"}
+        expected["known_failure"] = {"exit": 1, "step": "tool-check", "head": "head", "zone_tip": "zone", "tool": "v1"}
     assert team.wo("w") == expected
     assert ports.tool_check.called == (reason != "locked")
     assert ports.cmd_join.called == (reason == "pass")
@@ -100,8 +102,10 @@ def test_ended_join_probes_before_check_and_only_joins_a_pass(shared_files, reas
     ("join-exit-5", "join", 5, "head-1", "zone-1", "v1", 1),
     ("unreadable-tool", "join", 1, "head-1", "zone-1", None, 2),
     ("explicit-retry", "tool-check", 5, "head-1", "zone-1", "v1", 2),
-], ids=["unchanged", "head", "zone-tip", "tool", "tool-check", "join-exit-5", "unreadable-tool", "explicit-retry"])
-def test_ended_join_retries_only_when_failure_inputs_change(shared_files, capsys, case, step, code, head, tip, tool, calls):
+    ("explicit-retry-join", "join", 1, "head-1", "zone-1", "v1", 2),
+], ids=["unchanged", "head", "zone-tip", "tool", "tool-check", "join-exit-5", "unreadable-tool", "explicit-retry",
+        "explicit-retry-join"])
+def test_ended_join_retries_only_when_failure_inputs_change(shared_files, capsys, monkeypatch, case, step, code, head, tip, tool, calls):
     team, ports = review_case(shared_files)
     rec = dict(wo="w", workspace="rwt-w", tree=str(team.repo), zone="app", bookmark="zone/app",
                cut="2020-01-01T00:00:00+00:00")
@@ -122,12 +126,12 @@ def test_ended_join_retries_only_when_failure_inputs_change(shared_files, capsys
     initial = {"exit": code, "step": step, "head": "head-1", "zone_tip": "zone-1",
                "tool": None if case == "unreadable-tool" else "v1"}
     assert team.wo("w")["known_failure"] == initial
-    if case == "explicit-retry":
-        from dan.landing.review.retry_known_failure import retry_known_failure
-
+    if case in ("explicit-retry", "explicit-retry-join"):
         args = SimpleNamespace(wo="w")
         command = Mock(side_effect=lambda ports, team, args: team.wo(args.wo)["known_failure"])
-        assert retry_known_failure(command, ports, team, args) == dict(initial, retried=ports.now())
+        monkeypatch.setattr(landing_commands_module, "cmd_tool_check" if step == "tool-check" else "cmd_join", command)
+        ports.term_handlers = Mock(return_value=nullcontext())
+        assert commands(ports)[step](team, args) == dict(initial, retried=ports.now())
         command.assert_called_once_with(ports, team, args)
         assert team.wo("w")["known_failure"] == dict(initial, retried=ports.now())
     values.update({"HEAD": head, "zone/app": tip, "tool": tool})
