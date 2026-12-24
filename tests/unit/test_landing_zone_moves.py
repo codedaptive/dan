@@ -162,8 +162,8 @@ def test_move_zones_published_before_unpublished(landing_case, rows, on_branch, 
 @pytest.mark.parametrize(
     "on_branch, app_value",
     [
-        pytest.param(set(), PUBLISHED_MARK + "failed-after-publish", id="row-not-on-branch"),
-        pytest.param({"L1"}, "failed-after-publish", id="row-on-branch"),
+        pytest.param(set(), PUBLISHED_MARK + "pending", id="row-not-on-branch"),
+        pytest.param({"L1"}, "pending", id="row-on-branch"),
     ],
 )
 def test_move_published_zones_raise_marks_owed(landing_case, on_branch, app_value):
@@ -184,7 +184,7 @@ def test_move_published_zones_raise_marks_owed(landing_case, on_branch, app_valu
 
     assert exited.value.code == 1
     record = json.loads(ports.files.read_text(team.dir / MOVES_FILE))
-    assert (record["app"], record["web"]) == (app_value, PUBLISHED_MARK + "failed-after-publish")
+    assert (record["app"], record["web"]) == (app_value, PUBLISHED_MARK + "pending")
 
 
 @pytest.mark.parametrize(

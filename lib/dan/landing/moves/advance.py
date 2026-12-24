@@ -41,7 +41,8 @@ def move_zones_onto(
     one with none) onto base, act on each result and return zone -> decision. `published` is the bare name of the zone
     just published (None when none is known); the main move_zones call names it as "zone/<published>" (None for None).
     A zone other than `published` owed a publish move (owed_published: marked in the previous record or with a
-    published row, and its branch not holding its newest published squash) moves first, alone, named as the published
+    published row, and its branch not holding its newest published squash; or a squash of it is on base and not on its
+    branch) moves first, alone, named as the published
     zone. It is never in another call's --move. The main call holds every other zone that moves, except a held or
     backed-off one.
     A zone whose squash a running landing holds (held_zones) is in no call and not widened: it is kept as "later",
@@ -116,7 +117,7 @@ def move_zones_onto(
         if (reason := unkept_approval(ports, team, key.removeprefix("zone/"), squashes[key], commits[key]))
     }
     kept = moves_publish.folderless_failures(zones, set(movers), previous)
-    unmoved = owed_published(ports, team, previous, movers)
+    unmoved = owed_published(ports, team, previous, movers, base)
     held = moves_records.held_zones(ports, team) & set(movers)
     decisions = dict.fromkeys(held, "later")
     notes = {}
