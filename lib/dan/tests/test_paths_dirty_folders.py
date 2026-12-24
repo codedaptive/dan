@@ -44,23 +44,25 @@ from dan.paths.dirty_folders import CLEAN_COMMAND, dirty_folders
         ("target/tracked.txt",), {}, (), id="tracked-tree-target"),
     pytest.param({}, ["/t/wo/shared/y"], "", [
         DirtyFolder("/t/wo/shared/y", "unreadable-record", "make zone-clean")],
-        (), {"y.json": "{"}, ("y",), id="bad-json-existing"),
+        (), {"y.json": "{"}, ("y.json",), id="bad-json-existing"),
     pytest.param({}, ["/t/wo/shared/y"], "", [
         DirtyFolder("/t/wo/shared/y", "unreadable-record", "make zone-clean")],
-        (), {"y.landed.json": '{}'}, ("y",), id="missing-tree-existing"),
-    pytest.param({}, [], "", [], (), {"y.landed.json": '{}'}, ("y",), id="missing-tree-gone"),
-    pytest.param({}, ["/t/wo/shared/agent-y"], "", [],
-        (), {"agent-y.json": "{"}, (), id="bad-json-agent"),
+        (), {"y.landed.json": '{}'}, ("y.landed.json",), id="missing-tree-existing"),
+    pytest.param({}, [], "", [], (), {"y.landed.json": '{}'}, ("y.landed.json",), id="missing-tree-gone"),
+    pytest.param({}, ["/t/wo/shared/agent-y"], "", [
+        DirtyFolder("/t/wo/shared/agent-y", "unreadable-record", "make zone-clean")],
+        (), {"agent-y.landed.json": "{"}, ("agent-y.landed.json",), id="bad-json-agent"),
     pytest.param({}, ["/t/wo/shared/y"], "", [], (), {
         "y.json": "{", "other.json": '{"tree": "/t/wo/shared/y", "zone": "shared"}'},
-        ("y",), id="bad-json-readable-record"),
-    pytest.param({}, [], "", [], (), {"y.json": "{"}, ("y",), id="bad-json-gone"),
-    pytest.param({}, ["/t/land/wo/y.json"], "", [], (), {}, ("y",), id="record-folder"),
+        ("y.json",), id="bad-json-readable-record"),
+    pytest.param({}, [], "", [], (), {"y.json": "{"}, ("y.json",), id="bad-json-gone"),
+    pytest.param({}, ["/t/land/wo/y.json"], "", [], (), {}, ("y.json",), id="record-folder"),
     pytest.param({"x.landed.json": {"paths": ["../y"]}}, ["/t/wo/x", "/t/wo/y/target"], "", [
         DirtyFolder("/t/wo/x", "on-disk-after-landed", "make zone-clean")],
         (), {}, (), id="path-escape"),
     pytest.param({}, [], "", [], (), {"c.json": "{", "a.landed.json": "{}", "e.json": "[]", "d.retired.json": "{", "b.json": "1",
-        "f.json": "{"}, ("a", "b", "c", "d", "e", "f"), id="unreadable-sorted"),
+        "f.json": "{"}, ("a.landed.json", "b.json", "c.json", "d.retired.json", "e.json", "f.json"),
+        id="unreadable-sorted"),
 ])
 def test_dirty_folders(records, folders, ledger, expected, tracked, raw_records, unreadable):
     clock = FakeClock()
