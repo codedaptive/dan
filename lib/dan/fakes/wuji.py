@@ -274,7 +274,7 @@ class FakeWuji:
         self.needs.append((folder, tuple(paths)))
         answered = []
         for path in dict.fromkeys(paths):
-            added = path not in f.paths and not any(path.startswith(held + "/") for held in f.paths)
+            added = path not in f.paths
             if added:
                 f.paths.append(path)
             answered.append({"path": path, "added": added})

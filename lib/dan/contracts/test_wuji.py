@@ -54,9 +54,10 @@ def test_folder(configured):
     assert w.status(folder, wait=False)["base"] == made["base"]
     assert w.widen(folder, ("b",))["paths"] == ["a", "b"]
     assert w.narrow(folder)["paths"] == ["a"]
+    assert w.need(folder, ("b/file",))["outcome"] == "needed"
     needed = w.need(folder, ("a/file", "b/file"))
     assert needed["outcome"] == "needed"
-    assert [(each["path"], each["added"]) for each in needed["paths"]] == [("a/file", False), ("b/file", True)]
+    assert [(each["path"], each["added"]) for each in needed["paths"]] == [("a/file", True), ("b/file", False)]
     assert w.release(folder)["outcome"] == "not-on-partners"
     assert w.save(folder, ("a/file",), "unchanged")["outcome"] == "unchanged"
     assert w.remove(repo, folder, drop=True)["outcome"] == "removed"
