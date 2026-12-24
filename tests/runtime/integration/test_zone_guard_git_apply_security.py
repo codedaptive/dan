@@ -125,6 +125,15 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
     pytest.param("Kong", 'frob "git -c include.path=f status"', None, 2, "include.path", id="kong-runner-literal-include"),
     pytest.param("Kong", 'frob "git apply" < change.diff', "b/docs/design/SPEC.md", 2, "SPEC.md",
                  id="kong-runner-stdin-workshop-patch"),
+    pytest.param("Kong", 'frob "git apply ./~/p.diff"', "b/docs/design/SPEC.md", 2, "SPEC.md",
+                 id="kong-runner-file-workshop-patch-tilde"),
+    pytest.param("Kong", 'frob "git apply change.diff"', "b/docs/design/SPEC.md", 2, "SPEC.md",
+                 id="kong-runner-file-workshop-patch"),
+    pytest.param("Kong", 'frob "git apply change.diff"', "b/README.md", 0, "",
+                 id="kong-runner-file-in-walls-patch"),
+    pytest.param("Kong", 'frob "git status"', "b/docs/design/SPEC.md", 0, "", id="kong-runner-status"),
+    pytest.param("Kong", 'frob "git status" < change.diff', "b/docs/design/SPEC.md", 0, "",
+                 id="kong-runner-stdin-status"),
     pytest.param("Kong", "git apply < change.diff", "b/docs/design/SPEC.md", 2, "SPEC.md",
                  id="kong-top-level-stdin-workshop-patch"),
     pytest.param("Designer-Dan", "git -c include.path=f status", None, 0, "", id="designer-no-stdin-literal-include"),
@@ -199,16 +208,21 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
         env["GIT_CONFIG_GLOBAL"] = str(config)
     elif name:
         diff = f"--- {name}\n+++ {name}\n@@ -1 +1 @@\n-old\n+new\n"
-        if name == "b/docs/design/SPEC.md":
-            (folder / "docs/design").mkdir(parents=True)
-            (folder / "docs/design/SPEC.md").write_text("old\n")
-            (folder / "change.diff").write_text(diff)
+        if name in ("b/docs/design/SPEC.md", "b/README.md"):
+            target = folder / name.removeprefix("b/")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("old\n")
+            if "./~/p.diff" in command:
+                (folder / "~").mkdir()
+                (folder / "~/p.diff").write_text(diff)
+            else:
+                (folder / "change.diff").write_text(diff)
         elif token in ("a name holding", "holding a NUL byte"):
             (outside / "change.diff").write_text(diff)
             command += " change.diff"
         else:
             command += f" <<'EOF'\n{diff}EOF"
-    cwd = folder if session == "Widget" or name == "b/docs/design/SPEC.md" else outside
+    cwd = folder if session == "Widget" or name in ("b/docs/design/SPEC.md", "b/README.md") else outside
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
     result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, cwd=cwd)
     assert result.returncode == expected, result.stderr
