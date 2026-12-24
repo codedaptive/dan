@@ -77,6 +77,8 @@ ZONE_TREE = {
                  [("script", "tools/check.py")], [], id="non-kind-file-top-level-assert-script"),
     pytest.param({"tools/check.py": "import os\n\ndef helper():\n    return os.sep\n"}, "tools/check.py", False, "unit",
                  [], [("tools/check.py", "helper")], id="non-kind-file-neither-no-leg"),
+    pytest.param({"tools/check.py": "import os\n\ndef helper():\n    return os.sep\n"}, "tools/check.py", True, "unit",
+                 [], [("tools/check.py", "helper")], id="non-kind-owned-helper-no-leg"),
     pytest.param({"tools/check.py": "assert True\n\ndef test_x(): pass\n"}, "tools/check.py", False, "unit",
                  [("py", "tools/check.py")], [], id="non-kind-file-both-pytest"),
 ])
