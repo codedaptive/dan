@@ -9,6 +9,7 @@ from pathlib import Path
 from dan.manifest import launch
 from dan.manifest.landing import land_v55
 
+from .launch_check import check_launch
 from .resources import Resources
 from dan.ports.files import is_file
 
@@ -73,18 +74,14 @@ class Scripts(Resources):
 
     def write_launch_script(self, t, name, cwd, display, agent, role, mode, model, sid, resume, recover=False) -> Path:
         flags = self.launch_flags(t, name, agent, mode, model)
-        flags += ["--settings", json.dumps(self.launch_settings(t, name, display))]
+        settings = self.launch_settings(t, name, display)
+        flags += ["--settings", json.dumps(settings)]
         if self.ports.files.exists(self.MCP_FILE):
             flags += ["--mcp-config", str(self.MCP_FILE)]
-        # A lane adds its lane folder (ledger, scratchpad). On a v5.5 team whose zone
-        # folder is ready, that is not the folder it starts in (its zone folder);
-        # otherwise it starts in its lane folder. The orchestrator and staff read
-        # the whole team folder.
         team_lanes = self.load_json(t.team_file, {}).get("lanes", {})
         flags += ["--add-dir", str(t.lane_dir(name) if name in team_lanes else t.root)]
         flags += ["--name", display, "--append-system-prompt-file", str(role)]
         if resume:
-            # A resumed session needs a prompt, or it opens and waits for typing.
             flags += [
                 "--resume",
                 sid,
@@ -102,19 +99,18 @@ class Scripts(Resources):
             ]
         else:
             flags += ["--session-id", sid, "Start your first task."]
-        # shlex.quote: a flag may hold an apostrophe (the autoMode prose does).
-        cmd = " ".join(shlex.quote(str(f)) for f in [self.CLAUDE_BIN, *flags])
+        argv = [self.CLAUDE_BIN, *flags]
         exports = self.launch_exports(t, name, display, model)
-        manifest_env = len(self.session_env(t))  # launch_exports' first entries, single-quoted whatever their name
-        # The scratchpad and auto-memory folders are made after session_env's exports, before TMPDIR points into them.
+        check_launch(self.ports.files, self.home(), argv=argv, env=dict(exports), settings=settings, cwd=cwd,
+                     isolate=t.isolate, routing=t.m.get("routing"), name=name, display=display, model=model)
+        cmd = " ".join(shlex.quote(str(f)) for f in argv)
+        manifest_env = len(self.session_env(t))
         env = (
             "".join(f"export {k}='{v}'\n" for k, v in exports[:manifest_env])
             + f"mkdir -p '{t.scratchpad(name)}' '{t.ledger(name) / 'memory' / 'auto'}'\n"
             + "".join(self._line(k, v) for k, v in exports[manifest_env:])
         )
         script = t.home / "launch" / f"{name}.sh"
-        # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
-        # the window stays open on a non-zero exit so the user can read the error.
         self.ports.files.write_text(
             script,
             "#!/bin/bash -l\n"

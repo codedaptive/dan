@@ -1,96 +1,49 @@
 from __future__ import annotations
 
-from dan.ports.session import Session
-
-from dan.runtime.lanes import Lanes
-from dan.runtime.output import Output
-from dan.runtime.records import Records
-from dan.runtime.worktrees import Worktrees
-
 import sys
 from datetime import datetime
 from pathlib import Path
 
-from dan.runtime.doors.accept import start_sweep
+from dan.ports.session import Session
 from dan.runtime.doors.checks import (
-    changed_paths,
     check_feature,
-    feature_rec,
     lane_worktree,
     refuse_if_landing,
     require_clean,
     require_record,
     unit_worktree,
-    walls_refusals,
 )
-from dan.runtime.doors.post_pushed import post_pushed
-from dan.runtime.doors.squash import (
-    carried_trailers,
-    originals,
-    push_range,
-    squash_message,
-    squash_onto,
-)
-from dan.runtime.git import (
-    git,
-    head_branch,
-    out,
-)
+from dan.runtime.doors.push_checks import push_checks
+from dan.runtime.doors.push_post import push_post
+from dan.runtime.doors.push_record import push_record
+from dan.runtime.doors.push_squash import push_squash
+from dan.runtime.doors.squash import squash_onto
+from dan.runtime.git import git, head_branch, out
+from dan.runtime.lanes import Lanes
+from dan.runtime.output import Output
+from dan.runtime.records import Records
+from dan.runtime.worktrees import Worktrees
 
 
-def cmd_push_up(session: Session, t, args):
-    """Squash the lane's work for one feature into one commit on exchange (lab: base).
-    First the walls check: a lane that changes a path outside its walls is refused
-    whole, --untested or not, with each path and its owner, before anything is written or posted."""
+def cmd_push_up(session: Session, t, args) -> None:
     ports = session.ports
     refuse_if_landing(t, "push-up")
     team = Records.load_team(session, t, write=True)
     f = check_feature(args.feature)
     wt = lane_worktree(session, t, team, args.lane)
-    require_clean(ports, wt)
-    tgt = t.target
-    if out(ports, wt, "rev-list", "--count", f"{tgt}..HEAD") == "0":
-        sys.exit(f"nothing to push: the lane has no commits beyond {tgt}")
-    refused = walls_refusals(ports, t.team_file, team["lanes"], args.lane, changed_paths(ports, wt, tgt),
-                             manifest=t.manifest)
-    if refused:
-        from dan.paths import walls as lane_walls
-        orc = t.orc_name()
-        lines = [f"  {p}: {f'orchestrator ({orc})' if o == lane_walls.ORCHESTRATOR else o}" for p, o in refused]
-        sys.exit("\n".join([f"push-up refused: lane {args.lane} changes paths outside its walls (ruling R-3):", *lines,
-                            "Nothing was pushed. Take those changes off the lane (there is no override). A change another "
-                            f"lane or the orchestrator owns goes to {orc} as one NOTE naming the files."]))
-    if t.m.get("push_needs_record") and not args.untested:
-        require_record(ports, t, wt, args.lane)
-    prior = team.get("features", {}).get(f)
-    if prior and prior.get("state") != "lanes" and not t.lab:
-        sys.exit(f"feature {f} has moved on to {prior['state']}; push this work under a new feature name")
-    rng = push_range(ports, wt, tgt, args.lane)
-    body = originals(ports, wt, rng)
-    untested = [f"Untested: {' '.join(args.untested.split())}"] if args.untested else []
-    new = squash_onto(ports, t, wt, tgt, squash_message(args.message, body, [f"Feature: {f}", f"Lane: {args.lane}", *untested,
-                                                                       *carried_trailers(ports, wt, rng)]))
-    if new is None:
-        sys.exit(f"{tgt} has moved since your last pull-down. Run:\n  {t.cmd('pull-down')} {args.lane}")
-    git(ports, wt, "merge", "--no-edit", "-q", tgt)
-    Worktrees.backup(session, t, t.prefix + args.lane, tgt)
-    rec = feature_rec(team, f)
-    if args.lane not in rec["lanes"]:
-        rec["lanes"].append(args.lane)
-    rec["exchange"].append(new)
-    rec.setdefault("tool_versions", []).append({"commit": new, "python3": Lanes.tool_version(session, "python3"),
-                                                "git": Lanes.tool_version(session, "git")})
-    if t.lab:
-        rec["state"] = t.base
+    record = ((lambda: require_record(ports, t, wt, args.lane))
+              if t.m.get("push_needs_record") and not args.untested else None)
+    push_checks(ports, wt, t.target, args.lane, f, team, t.team_file, t.manifest, t.orc_name(), t.lab, record)
+    new = push_squash(ports, wt, t.target, args.lane, f, args.message, args.untested,
+                      lambda msg: squash_onto(ports, t, wt, t.target, msg), t.cmd("pull-down"))
+    Worktrees.backup(session, t, t.prefix + args.lane, t.target)
+    versions = {"python3": Lanes.tool_version(session, "python3"), "git": Lanes.tool_version(session, "git")}
+    push_record(team, f, args.lane, new, versions, t.base if t.lab else None)
     Records.save_json(session, t.team_file, team)
-    sha = new[:10]
-    post_pushed(session, t, team, args.lane, f, sha, args.message)
-    start_sweep(ports, t, args.lane)
-    warm_exchange(session, t, args.lane)
-    print(f"pushed feature {f} to {tgt} as {sha}", file=session.ports.stdout())
+    push_post(session, t, team, args.lane, f, t.target, new[:10], args.message,
+              lambda: warm_exchange(session, t, args.lane))
 
 
-# ---- lanes
 def warm_exchange(session: Session, t, lane):
     """After a zone's work lands on exchange, build that zone there in the background
     (BUILD-REBUILD 2.3, 2026-10-23): `make warm-build` compiles its tests through the caches

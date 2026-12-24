@@ -5,13 +5,14 @@ import sys
 from dan.manifest.seat_display import seat_display
 
 from .resources import Resources
+from .launch_check import LaunchRefused
 from .team import Team
 
 
 class Launch(Resources):
     def cmd_launch(self, t: Team, args):
         team = self.load_team(t)
-        # Every launch starts from the current role templates.
+        refused = []
         self.render_roles(t, team)
         sessions = self.load_json(t.sessions_file, {})
         targets = args.targets or ["all"]
@@ -35,13 +36,10 @@ class Launch(Resources):
             if self.session_live(sid):
                 self.say_line(f"{display}: already running")
                 continue
-            # The registry's recorded process counts too: a session started
-            # fresh carries an id sessions.json may not hold.
             reg_e = self.load_json(self.registry_file(t), {}).get(n, {})
             if reg_e.get("state") == "awake" and self._rt().alive(reg_e.get("pid")):
                 self.say_line(f"{display}: already running (pid {reg_e.get('pid')})")
                 continue
-            # A session started seconds ago may not show as a process yet.
             started = t.home / "launch" / f"{n}.started"
             if (
                 self.ports.files.exists(started)
@@ -54,16 +52,21 @@ class Launch(Resources):
                 self.say_zone_fallback(t, n, team["lanes"][n])
             had = self.transcript_exists(sid)
             resume = self.resume_here(display, cwd, sid, args.resume, had)
-            if had and not resume and not args.dry_run:
-                # Fresh by default: a new session reads its role, guide and handoff
-                # instead of reloading a long history.
+            recover = had and not resume
+            rotate = recover and not args.dry_run
+            launch_sid = str(self.ports.clock.new_sid()) if rotate else sid
+            try:
+                script = self.write_launch_script(
+                    t, n, cwd, display, agent, role, mode, model, launch_sid, resume, recover=recover
+                )
+            except LaunchRefused as error:
+                self.say_line(str(error))
+                refused.append(n)
+                continue
+            if rotate:
                 sessions[n].setdefault("previous", []).append(sid)
-                sid = str(self.ports.clock.new_sid())
-                sessions[n]["id"] = sid
+                sessions[n]["id"] = launch_sid
                 self.save_json(t.sessions_file, sessions)
-            script = self.write_launch_script(
-                t, n, cwd, display, agent, role, mode, model, sid, resume, recover=had and not resume
-            )
             how = "resume" if resume else ("fresh" if had else "new")
             group = self.window_for(t, team, n)
             profile = t.profile_of(n)
@@ -106,6 +109,9 @@ class Launch(Resources):
             self.open_terminal(f"/bin/bash -l '{script}'; exit", profile, script, title=display)
             self.ports.touch(started)
             self.say_line(f"{display}: launched ({how})" + (f" in {profile}" if profile else ""))
+
+        if refused:
+            sys.exit(f"Launch refused for: {', '.join(refused)}")
 
     def launch_target(self, t, team, name):
         """-> (cwd, display name, agent, role file, permission mode, model)"""

@@ -82,7 +82,7 @@ def test_land_template_missing_files_returns_none(runtime_session, team, tmp_pat
 
 def script_text(session, team, recover=False):
     path = session.write_launch_script(
-        team, "orc", team.root, "Orc-Test", "", team.root / "role.md", "", "model", "sid", False, recover,
+        team, "orc", team.root, "Orc-Test", "", team.root / "role.md", "", "claude-opus-5-5", "sid", False, recover,
     )
     return session.ports.files.read_text(path)
 
