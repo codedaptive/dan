@@ -1,7 +1,7 @@
 """Read-only inputs of one deck, shared by the terminal and the web collector."""
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -24,6 +24,7 @@ class DeckPorts(HomePaths):
     manifest: Callable[[Path], object]
     open_team: Callable[[Path], object]
     disk_free_gib: Callable[[Path], float | None]
+    cwd: Path = field(default_factory=Path.cwd)
 
 
 class Screen(Protocol):
