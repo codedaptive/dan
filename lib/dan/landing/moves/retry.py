@@ -9,6 +9,7 @@ from dan.landing.land_files import (
     POSITIONS_FILE,
 )
 from dan.landing.moves.locks import moves_run_lock
+from dan.landing.moves.move_zone_name import move_zone_name
 from dan.landing.positions.guard import current_positions, recorded_positions
 from dan.landing.review.publications import published_rows
 from dan.model.errors import JjError
@@ -41,7 +42,8 @@ def retry_zone_moves(ports: LandingPorts, team: Team) -> None:
     publish's zones omit it (a put-off one with neither leaves the record); called by each queue-run pass before it
     takes the landing lock, when retry_gates_open (no restart pending, integration and base on their recorded
     positions), so a pass retries while another process holds that lock. The published zone named to move_zones_onto is
-    the zone of PUBLISHED_FILE's last row, or None when it has no rows; each other zone the record marks published (a
+    move_zone_name of the zone of PUBLISHED_FILE's last row (None for a `docs:<request>` key), or None when it has no
+    rows; each other zone the record marks published (a
     batch's member zones included) moves alone as published (move_zones_onto). No MOVES_FILE: nothing is moved. The
     zones are the record's keys as moves_record reads them, so a record that is not a JSON object retries with no zones:
     a pass whose checks pass removes it, and one where the library refuses leaves it for the next pass."""
@@ -60,7 +62,7 @@ def retry_zone_moves(ports: LandingPorts, team: Team) -> None:
                 team,
                 team.m.get("base", "main"),
                 list(moves_records.moves_record(ports, path)),
-                published=rows[-1]["zone"] if rows else None,
+                published=move_zone_name(rows[-1]["zone"] if rows else None),
             )
     except (JjError, ValueError, OSError) as e:
         ports.emit(f"v55 zone moves not retried: {e}", file=ports.stderr())

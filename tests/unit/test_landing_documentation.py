@@ -3,7 +3,7 @@
 
 from contextlib import nullcontext
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from dan.fakes.team import RequestTeam
@@ -263,9 +263,11 @@ def test_cmd_docs_land_uses_registered_request(landing_case, approved, expected_
     ports.history_git = Mock(side_effect=[SimpleNamespace(stdout=""), SimpleNamespace(stdout="docs: follow squash x\n")])
     ports.docs_seat_squash = Mock(return_value=approved)
     ports.output = Mock()
+    docs = Mock()
+    ports.docs_queue = lambda: docs
     exit_code = None
     try:
-        cmd_docs_land(ports, team, SimpleNamespace(wo="docs-follow-107"))
+        cmd_docs_land(ports, team, SimpleNamespace(wo="docs-follow-107", job=7))
     except SystemExit as exc:
         exit_code = exc.code
 
@@ -275,6 +277,7 @@ def test_cmd_docs_land_uses_registered_request(landing_case, approved, expected_
     assert calls == expected_calls
     assert exit_code == expected_exit
     assert ports.docs_seat_squash.call_args.args[1] == "docs:docs-follow-107"
+    assert docs.note_docs_land.call_args_list == [call(team.root, "change-1", 7)]
 
 
 def test_request_squash_ref_finds_registered_request(landing_case):

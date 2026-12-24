@@ -19,7 +19,7 @@ def test_render_roles_docs(runtime_session, seat_role_team, seat_role_render, na
     assert "separated by semicolons" in save
     assert "one line per squash" not in save
     step = next(line for line in text.splitlines() if line.startswith("7. "))
-    for token in (f"{land} docs-land", "Exit 0", "Exit 5", "Exit 1", "BLOCKED"):
+    for token in (f"{land} docs-land <wo> --job <id>", "step 1's `docs-next`", "Exit 0", "Exit 5", "Exit 1", "BLOCKED"):
         assert token in step
     for token in ("Exit 3", "Exit 2", "tool-check"):
         assert token not in step

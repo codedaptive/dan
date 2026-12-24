@@ -166,7 +166,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              one), null when none is pending
   codeteam-land MANIFEST docs-done ID            mark the docs queue done through job ID (exit 5: no job ID)
   codeteam-land MANIFEST docs-review-count     the docs reviews' GOOD and FIX totals ([land] docs_review)
-  codeteam-land MANIFEST docs-land WO            [land] v55: squash the docs seat's request WO alone and approve it to land
+  codeteam-land MANIFEST docs-land WO [--job ID] [land] v55: squash the docs seat's request WO alone and approve it to land; --job: the docs-next job id it follows
                                              at once (exit 5: not a staff-as-orc cut, or withdrawn as not docs-only)
   codeteam-land MANIFEST finding CHANGE --zone Z --where W --severity 1|2|3 --kind K --what TEXT [--belongs B]
                                              [land] v55: a finding on a published change (its ID or a unique prefix),

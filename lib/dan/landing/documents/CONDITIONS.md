@@ -4,3 +4,4 @@
 - Print the next documentation job as JSON or null when the queue is empty — tests/unit/test_landing_external_publication.py::test_docs_next_prints_json_for_job_or_empty_queue
 - Acknowledge a known documentation job and refuse an unknown ID with exit 5 — tests/unit/test_landing_external_publication.py::test_docs_done_refuses_unknown_ids
 - Completing a documentation job advances the queue — tests/unit/test_landing_documentation.py::test_next_and_done
+- List the published docs commits in order, each with the job its docs-land noted and that job's kind — tests/unit/test_landing_docs_landed.py::test_docs_landed

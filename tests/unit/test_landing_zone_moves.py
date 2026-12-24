@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -5,6 +6,7 @@ import pytest
 
 from dan.landing.land_files import MOVES_FILE
 from dan.landing.moves import advance as moves_advance, publish, retry
+from dan.model.errors import JjError
 from dan.model.history import ZoneMove
 from dan.model.process import Result
 from dan.program.landing_commands import commands
@@ -109,6 +111,62 @@ def test_zone_moves_run_held(landing_case, capsys):
     assert "a run of moves is going" in capsys.readouterr().err
     ports.history.move_zones.assert_not_called()
     assert ports.files.read_text(team.dir / MOVES_FILE) == '{"app": "later"}'
+
+
+@pytest.mark.parametrize(
+    "entry, zone, published",
+    [
+        ("retry", "docs:docs-seat-name-fix", None),
+        ("retry", "web", "zone/web"),
+        ("retry", "ghost", "zone/ghost"),
+        ("publish", "docs:docs-seat-name-fix", None),
+        ("publish", "web", "zone/web"),
+        ("publish", "ghost", "zone/ghost"),
+    ],
+    ids=[
+        "retry-docs-key", "retry-real-zone", "retry-unknown-zone",
+        "publish-docs-key", "publish-real-zone", "publish-unknown-zone",
+    ],
+)
+def test_published_zone_named(landing_case, monkeypatch, capsys, entry, zone, published):
+    ports, team = landing_case
+    team.v55 = True
+    team.m = {"base": "trunk", "land": {"orchestrator": "Orc-Dan"}}
+    team.zones = {"app": [], "web": []}
+    ports.output = print
+    record = '{\n "app": "failed-after-publish",\n "web": "failed-after-publish"\n}\n'
+    ports.files.write_text(team.dir / MOVES_FILE, record)
+    ports.history.squash_out = Mock(return_value=None)
+    ports.history.codeteam_ccwuji = Mock(return_value={})
+    branches = ("refs/heads/zone/app", "refs/heads/zone/web")
+    ports.proc.programs["git"] = lambda request: (
+        0, Result(0 if request.argv[1] == "rev-parse" and request.argv[-1] in branches else 1)
+    )
+    ports.history.move_zones = Mock(side_effect=(
+        JjError("unknown zone ghost") if zone == "ghost" else
+        lambda repo, base, folders, **kwargs: {key: ZoneMove("moved", {}, None, None, None) for key in folders}
+    ))
+    monkeypatch.setattr(retry, "published_rows", lambda *args: [{"zone": zone}])
+
+    if entry == "retry":
+        retry.retry_zone_moves(ports, team)
+    elif zone == "ghost":
+        with pytest.raises(SystemExit) as exited:
+            publish.move_published_zones(ports, team, zone, "C1", "land")
+        assert exited.value.code == 1
+    else:
+        publish.move_published_zones(ports, team, zone, "C1", "land")
+
+    calls = ports.history.move_zones.call_args_list
+    assert calls
+    assert all(call.kwargs["published"] == published for call in calls)
+    assert set(calls[-1].args[2]) == {"zone/app", "zone/web"}
+    if zone == "ghost":
+        err = capsys.readouterr().err
+        assert (err == "v55 zone moves not retried: unknown zone ghost\n") if entry == "retry" else err.startswith(
+            "land C1: moves after the publish failed: unknown zone ghost;"
+        )
+        assert json.loads(ports.files.read_text(team.dir / MOVES_FILE)) == json.loads(record)
 
 
 def test_retry_zone_moves_run_held(landing_case, monkeypatch):

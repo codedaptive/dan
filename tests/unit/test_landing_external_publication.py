@@ -94,6 +94,7 @@ def test_docs_publish_skips_own_work_and_preserves_request_order(monkeypatch):
         call(team.root, "first", "target", ["b", "a"], ["first.py"]),
         call(team.root, "last", "target", [], ["last.py"]),
     ]
+    assert docs.record_docs_landed.call_args_list == [call(team.root, "docs", "target")]
     assert own.call_count == 2
 
 

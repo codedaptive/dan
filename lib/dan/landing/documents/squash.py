@@ -51,7 +51,8 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
     """Squash the staff-as-orc request a.wo alone under the name wo-cut registered it with Wuji, its record's
     workspace (`ccwuji squash orc --only rwt-<wo>`), under zone/orc's ZIT lock, and approve it under the key
     `docs:<wo>` by the docs-seat rule (docs_seat_squash), which saves the approval, prints it and sends the builder
-    READY. Exit 5 before any ccwuji call unless a.wo is a staff-as-orc cut (zone orc, no goal and no done); exit 5
+    READY. Before that approval the docs queue notes the squash's change id with a.job, the docs-next job id the
+    seat passed as --job (note_docs_land; a failure is one stderr line). Exit 5 before any ccwuji call unless a.wo is a staff-as-orc cut (zone orc, no goal and no done); exit 5
     after withdrawing the request's squash (`ccwuji withdraw orc --only rwt-<wo>`) when the rule refuses it; exit 1
     for a ccwuji refusal."""
     require_v55(ports, "docs-land", team)
@@ -71,6 +72,10 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
             source = squash_source(parents, message)
             subjects = _request_subjects(ports, team.repo, rec.get("zone_boundary") or parents[0], source)
         ports.output(f"squash {made.change_id} {made.commit_id}")
+        try:
+            ports.docs_queue().note_docs_land(team.root, made.change_id, getattr(a, "job", None))
+        except Exception as e:
+            ports.error(f"docs-land {a.wo}: job not noted for the docs review: {e}")
         if ports.docs_seat_squash(team, f"docs:{a.wo}", subjects, made):
             return
         with ports.workflow.zit_lock(team.repo, "zone/orc"):
