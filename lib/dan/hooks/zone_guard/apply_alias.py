@@ -1,11 +1,10 @@
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.alias_chain import alias_chain
 from dan.hooks.zone_guard.config_alias import config_alias
-from dan.hooks.zone_guard.docs_seat import docs_seat
 from dan.hooks.zone_guard.git_apply_args import git_apply_args
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.option_aliases import config_includes, option_aliases, sets_alias
-from dan.hooks.zone_guard.spec_guard_seat import spec_guard_seat
+from dan.hooks.zone_guard.read_only_seat import read_only_seat
 from dan.hooks.zone_guard.unread_diff_refused import unread_diff_refused
 from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
 
@@ -25,7 +24,7 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
     if guarded and (includes or _expansion_includes(args[i:], aliases, envs)):
         aliases = {}
     reading = guarded and reads_stdin
-    staff_lookup = not reads_stdin and (docs_seat(ctx) or spec_guard_seat(ctx))
+    staff_lookup = not reads_stdin and read_only_seat(ctx)
     quiet = guarded and not reads_stdin
     missing = None
 
