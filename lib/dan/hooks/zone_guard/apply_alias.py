@@ -22,13 +22,16 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
     aliases, unknown = option_aliases(args[:i], envs)
     includes = config_includes(args[:i], envs)
     guarded = unread_diff_refused(ctx)
+    if includes and guarded:
+        aliases = {}
     reading = guarded and reads_stdin
     staff_lookup = not reads_stdin and (docs_seat(ctx) or spec_guard_seat(ctx))
+    lane_lookup = guarded and not reads_stdin and lane_session(ctx)
     missing = None
 
     def lookup(name: str, extra: list[str]) -> str | None:
         nonlocal missing
-        if staff_lookup and unknown:
+        if (staff_lookup or lane_lookup) and unknown:
             return None
         if unknown:
             _unread_config_env(name, unknown)
@@ -37,12 +40,12 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
         missing = name
         return None
 
-    resolve = lookup if reading or staff_lookup else None
+    resolve = lookup if reading or staff_lookup or lane_lookup or (guarded and includes) else None
     chain = alias_chain(args[i:], aliases, envs, resolve, unknown, includes)
     refuse_shell = guarded and (reads_stdin or not lane_session(ctx))
     result = _inspect(chain, args[i], reading, includes, unknown, refuse_shell, envs if staff_lookup else {})
     if missing is not None:
-        deny(f"git `{missing}` reading stdin runs an alias from git config the guard cannot read: use git apply FILE")
+        deny(f"git `{missing}` runs an alias from git config the guard cannot read: use git apply FILE")
     return result
 
 
