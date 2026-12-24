@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.testing.landing_folders import landing_case  # noqa: F401
-from dan.landing.approval.storage import approved_commit
+from dan.landing.approval.storage import approved_commit, save_approval
 from dan.landing.approval.verify import standing_approval
 from dan.landing.documents.squash import cmd_docs_land
 from dan.landing.landing import documentation, membership
@@ -17,17 +17,25 @@ SQUASH = ["squash", "orc", "--only", "rwt-docs-follow-107", "--message=docs: lan
 
 
 @pytest.mark.parametrize(
-    "ref_commit, expected_exit, approved, refusal",
+    "ref_commit, prior, comment_only, expected_exit, approved, refusal, expected_calls",
     [
-        pytest.param("commit-2", 5, None, f"{KEY}'s squash moved from commit-1 to commit-2", id="moved"),
-        pytest.param("commit-1", None, "commit-1", None, id="current"),
+        pytest.param("commit-2", None, True, 5, None, f"{KEY}'s squash moved from commit-1 to commit-2",
+                     [SQUASH], id="moved"),
+        pytest.param("commit-1", None, True, None, "commit-1", None, [SQUASH], id="current"),
+        pytest.param("commit-1", "commit-0", False, 5, None, None,
+                     [SQUASH, ["withdraw", "orc", "--only", "rwt-docs-follow-107"]], id="refused-drops-approval"),
+        pytest.param("commit-1", None, False, 5, None, None,
+                     [SQUASH, ["withdraw", "orc", "--only", "rwt-docs-follow-107"]], id="refused-no-approval"),
     ],
 )
 def test_docs_land_approves_only_the_current_squash(
-    landing_case, monkeypatch, capsys, ref_commit, expected_exit, approved, refusal
+    landing_case, monkeypatch, capsys, ref_commit, prior, comment_only, expected_exit, approved, refusal, expected_calls
 ):
     ports, team = landing_case
     team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107", "zone_boundary": "base"})
+    if prior:
+        save_approval(ports, team, KEY, prior, "docs-seat", None)
+    assert approved_commit(ports, team, KEY) == prior
     calls = []
 
     def wuji(args, repo):
@@ -47,7 +55,7 @@ def test_docs_land_approves_only_the_current_squash(
     ports.commit_header = Mock(return_value=(["parent"], ["Wuji-Squash-Of: source"]))
     ports.history_git = git
     ports.history.would_merge = Mock(return_value=SimpleNamespace(clean=True))
-    monkeypatch.setattr(documentation, "comment_only_squash", lambda *a: True)
+    monkeypatch.setattr(documentation, "comment_only_squash", lambda *a: comment_only)
     ports.docs_seat_squash = partial(membership.docs_seat_squash, ports)
     ports.output = Mock()
     queue = SimpleNamespace(note_docs_land=Mock())
@@ -60,7 +68,7 @@ def test_docs_land_approves_only_the_current_squash(
         exit_code = exc.code
 
     assert exit_code == expected_exit
-    assert calls == [SQUASH]
+    assert calls == expected_calls
     queue.note_docs_land.assert_called_once_with(team.root, "change-1", None)
     ports.error.assert_not_called()
     assert approved_commit(ports, team, KEY) == approved
