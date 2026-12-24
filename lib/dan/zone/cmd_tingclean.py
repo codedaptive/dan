@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dan.model.errors import GitError, ProcessError
 from dan.model.process import Result
+from dan.zone.idle_ting_store import idle_store_refusal
 from dan.zone.storage import children, is_dir
 
 WAIT_SECONDS = 10
@@ -22,18 +23,21 @@ def cmd_tingclean(args, *, ports) -> int:
         index = root / ".ccting"
         if ports.files.is_link(index):
             return _fail(f"{index} is a symlink; nothing removed")
-        if not _disposable(index, ports):
+        files = _disposable(index, ports)
+        if not files:
             print(f"tingclean: 0 bytes reclaimed from {index}")
             return 0
-        refusal = _unproven(root, index, ports) or _base_clone(root, ports)
+        recorded = "writer.pid" in ports.files.list_folder(index)
+        refusal = _unproven(root, index, recorded, ports) or _base_clone(root, ports)
     except GitError as error:
         return _fail(str(error).strip())
+    if not refusal and recorded:
+        refusal = _project_remove(root, ports) or _wait_for_writer(root, index, ports)
+        files = _disposable(index, ports)
+    elif not refusal:
+        refusal = idle_store_refusal(root, index, files, ports)
     if refusal:
         return _fail(refusal)
-    failure = _project_remove(root, ports) or _wait_for_writer(root, index, ports)
-    if failure:
-        return _fail(failure)
-    files = _disposable(index, ports)
     size = sum(ports.files.info(path, follow=False).size for path in files)
     for path in files:
         ports.files.remove(path)
@@ -46,13 +50,15 @@ def _fail(message):
     return 1
 
 
-def _unproven(root, index, ports):
-    """Why the index is not shown to be Ting's for this root, or None."""
+def _unproven(root, index, recorded, ports):
+    """Why Ting's .gitignore, or a recorded writer.pid, does not show the index to be this root's, or None."""
     record = _writer_record(index, ports) if _is_regular(index / "writer.pid", ports) else None
     if not _has_ting_ignore(index, ports):
         reason = ".gitignore is not Ting's"
+    elif not recorded:
+        return None
     elif record in (None, UNREADABLE):
-        reason = "writer.pid is missing or cannot be read"
+        reason = "writer.pid cannot be read"
     elif ports.files.resolve(record[1]) != ports.files.resolve(root):
         reason = f"writer.pid names {record[1]}"
     else:
