@@ -2,13 +2,16 @@
 """Record answers, fallback ownership and runner transitions."""
 import json
 import sys
+from dataclasses import replace
 
 import pytest
 from dan.model.process import Result
+from dan.paths.pid_started import pid_started
 from dan.zone.cmd_covered import cmd_covered
 from dan.zone.cmd_job_status import cmd_job_status
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_test_run import cmd_test
+from dan.zone.job_held import job_held
 
 
 @pytest.mark.parametrize("mode,code", [("missing", 5), ("stale", 7), ("no-beat", 9), ("hang", 8)])
@@ -101,17 +104,33 @@ def test_fallback_started_at_spawn(runner):
     p.files.ensure_folder(p.queue)
     p.files.lock(p.queue / ".runner.lock")
     runner.beat(1000)
-    p.proc.programs[sys.executable] = lambda call: (1, Result(0))
     start_job = p.proc.start_job
-    claimed, spawned = [], []
+    claimed, spawned, children, running, alive, held = [], [], [], [], [], []
+
+    def child(call):
+        ticket = call.env["CODETEAM_BUILDQ_TICKET"]
+
+        def inspect():
+            job = runner.jobs()[ticket]
+            running.append(job)
+            alive.append(p.proc.pid_alive(job["pid"], started=pid_started(job)))
+            table = lambda: {900: (job["pid"], 0.0), job["pid"]: (1, 0.0)}
+            held.append(job_held({"CODETEAM_BUILDQ_TICKET": ticket},
+                                 ports=replace(p, pid=900, read_table=table)))
+
+        p.clock.call_later(0, inspect)
+        return 10, Result(0)
+
+    p.proc.programs[sys.executable] = child
 
     def delayed_start(argv, **kwargs):
         job, = runner.jobs().values()
         claimed.append(job["started"])
         p.clock.sleep(5)
-        child = start_job(argv, **kwargs)
+        pid = start_job(argv, **kwargs)
+        children.append(pid)
         spawned.append(p.clock.now())
-        return child
+        return pid
 
     p.proc.start_job = delayed_start
     result = runner.repo.run(cmd_job_submit, "--", "true")
@@ -120,6 +139,9 @@ def test_fallback_started_at_spawn(runner):
     assert spawned[0] == claimed[0] + 5
     assert job["started"] == spawned[0]
     assert job["started"] != claimed[0]
+    assert len(running) == 1 and running[0]["state"] == "running" and running[0]["pid"] == children[0]
+    assert alive == [True]
+    assert held == running
 
 
 @pytest.mark.parametrize("scope", [False, True])
