@@ -18,6 +18,7 @@ from dan.program.landing import open_landing
     pytest.param("missing-crate", ("/docs/",), 0, 0, id="sparse-missing-crate"),
     pytest.param("missing-crate", ("/Cargo.toml", "/README.md"), 0, 0, id="sparse-workspace-root-only"),
     pytest.param("records-head", ("/docs/",), 0, 0, id="sparse-records-head"),
+    pytest.param("partner-base", ("/docs/",), 0, 0, id="sparse-partner-base-before-scratch"),
     pytest.param("failing-check", ("/docs/",), 3, 2, id="sparse-failing-check"),
     pytest.param("cctao", ("/docs/",), 0, 0, id="sparse-cctao-own-diff"),
     pytest.param("in-place", (), 0, 0, id="full-in-place"),
@@ -109,7 +110,8 @@ def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check
     manifest.write_text(
         f"repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path))}\nbase = \"main\"\n"
         f"[land]\nenabled = true\nroot_files = [\"Makefile\", \"team-root.toml\"]\n"
-        + ("" if case in ("cctao", "rules-missing") else f"check_command = [{json.dumps(str(script))}]\n")
+        + ("" if case in ("cctao", "rules-missing") else
+           f"check_command = {json.dumps([str(script)] + (['{base}'] if case == 'partner-base' else []))}\n")
     )
     trace = tmp_path / "git-trace.jsonl"
     if case == "local-changes":
@@ -134,7 +136,13 @@ def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check
     if case in ("cctao", "rules-missing"):
         monkeypatch.setattr(ports, "find_tool", lambda name: (str(script), ("PATH", "home")))
     team = ports.team(manifest)
-    team.save_wo({"wo": "R", "tree": str(top), "zone_boundary": base})
+    record = {"wo": "R", "tree": str(top), "zone_boundary": base}
+    if case == "partner-base":
+        record["zone"] = "land"
+        monkeypatch.setattr(ports, "request_partners", lambda team, zone, wo: ["shared"])
+        monkeypatch.setattr(ports, "wuji_base", lambda tree: base if Path(tree).resolve() == top.resolve()
+                            and not list(scratch.glob("dan-tool-check-*")) else None)
+    team.save_wo(record)
     before = subprocess.check_output(["git", "-C", str(repo), "worktree", "list", "--porcelain"], text=True)
 
     result = tool_check(ports, team, top, None if case == "no-request" else "R", [])
@@ -171,6 +179,8 @@ def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check
         assert not observed.exists()
         return
     seen = json.loads(observed.read_text())
+    if case == "partner-base":
+        assert base in seen["argv"]
     if case == "not-registered":
         assert not any(line.startswith("worktree ") and "dan-tool-check-" in line
                        for line in seen["worktrees"].splitlines())
