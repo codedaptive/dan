@@ -2,11 +2,10 @@
 """Background commands and hooks run in their own interpreter, including deferred imports."""
 import json
 import shlex
-import shutil
 
 import pytest
 
-from child_process import launch  # noqa: F401
+from child_process import forwarder, launch  # noqa: F401
 from entry_team import ROOT, entry_path
 
 pytestmark = pytest.mark.program
@@ -32,21 +31,6 @@ def test_periodic_command(tmp_path, launch, entry, output):
     assert result.returncode == 0 and output in result.stdout
     if entry.endswith("-continue"):
         assert "herdr:" in (script.parents[1] / "scratchpad/continue.log").read_text()
-
-
-@pytest.fixture(scope="module")
-def forwarder(tmp_path_factory):
-    tool = tmp_path_factory.mktemp("forwarder")
-    (tool / "bin").mkdir()
-    shutil.copy2(ROOT / "bin/codeteam-mail-forward", tool / "bin/codeteam-mail-forward")
-    shutil.copytree(ROOT / "lib/dan", tool / "lib/dan",
-                    ignore=shutil.ignore_patterns("__pycache__", "tests", "contracts"))
-    (tool / "bin/dan").symlink_to("../lib/dan")
-    (tool / "v2/bin").mkdir(parents=True)
-    note = tool / "v2/bin/codeteam2"
-    note.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$NOTES"\n')
-    note.chmod(0o755)
-    return tool / "bin/codeteam-mail-forward"
 
 
 @pytest.mark.parametrize("entry,hosts,output,exit_code,log_text,place,ssh_calls", [
