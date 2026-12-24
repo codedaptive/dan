@@ -10,7 +10,7 @@ from dan.fakes.team import RequestTeam
 from dan.testing.landing_folders import folder_case
 from dan.landing.landing import workspace
 from dan.landing.shared.cache import clean_dirs
-from dan.landing.shared.commands import BUILD_OUTPUT_DIRS, WARM_DIRS
+from dan.landing.shared.commands import WARM_DIRS
 from dan.landing.wo_trees.links import warm_clone
 from dan.model.process import Result
 from dan.testing.landing_folders import memory
@@ -155,10 +155,6 @@ def test_target_is_not_cloned_and_cargo_target_is():
     warm_clone(ports, TREE, "/dest")
     assert [Path(p.invocation.argv[-1]).name for p in ports.proc.processes.values()] == ["cargo-target", ".build"]
     ports.source_mtimes.assert_called_once_with(TREE, "/dest")
-
-
-def test_an_idle_tree_with_only_target_still_counts_as_build_output():
-    assert "target" in BUILD_OUTPUT_DIRS and "target" not in WARM_DIRS
 
 
 @pytest.mark.parametrize("explicit,cfg,window", [({}, {}, "600"), ({}, {"hang_min": 7}, "420"),

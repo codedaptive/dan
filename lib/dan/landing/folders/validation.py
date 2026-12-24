@@ -21,7 +21,8 @@ from dan.landing.landing.roots import lane_rec, test_folder, test_folders
 from dan.landing.landing.steps import no_check_judge, run_steps
 from dan.landing.landing.workspace import team_env
 from dan.landing.queue.units import root_run_step, unit_plan
-from dan.landing.shared.commands import BUILD_OUTPUT_DIRS, now
+from dan.landing.shared.commands import now
+from dan.paths.is_build_output import is_build_output
 from dan.paths.moves import folder_kind
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -176,9 +177,9 @@ def _walk(ports: LandingPorts, folder: Path, here: Path, rel: str, owned: list[s
     except OSError:
         return
     for entry in entries:
-        if entry.name.startswith(".") or entry.name in BUILD_OUTPUT_DIRS:
-            continue
         d = f"{rel}/{entry.name}" if rel else entry.name
+        if entry.name.startswith(".") or is_build_output(ports.git_index, str(folder), d):
+            continue
         if _inside(d, owned):
             continue
         if not _holds(d, owned) and test_folder(ports, folder, d, False):
