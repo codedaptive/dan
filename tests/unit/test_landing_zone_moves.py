@@ -4,11 +4,12 @@ from unittest.mock import Mock
 
 import pytest
 
-from dan.landing.land_files import MOVES_FILE
+from dan.landing.land_files import MOVES_FILE, PUBLISHED_MARK
 from dan.landing.moves import advance as moves_advance, publish, retry
 from dan.model.errors import JjError
 from dan.model.history import ZoneMove
 from dan.model.process import Result
+from dan.paths.landing import PUBLISHED_FILE
 from dan.program.landing_commands import commands
 
 
@@ -66,6 +67,78 @@ def test_zone_moves(landing_case, capsys, session, app_status, previous, app_lin
     if app_status == "conflicted":
         assert any(to == "Coord-app" and kind == "REQUEST" and "b/file" in text
                    for to, kind, text in team.notifications)
+
+
+@pytest.mark.parametrize(
+    "rows, on_branch, mark, published, expected",
+    [
+        pytest.param([("app", "L1")], set(), False, None,
+                     [({"zone/app"}, "zone/app"), ({"zone/web", "zone/ops"}, None)], id="row-not-moved"),
+        pytest.param([("app", "L1")], {"L1"}, False, None,
+                     [({"zone/app", "zone/web", "zone/ops"}, None)], id="row-moved"),
+        pytest.param([("app", "L1"), ("web", "L2")], set(), False, None,
+                     [({"zone/app"}, "zone/app"), ({"zone/web"}, "zone/web"), ({"zone/ops"}, None)],
+                     id="two-published-one-not"),
+        pytest.param([("app", "L1"), ("web", "L2")], set(), False, "web",
+                     [({"zone/app"}, "zone/app"), ({"zone/web", "zone/ops"}, "zone/web")], id="publish-names-other"),
+        pytest.param([("app", "L1")], {"L1"}, True, None,
+                     [({"zone/app", "zone/web", "zone/ops"}, None)], id="mark-branch-holds"),
+    ],
+)
+def test_move_zones_published_before_unpublished(landing_case, rows, on_branch, mark, published, expected):
+    ports, team = landing_case
+    team.m = {"base": "trunk", "land": {"orchestrator": "Orc-Dan"}}
+    team.zones = {"app": [], "web": [], "ops": []}
+    ports.files.write_text(team.dir / PUBLISHED_FILE, "".join(
+        json.dumps({"time": "2026-01-01T00:00:00Z", "commit": "C1", "change_id": zone,
+                    "zone": zone, "landed": landed}) + "\n" for zone, landed in rows
+    ))
+    if mark:
+        ports.files.write_text(team.dir / MOVES_FILE, json.dumps({"app": PUBLISHED_MARK + "failed-after-publish"}))
+    ports.history.squash_out = Mock(return_value=None)
+    ports.history.codeteam_ccwuji = Mock(return_value={})
+    ports.proc.programs["git"] = lambda request: (
+        0, Result(0 if request.argv[1] == "rev-parse" or request.argv[-2] in on_branch else 1)
+    )
+    ports.history.move_zones = Mock(side_effect=lambda repo, base, folders, **kwargs: {
+        key: ZoneMove("moved", {}, None, None, None) for key in folders
+    })
+
+    moves_advance.move_zones_onto(ports, team, "trunk", ["app", "web", "ops"], published=published)
+
+    calls = [(set(args[2]), kwargs["published"]) for args, kwargs in ports.history.move_zones.call_args_list
+             if args[2] or kwargs["published"] is not None]
+    assert calls == expected
+    unmoved = {f"zone/{zone}" for zone, landed in rows if landed not in on_branch}
+    assert all(not ((folders - {named}) & unmoved) for folders, named in calls)
+
+
+@pytest.mark.parametrize(
+    "on_branch, app_value",
+    [
+        pytest.param(set(), PUBLISHED_MARK + "failed-after-publish", id="row-not-on-branch"),
+        pytest.param({"L1"}, "failed-after-publish", id="row-on-branch"),
+    ],
+)
+def test_move_published_zones_raise_marks_owed(landing_case, on_branch, app_value):
+    ports, team = landing_case
+    team.v55 = True
+    team.m = {"base": "trunk", "land": {"orchestrator": "Orc-Dan"}}
+    team.zones = {"app": [], "web": []}
+    ports.files.write_text(team.dir / PUBLISHED_FILE, json.dumps(
+        {"time": "2026-01-01T00:00:00Z", "commit": "C1", "change_id": "app", "zone": "app", "landed": "L1"}
+    ) + "\n")
+    ports.history.squash_out = Mock(side_effect=JjError("offline"))
+    ports.proc.programs["git"] = lambda request: (
+        0, Result(0 if request.argv[1] == "rev-parse" or request.argv[-2] in on_branch else 1)
+    )
+
+    with pytest.raises(SystemExit) as exited:
+        publish.move_published_zones(ports, team, "web", "C2", "land")
+
+    assert exited.value.code == 1
+    record = json.loads(ports.files.read_text(team.dir / MOVES_FILE))
+    assert (record["app"], record["web"]) == (app_value, PUBLISHED_MARK + "failed-after-publish")
 
 
 @pytest.mark.parametrize(

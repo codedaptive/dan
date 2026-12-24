@@ -12,8 +12,6 @@ from dan.landing.land_files import (
     MOVES_FILE,
     PUBLISHED_MARK,
 )
-from dan.landing.review.publications import published_rows
-from dan.landing.shared.commands import git
 from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -90,27 +88,6 @@ def unmoved_published(record: dict) -> list[str]:
     """The zones a MOVES_FILE record marks as published and not moved (a value starting PUBLISHED_MARK), in record
     order."""
     return [zone for zone, value in record.items() if isinstance(value, str) and value.startswith(PUBLISHED_MARK)]
-
-
-def zone_holds_published(ports: LandingPorts, team: Team, zone: str) -> bool:
-    """Whether team.repo's zone/<zone> branch already holds the zone's newest published squash: the last of
-    published_rows with this zone, landed at its `landed` commit (its `commit` when it has none), is an ancestor of
-    refs/heads/zone/<zone> (git merge-base --is-ancestor exits 0). A zone with no such row, a row with neither commit,
-    a nonzero exit or an OSError (a missing repo, or git that cannot run) answers False. move_zones_onto and
-    move_published_zones drop such a zone's stale published mark, so it moves as a plain move."""
-    rows = [row for row in published_rows(ports, team) if row.get("zone") == zone]
-    landed = rows[-1].get("landed", rows[-1].get("commit")) if rows else None
-    if not landed:
-        return False
-    try:
-        return (
-            git(
-                ports, team.repo, "merge-base", "--is-ancestor", landed, f"refs/heads/zone/{zone}", check=False
-            ).returncode
-            == 0
-        )
-    except OSError:
-        return False
 
 
 def mark_published_moves(ports: LandingPorts, team: Team, zones: list[str]) -> None:

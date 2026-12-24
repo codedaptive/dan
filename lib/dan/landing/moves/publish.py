@@ -13,6 +13,7 @@ from dan.landing.land_files import (
 )
 from dan.landing.moves.locks import moves_run_lock
 from dan.landing.moves.move_zone_name import move_zone_name
+from dan.landing.moves.owed_published import owed_published
 from dan.landing.shared.commands import die, git
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
@@ -20,24 +21,24 @@ from dan.ports.team import LandingTeam as Team
 
 
 def move_published_zones(ports: LandingPorts, team: Team, zone: str, change: str, step: str) -> None:
-    """A publish's zone moves (§9): every v55 zone moves onto base (but one a landing holds, one already at base, or one
-    ccwuji refused under an unchanged refused_key; while `zone` is such a refused one, only the zones the record marks
-    published move), naming move_zone_name(`zone`), the publishing change's, as the published one (none for a
-    `docs:<request>` key: its zone moves plainly with the rest), and each other zone the record marks published (a
-    batch's member zones, marked by mark_published_moves) alone, as published (move_zones_onto). The publish stands when
-    the moves raise. A JjError, ValueError or OSError exits 1 with `{step} {change}: moves after the publish failed:
-    ...` (any other exception propagates): one snapshot of which zones move (zone_movers: a zwt folder or a zone/<zone>
-    branch) decides both parts of MOVES_FILE, the failures, conflicted and refused moves and published marks it held for
-    zones with neither (folderless_failures, reading the record through moves_record, so one that is missing or not a
-    JSON object counts as empty) and "failed-after-publish" for every zone that moves, carrying PUBLISHED_MARK for
-    `zone` and for each zone the record already marked (unmoved_published) whose branch does not yet hold its newest
-    published squash (zone_holds_published), for the next queue-run pass, saved through save_moves_record, which keeps a
-    value another writer recorded since that read where this call keeps none or the value carries PUBLISHED_MARK and
-    this call's does not. move_zones_onto itself first saves every zone it is about to move as "failed-after-publish"
-    (PUBLISHED_MARK for the published and marked ones), so a command that dies mid-moves, which this failure path does
-    not catch, leaves them for retry_zone_moves. A publish cleans no zone folder's build output (SPEC-build-output-clean
-    §2). queue_zone_moves calls it, or moves_after_lock once the landing lock is released and before its command
-    returns."""
+    """A publish's zone moves (§9): every v55 zone moves onto base (but one a landing holds, one already at base, or
+    one ccwuji refused under an unchanged refused_key; while `zone` is such a refused one, only zones owed a publish
+    move proceed), naming move_zone_name(`zone`) as the published one (none for a `docs:<request>` key), and moving
+    each other zone owed a publish move alone, as published (move_zones_onto). The publish stands when the moves raise.
+    A JjError,
+    ValueError or OSError exits 1 with `{step} {change}: moves after the publish failed: ...` (any other exception
+    propagates): one snapshot of which zones move (zone_movers: a zwt folder or a zone/<zone> branch) decides both parts
+    of MOVES_FILE, the failures, conflicted and refused moves and published marks it held for zones with neither
+    (folderless_failures, reading the record through moves_record, so one that is missing or not a JSON object counts as
+    empty) and "failed-after-publish" for every zone that moves, carrying PUBLISHED_MARK for `published` and each
+    zone owed a publish move (owed_published: marked or published, its branch missing its newest published squash)
+    for the next queue-run pass, saved through save_moves_record, which
+    keeps a value another writer recorded since that read where this call keeps none or the value carries PUBLISHED_MARK
+    and this call's does not. move_zones_onto itself first saves every zone it is about to move as
+    "failed-after-publish" (PUBLISHED_MARK for the published and marked ones), so a command that dies mid-moves, which
+    this failure path does not catch, leaves them for retry_zone_moves. A publish cleans no zone folder's build output
+    (SPEC-build-output-clean §2). queue_zone_moves calls it, or moves_after_lock once the landing lock is released and
+    before its command returns."""
     with moves_run_lock(ports, team):
         published = move_zone_name(zone)
         try:
@@ -50,14 +51,7 @@ def move_published_zones(ports: LandingPorts, team: Team, zone: str, change: str
             movers = set(zone_movers(ports, team, zones, folders))
             path = team.dir / MOVES_FILE
             previous = moves_records.moves_record(ports, path)
-            marked = {
-                published,
-                *(
-                    z
-                    for z in moves_records.unmoved_published(previous)
-                    if not moves_records.zone_holds_published(ports, team, z)
-                ),
-            }
+            marked = {published, *owed_published(ports, team, previous, movers)}
             kept = folderless_failures(zones, movers, previous)
             kept |= {z: (PUBLISHED_MARK if z in marked else "") + "failed-after-publish" for z in movers}
             moves_records.save_moves_record(ports, path, kept, previous)

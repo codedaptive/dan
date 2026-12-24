@@ -19,6 +19,7 @@ from dan.landing.land_files import (
     PUBLISHED_MARK,
 )
 from dan.landing.moves.move_decision import move_decision
+from dan.landing.moves.owed_published import owed_published
 from dan.landing.review.fixes import carry_fixes
 from dan.model.history import ZoneMove
 from dan.ports.landing import LandingPorts
@@ -31,13 +32,13 @@ def move_zones_onto(
     """§9.2-9.3: move each of these zones that has a folder or a zone/<zone> branch (zone_movers; no folder is made for
     one with none) onto base, act on each result and return zone -> decision. `published` is the bare name of the zone
     just published (None when none is known); the main move_zones call names it as "zone/<published>" (None for None).
-    A zone other than
-    `published` that the previous record marks as published and not moved (unmoved_published: a failed publish's moves,
-    or mark_published_moves for a batch's member zones) is moved first, alone, in a call that names it as the published
-    zone, unless its branch already holds its newest published squash (zone_holds_published: the mark is stale and it
-    moves as any other zone); the main call holds every other zone that moves, except a held or backed-off one (next). A zone whose squash a
-    running landing holds (held_zones) is in no call and not widened: it is kept as "later", with PUBLISHED_MARK when it
-    is `published` or marked, and printed and told once, until the landing lets it go. Every call passes
+    A zone other than `published` owed a publish move (owed_published: marked in the previous record or with a
+    published row, and its branch not holding its newest published squash) moves first, alone, named as the published
+    zone. It is never in another call's --move. The main call holds every other zone that moves, except a held or
+    backed-off one.
+    A zone whose squash a running landing holds (held_zones) is in no call and not widened: it is kept as "later",
+    with PUBLISHED_MARK when it is `published` or owed a publish move, and printed and told once, until the landing
+    lets it go. Every call passes
     move_zones a try_lock (hold_checked): after a zone's ZIT lock it takes the zone's landing-hold lock and reads the
     landing record again, and puts the zone off when a running landing now holds its squash; such a zone is kept and
     printed as a held one is. The hold lock is held until move_zones returns; the folder widen, report_moved_zone and
@@ -102,9 +103,7 @@ def move_zones_onto(
         if (reason := unkept_approval(ports, team, key.removeprefix("zone/"), squashes[key], commits[key]))
     }
     kept = moves_publish.folderless_failures(zones, set(movers), previous)
-    unmoved = [
-        z for z in moves_records.unmoved_published(previous) if not moves_records.zone_holds_published(ports, team, z)
-    ]
+    unmoved = owed_published(ports, team, previous, movers)
     held = moves_records.held_zones(ports, team) & set(movers)
     decisions = dict.fromkeys(held, "later")
     notes = {}
