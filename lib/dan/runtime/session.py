@@ -253,8 +253,6 @@ class Session(
         self.link_team_skills = partial(link_team_skills, ports)
         self.TOOL_DIR = ports.checkout
         self.TOOL = self.TOOL_DIR / "bin" / "codeteam"
-        self.COMPACT_AFTER_H = float(ports.env.get("CT_COMPACT_HOURS", "3"))
-        self.EXIT_AFTER_H = float(ports.env.get("CT_EXIT_HOURS", "1"))
         self.SWAP_IDLE_MIN = float(ports.env.get("CT_SWAP_IDLE_MIN", PATROL_IDLE_MIN))
         self._terminal_launch_lock = Lock()
         self.preflight_lookup = partial(preflight_lookup, progress=lambda: ports.stderr())
