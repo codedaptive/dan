@@ -8,6 +8,7 @@ import contextlib
 import json
 import os
 from dan.model.errors import ProcessError
+from dan.paths.old_stored_names import OLD_STORED
 import threading
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
@@ -80,7 +81,7 @@ def test_collect_multiple_queues(tmp_path, monkeypatch, source):
 
 class QueueCollectTests(QueueReadCase):
     """collect() over a fixture run/ folder: the snapshot's builds["queues"], the job fields that never reach the
-    snapshot, CODETEAM_QUEUE_DIR and CODETEAM_QUEUE_CONF, and the deck writing nothing under run/."""
+    snapshot, CCDAN_QUEUE_DIR and CCDAN_QUEUE_CONF, and the deck writing nothing under run/."""
 
     def setUp(self):
         super().setUp()
@@ -291,7 +292,7 @@ def test_collect_blocked_sources(tmp_path, request, row):
         assert snap["volume"]["free_gb"] is None
         assert "volume: no answer in 0 s" in snap["errors"]
     elif row == "herdr":
-        assert "herdr codeteam: no answer in 0 s" in snap["errors"]
+        assert f"herdr {OLD_STORED.session}: no answer in 0 s" in snap["errors"]
     else:
         assert (calls.count("volume"), calls.count(("pane", "list")), calls.count(("agent", "list"))) == (1, 1, 1)
 

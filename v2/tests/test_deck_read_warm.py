@@ -13,20 +13,24 @@ class CollectTests(CollectReaderCase):
     """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
 
     def test_read_warm(self):
+        new, old = "ccdan-warm.lock", "codeteam-warm.lock"
         rows = [
-            ("no lock", None, None, {777}, None),
-            ("no lock, pids unknown", None, None, None, None),
-            ("a live holder is held with its elapsed time", "lock", None, {777}, {"state": "held", "elapsed_s": 100}),
-            ("a dead holder", "lock", None, set(), None),
-            ("unreadable holder with known pids, 900 s old", "", NOW - 900, set(), None),
-            ("unreadable holder with known pids, 60 s old", "", NOW - 60, set(), None),
-            ("pids unknown (ps failed): a held-format lock shows ?", "lock", None, None, {"state": "?"}),
+            ("no lock", new, None, None, {777}, None),
+            ("no lock, pids unknown", new, None, None, None, None),
+            ("a live holder is held with its elapsed time", new, "lock", None, {777},
+             {"state": "held", "elapsed_s": 100}),
+            ("a live holder under the old lock name is held", old, "lock", None, {777},
+             {"state": "held", "elapsed_s": 100}),
+            ("a dead holder", new, "lock", None, set(), None),
+            ("unreadable holder with known pids, 900 s old", new, "", NOW - 900, set(), None),
+            ("unreadable holder with known pids, 60 s old", new, "", NOW - 60, set(), None),
+            ("pids unknown (ps failed): a held-format lock shows ?", new, "lock", None, None, {"state": "?"}),
         ]
-        for i, (name, text, mtime, alive, want) in enumerate(rows):
+        for i, (name, lock, text, mtime, alive, want) in enumerate(rows):
             wt = self.root / f"wt-{i}"
             (wt / ".git").mkdir(parents=True)
             if text is not None:
-                path = wt / ".git" / "codeteam-warm.lock"
+                path = wt / ".git" / lock
                 path.write_text(text if text != "lock" else json.dumps(
                     {"pid": 777, "team": "tessa", "session": None, "worktree": str(wt), "tool": "warm",
                      "since": int(NOW - 100)}))
