@@ -173,7 +173,7 @@ event (argv[1]):
             detached, and never waits for it (ccwuji_snapshot.py).
   start     SessionStart (startup, resume, compact). The zone brief, including the handoff
             line, is also shown for a whole-repo lane. An unwalled whole-repo lane's
-            brief names the test route selected by route_for_tests and the main refusals;
+            brief names the test route selected by proving_route and the main refusals;
             its fence and subagent rule remain off. For the orchestrator and designer
             after a compaction, show the product's charter.
   subagent  SubagentStart. The zone rule for every agent the lane starts.
@@ -189,7 +189,7 @@ caller's own when its home is the resolved parent of `CLAUDE_CODE_TMPDIR`. Anoth
 home belongs to a seat only when the team session named by the home folder has a
 matching resolved home; otherwise access is refused. The same own/team handoff table
 applies, with that seat as target: a team-role seat may read another seat's handoff,
-but may not write it. Subagents are narrowed by their agent type; a missing type or a
+including an external assistant's old handoff, but may not write it. Subagents are narrowed by their agent type; a missing type or a
 raising access check refuses. Editor Read is checked; Grep is not. Shell read checks
 include redirects and option values, and refuse unresolved ledger words and patterns
 past the glob cap.
