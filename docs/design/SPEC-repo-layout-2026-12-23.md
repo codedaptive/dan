@@ -139,8 +139,10 @@ House design rule 1: the lowest kit that covers every caller.
   unknown keys. `place(layout, path)` returns a `Placement` with `inside`, the broken `rule`, the deepest `root`,
   its `allowed` kinds and globs, and `output`. Entries matching the same root combine their kinds in file order;
   `output` is true if an output glob of any containing root matches, even when a deeper root governs placement.
-- **Built so far:** the pure reader and matcher have landed. The guard, landing checks and drift reporting below are
-  not supplied by this matcher alone.
+- **Built so far:** the pure reader and matcher and the landing checks at `tool-check`, squash and landing have
+  landed. `codeteam-land layout` reports tracked-file drift on the base, and `--all` also checks untracked files in
+  zone folders. The command does not yet report manifest entries without a layout place; the guard and patrol are
+  separate callers.
 - **The callers:** land (G1 through `tool-check`, G4, G6, and the `layout` verb), hooks (the zone guard's write and
   after-call checks) and loop (patrol's daily drift report). Each reads the file through its own `Files` port and
   lists paths through its own git port.

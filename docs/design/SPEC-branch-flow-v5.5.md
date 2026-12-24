@@ -48,7 +48,13 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 deepest folder in its path named `unit`, `integration` or `validation` (`dan.paths.moves.folder_kind`). A file under
 none of these folders runs as a unit test. A marker in the file never sets its group, so a suite in a folder with no
 group name, such as `lib/dan/contracts/`, runs as unit tests whatever it is marked. To run a test as a zone
-integration test, put it in an `integration` folder; never mark it.
+integration test, put it in an `integration` folder; never mark it. Landing's repository test steps select only
+files in the requested group, including on a narrowed run. A test root whose folder names another group is omitted
+from that group's plan. A step whose record says `NO TESTS` is reported as `NO TESTS`, not as a failure.
+
+When a landing test root is a package, each direct child containing a git-tracked `Package.swift`, `Cargo.toml`
+or `pyproject.toml` is also a test root, subject to the same skip and reach selection. This includes Swift child
+packages as well as Rust and Python packages.
 
 ## 3. Folders and indexes
 
@@ -250,6 +256,10 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
    - A changed file in no zone's scope reaches no kit, except a `Cargo.lock`, which reaches the kits holding the crates it changes; a contract file adds its consumers' kits. Bob, 2026-11-21 (D615, creator #8297): "integration tests only the changed kit and the kits that touch it, never every kit".
 3. **G7, integration tests.** Nagatha runs the integration tests once, for the union of the batch's changed functions. No slow tests. Nothing else lands meanwhile.
    - **It waits in the build queue** (Bob, via creator #3605). G7's combined tests run under one `codeteam-slot --always` allocation, on the host that runs them, shared by Dan 1.x and 2.x. The time spent waiting is recorded apart from the run time. A tool nested inside holds that one allocation and never takes a second (zone SPEC, `bin/codeteam-slot`). When the slot ends with its own exit (7, 2 or 4, with its `ccdan slot:` line) and the tests never started, G7 does not run unqueued. The step's outcome is `QUEUE FAULT`, not a test failure: it is retried like an error, and no squash is sent back for it. A 7 whose line says the tests started and were stopped (the runner reaped the slot) is `QUEUE FAULT` too, with `started` in its record and `slot_stopped: true` on the step's result and its Stage 2 row. The slot never runs them twice itself. G7's run is tests, which a second run does not harm, so the step's retry runs them again (ADR 2018, amendment 1).
+   - **A rerun tool fault is not a verdict.** If a combined-test rerun cannot establish which required test IDs ran,
+     or its job or test record is broken or missing, landing does not attribute the fault to a squash or send one back.
+     The landing remains waiting for a verdict and the tool fault is reported. An incomplete or faulted Jin recheck
+     likewise remains unproven; unrun tests are not recorded as passes.
    - Fail: each failure is traced, by file and line, to the zone that owns the failing code, and only that zone's squash goes back to it, with the same change ID and the failures. Integration goes back to origin (`jj bookmark set integration -r <origin> --allow-backwards`), the script merges the rest of the batch again in the same order, and the rest lands through G8 (Bob: "the rest lands through G8"). When the failing step is a compile or check step, the rest runs that step once more before G8, since a blame by file can name the wrong squash and leave the cause in the batch; if it fails again, it is traced and sent back as above. Test steps are not rerun (Bob, 2026-11-27, via creator #20149, on Orc-Moot #13797: a develop that did not compile was published). On a team whose history is `ccwuji`, the rest runs G7 again in full (§11, "What a publish runs"). G9 tests the new origin commit as Stage 7 step 1 says: when a landing since the last passing run changed product code or a validation test.
    - **On a team that tests through ccjin** (creator #28865, REQUIRED; Orc-Codeteam-jj #28867; Coord-land #28999). At tessera, G7 sent parity's squash back for a failure in a tessera-server check that ccjin marked flaky, though the squash changed only test strings that binary never compiles. The next G7 then answered that check from the failed receipt without running it. Three rules hold for G7's ccjin checks, before any failure is traced:
      1. **A `flaky` check runs once more.** A check whose run ends `flaky` (SPEC-jin §9: a test failed, then passed on ccjin's own rerun), where flaky does not count for it, runs once more on the same tree with `ccjin run --fresh <check>` before the verdict. That run's verdict stands: `proven` is a pass, and `failed`, or `flaky` again, is a failure, traced as below. There is no third run.
