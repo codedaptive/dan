@@ -1,6 +1,7 @@
 """In-memory runtime fixtures, selector helpers and independent hook fixtures."""
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -463,3 +464,20 @@ def shallow_stack():
         yield
     finally:
         sys.setrecursionlimit(previous)
+
+
+def _assert_make_with_lead(lines):
+    walls = next(line for line in lines if "every agent you start" in line)
+    assert "on the lead's granted turn" in walls
+    assert "normally through its test-runner" in walls
+    assert "never run tests or checks of their own" in walls
+    for line in lines:
+        if re.search(r"make zone-(test-one|check|test(?![-\w]))", line):
+            assert "the lead" in line.lower()
+            assert "test-runner" in line
+            assert not re.search(r"(writer|coder)s? (may|can|also|will|run|start)", line)
+
+
+@pytest.fixture
+def assert_make_with_lead():
+    return _assert_make_with_lead
