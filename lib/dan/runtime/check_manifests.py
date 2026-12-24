@@ -6,6 +6,7 @@ from pathlib import Path
 from dan.manifest import reader
 from dan.manifest.branch_lines import branch_lines
 from dan.manifest.check_branches import check_branches
+from dan.manifest.v54_refusal import v54_refusal
 from dan.model.errors import FileError, JjError, ManifestError, TextError
 from dan.paths.program_name import program_name
 from dan.ports.session import ManifestPorts
@@ -46,6 +47,9 @@ def _check(ports: ManifestPorts, m: Path, overlaps: list[str]) -> str | None:
         overlaps.extend(owns_overlaps(m.name, manifest, text))
     except Exception as e:
         overlaps.append(f"WARNING {m.name} (overlap scan): {type(e).__name__}: {e}")
+
+    if (line := v54_refusal(manifest)) is not None:
+        return f"{m.name} ({program_name('codeteam')}): {line}"
 
     what = "branches"
     try:
