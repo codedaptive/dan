@@ -4,7 +4,7 @@ adopts its process when the command line shows it is this seat's Claude Code, an
 import os
 from types import SimpleNamespace
 
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.errors import HerdrError
 from dan.model.team import Session
 

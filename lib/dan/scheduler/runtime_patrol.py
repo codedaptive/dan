@@ -1,12 +1,16 @@
 """Runtime.patrol: v1's and v5's patrol checks, their new findings sent to the orchestrator, and the milestone
 summary riding along to the designers."""
+from pathlib import Path
+
 from dan.lists.reports import milestone_lines
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.patrol import TEXT
 from dan.patrol.findings import findings
+from dan.patrol.layout_drift_report import layout_drift_report
 from dan.patrol.record import record
 from dan.patrol.review_waits import review_waits
 from dan.policy.review_requests import review_requests
+from dan.policy.unanswered_requests import DAY_S
 from dan.team.seat_list_ids import seat_list_ids
 from dan.team.task_list_env import milestones_list_id
 
@@ -57,6 +61,24 @@ def _milestones(self, meta, now):
         self.log(f"patrol milestones skipped: {type(e).__name__}: {e}")
 
 
+def _layout_drift(self, meta, now):
+    """Replace the daily layout report and notify the orchestrator only when it lists drift."""
+    try:
+        if now - meta.get("layout_drift_at", 0) < DAY_S:
+            return
+        t = self.ports.ledger.patrol_team(self.team)
+        report = t.ledger("orc") / "reports" / "layout-drift.md"
+        worktrees = {name: self.team.data.root / "zwt" / name for name in self.team.team_json()["lanes"]}
+        lines = layout_drift_report(self.ports.files, self.ports.git, Path(t.repo), t.base, worktrees, report)
+        meta["layout_drift_at"] = now
+        if lines:
+            self.store.add("general", "codeteam", "NOTE", seat_name(self.team.data.manifest, "orchestrator"), "orc",
+                           f"LAYOUT DRIFT (codeteam, riding along): {len(lines)} line(s) in {report}", ride=True)
+            self.log(f"patrol: {len(lines)} layout drift line(s) riding along to the orchestrator")
+    except Exception as e:
+        self.log(f"patrol layout drift skipped: {type(e).__name__}: {e}")
+
+
 def patrol(self, status, st, now):
     """v1's patrol checks (idle or asleep lanes with queued requests, dead leads (by their own records), blocked, retry-wait, quiet, handed-back and not-found leads, serial leads, branches outside
     the rule) and v5's (stalled work orders, waiting reviews, a team idle with open work, a landing refusal in the
@@ -65,7 +87,7 @@ def patrol(self, status, st, now):
     next prompt (decision 44). A reviewer with reviews waiting gets a REQUEST the first time and as the oldest
     passes 4, 8, 16 and 32 h. A dead lead and a team idle with open work tell Bob as well. A team with
     `[v2] status_lists` on also sends its task lists' "LISTS: " exception lines, which only ride along (once when first seen, again only after one clears and returns), never wake,
-    and each designer gets the milestone summary riding along when it changes."""
+    and each designer gets the milestone summary riding along when it changes. Layout drift is reported daily."""
     every = getattr(self.team, "patrol_min", 0)
     if not every:
         return
@@ -75,12 +97,13 @@ def patrol(self, status, st, now):
     meta["at"] = now
     try:
         lines = findings(self.ports, self.team, status, st, self.store, now, self.log)
-    except Exception as e:      # a patrol must never stop the loop
+    except Exception as e:
         self.log(f"patrol skipped: {type(e).__name__}: {e}")
         return
     new = record(self.files, self.clock, self.team.dir / "patrol.json", lines, now)
     _review_requests(self, meta, now)
     _milestones(self, meta, now)
+    _layout_drift(self, meta, now)
     if not new:
         return
     wake, rest = patrol_wakes(new)

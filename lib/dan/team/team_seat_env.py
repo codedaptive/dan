@@ -2,7 +2,7 @@
 import json
 from dataclasses import replace
 
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.team import Session
 from .team_session_env import apply_overrides
 from .launch_agent import launch_agent

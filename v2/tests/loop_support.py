@@ -181,6 +181,7 @@ class DiskTeam(Team, FakeTeam):
     session = FakeTeam.session
     held = FakeTeam.held
     write_launch_script = FakeTeam.write_launch_script
+    launch_refusal = None
     cap = 16
 
     def keep_awake(self):

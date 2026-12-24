@@ -68,7 +68,7 @@ def test_stop_retry_uses_exact_doubling_deadlines(seat):
 def test_clear_then_resume_stamps_follow_prompt(seat):
     clock, rt, s = seat
     st = {"a": {"identity": {"pid": 1, "birth": "one"}}}
-    for cmd in ("/clear", "/seat-resume seat/demo/a/handoff"):
+    for cmd in ("/clear", "/seat-resume a"):
         mid = rt.store.add("runtime", "codeteam", "RUNTIME", "A", "a", cmd)
         rt.deliver(s, mid, st)
         assert st["a"]["delivered_at"] == clock.now()
@@ -76,7 +76,7 @@ def test_clear_then_resume_stamps_follow_prompt(seat):
         assert rt.store.get(mid)["state"] == "delivered"
         assert st["a"]["cleared_at"] == 10000.003
         clock.sleep(50)
-    assert rt.herdr.prompts == [("a", "/clear"), ("a", "/seat-resume seat/demo/a/handoff")]
+    assert rt.herdr.prompts == [("a", "/clear"), ("a", "/seat-resume a")]
 
 
 def test_lock_excludes_second_loop_and_heartbeat_follows_tick(tmp_path):

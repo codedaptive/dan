@@ -279,10 +279,40 @@ def no_live_teams(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def memory_check():
+    from dan.testing.commands import MemoryCheckTable
+
+    seats = {"orc": "repo-orchestrator", "lead": "request-lead", "peer": "request-lead", "runner": "test-runner"}
+    access = {
+        "repo-orchestrator": {"repo": "read-write", "central": "read-write", "handoff": "team"},
+        "repo-designer": {"repo": "read-write", "central": "read-write", "handoff": "team"},
+        "request-lead": {"repo": "read-write", "central": "none", "handoff": "own"},
+        "test-runner": {"repo": "none", "central": "none", "handoff": "none"},
+        "test-writer": {"repo": "none", "central": "none", "handoff": "none"},
+    }
+    return lambda seat: MemoryCheckTable(seat, seats, access, manifest="/scratch/team.toml")
+
+
+@pytest.fixture
 def memory_verbs():
+    from unittest.mock import Mock
+
+    from dan.fakes.memory_catalog import FakeMemoryCatalog
+    from dan.fakes.seat_roles import FakeSeatRoles
     from dan.fakes.team_memory import FakeTeamMemory
+    from dan.model.allows import allows
     from dan.model.team_memory_error import TeamMemoryError
+    from dan.seat.seat_memory_access import seat_memory_access
     from dan.testing.commands import SayTeam, commands
+
+    policy = {
+        "repo-orchestrator": {"repo": "read-write", "central": "read-write", "handoff": "team"},
+        "spec-guard": {"repo": "read-write", "central": "none", "handoff": "own"},
+        "zone-coordinator": {"repo": "read-write", "central": "none", "handoff": "own"},
+        "spec-guard-check": {"repo": "none", "central": "none", "handoff": "none"},
+        "test-runner": {"repo": "none", "central": "none", "handoff": "none"},
+    }
+    default_roles = {"orc": "repo-orchestrator", "kong": "spec-guard"}
 
     class DownMemory:
         def fail(self, *args, **kwargs):
@@ -290,20 +320,100 @@ def memory_verbs():
 
         write_handoff = handoff = decide = decisions = set_milestone_status = milestone_status = open_questions = fail
 
-    def build(session="orc", memory=None, down=False):
+    class UntouchedMemory:
+        def fail(self, *args, **kwargs):
+            raise AssertionError("central memory accessed")
+
+        handoff = write_handoff = decide = decisions = set_milestone_status = milestone_status = fail
+
+    def build(session="orc", memory=None, down=False, roles=None, table=None, central=None):
         loop.clock.wall_ns = 1_767_225_600_000_000_000
-        output = []
+        output, checks = [], []
         env = {} if session is None else {"CODETEAM_SESSION": session}
-        ports = commands(env=env, out=output.append)
+        seat_roles = FakeSeatRoles(default_roles if roles is None else roles)
+        catalog = FakeMemoryCatalog(policy if table is None else table)
+
+        def check(scope, kind, action, *, target=None, agent=None):
+            held = seat_memory_access(seat_roles, catalog, env, kind, scope, target=target, agent=agent)
+            role = seat_roles.role(session) if session is not None else None
+            rule = f"role={role} kind={kind} scope={scope} needed={action} held={held}"
+            if target is not None:
+                rule += f" target={target}"
+            answer = None if allows(held, action) else rule
+            checks.append(answer)
+            return answer
+
+        ports = commands(env=env, out=output.append, err=output.append, memory_check=Mock(wraps=check))
         team = SayTeam()
+        original_session = team.session
+        extra_seats = {key: SimpleNamespace(key=key, display=key.title()) for key in ("runner", "checker", "missing")}
+        team.session = lambda name: extra_seats.get(name) or original_session(name)
         team.team_json = lambda: team.t.m
         team.ports.seats.launch_target = lambda team, key, resume_sid=None: SimpleNamespace(
             session_dir=loop.root / "launch-target" / f"{key}-session"
         )
         team.memory = DownMemory() if down else memory if memory is not None else FakeTeamMemory()
-        return SimpleNamespace(ports=ports, team=team, output=output)
+        if central == "missing":
+            from functools import partial
+            from codeteam2.lazy_team_memory import LazyTeamMemory
+            from dan.program.team_memory import central_memory
+
+            path = loop.root / "machine.toml"
+            loop.write(path, '[memory.policy]\ncatalog = "/scratch"\n')
+            team.central_memory = LazyTeamMemory(partial(central_memory, "team", loop.root, path,
+                                                        repo_url=None, files=loop.files))
+        else:
+            team.central_memory = FakeTeamMemory(central=True) if central else UntouchedMemory()
+        return SimpleNamespace(ports=ports, team=team, output=output, checks=checks)
 
     return build
+
+
+@pytest.fixture
+def memory_refusal():
+    from unittest.mock import Mock, patch
+    from dan.fakes.team_memory import FakeTeamMemory
+
+    def verify(s, command, args, verb, check_args, check_kwargs=None):
+        from dan.model.decision import Decision
+        from dan.model.milestone_status import MilestoneStatus
+
+        memory = s.team.memory
+        memory.decide(Decision("existing", "2025-12-31", "kong", "existing decision"))
+        memory.set_milestone_status(MilestoneStatus("2025-12-31", "kong", "existing status"))
+        before = (memory.handoff("orc"), memory.handoff("kong"), memory.decisions(replaced=True),
+                  memory.milestone_status())
+        central = s.team.central_memory
+        if isinstance(central, FakeTeamMemory):
+            central.decide(Decision("central", "2025-12-31", "orc", "central decision"))
+            central.set_milestone_status(MilestoneStatus("2025-12-31", "orc", "central status"))
+            central_before = (central.decisions(replaced=True), central.milestone_status())
+        else:
+            central_before = None
+        files = {path: loop.files.read_bytes(path) for path in loop.files.walk_files(loop.root)}
+        methods = ("handoff", "write_handoff", "decisions", "decide", "milestone_status", "set_milestone_status")
+        spies = {name: Mock(wraps=getattr(memory, name)) for name in methods}
+        central_spies = {name: Mock(wraps=getattr(central, name)) for name in methods}
+        file_spies = {name: Mock(wraps=getattr(loop.files, name)) for name in ("exists", "read_text", "read_bytes")}
+        with patch.multiple(memory, **spies), patch.multiple(central, **central_spies), patch.multiple(loop.files, **file_spies):
+            with pytest.raises(SystemExit) as exc:
+                command(s.ports, s.team, None, args)
+            assert all(not spy.called for spy in spies.values())
+            assert all(not spy.called for spy in central_spies.values())
+            assert all(not spy.called for spy in file_spies.values())
+        assert isinstance(exc.value.code, str) and exc.value.code.startswith(f"codeteam2 {verb}:")
+        assert s.checks[-1] in exc.value.code
+        s.ports.memory_check.assert_called_once_with(*check_args, **(check_kwargs or {}))
+        assert (memory.handoff("orc"), memory.handoff("kong"), memory.decisions(replaced=True),
+                memory.milestone_status()) == before
+        if central_before is not None:
+            assert (central.decisions(replaced=True), central.milestone_status()) == central_before
+        assert {path: loop.files.read_bytes(path) for path in loop.files.walk_files(loop.root)} == files
+        assert not s.output
+        s.ports.post.assert_not_called()
+        s.ports.open_team.assert_not_called()
+
+    return verify
 
 
 @pytest.fixture(scope="session", autouse=True)

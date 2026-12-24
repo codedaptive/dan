@@ -25,6 +25,7 @@ from . import (
     runtime_loop_alive,
     runtime_manifest_mtime,
     runtime_message_text,
+    runtime_model_switch,
     runtime_observe,
     runtime_panes_by_label,
     runtime_patrol,
@@ -95,6 +96,7 @@ class Runtime:
     timed_wake = runtime_timed_wake.timed_wake
     check_api_error = runtime_check_api_error.check_api_error
     record_turn = runtime_record_turn.record_turn
+    model_switch = runtime_model_switch.model_switch
     api_retry = runtime_api_retry.api_retry
     api_stall = runtime_api_stall.api_stall
     hung_helpers = runtime_hung_helpers.hung_helpers

@@ -1,6 +1,8 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+from dan.manifest.seats import seat_name
+
 from .check_seen import check_seen
 from .in_flight import in_flight
 from .ready import ready
@@ -8,7 +10,7 @@ from .start import start
 
 
 def docs_review_seat_name(m: dict | None) -> str:
-    return (m or {}).get("seats", {}).get("docs_review") or "docs-review"
+    return seat_name(m or {}, "docs_review")
 
 
 def _next(queue, root, meta) -> dict | None:

@@ -19,7 +19,7 @@ def team_inputs(root, *, product="fixture", lanes=(), assistants=None, cfg=None,
               "repo_name": product, "base": "main", "v2": {"mcp": False, **(cfg or {})},
               "lanes": [{"name": key, "path": f"pkg/{key}"} for key in lanes],
               "assistants": [{"name": k, "tier": "design", **a} for k, a in (assistants or {}).items()],
-              **(manifest or {})}
+              "model": "claude-opus-5-5", **(manifest or {})}
     seats = FakeSeats(values, path, files, tool or Path(__file__).parents[3])
     ports = TeamPorts(files, clock, seats, root / ".claude/tasks", log or [].append)
     settings = TeamSettings(cap, Path(files.expanduser(str(config or "~/.claude.json"), strict=True)),

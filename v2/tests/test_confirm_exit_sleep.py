@@ -91,7 +91,7 @@ def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, ch
     rt = SimpleNamespace(herdr=herdr, team=team, log=logs.append)
     rec = {"stop_reason": reason, "stopping_at": NOW - 1 if pending else None,
            "exit_confirmed": not pending, "state_since": NOW - 120,
-           "clean_on_exit": True, "seat_resume": "seat/fake/a/handoff"}
+           "clean_on_exit": True, "seat_resume": "a"}
     if identity in ("match", "confirmed"):
         rec["identity"] = {"pid": 4100, "birth": 1000.0}
     if identity == "confirmed":
@@ -111,6 +111,6 @@ def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, ch
     if not pending or identity == "none":
         assert rec.get("bg_until") is None
         assert rec["clean_on_exit"] is True
-        assert rec["seat_resume"] == "seat/fake/a/handoff"
+        assert rec["seat_resume"] == "a"
     if mode == "permission":
         assert logs == []

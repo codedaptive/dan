@@ -6,90 +6,23 @@ Over 150 lines because idle, hook-triggered, and transcript-following cases shar
 import json
 
 import pytest
+from dan.model.handoff import Handoff
 from dan.model.mail import RUNTIME
-from dan.adapters.moot.moot_url import MOOT_URL
 from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import COMPACT
 from dan.testing.scheduler import utc_stamp as stamp
+from dan.testing.scheduler_idle_clear import NOW, idle_scenario
+from dan.testing.scheduler_idle_transcript import write_transcript
+from dan.testing.scheduler_unavailable_memory import UnavailableMemory
 from dan.testing.team import team_inputs
 
-from loop_support import FakeHerdr, FakeTeam, make_runtime, owned
-
-NOW = 1_800_000_000.0
-TOOL = "mcp__plugin_mootx01_memory__moot_file_memory"
-MEMORY = "4a4c891a-0fcb-4f14-b3f7-87a32ca820bd"
-
-
-def reply(net, data):
-    response = {"result": {"structuredContent": {"data": data}}}
-    net.route("POST", MOOT_URL, json.dumps(response).encode())
-
-
-def calls(net):
-    tools = []
-    for method, url, body, headers, timeout in net.requests:
-        assert (method, url, timeout) == ("POST", "http://127.0.0.1:4242", 5)
-        assert headers == {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
-        request = json.loads(body)
-        assert request["jsonrpc"] == "2.0" and request["id"] == 1 and request["method"] == "tools/call"
-        params = request["params"]
-        tools.append((params["name"], params["arguments"]))
-    return tools
+from loop_support import make_runtime, owned
 
 
 @pytest.fixture
 def scenario(tmp_path, monkeypatch):
-    monkeypatch.setattr(loop.clock, "now", lambda: NOW + 60)
-    commands = tmp_path / ".claude" / "commands"
-    loop.files.ensure_folder(commands)
-    for name in ("refocus", "prepare-for-compact", "recover-from-compact", "start-clean", "seat-resume"):
-        loop.write(commands / f"{name}.md", "")
-    team = FakeTeam(tmp_path, ["a", "other"])
-    team.idle_mode = "clear"
-    team.cfg = {}
-    herdr = FakeHerdr({"a": "idle", "other": "working"})
-    herdr.screen = "❯ "
-    store = loop.FakeMailStore(loop.clock)
-    logs = []
-    rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
-    team.state = {"a": {"sid": "a", "status": "idle"}, "other": {}}
-    path = tmp_path / "a.jsonl"
-    team.state["a"]["transcript"] = str(path)
-    yield team, rt, herdr, store, logs, path
-
-
-def write_transcript(path, ctx, connected=True, filed=None, background=False, idle_min=51):
-    last = NOW - idle_min * 60
-    records = []
-    if connected:
-        records.append({"type": "attachment", "timestamp": stamp(last), "attachment": {
-            "type": "deferred_tools_delta", "addedNames": [TOOL], "readdedNames": [], "removedNames": []}})
-    if background:
-        records.append({"type": "assistant", "timestamp": stamp(last - 1), "message": {"content": [
-            {"type": "tool_use", "id": "toolu_bg", "name": "Bash", "input": {
-                "command": "long task", "run_in_background": True}}]}})
-    records.extend([
-        {"type": "assistant", "timestamp": stamp(last), "message": {"usage": {
-            "input_tokens": 10, "cache_read_input_tokens": ctx - 10, "cache_creation_input_tokens": 0}}},
-        {"type": "system", "subtype": "turn_duration", "timestamp": stamp(last)},
-    ])
-    if filed is not None:
-        records.append({"type": "user", "timestamp": stamp(NOW + 1),
-                        "message": {"role": "user", "content": "/start-clean seat/fake/a/handoff"}})
-        if filed:
-            records.extend([
-                {"type": "assistant", "timestamp": stamp(NOW + 2), "message": {"role": "assistant", "content": [
-                    {"type": "tool_use", "id": "toolu_X", "name": TOOL, "input": {
-                        "subject": "handoff", "location": "seat/fake/a/handoff", "content": "handoff"}}]}},
-                {"type": "user", "timestamp": stamp(NOW + 3), "message": {"role": "user", "content": [
-                    {"type": "tool_result", "tool_use_id": "toolu_X", "content": json.dumps({
-                        "data": {"memory_id": MEMORY, "placement": {}, "fetch": {
-                            "tool": "moot_memory_get", "arguments": {"memory_id": MEMORY}}},
-                        "tool": "moot_file_memory"})}]}},
-            ])
-        records.append({"type": "system", "subtype": "turn_duration", "timestamp": stamp(NOW + 4)})
-    loop.write(path, "".join(json.dumps(record) + "\n" for record in records))
+    return idle_scenario(tmp_path, monkeypatch, make_runtime)
 
 
 def test_team_idle_mode_default(tmp_path):
@@ -117,11 +50,13 @@ def test_tick_compact_uses_refresh(scenario, monkeypatch):
     pytest.param("lane", 50_000, "missing-refocus", "missing-lane", id="lane-missing-refocus"),
     pytest.param("staff", 49_999, "ok", "none", id="staff-under-50000"),
     pytest.param("lane", 49_999, "ok", "none", id="lane-under-50000"),
-    pytest.param("staff", 50_000, "down", "before", id="before-estate-down"),
-    pytest.param("staff", 50_000, "unmounted", "before", id="before-not-mounted"),
-    pytest.param("staff", 50_000, "disconnected", "before", id="before-no-tools"),
-    pytest.param("staff", 50_000, "no-filing", "after", id="after-no-filing"),
-    pytest.param("staff", 50_000, "no-readback", "after", id="after-readback-unavailable"),
+    pytest.param("staff", 50_000, "begin-error", "before", id="begin-memory-error"),
+    pytest.param("staff", 50_000, "at-begin", "staff", id="handoff-at-begin-second"),
+    pytest.param("staff", 50_000, "fractional", "after", id="same-second-before-fractional-begin"),
+    pytest.param("staff", 50_000, "one-before", "after", id="stale-one-second-before"),
+    pytest.param("staff", 50_000, "stale", "after", id="stale-handoff"),
+    pytest.param("staff", 50_000, "missing", "after", id="missing-handoff"),
+    pytest.param("staff", 50_000, "finish-error", "after", id="finish-memory-error"),
     pytest.param("staff", 50_000, "background", "none", id="staff-background-task"),
     pytest.param("lane", 50_000, "held", "held", id="lane-held-mid-clear"),
     pytest.param("staff", 140_000, "hook", "staff", id="hook-staff"),
@@ -134,21 +69,22 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
     if guard.startswith("missing-"):
         loop.files.remove(team.session("a").cwd / ".claude" / "commands" / f"{guard.removeprefix('missing-')}.md")
     net = rt.ports.net
-    if guard != "down":
-        state = "unmounted" if guard == "unmounted" else "mounted"
-        reply(net, {"state": state})
+    if guard in ("one-before", "stale"):
+        team.memory.write_handoff(Handoff("a", "2026-01-01", "before"))
+    if guard == "begin-error":
+        team.memory = UnavailableMemory()
     hook = guard == "hook"
     if guard == "background" or hook:
         team.state["a"]["starting_at"] = NOW - 3600
     if hook:
         loop.context["CT_CTX_PREPARE"] = "0.70"
         loop.context["CODETEAM_CTX_WINDOW"] = "200000"
-    write_transcript(path, ctx, connected=guard != "disconnected", background=guard == "background",
-                     idle_min=1 if hook else 51)
+    write_transcript(path, ctx, background=guard == "background", idle_min=1 if hook else 51)
     herdr.births["a"] = NOW - 3600
-    owned(herdr, team.state, "a")           # the process in its pane is the one its start recorded
+    owned(herdr, team.state, "a")
     sessions = {s.key: s for s in team.sessions()}
-    args = ({"a": "idle", "other": "working"}, {}, team.state, NOW, set(), sessions)
+    args = ({"a": "idle", "other": "working"}, {}, team.state, NOW + 0.5 if guard == "fractional" else NOW,
+            set(), sessions)
     stopped = []
     real_stop = rt.stop
 
@@ -182,26 +118,31 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
         assert acted == []
         assert rows == []
         assert stopped == []
+        assert net.requests == []
         return
     if expected == "before":
         assert acted == ["a"]
         assert [row["body"] for row in rows] == COMPACT
         assert len(logs) == 1
-        assert "moot did not answer" in logs[0] and "compacting instead" in logs[0]
+        assert "team memory did not answer" in logs[0] and "compacting instead" in logs[0]
+        assert team.state["a"].get("idle_clear") is None
+        assert net.requests == []
         assert stopped == []
         return
     assert acted == ["a"]
-    assert [row["body"] for row in rows] == ["/refocus", "/start-clean seat/fake/a/handoff"]
+    assert [row["body"] for row in rows] == ["/refocus", "/start-clean a"]
+    clear_state = dict(team.state["a"]["idle_clear"])
+    assert set(clear_state) == {"at"}
+    assert net.requests == []
     for row in rows:
         store.mark(row["id"], "delivered")
     logs.clear()
-    write_transcript(path, ctx, filed=guard != "no-filing")
-    assert calls(net) == [("moot_estate_ping", {})]
-    if guard == "no-readback":
-        net.route("POST", MOOT_URL, b"", status=503)
-    else:
-        reply(net, {"memory_id": MEMORY, "content": "handoff"})
-    clear_state = dict(team.state["a"]["idle_clear"])
+    write_transcript(path, ctx, ended=True)
+    if guard == "finish-error":
+        team.memory = UnavailableMemory()
+    elif guard not in ("stale", "missing"):
+        written_at = {"one-before": NOW - 1, "at-begin": NOW, "fractional": NOW}.get(guard, NOW + 2)
+        team.memory.write_handoff(Handoff("a", stamp(written_at), "after"))
     acted = rt.idle_clear(args[0], {}, team.state, NOW + 60, {"a"} if guard == "held" else set(), sessions)
     rows = store.pending(held=True)
     assert all(row["target"] == "a" and row["kind"] == RUNTIME for row in rows)
@@ -210,31 +151,34 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
         assert rows == []
         assert stopped == []
         assert team.state["a"].get("idle_clear") == clear_state
+        assert net.requests == []
         return
+    assert acted == ["a"]
     if expected == "after":
         assert [row["body"] for row in rows] == COMPACT[1:]
         assert len(logs) == 1
         assert "handoff not read back" in logs[0] and "compacting instead" in logs[0]
         assert stopped == []
-        if guard == "no-readback":
-            assert ("moot_memory_get", {"memory_id": MEMORY}) in calls(net)
+        assert net.requests == []
         return
-    assert ("moot_memory_get", {"memory_id": MEMORY}) in calls(net)
+    assert net.requests == []
     if expected == "staff":
-        assert [row["body"] for row in rows] == ["/clear", "/seat-resume seat/fake/a/handoff"]
+        assert [row["body"] for row in rows] == ["/clear", "/seat-resume a"]
         assert stopped == []
         assert herdr.prompts == []
         return
     assert rows == []
     assert stopped == [("a", "idle")]
+    assert team.state["a"]["seat_resume"] == "a"
     assert herdr.prompts == [("a", "/exit")]
     launches = []
     monkeypatch.setattr(team, "write_launch_script", lambda s, resume_sid=None, mail=None, first_prompt=None:
                         (launches.append((s.key, resume_sid, mail, first_prompt)) or (team.dir / "launch.sh", "new")))
     mid = store.add("general", "sender", "REQUEST", team.session("a").display, "a", "waiting mail")
     assert rt.start(team.session("a"), team.state)
-    assert launches == [("a", None, None, "/seat-resume seat/fake/a/handoff")]
+    assert launches == [("a", None, None, "/seat-resume a")]
     assert store.get(mid)["state"] == "queued"
+    assert net.requests == []
 
 
 @pytest.mark.parametrize("clear_record,history,expected_history", [

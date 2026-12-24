@@ -1,7 +1,7 @@
 """Runtime.api_retry: a session held in Claude Code's API retry wait, and the Esc that ends the wait once the API
 answers again (SPEC-api-retry-wait-2026-12-02 §1-§2)."""
 
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.team import Session
 from dan.timefmt.stamp import Stamp, stamp
 

@@ -15,6 +15,7 @@ from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
 from dan.team.install import install_record
 
+from .central_team_memory import central_team_memory
 from .lazy_team_memory import LazyTeamMemory
 from .machine import machine, open_panes
 
@@ -56,6 +57,7 @@ def open_team(manifest, *, session=None):
                          legacy.base, legacy.lab)
     team.memory = LazyTeamMemory(partial(team_memory, team.data.manifest, team.manifest, team.home,
                                          Path.home()))
+    team.central_memory = central_team_memory(team)
     return team
 
 

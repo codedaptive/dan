@@ -2,7 +2,7 @@
 (SPEC-permission-prompt-2026-11-30, section 1)."""
 import re
 
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.errors import HerdrError
 from dan.model.team import Session
 

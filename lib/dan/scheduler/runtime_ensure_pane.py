@@ -1,5 +1,5 @@
 """Runtime.ensure_pane: a session's labelled pane, made in its tab when missing."""
-from dan.manifest.seats import loop_seat_name
+from dan.manifest.seats import seat_name
 from dan.manifest.tab_of import tab_of
 from dan.model.team import Session
 
@@ -18,7 +18,7 @@ def ensure_pane(self, s: Session, ws=None):
     if s.agent in panes:
         return panes[s.agent]["pane_id"]
     display = orchestrator_display(self.team)
-    label = tab_of(s, self.team.data.assistants, display, loop_seat_name(self.team.data.manifest, "lander"))
+    label = tab_of(s, self.team.data.assistants, display, seat_name(self.team.data.manifest, "lander"))
     if s.kind == "lane":
         res = self.herdr.tab_create(ws, str(s.cwd), label)
         pane = res["root_pane"]["pane_id"]

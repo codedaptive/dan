@@ -1,5 +1,5 @@
 """Runtime.leave_view: one key of the walk from a subagent's view back to the session's main conversation."""
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 from dan.model.errors import HerdrError
 from dan.model.team import Session
 

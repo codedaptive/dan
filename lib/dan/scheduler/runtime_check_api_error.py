@@ -1,6 +1,6 @@
 """Runtime.check_api_error: a turn that ended on an API error opens a stall, reported once
 (SPEC-api-retry-wait-2026-12-02 §3)."""
-from dan.manifest.seats import loop_seat_name as seat_name
+from dan.manifest.seats import seat_name
 
 from .ended_on_api_error import ended_on_api_error
 from .last_request_model import last_request_model

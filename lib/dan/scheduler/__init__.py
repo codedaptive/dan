@@ -52,11 +52,12 @@ facts instead of guesses:
 - with `[v2] idle_mode = "clear"`, a session
   idle refresh_idle_min (50), or idle at all once its context reaches the hook's 70% point (prepare_point.py), with
   nothing waiting, no background work and at least CLEAR_MIN_TOKENS (50k) of context is asked for /refocus and
-  `/start-clean seat/<product>/<key>/handoff` when moot answers for it; once its handoff reads back from moot, a staff
-  seat gets /clear and `/seat-resume <key>` and a lane an idle /exit, its next start beginning with `/seat-resume <key>`.
-  When moot does not answer, or the handoff does not read back, it is compacted instead, logged only; when a
-  command the clear types has no file the session can see, staff gets the refresh instead (queued only when its own commands have files) and a lane is left to the
-  idle exit, logged once (runtime_idle_clear.py);
+  `/start-clean <key>` when the team's memory answers. Once the team's memory returns a handoff for the seat
+  written at or after the clear began, staff gets /clear and `/seat-resume <key>` and a lane gets an idle /exit,
+  its next start beginning with `/seat-resume <key>`. When memory does not answer or no such handoff reads back,
+  the session is compacted instead, logged only. When a command the clear types has no file the session can see,
+  staff gets the refresh instead (queued only when its own commands have files) and a lane is left to the idle
+  exit, logged once (runtime_idle_clear.py);
 - no stop (idle, swap, sleep, down, halt, restart-when-safe) sends /exit or Esc to a session unless herdr's pid and
   birth token for its pane equal the identity the tick recorded for its start, checked before the /exit
   (capture_identity.py, identity_refused.py; a session started before identities were recorded is adopted by the

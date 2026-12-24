@@ -9,18 +9,19 @@ from dan.model.errors import FileError
 from dan.team.team_hook import team_hook
 
 
-@pytest.mark.parametrize(("name", "key", "kind", "cwd"), [
-    ("alpha", "alpha", "lane", "/home/user/base"),
-    ("Coordinator-alpha", "alpha", "lane", "/home/user/base"),
-    ("cOoRdInAtOr-AlPhA", "alpha", "lane", "/home/user/base"),
-    ("fixture-alpha", "alpha", "lane", "/home/user/base"),
-    ("orc", "orc", "staff", "/home/user/repo"),
-    ("unknown", None, None, None),
-    ("Orchestrator", "orc", "staff", "/home/user/repo"),
-    ("Designer", "Designer", "staff", "/home/user/base"),
-    ("Backporter", None, None, None),
+@pytest.mark.parametrize(("name", "key", "kind", "cwd", "home"), [
+    ("alpha", "alpha", "lane", "/home/user/base", "/home/user/base/workcrews/alpha"),
+    ("Coordinator-alpha", "alpha", "lane", "/home/user/base", "/home/user/base/workcrews/alpha"),
+    ("cOoRdInAtOr-AlPhA", "alpha", "lane", "/home/user/base", "/home/user/base/workcrews/alpha"),
+    ("fixture-alpha", "alpha", "lane", "/home/user/base", "/home/user/base/workcrews/alpha"),
+    ("orc", "orc", "staff", "/home/user/repo", "/home/user/base/design/Orchestrator"),
+    ("unknown", None, None, None, None),
+    ("Orchestrator", "orc", "staff", "/home/user/repo", "/home/user/base/design/Orchestrator"),
+    ("Designer", "Designer", "staff", "/home/user/base", "/home/user/base/design/Designer"),
+    ("Backporter", "Backporter", "staff", "/home/user/base", "/home/user/backporter"),
+    ("Drifter", "Drifter", "staff", "/home/user/base", None),
 ])
-def test_team_hook_session(name, key, kind, cwd):
+def test_team_hook_session(name, key, kind, cwd, home):
     files = FakeFiles("/home/user/base/team", clock=FakeClock())
     files.write_text("/home/user/team.toml", '''\
 product = "fixture"
@@ -32,6 +33,9 @@ name = "Designer"
 name = "Backporter"
 external = true
 home = "~/backporter"
+[[assistants]]
+name = "Drifter"
+external = true
 ''')
     files.write_text("/home/user/base/team/team.json", '{"lanes": {"alpha": {"path": "pkg/alpha"}}}')
 
@@ -42,6 +46,7 @@ home = "~/backporter"
     else:
         assert session is not None
         assert (session.key, session.kind, session.cwd) == (key, kind, Path(cwd))
+        assert session.home == (None if home is None else Path(home))
 
 
 @pytest.mark.parametrize(("team_json", "error", "match"), [
