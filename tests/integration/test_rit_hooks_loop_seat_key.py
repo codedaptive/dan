@@ -25,7 +25,7 @@ def test_rit_hooks_seat_key_loop_team_session_key_open_team(
     from dan.hooks.session import Session
     from dan.hooks.zone_guard.seat_key import seat_key
     from dan.program.hooks import LocalPorts
-    from dan.team.team_session_key import team_session_key
+    from dan.ports.team_session_key import team_session_key
 
     root = tmp_path / "team-seat-key"
     team_home = root / "team"

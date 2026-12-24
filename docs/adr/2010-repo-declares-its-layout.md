@@ -24,3 +24,18 @@ change a path, but not whether the path should exist. A lane could fill its own 
 - A request, squash or batch that adds one fails its gate.
 - The orchestrator gets a daily drift report.
 - A repository with no `layout.toml` is not checked, and patrol says so.
+
+## Amendment 1 (2026-12-24): what the guard covers, and who writes the layout
+
+- **Who decided:** the designer, on hooks #4796 (layout-guard as built).
+- **What changed in the spec (SPEC-repo-layout §2, §3):**
+  - NotebookEdit is checked at the write like Write, Edit and MultiEdit, since it creates files too.
+  - Only the designer writes `layout.toml`, in an orc request. The orchestrator is a floor seat, and
+    `orchestrator_owns` only keeps lanes out.
+  - A rebased folder checks against the layout in its tree, which is the commit it was rebased onto.
+  - Staff sessions (designer, docs, guard) get no write-time check. Their requests are checked at `tool-check`.
+- **Why:** a tool that creates a file is a way in, whatever its name. A floor seat changing the layout is the floor
+  changing a workshop file, which the charter forbids. The layout travels with the tree, so the tree is the truth.
+  Staff requests still pass the same gate before the join, so nothing outside the layout enters.
+- **What a user sees:** a notebook created outside the layout is refused. The orchestrator is refused a write to
+  `layout.toml`.
