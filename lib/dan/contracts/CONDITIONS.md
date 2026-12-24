@@ -42,6 +42,21 @@
 - Rendering writes the orchestrator role under the team home — lib/dan/contracts/test_team.py::test_session_roles
 - Each session warning is delivered once with its text intact — lib/dan/contracts/test_team.py::test_session_warning
 
+## Team memory
+
+- The team-memory contract runs against fake and files implementations, and its MOOT leg runs in `lib/dan/contracts/validation` through `scratch_moot`, which fails closed on unproven isolation — lib/dan/contracts/validation/test_team_memory.py
+- A returned handoff retains its seat and text and its `written_at` falls within the write window on each leg — lib/dan/contracts/test_team_memory.py::test_handoff
+- A date-only handoff reads as midnight UTC on the fake and files legs — lib/dan/contracts/test_team_memory.py::test_handoff_date_only
+- Separate stores do not expose one another's records — lib/dan/contracts/test_team_memory.py::test_stores_apart
+
+## Hook team
+
+- The HookTeam contract runs against the program, fake and loop's lightweight `team_hook` — lib/dan/contracts/test_hook_team.py
+
+## Fault log
+
+- Fault records round-trip through a locked append, including concurrent appends — lib/dan/contracts/test_fault_log.py
+
 ## patrol
 
 - Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/test_patrol.py::test_lead_tree_search_order

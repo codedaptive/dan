@@ -119,8 +119,9 @@ ignores is never checked at these steps.
     - The check asks only whether the entry lies under the layout. It does not ask whether a root's kinds would let
       a file live there, so an entry under a root with no matching glob is not drift on this count. Its files are
       judged one by one, as tracked files are.
-    - Shared builds this once in `lib/dan/layout/`, beside `place`, for land's and loop's drift checks (Orc-Dan2x
-      #2892, from Coord-loop #2875).
+    - Shared supplies `has_place(layout, entry)` in `lib/dan/layout/`, beside `place`, for land's and loop's drift
+      checks (Orc-Dan2x #2892, from Coord-loop #2875). The repository root `.` is a parent candidate; an entry with
+      no first path part has no place.
 - **What the orchestrator does with it:** drift on the base is fixed by a planned conversion order in the owning
   zone (house design rule, "Existing code"), or the layout changes through the designer. Drift is never a reason to
   stop work.
