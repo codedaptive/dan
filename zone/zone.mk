@@ -90,7 +90,7 @@ CLEAN_DIRS ?= cargo-target target .build DerivedData
 zone-clean:
 	@$(ZONE_TOOL) clean "$(ZONE_ROOT)"
 zone_hash := \#
-ZONE_ROOT_CLEAN := $(if $(ZONE_ROOT_MAKEFILE),$(shell grep -Eqs '^(([^$(zone_hash):=[:space:]][^$(zone_hash):=]*)?[[:space:]])?clean([[:space:]][^$(zone_hash):=]*)?::?([^:=]|$$)' $(ZONE_ROOT_MAKEFILE) && echo 1))
+ZONE_ROOT_CLEAN := $(shell $(MAKE) -C "$(ZONE_ROOT)" -pnq ZONE_MK_LOADED=1 . 2>/dev/null | awk '/^$(zone_hash) Files$$/{files=1} /^$(zone_hash) Not a target:/{skip=1;next} /^clean::?([^=]|$$)/ && files && !skip {f=1} {skip=0} END{if(f)print 1}')
 ifeq ($(ZONE_ROOT_CLEAN),)
 .PHONY: clean
 clean: zone-clean
