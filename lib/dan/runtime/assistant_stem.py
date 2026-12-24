@@ -6,7 +6,7 @@ from .is_director import is_director
 
 
 def assistant_stem(files: Files, roles_dir: Path, name: str, row: dict) -> str:
-    if is_director(row) and files.exists(roles_dir / "assistants" / "director.md"):
+    if is_director(row):
         return "director"
     if "role" in row:
         return row["role"].lower()

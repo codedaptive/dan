@@ -2,6 +2,7 @@
 """Patrol judges leads by their records, not by an empty or untouched tree; a dead lead's tree decides only whether the
 row stays dead or, over a day old, is parked."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -38,14 +39,19 @@ def patrol_setup(runtime_session, monkeypatch, tmp_path, watch_transcript):
     ("taskstop", "parent123", "other", 0, ["r"], [], 0),
     ("taskstop", "parent123", "current", 2, [], ["r"], 0),
     ("taskstop-no-tree", "parent123", "current", 2, [], [], 1),
+    ("joined", "parent123", "current", 0, [], [], 0),
+    ("abandoned", "parent123", "current", 0, [], ["r"], 0),
 ], ids=["taskstop", "finished", "interrupt", "resume", "blocked", "retry", "quiet-old-tree", "quiet-session-ended",
         "restarted-seat",
         "answer", "handback", "missing-tree", "partial-id", "mixed-live-and-dead",
-        "no-session", "other-session", "dead-over-day-with-tree", "dead-over-day-no-tree"])
+        "no-session", "other-session", "dead-over-day-with-tree", "dead-over-day-no-tree", "joined", "abandoned"])
 def test_lane_work_helper_states(runtime_session, tmp_path, case, token, session_kind, days, active, dead, parked):
-    # The ledger classifies evidence. The transcript parser has its own cases.
     ct, now = runtime_session, 1767268800 + days * 86400
     files = ct.ports.files
+    if case in ("joined", "abandoned"):
+        files.ensure_folder(tmp_path / "land/wo")
+        record = {"joined": True} if case == "joined" else {"removed_by": "abandoned"}
+        files.write_text(tmp_path / "land/wo/tree.json", json.dumps(record))
     team = SimpleNamespace(m={}, root=tmp_path, home=tmp_path)
     ct.lane_ledger_dir = lambda *args: tmp_path
     ct.awaited = lambda *args: set()

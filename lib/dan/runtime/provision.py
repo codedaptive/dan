@@ -9,7 +9,7 @@ from dan.ports.session import WorktreePorts
 
 from .resources import Resources
 
-SKILLS_MARK = "# codeteam: team skills linked into a tracked .claude/skills"
+SKILLS_MARK = "team skills linked into a tracked .claude/skills"
 
 
 def link_team_skills(ports: WorktreePorts, tree, skills_home):
@@ -43,8 +43,8 @@ def link_team_skills(ports: WorktreePorts, tree, skills_home):
         text = files.read_text(ex) if files.exists(ex) else ""
         want = [f"/.claude/skills/{n}" for n in names if f"/.claude/skills/{n}\n" not in text]
         if want:
-            if SKILLS_MARK not in text:
-                text = text.rstrip("\n") + ("\n" if text.strip() else "") + SKILLS_MARK + "\n"
+            if "# " + SKILLS_MARK not in text.splitlines():
+                text = text.rstrip("\n") + ("\n" if text.strip() else "") + "# " + SKILLS_MARK + "\n"
             files.write_text(ex, text + "".join(w + "\n" for w in want))
         for n in todo:
             files.symlink(d / n, home / n)
@@ -63,10 +63,6 @@ def link_team_skills(ports: WorktreePorts, tree, skills_home):
 
 class Provision(Resources):
     def foreign_claude(self, d: Path) -> bool:
-        """A .claude folder that holds another product's own files: it exists, is not one codeteam made, and has
-        a real file or folder (not a link) among CLAUDE_ENTRIES. An own-home assistant's home can be another
-        product's checkout with its own agents/, hooks/ and skills/; a home codeteam linked by hand holds only
-        links, so it is not foreign and gets relinked."""
         if not self.ports.files.exists(d) or self.ours(d):
             return False
         return any(self.ports.files.exists(d / e) and not self.ports.files.is_link(d / e) for e in self.CLAUDE_ENTRIES)
@@ -86,28 +82,12 @@ class Provision(Resources):
         return True
 
     def ours(self, claude_dir: Path) -> bool:
-        """A .claude folder codeteam made: it carries a .gitignore of `*`."""
         gi = claude_dir / ".gitignore"
         return self.ports.files.exists(gi) and self.ports.files.read_text(gi).strip() == "*"
 
     def provision_claude(self, t, launch_dir: Path, memory_dir: Path, quiet=False) -> bool:
-        """Give a session folder codeteam's .claude: a .claude/.gitignore of `*` (so git status shows none of it),
-        a link per CLAUDE_ENTRIES entry to the codeteam home's claude/ folder, and agent-memory linked to memory_dir
-        (made when missing). A worktree whose repo tracks .claude/skills gets the team skills linked by name instead.
-        The base checkout (t.repo) keeps its own .claude and gets only the team skills, by name.
-
-        It refuses a launch_dir that does not exist, creating nothing and returning False (with a warning unless
-        quiet).
-
-        Safe to run again: init, unit (a unit's worktree) and every render (relink_claude) run it, so a session
-        folder picks up entries added to the claude home later. True when anything changed (the folder, the
-        .gitignore, a link or the memory folder was made or replaced). quiet is the render's pass: it says nothing
-        about a kept or refused .claude, nor about a real file left in place.
-        """
         d = launch_dir / ".claude"
         changed = False
-        # The base checkout keeps its own .claude untouched. A git worktree codeteam
-        # made can track files under .claude (PROJECT.md); it still gets the links.
         if (
             self.ports.files.resolve(launch_dir) == self.ports.files.resolve(t.repo)
             and self.ports.files.exists(d)
@@ -132,8 +112,6 @@ class Provision(Resources):
         if not self.ports.files.exists(d):
             self.ports.mkdir(d)
             changed = True
-        # Keep this folder out of `git status` without touching the shared
-        # repo's info/exclude, which every other worktree reads.
         gi = d / ".gitignore"
         if not self.ports.files.exists(gi):
             self.ports.files.write_text(gi, "*\n")
@@ -162,30 +140,12 @@ class Provision(Resources):
         return None
 
     def relink_claude(self, t, team):
-        """Quietly provision eligible session folders so renders pick up entries added to the claude home.
-        Missing folders are skipped except v5 session folders: managed exchange- or integration-tier assistants'
-        folders on a land-enabled team. Init makes those only for the assistants it sees, so render creates one
-        for an assistant added after init; it creates no worktrees.
-        Print one line naming folders whose provisioning changed something, or none when nothing changed.
-        On an OSError creating a folder or provisioning .claude, warn with the .claude path and error and continue.
-
-        Order, the first of a folder wins: tier checkouts (design, then integration and exchange for non-lab
-        teams); managed assistants in manifest order, using their own homes unless those hold another product's
-        .claude, or their v5 session folders when different from their tier checkout; then lane start folders
-        (lane_cwd: on a v5.5 team, the lane's zone folder when it is ready: a .git file and codeteam's .claude);
-        then, on a v5.5 team only,
-        each lane's existing zone folder (zwt/<lane>), skipped when its .claude exists and is not codeteam's, and
-        skipped for one the start-folder step already provisioned. Init's own provisioning loops skip own-home
-        assistants. External assistants are never touched."""
         seen, changed = set(), []
 
         def run(d: Path, memory: Path, *, create=False):
             if (not create and not self.ports.files.is_dir(d)) or self.ports.files.resolve(d) in seen:
                 return
             seen.add(self.ports.files.resolve(d))
-            # A folder that cannot be created or provisioned must not abort the render: v2's scheduler reload
-            # renders through here and would drop the manifest change. Warn and go on; the folder stays in seen
-            # and is not counted as changed, even if provisioning changed something before the error.
             try:
                 if create and not self.ports.files.exists(d):
                     self.ports.mkdir(d, parents=True)
@@ -202,15 +162,12 @@ class Provision(Resources):
                 if not self.foreign_claude(home / ".claude"):
                     run(home, t.ledger(n) / "memory")
             elif t.managed(n) and t.assistant_cwd(n) != t.tier_wt(t.tier_of(n)):
-                # v5: exchange and integration staff work in their session folder (those checkouts are retired)
                 run(t.assistant_cwd(n), t.tier_dir(t.tier_of(n)) / "agent-memory", create=True)
         for n, r in team["lanes"].items():
             run(self.lane_cwd(t, n, r), t.ledger(n) / "memory")
         if land_v55(t):
             for n in team["lanes"]:
                 zone = t.root / "zwt" / n
-                # A lane's zone folder that checks out the repo's own tracked .claude is skipped: that .claude is the
-                # repo's, not codeteam's, and links added there could show in the folder's git status.
                 if not self.ports.files.exists(zone / ".claude") or self.ours(zone / ".claude"):
                     run(zone, t.ledger(n) / "memory")
         if changed:

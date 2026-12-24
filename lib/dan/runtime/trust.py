@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from dan.paths.env_name import env_name
+
 from .director_includes import director_includes
 from .resources import Resources
 from .team import Team
@@ -36,7 +38,7 @@ class Trust(Resources):
                     or (path in includes and not projects[path].get(approval))
                     or (path in withheld and approval in projects[path])]
 
-        cfg_path = Path(self.ports.env.get("CODETEAM_CLAUDE_JSON", self.home() / ".claude.json"))
+        cfg_path = Path(self.ports.env.get(env_name("CODETEAM_CLAUDE_JSON"), self.home() / ".claude.json"))
         created = not self.ports.files.exists(cfg_path)
         for attempt in range(5):
             cfg = self._read_config(cfg_path)

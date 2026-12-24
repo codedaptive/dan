@@ -150,60 +150,7 @@ class Approvals(Resources):
         }
 
     def land_role_values(self, t) -> dict[str, str]:
-        """Landing text for the reviewer and lander, review text for the reviewer and zone coordinator
-        (self._review_values), then the lander and zone coordinator text naming who
-        approves a squash (approval_role_values, merged after self._review_values so it can replace `zone_kong_review`). A landing lab has one
-        branch and no promotion, so its text names only the base."""
-        B, L = t.base, self.land_cmd(t)
-        if self.lab_lands(t):
-            return {
-                **self._review_values(t, L),
-                **self.approval_role_values(t),
-                "land_branches": f"`{B}`",
-                "kong_move_over": "",
-                "land_onto": B,
-                "rounds_hold": (
-                    "hold nothing; your integration tests stop a landing at Stage 2 and run again in Stage 5's recheck"
-                ),
-                "changelogs": (
-                    "A lab has no promotion, so no document stamp runs and nothing writes the "
-                    "`<STEM>_CHANGELOG.md` entries; you write none and land no changelog work order."
-                ),
-                "kong_changelog_step": (
-                    "A lab has no promotion, so no document stamp places a changelog entry: write none (D468)."
-                ),
-            }
-        return {
-            **self._review_values(t, L),
-            **self.approval_role_values(t),
-            "land_branches": f"`landing` or `{t.integration}`",
-            "kong_move_over": (
-                f" At a team's move-over, review each zone's whole diff between `{B}` and `landing` once. Record "
-                f"findings with `{L} finding v54-backlog-<zone> --zone <zone> --where <file:line> --severity 1|2|3 "
-                f"--kind <kind> --what <text>`, then run `{L} reviewed backlog-<zone>`. Per SPEC v5.5 §9 step 7: "
-                "comment and doc findings join the zone's docs-only work order, which you cut and land, except a doc "
-                "finding in a docs/design/ or rules/ .md, which is one fix-forward for the file's owner; severity 3 "
-                "code findings join the zone's fix-forward for the day and are never a fix-forward on its own; "
-                "severity 1 and 2 code findings are one fix-forward each."
-            ),
-            "land_onto": "landing",
-            "kong_changelog_step": (
-                "When done with a work order, write its changelog entry to "
-                f"`{t.ledger(t.guard) if t.guard else ''}/changelog/<wo>.md`: "
-                "`- <YYYY-MM-DD> — <wo> (<K and R ids>): <what changed>`."
-            ),
-            "rounds_hold": (
-                "never block promotion; your integration tests stop a landing at Stage 2 and hold promotion "
-                "through Stage 5's recheck"
-            ),
-            "changelogs": (
-                "The promotion's document stamp writes them: each work order's entry goes into the "
-                "`<STEM>_CHANGELOG.md` beside each document the promotion stamps for that work order, taken from "
-                f"`{t.ledger(t.guard) if t.guard else ''}/changelog/<wo>.md` when {t.guard or t.orc_name()} has "
-                "written it, else the work order's first commit subject. You write no changelog entries and land no "
-                "changelog work order; a promotion never waits for them."
-            ),
-        }
+        return {**self._review_values(t, self.land_cmd(t)), **self.approval_role_values(t)}
 
     def _review_values(self, t, L) -> dict[str, str]:
         """The reviewer's review phrases (_SHORT), step 5, its comment-fix fallback and finding command rows, and the zone

@@ -1,4 +1,5 @@
 # codechi:test zit
+import sys
 import tomllib
 from types import SimpleNamespace
 
@@ -65,7 +66,7 @@ def test_branch_step(case, candidate, main, remote, init_git_team, capsys):
             updated = updated.replace("\n[branches]\n", "", 1)
         assert updated.encode() == before
     if case == "no-record":
-        assert any("codeteam install" in line and "not" in line.lower() for line in output.splitlines())
+        assert any("ccdan install" in line and "not" in line.lower() for line in output.splitlines())
     parsed = tomllib.loads(t.manifest.read_text())
     assert parsed["branches"] == {"candidate": candidate, "main": main}
     assert parsed.get("mirror_remote") == remote
@@ -119,3 +120,29 @@ def test_discovery_ref(case, init_git_team):
             discovery_ref(session, t, v55, case != "running-base-missing")
     else:
         assert discovery_ref(session, t, v55, True) == ("develop" if case == "on-base" else "HEAD")
+
+
+def test_branch_step_terminal(init_git_team, monkeypatch, capsys):
+    from dan.runtime.init.branch_step import branch_step
+
+    class TerminalInput:
+        def __init__(self):
+            self.lines = iter(("c2\n", "\n", "-\n"))
+
+        def isatty(self):
+            return True
+
+        def readline(self):
+            return next(self.lines, "")
+
+    home, _, make = init_git_team
+    record = home / ".codeteam" / "install.toml"
+    record.parent.mkdir()
+    record.write_text('[branches]\ncandidate = "cand"\nmain = "prod"\n'
+                      '[mirror]\nremote = "mirror-remote"\n')
+    session, t = make()
+    monkeypatch.setattr(sys, "stdin", TerminalInput())
+    branch_step(session, t, {"product": "p", "lanes": {}}, True)
+    parsed = tomllib.loads(t.manifest.read_text())
+    assert parsed["branches"] == {"candidate": "c2", "main": "prod"}
+    assert parsed["mirror_remote"] == "none"

@@ -103,25 +103,29 @@ def test_delivery_deduplicates_and_excludes_sender(runtime_session, team, channe
     assert runtime_session.drop.call_count == len(expected)
 
 
-@pytest.mark.parametrize("accepted", [False, True])
-def test_forward_link_logs_only_after_acceptance(runtime_session, team, tmp_path, shared_files, accepted):
+@pytest.mark.parametrize("code,stdout,logged", [
+    (1, b"", False),
+    (0, b"", True),
+    (0, b"2026-12-22 01:00 | queued for omega | general Me NOTE orc\n", False),
+], ids=["refused", "sent", "queued"])
+def test_forward_link_logs_only_after_acceptance(runtime_session, team, tmp_path, shared_files, code, stdout, logged):
     team.assistant_links, team.product = lambda sender: ["peer"], "demo"
     runtime_session._peer_manifest = lambda t, other: "/peer.toml"
     runtime_session.ports.env["CODETEAM_SESSION"] = "local"
     def say(request):
         assert "CODETEAM_SESSION" not in request.env
         assert request.argv[1:] == ("say", "/peer.toml", "general", "Me", "NOTE", "orc", "[from team demo] text")
-        return 0, Result(int(not accepted), stderr=b"refused")
+        return 0, Result(code, stdout=stdout, stderr=b"refused")
     runtime_session.ports.proc.programs["/tools/v2/bin/codeteam2"] = say
     path = tmp_path / "channel"
     args = SimpleNamespace(channel="link:peer", sender="Me", to="someone")
-    if not accepted:
+    if code:
         with pytest.raises(SystemExit, match="refused"):
             runtime_session.forward_link(team, args, "NOTE", "text", path)
-        assert not shared_files.exists(path)
     else:
         runtime_session.forward_link(team, args, "NOTE", "text", path)
-        assert shared_files.read_text(path).endswith(" | Me | NOTE someone | text\n")
+    assert (shared_files.read_text(path).endswith(" | Me | NOTE someone | text\n") if logged
+            else not shared_files.exists(path))
 
 
 def test_seat_environment_prefers_matching_v2_session(runtime_session, team):

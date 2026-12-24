@@ -4,36 +4,54 @@ from pathlib import Path
 
 from dan.manifest import reader
 from dan.model.errors import FileError, JjError, TextError
+from dan.paths.program_name import program_name
 from dan.ports.session import ManifestPorts
+from dan.runtime.owns_overlaps import owns_overlaps
 
 
 def main(ports: ManifestPorts, argv):
     teams = Path(argv[0]) if argv else ports.here.parent / "teams"
+    manifests = sorted(ports.files.glob(teams, '*.toml'))
     bad = []
-    for m in sorted(ports.files.glob(teams, '*.toml')):
-        # history before both Teams: codeteam-land's Team reads `land` as a table, so `land = "x"` would trip it first.
-        for what, read in (("TOML", lambda: reader.loads(ports.files.read_text(m))),
-                           ("history", lambda: _history(ports, m)),
-                           ("codeteam", lambda: ports.session_team(str(m))),
-                           ("codeteam-land", lambda: ports.landing_team(str(m), create=False))):
-            try:
-                read()
-            except SystemExit as e:
-                bad.append(f"{m.name} ({what}): {e}")
-                break
-            except Exception as e:
-                # Preserve the original diagnostic type when the file adapter normalized the error.
-                cause = e.__cause__ if isinstance(e, (FileError, TextError)) else None
-                bad.append(f"{m.name} ({what}): {type(cause or e).__name__}: {e}")
-                break
+    overlaps = []
+    for m in manifests:
+        if problem := _check(ports, m, overlaps):
+            bad.append(problem)
     for line in bad:
         print(f"FAIL {line}", file=ports.stdout())
-    print(f"manifests: {len(list(ports.files.glob(teams, '*.toml'))) - len(bad)} load, {len(bad)} do not", file=ports.stdout())
+    for line in overlaps:
+        print(line, file=ports.stdout())
+    print(f"manifests: {len(manifests) - len(bad)} load, {len(bad)} do not", file=ports.stdout())
     return 1 if bad else 0
 
 
-def _history(ports, m):
-    """Raise shared's JjError carrying codeteam's history_problem text for manifest m, if it has one, so it prints as
-    shared's refusal does."""
-    if problem := ports.history_problem(m):
-        raise JjError(problem)
+def _failure(m: Path, what: str, e: Exception | SystemExit) -> str:
+    if isinstance(e, SystemExit):
+        return f"{m.name} ({what}): {e}"
+    cause = e.__cause__ if isinstance(e, (FileError, TextError)) else None
+    return f"{m.name} ({what}): {type(cause or e).__name__}: {e}"
+
+
+def _check(ports: ManifestPorts, m: Path, overlaps: list[str]) -> str | None:
+    try:
+        text = ports.files.read_text(m)
+        manifest = reader.loads(text)
+    except (SystemExit, Exception) as e:
+        return _failure(m, "TOML", e)
+
+    try:
+        overlaps.extend(owns_overlaps(m.name, manifest, text))
+    except Exception as e:
+        overlaps.append(f"WARNING {m.name} (overlap scan): {type(e).__name__}: {e}")
+
+    what = "history"
+    try:
+        if problem := ports.history_problem(m):
+            raise JjError(problem)
+        what = program_name("codeteam")
+        ports.session_team(str(m))
+        what = program_name("codeteam-land")
+        ports.landing_team(str(m), create=False)
+    except (SystemExit, Exception) as e:
+        return _failure(m, what, e)
+    return None

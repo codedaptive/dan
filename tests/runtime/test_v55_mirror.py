@@ -59,7 +59,7 @@ def test_v55_mirror(module, lines, heads, local, allow, keep, branch, mirror_exp
                     behind_sha, merge_answer, behind_expected, calls_expected, target):
     team = SimpleNamespace(base="main", m={} if keep is None else {"branch_keep": keep})
     lines.merge_base = merge_answer
-    mirror, extra, behind = module.v55_mirror(team, heads, local, allow, lines, target)
+    mirror, extra, behind = module.v55_mirror(team, heads, local, allow, lines, target, heads_enabled=True)
     if branch is not None and (behind_sha is None or mirror_expected is not None or target == ""):
         assert mirror(branch) == mirror_expected
     if extra_expected is not None:

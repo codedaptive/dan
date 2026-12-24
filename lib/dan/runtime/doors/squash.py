@@ -17,9 +17,6 @@ from dan.runtime.git import (
 
 
 def carried_trailers(ports: RuntimePorts, repo, rng):
-    """The git trailers of the commits in rng, in order, without duplicates (same key and value), less
-    the ones codeteam writes on a squash. A squash keeps them, so a lane's reasons (push-checks'
-    Interface-unchanged, Port-tests, Removal-minor) reach the commit Kong reviews (PC1, K-751)."""
     revs = rng if isinstance(rng, (list, tuple)) else [rng]
     raw = git(ports, repo, "log", "--reverse", "-z", "--format=%(trailers:unfold,only)", *revs, check=False).stdout
     seen, lines = set(), []

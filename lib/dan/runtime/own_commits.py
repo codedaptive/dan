@@ -1,11 +1,15 @@
 def own_commits(log: str, wo: str, zone: str) -> tuple[list[str], list[str]]:
-    own = []
-    untrailered = []
+    rows = []
     for line in log.splitlines():
         commit, _, values = line.partition("\0")
         requests, _, worktrees = values.partition("\0")
-        if f"rwt-{wo}" in requests.split("\x1f") or f"req/{zone}/rwt-{wo}" in worktrees.split("\x1f"):
-            own.append(commit)
+        requests, worktrees = requests.split("\x1f"), worktrees.split("\x1f")
+        if f"rwt-{wo}" in requests or f"req/{zone}/rwt-{wo}" in worktrees:
+            rows.append((commit, "own"))
+        elif any(requests) or any(worktree.startswith("req/") for worktree in worktrees):
+            rows.append((commit, "other"))
         else:
-            untrailered.append(commit)
-    return own, untrailered
+            rows.append((commit, "bare"))
+    if not any(kind == "own" for _, kind in rows):
+        return [], [commit for commit, _ in rows]
+    return [commit for commit, kind in rows if kind != "other"], [commit for commit, kind in rows if kind == "other"]

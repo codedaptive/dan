@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import sys
 
+from dan.paths.program_name import program_name
+
 from .resources import Resources
 
 LIMITS = {"problem": 400, "option": 200, "pick": 200}
@@ -25,7 +27,7 @@ class Question(Resources):
         return line
 
     def die(self, msg):
-        print(f"codeteam-question: {msg}", file=self.ports.stderr())
+        print(f"{program_name('codeteam-question')}: {msg}", file=self.ports.stderr())
         sys.exit(2)
 
     def one_line(self, text, what):

@@ -18,15 +18,18 @@ def test_request_branch(tmp_path, value, expected):
     assert _request_branch(w) == expected
 
 
-@pytest.mark.parametrize("state,deleted", [
-    ("finished", True),
-    ("live-folder", False),
-    ("live-record", False),
-    ("unpublished", False),
-    ("published-other-zone", False),
+@pytest.mark.parametrize("state,deleted,switched", [
+    pytest.param("finished", True, False, id="finished"),
+    pytest.param("finished", False, True, id="finished-switched"),
+    pytest.param("live-folder", False, False, id="live-folder"),
+    pytest.param("live-record", False, False, id="live-record"),
+    pytest.param("unpublished", False, False, id="unpublished"),
+    pytest.param("published-other-zone", False, False, id="published-other-zone"),
 ])
-def test_drop_request_branches(runtime_session, request_sweep, state, deleted):
+def test_drop_request_branches(runtime_session, request_sweep, state, deleted, switched):
     t, path, calls = request_sweep
+    if switched:
+        t.m["v2"] = {"save_push": True}
     records = t.root / "land" / "wo"
     runtime_session.ports.files.ensure_folder(records)
     zone = "other" if state == "published-other-zone" else "z"
@@ -96,9 +99,17 @@ def test_sweep_closed_requests(runtime_session, request_sweep, monkeypatch, caps
     assert not any(c[3:5] == ["branch", "-D"] and c[-1].startswith("req/") for c in calls)
 
 
-def test_cmd_sweep(runtime_session, cmd_sweep_team, capsys):
+@pytest.mark.parametrize("switched", [
+    pytest.param(False, id="unswitched-v2-up"),
+    pytest.param(True, id="switched-v2-up"),
+])
+def test_cmd_sweep(runtime_session, cmd_sweep_team, capsys, switched):
     t, trees, calls = cmd_sweep_team
+    if switched:
+        t.m["v2"] = {"save_push": True}
     runtime_session.cmd_sweep(t, SimpleNamespace(dry_run=False))
+    assert any(c[3:] == ["for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"]
+               for c in calls) is switched
     assert [c[3:] for c in calls if c[3:5] == ["worktree", "remove"]] == [
         ["worktree", "remove", str(trees[1])],
     ]

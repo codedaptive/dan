@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from dan.manifest import reader
+from dan.paths.env_name import env_name
 
 from .resources import Resources
 
@@ -31,13 +32,6 @@ class Terminal(Resources):
         return self.ports.run(["osascript", "-e", script], capture_output=True).returncode == 0
 
     def reserve_terminal_launch_slot(self, stamp: Path = None):
-        """LIFTED: block until enough time has passed since the last launch,
-        then claim the next slot. The lock is held while sleeping so pacing
-        stays monotonic across concurrent callers.
-
-        Adapted: the orchestrator wakes lanes one command at a time, so the
-        last launch time is also kept in a stamp file under an flock, which
-        paces launches across separate codeteam processes."""
         with self._terminal_launch_lock:
             if stamp is None:
                 wait = self.TERMINAL_LAUNCH_MIN_INTERVAL_SECONDS - (
@@ -77,7 +71,7 @@ class Terminal(Resources):
                 cmd,
                 clock=self.ports.clock,
                 platform=self.ports.platform,
-                disabled=bool(self.ports.env.get("CODETEAM_NO_TERMINAL")),
+                disabled=bool(self.ports.env.get(env_name("CODETEAM_NO_TERMINAL"))),
                 tmux=self.tmux,
                 osa=self.osa,
                 warn=self.warn,
@@ -94,7 +88,6 @@ class Terminal(Resources):
                 self.tmux_setup()
         if r.returncode:
             sys.exit(f"tmux could not start {tab} in {session}: {r.stderr.strip()}")
-        # Keep the tab named after the session, whatever title the program sets.
         self.tmux("set-option", "-w", "-t", f"={session}:{tab}", "automatic-rename", "off")
         self.tmux("set-option", "-w", "-t", f"={session}:{tab}", "allow-rename", "off")
 

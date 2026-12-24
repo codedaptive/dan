@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from dan.manifest import reader
 from dan.model.errors import HerdrError
+from dan.paths.program_name import program_name
 from dan.ports.session import ContinuePorts
 
 
@@ -114,8 +115,9 @@ def main(ports: ContinuePorts):
         if len(rec["times"]) >= MAX_PER_HOUR:
             if not rec.get("alerted"):
                 rec["alerted"] = True
-                h.notify(f"codeteam: {name} keeps losing its connection",
-                         f"{MAX_PER_HOUR} 'continue' nudges in an hour; codeteam-continue has stopped nudging it.")
+                h.notify(f"{program_name('codeteam')}: {name} keeps losing its connection",
+                         f"{MAX_PER_HOUR} 'continue' nudges in an hour; "
+                         f"{program_name('codeteam-continue')} has stopped nudging it.")
                 log(ports, f"{name}: {MAX_PER_HOUR} nudges in an hour; stopped, Bob notified")
             continue
         if owner := owner_refused(ports, h, product, name):

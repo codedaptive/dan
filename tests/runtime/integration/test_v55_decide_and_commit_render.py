@@ -6,10 +6,25 @@ from dan.runtime.approvals import Approvals
 from dan.runtime.roles_landing import history_words
 
 
-@pytest.mark.parametrize("manifest", [{}, {"land": {"history": "ccwuji"}}],
-                         ids=["empty", "ccwuji-history"])
-def test_decide_and_save(manifest):
+@pytest.mark.parametrize("manifest,switched", [
+    pytest.param({}, False, id="unswitched-empty"),
+    pytest.param({"land": {"history": "ccwuji"}}, False, id="unswitched-ccwuji-history"),
+    pytest.param({"v2": {"save_push": True}, "heads_remote": "none"}, False, id="unswitched-no-remote"),
+    pytest.param({"v2": {"save_push": True}}, True, id="switched"),
+    pytest.param({"land": {"history": "ccwuji"}, "v2": {"save_push": True}}, True,
+                 id="switched-ccwuji-history"),
+])
+def test_decide_and_save(manifest, switched):
     words = history_words(SimpleNamespace(m=manifest))
+    assert "save-push" not in words["vcs_rule"]
+    if switched:
+        assert '`ccwuji save-push "<sentence>"`' in words["vcs_rule_zone"]
+        assert "tool-check" in words["vcs_rule_zone"]
+        assert '`ccwuji save-push "<sentence>"`' in words["lead_verbs"]
+        assert "hand-back" in words["lead_verbs"]
+    else:
+        assert all("save-push" not in value for value in words.values())
+        assert '`ccwuji save "<sentence>"`' in words["lead_verbs"]
     text = " ".join(words.values())
     assert 'ccwuji save "<sentence> Chose: <what and why>"' in text
     assert "jj " not in text
@@ -41,7 +56,7 @@ def test_jin2_role_proves_without_selectors(team, lane, roots):
         assert token not in text
 
 
-@pytest.mark.parametrize("land", [{}, {"jin": "2"}], ids=["empty", "jin-str-2"])
+@pytest.mark.parametrize("land", [{}, {"jin": "2"}, {"jin": 0}], ids=["empty", "jin-str-2", "jin-0"])
 def test_without_jin_keeps_default_role(team, land):
     team.m = {"land": land}
     assert Approvals.ccjin_values(team, {"path": "lib/app"}, "ccjin") == {}

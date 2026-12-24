@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Protocol
 
 from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.paths.env_name import env_name
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.git import branch_exists, clean_git_locks, common_dir, git, head_branch
 
@@ -14,14 +15,12 @@ from .resources import Resources
 
 
 class _LandingTeam(Protocol):
-    """What refuse_landing_checkout reads of a team (bin/codeteam's Team)."""
 
     repo: Path
     integration: str
 
 
 class _V55Team(Protocol):
-    """What v55_provision and its _Plan read of a team (bin/codeteam's Team)."""
 
     repo: Path
     base: str
@@ -62,7 +61,7 @@ class Worktrees(Resources):
             )
 
     @staticmethod
-    def v55_mirror(t, remote, local, allow, lines, target):
+    def v55_mirror(t, remote, local, allow, lines, target, *, heads_enabled: bool):
         """Return the mirror lookup, sorted remote leftover candidates and backup lag predicate.
         Compare zone/* on refs/backup even after a rewrite. Other branches use refs/heads
         for the base, branch_keep and allow globs, otherwise refs/backup. A differing backup
@@ -77,7 +76,9 @@ class Worktrees(Resources):
         )
 
         def mirror(b):
-            return backup.get(b) if b.startswith("zone/") or not heads_name(b) else remote.get(b)
+            if b.startswith("zone/") or not heads_name(b):
+                return backup.get(b)
+            return remote.get(b) if heads_enabled else local.get(b)
 
         extra_remote = sorted(
             [
@@ -103,10 +104,7 @@ class Worktrees(Resources):
         return _Plan(self, t)
 
     def _codegraph_exe(self):
-        """The codegraph CLI: CODETEAM_CODEGRAPH when set and non-empty, else the first codegraph on PATH. The override
-        exists because bin/codeteam puts /opt/homebrew/bin first on PATH when it loads, so a test cannot shadow codegraph with a
-        PATH stub; it is the same pattern as CODETEAM_CLAUDE_JSON and CODETEAM_WINDOWS."""
-        return self.ports.env.get("CODETEAM_CODEGRAPH") or self.ports.which("codegraph")
+        return self.ports.env.get(env_name("CODETEAM_CODEGRAPH")) or self.ports.which("codegraph")
 
     def backup(self, t, *branches, required=False):
         """Push each non-base branch to refs/backup/<branch> on the mirror.
@@ -141,15 +139,6 @@ class Worktrees(Resources):
         self.say_line(f"branch {name}: created from {start}")
 
     def ensure_worktree(self, t, team, path: Path, branch, start=None, repo=None) -> bool:
-        """LIFTED (create_worktree): an existing worktree is reused, never
-        recreated. Adapted: the path must belong to the repository, and a
-        repo-wide prune runs only when git reports stale metadata for this
-        exact path -- other worktrees in flight are left alone.
-
-        Every worktree is on a branch. An existing branch is checked out; a new
-        one is cut from `start`. A landing team's integration or landing branch
-        in its own repository is refused before anything is touched
-        (refuse_landing_checkout): codeteam-land moves those branches."""
         repo = repo or t.repo
         self.refuse_landing_checkout(t, branch, repo)
         if self.ports.files.exists(path):

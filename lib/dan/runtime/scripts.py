@@ -8,6 +8,7 @@ from pathlib import Path
 
 from dan.manifest import launch
 from dan.manifest.landing import land_v55
+from dan.paths.env_name import env_name
 
 from .resources import Resources
 from dan.ports.files import is_file
@@ -60,7 +61,6 @@ class Scripts(Resources):
 
     def launch_settings(self, t, name, display) -> dict:
         """The settings session `name` (shown as `display`) is started with, through claude's --settings."""
-        # The manifest controls compaction and prompt caching. Remote control is a per-display machine setting.
         return launch.launch_settings(
             t.ledger(name),
             t.home,
@@ -68,7 +68,7 @@ class Scripts(Resources):
             t.compact_window_of(name),
             t.m.get("session_cache_ttl", "1h"),
             self.AUTO_MODE_ENVIRONMENT,
-            display in self.ports.env.get("CODETEAM_RC_OFF", "").split(","),
+            display in self.ports.env.get(env_name("CODETEAM_RC_OFF"), "").split(","),
         )
 
     def write_launch_script(self, t, name, cwd, display, agent, role, mode, model, sid, resume, recover=False) -> Path:
@@ -76,15 +76,10 @@ class Scripts(Resources):
         flags += ["--settings", json.dumps(self.launch_settings(t, name, display))]
         if self.ports.files.exists(self.MCP_FILE):
             flags += ["--mcp-config", str(self.MCP_FILE)]
-        # A lane adds its lane folder (ledger, scratchpad). On a v5.5 team whose zone
-        # folder is ready, that is not the folder it starts in (its zone folder);
-        # otherwise it starts in its lane folder. The orchestrator and staff read
-        # the whole team folder.
         team_lanes = self.load_json(t.team_file, {}).get("lanes", {})
         flags += ["--add-dir", str(t.lane_dir(name) if name in team_lanes else t.root)]
         flags += ["--name", display, "--append-system-prompt-file", str(role)]
         if resume:
-            # A resumed session needs a prompt, or it opens and waits for typing.
             flags += [
                 "--resume",
                 sid,
@@ -102,31 +97,24 @@ class Scripts(Resources):
             ]
         else:
             flags += ["--session-id", sid, "Start your first task."]
-        # shlex.quote: a flag may hold an apostrophe (the autoMode prose does).
         cmd = " ".join(shlex.quote(str(f)) for f in [self.CLAUDE_BIN, *flags])
         exports = self.launch_exports(t, name, display, model)
         manifest_env = len(self.session_env(t))  # launch_exports' first entries, single-quoted whatever their name
-        # The scratchpad and auto-memory folders are made after session_env's exports, before TMPDIR points into them.
         env = (
             "".join(f"export {k}='{v}'\n" for k, v in exports[:manifest_env])
             + f"mkdir -p '{t.scratchpad(name)}' '{t.ledger(name) / 'memory' / 'auto'}'\n"
             + "".join(self._line(k, v) for k, v in exports[manifest_env:])
         )
         script = t.home / "launch" / f"{name}.sh"
-        # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
-        # the window stays open on a non-zero exit so the user can read the error.
         self.ports.files.write_text(
             script,
             "#!/bin/bash -l\n"
             f"cd '{cwd}' || {{ echo 'missing {cwd}'; read -n 1; exit 1; }}\n"
-            "# A stale settings.local.json is removed only from a .claude codeteam made.\n"
             "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json\n"
             f"{env}"
-            "# Record the session's PID (the claude child of this script) for the idle tick.\n"
             f"( sleep 3; {t.cmd('procreg')} {name} --parent $$ >/dev/null 2>&1 ) &\n"
             f"{cmd}\n"
             "EXIT_CODE=$?\n"
-            "# 0 = exited; 143 = stopped by `codeteam sleep` (SIGTERM). Both are clean.\n"
             "if [ $EXIT_CODE -ne 0 ] && [ $EXIT_CODE -ne 143 ]; then\n"
             f'  echo "{display} exited with error ($EXIT_CODE). Press any key to close."\n'
             "  read -n 1\n"
@@ -229,5 +217,4 @@ class Scripts(Resources):
         return launch.session_variables(self.SESSION_ENV_DEFAULTS, t.env, land_v55(t))
 
     def session_path_head(self, t) -> list[str]:
-        """The folders a session's PATH starts with: codeteam's bin, for every team."""
         return [f"{self.TOOL_DIR}/bin"]

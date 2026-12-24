@@ -6,8 +6,8 @@ from dan.runtime.git import git, git_error_line, repo_name_of
 
 
 def backup_remote(ports: RuntimePorts, t, create: bool = True) -> tuple[str, str]:
-    value = getattr(t, 'mirror_remote', '')
-    if value == '':
+    value = getattr(t, 'mirror_remote', 'none') or None
+    if value == 'none':
         return '', ''
     if value is None and not create and not ports.files.exists(Path(t.repo)):
         return '', ''

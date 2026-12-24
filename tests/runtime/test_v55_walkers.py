@@ -101,7 +101,7 @@ def test_branch_leftovers_v55_behind_is_sorted(runtime_session, branch_git):
         ["git", "-C", "/fixture", "remote", "get-url", "origin"],
         ["git", "-C", "/fixture", "ls-remote", "/mirror", "refs/backup/*"],
     ]),
-    ("", "b\trefs/heads/exchange\n", "", [], []),
+    ("none", "b\trefs/heads/exchange\n", "", [], []),
 ], ids=["backup-matches-base-has-none", "heads-match-backup-differs", "mirror-off"])
 def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, heads, backup, expected, mirror_calls):
     calls = branch_git("a main\nc exchange\n", heads, backup)
@@ -111,6 +111,7 @@ def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, heads,
     assert result[2] == expected
     assert result[6] == []
     assert calls == [
+        ["git", "-C", "/fixture", "remote", "get-url", "origin"],
         ["git", "-C", "/fixture", "worktree", "list", "--porcelain"],
         ["git", "-C", "/fixture", "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"],
         ["git", "-C", "/fixture", "ls-remote", "--heads", "origin"],
@@ -186,6 +187,7 @@ def test_branch_leftovers_v54_keeps_heads_results_and_git_calls(runtime_session,
     result = runtime_session.branch_leftovers(team({"land": {"v55": False}}, tmp_path), {"lanes": {"cli": {}}})
     assert result == (["stray", "zone/cli"], ["ghost", "zone/cli"], [], 5, 4, 3, [], [])
     assert calls == [
+        ["git", "-C", str(tmp_path), "remote", "get-url", "origin"],
         ["git", "-C", str(tmp_path), "worktree", "list", "--porcelain"],
         ["git", "-C", str(tmp_path), "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"],
         ["git", "-C", str(tmp_path), "ls-remote", "--heads", "origin"],
@@ -238,7 +240,8 @@ def test_sweep_landed_branches_v55_off_ignores_branch_merged_into_zone(runtime_s
 
 @pytest.fixture
 def backup_sweep(runtime_session, monkeypatch):
-    def install(local="", backups=None, landed=True, delete_failure=False, worktrees="", unlanded_sha=None):
+    def install(local="", backups=None, landed=True, delete_failure=False, worktrees="", unlanded_sha=None,
+                heads=""):
         calls, messages, backup_calls = [], StringIO(), []
 
         def run(argv, **kwargs):
@@ -250,6 +253,8 @@ def backup_sweep(runtime_session, monkeypatch):
                 output = "base main\n" + local
             elif args == ["worktree", "list", "--porcelain"]:
                 output = worktrees
+            elif args[:2] == ["ls-remote", "--heads"]:
+                output = heads
             elif len(args) == 3 and args[0] == "ls-remote" and args[2] == "refs/backup/*":
                 backup_calls.append(argv)
                 output = "".join(f"{sha} refs/backup/{branch}\n" for branch, sha in (backups or {}).items())
@@ -271,22 +276,47 @@ def backup_team(v55):
     return t
 
 
-@pytest.mark.parametrize("remote", ["/mirror", "mirror"])
-def test_sweep_deletes_landed_local_and_backup(runtime_session, backup_sweep, remote):
-    calls, messages, _ = backup_sweep(local="a worktree-a\n", backups={"worktree-a": "a"})
+@pytest.mark.parametrize("remote,switched", [
+    pytest.param("/mirror", False, id="unswitched-path"),
+    pytest.param("mirror", False, id="unswitched-name"),
+    pytest.param("/mirror", True, id="switched-local-backup"),
+])
+def test_sweep_deletes_landed_local_and_backup(runtime_session, backup_sweep, remote, switched):
+    calls, messages, _ = backup_sweep(local="a worktree-a\n", backups={"worktree-a": "a"},
+                                      heads="a\trefs/heads/worktree-a\n" if switched else "")
     t = backup_team(True)
     t.mirror_remote = remote
+    if switched:
+        t.m["v2"] = {"save_push": True}
     runtime_session.sweep_landed_branches(t, {"lanes": {}}, False)
     assert ["git", "-C", "/fixture", "branch", "-D", "worktree-a"] in calls
-    assert ["git", "-C", "/fixture", "push", "-q", remote, "--delete", "refs/backup/worktree-a"] in calls
-    assert [line.strip() for line in messages.getvalue().splitlines()] == ["deleted landed branch worktree-a (here and backup mirror)"]
+    if switched:
+        assert not any(call[3:4] == ["push"] for call in calls)
+        lines = messages.getvalue().splitlines()
+        assert len(lines) == 1
+        assert "worktree-a" in lines[0]
+        assert "(here)" in lines[0]
+    else:
+        assert ["git", "-C", "/fixture", "push", "-q", remote, "--delete", "refs/backup/worktree-a"] in calls
+        assert [line.strip() for line in messages.getvalue().splitlines()] == ["deleted landed branch worktree-a (here and backup mirror)"]
 
 
-def test_sweep_deletes_landed_orphan_backup_by_full_ref(runtime_session, backup_sweep):
+@pytest.mark.parametrize("switched", [
+    pytest.param(False, id="unswitched-orphan-backup"),
+    pytest.param(True, id="switched-orphan-backup"),
+])
+def test_sweep_deletes_landed_orphan_backup_by_full_ref(runtime_session, backup_sweep, switched):
     calls, messages, _ = backup_sweep(backups={"worktree-a": "a"})
-    runtime_session.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
-    assert ["git", "-C", "/fixture", "push", "-q", "/mirror", "--delete", "refs/backup/worktree-a"] in calls
-    assert [line.strip() for line in messages.getvalue().splitlines()] == ["deleted landed branch worktree-a (backup mirror)"]
+    t = backup_team(True)
+    if switched:
+        t.m["v2"] = {"save_push": True}
+    runtime_session.sweep_landed_branches(t, {"lanes": {}}, False)
+    if switched:
+        assert not any(call[3:4] == ["push"] for call in calls)
+        assert not messages.getvalue().strip()
+    else:
+        assert ["git", "-C", "/fixture", "push", "-q", "/mirror", "--delete", "refs/backup/worktree-a"] in calls
+        assert [line.strip() for line in messages.getvalue().splitlines()] == ["deleted landed branch worktree-a (backup mirror)"]
 
 
 @pytest.mark.parametrize("backups,unlanded_sha,dry_run,delete,expected_messages", [
@@ -318,7 +348,7 @@ def test_sweep_calls_backup_reader_when_backup_enabled_and_origin_exists(runtime
 def test_sweep_does_not_call_backup_reader_when_backup_disabled(runtime_session, backup_sweep):
     _, _, backup_calls = backup_sweep()
     t = backup_team(True)
-    t.mirror_remote = ""
+    t.mirror_remote = "none"
     runtime_session.sweep_landed_branches(t, {"lanes": {}}, False)
     assert backup_calls == []
 

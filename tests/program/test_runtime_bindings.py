@@ -2,11 +2,13 @@
 """The capabilities used by each session entry."""
 
 import os
+from dataclasses import MISSING, fields
 from unittest.mock import Mock
 
 import pytest
 import subprocess
 from unittest.mock import call, patch
+from dan.ports.session import RuntimePorts
 from dan.program.session import open_session, runtime_ports
 from dan.runtime import check_manifests, continue_tool
 from dan.runtime.check_team import setup, versions
@@ -15,7 +17,27 @@ from dan.runtime.question import Question
 from dan.runtime.supervisor import Supervisor
 from dan.runtime.type_all import TypeAll
 from dan.runtime.watch_agent import WatchAgent
+from dan.testing import shared_files
+from dan.testing.runtime import runtime_ports as stand_in_runtime_ports
 from entry_team import ROOT
+
+
+@pytest.mark.program
+@pytest.mark.parametrize("implementation", ["real", "stand-in"])
+def test_runtime_ports_contract(implementation, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    ports = (runtime_ports(checkout=ROOT) if implementation == "real"
+             else stand_in_runtime_ports(shared_files(tmp_path)))
+    declared = fields(RuntimePorts)
+    missing = sorted(field.name for field in declared
+                     if field.default is MISSING and field.default_factory is MISSING
+                     and not hasattr(ports, field.name))
+    extra = sorted(name for name in vars(ports) if not name.startswith("_")
+                   and name not in {field.name for field in declared}) if implementation == "stand-in" else []
+    assert not missing and not extra, f"missing: {missing}; extra: {extra}"
+    assert ports.agent_name("dan-2x", "Designer-Dan2x") == "dan-2x-designer"
+    assert ports.agent_name_legacy("dan-2x", "Designer-Dan2x") == "dan-2x-designer-dan2x"
+
 
 @pytest.mark.program
 @pytest.mark.parametrize("tool,owner,names", [

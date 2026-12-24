@@ -25,9 +25,6 @@ def review_mode(t) -> str:
 
 
 def history_problem(ports: RuntimePorts, manifest: Path) -> str | None:
-    """Why the manifest at path manifest names a `[land] history` codeteam cannot run, or None for an absent or
-    "ccwuji" history: Workflow.history reads it and refuses any other value, or a `land` that is not a
-    table, with a JjError whose message is the answer."""
     from dan.model.errors import JjError
 
     try:

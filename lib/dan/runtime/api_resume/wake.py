@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dan.runtime.launch import Launch
+from dan.runtime.manifest_env import manifest_env
 from dan.runtime.output import Output
 from dan.runtime.patrol import Patrol
 from dan.runtime.records import Records
@@ -90,7 +91,8 @@ def cmd_wake(session: Session, t, args):
             if reg.get(n, {}).get("state") != "asleep":
                 continue
             reg[n].update(state="launching", launching_since=ports.clock.now())
-        ports.proc.run(["/bin/sh", "-c", f"{t.cmd('launch')} {n}"], capture="inherit", stdin=None)
+        ports.proc.run(["/bin/sh", "-c", f"{t.cmd('launch')} {n}"], capture="inherit", stdin=None,
+                       env={**ports.env, **manifest_env(t.manifest)})
 
 
 def cron_lock(session: Session, t, wait=True):
@@ -113,14 +115,6 @@ class CronLock:
 
 
 def run_elsewhere(ports: RuntimePorts, t, agents=None, teams=None) -> str | None:
-    """The team's manifest of record, when this checkout's teams/<x>.toml is only a copy of a team another checkout's
-    tools run: the team's launchd land job (the LABEL_PREFIX one when it reads, else the OLD_LABEL_PREFIX one) names
-    that checkout's bin/codeteam-land and a manifest there (the watchdog's runs_from rule). None for a manifest
-    outside this checkout's teams/, a team with no land job, or a job that runs this checkout's tool on this manifest.
-    Cron's jobs stand aside for such a team (Orc-Codeteam-jj #4273):
-    mortar runs codeteam-jj's loop and runners (creator #4155), production's teams/mortar.toml is a stale copy with no
-    v55, and its hourly sweep would remove worktrees and branches in mortar's repository by v1 rules; its minute wake
-    would start this checkout's loop on that copy if mortar's died."""
     import plistlib
     manifest = ports.files.resolve(Path(t.manifest))
     if manifest.parent != ports.files.resolve(Path(teams or ports.checkout / 'teams')):

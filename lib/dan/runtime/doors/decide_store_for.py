@@ -15,5 +15,5 @@ if TYPE_CHECKING:
 
 def decide_store_for(session: Session, t: Team) -> DecideStore:
     if memory_plugin_installed(session.ports.files, Path(session.expand("~"))):
-        return MootDecideStore(session.net, t.product, session.moot_call)
+        return MootDecideStore(session.net, t.product, session.moot_call, session.ports.clock)
     return MdDecideStore(session.ports.files, t.home / "ledger" / "decisions.md")

@@ -26,22 +26,3 @@ def test_designer_landing_v55_text(module, team, history):
     assert 'ccwuji save "<sentence>"' in text
     assert "jj commit" not in text
 
-
-def test_designer_landing_v54_text(module, team):
-    team.m = {}
-    assert module.designer_landing(team) == (
-        "\n\n## Committing (spec v5)\n\nYour documents land like any change: `/fixture/tools/bin/codeteam-land /fixture/team.toml wo-cut orc <name>`, "
-        "edit and commit in that tree, `/fixture/tools/bin/codeteam-land /fixture/team.toml land <name>`. Nobody commits on `main` or "
-        "`integration` directly; the guard refuses it.\n"
-    )
-
-
-def test_designer_landing_lab_names_only_its_base(module, team):
-    # D461: a lab has one branch, so the Committing section names main alone.
-    team.m = {}
-    team.lab = True
-    assert module.designer_landing(team) == (
-        "\n\n## Committing (spec v5)\n\nYour documents land like any change: `/fixture/tools/bin/codeteam-land /fixture/team.toml wo-cut orc <name>`, "
-        "edit and commit in that tree, `/fixture/tools/bin/codeteam-land /fixture/team.toml land <name>`. Nobody commits on `main` "
-        "directly; the guard refuses it.\n"
-    )

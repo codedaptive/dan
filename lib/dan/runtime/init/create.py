@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from dan.paths.program_name import program_name
 from dan.ports.session import Session
 
+from dan.runtime.adopt_old_team_links import adopt_old_team_links
 from dan.runtime.bundle import Bundle
+from dan.runtime.covering_lane import drop_covered
 from dan.runtime.lanes import Lanes
 from dan.runtime.output import Output
 from dan.runtime.packages import Packages
@@ -50,6 +53,10 @@ def cmd_init(session: Session, t, args):
         Output.warn(session, f"the base checkout is {t.repo}; the layout puts it at {t.design_wt_expected()}")
     team = Records.load_json(session, t.team_file, {"product": t.product, "lanes": {}})
     found = Lanes.discover_lanes(session, t, base_ref)
+    covered = drop_covered([n for n in found if n not in team["lanes"]], {**team["lanes"], **found}, t.lane_specs)
+    for name, owner in covered.items():
+        del found[name]
+        Output.say_line(session, f"lanes: {name} is covered by lane {owner}; not added")
     if args.all_lanes:
         chosen = found
     else:
@@ -64,7 +71,8 @@ def cmd_init(session: Session, t, args):
             sys.exit(f"unknown lanes: {', '.join(unknown)}\nknown: {', '.join(found)}")
         chosen = {n: found[n] for n in names}
 
-    print(f"codeteam init {t.product} ({'v5.5' if v55 else t.mode}): repo {t.repo_name}, base {t.base}", file=session.ports.stdout())
+    print(f"{program_name('codeteam-init')} {t.product} ({'v5.5' if v55 else t.mode}): "
+          f"repo {t.repo_name}, base {t.base}", file=session.ports.stdout())
     print(f"  lanes ({len(chosen)}): {', '.join(chosen)}", file=session.ports.stdout())
     print(f"  assistants: {', '.join(t.assistants) or 'none'}; links: {', '.join(t.links) or 'none'}", file=session.ports.stdout())
     print(f"  team folder: {t.root}", file=session.ports.stdout())
@@ -92,8 +100,6 @@ def cmd_init(session: Session, t, args):
     team["updated"] = datetime.fromtimestamp(ports.clock.now()).isoformat(timespec="seconds")
     Records.save_json(session, t.team_file, team)
 
-    # The branch line: base -> integration -> exchange (factory only), with a checkout of each for a factory team that
-    # does not land with codeteam-land (init_tiers: a v5.4 landing team keeps the branches but has no checkouts).
     if v55:
         v55.branch_line(team)
     elif not t.lab:
@@ -139,9 +145,6 @@ def cmd_init(session: Session, t, args):
         Provision.link(session, t.pin_dir(name) / "current", path)
         Output.say_line(session, f"pin {name}: {path.name} on {t.pin_branch()} (current)")
 
-    # root_links sit beside the base checkout, for tracked links like `packages -> ../packages`,
-    # and beside every other worktree codeteam makes: exchange and integration (none for a lab, a landing team or
-    # under [land] v55), each lane's worktree and its requests/ (fulcrum's packages reach `../../moot-pin`, 2026-10-24).
     beside = [t.repo.parent, *(t.tier_wt(x).parent for x in init_tiers(t, v55)[1:])]
     for n, r in team["lanes"].items():
         beside += [Lanes.lane_wt(session, t, n, r).parent, Lanes.lane_wt(session, t, n, r).parent / "requests"]
@@ -153,6 +156,7 @@ def cmd_init(session: Session, t, args):
         for lname, target in t.session_links.items():
             Provision.link(session, t.session_dir(n) / lname, Path(t.expand(target)))
 
+    adopt_old_team_links(ports.files, session.expand(Path("~")))
     for o in t.links:
         ports.files.ensure_folder(t.link_channel(o).parent)
         ports.files.touch(t.link_channel(o))

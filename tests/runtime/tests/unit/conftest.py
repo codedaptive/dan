@@ -1,10 +1,9 @@
 from itertools import repeat
 
 import pytest
-
 from dan.fakes.clock import FakeClock
 from dan.fakes.net import FakeNet
-from dan.scheduler.moot_call import moot_call
+from dan.ports.moot_call import moot_call
 
 
 class ScriptedNet(FakeNet):
@@ -15,6 +14,9 @@ class ScriptedNet(FakeNet):
     def _request(self, method, url, body, timeout, headers):
         answer, delay = next(self.answers)
         self.routes.pop((method, url), None)
+        if isinstance(answer, Exception):
+            self.requests.append((method, url, body, dict(headers or {}), timeout))
+            raise answer
         if answer is not None:
             self.route(method, url, answer, delay=delay)
         return super()._request(method, url, body, timeout, headers)

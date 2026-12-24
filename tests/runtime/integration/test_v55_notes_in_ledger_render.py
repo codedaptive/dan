@@ -11,7 +11,7 @@ from seat_role_team import seat_role_team
 def test_notes_in_ledger_render(runtime_session, seat_role_team, tmp_path, case):
     if case == "zone-role":
         ledger = "/led/runtime"
-        seat_role_team.mirror_remote = ""
+        seat_role_team.mirror_remote = "none"
         values = runtime_session.common_values(seat_role_team)
         values.update(dict.fromkeys(("lane", "coord", "job", "cwd", "walls", "guide", "ledger", "lane_channel",
                                      "name", "channel"), "fixture"))

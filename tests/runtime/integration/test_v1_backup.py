@@ -15,8 +15,9 @@ from dan.model.process import Result
         ("v55", {"land": {"v55": True}}), ("absent", {}), ("missing", {"land": {}}),
         ("false", {"land": {"v55": False}}), ("string", {"land": {"v55": "true"}}),
     ]],
-    ({}, "", 0, 0, ("lane/cli",), [], []),
-    ({}, "mirror", 1, 0, ("lane/cli",), [("remote", "get-url", "origin"), ("remote", "get-url", "mirror")], []),
+    ({}, "none", 0, 0, ("lane/cli",), [], []),
+    ({}, "mirror", 1, 0, ("lane/cli",), [("remote", "get-url", "origin"), ("remote", "get-url", "mirror")],
+        ["Mirror refused: 'mirror' is not a configured remote; give an absolute path or a URL."]),
     ({}, "mirror", 0, 0, ("lane/cli",), [("remote", "get-url", "origin"), ("remote", "get-url", "mirror"),
         ("push", "-q", "--force", "mirror", "refs/heads/lane/cli:refs/backup/lane/cli")], []),
     ({}, None, 0, 1, ("lane/cli", "integration"), [

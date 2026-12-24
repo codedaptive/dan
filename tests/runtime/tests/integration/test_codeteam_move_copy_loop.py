@@ -8,10 +8,11 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("rerun", [False, True], ids=["partial-copy", "rerun"])
-def test_codeteam_move_copy_loop(tmp_path, rerun):
-    hosts = tmp_path / "devlop/.codeteam-hosts.json"
-    hosts.parent.mkdir()
+@pytest.mark.parametrize("case", ["partial-copy", "rerun", "rerun-differs", "remote-old-untouched"])
+def test_codeteam_move_copy_loop(tmp_path, case):
+    rerun = case in ("rerun", "rerun-differs")
+    hosts = tmp_path / ".local/state/codeteam/hosts.json"
+    hosts.parent.mkdir(parents=True)
     hosts.write_text(json.dumps({
         "machines": {
             "mac": {"local_name": "fixture-mac", "ssh": "mac-host"},
@@ -25,6 +26,10 @@ def test_codeteam_move_copy_loop(tmp_path, rerun):
     tools.mkdir()
     for target in ("source-host", "middle-host", "last-host"):
         (tmp_path / "remotes" / target / "devlop").mkdir(parents=True)
+    remote_old = tmp_path / "remotes/source-host/devlop/.codeteam-hosts.json"
+    stale_hosts = b'{"teams": {"aimodel": "source"}, "stale": true}\n'
+    if case == "remote-old-untouched":
+        remote_old.write_bytes(stale_hosts)
     scripts = {
         "rsync": '#!/bin/bash\nprintf "%s\\n" "$*" >> "$HOME/rsync.log"\n',
         "scp": '''#!/bin/bash
@@ -33,15 +38,13 @@ while [ "$1" = "-q" ] || [ "$1" = "-o" ]; do
 done
 target=${2%%:*}
 [ "$target" != "${TEST_FAIL_COPY:-}" ] || exit 1
-cp "$1" "$HOME/remotes/$target/devlop/.codeteam-hosts.json.tmp"
+cp "$1" "$HOME/remotes/$target/${2#*:}"
 ''',
         "ssh": '''#!/bin/bash
 while [ "$1" = "-o" ]; do shift 2; done
 target=$1
 shift
-case "$*" in
-  mv\\ *) mv "$HOME/remotes/$target/devlop/.codeteam-hosts.json.tmp" "$HOME/remotes/$target/devlop/.codeteam-hosts.json" ;;
-esac
+HOME="$HOME/remotes/$target" /bin/bash -c "$*"
 ''',
     }
     for name, content in scripts.items():
@@ -49,7 +52,7 @@ esac
         executable.write_text(content)
         executable.chmod(0o755)
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_"))}
+           if not key.startswith(("CCDAN_", "CODETEAM_", "CT_"))}
     env.update({
         "HOME": str(tmp_path),
         "TMPDIR": str(tmp_path),
@@ -57,34 +60,58 @@ esac
         "CODETEAM_MOVE_NODE": "fixture-mac",
         "CODETEAM_MOVE_PY": sys.executable,
         "CODETEAM_MOVE_RSYNC": str(tools / "rsync"),
-        "TEST_FAIL_COPY": "middle-host",
     })
+    if case in ("partial-copy", "rerun", "rerun-differs"):
+        env["TEST_FAIL_COPY"] = "middle-host"
     script = Path(__file__).resolve().parents[3].parent / "bin/codeteam-move"
     command = ["/bin/bash", str(script), "aimodel"]
     first = subprocess.run(command, cwd=tmp_path, env=env, text=True, capture_output=True,
                            stdin=subprocess.DEVNULL)
+    assert hosts.is_file(), first.stdout + first.stderr
+    assert json.loads(hosts.read_text())["teams"]["aimodel"] == "mac", first.stderr
     if rerun:
-        assert json.loads(hosts.read_text())["teams"]["aimodel"] == "mac", first.stderr
         (tmp_path / "rsync.log").write_text("")
         env.pop("TEST_FAIL_COPY")
+        middle = tmp_path / "remotes/middle-host/.local/state/codeteam/hosts.json"
+        if case == "rerun-differs":
+            middle.parent.mkdir(parents=True, exist_ok=True)
+            middle.write_text('{"machines": {}, "teams": {"aimodel": "source"}}')
         result = subprocess.run(command, cwd=tmp_path, env=env, text=True, capture_output=True,
                                 stdin=subprocess.DEVNULL)
         output = result.stdout + result.stderr
+    else:
+        result = first
+        output = result.stdout + result.stderr
+    if case == "rerun-differs":
+        assert result.returncode == 3, output
+        assert "middle-host" in result.stderr
+        assert "last-host" not in result.stderr
+        assert "source-host" not in result.stderr
+        assert "every machine" not in output
+        assert middle.read_text() == '{"machines": {}, "teams": {"aimodel": "source"}}'
+        assert not list((tmp_path / "remotes").rglob("*.tmp"))
+        return
+    if rerun:
         assert "already lives here" not in output
         assert result.returncode == 0, output
         assert "every machine" in output
         assert (tmp_path / "rsync.log").read_text() == ""
-        targets = ("source-host", "middle-host", "last-host")
+    if case == "partial-copy":
+        targets = ("source-host", "last-host")
     else:
-        result = first
-        output = result.stdout + result.stderr
-        targets = ("last-host",)
+        assert result.returncode == 0, output
+        targets = ("source-host", "middle-host", "last-host")
     for target in targets:
-        copied = tmp_path / "remotes" / target / "devlop/.codeteam-hosts.json"
+        copied = tmp_path / "remotes" / target / ".local/state/codeteam/hosts.json"
         assert copied.is_file(), output
         assert json.loads(copied.read_text())["teams"]["aimodel"] == "mac"
-    if not rerun:
+    if case == "remote-old-untouched":
+        assert remote_old.is_file() and remote_old.read_bytes() == stale_hosts
+    if case == "partial-copy":
         assert result.returncode != 0, output
         assert "middle-host" in output
         assert "scp" in output
+        assert "middle-host:.local/state/codeteam/hosts.json.tmp" in output
+        assert "ssh middle-host" in output
+        assert "mv ~/.local/state/codeteam/hosts.json.tmp ~/.local/state/codeteam/hosts.json" in output
         assert "every machine" not in output

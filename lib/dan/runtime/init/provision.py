@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dan.paths.env_name import env_name
+from dan.paths.program_name import program_name
 from dan.runtime.director_includes import director_includes
 from dan.runtime.output import Output
 from dan.runtime.roles_landing import land_cmd
@@ -37,7 +39,8 @@ def halt_new_team(session: Session, t, new: bool) -> None:
     path = t.home / "HALTED"
     if new:
         if not ports.files.exists(path):
-            ports.files.write_text(path, "codeteam init halted this new team; only codeteam2's unhalt removes this file.\n")
+            ports.files.write_text(path, f"{program_name('codeteam')} init halted this new team; "
+                                   "only codeteam2 unhalt removes this file.\n")
         Output.say_line(session, f"halted: {path} (a new team starts halted)")
     elif ports.files.exists(path):
         Output.say_line(session, f"halted: {path}")
@@ -46,11 +49,6 @@ def halt_new_team(session: Session, t, new: bool) -> None:
 
 
 def install_catalog(session: Session, t) -> None:
-    """Build and install the team's agents from the catalog (new-team.md step 8): generate.py <manifest stem> --install
-    <worktree_root>, the generator whose install codeteam-check-team checks. Hand copies drift and miss fixes, so init
-    runs the generator itself; a missing generator or a failed run stops init with the command to run. A manifest with
-    no claude_source and an agents-bundle folder at the tool root neither runs nor needs the generator: it says so in one
-    line and returns, and seed_claude_home installs the bundle (SPEC v5.5 section 24.6)."""
     ports = session.ports
     bundle = ports.checkout / "agents-bundle"
     if not t.claude_source and ports.files.is_dir(bundle):
@@ -83,19 +81,12 @@ def make_designer_home(session: Session, t) -> None:
 
 
 def run_check_team(ports: RuntimePorts, t) -> int:
-    """Run codeteam-check-team on the team's manifest (new-team.md step 11), its lines straight to the console, and
-    return its exit code. Its FIX lines are what is left before unhalting; they never stop init."""
     return ports.proc.run([ports.python, str(ports.checkout / 'bin' / 'codeteam-check-team'), str(t.manifest)], capture="inherit", stdin=None).returncode
 
 
 def run_land_entries(session: Session, t) -> list[str]:
-    """Run each of land_entries(t) through codeteam-land, in order, passing land's output through, and return the
-    commands init could not run yet (the lines it prints after "still to run: "). CODETEAM_LAND names a program run
-    with the manifest in place of land_cmd(t), so tests touch no real launchd, repo hook or alpha host. A verb land
-    refuses as unknown (land on main lacks it) is returned and init carries on; any other failure stops init with
-    land's message and the command."""
     ports = session.ports
-    override = ports.env.get("CODETEAM_LAND")
+    override = ports.env.get(env_name("CODETEAM_LAND"))
     command = [override, str(t.manifest)] if override else shlex.split(land_cmd(session, t))
     pending = []
     for verb in land_entries(t):

@@ -57,13 +57,12 @@ def test_launch_always_includes_homebrew_path(runtime_session, team, manifest):
 @pytest.mark.parametrize(
     "manifest,expected",
     [(LANDING_V55, "perkins-v55.md"),
-     ({"land": {"enabled": True, "v55": False}}, "perkins-land.md"),
+     ({"land": {"enabled": True, "v55": False}}, "perkins-v55.md"),
      ({}, None), (ON, None)],
     ids=["landing-v55", "landing-off", "no-land", "v55-without-enabled"],
 )
 def test_land_template_selects_by_manifest(runtime_session, team, tmp_path, manifest, expected):
     team.m = manifest
-    runtime_session.ports.files.write_text(tmp_path / "perkins-land.md", "land")
     runtime_session.ports.files.write_text(tmp_path / "perkins-v55.md", "v55")
     assert runtime_session.land_template(team, tmp_path, "perkins") == (tmp_path / expected if expected else None)
 

@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+from dan.paths.env_name import env_name
+
 from .resources import Resources
 
 COMPACT_MARKERS = ('"compact_boundary"', '"isCompactSummary":true', '"isCompactSummary": true')
@@ -151,9 +153,9 @@ class RtRegistry(Resources):
             self.ports.files.move_atomic(tmp, path)
 
     def registry_path(self, args):
-        p = getattr(args, "registry", None) or self.ports.env.get("CODETEAM_REGISTRY")
+        p = getattr(args, "registry", None) or self.ports.env.get(env_name("CODETEAM_REGISTRY"))
         if not p:
-            sys.exit("set --registry or CODETEAM_REGISTRY")
+            sys.exit(f"set --registry or {env_name('CODETEAM_REGISTRY')}")
         return Path(p)
 
     def stamp(self, t=None):

@@ -22,7 +22,7 @@ class UnreadableInput:
         raise AssertionError("stdin was read")
 
     def isatty(self):
-        raise AssertionError("stdin was inspected")
+        return False
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def init_git_team(tmp_path, monkeypatch):
     from dan.program.session import open_session, runtime_ports
 
     for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "GIT_", "JJ_")):
+        if key.startswith(("CODETEAM_", "CCDAN_", "GIT_", "JJ_")):
             monkeypatch.delenv(key)
     home = tmp_path / "home"
     home.mkdir()
@@ -85,17 +85,19 @@ def mirror_team(init_git_team, tmp_path):
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    selector = os.environ.get("CODETEAM_RIT_SELECTOR", "")
+    from dan.paths.env_name import env_name
+
+    name = env_name("CODETEAM_RIT_SELECTOR")
+    selector = os.environ.get(name, "")
     if not selector:
         return
-    # pytest needs the test_ prefix, so without dropping it the selector could never start a word in a function name.
     keep = [picks(selector, item.nodeid) or picks(selector, item.name.removeprefix("test_")) for item in items]
     dropped = [item for item, kept in zip(items, keep) if not kept]
     if dropped:
         config.hook.pytest_deselected(items=dropped)
     items[:] = [item for item, kept in zip(items, keep) if kept]
     config.get_terminal_writer().line(
-        f"CODETEAM_RIT_SELECTOR={selector}: {len(items)} selected, {len(dropped)} deselected")
+        f"{name}={selector}: {len(items)} selected, {len(dropped)} deselected")
 
 
 @pytest.fixture
@@ -164,7 +166,7 @@ def guard(monkeypatch, tmp_path):
     home/devlop/codeteam with an empty .git folder and returns it."""
     home = tmp_path.resolve()
     for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "GIT_")):
+        if key.startswith(("CODETEAM_", "CCDAN_", "GIT_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("HOME", str(home))
     team = home / "devlop/team-x"

@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.manifest.landing import landing, landing_branch
 from dan.manifest.seats import seat_name
+from dan.paths.program_name import program_name
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.director_line import director_line
+from dan.runtime.jin_role_values import jin_role_values
 from dan.runtime.roles_landing import history_words, landing_note
 from dan.runtime.validate_role_values import validate_role_values
 
@@ -16,8 +18,7 @@ class RoleValues(Resources):
     history_words = staticmethod(history_words)
 
     def branch_rows(self, t, lane_branch="Lane branches"):
-        # SPEC v5.5 §2, §5 step 3, §7 step 1: no landing branch; each zone, orc included, has its zone/<zone> bookmark.
-        if landing(t) and land_v55(t):
+        if landing(t):
             return (
                 f"| `{t.base}` | Proven code; moved only by the landing script's publish (G8). |\n"
                 f"| `{t.integration}` | Where one approved squash at a time is landed and tested (G6-G7); only the "
@@ -26,22 +27,6 @@ class RoleValues(Resources):
                 f"`{t.base}`; moved by `join` and `squash`, and onto the new `{t.base}` after each publish. |\n"
                 f"| Request folder | One request: {self.history_words(t)['request_folder_kind']} cut from its zone's "
                 "newest commit, joined with `join`. |"
-            )
-        if self.lab_lands(t):
-            # A lab lands on its base itself: codeteam-land's integration and landing are the base (Designer-Aimodel
-            # #6794 via creator #4277, 2026-11-14: aimodel's seat text named three branches it does not have).
-            return (
-                f"| `{t.base}` | The lab's one branch: work lands on it directly, one work order at a time (Stage 4); "
-                "a lab has no `integration` or `landing` branch. |\n"
-                f"| Work order tree | One work order, cut from `{t.base}`, moved by its agent. |"
-            )
-        if landing(t):
-            return (
-                f"| `{t.base}` | Proven code; moved only by Stage 7, by fast-forward. |\n"
-                f"| `{t.integration}` | A copy of `{t.base}`, fast-forwarded to it right after it moves; "
-                "every work order tree is cut from it. |\n"
-                f"| `{landing_branch(t)}` | Work that has landed and is not yet proven; moved only by Stage 4. |\n"
-                f"| Work order tree | One work order, cut from `{t.integration}`, moved by its agent. |"
             )
         if t.lab:
             return (
@@ -57,12 +42,20 @@ class RoleValues(Resources):
             f"| `unit/<lane>/<feature>` | One per worker and feature, cut from its lane |"
         )
 
+    def backup_note(self, t):
+        mirror, refusal = backup_remote(self.ports, t, create=False)
+        if refusal:
+            return refusal
+        if mirror:
+            mirror = f"`{mirror}`"
+        elif not getattr(t, "mirror_remote", "none"):
+            mirror = "this team's private backup mirror (made at its first backup)"
+        else:
+            return "This team keeps its branches local."
+        return f"Every branch {program_name('codeteam')} moves is pushed to {mirror} as a backup; `{t.base}` is pushed by whoever ships it."
+
     def common_values(self, t):
         owner = self.process_owner(t)
-        mirror, refusal = backup_remote(self.ports, t, create=False)
-        mirror = f"`{mirror}`" if mirror else ""
-        if not mirror and not refusal and t.mirror_remote is None:
-            mirror = "this team's private backup mirror (made at its first backup)"
         question = f"{self.TOOL_DIR / 'bin' / 'codeteam-question'} {t.manifest}"
         return {
             "product": t.product,
@@ -147,7 +140,7 @@ class RoleValues(Resources):
             "dev_target": landing_branch(t) if landing(t) else t.integration,
             "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
             "harness_rule": (
-                self.PROCESS_RULE_CODETEAM
+                self.PROCESS_RULE_OTHER_TEAMS
                 if owner is t
                 else self.PROCESS_RULE.format(
                     orc=t.orc_name(), say=f"{self.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {owner.manifest} general"
@@ -155,21 +148,21 @@ class RoleValues(Resources):
                 if owner
                 else self.PROCESS_RULE_NO_OWNER.format(orc=t.orc_name())
             ),
-            "backup_note": refusal or (
-                f"Every branch codeteam moves is pushed to {mirror} as a backup; "
-                f"`{t.base}` is pushed by whoever ships it."
-                if mirror else "This team keeps its branches local."
-            ),
+            "backup_note": self.backup_note(t),
             "ccjin": self.CCJIN,
             "ccjin_tests": "",
             "g1_tests": (
-                "the lead's test-runner runs the request's tests (the lead briefs it and never runs or waits on "
-                "the tests itself)"
+                "the lead owns the granted turn and normally sends its test-runner to run the request's tests "
+                "through `make zone-test-one`, waiting on each run until it ends; the runner returns the receipts "
+                "to the lead, who passes them on; test-writers and port and mechanical coders never run tests or "
+                "checks of their own; red before green stays: the runner shows each new case failing before the "
+                "code changes and passing after, and both receipts go in the lead's hand-back"
             ),
             "g2_review": "does the change review",
             "lead_review": "",
             "join_rerun": "run G1 again",
-            "lead_ccjin": "",
+            "lead_ccjin": ", `make zone-test-one` on its granted turn, normally through its test-runner",
+            **jin_role_values(t),
             **self.land_role_values(t),
             **validate_role_values(t, self.land_cmd(t)),
             **self.history_words(t),

@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 import re
 
+from dan.paths.program_name import program_name
+
 from .resources import Resources
 
 
@@ -30,7 +32,7 @@ class Own(Resources):
     def main(self, argv: list[str]) -> int:
         if name := self.refused(argv):
             self.ports.stderr().write(
-                f"codeteam-own: refused {name}: only ssh or /usr/bin/ssh, alone or under "
+                f"{program_name('codeteam-own')}: refused {name}: only ssh or /usr/bin/ssh, alone or under "
                 "/usr/bin/timeout <n>, may be started\n"
             )
             return 2

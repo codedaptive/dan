@@ -1,53 +1,16 @@
 #!/opt/homebrew/bin/python3
-"""codeteam-check-team <team | manifest.toml> [...]: check a team's setup against docs/new-team.md, read-only.
-
-Prints one line per check, PASS / FIX / INFO, and exits 1 if anything needs fixing. It ends with a machine-wide
-INFO / PASS version report on each tool a team manifest names under `tools`. It changes nothing and never writes into a
-product repo. Written 2026-11-05 after tessera's setup missed the build settings, a clean target, the whole-zone test
-rows and more; run it before unhalting a new team, and after any change to the harness.
-"""
 import os
 import sys
 from pathlib import Path
 
-HOME = Path.home()
-# A split installation keeps configuration here and runs the linked checkout's code.
 _checkout = Path(__file__).resolve().parents[1]
 CT = Path(sys._xoptions.get("dan-root", _checkout))
 if "dan-root" not in sys._xoptions and not (_checkout / "bin/dan").is_dir() and (_checkout / "lib").is_symlink():
     entry = (_checkout / "lib").resolve().parent / "bin" / Path(__file__).name
     os.execv(sys.executable, [sys.executable, "-X", f"dan-root={CT}", str(entry), *sys.argv[1:]])
 
-CATALOG = HOME / "dev_docs/simple-machines-docs/shared/agent_catalog/v4"
-from dan.ports.session import CheckPorts
-from dan.program.session import runtime_ports
-from dan.runtime.check_team import setup, versions
-from dan.runtime.packages import Packages
-
-
-def main(teams):
-    bad = 0
-
-    def failed():
-        nonlocal bad
-        bad += 1
-
-    runtime = runtime_ports(checkout=CT)
-    ports = CheckPorts(stdout=runtime.stdout, root=CT, catalog=CATALOG, home=HOME, env=os.environ, uid=os.getuid(),
-                       files=runtime.files, proc=runtime.proc, find_tool=runtime.find_tool, failure=failed,
-                       package_checks=Packages(runtime).package_checks, record_ignore_checks=Packages.record_ignore_checks)
-    for team in teams or [p.stem for p in sorted((CT / "teams").glob("*.toml"))]:
-        try:
-            setup.check(ports, team)
-        except Exception as e:
-            setup.say(ports, False, f"check failed: {type(e).__name__}: {e}")
-    # Tool versions are machine-wide and advisory.
-    try:
-        versions.tool_versions(ports)
-    except Exception as e:
-        setup.say(ports, None, f"tool versions not checked: {type(e).__name__}: {e}")
-    return 1 if bad else 0
+from dan.runtime.doors.entries.check_team import check_team
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(check_team(CT, sys.argv[1:]))

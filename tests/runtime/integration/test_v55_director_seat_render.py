@@ -1,4 +1,6 @@
 # codechi:test zit
+import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -36,3 +38,52 @@ def test_render_director_seat(runtime_session, seat_role_team, shared_files, tmp
     else:
         assert "Director" not in orc
         assert "Director" not in designer
+
+
+@pytest.mark.parametrize(
+    "product,assistant",
+    [
+        pytest.param(manifest["product"], assistant, id=path.stem)
+        for path in sorted((Path(__file__).resolve().parents[3] / "teams").glob("*.toml"))
+        if path.is_file()
+        for manifest in [tomllib.loads(path.read_text())]
+        for assistant in manifest.get("assistants", [])
+        if assistant.get("agent") == "director"
+    ],
+)
+def test_director_milestone_commands(runtime_session, seat_role_team, shared_files, tmp_path, product, assistant):
+    root = Path(__file__).resolve().parents[3] / "roles"
+    for name in ("orchestrator.md", "docs.md", "assistants/designer.md", "assistants/director.md"):
+        target = runtime_session.ROLES_DIR / name
+        shared_files.ensure_folder(target.parent)
+        shared_files.write_text(target, (root / name).read_text())
+
+    name = assistant["name"]
+    seat_role_team.product = product
+    seat_role_team.assistants = {"Docs": {"agent": "docs"}, name: {**assistant, "home": str(tmp_path / "director-home")}}
+    runtime_session.render_roles(seat_role_team, {"lanes": {}})
+    out = seat_role_team.home / "roles" / f"{name}.md"
+    director = shared_files.read_text(out)
+    commands = set(re.findall(r"`(codeteam milestone(?:\s+[^`]*)?)`", director))
+    assert "codeteam milestone --read" in commands
+    assert commands == {"codeteam milestone --read", "codeteam milestone <text>"}
+    orc_bullets = re.findall(r"(?m)^- \*\*Orc-Example\*\*[^\n]*(?:\n[ \t]+[^\n]*)*", director)
+    assert director.count("`codeteam milestone <text>`") == 1
+    assert any("`codeteam milestone <text>`" in bullet for bullet in orc_bullets)
+    assert "{{" not in director
+    runtime_session.render_roles(seat_role_team, {"lanes": {}})
+    assert shared_files.read_text(out) == director
+
+
+@pytest.mark.parametrize("assistant", [{"agent": "director"}], ids=["missing-director-template"])
+def test_director_template_required(runtime_session, seat_role_team, shared_files, tmp_path, assistant):
+    root = Path(__file__).resolve().parents[3] / "roles"
+    for name in ("orchestrator.md", "docs.md", "assistant.md", "assistants/designer.md"):
+        target = runtime_session.ROLES_DIR / name
+        shared_files.ensure_folder(target.parent)
+        shared_files.write_text(target, (root / name).read_text())
+
+    seat_role_team.assistants = {"Docs": {"agent": "docs"}, "Director-Q": {**assistant, "home": str(tmp_path / "director-home")}}
+    refusal = f"assistant 'Director-Q': no role template {runtime_session.ROLES_DIR / 'assistants' / 'director.md'}"
+    with pytest.raises(SystemExit, match=f"^{re.escape(refusal)}$"):
+        runtime_session.render_roles(seat_role_team, {"lanes": {}})

@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from seat_role_team import seat_role_team  # noqa: F401
+
 
 @pytest.fixture
 def lab_roles(runtime_session):
@@ -38,32 +40,10 @@ def lab_roles(runtime_session):
             home=Path("home"),
             target="main",
             guard_per="land",
-            mirror_remote="",
+            mirror_remote="none",
         )
 
     return SimpleNamespace(cl=runtime_session, team=team)
-
-
-@pytest.mark.parametrize("lab,branches,extra,absent", [
-    (True, ("`main`",), "codeteam-land example.toml validate-run", ("Stage 7", "`integration`", "`landing`", "migrate-v54")),
-    (False, ("`main`", "`integration`", "`landing`"), "codeteam-land example.toml migrate-v54", ()),
-], ids=["lab", "no-lab"])
-def test_landing_promotion_action_fields(lab, branches, extra, absent, lab_roles):
-    text = lab_roles.cl.landing_promotion(lab_roles.team(lab))
-    assert all(branch in text for branch in branches)
-    assert extra in text and all(token not in text for token in absent)
-    assert "codeteam-land example.toml wo-cut orc <name>" in text
-    assert "codeteam-land example.toml land <name>" in text
-    if not lab:
-        assert "Stage 7" in text
-
-
-@pytest.mark.parametrize("lab,branch,phase", [(True, "`main`", "Stage 4"), (False, "landing", "Stage 7")])
-def test_orchestrator_bullets_action_fields(lab, branch, phase, lab_roles):
-    text = lab_roles.cl.land_orc_bullets(lab_roles.team(lab))
-    assert branch in text and phase in text
-    if lab:
-        assert "codeteam-land example.toml wo-pull <wo>" in text and "Stage 7" not in text
 
 
 @pytest.mark.parametrize("lab,branch", [(True, "`main`"), (False, "`integration`")])
@@ -78,15 +58,13 @@ def team(builder="", guard="", assistants=None):
                            managed=lambda n: not a.get(n, {}).get("external", False))
 
 
-def test_ready_and_base_recipients(runtime_session):
+def test_ready_recipients(runtime_session):
     solo = team()
     assert runtime_session.ready_recipients(solo, "Orc-X") == "Orc-X"
     assert runtime_session.tier_recipient(solo) == "Orc-X"
     full = team("Nagatha", "Kong", {"Backporter": {}, "Ext": {"role": "backporter", "external": True},
                                     "Designer-X": {"role": "designer"}})
     assert runtime_session.ready_recipients(full, "Kong") == "Orc-X,Nagatha"
-    assert runtime_session.base_recipients(full) == "Kong,Backporter"
-    assert runtime_session.base_recipients(team("Nagatha")) == "Orc-X"
 
 
 @pytest.mark.parametrize("mode", ["send-back", "fix-forward"])
@@ -112,11 +90,12 @@ def test_zone_template_precedence(runtime_session, shared_files, scripted):
 
 @pytest.mark.parametrize("land,expected", [
     ({}, None),
-    ({"root_files": ["jin.toml"]}, "it for the zone's unit and zone checks"),
-    ({"jin": "2", "root_files": ["jin.toml"]}, "it for the zone's unit and zone checks"),
+    ({"jin": 2, "root_files": ["jin.toml"]}, "it for the zone's unit and zone checks"),
+    ({"jin": "2"}, None),
+    ({"jin": 0}, None),
     ({"jin": 2}, "its commit"),
     ({"jin": 2, "root_files": ["jin.toml"]}, "its commit"),
-], ids=["no-land", "root-files", "jin-str-root-files", "jin-2", "jin-2-root-files"])
+], ids=["no-land", "root-files", "jin-str", "jin-0", "jin-2", "jin-2-root-files"])
 def test_scripted_proof_target(runtime_session, land, expected):
     t = SimpleNamespace(m={"land": {"approval": "scripted", **land}})
     review = runtime_session.approval_role_values(t)["zone_kong_review"]
@@ -154,3 +133,9 @@ def test_zone_squash_findings(lab_roles, approval, review, lab):
     assert "spec, architecture, boundary, layer, security, test, comment, convention or other" in text
     assert ("Kong" in text) == (approval == "kong")
     assert "send-back" not in text and "in his approval" not in text
+
+
+def test_common_values_without_mirror_remote(runtime_session, seat_role_team):
+    del seat_role_team.mirror_remote
+    values = runtime_session.common_values(seat_role_team)
+    assert values["backup_note"] == "This team keeps its branches local."

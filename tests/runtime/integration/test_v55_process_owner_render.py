@@ -17,7 +17,7 @@ def test_process_owner_harness_rule(runtime_session, tmp_path, shared_files, own
         manifest=root / "team.toml", product="example", title="Example", base="main",
         integration="integration", exchange="exchange", general=root / "general", lab=False,
         builder="Nagatha", guard="Kong", guard_per="push",
-        target="main", mirror_remote="", batch=0, local_only=False,
+        target="main", mirror_remote="none", batch=0, local_only=False,
         assistants={"Backporter": {}}, links=[],
         orc_name=lambda: "Orc-Example", cmd=lambda verb: f"codeteam {verb}",
         int_wt=lambda: root / "integration", ex_wt=lambda: root / "exchange",
@@ -31,7 +31,7 @@ def test_process_owner_harness_rule(runtime_session, tmp_path, shared_files, own
     assert values["plan_check"] == "codeteam plan-check"
     rule = values["harness_rule"]
     if owner:
-        assert rule == runtime_session.PROCESS_RULE_CODETEAM
+        assert rule == runtime_session.PROCESS_RULE_OTHER_TEAMS
         for token in ("through creator", "approved by the product's owner", "in-flight mission", "small patch", "pointed to creator",
                       "not worked"):
             assert token in rule

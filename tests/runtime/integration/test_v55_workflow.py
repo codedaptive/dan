@@ -49,7 +49,7 @@ def test_ready_needs_all_deciders_for_the_same_change(runtime_session, team, sha
 
 @pytest.mark.parametrize("case", ["wrong-kind", "unmerged", "dirty", "landed"])
 def test_remove_worktree_preserves_unaccepted_work(runtime_session, team, shared_files, monkeypatch, case):
-    team.repo, team.prefix, team.mirror_remote = team.root, "lane/", ""
+    team.repo, team.prefix = team.root, "lane/"
     tree = team.root / "lead"
     shared_files.ensure_folder(tree)
     shared_files.write_text(team.team_file, '{"lanes":{"a":{}}}')
@@ -66,8 +66,9 @@ def test_remove_worktree_preserves_unaccepted_work(runtime_session, team, shared
     args = SimpleNamespace(lane="a", branch="main" if case == "wrong-kind" else "worktree-id")
     if case == "landed":
         accept.cmd_remove_worktree(runtime_session, team, args)
-        assert calls[-3:] == [("worktree", "remove", "--force", str(tree)), ("worktree", "prune"),
-                              ("branch", "-D", "worktree-id")]
+        assert calls[-5:] == [("worktree", "remove", "--force", str(tree)), ("worktree", "prune"),
+                              ("branch", "-D", "worktree-id"), ("remote", "get-url", "origin"),
+                              ("push", "-q", "origin", "--delete", "worktree-id")]
     else:
         with pytest.raises(SystemExit, match={"wrong-kind": "only request", "dirty": "uncommitted changes",
                                                "unmerged": "it stays"}[case]):

@@ -37,8 +37,6 @@ def test_land_role_values(runtime_session, seat_role_team, mode):
 @pytest.mark.parametrize("version,approval,lab,expected", [
     (True, "kong", False, "approved by Rev-Q (G5) and landed by Land-Q"),
     (True, "scripted", False, "landed by Land-Q"),
-    (False, "kong", False, "Rev-Q reviews each work order"),
-    (False, "kong", True, "Rev-Q reviews each work order"),
 ])
 def test_landing_note(seat_role_team, version, approval, lab, expected):
     from dan.runtime.roles_landing import landing_note
@@ -60,24 +58,6 @@ def test_landing_promotion_v55(runtime_session, seat_role_team):
 def test_designer_landing(runtime_session, seat_role_team):
     text = runtime_session.designer_landing(seat_role_team)
     assert "the message to Rev-Q" in text
-    assert "Kong" not in text and "Nagatha" not in text
-
-
-@pytest.mark.parametrize("lab", [False, True], ids=["standard", "lab"])
-def test_land_orc_bullets(runtime_session, seat_role_team, lab):
-    seat_role_team.lab = lab
-    seat_role_team.m["land"]["v55"] = False
-    text = runtime_session.land_orc_bullets(seat_role_team)
-    assert "Rev-Q" in text
-    assert "Kong" not in text and "Nagatha" not in text
-
-
-@pytest.mark.parametrize("lab", [False, True], ids=["standard", "lab"])
-def test_landing_promotion(runtime_session, seat_role_team, lab):
-    seat_role_team.lab = lab
-    seat_role_team.m["land"]["v55"] = False
-    text = runtime_session.landing_promotion(seat_role_team)
-    assert "Rev-Q" in text and "Land-Q" in text
     assert "Kong" not in text and "Nagatha" not in text
 
 

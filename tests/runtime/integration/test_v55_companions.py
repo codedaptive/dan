@@ -108,7 +108,7 @@ def test_question_invalid_option(runtime_session, text, capsys):
     with pytest.raises(SystemExit) as error:
         Question(runtime_session.ports).one_line(text, "option")
     assert error.value.code == 2
-    assert capsys.readouterr().err.startswith("codeteam-question: option")
+    assert capsys.readouterr().err.startswith("ccdan question: option")
 
 
 @pytest.mark.parametrize("case", ["dry", "pending", "forced", "old", "refused", "live"])

@@ -44,7 +44,7 @@ def test_check_team_bundle_home(tmp_path, shared_files, catalog, missing):
                        root=tmp_path, catalog=tmp_path / "catalog", uid=0, env={},
                        package_checks=lambda repo, lanes: [], record_ignore_checks=lambda f: [],
                        failure=lambda: None, find_tool=lambda *a: None)
-    check(ports, str(manifest))
+    check(ports, str(manifest), seats=lambda manifest: [])
     lines = out.getvalue().splitlines()
     fixes = [line for line in lines if line.startswith("  FIX ")]
     if catalog:

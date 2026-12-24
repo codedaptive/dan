@@ -173,7 +173,7 @@ class Session(
         cmd_squash,
         cmd_unit,
     )
-    from dan.runtime.doors.integration import cmd_discard, cmd_integrate, cmd_promote
+    from dan.runtime.doors.integration import cmd_discard, cmd_integrate
     from dan.runtime.doors.push import cmd_pull_down, cmd_push_up, warm_exchange
     from dan.runtime.doors.ready import cmd_ready, cmd_register, require_ready
     from dan.runtime.doors.squash import merge_into
@@ -235,12 +235,10 @@ class Session(
     _last_terminal_launch = 0.0
     PROCESS_RULE = role_text.PROCESS_RULE
     PROCESS_RULE_NO_OWNER = role_text.PROCESS_RULE_NO_OWNER
-    PROCESS_RULE_CODETEAM = role_text.PROCESS_RULE_CODETEAM
-    LAND_ORC_BULLETS = role_text.LAND_ORC_BULLETS
+    PROCESS_RULE_OTHER_TEAMS = role_text.PROCESS_RULE_OTHER_TEAMS
     LAND_ORC_BULLETS_V55 = role_text.LAND_ORC_BULLETS_V55
     LAND_ORC_APPROVAL_V55 = role_text.LAND_ORC_APPROVAL_V55
     LAND_ORC_FINDINGS_V55 = role_text.LAND_ORC_FINDINGS_V55
-    LAB_LAND_ORC_BULLETS = role_text.LAB_LAND_ORC_BULLETS
     CCJIN = role_text.CCJIN
 
     def __init__(self, ports):

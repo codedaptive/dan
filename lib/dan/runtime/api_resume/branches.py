@@ -16,6 +16,7 @@ from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.runtime.detached import detached_wo_branches
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.git import git_error_line
+from dan.runtime.mirror_target import mirror_target
 
 _SWEEP_DUE_MIN = 60
 
@@ -43,7 +44,8 @@ def branch_leftovers(session: Session, t, team):
 
     keep = kept_branches(session, t, team)
     allow = ["pin/*", *t.m.get("branch_allow", [])]
-    checked_out, local, remote = branch_refs(lines)
+    heads = mirror_target(ports, t)
+    checked_out, local, remote = branch_refs(lines, heads)
     if getattr(t, "root", None):
         checked_out |= detached_wo_branches(ports.files, Path(t.root) / "land" / "wo", lines("worktree", "list", "--porcelain"))
 
@@ -65,7 +67,9 @@ def branch_leftovers(session: Session, t, team):
     compare = allowed - (checked_out - keep)
     target, _ = backup_remote(ports, t, create=False)
     if v55:
-        mirror, candidates, behind = Worktrees.v55_mirror(t, remote, local, allow, lines, target)
+        mirror, candidates, behind = Worktrees.v55_mirror(
+            t, remote, local, allow, lines, target, heads_enabled=bool(heads)
+        )
         extra_remote, sweep_due = _remote_leftovers(session, t, candidates, team_branches, ok)
         unmirrored, backup_behind = _mirror_status(local, compare, mirror, behind)
     else:
@@ -191,14 +195,16 @@ def cmd_branch_audit(session: Session, t, args):
     return 0
 
 
-def branch_refs(lines):
+def branch_refs(lines, heads: str) -> tuple[set[str], dict[str, str], dict[str, str]]:
     """(checked_out, local, remote) for branch_leftovers: the branches the repo's worktrees have checked out, and
-    {branch: sha} for refs/heads here and on origin, read through lines (git -C <repo> <args>, its non-empty lines)."""
+    {branch: sha} for refs/heads here and on the configured heads target, read through lines."""
     checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in lines("worktree", "list", "--porcelain")
                    if l.startswith("branch ")}
     local = {l.split()[1]: l.split()[0] for l in lines("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")}
+    if not heads:
+        return checked_out, local, {}
     remote = {}
-    for l in lines("ls-remote", "--heads", "origin"):
+    for l in lines("ls-remote", "--heads", heads):
         sha, ref = l.split()
         remote[ref.replace("refs/heads/", "")] = sha
     return checked_out, local, remote

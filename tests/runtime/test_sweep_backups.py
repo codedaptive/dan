@@ -7,7 +7,7 @@ from dan.model.process import Result
 
 
 @pytest.mark.parametrize("manifest,remote,rc,expected,calls,warnings", [
-    ({"land": {"v55": True}}, "", 0, {}, [], []),
+    ({"land": {"v55": True}}, "none", 0, {}, [], []),
     ({"land": {"v55": True}}, "mirror", 0, {"worktree-a": "a", "wo/cli/b": "b"}, [
         ("remote", "get-url", "origin"), ("remote", "get-url", "mirror"), ("ls-remote", "mirror", "refs/backup/*"),
     ], []),

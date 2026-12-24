@@ -1,13 +1,11 @@
 # codechi:test rit
 from contextlib import contextmanager
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
 from dan.model.errors import JjError
 from dan.model.process import Result
 from dan.runtime.api_resume import builds
-from dan.runtime.doors import integration
 from dan.runtime.doors.checks import changed_paths, require_record
 from dan.runtime.doors.squash import originals, squash_message
 from dan.runtime.git import repo_name_of
@@ -60,27 +58,6 @@ def test_push_up_squash_body_lists_only_original_subjects(runtime_session):
     body = originals(ports, "/repo", "base..HEAD")
     assert squash_message("Push", body, ["Lane: cli"]) == (
         "Push\n\nSquashes:\nAdd the walls check\nFix push range\n\nLane: cli\n")
-
-
-def test_promote_preserves_short_ids_oldest_first(runtime_session, tmp_path, monkeypatch):
-    team = SimpleNamespace(m={}, repo=tmp_path, manifest="demo.toml", team_file=tmp_path / "team.json",
-                           base="main", integration="integration", exchange="exchange")
-    runtime_session.save_json(team.team_file, {"features": {"fix": {"state": "integration"}}})
-    monkeypatch.setattr(integration, "tier_worktree", lambda ports, t, tier: tier)
-    monkeypatch.setattr(integration, "require_clean", Mock())
-    monkeypatch.setattr(integration, "require_ready", Mock())
-    def git(call):
-        if call.argv[3] == "rev-parse":
-            return 0, Result(0, b"tip")
-        assert call.argv[3:] == ("log", "--reverse", "--format=%h %s", "main..integration")
-        return 0, Result(0, b"aa11 first\nbb22 second\n")
-    runtime_session.ports.proc.programs["git"] = git
-    squash = Mock(return_value=None)
-    monkeypatch.setattr(integration, "squash_onto", squash)
-    with pytest.raises(SystemExit, match="main has moved"):
-        integration.cmd_promote(runtime_session, team, SimpleNamespace(message="publish"))
-    assert squash.call_args.args[-1] == "publish\n\nFeatures: fix\nPromotes:\naa11 first\nbb22 second"
-    runtime_session.release_team_lock()
 
 
 @pytest.mark.parametrize("busy,held,dry", [(False, False, False), (True, False, False),
