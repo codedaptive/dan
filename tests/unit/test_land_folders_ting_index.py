@@ -38,6 +38,7 @@ FORGET = [LIST, ["ccting", "project", "remove", "{f}"]]
          ("linked-index-db", {"index": "linked-db", "root": "folder"}, [LIST]),
          ("indexed-ancestor", {"index": "ancestor", "root": "parent", "log": True}, [LIST]),
          ("stale-exact", {"index": "none", "root": "folder", "log": True}, [LIST]),
+         ("plain-unregistered", {"index": "none", "root": "none", "quiet": True}, [LIST]),
      ]] + [pytest.param("forget-no-ccting", ting_index.forget_folder, None, False, None, [], [], 0,
                         {"index": "own", "root": "folder"}, id="forget-no-ccting")])
 def test_ting_is_told(tmp_path, capsys, name, call, common, base_index, ccting, ran, spawned, register_exit,
@@ -50,7 +51,7 @@ def test_ting_is_told(tmp_path, capsys, name, call, common, base_index, ccting, 
         paths = {"folder": folder, "parent": tmp_path, "alias": tmp_path / "alias"}
         if case["root"] == "alias":
             ports.files.symlink(paths["alias"], folder)
-        roots = [paths[case["root"]]]
+        roots = [paths[case["root"]]] if case["root"] in paths else []
         index = case["index"]
         if index == "ancestor":
             ports.files.ensure_folder(tmp_path / ".ccting")
@@ -91,6 +92,8 @@ def test_ting_is_told(tmp_path, capsys, name, call, common, base_index, ccting, 
         assert "exited 3" in stderr
         assert "no layer" in stderr
     if case and case.get("log"):
-        assert str(roots[0]) in stderr
+        assert f"ccting {folder}: left {roots[0]} registered" in stderr.splitlines()
+    if case and case.get("quiet"):
+        assert stderr == ""
     if case and case["index"] == "ancestor":
         assert ports.files.read_text(tmp_path / ".ccting" / "ccting.db") == "ancestor index"
