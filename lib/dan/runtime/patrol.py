@@ -2,26 +2,23 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dan.manifest.landing import land_v55, landing
+from dan.manifest.landing import landing
 from dan.runtime.api_resume.branches import branch_leftovers
 
 from .resources import Resources
 from .team import Team
 
-_V54 = (
+_PREAMBLE = (
     "PATROL: act on each line. IDLE WITH WORK or ASLEEP WITH WORK: send that lane its next queued request "
     "(sleep it first if it predates current settings). DEAD LEAD: tell the lane its lead is gone and to start a new "
     "one from the lead's worktree and the order. BLOCKED LEAD, RETRY WAIT LEAD or QUIET LEAD: the lead is alive; "
-    "start no new lead in its folder. HANDED BACK LEAD: tell the lane to accept the return, or stage or close the "
-    "row. LEAD NOT FOUND: ask the lane whether that lead still runs; it is not dead. SERIAL: tell the lane to start "
-    "a lead for each queued request. BRANCHES: find whose they are; finished work's branches go "
-    "(here and on GitHub), live work's get pushed. Lines: "
-)
-
-
-_V55 = _V54.replace(
-    "(here and on GitHub), live work's get pushed.",
-    "(here and on GitHub); live work's are copied to refs/backup/* on the backup mirror, never pushed to its branches.",
+    "start no new lead in its folder. HANDED BACK LEAD: tell the lane to accept the return, or stage or close the row. "
+    "LEAD NOT FOUND: ask the lane whether that lead still runs; it is not dead. "
+    "SERIAL: tell the lane to start a lead for each queued request. "
+    "BRANCHES: find whose they are; finished work's branches go (here and on GitHub); live work's are copied to "
+    "refs/backup/* on the team's backup mirror (the private mirror when mirror_remote is blank), never pushed to its "
+    "branches; they are not copied when backups are off (mirror_remote none) or the mirror is refused (it names origin, "
+    "is a name with no configured remote, or has origin's URL). Lines: "
 )
 
 
@@ -38,9 +35,9 @@ _LEAD_LINES = {
 
 class Patrol(Resources):
 
-    def patrol_preamble(self, t) -> str:
-        """The patrol post's instructions up to its lines; v5.5 is one replace on v5.4, so the two cannot drift apart."""
-        return _V55 if land_v55(t) else _V54
+    def patrol_preamble(self) -> str:
+        """The patrol post's instructions up to its lines."""
+        return _PREAMBLE
 
     def _has_lead(self, t: Team, n: str, wts: str) -> bool:
         """A queued row's lead: an agent- token in its tree field, or an id there that resolves to a tree."""
@@ -118,7 +115,7 @@ class Patrol(Resources):
         self.save_json(mark, flags)
         if not new:
             return
-        text = self.patrol_preamble(t) + " | ".join(new)
+        text = self.patrol_preamble() + " | ".join(new)
         self.post(t, t.general, self.IDLE_SENDER, "REQUEST", t.orc_name(), text)
         print(f"patrol: posted {len(new)} new line(s) to {t.orc_name()}", file=self.ports.stdout())
 
