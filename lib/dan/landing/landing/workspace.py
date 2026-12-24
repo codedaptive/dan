@@ -23,7 +23,7 @@ def Lock(ports: LandingPorts, team: Team) -> Iterator[None]:
     """Hold a team's landing lock through one block, including exceptional exits. The holder's pid is kept in the
     lock file, and a wait past the team's deadline is reported as a tool fault."""
     with bounded_lock(ports.files, ports.clock, team.dir / "lock", log=fault_log_path(ports.home),
-                      bound=lock_wait_deadline(team), mode=0o666, truncate=True) as token:
+                      bound=lock_wait_deadline(team), mode=0o666) as token:
         ports.files.write_locked(token, json.dumps({"pid": ports.pid}))
         yield
 
