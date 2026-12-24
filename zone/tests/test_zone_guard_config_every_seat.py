@@ -17,12 +17,14 @@ from dan.testing.hooks import hook_inputs
 REMOTE = "ssh host sh -s < script.sh"
 
 
-def _seat(tmp_path, seat, real_files=False):
+def _seat(tmp_path, seat, real_files=False, home=None):
     swt = tmp_path / "team-x" / "workcrews" / "Widget" / "repo"
     manifest = tmp_path / "team.toml"
     lanes = {"zoned", "walled", "orc-only", "packages-lane"}
     names = {"orc": "orc", "kong": "Kong-X", "designer": "Designer-X", "docs": "Docs-X"}
     env = {env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): names.get(seat, "Widget")}
+    if home is not None:
+        env["HOME"] = str(home)
     if seat in lanes:
         env.update(**{env_name('CODETEAM_SWT'): str(swt)}, **{env_name('CODETEAM_ZONE'): "hooks" if seat == "zoned" else "."})
     cwd = swt if seat in lanes else tmp_path
@@ -494,13 +496,16 @@ def _check_config_write(setup, command, refused):
 ])
 def test_config_write_every_seat(tmp_path, seat, command, refused):
     if refused in ("git-route", "lane-route"):
-        ctx, cwd, _ = _seat(tmp_path, seat, real_files=True)
         if refused == "lane-route":
+            home = tmp_path.resolve()
+            ctx, cwd, _ = _seat(home / "devlop", seat, real_files=True, home=home)
             patch = tmp_path / "up.diff"
             patch.write_text("diff --git a/other/out.txt b/other/out.txt\n"
                              "--- a/other/out.txt\n+++ b/other/out.txt\n"
                              "@@ -1 +1 @@\n-old\n+new\n")
             command = command.format(patch=shlex.quote(str(patch)))
+        else:
+            ctx, cwd, _ = _seat(tmp_path, seat, real_files=True)
         reason = decide(ctx, "Bash", {"command": command}, cwd)
         assert reason is not None
         assert reason.startswith("GIT:") == (refused == "git-route")

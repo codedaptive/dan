@@ -20,7 +20,7 @@ def check_test_route(ctx, words: list[str], cwd: str | None) -> None:
             return
         runner_only_refusal(ctx, cmd, args)
         targets = [a for a in args if not a.startswith("-") and "=" not in a]
-        if "zone-test" in targets and ctx.state.AGENT_ID:
+        if "zone-test" in targets and ctx.state.AGENT_ID and ctx.state.AGENT_TYPE != "test-runner":
             refuse_direct_run(ctx, cwd, words)
             raise Denied(TEST_ROUTE + "`make zone-test` (the whole zone suite) is the coordinator's; a subagent "
                          "runs only the tests its brief names, with `make zone-test-one`")

@@ -7,7 +7,6 @@ from dan.hooks.zone_guard.check_command_word import check_command_word
 from dan.hooks.zone_guard.check_copy import check_copy
 from dan.hooks.zone_guard.check_dir_helper import check_dir_helper
 from dan.hooks.zone_guard.check_git import check_git
-from dan.hooks.zone_guard.check_git_apply import check_git_apply
 from dan.hooks.zone_guard.check_make import check_make
 from dan.hooks.zone_guard.moot_test_command import check_moot_test
 from dan.hooks.zone_guard.check_patch import check_patch
@@ -19,6 +18,7 @@ from dan.hooks.zone_guard.inner_git import inner_git
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.orc_only import orc_only
 from dan.hooks.zone_guard.path_args import path_args
+from dan.hooks.zone_guard.routed_git_apply import routed_git_apply
 from dan.hooks.zone_guard.walls import walls
 
 
@@ -66,7 +66,7 @@ def check_tool(ctx, cmd, words, cwd, envs, stdin=None, process=False):
     elif cmd == "patch":
         check_patch(ctx, args, cwd, stdin, process)
     elif cmd == "git":
-        check_git_apply(ctx, args, cwd, stdin, process, envs=envs)
+        routed_git_apply(ctx, args, cwd, stdin, process, envs)
         check_git(ctx, args, cwd, envs)
     elif cmd == "ccwuji":
         check_ccwuji(ctx, args, cwd, active(ctx) or walls(ctx))
