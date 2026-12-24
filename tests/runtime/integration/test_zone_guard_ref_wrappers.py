@@ -5,6 +5,18 @@ import pytest
 from test_zone_guard_scratch import guard, scratch
 
 
+PRIOR = "The prior line is frozen"
+ZONE = "may not move its zone ref"
+
+
+@pytest.fixture
+def run_hook(run_hook):
+    def run(*args, **kwargs):
+        run.result = run_hook(*args, **kwargs)
+        return run.result
+    return run
+
+
 @pytest.mark.parametrize("command,refused,token", [
     pytest.param('zone-tool grant /Users/bob/devlop/team-codeteam-jj/wo/loop/restart-when-safe \'.\' --reason "rerun after join exit-3 rebase: rebase brought runtime\'s bin/land_v55/session change (render_roles, plan_check), which v2 loads; whole zone and its integration group must run on the rebased tree"', False, None, id="grant-reason-apostrophe"),
     pytest.param('zone-tool grant /Users/bob/devlop/team-codeteam-jj/wo/loop/restart-when-safe \'one . owns=v2/[!ct]*:v2/teams:v2/tools:v2/codeteam2/[!d]*:v2/tests/conftest.py:v2/tests/integration/test_jj_loop_real.py:v2/tests/integration/test_launch_task_list.py:v2/tests/integration/test_loop.py:v2/tests/integration/test_patrol_queue_refusals_findings.py:v2/tests/integration/test_status_*:v2/tests/integration/test_statuscount.py:v2/tests/integration/test_switch_on.py:v2/tests/integration/test_wake_run_launch.py:v2/tests/test_agent_check_action.py:v2/tests/test_allowed_agents.py:v2/tests/test_backup_*:v2/tests/test_bounce_waits.py:v2/tests/test_check_agents.py:v2/tests/test_clear_wake.py:v2/tests/test_cmd_*:v2/tests/test_confirm_exit_sleep.py:v2/tests/test_disk_watch.py:v2/tests/test_exit_dialog_seen.py:v2/tests/test_for_creator.py:v2/tests/test_herdr.py:v2/tests/test_initial_agents.py:v2/tests/test_lane_lines.py:v2/tests/test_launch_agent.py:v2/tests/test_milestones_list_id.py:v2/tests/test_open_work_order_leads.py:v2/tests/test_other_team.py:v2/tests/test_own_*:v2/tests/test_patrol_*:v2/tests/test_queue_refusals.py:v2/tests/test_refresh.py:v2/tests/test_resume_cancelled.py:v2/tests/test_say.py:v2/tests/test_say_unknown.py:v2/tests/test_session_agent_file.py:v2/tests/test_sleep.py:v2/tests/test_squash_held.py:v2/tests/test_staff_*:v2/tests/test_stalled.py:v2/tests/test_stalled_waits.py:v2/tests/test_start_*:v2/tests/test_starving_lane.py:v2/tests/test_status_*:v2/tests/test_task_*:v2/tests/test_team_idle.py:v2/tests/test_tick_stagger.py:v2/tests/test_turn_since_start.py:v2/tests/test_up_start.py:v2/tests/test_v2.py:v2/tests/test_waiting_reviews.py:v2/tests/test_wake_run.py:v2/tests/test_work_order_records.py:v2/tests/test_scheduler_*:v2/tests/test_herdr_*:v2/tests/test_screen_*:v2/tests/test_store_*:v2/tests/test_transport_*:v2/tests/test_plugin_*:v2/tests/test_team_[!m]*:v2/tests/test_team_merge_* env:CODETEAM_KINDS_BY_NAME=1\' --reason "rerun after join exit-3 rebase: it brought the runtime change to bin/land_v55/session which v2 loads; the whole unit run must run on the rebased tree (the earlier grant on key . did not match)"', False, None, id="grant-owns-key"),
@@ -98,7 +110,6 @@ from test_zone_guard_scratch import guard, scratch
     pytest.param("command -p git status", False, None, id="zrb3-u2-command-flag"),
     pytest.param("exec -c git status", False, None, id="zrb3-u2-exec-flag"),
     pytest.param("cd {inside} && ln -s ../../outside/tracked", False, None, id="zrb3-u2-ln-inside"),
-    pytest.param("echo x | xargs git update-ref refs/heads/prior-1.x HEAD", True, "refs/heads/prior-1.x", id="prior-xargs-update"),
     pytest.param("echo x | xargs git update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="a1-xargs-update"),
     pytest.param("xargs git branch -D", True, "$XARGS_INPUT", id="a1-xargs-stdin"),
     pytest.param("xargs -I{} git branch -D {}", True, "$XARGS_INPUT", id="a1-xargs-replacement"),
@@ -210,6 +221,15 @@ from test_zone_guard_scratch import guard, scratch
 ])
 def test_wrapped_commands(guard, command, refused, token):
     guard(command, refused, token)
+
+
+@pytest.mark.parametrize("command,token", [
+    pytest.param("echo x | xargs git update-ref refs/heads/prior-1.x HEAD", "refs/heads/prior-1.x", id="prior-xargs-update"),
+])
+def test_prior_wrapped_commands(guard, run_hook, command, token):
+    guard(command, True, token)
+    assert PRIOR in run_hook.result.stderr
+    assert ZONE not in run_hook.result.stderr
 
 
 @pytest.mark.parametrize("command,refused,token", [
