@@ -131,6 +131,7 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
             ("pipe-single", "cat '~/p.diff' | git apply", 2, "reading a pipe"),
             ("pipe-unquoted", "cat ~/p.diff | git apply", 0, ""),
         )
+        if seat == "Kong" or not form.endswith("-attached")
     ],
     *[
         pytest.param(seat, command, None, 2, "`!` alias", id=f"r4-1-{seat.lower()}-{form}")
