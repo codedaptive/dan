@@ -1,5 +1,4 @@
 # codechi:test rit
-# Both command tables and their shared hook setup stay together to cover the ref-move contract.
 from dan.paths.env_name import env_name
 from dan.testing.hooks import INHERITED_PREFIXES
 import json
@@ -262,31 +261,10 @@ def check_pretool(run_hook, built, tmp_path):
     pytest.param("lane", "GIT_CONFIG_GLOBAL={alias_config}; export GIT_CONFIG_GLOBAL; git zz", True, "GIT_CONFIG_GLOBAL", id="r4r-R3-assignment-export"),
     pytest.param("lane", 'eval "export GIT_CONFIG_GLOBAL={alias_config}"; git zz', True, "GIT_CONFIG_GLOBAL", id="r4r-R3-eval-export"),
     pytest.param("lane", "f() { git zz; }; export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zz GIT_CONFIG_VALUE_0='update-ref refs/heads/zone/x HEAD'; f", True, "refs/heads/zone/x", id="r4r-R3-function-later-export"),
-    pytest.param("lane", 'f() { git zz; }; eval "export GIT_CONFIG_GLOBAL=g.cfg"; f', True, "GIT_CONFIG_GLOBAL", id="r5-function-eval-export"),
-    pytest.param("lane", "f() { git zz; }; GIT_CONFIG_GLOBAL=g.cfg f", True, "GIT_CONFIG_GLOBAL", id="r5-function-prefix"),
-    pytest.param("lane", "f() { git zz; }; set -a; GIT_CONFIG_GLOBAL=g.cfg; f", True, "GIT_CONFIG_GLOBAL", id="r5-function-allexport"),
-    pytest.param("lane", 'sh -c \'f() { git zz; }; eval "export GIT_CONFIG_GLOBAL=g.cfg"; f\'', True, "GIT_CONFIG_GLOBAL", id="r5-shell-function-eval-export"),
-    pytest.param("lane", 'trap \'git zz\' EXIT; eval "export GIT_CONFIG_GLOBAL=g.cfg"', True, "GIT_CONFIG_GLOBAL", id="r5-trap-eval-export"),
-    pytest.param("lane", 'V=GIT_CONFIG_GLOBAL; export "$V=g.cfg"; git zz', True, "GIT_CONFIG_GLOBAL", id="r5-dynamic-export"),
-    pytest.param("lane", ". ./pre.sh; git zz", False, None, id="r5-source-unknown"),
-    pytest.param("lane", "HOME=/tmp/x; git zz", True, "HOME", id="r5-home-assignment"),
-    pytest.param("lane", "read HOME < f; git zz", True, "HOME", id="r5-home-read"),
-    pytest.param("lane", 'eval "echo $X"; git zz', True, "GIT_CONFIG_GLOBAL", id="r5-eval-unknown"),
-    pytest.param("lane", ". ./pre.sh; git status", False, None, id="r5-source-builtin"),
-    pytest.param("lane", "GIT_CONFIG_GLOBAL=g.cfg git status", True, "GIT_CONFIG_GLOBAL", id="r5-global-builtin"),
     pytest.param("lane", "GIT_CONFIG_SYSTEM=g.cfg git status", True, "GIT_CONFIG_SYSTEM", id="r79-system-builtin"),
     pytest.param("lane", "GIT_CONFIG=g.cfg git status", True, "GIT_CONFIG", id="r79-config-builtin"),
     pytest.param("lane", "GIT_CONFIG_PARAMETERS=\"'include.path=i.cfg'\" git status", True, "include.path", id="r79-parameters-include-builtin"),
     pytest.param("lane", "GIT_DIR={common_dir} git zz", False, None, id="r79-allow-env-git-dir-literal"),
-    pytest.param("lane", "export XDG_CONFIG_HOME=/tmp/x; git log", True, "XDG_CONFIG_HOME", id="r5-xdg-export-builtin"),
-    pytest.param("lane", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status", True, "include.path", id="r5-env-include-builtin"),
-    pytest.param("lane", "git -c alias.zz='-c include.path=f status' zz", True, "include.path", id="r5-alias-include-builtin"),
-    pytest.param("lane", "HOME=/tmp/x; git status", True, "HOME", id="r5-home-assignment-builtin"),
-    pytest.param("lane", 'eval "echo hi"; git zz', False, None, id="r5-allow-eval-literal"),
-    pytest.param("lane", "export FOO=bar; git zz", False, None, id="r5-allow-unrelated-export"),
-    pytest.param("lane", "GIT_CONFIG_GLOBAL+=g.cfg git zz", True, "GIT_CONFIG_GLOBAL", id="r5r-append-prefix"),
-    pytest.param("lane", "export GIT_CONFIG_GLOBAL+=g.cfg; git zz", True, "GIT_CONFIG_GLOBAL", id="r5r-append-export"),
-    pytest.param("lane", 'V=GIT_CONFIG_GLOBAL; set -a; read "$V" <<< g.cfg; git zz', True, "GIT_CONFIG_GLOBAL", id="r5r-dynamic-read"),
     pytest.param("lane", "frob bookmark delete zone/x", False, None, id="allow-unknown-bookmark-delete"),
     pytest.param("foreign", "frob status", False, None, id="allow-unknown-foreign-folder"),
 ])

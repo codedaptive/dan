@@ -1,7 +1,8 @@
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.alias_chain import alias_chain
-from dan.hooks.zone_guard.option_aliases import CONFIG_POINTERS, config_includes, option_aliases
+from dan.hooks.zone_guard.config_includes import config_includes
+from dan.hooks.zone_guard.option_aliases import CONFIG_POINTERS, option_aliases
 from dan.hooks.zone_guard.read_only_seat import read_only_seat
 from dan.hooks.zone_guard.refuse_config_write import refuse_config_write
 from dan.model.errors import Denied

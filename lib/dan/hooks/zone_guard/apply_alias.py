@@ -1,11 +1,13 @@
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.alias_chain import alias_chain
 from dan.hooks.zone_guard.config_alias import config_alias
+from dan.hooks.zone_guard.config_includes import config_includes
 from dan.hooks.zone_guard.git_am_args import git_am_args
 from dan.hooks.zone_guard.git_apply_args import git_apply_args
 from dan.hooks.zone_guard.lane_session import lane_session
-from dan.hooks.zone_guard.option_aliases import config_includes, option_aliases, sets_alias
+from dan.hooks.zone_guard.option_aliases import option_aliases
 from dan.hooks.zone_guard.read_only_seat import read_only_seat
+from dan.hooks.zone_guard.sets_alias import sets_alias
 from dan.hooks.zone_guard.unread_diff_refused import unread_diff_refused
 from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
 
@@ -33,10 +35,10 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
 
     def lookup(name: str, extra: list[str]) -> str | None:
         nonlocal missing
-        if quiet and any(sets_alias(source, name) for source in unknown):
+        if quiet and any(sets_alias(key, name) for key, _ in unknown):
             return None
         if reading and unknown:
-            _unread_config_env(name, unknown)
+            _unread_config_env(name, [option for _, option in unknown])
         if staff_lookup or lane_session(ctx) or (quiet and folder is not None):
             return config_alias(ctx, name, folder or ctx.SWT, args, envs, extra)
         missing = name
@@ -60,7 +62,7 @@ def _expansion_includes(words, aliases, envs):
 
 
 def _check_unknown(name, unknown, reading, staff_envs):
-    unread = [source for source in unknown if sets_alias(source, name)]
+    unread = [option for key, option in unknown if sets_alias(key, name)]
     if reading and unread:
         _unread_config_env(name, unread)
     for source in unread:
