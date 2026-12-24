@@ -7,6 +7,7 @@ import pytest
 
 from dan.landing.folders import ting_index
 from dan.testing.landing_folders import folder_case
+from dan.model.files import FileInfo
 from dan.model.process import Result
 
 REGISTER = ["ccting", "project", "register", "{f}", "--base", "/team/repo", "--kind", "overlay"]
@@ -38,6 +39,7 @@ FORGET = [LIST, ["ccting", "project", "remove", "{f}"]]
          ("linked-index-db", {"index": "linked-db", "root": "folder"}, [LIST]),
          ("indexed-ancestor", {"index": "ancestor", "root": "parent", "log": True}, [LIST]),
          ("stale-exact", {"index": "none", "root": "folder", "log": True}, [LIST]),
+         ("fifo-index-db", {"index": "fifo", "root": "folder", "log": True}, [LIST]),
          ("plain-unregistered", {"index": "none", "root": "none", "quiet": True}, [LIST]),
      ]] + [pytest.param("forget-no-ccting", ting_index.forget_folder, None, False, None, [], [], 0,
                         {"index": "own", "root": "folder"}, id="forget-no-ccting")])
@@ -67,6 +69,12 @@ def test_ting_is_told(tmp_path, capsys, name, call, common, base_index, ccting, 
                 ports.files.write_text(folder / ".ccting" / "ccting.db", "own index")
             else:
                 ports.files.symlink(folder / ".ccting" / "ccting.db", tmp_path / "outside" / "ccting.db")
+        if index == "fifo":
+            fifo, exists, info = folder / ".ccting" / "ccting.db", ports.files.exists, ports.files.info
+            ports.files.ensure_folder(fifo.parent)
+            ports.files.exists = lambda p: Path(p) == fifo or exists(p)
+            ports.files.info = lambda p, **kw: (FileInfo(0, 0, 9, 0o644, False, False) if Path(p) == fifo
+                                                else info(p, **kw))
     if base_index:
         ports.files.ensure_folder(Path("/team/repo/.ccting"))
         ports.files.write_text(Path("/team/repo/.ccting/ccting.db"), "")
