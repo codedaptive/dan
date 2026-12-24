@@ -6,6 +6,8 @@ from pathlib import Path
 import dan.landing.checks.plan as checks_plan
 import dan.landing.landing.documentation as landing_documentation
 import dan.landing.landing.membership as landing_membership
+from dan.landing.checks.copy_unplaced import copy_unplaced
+from dan.landing.checks.unplaced_request import unplaced_request
 from dan.landing.folders.index import index_root
 from dan.landing.folders.index_tool import index_tool
 from dan.landing.owners.paths import contract_consumers
@@ -51,10 +53,15 @@ def g7_steps(ports: LandingPorts, team: Team, folder: Path, rec: dict) -> None:
     members = landing_membership.landing_members(rec)
     tested = {path for member in members if "no_build" not in member for path in member["changed"]}
     comment_only = {path for member in members if "no_build" in member for path in member["changed"]} - tested
-    steps = checks_plan.g7_commands(
-        ports, team, folder, rec["base"], [path for path in rec["changed"] if path not in comment_only]
+    unplaced = []
+    rec["g7"] = checks_plan.g7_commands(
+        ports, team, folder, rec["base"], [path for path in rec["changed"] if path not in comment_only],
+        unplaced=unplaced,
     )
-    rec["g7"] = steps
+    if unplaced:
+        unplaced_request(ports, team, folder, rec, unplaced)
+    else:
+        copy_unplaced({}, rec)
 
 
 def g7_owner_zones(ports: LandingPorts, team: Team, folder: Path, paths: list[str]) -> list[str] | None:

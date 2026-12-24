@@ -10,11 +10,10 @@ from dan.landing.docs_pass.promotion import stamp_docs
 from dan.landing.docs_pass.targets import StampFailed
 from dan.landing.landing.workspace import Lock, integration_holders
 from dan.landing.positions.guard import record_positions
-from dan.landing.reach.dependencies import reach
+from dan.landing.reach.dependencies import reach_with_unplaced
 from dan.landing.review.findings import all_findings
 from dan.landing.review.records import read_landing_rows, set_inner_commits
-from dan.landing.shared.commands import NOT_MOVED, die, git, now, out
-from dan.landing.shared.migration import move_tip, stage_rows, v54_unmoved
+from dan.landing.shared.commands import die, git, now, out
 from dan.landing.shared.records import open_records, save_record
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
@@ -100,15 +99,12 @@ def stage7(ports: LandingPorts, team: Team, C: str) -> str:
 
 
 def check_promotion(ports: LandingPorts, team: Team, C: str) -> None:
-    T = move_tip(ports, team)
-    if T is not None and C != T and not ancestry(ports, team)(T, C):
-        raise PromotionRefused(f"{C} is before the v5.4 move-over tip {T}")
     if C in set_inner_commits(team, ports=ports):
         raise PromotionRefused(f"{C[:10]} is inside a --with set's landing; only the set's last commit holds all of it")
     if jin2(team.m):
         if prove_commit(ports, team, C)["exit"]:
             raise PromotionRefused(f"{C} is not proven by Jin")
-    elif not stage6_passed(stage_rows(team, validation_rows(ports, team), T), C):
+    elif not stage6_passed(validation_rows(ports, team), C):
         raise PromotionRefused(f"{C} has no passing Stage 6 validation; every test must pass")
     if blocked := unfixed_failures(C, all_findings(team, ports=ports), landed_hashes(ports, team), ancestry(ports, team)):
         raise PromotionRefused(f"{C} has test failures not fixed at or before it: {', '.join(blocked)}")
@@ -174,12 +170,11 @@ def unfixed_failures(C: str, findings: Iterable[dict], landed: dict[str, str],
 
 
 def promotion_target(ports: LandingPorts, team: Team) -> str | None:
-    T = move_tip(ports, team)
-    rows = stage_rows(team, validation_rows(ports, team), T)
+    rows = validation_rows(ports, team)
     is_ancestor = ancestry(ports, team)
     findings, landed, inner = list(all_findings(team, ports=ports)), landed_hashes(ports, team), set_inner_commits(team, ports=ports)
     return next((row["commit"] for row in reversed(rows)
-                 if row["commit"] not in inner and (T is None or row["commit"] == T or is_ancestor(T, row["commit"]))
+                 if row["commit"] not in inner
                  and (prove_commit(ports, team, row["commit"])["exit"] == 0 if jin2(team.m) else stage6_passed(rows, row["commit"])) and is_ancestor(row["commit"], team.landing)
                  and not unfixed_failures(row["commit"], findings, landed, is_ancestor)), None)
 
@@ -200,8 +195,10 @@ def promoted_notices(ports: LandingPorts, team: Team, old: str, new: str) -> Non
 
 
 def promotion_coordinators(ports: LandingPorts, team: Team, files: list[str]) -> dict[str, list[str]]:
-    reached = set(reach(ports, team, team.repo, files)) if files else set()
+    reached = set()
     if files:
+        zones, unplaced = reach_with_unplaced(ports, team, team.repo, files)
+        reached.update(team.zones if unplaced else zones)
         reached.add("orc")
     open_zones = {rec["zone"] for _, rec in open_records(ports, team)}
     coordinators = {}
@@ -225,8 +222,6 @@ def cmd_promote(ports: LandingPorts, team: Team, args) -> str:
     try:
         pending = team.dir / "promote.json"
         if not ports.files.exists(pending):
-            if v54_unmoved(ports, team):
-                die(ports, NOT_MOVED)
             C = requested() if args.hash else promotion_target(ports, team)
             if C is None:
                 raise PromotionRefused("nothing has passing Stage 6 validation with failures fixed at or before it")

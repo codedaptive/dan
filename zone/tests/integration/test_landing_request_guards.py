@@ -18,6 +18,7 @@ from dan.testing.landing_folders import folder_case
 def request_case():
     ports = folder_case(cut_partners=lambda team, zone, wo, partners: partners)
     team = RequestTeam(ports)
+    ports.git_history.worktrees = Mock(return_value=[])
     team.zones = {"app": ["app"]}
     ports.files.ensure_folder(team.dir / "queue")
     return team, ports
@@ -83,14 +84,15 @@ def test_removal_holds_joined_findings_and_rolls_back_on_failure(request_case, m
     held = team.dir / "security-held/land.jsonl"
     monkeypatch.setattr(remove, "read_reviews", Mock(return_value=([FINDING], [])))
 
-    def remove_folder(repo, workspace):
-        assert (repo, workspace) == (team.repo, "rwt-w")
+    def remove_folder(repo, path):
+        assert (repo, path) == (team.repo, tree)
         assert ports.files.exists(held) == joined
         if fails:
             raise SystemExit(1)
         ports.files.remove_tree(tree)
 
-    ports.history.remove_folder = remove_folder
+    ports.git_history.worktrees.return_value = [SimpleNamespace(path=str(tree), branch="refs/heads/req/land/rwt-w")]
+    ports.history.wuji.remove = remove_folder
     if fails:
         with pytest.raises(SystemExit):
             remove.remove_request_tree(ports, team, rec)
@@ -163,24 +165,20 @@ def test_recut_cannot_replace_or_move_a_folder(request_case, zone, present):
     assert refusal.value.code == 5 and team.wo("w") == rec
 
 
-@pytest.mark.parametrize("operation", ["pull", "retire", "land", "set", "land-one"])
-def test_git_operations_refuse_workspaces_before_work(request_case, operation, monkeypatch, capsys):
-    from dan.landing.recheck import commands as recheck
+@pytest.mark.parametrize("operation", ["pull", "retire", "land", "set"])
+def test_git_operations_refuse_workspaces_before_work(request_case, operation, capsys):
     from dan.landing.wo_trees import pull
 
     team, ports = request_case
-    rec = dict(wo="w", zone="app", workspace="rwt-w", tree="/missing")
+    rec = dict(wo="w", zone="app", workspace="rwt-w", tree=str(team.root / "wo/app/w"))
     team.save_wo(rec)
     team.save_wo(dict(wo="other", zone="app", branch="wo/app/other"))
     args = SimpleNamespace(wo="w", force=True)
-    monkeypatch.setattr(recheck, "v54_unmoved", Mock(return_value=False))
     with pytest.raises(SystemExit) as refusal:
         if operation == "pull":
             pull.wo_pull(ports, team, rec)
         elif operation == "retire":
             commands.cmd_wo_retire(team, args, ports=ports)
-        elif operation == "land-one":
-            recheck.cmd_land_one(team, args, ports=ports)
         else:
             members.checked_members(team, ["other", "w"] if operation == "set" else ["w"], ports=ports)
     assert refusal.value.code == 5 and team.wo("w") == rec and not ports.proc.processes

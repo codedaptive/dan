@@ -53,8 +53,9 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
     `docs:<wo>` by the docs-seat rule (docs_seat_squash), which saves the approval, prints it and sends the builder
     READY. Before that approval the docs queue notes the squash's change id with a.job, the docs-next job id the
     seat passed as --job (note_docs_land; a failure is one stderr line). Exit 5 before any ccwuji call unless a.wo is a staff-as-orc cut (zone orc, no goal and no done); exit 5
-    after withdrawing the request's squash (`ccwuji withdraw orc --only rwt-<wo>`) when the rule refuses it; exit 1
-    for a ccwuji refusal."""
+    after withdrawing the request's squash (`ccwuji withdraw orc --only rwt-<wo>`) when the rule refuses it; exit 5
+    with nothing approved or withdrawn when the request's squash moved before its approval; exit 1 for a ccwuji
+    refusal."""
     require_v55(ports, "docs-land", team)
     rec = team.wo(a.wo)
     if rec.get("zone") != "orc" or rec.get("goal") or rec.get("done"):

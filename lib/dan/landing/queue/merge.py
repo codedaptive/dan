@@ -60,7 +60,6 @@ def merge_checked_base(team, rec: dict, base: str, only_docs: str | bool | None,
         print(f"{rec['wo']}: merging {team.integration} {merge_failure(rec['tree'], merged, ports=ports)}\n"
               "Resolve it and commit, then run land again.")
         sys.exit(CONFLICT)
-    # With CODETEAM_KINDS_BY_NAME on, Stage 2 runs no unit tests, so the merge reruns none either (D495).
     if not jin2(team.m) and test and not only_docs and not kinds_by_name(getattr(team, "m", {}).get("env", {})):
         # A merge that brings only documents into the zone (a promote's docs stamp rewriting AGENTS.md in a
         # package) reruns nothing, as a docs-only landing runs nothing (Orc-Moot #4378, D490).

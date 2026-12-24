@@ -182,7 +182,6 @@ def test_halted_and_empty_runners_leave_pending_rows_untouched(team, ports, monk
     ports.runner_restart = Mock(return_value=False)
     ports.run_recheck_tick = Mock(side_effect=AssertionError)
     monkeypatch.setattr(recheck_runner, "halted", Mock(return_value=halted))
-    monkeypatch.setattr(recheck_runner, "runner_unmoved", Mock(return_value=False))
     if halted:
         ports.files.write_text(ROOT / "recheck.jsonl", json.dumps(ROW) + "\n")
     cmd_recheck_run(team, SimpleNamespace(once=True), ports=ports)

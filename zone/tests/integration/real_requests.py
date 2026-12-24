@@ -1,0 +1,74 @@
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from dan.fakes.ccjin import Check, FakeJin
+from dan.landing.checks.record import record_tool_check
+from dan.program.landing import open_landing
+from dan.program.wujiflow import workflow
+
+
+def real_request(tmp_path, monkeypatch, *, lock=False, extra=False):
+    binary = shutil.which("ccwuji")
+    if binary is None:
+        pytest.skip("ccwuji is not on PATH")
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_")):
+            monkeypatch.delenv(key)
+    for key, value in {
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+    }.items():
+        monkeypatch.setenv(key, value)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(cwd, *args):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    git(repo, "init", "-b", "main")
+    git(repo, "config", "user.name", "Test")
+    git(repo, "config", "user.email", "test@example.invalid")
+    (repo / "app").mkdir()
+    (repo / "app/own.txt").write_text("before\n")
+    (repo / "app/zone.txt").write_text("before\n")
+    if lock:
+        (repo / "app/Cargo.lock").write_text("original lock\n")
+    git(repo, "add", "app")
+    if extra:
+        (repo / "other").mkdir()
+        (repo / "other/x.txt").write_text("outside\n")
+        git(repo, "add", "other")
+    git(repo, "commit", "-m", "base")
+    base = git(repo, "rev-parse", "HEAD")
+    remote = tmp_path / "origin.git"
+    git(tmp_path, "init", "--bare", str(remote))
+    git(repo, "remote", "add", "origin", str(remote))
+    git(repo, "push", "origin", "main")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
+                        '[land]\nenabled = true\nv55 = true\njin = 2\n'
+                        '[[lanes]]\nname = "app"\npath = "app"\n')
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
+    team = ports.team(manifest)
+    wuji = ports.history.wuji
+    wuji.initialize(repo, "main", "integration", {"app": ["app"]})
+    wuji.zone_folder(repo, "app", tmp_path / "zone-app")
+    request = tmp_path / "wo/app/rwt-R"
+    wuji.request_folder(repo, "app", "rwt-R", request, ("app",))
+    return repo, ports, team, wuji, request, base, git
+
+
+def real_join_case(tmp_path, monkeypatch):
+    repo, ports, team, wuji, request, base, git = real_request(tmp_path, monkeypatch)
+    (request / "app/own.txt").write_text("request change\n")
+    wuji.save(request, ("app/own.txt",), "request change")
+    team.save_wo({"wo": "R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
+                  "tree": str(request), "zone_boundary": base, "paths": ["app"]})
+    ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
+    record_tool_check(ports, team, request, "R", [], 0)
+    return repo, ports, team, wuji, request, git

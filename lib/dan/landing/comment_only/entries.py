@@ -2,12 +2,13 @@ from collections.abc import Iterable
 
 from dan.landing.reach.paths import touches_zone
 from dan.landing.shared.commands import TRAILER
+from dan.paths.env_name import env_name
 
 
 def hang_settings(cfg: dict) -> dict[str, str]:
     return {
-        "CODETEAM_HANG_WINDOW": format(cfg.get("hang_min", 10) * 60, "g"),
-        "CODETEAM_HANG_CPU_PCT": format(cfg.get("hang_cpu_pct", 1), "g"),
+        env_name("CODETEAM_HANG_WINDOW"): format(cfg.get("hang_min", 10) * 60, "g"),
+        env_name("CODETEAM_HANG_CPU_PCT"): format(cfg.get("hang_cpu_pct", 1), "g"),
     }
 
 

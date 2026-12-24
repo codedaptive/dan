@@ -14,7 +14,7 @@
 - A hold needs a reason and records the session and time until release — tests/unit/test_land_queue_hold.py::test_cmd_land_hold
 - Queue output lists holds and pending reviewers with stable ordering — tests/unit/test_land_queue_display.py::test_cmd_queue
 - An active batch counts only for its team or when its team is unspecified — tests/unit/test_landing_validation_stages.py::test_running_batches_ignore_partial_records_and_other_teams
-- Land-next wins and priorities use one findings snapshot — tests/unit/test_landing_queue_policy.py::test_queue_priority_reads_one_snapshot_and_honors_land_next
+- Land-next wins and priorities use one findings snapshot — zone/tests/integration/test_landing_queue_policy.py::test_queue_priority_reads_one_snapshot_and_honors_land_next
 - Retiring a non-joined tree raises findings without holding them — tests/unit/test_landing_request_guards.py::test_retire_raises_security_finding_without_holding_it
 - Git landing refuses orchestrator requests before merging — tests/unit/test_landing_request_guards.py::test_orc_git_refusal_precedes_any_merge
 - A landed report suppresses the same slowest step for 24 hours — tests/unit/test_landing_slow_records.py::test_repeat_window_uses_landed_report_and_slowest_step
@@ -23,9 +23,9 @@
 - Restore only files changed by the build — tests/unit/test_landing_stage_boundaries.py::test_build_restores_only_new_changes
 - A rewritten lock fails the stage only for changed inputs in its tree — tests/unit/test_landing_stage_boundaries.py::test_lock_requires_changed_input_under_its_directory
 - Preserve resource stops in submission order — tests/unit/test_landing_stage_boundaries.py::test_stage_records_resource_stop_in_submission_order
-- A signal unwinds the stage before restoring its handlers — tests/unit/test_landing_interrupted_work.py::test_signal_exit_unwinds_admission_and_restores_handlers
-- Recover only a clean detached set merge or its own tip — tests/unit/test_landing_interrupted_work.py::test_restore_only_clean_detached_tip_or_its_set_merge
-- Unregistered work trees require a known folder and preserve branch tips — tests/unit/test_landing_interrupted_work.py::test_unregistered_retirement_requires_force_or_archives_branch
+- A signal unwinds the stage before restoring its handlers — zone/tests/integration/test_landing_interrupted_work.py::test_signal_exit_unwinds_admission_and_restores_handlers
+- Recover only a clean detached set merge or its own tip — zone/tests/integration/test_landing_interrupted_work.py::test_restore_only_clean_detached_tip_or_its_set_merge
+- Unregistered work trees require a known folder and preserve branch tips — zone/tests/integration/test_landing_interrupted_work.py::test_unregistered_retirement_requires_force_or_archives_branch
 - Retirement protects untracked work and queued orders — tests/unit/test_landing_queue_removal.py::test_retire_keeps_queued_or_untracked_work
 - The stamp exemption requires every recorded marker — tests/unit/test_land_queue_walls.py::test_stamp_cut_requires_all_three_marks
 - The stamp exemption covers only the named documents — tests/unit/test_land_queue_walls.py::test_stamp_exemption_stops_at_recorded_documents
@@ -34,7 +34,7 @@
 - Stage 2 uses the reached zone’s unit checks — tests/unit/test_landing_jin_selection.py::test_record_and_stage_use_the_reached_zone_units
 - Affected zones receive one interface notice per change — tests/unit/test_landing_review_boundaries.py::test_api_notices_go_once_to_affected_zone_and_replace_fixes
 - Git-only actions reject v5.5 request folders before doing work — tests/unit/test_landing_request_guards.py::test_git_operations_refuse_workspaces_before_work
-- Retiring a Git order saves its reason before removing the live record — tests/unit/test_landing_interrupted_work.py::test_retirement_saves_before_removing_live_record
+- Retiring a Git order saves its reason before removing the live record — zone/tests/integration/test_landing_interrupted_work.py::test_retirement_saves_before_removing_live_record
 - Allow removal of receipt files only with proof at HEAD — tests/unit/test_landing_proof.py::test_only_removed_receipts_cross_on_proven_head
 - Use the HEAD snapshot for unit evidence — tests/unit/test_landing_proof.py::test_unit_evidence_uses_the_head_snapshot
 - Keep store references for a slow Jin 2 run — tests/unit/test_landing_proof.py::test_slow_zone_keeps_only_store_references

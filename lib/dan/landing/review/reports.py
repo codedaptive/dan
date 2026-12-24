@@ -4,6 +4,7 @@ import json
 import shlex
 
 from dan.landing.shared.commands import spawn
+from dan.paths.new_stored_names import NEW_STORED
 from dan.ports.landing import LandingPorts
 
 from .features import ra
@@ -49,7 +50,7 @@ def tell_bob(team, title, body, *, ports: LandingPorts):
     if tmpl:
         spawn(ports, tmpl.format(title=shlex.quote(title), body=shlex.quote(body)))
         return
-    env = ports.child_env(HERDR_SESSION=team.m.get("v2", {}).get("herdr_session", "codeteam"))
+    env = ports.child_env(HERDR_SESSION=team.m.get("v2", {}).get("herdr_session", NEW_STORED.session))
     spawn(ports, " ".join(shlex.quote(x) for x in ["herdr", "notification", "show", title, "--body", body, "--sound", "request"]),
           env=env)
 

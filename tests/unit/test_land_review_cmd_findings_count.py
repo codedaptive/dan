@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import dan.landing.findings.counts as subject
 import pytest
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 
 @pytest.fixture

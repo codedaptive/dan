@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import datetime as dt
 import json
 
-from dan.landing.land_files import (
-    LANDING_FILE,
-)
-from dan.landing.review.publications import published_rows
+from dan.landing.folders.sets import member_zones
+from dan.landing.land_files import LANDING_FILE
+from dan.landing.publication.member_published import member_published
 from dan.landing.shared.commands import git, out
 from dan.landing.shared.records import save_record
 from dan.paths.landing import PUBLISHED_FILE
@@ -27,12 +25,7 @@ def pack_refs(ports: LandingPorts, team: Team) -> None:
 
 def set_published(ports: LandingPorts, team: Team, landing_set: dict) -> bool:
     """Whether each member's zone published a squash naming its work order at or after the set was named."""
-    named = dt.datetime.fromisoformat(landing_set["named"])
-    rows = [row for row in published_rows(ports, team) if dt.datetime.fromisoformat(row["time"]) >= named]
-    return all(
-        any(row["zone"] == member["zone"] and member["wo"] in row.get("wos", ()) for row in rows)
-        for member in landing_set["members"]
-    )
+    return all(member_published(ports, team, landing_set, zone) for zone in member_zones(landing_set["members"]))
 
 
 def record_g7_tested(ports: LandingPorts, team: Team, rec: dict) -> None:

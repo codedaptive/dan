@@ -6,6 +6,7 @@ from dan.landing.docs_pass.versions import document_version
 from dan.landing.review.records import landed_rec, read_landing_rows
 from dan.landing.shared.commands import git, out
 from dan.landing.validation.target import ancestry
+from dan.landing.shared.tool_made import tool_made
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -83,7 +84,7 @@ def collect_stamps(ports: LandingPorts, team: Team, h: str, base: str, pend: lis
         if not stamp_owed(row, seen, base, h, is_anc):
             continue
         rec = landed_rec(team, row["wos"][0], ports=ports) or {}
-        if rec.get("made_by") == "codeteam-land":
+        if tool_made(rec.get("made_by")):
             continue
         if late := stated_stamp(ports, team, row, rec):
             take.append(late)

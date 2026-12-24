@@ -10,6 +10,7 @@ from dan.landing.folders.guards import require_v55
 from dan.landing.landing.workspace import Lock
 from dan.landing.shared.commands import die, now
 from dan.landing.shared.records import save_record
+from dan.paths.env_name import env_name
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -151,6 +152,6 @@ def cmd_sent_back_drop(ports: LandingPorts, team, a):
             die(ports, f"sent-back-drop {a.change}: no sent-back record at {path}")
         if "dropped" in record:
             die(ports, f"sent-back-drop {a.change}: its latest round is already dropped")
-        record["dropped"] = {"by": ports.env.get("CODETEAM_SESSION", "?"), "reason": a.reason, "time": now(ports)}
+        record["dropped"] = {"by": ports.env.get(env_name("CODETEAM_SESSION"), "?"), "reason": a.reason, "time": now(ports)}
         save_record(ports, path, record)
     ports.emit(f"sent-back {a.change}: latest round dropped")

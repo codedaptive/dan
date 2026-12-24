@@ -39,21 +39,22 @@ def test_folder_at_once(env, expected):
     ]
 
 
-@pytest.mark.parametrize('only,expected,code', [
-    (['integration tests (tests/integration)'], [('integration tests (tests/integration)', 'run-integration')], 0),
-    (['validation tests (tests/validation)'], [('validation tests (tests/validation)', 'run-validation')], 0),
-    (['missing'], None, 1),
+@pytest.mark.parametrize('only,expected,code,has_steps', [
+    (['integration tests (tests/integration)'], [('integration tests (tests/integration)', 'run-integration')], 0, True),
+    (['validation tests (tests/validation)'], [('validation tests (tests/validation)', 'run-validation')], 0, True),
+    (['missing'], None, 1, True),
     (None, [('integration tests (tests/integration)', 'run-integration'),
-            ('validation tests (tests/validation)', 'run-validation')], 0),
+            ('validation tests (tests/validation)', 'run-validation')], 0, True),
+    pytest.param(None, None, 8, False, id='nothing-selected'),
 ])
-def test_validate_suite_selection_and_environment(shared_files, only, expected, code):
+def test_validate_suite_selection_and_environment(shared_files, only, expected, code, has_steps):
     team, ports = review_case(shared_files)
     ports.cwd = lambda: team.dir
     ports.hang_window = "600"
     ports.team_env = Mock(return_value={"EXISTING": "yes"})
     args = SimpleNamespace(only=only)
     with patch.object(validation, "folder_at_once", side_effect=lambda tree, folder, group, *, ports: [
-            (f"{group} tests ({folder})", f"run-{group}")]), \
+            (f"{group} tests ({folder})", f"run-{group}")] if has_steps else []), \
             patch.object(validation, "run_with_heartbeat", return_value=True) as run, \
             pytest.raises(SystemExit) as exit:
         validation.cmd_validate_suite(team, args, ports=ports)
@@ -99,7 +100,9 @@ def test_land_check_suite_outcome(tmp_path, suite, expected):
     repo.mkdir()
     home = tmp_path / 'home'
     home.mkdir()
-    env = os.environ | {'HOME': str(home), 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull}
+    logs = home / 'devlop' / 'team-demo' / 'creator' / 'land-check-logs'
+    env = os.environ | {'HOME': str(home), 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
+                        'LAND_LOGS': str(logs)}
     subprocess.run(['git', 'init', '-q', str(repo)], env=env, check=True)
     subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
                     'commit', '-q', '--allow-empty', '-m', 'initial'], env=env, check=True)
@@ -108,6 +111,7 @@ def test_land_check_suite_outcome(tmp_path, suite, expected):
                                cwd=repo, env=env, text=True, capture_output=True, check=True)
     result = json.loads(completed.stdout.strip().splitlines()[-1])
     assert result['result'] == expected
+    assert (logs / 'HEAD.log').is_file() and not (home / 'land-check-logs').exists()
     if expected == 'no checks':
         assert 'nothing selected' in result['detail']
 

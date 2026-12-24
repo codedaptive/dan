@@ -1,5 +1,6 @@
 """Folder tests share one in-memory file store, command table and timeline per case."""
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -7,8 +8,10 @@ import pytest
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
+from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.fakes.wuji import FakeWuji
+from dan.model.process import Result
 
 
 def refuse(message, code=5):
@@ -16,12 +19,50 @@ def refuse(message, code=5):
     raise SystemExit(code)
 
 
-def folder_case(*roots, **services):
+def folder_case(*roots, pid=101, **services):
     clock = FakeClock(100)
     files = FakeFiles(*roots, clock=clock)
-    return SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, clock=clock, files=files, proc=FakeProc(clock, files=files),
+    proc = FakeProc(clock, files=files)
+    proc.programs["lsof"] = lambda call: (0, Result(0, b""))
+    return SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, clock=clock, files=files, proc=proc,
                            git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
-                           GATE=3, CONFLICT=2, **services)
+                           GATE=3, CONFLICT=2, pid=pid, **services)
+
+
+def memory():
+    clock = FakeClock()
+    files = FakeFiles("/repo", "/repo/bin", "/repo/zone", "/tree", "/gitdir", clock=clock)
+    proc = FakeProc(clock, files=files)
+    launchd = FakeLaunchctl(clock)
+    launchd.files = files
+    return SimpleNamespace(
+        files=files,
+        clock=clock,
+        proc=proc,
+        launchd=launchd,
+        uid=501,
+        here=Path("/repo/bin"),
+        python="/bin/python",
+        environment=dict,
+        emit=print,
+        stderr=lambda: sys.stderr,
+    )
+
+
+def scope_team(selector=None):
+    values = {"rit_selector": selector}
+    return SimpleNamespace(
+        zones={"owner": ["src", "tests/unit/land-*.py"], "caller": ["caller"], "other": ["other"]},
+        m={
+            "lanes": [
+                {"name": "owner", "path": "src"},
+                {"name": "caller", "path": "caller"},
+                {"name": "other", "path": "other"},
+            ]
+        },
+        cfg={},
+        c=lambda key, default=None: values.get(key, default),
+    )
 
 
 @pytest.fixture
@@ -30,3 +71,11 @@ def landing_case():
 
     ports = folder_case()
     return ports, RequestTeam(ports)
+
+
+@pytest.fixture
+def finished():
+    """Returns a function that builds a finished-process result (returncode 0, empty stdout and stderr by default)."""
+    def build(returncode=0, stdout="", stderr=""):
+        return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+    return build

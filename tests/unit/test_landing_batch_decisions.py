@@ -2,6 +2,7 @@
 """Admission, failure routing and recovery of single and grouped landings."""
 
 import json
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -9,9 +10,10 @@ import pytest
 
 from dan.landing.checks import owners, owed
 from dan.landing.folders import coordinators, validation
+from dan.landing.folders.membership import zone_set
 from dan.landing.folders.index_tool import CCTING_DB
 from dan.landing.interface_changes import callers
-from dan.landing.land_files import LANDING_FILE, MOVES_FILE, POSITIONS_FILE
+from dan.landing.land_files import LANDING_FILE, MOVES_FILE, POSITIONS_FILE, SETS_FILE
 from dan.landing.landing import (
     assemble,
     attribution,
@@ -28,7 +30,66 @@ from dan.landing.landing import (
 from dan.landing.moves import records, report, retry
 from dan.landing.publication import backfill, reset
 from dan.model.errors import JjError
+from dan.model.process import Result
 from dan.testing.g7_marker import g7_marker
+
+
+@pytest.mark.parametrize(
+    "order,outcome,in_set,attempts,line",
+    [
+        pytest.param(["A", "B", "C"], "skipped", False, ["A", "C"],
+                     "skipped B: its partner A is out; it waits for the next batch", id="skipped-first"),
+        pytest.param(["B", "A", "C"], "skipped", False, ["B", "A", "C"],
+                     "off integration: B comes off with its partner A", id="skipped-after"),
+        pytest.param(["B", "A", "C"], "conflicted", False, ["B", "A", "C"],
+                     "off integration: B comes off with its partner A", id="conflicted-after"),
+        pytest.param(["B", "A", "C"], "skipped", True, ["B", "A", "C"],
+                     "off integration: B comes off with its partner A", id="set-member-skipped"),
+    ],
+)
+def test_land_batch_head_partner_out(landing_case, monkeypatch, order, outcome, in_set, attempts, line):
+    ports, team = landing_case
+    zones = {"A": "alpha", "B": "bravo", "C": "charlie"}
+    team.zones = {zone: [] for zone in zones.values()}
+    git, repo = ports.git_history, str(team.repo)
+    git.init(repo)
+    base = git.commit(repo, "base", allow_empty=True)
+    git.update_ref(repo, "refs/heads/main", base)
+    commit = git.commit_tree(repo, git.write_tree(repo), (base,), "joined\n\nRequest: wo-B")
+    git.update_ref(repo, "refs/heads/zone/bravo", commit)
+    team.save_record(team.wo_file("wo-B"), {"zone": "bravo", "joined": "now", "partners": ["alpha"]})
+    team.save_record(team.dir / POSITIONS_FILE, {"refs": {"refs/heads/main": base}})
+    if in_set:
+        team.save_record(team.dir / SETS_FILE, {"S": {"members": [{"zone": "alpha", "wo": "wo-A"}]}})
+        ports.history.squash_out = Mock(return_value=None)
+    ports.proc.programs["git"] = lambda call: (0, Result(0, b""))
+    ports.ting, ports.graph, ports.which = "ccting", "codegraph", lambda tool: None
+    ports.zone_set = partial(zone_set, ports)
+    emitted, merged = [], []
+    ports.emit = emitted.append
+
+    def merge(p, t, change, change_id, zone):
+        merged.append(change_id)
+        if change_id == "A" and outcome == "skipped":
+            raise SystemExit(5)
+        return team.repo, change_id, SimpleNamespace(
+            landed=change_id != "A", position=f"position-{change_id}", resolved=[]
+        )
+
+    monkeypatch.setattr(assemble.landing_merge, "land_under_zit_lock", merge)
+    monkeypatch.setattr(assemble.approval_verify, "refuse_conflicted_landing", Mock())
+    monkeypatch.setattr(assemble, "record_positions", Mock())
+    reset_onto = Mock(return_value=base)
+    monkeypatch.setattr(assemble.publication_reset, "reset_onto", reset_onto)
+    _, rec = assemble.land_batch(ports, team, order, zones=zones)
+
+    assert merged == attempts
+    if order[0] == "B":
+        reset_onto.assert_called_once_with(ports, team, team.repo, base)
+    else:
+        reset_onto.assert_not_called()
+    assert line in emitted
+    assert [member["change_id"] for member in assemble.split_landed(rec)[0]] == ["C"]
 
 
 @pytest.mark.parametrize("missing,expected", [(None, ["B", "C", "A"]), ("app", ["B"]), ("core", ["B"])])
@@ -76,6 +137,7 @@ def test_conflicting_batch_arguments(landing_case):
 def test_add_to_waiting_batch(landing_case, monkeypatch, capsys, guard, cause):
     ports, team = landing_case
     rec = {"change_id": "A"}
+    monkeypatch.setattr(assemble, "still_landed", lambda p, t, record: record)
     monkeypatch.setattr(batch, "batch_queue", lambda p, t: {"A": "app", "B": "web"})
     add = Mock()
     monkeypatch.setattr(assemble, "_add", add)

@@ -7,13 +7,16 @@ from collections.abc import Callable
 from errno import ENOENT
 from pathlib import Path
 
+from dan.landing.folders.copy_root_files import MAKEFILES
 from dan.landing.folders.failed_ids import failed_ids
 from dan.landing.folders.g4_pass_stands import g4_pass_stands
 from dan.landing.folders.partners_at_base import partners_at_base
 from dan.landing.folders.roots import missing_root_files
+from dan.landing.folders.selected_nothing_cause import selected_nothing_cause
 from dan.landing.folders.timings import zit_log_lines, zit_slow_tests
 from dan.landing.landing.checks import zone_tests
 from dan.landing.landing.file_tests import file_tests
+from dan.landing.landing.refusal_notice import refusal_notice
 from dan.landing.landing.roots import lane_rec, test_folder, test_folders
 from dan.landing.landing.steps import no_check_judge, run_steps
 from dan.landing.landing.workspace import team_env
@@ -40,19 +43,28 @@ def zone_run_tip(ports: LandingPorts, folder: Path, zone: str) -> str:
 def plain_zit_run(
     ports: LandingPorts, team: Team, folder: Path, zone: str, merge: str | None, *, partners: list[str] | None = None,
     failed: list[str] | None = None, reds: Callable[[set[str], str], set[str]] | None = None,
+    refused: list[str] | None = None, selection_errors: list[str] | None = None,
 ) -> bool:
     """G4 without ccjin. Carry a standing zone pass or log the verdict after filtering base reds in landed.log.
-    Set runs filter the same failures but neither carry nor log. failed receives the remaining ids."""
+    Set runs filter the same failures but neither carry nor log. failed receives the remaining ids.
+    Refusals notify the tool owner and return reasons in refused. Only a pure refusal skips the verdict."""
     tip = merge or zone_run_tip(ports, folder, zone)
     carried = None if merge else standing_zit_pass(ports, team, zone, tip)
     if carried and (not partners or partners_at_base(ports, team, partners, carried)):
         print(f"zit {zone}: carried from {carried}: nothing in the zone's reach changed")
         return True
     ids: list[str] = []
-    passed = zit_passes(ports, team, folder, zone, failed=ids)
-    if not passed and ids and reds is not None:
+    reasons: list[str] = []
+    passed = zit_passes(ports, team, folder, zone, failed=ids, refused=reasons, selection_errors=selection_errors)
+    for reason in dict.fromkeys(reasons):
+        refusal_notice(ports, team, tip, reason)
+    if refused is not None:
+        refused.extend(reasons)
+    if ids and reds is not None:
         ids = sorted(reds(set(ids), tip))
-        passed = not ids
+        passed = not ids and not reasons
+    if reasons and not ids:
+        return False
     if failed is not None:
         failed.extend(ids)
     if not merge:
@@ -61,62 +73,71 @@ def plain_zit_run(
 
 
 _NO_TEST_TARGET = r"No rule to make target [`'‘]test-one['’]"
-_MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 
 
 def zit_passes(
     ports: LandingPorts, team: Team, folder: Path, zone: str, *, failed: list[str] | None = None, slow: bool = True,
-    files: list[str] | None = None,
+    files: list[str] | None = None, refused: list[str] | None = None, selection_errors: list[str] | None = None,
 ) -> bool:
     """Run the supplied files for a base comparison, otherwise the zone's integration steps.
-    Orc's unowned roots exclude validation folders. failed receives ids only if every failed step names tests."""
+    Orc's unowned roots exclude validation folders. Each lack (_could_not_start) fails with `base leg could not start`
+    when files are supplied, otherwise `could not start`. failed receives ids only if every failed step names tests."""
     if files is not None:
         steps = file_tests(ports, team, zone, "post", files)
     else:
         steps = zone_zit_steps(ports, team, folder, zone)
     if not steps:
-        return selected_nothing(ports, team, folder, zone)
+        return selected_nothing(ports, team, folder, zone, selection_errors)
+    label = "base leg could not start" if files is not None else "could not start"
     lacks = _could_not_start(ports, team, folder)
     for line in lacks:
-        print(f"zit {zone}: could not start: {line}")
-    return not lacks and _run_and_report(ports, team, folder, zone, steps, failed=failed, slow=slow)
+        print(f"zit {zone}: {label}: {line}")
+    return not lacks and _run_and_report(ports, team, folder, zone, steps, label=label, failed=failed, slow=slow,
+                                         refused=refused, selection_errors=selection_errors)
 
 
 def _run_and_report(
     ports: LandingPorts, team: Team, folder: Path, zone: str, steps: list, *,
-    failed: list[str] | None = None, slow: bool = True,
+    label: str, selection_errors: list[str] | None, failed: list[str] | None = None, slow: bool = True,
+    refused: list[str] | None = None,
 ) -> bool:
-    """Print steps and records, optionally flag slow tests, and reject missing test targets.
+    """Print steps and records, optionally flag slow tests, and report missing test targets with the zone or base leg label.
     Passed steps with only NO TESTS records select nothing. On failure, failed receives ids only when
     each failed step has at least one FAIL record and every such record names tests."""
     start = ports.clock.now()
     step_results = []
     judge = no_check_judge(ports, team, lambda name: zone, lambda: ports.tree_files(team, folder), step_results.append)
     ok, lines = run_steps(ports, folder, steps, team_env(ports, team, "integration"), on_result=judge)
+    if refused is not None:
+        refused.extend(step["refused"] for step in step_results if step["outcome"] == "REFUSED")
     for line in lines:
         print(line)
     if slow:
         zit_slow_tests(ports, team, folder, zone, step_results)
     results, no_target = _print_records(ports, folder, start)
     for key in no_target:
-        print(f"zit {zone}: could not start: no test target: the Makefile in {folder} has no test-one ({key})")
+        print(f"zit {zone}: {label}: no test target: the Makefile in {folder} has no test-one ({key})")
     if no_target:
         return False
     if ok:
-        return selected_nothing(ports, team, folder, zone) if set(results) == {"NO TESTS"} else True
+        return selected_nothing(ports, team, folder, zone, selection_errors) if set(results) == {"NO TESTS"} else True
     if failed is not None:
         failed.extend(failed_ids(ports, folder, step_results))
     return False
 
 
-def selected_nothing(ports: LandingPorts, team: Team, folder: Path, zone: str) -> bool:
-    """G4 selected nothing (SPEC v5.5 §6 step 2; SPEC-tatertot-stage5 §2 G4): a zone holding an integration test
-    file (zone_integration_tests) fails, naming the first; one with none prints `no zone integration tests` and
-    passes."""
-    tests = ports.zone_integration_tests(team, zone, ports.tree_files(team, folder))
-    print(f"zit {zone}: FAIL: holds test file {tests[0]} and selects no zone check; the zone needs a zone check "
-          "for its tests" if tests else f"zit {zone}: no zone integration tests")
-    return not tests
+def selected_nothing(
+    ports: LandingPorts, team: Team, folder: Path, zone: str, selection_errors: list[str] | None = None,
+) -> bool:
+    """Report the first unselected integration test here unless the command collects the cause."""
+    cause = selected_nothing_cause(ports, team, folder, zone)
+    if cause is None:
+        return True
+    if selection_errors is None:
+        print(f"zit {zone}: FAIL: {cause}")
+    else:
+        selection_errors.append(cause)
+    return False
 
 
 def _could_not_start(ports: LandingPorts, team: Team, folder: Path) -> list[str]:
@@ -126,10 +147,10 @@ def _could_not_start(ports: LandingPorts, team: Team, folder: Path) -> list[str]
     lacks = []
     repo_names = {entry.name for entry in children(team.repo, ports=ports)}
     folder_names = {entry.name for entry in children(folder, ports=ports)}
-    repo_makefile = next((name for name in _MAKEFILES if name in repo_names), None)
-    if repo_makefile and not folder_names.intersection(_MAKEFILES):
+    repo_makefile = next((name for name in MAKEFILES if name in repo_names), None)
+    if repo_makefile and not folder_names.intersection(MAKEFILES):
         lacks.append(f"no Makefile in {folder} (the repo has {repo_makefile})")
-    missing = missing_root_files(ports, team, folder, skip=_MAKEFILES)
+    missing = missing_root_files(ports, team, folder, skip=MAKEFILES)
     if missing:
         lacks.append(f"folder too narrow: {folder} lacks {', '.join(missing)} that the repo has")
     return lacks

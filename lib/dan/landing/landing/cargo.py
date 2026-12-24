@@ -5,6 +5,7 @@ from pathlib import Path
 from dan.landing.shared.commands import git, out
 from dan.model.errors import JjError, ProcessError
 from dan.model.history import Landing
+from dan.landing.shared.tool_identity import TOOL_IDENTITY
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -24,10 +25,7 @@ def cargo_lock_resolution(
         env = dict(
             ports.env,
             GIT_INDEX_FILE=str(root.parent / "index"),
-            GIT_AUTHOR_NAME="codeteam-land",
-            GIT_COMMITTER_NAME="codeteam-land",
-            GIT_AUTHOR_EMAIL="codeteam@local",
-            GIT_COMMITTER_EMAIL="codeteam@local",
+            **TOOL_IDENTITY,
         )
         git(ports, team.repo, "read-tree", tree, env=env)
         git(ports, team.repo, "checkout-index", "-a", f"--prefix={root}/", env=env)

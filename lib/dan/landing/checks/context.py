@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.buildq.read_json import read_json
+from dan.landing.checks.partner_merge_base import partner_merge_base
 from dan.landing.land_files import (
     INTEGRATION_FOLDER,
     LANDING_FILE,
@@ -52,16 +53,17 @@ def _work_order_base(ports: LandingPorts, team: Team, top: Path, here: Path) -> 
             continue
         zone = rec.get("zone")
         if isinstance(zone, str) and zone:
-            return _request_base(ports, team, top, zone, rec.get("wo"))
+            return _request_base(ports, team, top, zone, rec)
         boundary = rec.get("zone_boundary")
         if isinstance(boundary, str) and boundary:
             return boundary
     return None
 
 
-def _request_base(ports: LandingPorts, team: Team, top: Path, zone: str, wo: str | None) -> str:
+def _request_base(ports: LandingPorts, team: Team, top: Path, zone: str, rec: dict) -> str:
+    wo = rec.get("wo")
     if not wo or not ports.request_partners(team, zone, wo):
-        return _merge_base(ports, top, f"zone/{zone}")
+        return partner_merge_base(ports, top, zone, rec) or _merge_base(ports, top, f"zone/{zone}")
     base = ports.wuji_base(top)
     if not base:
         raise RuntimeError(f"ccwuji status: cannot read partner merge base for {top}")

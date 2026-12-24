@@ -2,9 +2,9 @@
 - Moving the changelog section preserves the surrounding document — tests/unit/test_landing_take_changelog_section.py::test_take_changelog_section
 - Document file references account for added and removed lines — tests/unit/test_landing_missing_file_refs.py::test_missing_file_refs
 - Notices account for the reached and open dependent zones — tests/unit/test_landing_dependents.py::test_tell_dependents
-- Select only source documents owned by the zone — tests/unit/test_landing_document_ownership.py::test_only_source_documents_owned_by_the_zone
-- Document levels combine flags and commit messages by highest applicable level — tests/unit/test_landing_document_ownership.py::test_explicit_document_levels_combine_flags_and_commit_messages
-- Paired documents share the API bump and preserve hand-set versions — tests/unit/test_landing_document_ownership.py::test_spec_and_interface_share_bump_and_keep_hand_versions
+- Select only source documents owned by the zone — zone/tests/integration/test_landing_document_ownership.py::test_only_source_documents_owned_by_the_zone
+- Document levels combine flags and commit messages by highest applicable level — zone/tests/integration/test_landing_document_ownership.py::test_explicit_document_levels_combine_flags_and_commit_messages
+- Paired documents share the API bump and preserve hand-set versions — zone/tests/integration/test_landing_document_ownership.py::test_spec_and_interface_share_bump_and_keep_hand_versions
 - The stamp commits only its own files and records the publications covered — tests/unit/test_landing_publish_stamp.py::test_commit_stages_only_stamp_paths_and_records_coverage
 - A retry does not stamp a publication twice — tests/unit/test_landing_publish_stamp.py::test_retry_never_stamps_a_committed_change_twice
 - Published folders come from the stamped tree and only tracked static files publish at the docs root — tests/unit/test_landing_stamp_entries.py::test_projection_uses_tracked_top_level_files

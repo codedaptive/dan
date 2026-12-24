@@ -1,12 +1,16 @@
-"""accepted_publications: the PUBLISHED_FILE rows for landings base reached outside this tool, written by
-accept-positions."""
+"""accept-positions writes PUBLISHED_FILE rows for landings base reached outside this tool and ends the
+landing sets those publications complete, as publish does."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
+from dan.landing.documents.queue import queue_docs_job
 from dan.landing.findings.squash import file_squash_fix_forwards
+from dan.landing.positions.first_parent_paths import first_parent_paths
+from dan.landing.positions.hotfix_commit import hotfix_commit
 from dan.landing.positions.landed_squash import landed_squash
+from dan.landing.positions.stale_checkout import refuse_stale_checkout_after_move
 from dan.landing.records.lines import append_row
 from dan.landing.review.publications import published_rows
 from dan.landing.shared.commands import git
@@ -18,29 +22,39 @@ from dan.ports.team import LandingTeam as Team
 def accepted_publications(
     ports: LandingPorts, team: Team, recorded: dict[str, str] | None, current: dict[str, str]
 ) -> None:
-    """When base's ref is now at a commit other than its recorded position, give each landed squash on base's
+    """When base moves, give each landed squash or hand hotfix on base's
     first-parent line from the recorded base (exclusive) to the new base, oldest first, the row publish_landing
     gives it (published_row, appended to PUBLISHED_FILE), print `published <change_id> to <base> at <target>
-    (accept-positions)` and close the findings it fixes (close_published_fixes). File the squash's FIX-FORWARD lines
+    (accept-positions)` and end the landing sets the publication completes, as publish does.
+    Close the findings it fixes (close_published_fixes). File the squash's FIX-FORWARD lines
     and clear the zone's squash ref if it points to that squash or a void rework. A recorded base that is missing or
     not an ancestor of the new base reads only the new base commit. A change already in PUBLISHED_FILE gets no
-    second row. Callers hold the landing lock."""
+    second row. A hotfix uses its commit SHA as the change ID. Every accepted row queues a docs job with the files its
+    commit changes against its first parent (queue_docs_job), except the docs seat's own squash. Callers hold the
+    landing lock."""
     from dan.landing.positions.clear_void_squash_ref import clear_void_squash_ref
+    from dan.landing.publication.end_published_set import end_published_set
 
     base = team.m.get("base", "main")
     target = current.get(f"refs/heads/{base}", "")
     old = (recorded or {}).get(f"refs/heads/{base}", "")
     if not target or target == old:
         return
+    refuse_stale_checkout_after_move(ports, team, old, target)
     published = {row.get("change_id") for row in published_rows(ports, team)}
     for commit in _first_parent_line(ports, team.repo, old, target):
-        rec = landed_squash(ports, team.repo, commit)
-        if rec is None or rec["change_id"] in published:
+        squash = landed_squash(ports, team.repo, commit)
+        rec = squash or hotfix_commit(ports, team, commit)
+        if rec["change_id"] in published:
             continue
+        if squash:
+            rec = {**squash, "changed": first_parent_paths(ports, team.repo, squash["commit"])}
         published.add(rec["change_id"])
         row = ports.published_row(rec, target, team.repo)
         append_row(ports.files, team.dir / PUBLISHED_FILE, row)
         ports.output(f"published {rec['change_id']} to {base} at {target} (accept-positions)")
+        end_published_set(ports, team, rec["zone"])
+        queue_docs_job(ports, team, rec, target, row, team.repo)
         ports.close_published_fixes(team, rec["change_id"], target, rec["commit"])
         file_squash_fix_forwards(ports, team, team.repo, rec, row)
         _clear_squash_ref(ports, str(team.repo), rec)

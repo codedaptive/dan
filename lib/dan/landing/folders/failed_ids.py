@@ -7,10 +7,10 @@ from dan.ports.landing import LandingPorts
 
 
 def failed_ids(ports: LandingPorts, folder: Path, step_results: list[dict]) -> list[str]:
-    """Return ordered, distinct ids only when every failed step has records, each one a FAIL whose log names tests."""
+    """Skip refusals and return distinct ids only when all remaining failures name tests in FAIL logs."""
     ids = []
     for row in step_results:
-        if not step_failed(row["outcome"]):
+        if row["outcome"] == "REFUSED" or not step_failed(row["outcome"]):
             continue
         paths = row.get("records") or []
         if not paths:

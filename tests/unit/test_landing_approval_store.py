@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call
 import pytest
 from dan.landing.approval import records as approvals
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 TEAM = SimpleNamespace(dir=Path("team"))
 FOLDER = Path("team/approvals")

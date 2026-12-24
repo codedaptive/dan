@@ -124,11 +124,12 @@ def isolate_jobs(monkeypatch):
 
 
 @pytest.mark.parametrize("wo,maker,messages,allowed", [
-    ("docs-stamp-w", "codeteam-land", [True, True], True),
-    ("docs-stamp-w", "codeteam-land", [True, False], False),
-    ("docs-stamp-w", "codeteam-land", [], False),
+    pytest.param("docs-stamp-w", "ccdan land", [True, True], True, id="new-maker"),
+    pytest.param("docs-stamp-w", "codeteam-land", [True, True], True, id="old-maker"),
+    ("docs-stamp-w", "ccdan land", [True, False], False),
+    ("docs-stamp-w", "ccdan land", [], False),
     ("docs-stamp-w", "other", [True], False),
-    ("revert-w", "codeteam-land", [True], False),
+    ("revert-w", "ccdan land", [True], False),
 ])
 def test_stamp_cut_requires_all_three_marks(monkeypatch, wo, maker, messages, allowed):
     ports = queue_ports()

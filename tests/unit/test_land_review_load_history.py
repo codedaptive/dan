@@ -30,3 +30,21 @@ def test_history_ignores_nonvalidation_results():
         subject.load_history([{"commit": "p", "result": "error", "tests": [{"name": "a", "result": "pass"}]}], "a")
         is None
     )
+
+
+@pytest.mark.parametrize(
+    "rows, expected",
+    [
+        (
+            [
+                {"commit": "old", "result": "pass", "tests": [{"name": "a", "result": "pass"}]},
+                {"commit": "nores", "tests": [{"name": "a", "result": "pass"}]},
+            ],
+            "old",
+        ),
+        ([{"commit": "nores", "tests": [{"name": "a", "result": "pass"}]}], None),
+    ],
+    ids=["newest-resultless", "only-resultless"],
+)
+def test_history_skips_rows_without_result(rows, expected):
+    assert subject.load_history(rows, "a") == expected

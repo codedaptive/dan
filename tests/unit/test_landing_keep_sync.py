@@ -4,7 +4,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
 from dan.landing.positions import sync as cl
-from land_review_cases import review_ports  # noqa: F401
+from dan.model.errors import GitError
+from dan.model.git import Worktree
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 OLD = "1111111111111111111111111111111111111111"
 NEW = "2222222222222222222222222222222222222222"
@@ -18,13 +20,16 @@ def unit(monkeypatch, tmp_path, ports):
                            landing="landing", integration="integration", lab=False,
                            c=lambda key, default: default)
 
+    ports.git_history = SimpleNamespace(
+        worktrees=lambda repo: [Worktree('/scratch/other', OLD, 'refs/heads/release', False, False)]
+        if state.checked_out else []
+    )
+
     def git(bundle, cwd, *args, check=True, **kwargs):
         state.events.append(("git", *args))
         rc, output = 0, ""
         if args[:2] == ("check-ref-format", "--branch"):
             rc = int(state.invalid)
-        elif args[:3] == ("worktree", "list", "--porcelain"):
-            output = "worktree /scratch/other\nbranch refs/heads/release\n" if state.checked_out else ""
         elif args[:2] == ("symbolic-ref", "-q"):
             rc, output = (0, "refs/heads/develop") if state.symbolic else (1, "")
         elif args[:2] == ("merge-base", "--is-ancestor"):
@@ -88,6 +93,7 @@ def test_requires_v55_before_any_git(unit, capsys):
     pytest.param("feature", None, "not in branch_keep", False, False, id="unlisted"),
     pytest.param("integration", None, "guarded", False, False, id="guarded"),
     pytest.param("release", "checked_out", "checked out", False, True, id="checked-out"),
+    pytest.param("release", "worktrees_error", "worktree listing failed", False, True, id="worktrees-error"),
     pytest.param("release", "symbolic", "is a symbolic ref to refs/heads/develop", False, True, id="symbolic"),
     pytest.param("release", "diverged", "not a fast-forward", True, True, id="rewritten"),
     pytest.param("release", "missing", "no local", True, False, id="missing"),
@@ -96,9 +102,23 @@ def test_keep_sync_refusals(unit, capsys, branch, state, message, fetch, locked)
     positions = unit.team.dir / "v55-positions.json"
     unit.ports.files.write_text(positions, '{"refs": {}}')
     unit.args.branch = branch
-    if state:
-        setattr(unit.state, state, True)
-    assert_refused(unit, capsys, message, fetch=fetch)
+    if state == "worktrees_error":
+        unit.ports.git_history.worktrees = Mock(side_effect=GitError(message))
+        try:
+            cl.cmd_keep_sync(unit.ports, unit.team, unit.args)
+        except (SystemExit, GitError) as exc:
+            assert isinstance(exc, SystemExit)
+            assert exc.code == 5
+        else:
+            pytest.fail("keep-sync did not refuse")
+        err = capsys.readouterr().err
+        assert err.startswith("keep-sync") and message in err
+        assert not any(event[:2] == ("git", "update-ref") for event in unit.state.events)
+        cl.cmd_install_hook.assert_not_called()
+    else:
+        if state:
+            setattr(unit.state, state, True)
+        assert_refused(unit, capsys, message, fetch=fetch)
     assert unit.ports.files.read_text(positions) == '{"refs": {}}'
     if locked:
         assert ("lock",) in unit.state.events

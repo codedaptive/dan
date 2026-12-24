@@ -119,6 +119,7 @@ def test_ended_join_records_no_check_the_head_moved_under(tmp_path, monkeypatch,
         "print('{\"exit\": 0}')"
     )]
     ports.jin = FakeJin(ports.clock, {}, recorded=False)
+    monkeypatch.setattr(ports.git_history, "sparse_paths", lambda tree: (".",))
 
     ended._finish_ended_folders_join(team, team.wo("R"), ports=ports)
     assert git(repo, "rev-parse", "zone/app") == zone_tip

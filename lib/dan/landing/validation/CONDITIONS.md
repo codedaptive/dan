@@ -5,8 +5,8 @@
 - WSL validation carries input and timeout through the selected shell — tests/unit/test_landing_validation_tier.py::test_tier_shell_ssh
 - A missing clone is installed before push and an existing clone is checked after push — tests/unit/test_landing_validation_install.py::test_clone_freshness_checked_before_push_only_for_missing_clone
 - A stale local script is replaced with the exact land-check source — tests/unit/test_landing_validation_install.py::test_stale_local_script_is_reinstalled
-- Installation and a validation run hold the clone lock and release it on failure — tests/unit/test_landing_validation_replay.py::test_clone_lock_covers_work_and_releases_on_error
-- The remote disk floor respects the tier and its keep list — tests/unit/test_landing_validation_replay.py::test_disk_floor_preserves_keep_list
+- Installation and a validation run hold the clone lock and release it on failure — zone/tests/integration/test_landing_validation_replay.py::test_clone_lock_covers_work_and_releases_on_error
+- The remote disk floor respects the tier and its keep list — zone/tests/integration/test_landing_validation_replay.py::test_disk_floor_preserves_keep_list
 - Slow-site history survives a survey that did not rebuild the site — tests/unit/test_landing_validation_survey.py::test_seen_sites_carry_from_survey_to_survey
 - An unreadable level prevents both Jin runs and each run uses its own group — tests/unit/test_landing_validation_ccjin.py::test_both_status_reads_precede_any_run_and_each_level_has_its_group
 - A hung local suite retains its suite row and keeps its log on failed files — tests/unit/test_landing_validation_failures.py::test_local_hung_log_adds_log_to_suite_and_files_not_passes
@@ -19,19 +19,20 @@
 - The validation runner logs one line per state change, never one per poll — zone/tests/integration/test_landing_validation_stages.py::test_runner_polling_changes_state_once and zone/tests/integration/test_landing_validation_stages.py::test_runner_reports_validation_state_changes
 - A run cut by the runner's end is recorded interrupted and stays due — zone/tests/integration/test_landing_validation_stages.py::test_runner_recovers_prior_state
 - A tool fault is recorded once as could not run and stays due — zone/tests/integration/test_landing_validation_decisions.py::test_validate_tool_fault_stays_due
+- A validation run that passes but records no test is recorded as `could not run` with detail `ran nothing: the suite recorded no test`. It is never a pass, files no finding, starts no bisect and waits until origin moves.
 - A team whose manifest names a top-level validate command starts no validation run, records nothing and notifies no one; without it, or with only the [land.validate] tier table, the run is as before — tests/unit/test_landing_validation_stages.py::test_validate_run_manifest_switch
 - v55 validates the base tip and never promotes it through Stage 7 — tests/unit/test_landing_validation_promote.py::test_v55_validation_targets_base_tip and tests/unit/test_landing_validation_promote.py::test_validation_promotion
 - Unknown ancestry refuses promotion — tests/unit/test_landing_validation_evidence.py::test_ancestry_git_error_refuses_promotion
-- Promotion replays the recorded commit and effects before clearing intent — tests/unit/test_landing_recovery.py::test_replay_uses_recorded_commit_and_retains_failed_intent
-- Migration replay observes effects before recording each completed step — tests/unit/test_landing_recovery.py::test_migration_checks_effects_before_checkpoint
+- Promotion replays the recorded commit and effects before clearing intent — zone/tests/integration/test_landing_recovery.py::test_replay_uses_recorded_commit_and_retains_failed_intent
+- Migration replay observes effects before recording each completed step — zone/tests/integration/test_landing_recovery.py::test_migration_checks_effects_before_checkpoint
 - Admission rejects overlapping work held by a live process — tests/unit/test_landing_validation_stages.py::test_admission_refuses_overlap_only_while_process_lives
 - Admission removes dead markers and releases its own on an exception — tests/unit/test_landing_validation_stages.py::test_admission_prunes_dead_holds_and_cleans_up_on_error
 - Running batch membership ignores unreadable, foreign and dead admissions — tests/unit/test_landing_validation_stages.py::test_running_batches_ignore_partial_records_and_other_teams
 - The queue consumes one restart request on success or failure and selects only agents for that queue — tests/unit/test_landing_validation_stages.py::test_buildq_consumes_request_once_and_only_for_matching_queue
-- A runner consumes a restart request at the whole-stage boundary — tests/unit/test_landing_recovery.py::test_restart_consumed_once_at_job_boundary
+- A runner consumes a restart request at the whole-stage boundary — zone/tests/integration/test_landing_recovery.py::test_restart_consumed_once_at_job_boundary
 - Loop restart waits for the old lock and continues past a stuck team — tests/unit/test_landing_validation_loops.py::test_restart_loops_lock_timeout_logs_note_and_continues
-- A dirty live checkout reports the restarts it owes — tests/unit/test_landing_recovery.py::test_dirty_checkout_reports_owed_restarts
-- A manual bisect confirms the culprit without writing validation rows — tests/unit/test_landing_validation_replay.py::test_bisect_confirms_without_recording_validation
+- A dirty live checkout reports the restarts it owes — zone/tests/integration/test_landing_recovery.py::test_dirty_checkout_reports_owed_restarts
+- A manual bisect confirms the culprit without writing validation rows — zone/tests/integration/test_landing_validation_replay.py::test_bisect_confirms_without_recording_validation
 - Jin checks only the levels that ran and rejects unreadable status — tests/unit/test_landing_validation_gates.py::test_status_reads_only_run_levels_and_rejects_bad_evidence
 - Only selected runs hold a changed receipt set under the landing lock — tests/unit/test_landing_validation_gates.py::test_only_selected_runs_hold_changed_receipts_under_lock
 - Unsafe promotions fail before recording intent — tests/unit/test_landing_validation_gates.py::test_promotion_refuses_before_writing_intent
@@ -48,6 +49,6 @@
 - The suite launcher resets interrupt, pipe and file-size signals before exec — tests/unit/test_landing_validation_install.py::test_installed_check_resets_child_signals_before_replacing_process
 - A failure after a pass starts a fresh request — tests/unit/test_landing_review_boundaries.py::test_failure_after_pass_creates_new_validation_request
 - Track each failing commit once and record the passing fix on closure — tests/unit/test_landing_review_boundaries.py::test_validation_tracks_each_failing_commit_until_the_passing_fix
-- Checkout preserves modified LFS files — tests/unit/test_landing_validation_replay.py::test_only_unchanged_lfs_files_can_move_with_checkout
-- A clean checkout moves before restarting and a dirty checkout stays in place — tests/unit/test_landing_validation_replay.py::test_move_precedes_restart_and_dirty_checkout_stays_put
+- Checkout preserves modified LFS files — zone/tests/integration/test_landing_validation_replay.py::test_only_unchanged_lfs_files_can_move_with_checkout
+- A clean checkout moves before restarting and a dirty checkout stays in place — zone/tests/integration/test_landing_validation_replay.py::test_move_precedes_restart_and_dirty_checkout_stays_put
 - Leave incomplete validation unproven without starting a suite — tests/unit/test_landing_proof.py::test_validation_never_runs_an_unproven_commit

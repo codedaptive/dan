@@ -61,7 +61,7 @@ def test_previous_filer_survives_tool_skip(shared_files, monkeypatch):
     monkeypatch.setattr(requests, "own_commits", Mock(return_value=["new"]))
     ranges = Mock(return_value={"Other": ["new"]})
     monkeypatch.setattr(requests, "reviewer_ranges", ranges)
-    rec = {"wo": "w", "zone": "z", "tip": "new", "made_by": "codeteam-land"}
+    rec = {"wo": "w", "zone": "z", "tip": "new", "made_by": "ccdan land"}
     row = requests.stage3_record(team, rec, ports=ports)
     assert ranges.call_args.args[3] == ["Other"]
     assert row["reviewers"] == {"Other": "pending"}

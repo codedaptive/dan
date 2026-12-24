@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from dan.landing.folders.partners import wuji_base_reason
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.setup import ensure_ccwuji_repo
 from dan.landing.folders.zones import ccwuji_folder_retry, ensure_zone_folder
@@ -11,6 +12,7 @@ from dan.landing.shared.commands import now, out
 from dan.runtime.provision import link_team_skills
 from dan.landing.folders.ting_index import index_folder_later
 from dan.landing.wo_trees.links import root_links
+from dan.landing.folders.remove_owned_folder import remove_owned_folder
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -36,9 +38,11 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     is (wait=False), and called again with no deadline
     (ccwuji_folder_retry), so a cut beside another folder op waits for it, holding no codeteam lock, instead of
     failing. A retry finding the request folder already made (an earlier try's `folder request` ran and a later
-    `need` met the lock) widens it to the record's paths instead of adding it again. Partners arrive resolved
-    and checked; record the partner merge as both base and zone boundary."""
+    `need` met the lock) widens it to the record's paths instead of adding it again. Prune stale worktrees before
+    opening the zone folder. For partners, record the base from ccwuji status as both base and zone boundary.
+    Without it, refuse the cut, attempt to remove the folder and restore the prior record."""
     ensure_ccwuji_repo(ports, team)
+    ports.git_history.prune_worktrees(str(team.repo))
     zone_folder, bookmark = ensure_zone_folder(ports, team, zone, wait=True)
     path = team.root / "wo" / zone / wo
     ports.files.ensure_folder(path.parent)
@@ -69,7 +73,8 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
         if not ports.files.exists(path):
             _put_back(ports, record, prior)
         raise
-    if partners and (merge := ports.wuji_base(path)):
+    if partners:
+        merge = _partner_base(ports, team.repo, path, rec, record, prior)
         rec["base"] = rec["zone_boundary"] = merge
         team.save_wo(rec)
     clone_build_output(ports, zone_folder, path)
@@ -82,6 +87,20 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     return path
 
 
+def _partner_base(ports: LandingPorts, repo: Path, path: Path, rec: dict, record: Path, prior: bytes | None) -> str:
+    base, reason = wuji_base_reason(ports, path)
+    if base is not None:
+        return base
+    message = f"base not recorded: {reason}"
+    try:
+        remove_owned_folder(ports, repo, path, rec["zone"], rec["workspace"])
+    except (ports.history.JjError, OSError) as error:
+        message += f"; folder {path} not removed: {error}"
+    finally:
+        _put_back(ports, record, prior)
+    raise ports.history.JjError(message)
+
+
 def _put_back(ports: LandingPorts, record: Path, prior: bytes | None) -> None:
     """The record as it was before the cut: with prior bytes, written whole as save_record writes (a temporary file of
     this writer's own beside it, flushed to disk, then moved into place), so a reader finds the cut's record or the
@@ -92,8 +111,6 @@ def _put_back(ports: LandingPorts, record: Path, prior: bytes | None) -> None:
     ports.files.write_atomic(record, prior, durable=True)
 
 
-# Where codeteam's tools build at a tree's root: swift-test-xcode's DerivedData; cargo-target, which codeteam-slot
-# sets as CARGO_TARGET_DIR only in a CODETEAM_CARGO_TARGET=1 team.
 CLONED_DIRS = ("DerivedData", "cargo-target")
 
 

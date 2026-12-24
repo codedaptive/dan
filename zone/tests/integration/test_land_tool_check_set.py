@@ -1,0 +1,165 @@
+# codechi:test zit
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from dan.landing.checks.set_check import tool_check_set
+from dan.program.landing import open_landing
+
+
+@pytest.fixture
+def set_case(tmp_path, monkeypatch):
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_")):
+            monkeypatch.delenv(key)
+    for key, value in {
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_SSH_COMMAND": "",
+    }.items():
+        monkeypatch.setenv(key, value)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(where, *args):
+        return subprocess.run(["git", *args], cwd=where, check=True, capture_output=True, text=True).stdout.strip()
+
+    git(repo, "init", "-b", "main")
+    (repo / "tao.toml").write_text("")
+    (repo / "a.txt").write_text("base a\n")
+    (repo / "b.txt").write_text("base b\n")
+    (repo / "shared.txt").write_text("".join(f"line {i}\n" for i in range(1, 13)))
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "base")
+    base = git(repo, "rev-parse", "HEAD")
+    trees = {wo: tmp_path / wo for wo in ("A", "B")}
+    for wo, tree in trees.items():
+        git(repo, "worktree", "add", "-b", f"request/{wo}", str(tree), base)
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
+                        '[land]\nenabled = true\ncheck_rules = "tao.toml"\n')
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    team = ports.team(manifest)
+    (team.dir / "v55-sets.json").write_text(json.dumps({"NAME": {"named": "2026-12-23", "members": [
+        {"zone": "a", "wo": "A"}, {"zone": "b", "wo": "B"}]}}))
+    for wo, tree in trees.items():
+        team.save_wo({"zone": wo.lower(), "wo": wo, "workspace": wo, "tree": str(tree)})
+    monkeypatch.setattr(ports, "request_partners", lambda team, zone, wo: ["partner"])
+    monkeypatch.setattr(ports, "wuji_base", lambda tree: base)
+    calls = tmp_path / "calls.jsonl"
+    slot = tmp_path / "codeteam-slot"
+    slot.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, subprocess, sys\n"
+        "if sys.argv[1:] == ['cctao', '--version']:\n"
+        "    print('cctao 1.2.3')\n"
+        "    sys.exit(0)\n"
+        "if sys.argv[1:3] != ['cctao', 'check']: sys.exit(2)\n"
+        f"with open({str(calls)!r}, 'a') as f:\n"
+        "    f.write(json.dumps({'cwd': str(pathlib.Path.cwd()), 'argv': sys.argv[1:]}) + '\\n')\n"
+        "findings = []\n"
+        "for path in subprocess.check_output(['git', 'ls-files'], text=True).splitlines():\n"
+        "    for line, text in enumerate(pathlib.Path(path).read_text().splitlines(), 1):\n"
+        "        for marker in ('FIND_A', 'FIND_B'):\n"
+        "            if marker in text:\n"
+        "                findings.append({'severity': 'error', 'kind': 'quality', 'rule': marker, "
+        "'what': marker, 'path': path, 'line': line})\n"
+        "code = 1 if findings else 0\n"
+        "print(json.dumps({'exit': code, 'findings': findings}))\n"
+        "sys.exit(code)\n"
+    )
+    slot.chmod(0o755)
+    monkeypatch.setattr(ports, "find_tool", lambda name: (str(slot) if name == "codeteam-slot" else None,
+                                                         ("PATH", "home")))
+
+    def build(kind="separate"):
+        a, b = trees["A"], trees["B"]
+        if kind == "shared":
+            lines = (a / "shared.txt").read_text().splitlines(keepends=True)
+            lines.insert(1, "FIND_A\n")
+            (a / "shared.txt").write_text("".join(lines))
+            lines = (b / "shared.txt").read_text().splitlines(keepends=True)
+            lines[9] = "FIND_B\n"
+            (b / "shared.txt").write_text("".join(lines))
+        elif kind == "conflict":
+            for tree, value in ((a, "change A"), (b, "change B")):
+                lines = (tree / "shared.txt").read_text().splitlines(keepends=True)
+                lines[5] = value + "\n"
+                (tree / "shared.txt").write_text("".join(lines))
+        else:
+            (a / "a.txt").write_text("change A\n")
+            if kind != "empty":
+                (b / "b.txt").write_text("FIND_B\n")
+        for wo, tree in trees.items():
+            if wo == "B" and kind == "empty":
+                continue
+            git(tree, "add", ".")
+            git(tree, "commit", "-m", f"request {wo}")
+        return SimpleNamespace(ports=ports, team=team, repo=repo, trees=trees, git=git, calls=calls,
+                               records={wo: team.dir / "checks" / f"{wo}.jsonl" for wo in trees})
+
+    return build
+
+
+def test_tool_check_set_pins_compose_once(set_case):
+    case = set_case()
+    heads = {wo: case.git(tree, "rev-parse", "HEAD") for wo, tree in case.trees.items()}
+    snapshots = {wo: case.git(tree, "status", "--porcelain") for wo, tree in case.trees.items()}
+    assert tool_check_set(case.ports, case.team, "NAME") == 0
+    calls = [json.loads(line) for line in case.calls.read_text().splitlines()]
+    assert len(calls) == 1
+    assert Path(calls[0]["cwd"]) not in (*case.trees.values(), case.repo)
+    assert {"a.txt", "b.txt"} <= set(calls[0]["argv"])
+    rows = {wo: [json.loads(line) for line in path.read_text().splitlines()]
+            for wo, path in case.records.items()}
+    assert [len(rows[wo]) for wo in ("A", "B")] == [1, 1]
+    a, b = rows["A"][0], rows["B"][0]
+    pins = [f"a:A@{heads['A']}", f"b:B@{heads['B']}"]
+    assert a["pins"] == b["pins"] == pins
+    assert a["composition"] == b["composition"]
+    assert a["pin"] == pins[0] and b["pin"] == pins[1]
+    assert a["findings"] == [] and b["findings"] == ["B#1"]
+    for wo, tree in case.trees.items():
+        assert case.git(tree, "rev-parse", "HEAD") == heads[wo]
+        assert case.git(tree, "status", "--porcelain") == snapshots[wo]
+    (case.trees["A"] / "a.txt").write_text("another A change\n")
+    case.git(case.trees["A"], "add", "a.txt")
+    case.git(case.trees["A"], "commit", "-m", "move A pin")
+    assert tool_check_set(case.ports, case.team, "NAME") == 0
+    rows = {wo: [json.loads(line) for line in path.read_text().splitlines()]
+            for wo, path in case.records.items()}
+    assert [len(rows[wo]) for wo in ("A", "B")] == [2, 2]
+    assert rows["A"][-1]["composition"] == rows["B"][-1]["composition"] != a["composition"]
+    assert len(case.calls.read_text().splitlines()) == 2
+
+
+@pytest.mark.parametrize("kind,name,token", [
+    pytest.param("conflict", "NAME", "shared.txt", id="pins-conflict"),
+    pytest.param("empty", "NAME", "b:B has an empty own diff", id="empty-own-diff"),
+    pytest.param("separate", "MISSING", "no landing set", id="unknown-set"),
+])
+def test_tool_check_set_could_not_run(set_case, capsys, kind, name, token):
+    case = set_case(kind)
+    assert tool_check_set(case.ports, case.team, name) == 2
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith(f"tool-check --set {name}: REFUSED: the check could not run:")
+    assert token in last
+    assert all(not path.exists() or not path.read_text() for path in case.records.values())
+    assert not case.calls.exists()
+
+
+def test_tool_check_set_shared_path_judged_per_source(set_case):
+    case = set_case("shared")
+    assert tool_check_set(case.ports, case.team, "NAME") == 0
+    for wo, expected_line in (("A", 2), ("B", 11)):
+        rows = [json.loads(line) for line in case.records[wo].read_text().splitlines()]
+        assert len(rows) == 1
+        assert rows[0]["findings"] == [f"{wo}#1"]
+        findings = json.loads((case.team.dir / "findings" / f"{wo}.json").read_text())
+        assert [(f["id"], f["where"]) for f in findings] == [(f"{wo}#1", f"shared.txt:{expected_line}")]
+    assert len(case.calls.read_text().splitlines()) == 1

@@ -18,6 +18,7 @@ from dan.landing.land_files import STAMPS_FILE
 from dan.landing.positions.guard import record_positions
 from dan.landing.review.publications import published_rows
 from dan.landing.shared.commands import MADE_BY, git, now, out
+from dan.paths.new_stored_names import NEW_STORED
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -154,7 +155,7 @@ def stamp_in_landing(ports: LandingPorts, team: Team, rec: dict, folder: Path) -
         ports.files.append(
             (team.dir / STAMPS_FILE),
             json.dumps(
-                {"time": now(ports), "name": name, "commit": commit, "made_by": "codeteam-land", "covers": covers}
+                {"time": now(ports), "name": name, "commit": commit, "made_by": NEW_STORED.made_by, "covers": covers}
             )
             + "\n",
         )

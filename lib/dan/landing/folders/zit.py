@@ -13,7 +13,10 @@ from dan.landing.checks.zit_reds_at import zit_reds_at
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.partners_at_base import partners_at_base
 from dan.landing.folders.paths import zone_folder_paths
+from dan.landing.folders.refused_cause import refused_cause
+from dan.landing.folders.selected_nothing_cause import selected_nothing_cause
 from dan.landing.folders.set_member import set_member
+from dan.landing.folders.unjoined_partner_refusal import unjoined_partner_refusal
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
 from dan.landing.folders.zit_partners import zit_partners
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
@@ -28,7 +31,11 @@ from dan.ports.team import LandingTeam as Team
 def cmd_zit(ports: LandingPorts, team, a):
     require_v55(ports, "zit", team)
     folder = existing_zone_folder(ports, team, "zit", a.zone)
-    partners = zit_partners(ports, team, a.zone) if set_member(ports, team, a.zone) else []
+    member = set_member(ports, team, a.zone)
+    if member and (reason := unjoined_partner_refusal(ports, team, a.zone)):
+        print(f"zit {a.zone}: REFUSED: {reason}")
+        sys.exit(REFUSED)
+    partners = zit_partners(ports, team, a.zone) if member else []
     owed: dict[Callable[[LandingPorts, Path], None], JjError | None] = {_refresh_back: None} if partners else {}
     try:
         with jj_failures(ports, f"zit {a.zone}"):
@@ -50,11 +57,9 @@ def cmd_zit(ports: LandingPorts, team, a):
 
 
 def _folder_lock(ports: LandingPorts, team: Team, folder: Path, zone: str, partners: list[str]) -> tuple:
-    key = f"zone/{zone}"
-
     def attempt() -> tuple:
         with ExitStack() as stack:
-            stack.enter_context(ports.history.zit_lock(team.repo, key))
+            stack.enter_context(ports.history.zit_lock(team.repo, f"zone/{zone}"))
             merged = (None, ())
             if partners:
                 merged = ports.history.refresh_with(folder, partners, wait=False)
@@ -80,7 +85,7 @@ def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tupl
             commit = merge or zone_run_tip(ports, folder, zone)
             answer = gate(ports, team, folder, level="zit", timing=("G4", commit, zone))
             row.update(zit=f"zone/{zone}", commit=commit, result_ids=result_ids(answer))
-            cause = _jin_cause(ports, team, zone, commit, answer)
+            cause = _jin_cause(ports, team, folder, zone, commit, answer)
         else:
             cause = _plain_cause(ports, team, folder, zone, merge, at_base_partners)
     finally:
@@ -99,7 +104,9 @@ def _origin(ports: LandingPorts, team: Team) -> str | None:
     return None if result.returncode else result.stdout.strip()
 
 
-def _jin_cause(ports: LandingPorts, team: Team, zone: str, commit: str, answer: dict) -> str | None:
+def _jin_cause(ports: LandingPorts, team: Team, folder: Path, zone: str, commit: str, answer: dict) -> str | None:
+    if answer["exit"] == 0 and not answer["tests"]:
+        return selected_nothing_cause(ports, team, folder, zone)
     failed = failures(answer) if answer["exit"] not in (0, 3) else set()
     if answer["exit"] and (not failed or base_reds(ports, team, failed, key=f"zone-{zone}", commit=commit)):
         return proof_cause(answer)
@@ -113,10 +120,12 @@ def _plain_cause(ports: LandingPorts, team: Team, folder: Path, zone: str, merge
                          prove=partial(zit_reds_at, ports, team, zone, ids=ids))
 
     failed: list[str] = []
-    if plain_zit_run(ports, team, folder, zone, merge, failed=failed, reds=reds, partners=partners):
+    refused: list[str] = []
+    selection_errors: list[str] = []
+    if plain_zit_run(ports, team, folder, zone, merge, failed=failed, reds=reds, refused=refused,
+                     selection_errors=selection_errors, partners=partners):
         return None
-    message = "zone integration steps did not pass"
-    return message + ": " + ", ".join(failed) if failed else message
+    return selection_errors[0] if selection_errors else refused_cause(refused, failed)
 
 
 def _settle(ports: LandingPorts, owed: dict, step: Callable[[LandingPorts, Path], object], folder: Path) -> None:

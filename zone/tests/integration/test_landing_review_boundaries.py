@@ -49,7 +49,7 @@ def test_stamp_replay_only_resubmits_unqueued_commit(shared_files, monkeypatch, 
     name = "docs-stamp-C"
     team.save_wo({"wo": name, "branch": "wo/stamp"})
     monkeypatch.setattr(promotion, "entry_path", Mock(return_value=queued))
-    monkeypatch.setattr(promotion, "out", Mock(return_value="stamp\n\nMade-By: codeteam-land"))
+    monkeypatch.setattr(promotion, "out", Mock(return_value="stamp\n\nMade-By: ccdan land"))
     spawn = Mock()
     monkeypatch.setattr(promotion, "spawn", spawn)
     monkeypatch.setattr(promotion, "cmd_wo_retire", Mock(side_effect=AssertionError))

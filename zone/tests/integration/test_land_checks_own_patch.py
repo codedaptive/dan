@@ -10,6 +10,8 @@ import pytest
 from dan.adapters.proc import ProcAdapter
 from dan.landing.checks.command import tool_check
 from dan.landing.checks.git_lfs_missing import git_lfs_missing
+from dan.landing.checks.context import tool_check_base
+from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.folders.checks import carry_tool_check
 from test_landing_sets_held import make_held_set_case
 
@@ -46,7 +48,7 @@ def test_git_lfs_missing(tmp_path, monkeypatch, filtered, installed, large, expe
     pytest.param("zone-moved-same-file", True, id="zone-moved-same-file"),
     pytest.param("own-change-differs", False, id="own-change-differs"),
 ])
-def test_carry_tool_check_own_patch(tmp_path, monkeypatch, case, expected):
+def test_carry_tool_check_own_patch(tmp_path, monkeypatch, capsys, case, expected):
     ports, team, git, _, app, _, wo, _ = make_held_set_case(
         tmp_path, monkeypatch, "lone_shared", Path(__file__).resolve().parents[3] / "bin")
     team.m["land"]["check_command"] = ["sh", "-c", "printf '{\"exit\":0,\"findings\":[]}'"]
@@ -63,7 +65,10 @@ def test_carry_tool_check_own_patch(tmp_path, monkeypatch, case, expected):
         (app / "shared").write_text((app / "shared").read_text().replace("app change\n", "different change\n"))
         git(app, "add", "shared")
         git(app, "commit", "--amend", "--no-edit")
+        assert own_patch_hash(ports, team, app, tool_check_base(ports, team, app)) != original["own_patch"]
     assert carry_tool_check(ports, team, team.wo(wo), original) is expected
+    if not expected:
+        assert "tool-check not carried" not in capsys.readouterr().err
     rows = [json.loads(line) for line in record.read_text().splitlines()]
     assert original.get("own_patch")
     if expected:

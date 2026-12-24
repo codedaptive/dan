@@ -23,8 +23,7 @@ def test_stage6_load_counts_as_pass():
 def test_reserved_host_holds_only_a_needed_run(v55, last_pass, expected):
     # Rule 5 (SPEC v5.5 Stage 7 step 1): a commit that needs no run neither runs nor waits, a reserved host included.
     tier = {'host': 'remote', 'path': '/clone'}
-    ports = validation_inputs(halted=lambda _: False, runner_unmoved=lambda *_: False, move_tip=lambda _: None,
-                              stage_rows=lambda *_: [], unchanged_since_pass=lambda *_: last_pass)
+    ports = validation_inputs(halted=lambda _: False, unchanged_since_pass=lambda *_: last_pass)
     team = RequestTeam(ports)
     team.v55 = v55
     with patch.object(runner, 'stage6_target', return_value='C'), patch.object(runner, 'alpha_cfg', return_value=tier), \
@@ -134,7 +133,7 @@ def test_validate_one_sorts_before_recording_and_excludes_load_findings(v55):
 
 
 def test_run_land_check_overrides_suite_and_sets_log_only_when_given():
-    team = SimpleNamespace(zones={}, cfg={}, m={})
+    team = SimpleNamespace(zones={}, cfg={}, m={}, root=Path('/home/user/devlop/team-demo'))
     tier = {'path': '/fake', 'host': 'fake', 'suite': 'default suite'}
     response = SimpleNamespace(stdout='{"result":"pass"}', stderr='', returncode=0)
     ports = validation_inputs(hang_settings=lambda cfg: {})
@@ -144,6 +143,9 @@ def test_run_land_check_overrides_suite_and_sets_log_only_when_given():
         default_cmd = ssh.call_args.args[2]
         check.run_land_check(ports, team, tier, 'C', 'validation', suite='only this', log='a log')
         override_cmd = ssh.call_args.args[2]
+    assert '''LAND_LOGS="$HOME"/'devlop/team-demo/creator/land-check-logs' ''' in default_cmd
+    assert '''LAND_LOGS="$HOME"/'devlop/team-demo/creator/land-check-logs' ''' in override_cmd
+    assert '/home/user' not in default_cmd and '/home/user' not in override_cmd
     assert "CARGO_INCREMENTAL=0" in default_cmd and "CARGO_INCREMENTAL=0" in override_cmd
     assert 'LAND_LOG=' not in default_cmd
     assert "LAND_LOG='a log'" in override_cmd
@@ -162,10 +164,11 @@ def test_check_at_forwards_suite_log_and_positional_group():
 
 
 def test_remote_check_uses_distinct_log_before_suite():
-    # Only live lines count: a commented-out or dead copy of the assignment must not pass (Kong #7624).
     live = [line.strip() for line in REMOTE_CHECK.splitlines() if line.strip() and not line.strip().startswith('#')]
     assignments = [i for i, line in enumerate(live) if line.startswith('log=')]
-    assert [live[i] for i in assignments] == ['log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"']
+    assert [live[i] for i in assignments] == ['log="$LAND_LOGS/${LAND_LOG:-$h}.log"']
+    assert 'mkdir -p "$LAND_LOGS"' in live
+    assert not any('land-check-logs' in line for line in live)
     suite = next(i for i, line in enumerate(live) if 'sh -c "$suite" > "$log" 2>&1' in line)
     assert assignments[0] < suite
     assert not any('$h.log' in line for line in live)
@@ -174,7 +177,7 @@ def test_remote_check_uses_distinct_log_before_suite():
 def test_v54_promotion_accepts_load_row():
     team = SimpleNamespace(v55=False, lab=True, landing='C', repo=Path('/fake'), m={'base': 'main'})
     rows = [{'commit': 'C', 'result': 'pass', 'tests': [{'name': 'a', 'result': 'load'}], 'counted_as_passed': True}]
-    ports = validation_inputs(move_tip=lambda _: None, stage_rows=lambda *_: rows, set_inner_commits=lambda _: [],
+    ports = validation_inputs(set_inner_commits=lambda _: [],
                               all_findings=lambda _: [], read_landing_rows=lambda _: [], out=lambda *_: 'main')
     with patch.object(promotion, 'validation_rows', return_value=rows), \
             patch.object(promotion, 'ancestry', return_value=lambda a, b: True):
@@ -187,8 +190,14 @@ def test_v54_promotion_accepts_load_row():
     ([{'commit': 'old', 'result': 'unproven'}], 'new', True),
     pytest.param([{'commit': 'old', 'result': 'no checks'}], 'old', False, id='no-checks-same-tip'),
     pytest.param([{'commit': 'old', 'result': 'no checks'}], 'new', True, id='no-checks-new-tip'),
+    pytest.param([{'commit': 'old', 'result': 'could not run', 'time': '1970-01-01T00:00:00+00:00',
+                   'detail': 'ran nothing: the suite recorded no test'}], 'old', False, id='ran-nothing-same-tip'),
+    pytest.param([{'commit': 'old', 'result': 'could not run', 'time': '1970-01-01T00:00:00+00:00',
+                   'detail': 'ran nothing: the suite recorded no test'}], 'new', True, id='ran-nothing-new-tip'),
+    pytest.param([{'commit': 'old', 'result': 'could not run', 'time': '1970-01-01T00:00:00+00:00',
+                   'detail': 'jin refused: ting-not-ready'}], 'old', True, id='tool-fault-same-tip'),
 ])
-def test_validate_due_unproven(rows, target, expected):
+def test_validate_due_waits_for_new_tip_or_tool_fault(rows, target, expected):
     assert history.validate_due(rows, target, 1000, 60) is expected
 
 
@@ -196,6 +205,6 @@ def test_validate_due_unproven(rows, target, expected):
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, check, 'git', 'now')
     isolate(monkeypatch, history, 'read_landing_rows')
-    isolate(monkeypatch, promotion, 'all_findings', 'git', 'move_tip', 'now', 'out', 'read_landing_rows', 'set_inner_commits')
-    isolate(monkeypatch, runner, 'comment_only_squash', 'halted', 'move_tip', 'runner_unmoved', 'skip_validation', 'unchanged_since_pass')
+    isolate(monkeypatch, promotion, 'all_findings', 'git', 'now', 'out', 'read_landing_rows', 'set_inner_commits')
+    isolate(monkeypatch, runner, 'comment_only_squash', 'halted', 'skip_validation', 'unchanged_since_pass')
     isolate(monkeypatch, validate, 'bisect_blame', 'sort_failures')

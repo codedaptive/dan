@@ -44,7 +44,7 @@ def test_commit_stages_only_stamp_paths_and_records_coverage(case, monkeypatch):
     stage.assert_called_once_with(ports, team.repo, set(paths))
     [commit] = ports.commit_files.call_args_list
     assert commit.args[:2] == (team.repo, paths)
-    assert commit.args[2].startswith("docs:") and commit.args[2].endswith("Docs-Stamp-Covers: one two\nMade-By: codeteam-land")
+    assert commit.args[2].startswith("docs:") and commit.args[2].endswith("Docs-Stamp-Covers: one two\nMade-By: ccdan land")
     record.assert_called_once_with(ports, team, {"refs/heads/integration": "stamp"}, "docs-stamp")
 
 
@@ -78,7 +78,7 @@ def test_retry_never_stamps_a_committed_change_twice(case, case_name, monkeypatc
     if case_name == "ok":
         assert result == "docs-stamp-0123456789"
         row = json.loads(ports.files.read_text(path))
-        assert (row["commit"], row["covers"], row["made_by"]) == ("stamp", ["one", "two"], "codeteam-land")
+        assert (row["commit"], row["covers"], row["made_by"]) == ("stamp", ["one", "two"], "ccdan land")
     else:
         assert result is None and not ports.files.exists(path)
     if case_name == "after-fails":

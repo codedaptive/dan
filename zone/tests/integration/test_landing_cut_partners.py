@@ -6,10 +6,12 @@ import pytest
 
 from dan.fakes.team import RequestTeam
 from dan.landing.folders.membership import request_partners, warn_missing_partners
+from dan.landing.folders.missing_partner_sides import missing_partner_sides
 from dan.landing.folders import join as joining, sets
 from dan.landing.wo_trees import cut
 from dan.testing.landing_folders import folder_case
-from test_land_folders_ccwuji_join import real_join_case
+from real_requests import real_join_case
+from test_landing_sets import named_set_case
 
 
 def test_partner_side_uses_kept_joined_tip(tmp_path, monkeypatch):
@@ -22,6 +24,55 @@ def test_partner_side_uses_kept_joined_tip(tmp_path, monkeypatch):
     assert ref.startswith("refs/wuji/dropped/app/rwt-R/")
     assert ref.endswith("/branch")
     assert git(repo, "rev-parse", ref) == tip
+
+
+def test_partner_side_ignores_unjoined_stale_kept_tip(named_set_case):
+    ports, team, git = named_set_case
+    git("commit", "--allow-empty", "-m", "uncontained request")
+    git("update-ref", "refs/wuji/dropped/web/rwt-WEB/1/branch", "HEAD")
+    assert sets.partner_side(ports, team, "web/WEB") == "refs/heads/zone/web"
+
+
+@pytest.mark.parametrize("case,word,expected", [
+    pytest.param("joined-zone-moved", "web", [], id="joined-zone-moved"),
+    pytest.param("joined-retired-stale-request", "web", [], id="joined-retired-stale-request"),
+    pytest.param("joined-stale-kept", "web", [], id="joined-stale-kept"),
+    pytest.param("recut-open", "web/WEB", ["web/WEB"], id="recut-open"),
+    pytest.param("not-joined", "web/WEB", ["web/WEB"], id="not-joined"),
+    pytest.param("unjoined-zone-moved", "web", ["web"], id="unjoined-zone-moved"),
+])
+def test_missing_partner_sides_of_joined_member(named_set_case, case, word, expected):
+    ports, team, git = named_set_case
+    git("checkout", "-b", "stale", "main")
+    git("commit", "--allow-empty", "-m", "separate request")
+    stale = git("rev-parse", "HEAD")
+    if case in ("joined-retired-stale-request", "recut-open", "not-joined"):
+        git("branch", "req/web/rwt-WEB", stale)
+    git("checkout", "zone/web")
+    git("commit", "--allow-empty", "-m", "joined side")
+    joined = git("rev-parse", "HEAD")
+    if case in ("joined-zone-moved", "joined-stale-kept"):
+        git("update-ref", "refs/wuji/dropped/web/rwt-WEB/1/branch",
+            joined if case == "joined-zone-moved" else stale)
+
+    app = team.root / "app-request"
+    git("worktree", "add", "-b", "req/app/rwt-APP", str(app), joined)
+    if case in ("joined-zone-moved", "unjoined-zone-moved"):
+        git("commit", "--allow-empty", "-m", "later web work")
+
+    joined_record = {"wo": "WEB", "zone": "web", "joined": "now"}
+    if case in ("joined-retired-stale-request", "recut-open"):
+        team.save_record(team.wo_file("WEB").with_suffix(".retired.json"), joined_record)
+    if case in ("joined-zone-moved", "joined-stale-kept"):
+        team.save_wo(joined_record)
+    if case in ("recut-open", "not-joined"):
+        web = team.root / "web-request"
+        git("worktree", "add", str(web), "req/web/rwt-WEB")
+        team.save_wo({"wo": "WEB", "zone": "web", "tree": str(web)})
+    rec = {"wo": "APP", "zone": "app", "tree": str(app), "partners": [word]}
+    team.save_wo(rec)
+
+    assert missing_partner_sides(ports, team, rec) == expected
 
 
 @pytest.fixture
@@ -70,7 +121,8 @@ def test_missing_partner_warns_once_via_newest_reachable_request(zone, state, ca
     history.commit(team.repo, "unrelated", allow_empty=True)
     warn_missing_partners(ports, team, "CorpusKit", ["Storage/now"])
     assert capsys.readouterr() == ("", f"zone/CorpusKit's head needs ModelRuntimeKit's commits "
-                                      f"(via {commit[:12]}); cut with --with ModelRuntimeKit\n")
+                                      f"(via {commit[:12]}); name a set: codeteam-land {team.manifest} set "
+                                      "NAME CorpusKit:WO ModelRuntimeKit:WO\n")
 
 
 @pytest.mark.parametrize("named", ["ModelRuntimeKit", "ModelRuntimeKit/request"])
@@ -93,7 +145,8 @@ def test_warning_precedes_cut_and_preserves_stdout(zone, monkeypatch, capsys):
     def create(ports, team, zone, wo, paths, partners, goal, done):
         assert partners is None
         assert capsys.readouterr() == ("", f"zone/CorpusKit's head needs Storage's commits "
-                                          f"(via {commit[:12]}); cut with --with Storage\n")
+                                          f"(via {commit[:12]}); name a set: codeteam-land {team.manifest} set "
+                                          "NAME CorpusKit:WO Storage:WO\n")
         return target
 
     monkeypatch.setattr(cut, "wo_cut_folder", create)
@@ -113,4 +166,5 @@ def test_merged_request_warns_but_torn_record_does_not_block_cut(zone, capsys):
     history.update_ref(team.repo, "refs/heads/zone/CorpusKit", merge)
     warn_missing_partners(ports, team, "CorpusKit", [])
     assert capsys.readouterr().err == (f"zone/CorpusKit's head needs Storage's commits "
-                                      f"(via {side[:12]}); cut with --with Storage\n")
+                                      f"(via {side[:12]}); name a set: codeteam-land {team.manifest} set "
+                                      "NAME CorpusKit:WO Storage:WO\n")

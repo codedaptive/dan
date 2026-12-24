@@ -9,18 +9,13 @@ from dan.landing.landing.checks import TEST_TEMPLATE, zone_tests
 from dan.landing.landing.roots import lane_rec, test_folders
 from dan.landing.queue.plan import repo_integration_steps
 from dan.landing.queue.units import lane_test_key
-from dan.landing.reach.dependencies import reach
+from dan.landing.reach.dependencies import reach_with_unplaced
 from dan.landing.reach.paths import in_scope
+from dan.paths.env_name import env_name
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
-# Stage 2 runs its integration steps with both set in the environment (D360); a printed command exports them itself
-# inside a subshell: every part of a compound command (a RIT step's `export ...; make ...`) sees them, since a prefixed
-# assignment binds to `export` only in bash and zsh, and nothing leaks into a shell that runs the command by hand. The
-# `)` goes on a line of its own, always: a step command ending in a `#` comment would otherwise swallow it, and telling
-# a comment from a `#` inside quotes needs a shell parser. The space after `(` and the newline before `)` keep both as
-# words of their own when the command is split with shlex.
-INTEGRATION_COMMAND = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
+INTEGRATION_COMMAND = f"( export GROUP=integration {env_name('CODETEAM_TEST_GROUP')}=integration; {{}}\n)"
 
 _CHECK_GUIDE = (
     'G7: a check step that prints "the check could not run:" names no code: hold the verdict and tell '
@@ -50,42 +45,52 @@ _PLACELESS_GUIDE = (
 )
 
 
-def g7_commands(ports: LandingPorts, team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
-    checks, steps = [], []
+def _placed(ports, team, folder, paths, base, unplaced):
+    zones, missing = reach_with_unplaced(ports, team, folder, paths, base=base)
+    if unplaced is not None:
+        unplaced.extend(item for item in missing if item not in unplaced)
+    return zones
+
+
+def g7_test_commands(ports: LandingPorts, team: Team, folder: Path, zones: list[str],
+                     paths: list[str]) -> list[dict]:
+    tests = ports.zone_steps(
+        team, folder, zones, paths,
+        in_scope=in_scope,
+        zone_tests=partial(zone_tests, ports),
+        test_folders=partial(test_folders, ports),
+        rit_roots=ports.rit_roots,
+        lane_rec=lane_rec,
+        lane_test_key=lane_test_key,
+        repo_integration_steps=partial(repo_integration_steps, ports=ports) if paths else lambda *args: [],
+        zone_tool=str(ports.here / "zone-tool"),
+        test_template=TEST_TEMPLATE,
+    )
+    return _commands(tests)
+
+
+def _commands(steps):
+    return [{"step": name, "command": INTEGRATION_COMMAND.format(command)} for name, command in steps]
+
+
+def g7_commands(ports: LandingPorts, team: Team, folder: Path, base: str, paths: list[str], *,
+                unplaced: list[tuple[str, str]] | None = None) -> list[dict]:
+    checks, commands = [], []
     if paths:
         step_team, step_paths = checks_owners.code_read_view(team, paths)
         zones = checks_owners.g7_owner_zones(ports, team, folder, paths)
         owned = zones is not None
         if not owned:
-            zones = reach(ports, team, folder, paths, base=base)
+            zones = _placed(ports, team, folder, paths, base, unplaced)
             if step_team is not team:
-                zones = sorted(set(zones) | set(reach(ports, step_team, folder, step_paths, base=base)))
-        checks = _check_steps(ports, team, folder, base, paths, zones, owned)
-        tests = ports.zone_steps(
-                step_team,
-                folder,
-                zones,
-                step_paths,
-                in_scope=in_scope,
-                zone_tests=partial(zone_tests, ports),
-                test_folders=partial(test_folders, ports),
-                rit_roots=ports.rit_roots,
-                lane_rec=lane_rec,
-                lane_test_key=lane_test_key,
-                repo_integration_steps=partial(repo_integration_steps, ports=ports),
-                zone_tool=str(ports.here / "zone-tool"),
-                test_template=TEST_TEMPLATE,
-            )
-        steps = checks + tests
-    if not steps:
+                extra = _placed(ports, step_team, folder, step_paths, base, unplaced)
+                zones = sorted(set(zones) | set(extra))
+        checks = _check_steps(ports, team, folder, base, paths, zones, owned, unplaced)
+        commands = _commands(checks) + g7_test_commands(ports, step_team, folder, zones, step_paths)
+    if not commands:
         ports.emit("G7: no integration tests reach this landing")
         return []
-    commands = [
-        {"step": name, "command": INTEGRATION_COMMAND.format(command)} for name, command in steps
-    ]
     ports.emit(f"G7: run these commands in {folder}, and only these:")
-    # Verbatim, not indented: a here-document terminator or a multiline quoted string must reach the shell unchanged
-    # when the block is copied whole.
     for i, step in enumerate(commands, 1):
         ports.emit(f"--- G7 step {i} of {len(commands)}: {step['step']} ---")
         ports.emit(step["command"])
@@ -97,17 +102,12 @@ def g7_commands(ports: LandingPorts, team: Team, folder: Path, base: str, paths:
 
 
 def _check_steps(
-    ports: LandingPorts, team: Team, folder: Path, base: str, paths: list[str], zones: list[str], owned: bool
+    ports: LandingPorts, team: Team, folder: Path, base: str, paths: list[str], zones: list[str], owned: bool,
+    unplaced: list[tuple[str, str]] | None = None,
 ) -> list:
-    """g7_check_step for the team's check slot: none when [land] check is "" (as in compile_steps) or the team has
-    no slot. When zones are g7_owner_zones' (owned), the slot gets them joined with reach from base over the changed
-    paths that are not documents (docs_only_suffixes, as g7_owner_zones tells them): the zones holding such a path
-    and every zone whose package depends on one, directly unless [land] reach is "chain" (SPEC v5.5 §8 step 2: the
-    kits that touch the changed kit). Reach runs only then, and only when such a path exists; else the slot gets
-    zones as they are."""
-    if team.c("check", None) == "":
-        return []
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
     if owned and (code := [path for path in paths if not path.endswith(docs)]):
-        zones = sorted(set(zones) | set(reach(ports, team, folder, code, base=base)))
+        zones = sorted(set(zones) | set(_placed(ports, team, folder, code, base, unplaced)))
+    if team.c("check", None) == "":
+        return []
     return checks_slots.g7_check_step(ports, team, folder, zones) or []

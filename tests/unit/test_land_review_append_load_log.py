@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import dan.landing.validation.log as subject
 import pytest
 from dan.testing.landing_jobs import isolate
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 
 def test_appends_json_lines_without_overwriting(ports, tmp_path):

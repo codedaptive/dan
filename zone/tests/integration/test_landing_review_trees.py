@@ -43,42 +43,6 @@ def test_idle_zone_skips_locked_tree_and_checks_next(shared_files, monkeypatch):
     clean.assert_called_once_with(root / "ready", 10, 60, ports=ports)
 
 
-@pytest.mark.parametrize("rebased,boundary", [(True, "new"), (False, "old")],
-                         ids=["rebased", "jin-could-not-answer"])
-def test_rebased_join_keeps_new_zone_boundary(shared_files, capsys, monkeypatch, rebased, boundary):
-    team, ports = review_case(shared_files)
-    rec = {"wo": "work", "tree": str(team.root / "work"), "bookmark": "zone/a", "zone_boundary": "old"}
-    team.save_wo(rec)
-    head = ["before"]
-
-    def git(call):
-        assert call.argv == ("git", "rev-parse", "HEAD")
-        assert call.cwd == rec["tree"]
-        return 0, Result(0, head[0].encode())
-
-    def join(ports, team, args):
-        assert args.wo == "work"
-        if rebased:
-            head[0] = "after"
-            team.save_wo(dict(rec, zone_boundary="new"))
-        else:
-            print("jin could not answer")
-        raise SystemExit(3)
-
-    ports.proc.programs["git"] = git
-    ports.try_exclusive = Mock()
-    ports.zit_lock = Mock(return_value=nullcontext())
-    monkeypatch.setattr(ended, "tool_check", Mock(return_value=0))
-    monkeypatch.setattr(ended, "cmd_join", join)
-    ended._finish_ended_folders_join(team, rec, ports=ports)
-    expected = {"wo": "work", "tree": str(team.root / "work"), "bookmark": "zone/a", "zone_boundary": boundary}
-    if rebased:
-        expected["finish_moved"] = ports.now()
-    assert team.wo("work") == expected
-    assert capsys.readouterr().out == ("kept work: join exit 3\n" if rebased else
-                                       "jin could not answer\nkept work: join exit 3\n")
-
-
 @pytest.mark.parametrize("reason", ["dirty", "unreadable"])
 def test_retirement_preserves_unverified_tree(shared_files, capsys, reason):
     team, ports = review_case(shared_files)
@@ -179,30 +143,6 @@ def test_idle_checks_only_paths_reported_by_git(shared_files, monkeypatch):
     assert ports.git.call_args_list == [call(tree, "log", "-1", "--format=%ct", check=False),
                                         call(tree, "status", "--porcelain", "--untracked-files=all", check=False)]
     info.assert_called_once_with(tree / "edited")
-
-
-@pytest.mark.parametrize("reason", ["locked", "failed", "conflict", "pass"])
-def test_ended_join_probes_before_check_and_only_joins_a_pass(shared_files, reason, capsys):
-    team, ports = review_case(shared_files)
-    rec = dict(wo="w", tree=str(team.repo), bookmark="zone/app")
-    team.save_wo(rec)
-    ports.try_exclusive = Mock()
-    ports.zit_lock = Mock(return_value=nullcontext(), side_effect=BlockingIOError if reason == "locked" else None)
-    ports.tool_check = Mock(return_value=1 if reason == "failed" else 0)
-    ports.cmd_join = Mock(side_effect=SystemExit(2) if reason == "conflict" else None)
-    ports.git = Mock(return_value=Mock(stdout="tip\n"))
-    ended._finish_ended_folders_join(team, rec, ports=ports)
-    ports.zit_lock.assert_called_once_with(team.repo, "zone/app", lock=ports.try_exclusive)
-    assert team.wo("w") == rec
-    assert ports.tool_check.called == (reason != "locked")
-    assert ports.cmd_join.called == (reason in ("conflict", "pass"))
-    output = capsys.readouterr().out
-    if reason == "failed":
-        assert "kept w: tool-check exit 1" in output
-    elif reason == "conflict":
-        assert "kept w: join exit 2" in output
-    else:
-        assert not output
 
 
 @pytest.mark.parametrize("held_set,partners", [(True, []), (False, ["web"]), (False, [])])

@@ -12,7 +12,7 @@ import pytest
 from dan.landing.checks import record as checks_record
 from dan.landing.findings import store as findings_store
 from dan.testing.landing_jobs import isolate
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 SECURITY = '{"rule":"secret2_x","kind":"security","severity":"error","path":"app/a.py","line":3,"what":"leak"}'
 QUALITY = '{"rule":"style","kind":"quality","severity":"error","path":"cli/b.py","line":8,"what":"bad"}'

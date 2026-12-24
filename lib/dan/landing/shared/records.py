@@ -8,6 +8,7 @@ from pathlib import Path
 from dan.landing.shared.commands import die, spawn
 from dan.manifest import reader
 from dan.model.errors import FileError, TextError
+from dan.paths.new_stored_names import NEW_STORED
 from dan.ports.files import Files
 from dan.ports.landing import LandingPorts
 
@@ -136,7 +137,7 @@ def team_type(ports: LandingPorts):
             tmpl = self.c(
                 "notify",
                 f"{ports.here.parent / 'v2' / 'bin' / 'codeteam2'} say {shlex.quote(str(self.manifest))} "
-                "general codeteam {kind} {to} {text}",
+                f"general {NEW_STORED.sender} {{kind}} {{to}} {{text}}",
             )
             cmd = tmpl.format(to=shlex.quote(to), kind=kind, text=shlex.quote(text))
             if text.startswith("FIX-FORWARD "):

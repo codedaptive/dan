@@ -21,6 +21,7 @@ from dan.landing.review.fixes import carry_fixes
 from dan.landing.shared.commands import CONFLICT, GATE, die, git
 from dan.manifest.landing import jin2
 from dan.model.errors import JjError
+from dan.landing.folders.remove_owned_folder import remove_owned_folder
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -72,7 +73,7 @@ def cmd_fold(ports: LandingPorts, team, a):
                 raise
             carry_fixes(ports, team, before, squash.commit_id)
             with carry_review_fails(ports, team, {"zone": zone, "wo": fix}, fails):
-                ports.history.remove_folder(team.repo, fix)
+                remove_owned_folder(ports, team.repo, Path(folder), zone, fix)
         if void:
             _void(ports, team, key, what, void, squash, "was made from a commit before it, or of unshown order")
         else:

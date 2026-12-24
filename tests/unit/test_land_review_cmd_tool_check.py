@@ -11,7 +11,7 @@ from dan.model.process import Result
 from dan.landing.checks import record as checks_record
 from dan.landing.findings import store as findings_store
 from dan.testing.landing_jobs import isolate
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 
 @pytest.fixture
@@ -41,6 +41,7 @@ def setup(ports, monkeypatch, tmp_path):
         f for f in team.c("root_files", []) if ports.files.exists(team.repo / f) and not ports.files.exists(top / f)
     ]
     monkeypatch.setattr(subject, "off_merge", lambda *a, **kw: None)
+    monkeypatch.setattr(subject, "check_key", lambda *a, **kw: {"rules_hash": None, "cctao_version": None})
     monkeypatch.setattr(subject, "record_tool_check", tool_check_recorder)
     monkeypatch.setattr(subject, "cctao_check_run", lambda deps, *a, **kw: cctao(*a, **kw))
     monkeypatch.setattr(subject, "tool_check_key", lambda deps, *a, **kw: key(*a, **kw))
@@ -198,6 +199,26 @@ def test_bad_report_cannot_run(setup, capsys, code, report):
     lines = capsys.readouterr().out.splitlines()
     assert lines[:-1] == [f"  {report}", "  diagnostic"]
     assert lines[-1].startswith("tool-check: REFUSED: the check could not run: ")
+
+
+@pytest.mark.parametrize(
+    "stdout, stderr, shown",
+    [
+        pytest.param(
+            "not json",
+            "tar: Write error\nengine aborted",
+            ["  not json", "  tar: Write error", "  engine aborted"],
+            id="non-json-stderr-text",
+        ),
+    ],
+)
+def test_non_json_report_is_tool_fault(setup, capsys, stdout, stderr, shown):
+    setup.cctao.return_value = SimpleNamespace(returncode=1, stdout=stdout, stderr=stderr)
+    assert invoke(setup) == 2
+    assert capsys.readouterr().out.splitlines() == [
+        *shown,
+        "tool-check: REFUSED: the check could not run: cctao's report is not a JSON object with exit 1 (tool fault)",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -439,6 +460,27 @@ def test_tool_check_did_not_build(setup, monkeypatch, tmp_path, capsys, stdout, 
         assert row["did_not_build"] == crates
     else:
         assert "did_not_build" not in row
+
+
+@pytest.mark.parametrize("failure", [pytest.param(SimpleNamespace(returncode=128, stdout="", stderr="bad git"), id="head-unreadable")])
+def test_tool_check_does_not_record_unreadable_head(setup, monkeypatch, tmp_path, capsys, failure):
+    team = RequestTeam(setup.ports, tmp_path)
+    team.save_wo({"wo": "w", "tree": str(setup.top)})
+    setup.team = team
+    setup.args.wo = "w"
+    setup.args.paths = []
+    setup.ports.file_lock = lambda path: nullcontext()
+    setup.ports.git = Mock(side_effect=[failure] + [SimpleNamespace(returncode=0, stdout="T1", stderr="")] * 100)
+    setup.ports.now = lambda: "now"
+    monkeypatch.setattr(subject, "record_tool_check", checks_record.record_tool_check)
+    setup.git.side_effect = lambda args: SimpleNamespace(
+        returncode=0, stdout=str(setup.top) if "--show-toplevel" in args else "", stderr="")
+
+    assert invoke(setup) == 0
+    assert not setup.ports.files.exists(team.dir / "checks/w.jsonl")
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1
+    assert lines[0].startswith("tool-check: result not recorded: HEAD unreadable before the check")
 
 
 @pytest.mark.parametrize("stream", ["stdout", "stderr"])

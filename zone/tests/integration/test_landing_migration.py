@@ -13,19 +13,31 @@ from dan.testing.landing_review import review_case
 def layout(shared_files, monkeypatch):
     team, ports = review_case(shared_files)
     team.zones = {"B": ["B"]}
+    ports.home = shared_files.home
+    team.root = ports.home / "devlop" / "team-demo"
     kinds = {key: [] for key in ("request", "lane", "integration", "exchange", "other")}
     monkeypatch.setattr(migrate, "v2_layout", Mock(return_value=("exchange", "lane/", kinds, ["A", "B"])))
     return team, ports, kinds
 
 
-@pytest.mark.parametrize("case", ["red", "unchecked", "missing", "checked-out", "race", "docs", "pass"])
+@pytest.mark.parametrize("case", ["red", "unchecked", "missing", "checked-out", "race", "docs", "pass",
+                                  "red-new-log", "red-old-log", "red-both-log", "red-no-log"])
 def test_adopt_requires_proof_and_a_lossless_swap(layout, monkeypatch, case, capsys):
     team, ports, kinds = layout
     ports.files.ensure_folder(team.repo)
     marker = team.repo / "codeteam-adopt"
     if case == "checked-out":
         kinds["integration"].append({"path": "/busy"})
-    proof = [] if case == "red" else [dict(hash="prev" if case == "docs" else "tip", result="pass")]
+    logs = {"red-new-log": {"new": "x"}, "red-old-log": {"old": "x"}, "red-both-log": {"new": "x", "old": "y"},
+            "red-no-log": {}}
+    if case in logs:
+        folders = {"new": team.root / "creator" / "land-check-logs", "old": ports.home / "land-check-logs"}
+        for kept, test in logs[case].items():
+            ports.files.ensure_folder(folders[kept])
+            ports.files.write_text(folders[kept] / "tip.log", f" FAIL  src/{test}.test.ts\n")
+        proof = [dict(hash="tip", result="fail", tail="last line")]
+    else:
+        proof = [] if case == "red" else [dict(hash="prev" if case == "docs" else "tip", result="pass")]
     monkeypatch.setattr(migrate, "results", Mock(return_value=proof))
     monkeypatch.setattr(migrate, "Lock", lambda *_: nullcontext())
     record = Mock()
@@ -44,24 +56,30 @@ def test_adopt_requires_proof_and_a_lossless_swap(layout, monkeypatch, case, cap
 
     write = Mock(side_effect=git)
     monkeypatch.setattr(migrate, "git", write)
-    args = SimpleNamespace(step="adopt", force_unchecked=case == "unchecked", known_failing=[], reason="move")
-    if case in ("docs", "pass"):
+    known = ["src/x.test.ts"] if case in logs else []
+    adopts = ("docs", "pass", "red-new-log", "red-old-log", "red-both-log")
+    args = SimpleNamespace(step="adopt", force_unchecked=case == "unchecked", known_failing=known, reason="move")
+    if case in adopts:
         migrate.cmd_migrate(ports, team, args)
         record.assert_called_once_with(ports, team, {"refs/heads/integration": "tip"}, "migrate-adopt")
-        assert ports.files.read_text(team.dir / "green") == "tip\n"
+        if known:
+            assert not ports.files.exists(team.dir / "green")
+            assert team.log.call_args.args[0]["known_failing"] == known
+        else:
+            assert ports.files.read_text(team.dir / "green") == "tip\n"
         assert team.log.call_args.args[0]["checked"] is True
     else:
         with pytest.raises(SystemExit) as exc:
             migrate.cmd_migrate(ports, team, args)
         assert exc.value.code == 5
-        assert {"red": "no passing validation", "unchecked": "dry run only", "missing": "extra unpushed",
+        assert {"red": "no passing validation", "red-no-log": "no passing validation", "unchecked": "dry run only", "missing": "extra unpushed",
                 "checked-out": "checked out in /busy", "race": "nothing was adopted"}[case] in capsys.readouterr().err
         team.log.assert_not_called()
         record.assert_not_called()
         assert not ports.files.exists(team.dir / "green")
     assert not ports.files.exists(marker)
     assert [c.args[2] for c in write.call_args_list if c.args[2] == "update-ref"] == (
-        ["update-ref"] if case in ("docs", "pass", "race") else [])
+        ["update-ref"] if case in (*adopts, "race") else [])
 
 
 def test_registers_only_outstanding_requests_once(layout, monkeypatch):

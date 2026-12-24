@@ -1,5 +1,5 @@
-- Read pending zone moves in order and reject malformed records — tests/unit/test_landing_publish_moves.py::test_moves_record
-- Preserve a concurrent publish mark when saving a retry — tests/unit/test_landing_publish_moves.py::test_concurrent_publish_mark_survives_retry
-- Release the landing hold on success and failure — tests/unit/test_landing_publish_moves.py::test_landing_hold_releases_on_exit
-- Process deferred moves after releasing the landing lock — tests/unit/test_landing_publish_moves.py::test_moves_after_lock
-- Keep prior failures for zones that still lack folders — tests/unit/test_landing_membership.py::test_folderless_failures
+- Read pending zone moves in order and reject malformed records — zone/tests/integration/test_landing_publish_moves.py::test_moves_record
+- Preserve a concurrent publish mark when saving a retry — zone/tests/integration/test_landing_publish_moves.py::test_concurrent_publish_mark_survives_retry
+- Release the landing hold on success and failure — zone/tests/integration/test_landing_publish_moves.py::test_landing_hold_releases_on_exit
+- Process deferred moves after releasing the landing lock — zone/tests/integration/test_landing_publish_moves.py::test_moves_after_lock
+- Keep prior failures for zones that still lack folders — zone/tests/integration/test_landing_membership.py::test_folderless_failures

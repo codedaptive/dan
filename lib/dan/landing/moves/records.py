@@ -40,8 +40,8 @@ def save_moves_record(ports: LandingPorts, path: Path, kept: dict, previous: dic
     stripped, is "later", or it equals the zone's `previous` or `ours` value), is dropped: another writer moved it
     since. An empty result removes the record. An exclusive flock on MOVES_FILE + ".lock" beside the record covers
     only the re-read and the save, so no other save_moves_record call saves between them; the moves are not under
-    it. Every MOVES_FILE writer goes through it: move_zones_onto (twice per call: before the moves and after them),
-    move_published_zones's failure path, and mark_published_moves."""
+    it. Every MOVES_FILE writer goes through it: move_zones_onto (before the moves, as each zone's move starts, after
+    each call and at the end), move_published_zones's failure path, and mark_published_moves."""
     ours = ours or {}
     with moves_locks.file_lock(ports, path.with_name(path.name + ".lock")):
         current = moves_record(ports, path)
@@ -92,7 +92,7 @@ def unmoved_published(record: dict) -> list[str]:
 
 def mark_published_moves(ports: LandingPorts, team: Team, zones: list[str]) -> None:
     """Mark each of these zones that moves (zone_movers: a zwt folder or a zone/<zone> branch) in MOVES_FILE as
-    published and owed a move (PUBLISHED_MARK + "failed-after-publish"), keeping a value that already carries the mark;
+    published and owed a move (PUBLISHED_MARK + "pending"), keeping a value that already carries the mark;
     a zone that does not move is not marked, and with none to mark it writes nothing. Only the marks are saved, against
     an empty `previous`, so every other zone keeps the value save_moves_record re-reads from the record under its lock.
     A batch publish calls it once for all its member zones before its single move pass, so move_zones_onto moves each
@@ -105,7 +105,7 @@ def mark_published_moves(ports: LandingPorts, team: Team, zones: list[str]) -> N
     path = team.dir / MOVES_FILE
     previous = moves_record(ports, path)
     marks = {
-        zone: previous[zone] if zone in unmoved_published(previous) else PUBLISHED_MARK + "failed-after-publish"
+        zone: previous[zone] if zone in unmoved_published(previous) else PUBLISHED_MARK + "pending"
         for zone in zones
     }
     save_moves_record(ports, path, marks, {})

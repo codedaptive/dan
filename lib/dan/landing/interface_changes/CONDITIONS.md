@@ -1,3 +1,3 @@
-- A change inside a function body alone leaves its interface unchanged — tests/unit/test_landing_jobs.py::test_interface_stops_at_body
-- Incomplete caller results keep both the known zones and the diagnostic — tests/unit/test_landing_reach.py::test_interface_keeps_external_callers_and_incomplete_diagnostic
-- Only added lines contribute to the interface change report — tests/unit/test_landing_jobs.py::test_blast_uses_only_added_line_numbers
+- A change inside a function body alone leaves its interface unchanged — zone/tests/integration/test_landing_jobs.py::test_interface_stops_at_body
+- Incomplete caller results keep both the known zones and the diagnostic — zone/tests/integration/test_landing_reach.py::test_interface_keeps_external_callers_and_incomplete_diagnostic
+- Only added lines contribute to the interface change report — zone/tests/integration/test_landing_jobs.py::test_blast_uses_only_added_line_numbers

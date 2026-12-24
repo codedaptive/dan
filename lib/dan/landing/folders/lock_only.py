@@ -30,12 +30,12 @@ def check_dirty_removal(ports: LandingPorts, team: Team, rec: dict, dirty: str, 
     if force:
         if not _contained(ports, tree, zone):
             die(ports, f"{wo}: its branch is not contained in zone/{zone}: its work never joined; "
-                       "nothing saved or discarded; --drop --reason removes it", 1)
+                       "nothing saved or discarded; --force --drop --reason saves it and removes it", 1)
         return
     paths = _lock_paths(dirty)
     if not paths or not _contained(ports, tree, zone):
         die(ports, f"{wo}: uncommitted changes in {tree}; --force saves them to a diff under discarded/ "
-                   f"before removal:\n{dirty[:800]}")
+                   f"before removal (--force --drop --reason when its work never joined):\n{dirty[:800]}")
     saved = save_unsaved_diff(ports, team, rec)
     ports.emit(f"{wo}: Cargo.lock change saved to {saved}")
     ports.git_history.restore(tree, paths)

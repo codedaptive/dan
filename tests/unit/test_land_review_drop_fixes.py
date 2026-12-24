@@ -11,7 +11,7 @@ import pytest
 from dan.landing.review.closure import close_fixes
 from dan.landing.review import closure as review_closure
 from dan.testing.landing_jobs import isolate
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 
 @pytest.fixture

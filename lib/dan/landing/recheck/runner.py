@@ -18,7 +18,6 @@ from dan.landing.recheck.results import (
 from dan.landing.review.records import landed_rec
 from dan.landing.review.reports import halted
 from dan.landing.shared.commands import git, now
-from dan.landing.shared.migration import runner_unmoved
 from dan.landing.validation.findings import validation_zone
 from dan.landing.validation.services import runner_restart
 from dan.landing.validation.stages import stage_admit
@@ -88,7 +87,7 @@ def run_recheck_tick(team, rows: list[dict], *, ports: LandingPorts) -> tuple | 
 def recheck_ready(team, *, ports: LandingPorts) -> list[dict] | None:
     """The rows the next recheck runs (recheck_batch: a pending move row alone, else every pending row at or behind
     the newest pending landing commit on git's history), or None when nothing is pending or the runner must wait."""
-    if halted(team, ports=ports) or runner_unmoved(ports, team, "recheck-run"):
+    if halted(team, ports=ports):
         return None
     rows = read_recheck(team, ports=ports)
     if pending_recheck(rows) is None:

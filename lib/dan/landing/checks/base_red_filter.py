@@ -21,6 +21,7 @@ def base_rows(ports: LandingPorts, team: LandingTeam, base: str, paths: list[str
     scratch = Path(ports.files.temporary_folder(prefix="dan-base-reds-"))
     tree = scratch / "tree"
     try:
+        ports.git_history.prune_worktrees(str(team.repo))
         ports.git_history.add_worktree(str(team.repo), str(tree), base, detached=True)
         try:
             index_folder(ports, tree)

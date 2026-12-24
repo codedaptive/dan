@@ -4,7 +4,6 @@ from contextlib import nullcontext
 
 from dan.landing.landing.documentation import comment_only_squash
 from dan.landing.review.reports import halted
-from dan.landing.shared.migration import move_tip, runner_unmoved, stage_rows
 from dan.landing.shared.names_validate import names_validate
 from dan.landing.validation.changes import unchanged_since_pass
 from dan.landing.validation.log import skip_comment_only, skip_validation
@@ -52,13 +51,12 @@ def run_validation_tick(ports: LandingPorts, team: Team, tier: dict, C: str) -> 
 
 
 def due_validation(ports: LandingPorts, team: Team) -> tuple[dict, str] | None:
-    """The tier and commit to validate now, or None. None on a team whose manifest names validate (no run, no G9).
-    The v5.4 move (runner_unmoved, move_tip) does not hold a [land] v55 team, whose target is the base's tip."""
-    if names_validate(team) or halted(team, ports=ports) or (not team.v55 and runner_unmoved(ports, team, "validate-run")):
+    """The tier and commit to validate now, or None. None on a team whose manifest names validate (no run, no G9)."""
+    if names_validate(team) or halted(team, ports=ports):
         return None
     C = stage6_target(ports, team)
     tier = alpha_cfg(ports, team)
-    rows = stage_rows(team, validation_rows(ports, team), None if team.v55 else move_tip(ports, team))
+    rows = validation_rows(ports, team)
     if tier and validate_due(rows, C, ports.clock.now(), float(team.c("validate_retry_min", 60)) * 60):
         if (not jin2(team.m) and not tier.get("local") and tier.get("host") and unchanged_since_pass(ports, team, validation_rows(ports, team), C) is None
                 and host_reserved(ports, tier["host"], C)):

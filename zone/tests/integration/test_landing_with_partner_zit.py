@@ -1,4 +1,6 @@
 # codechi:test zit
+import json
+import shlex
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -7,6 +9,7 @@ import pytest
 from dan.landing.approval.squash import cmd_squash
 from dan.landing.checks.command import tool_check
 from dan.landing.folders import join as joining
+from dan.landing.folders.retirement import retire_request
 from dan.landing.folders.zit import cmd_zit
 from dan.landing.land_files import SETS_FILE
 from dan.landing.review.records import read_landing_rows
@@ -14,19 +17,28 @@ from dan.landing.shared.records import save_record
 from test_landing_sets_held import make_held_set_case
 
 
-@pytest.mark.parametrize("partner", [True, False], ids=["with-partner", "no-partner"])
+@pytest.mark.parametrize("partner", [True, False, "set-partner-not-joined", "with-partner-failing"],
+                         ids=["with-partner", "no-partner", "set-partner-not-joined", "with-partner-failing"])
 def test_zit_with_request_partner(tmp_path, monkeypatch, capsys, partner):
     ports, team, git, repo, app, web, wo, _ = make_held_set_case(
         tmp_path, monkeypatch, "on_full_merge" if partner else "outside_set",
         Path(__file__).resolve().parents[3] / "bin",
     )
+    sets = json.loads((team.dir / SETS_FILE).read_text())
     save_record(ports, team.dir / SETS_FILE, {})
     team.m["land"]["jin"] = 0
     team.m["land"]["check_command"] = ["sh", "-c", "printf '{\"exit\":0,\"findings\":[]}'"]
     assert tool_check(ports, team, app, wo, []) == 0
     assert tool_check(ports, team, web, "WEB", []) == 0
     joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
-    joining.cmd_join(ports, team, SimpleNamespace(wo="WEB"))
+    if partner != "set-partner-not-joined":
+        joining.cmd_join(ports, team, SimpleNamespace(wo="WEB"))
+    if partner == "set-partner-not-joined":
+        record_path = team.wo_file("APP").with_suffix(".retired.json")
+        record = json.loads(record_path.read_text())
+        record["partners"] = []
+        save_record(ports, record_path, record)
+        save_record(ports, team.dir / SETS_FILE, sets)
     refresh_with = ports.history.refresh_with
     merges = []
 
@@ -43,6 +55,11 @@ def test_zit_with_request_partner(tmp_path, monkeypatch, capsys, partner):
     runner.chmod(0o755)
     ports.here = tool
     team.m["lanes"][0]["test"] = "test -f app/file"
+    if partner == "set-partner-not-joined":
+        team.m["lanes"][0]["test"] = f"touch {shlex.quote(str(tmp_path / 'zit-ran'))}"
+    if partner == "with-partner-failing":
+        team.m["lanes"][0]["test"] = "test -f app/does-not-exist"
+    rows_before = read_landing_rows(team, ports=ports)
     capsys.readouterr()
     try:
         cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
@@ -51,6 +68,18 @@ def test_zit_with_request_partner(tmp_path, monkeypatch, capsys, partner):
     else:
         exit_code = 0
     output = capsys.readouterr().out
+    if partner == "set-partner-not-joined":
+        assert exit_code == 5, output
+        assert any(line.startswith("zit app: REFUSED:") and "web" in line and "WEB" in line
+                   for line in output.splitlines())
+        assert read_landing_rows(team, ports=ports) == rows_before
+        assert not (tmp_path / "zit-ran").exists()
+        return
+    if partner == "with-partner-failing":
+        assert exit_code == 3, output
+        assert "zit app: FAIL" in output
+        assert read_landing_rows(team, ports=ports)[-1]["passed"] is False
+        return
     assert exit_code == 0, output
     assert "zit app: PASS" in output
     assert not merges
@@ -80,6 +109,7 @@ def test_zit_set_partner_at_tested_tip(tmp_path, monkeypatch, capsys, case):
     save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
         {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
     ]}})
+    retire_request(ports, team, {**team.wo("WEB"), "joined": "2026-12-15"}, "join", quiet=True)
     team.m["land"]["jin"] = 0
     team.m["lanes"][0]["test"] = "true"
     tool = tmp_path / "external-bin"
@@ -179,6 +209,7 @@ def test_zit_set_partners_only(tmp_path, monkeypatch, capsys, word, reverted, me
                       "-m", "revert app work")
     git(repo, "update-ref", "refs/heads/zone/app", app_tip)
     team.save_wo({**team.wo("APP"), "joined": "2026-12-15", "partners": [word] if word else []})
+    retire_request(ports, team, {**team.wo("WEB"), "joined": "2026-12-15"}, "join", quiet=True)
     save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
         {"zone": zone, "wo": {"app": "APP", "web": "WEB", "other": "OTHERWO"}[zone]}
         for zone in members

@@ -36,13 +36,19 @@ def test_owners_excludes_guard_and_perkins_from_default_and_configuration(shared
     assert features.owners(team) == ["Nagatha"]
 
 
-def test_pure_tool_made_reason_requires_record_and_every_trailer(shared_files):
+@pytest.mark.parametrize("record,messages,expected", [
+    pytest.param({"wo": "docs-x"}, ["Made-By: ccdan land"], None, id="no-maker"),
+    pytest.param({"made_by": "ccdan land"}, ["change"], None, id="no-trailer"),
+    pytest.param({"made_by": "ccdan land"}, ["Made-By: ccdan land", "change"], None, id="missing-trailer"),
+    pytest.param({"made_by": "ccdan land"}, ["change\n\nMade-By: ccdan land"], "made by ccdan land", id="new-record-new-trailer"),
+    pytest.param({"made_by": "codeteam-land"}, ["change\n\nMade-By: ccdan land"], "made by ccdan land", id="old-record-new-trailer"),
+    pytest.param({"made_by": "ccdan land"}, ["change\n\nMade-By: codeteam-land"], "made by ccdan land", id="new-record-old-trailer"),
+    pytest.param({"made_by": "codeteam-land"}, ["change\n\nMade-By: codeteam-land"], "made by ccdan land", id="old-record-old-trailer"),
+    pytest.param({"made_by": "ccdan land"}, ["Made-By: codeteam-land doc-fix"], None, id="doc-fix-not-tool-trailer"),
+])
+def test_pure_tool_made_reason_requires_record_and_every_trailer(shared_files, record, messages, expected):
     _, ports = review_case(shared_files)
-    assert requests.tool_made_reason({"wo": "docs-x"}, [ports.MADE_BY], ports=ports) is None
-    rec = {"made_by": "codeteam-land"}
-    assert requests.tool_made_reason(rec, ["change"], ports=ports) is None
-    assert requests.tool_made_reason(rec, [ports.MADE_BY, "change"], ports=ports) is None
-    assert requests.tool_made_reason(rec, ["change\n\nMade-By: codeteam-land"], ports=ports) == "made by codeteam-land"
+    assert requests.tool_made_reason(record, messages, ports=ports) == expected
 
 
 def test_landing_record_carries_base_and_landed_at(shared_files):

@@ -22,13 +22,16 @@ from dan.landing.review.reports import halted
 from dan.landing.review.retire import remove_finished_v54_trees
 from dan.landing.shared.cache import cache_shell, generated_cache
 from dan.landing.shared.commands import REFUSED
-from dan.landing.shared.migration import runner_unmoved
+from dan.landing.shared.exit_on_term import Terminated, stop_sweep
 from dan.landing.shared.records import open_records
+from dan.landing.shared.slot_source import slot_source
 from dan.landing.validation.queue import drive_buildq_restart
 from dan.landing.validation.services import runner_restart
 from dan.ports.landing import LandingPorts
 from dan.review.batches import ready_batch
 from dan.zone.storage import children
+
+QUEUE_RUN_SOURCE = "ting-queue-run"
 
 
 def sweep_cache_shells(team, *, ports: LandingPorts) -> None:
@@ -73,11 +76,15 @@ def queue_maintenance(team, once: bool, last_house: float, last_clean: float, *,
                  ("sweep_cache_shells", partial(sweep_cache_shells, ports=ports))]
         if idle_sweep_due(team, ports=ports):
             steps.append(("sweep_idle_folders", partial(sweep_idle_folders, ports=ports)))
-        for name, step in steps:
-            try:
-                step(team)
-            except (Exception, SystemExit) as ex:
-                print(f"{name}: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
+        try:
+            with ports.term_handlers(stop_sweep):
+                for name, step in steps:
+                    try:
+                        step(team)
+                    except (Exception, SystemExit) as ex:
+                        print(f"{name}: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
+        except Terminated as stop:
+            raise SystemExit(128 + stop.signum) from stop
     return last_house, last_clean
 
 
@@ -129,8 +136,6 @@ def advance_queue(team, *, ports: LandingPorts) -> bool:
 def queue_idle_poll(team, *, ports: LandingPorts) -> float | None:
     if halted(team, ports=ports):
         return 30
-    if runner_unmoved(ports, team, "queue-run"):
-        return int(team.c("poll_s", 15))
     return None
 
 
@@ -151,7 +156,8 @@ def cmd_queue_run(team, a, *, ports: LandingPorts):
         if runner_restart(ports, team, "queue-run"):
             return
         team._restart_job = None
-        advanced = advance_queue(team, ports=ports)
+        with slot_source(QUEUE_RUN_SOURCE):
+            advanced = advance_queue(team, ports=ports)
         if runner_restart(ports, team, "queue-run", team._restart_job):
             return
         if a.once:

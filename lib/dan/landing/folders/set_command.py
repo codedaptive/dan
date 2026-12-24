@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import dan.landing.folders.coordinators as folders_coordinators
-import dan.landing.folders.membership as folders_membership
 import dan.landing.folders.sets as folders_sets
 from dan.landing.folders.guards import require_v55
+from dan.landing.folders.known_partners import known_partners
+from dan.landing.folders.known_request import refuse_unknown_requests
+from dan.landing.folders.live_leads import refuse_live_leads
+from dan.landing.folders.named_live_records import named_live_records
 from dan.landing.land_files import (
     SETS_FILE,
 )
@@ -19,33 +22,39 @@ def cmd_set(ports: LandingPorts, team, a):
     if a.end:
         if a.members:
             die(ports, f"set {a.name} --end takes no members", CONFLICT)
-        try:
-            kept = folders_sets.end_set(ports, team, a.name)
-        except JjError:
-            record = read_record(ports.files, team.dir / SETS_FILE, {}).get(a.name, {})
-            zones = folders_sets.member_zones(record.get("members", []))
-            held = "\n".join(
-                f"{rec['wo']} {rec['tree']}"
-                for rec in folders_membership.set_live_records(ports, team, zones, held=True)
-                if folders_membership.request_partners(ports, team, rec["zone"], rec["wo"])
-            )
-            die(ports, f"set {a.name}: release refused; still on partners:\n{held}")
-        else:
-            _exit_on_kept(ports, a.name, kept)
-        return
+        return _end(ports, team, a.name)
     path = team.dir / SETS_FILE
     sets = read_record(ports.files, path, {})
     members = [_member(ports, arg) for arg in a.members]
     _check_zones(ports, team, a.name, [member["zone"] for member in members], sets)
+    refuse_unknown_requests(ports, team, [f"{m['zone']}/{m['wo']}" for m in members])
     previous = sets.get(a.name, {}).get("members", [])
     departed = folders_sets.member_zones(previous) - folders_sets.member_zones(members)
-    kept = folders_sets.release_set_folders(
-        ports, team, a.name, folders_membership.set_live_records(ports, team, departed, held=True)
-    )
-    sets[a.name] = {"members": members, "named": now(ports), "squashed": _squashed(ports, team, members), "g4": {}}
+    released = named_live_records(ports, team, [m for m in previous if m["zone"] in departed])
+    partners = refuse_live_leads(ports, team, a.name, released)
+    kept = folders_sets.release_set_folders(ports, team, a.name, released, partners)
+    sets[a.name] = {"members": members, "named": now(ports), "g4": {}}
     save_record(ports, path, sets)
     ports.emit(f"set {a.name}: {' '.join(a.members)}")
     _exit_on_kept(ports, a.name, kept)
+
+
+def _end(ports: LandingPorts, team: Team, name: str) -> None:
+    record = read_record(ports.files, team.dir / SETS_FILE, {}).get(name)
+    partners = (None if record is None
+                else refuse_live_leads(ports, team, name, named_live_records(ports, team, record.get("members", []))))
+    try:
+        kept = folders_sets.end_set(ports, team, name, partners=partners)
+    except JjError:
+        held = "\n".join(
+            f"{rec['wo']} {rec['tree']}"
+            for rec in named_live_records(ports, team, (record or {}).get("members", []))
+            if known_partners(ports, team, rec, partners or {})
+            and {"partners", "v55_set", "merge_parents"} & rec.keys()
+        )
+        die(ports, f"set {name}: release refused; still on partners:\n{held}")
+    else:
+        _exit_on_kept(ports, name, kept)
 
 
 def _exit_on_kept(ports: LandingPorts, name: str, kept: list[dict]) -> None:
@@ -57,16 +66,6 @@ def _exit_on_kept(ports: LandingPorts, name: str, kept: list[dict]) -> None:
             "their release conflicts; resolve it in their folders",
             3,
         )
-
-
-def _squashed(ports: LandingPorts, team: Team, members: list[dict]) -> dict[str, str]:
-    """{zone: change_id} of each member zone whose S-2 squash record names a change: the zone's last squash, whether
-    still out or already in base (squash_out answers None once a batch has moved base). A withdrawn squash clears its
-    S-2 record, so its zone has no entry here."""
-    recorded = {
-        member["zone"]: ports.history.squash_recorded(team.repo, f"zone/{member['zone']}") for member in members
-    }
-    return {zone: change for zone, change in recorded.items() if change}
 
 
 def _member(ports: LandingPorts, arg: str) -> dict:

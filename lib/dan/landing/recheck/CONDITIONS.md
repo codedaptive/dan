@@ -1,4 +1,4 @@
-- Queue-run advances one ready entry at a time until it owes an idle poll — tests/unit/test_landing_recovery.py::test_poll_only_when_queue_exhausted
+- Queue-run advances one ready entry at a time until it owes an idle poll — zone/tests/integration/test_landing_recovery.py::test_poll_only_when_queue_exhausted
 - A second recheck runner returns immediately while the first holds the lock — tests/unit/test_land_queue_journal.py::test_runner_contention
 - An idle poll uses the configured clock and runner exceptions release the lock — tests/unit/test_land_queue_journal.py::test_runner_releases_after_error_and_polls_once
 - Completing a row preserves malformed lines and concurrently appended work — tests/unit/test_land_queue_journal.py::test_completion_preserves_bad_and_appended_rows
@@ -10,9 +10,9 @@
 - The log store retains only the newest logs — tests/unit/test_land_recheck_logs.py::test_only_the_newest_logs_are_kept
 - Failed compile steps route to the folder owner or the orchestrator — tests/unit/test_land_queue_compile_owner.py::test_compile_step_owner
 - A skipped test leaves findings unchanged and a passing test closes matching findings — tests/unit/test_land_queue_evidence.py::test_recheck_findings_transitions
-- Retry zone moves before the landing lock only with open gates — tests/unit/test_landing_queue_policy.py::test_zone_retry_runs_before_lock_only_when_gates_are_open
-- A failed checkout names the whole set and explains legacy validation delays — tests/unit/test_landing_queue_policy.py::test_checkout_notice_names_the_set_and_only_legacy_stage_waits
-- A fix request names the command for its landing version — tests/unit/test_landing_queue_policy.py::test_open_recheck_finding_routes_version_specific_fix
+- Retry zone moves before the landing lock only with open gates — zone/tests/integration/test_landing_queue_policy.py::test_zone_retry_runs_before_lock_only_when_gates_are_open
+- A failed checkout names the whole set and explains legacy validation delays — zone/tests/integration/test_landing_queue_policy.py::test_checkout_notice_names_the_set_and_only_legacy_stage_waits
+- A fix request names the command for its landing version — zone/tests/integration/test_landing_queue_policy.py::test_open_recheck_finding_routes_version_specific_fix
 - A finding failure keeps a migration pending — tests/unit/test_land_queue_journal.py::test_finding_error_keeps_only_move_pending
 - Idle and halted runs preserve the recheck journal — tests/unit/test_land_queue_journal.py::test_halted_and_empty_runners_leave_pending_rows_untouched
 - Retain failing logs with the test names — tests/unit/test_land_recheck_logs.py::test_failed_recheck_keeps_only_failing_output_and_named_tests

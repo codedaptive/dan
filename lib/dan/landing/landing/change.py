@@ -87,8 +87,9 @@ def cmd_land_change(ports: LandingPorts, team, a):
         if positions_hold(ports, team):
             die(ports, f"{what}: the v55 guard holds landings: integration or base is off its recorded position")
         waiting = team.dir / LANDING_FILE
-        if is_file(waiting, ports=ports):
-            landing_assemble.add_to_landed(ports, team, what, a.change, json.loads(ports.files.read_text(waiting)))
+        if is_file(waiting, ports=ports) and landing_assemble.add_to_landed(
+            ports, team, what, a.change, json.loads(ports.files.read_text(waiting))
+        ):
             return
         change = a.change
         if change is None:

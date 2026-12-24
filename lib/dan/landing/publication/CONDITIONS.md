@@ -2,11 +2,14 @@
 - Reject Jin 1 evidence after a team switches — tests/unit/test_landing_proof.py::test_legacy_g7_marker_cannot_authorize_switched_publish
 - Require current proof even for a comments-only publication — tests/unit/test_landing_proof.py::test_publication_requires_live_proof
 - Refuse a tip that moved after G7 — tests/unit/test_landing_proof.py::test_moved_tip_cannot_borrow_evidence
-- Resume publication without duplicating completed rows — tests/unit/test_landing_publish_moves.py::test_resumed_publication_is_idempotent
-- Carry the verified tip's result IDs into unfinished publication rows — tests/unit/test_landing_publish_moves.py::test_unfinished_member_keeps_exact_proof
-- Recover work orders from squash trailers or the second parent — tests/unit/test_landing_publish_moves.py::test_squash_wos
+- Resume publication without duplicating completed rows — zone/tests/integration/test_landing_publish_moves.py::test_resumed_publication_is_idempotent
+- Carry the verified tip's result IDs into unfinished publication rows — zone/tests/integration/test_landing_publish_moves.py::test_unfinished_member_keeps_exact_proof
+- Recover work orders from squash trailers or the second parent — zone/tests/integration/test_landing_publish_moves.py::test_squash_wos
 - Publish each member with its own squash and the common tested tip — tests/unit/test_landing_transitions.py::test_published_batch_moves_once
 - Retry only other published changes using their latest rows — tests/unit/test_landing_transitions.py::test_close_leftovers_only_after_publish
-- Recover a retry's own squash from its landed merge — tests/unit/test_landing_published_fixes.py::test_retry_uses_member_squash_from_landed_merge
-- Match a commit-only retry to its published change and skip unpublished squashes — tests/unit/test_landing_published_fixes.py::test_commit_only_retry_requires_a_published_change
+- Recover a retry's own squash from its landed merge — zone/tests/integration/test_landing_published_fixes.py::test_retry_uses_member_squash_from_landed_merge
+- Match a commit-only retry to its published change and skip unpublished squashes — zone/tests/integration/test_landing_published_fixes.py::test_commit_only_retry_requires_a_published_change
 - End a set only after its last member publishes — tests/unit/test_landing_transitions.py::test_set_ends_after_last_publication
+- Refuse publishing main while a security finding of any severity is open on a change in main..candidate — tests/unit/test_landing_publish_refusals.py::test_publish_refusals
+- Refuse publishing main while a severity-1 finding is open on a change in main..candidate — tests/unit/test_landing_publish_refusals.py::test_publish_refusals
+- Refuse publishing main while a validation failure is open on a change in main..candidate — tests/unit/test_landing_publish_refusals.py::test_publish_refusals

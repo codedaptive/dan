@@ -12,7 +12,7 @@ from dan.landing.positions import accept
 from dan.landing.validation.loops import restart_repo_loops
 from dan.model.process import Result
 from dan.testing.validation import validation_inputs
-from landing_cases import memory
+from dan.testing.landing_folders import memory
 
 
 @pytest.mark.parametrize(
@@ -45,13 +45,18 @@ def test_recorded_base_resolves_to_full_commit(recorded, git_output, expected, m
 @pytest.mark.parametrize("publish", [True, False], ids=["base-moved", "integration-only"])
 def test_accept_closes_only_newly_published_changes(monkeypatch, publish):
     ports = memory()
-    team = SimpleNamespace(dir=ports.here.parent, repo=ports.here.parent, m={})
+    team = SimpleNamespace(dir=ports.here.parent, repo=ports.here.parent, root=ports.here.parent, m={})
     old = {"refs/heads/main": "base", "refs/heads/integration": "base"}
     current = {"refs/heads/main": "landed" if publish else "base", "refs/heads/integration": "landed"}
     row = dict(change_id="change", zone="a", commit="landed", landed="landed")
     rec = dict(change_id="change", zone="a", commit="squash", position="landed")
+    ports.git_history = Mock()
+    ports.git_history.resolve.return_value = "base"
+    ports.git_history.refs.return_value = {}
     ports.published_row = Mock(return_value=row)
     ports.output, ports.close_published_fixes = Mock(), Mock()
+    ports.proc.programs["git"] = lambda invocation: (0, Result(0, b"a/file.py\n"))
+    ports.docs_queue = Mock()
     commits = Mock(return_value=["landed", "duplicate"])
     monkeypatch.setattr(accept, "_first_parent_line", commits)
     monkeypatch.setattr(accept, "landed_squash", Mock(return_value=rec))
@@ -65,7 +70,7 @@ def test_accept_closes_only_newly_published_changes(monkeypatch, publish):
         ports.output.assert_not_called()
         return
     assert [json.loads(line) for line in ports.files.read_text(path).splitlines()] == [row]
-    ports.published_row.assert_called_once_with(rec, "landed", team.repo)
+    ports.published_row.assert_called_once_with({**rec, "changed": ["a/file.py"]}, "landed", team.repo)
     ports.close_published_fixes.assert_called_once_with(team, "change", "landed", "squash")
     ports.output.assert_called_once_with("published change to main at landed (accept-positions)")
 

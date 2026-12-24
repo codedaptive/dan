@@ -1,20 +1,20 @@
-- The prepare lock covers digest inspection, the command and the new mark — tests/unit/test_landing_workspace.py::test_exclusive_lock_covers_mark_check_run_and_write
-- A failed prepare reports its tail and leaves no success mark — tests/unit/test_landing_workspace.py::test_failure_reports_tail_and_does_not_write_mark
-- Steps normalize line endings and reject malformed UTF-8 — tests/unit/test_landing_jobs.py::test_step_preserves_strict_text_and_newlines
-- An owned folder without a package does not introduce a test root — tests/unit/test_landing_roots.py::test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root
-- A landing lock is released even on exceptions — tests/unit/test_landing_workspace.py::test_lock_closes
-- Nested package selection honors unit skips and leaves integration enabled — tests/unit/test_landing_roots.py::test_owned_folders_select_outer_packages_and_honor_unit_skips
+- The prepare lock covers digest inspection, the command and the new mark — zone/tests/integration/test_landing_workspace.py::test_exclusive_lock_covers_mark_check_run_and_write
+- A failed prepare reports its tail and leaves no success mark — zone/tests/integration/test_landing_workspace.py::test_failure_reports_tail_and_does_not_write_mark
+- Steps normalize line endings and reject malformed UTF-8 — zone/tests/integration/test_landing_jobs.py::test_step_preserves_strict_text_and_newlines
+- An owned folder without a package does not introduce a test root — zone/tests/integration/test_landing_roots.py::test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root
+- A landing lock is released even on exceptions — zone/tests/integration/test_landing_workspace.py::test_lock_closes
+- Nested package selection honors unit skips and leaves integration enabled — zone/tests/integration/test_landing_roots.py::test_owned_folders_select_outer_packages_and_honor_unit_skips
 - A skipped check fails when its zone holds integration tests — tests/unit/test_landing_stage_boundaries.py::test_skipped_check_fails_only_for_integration_tests
-- Integration selects both the Swift package and its Rust crate — tests/unit/test_landing_roots.py::test_kit_integration_selects_swift_and_rust
-- Only the requested whole-tree lane supplies the test command — tests/unit/test_landing_roots.py::test_whole_tree_lane_uses_only_requested_command
+- Integration selects both the Swift package and its Rust crate — zone/tests/integration/test_landing_roots.py::test_kit_integration_selects_swift_and_rust
+- Only the requested whole-tree lane supplies the test command — zone/tests/integration/test_landing_roots.py::test_whole_tree_lane_uses_only_requested_command
 - Configured Jin checks take precedence over lane commands — tests/unit/test_landing_jin_selection.py::test_check_ids_supersede_lane_commands
 - The checked-out lab base advances by fast-forward only — tests/unit/test_landing_review_boundaries.py::test_checked_out_lab_base_moves_by_fast_forward_only
-- A skipped step leaves the other step’s verdict in force — tests/unit/test_landing_jobs.py::test_skipped_step_leaves_other_verdict_in_force
-- Read both single and batch landing members — tests/unit/test_landing_membership.py::test_landing_members
+- A skipped step leaves the other step’s verdict in force — zone/tests/integration/test_landing_jobs.py::test_skipped_step_leaves_other_verdict_in_force
+- Read both single and batch landing members — zone/tests/integration/test_landing_membership.py::test_landing_members
 - Run Jin 1 steps through the streaming Jin port — tests/unit/test_landing_proof.py::test_jin_one_step_uses_streaming_port
-- Select the innermost indexed function or method at the reported line — tests/unit/test_landing_membership.py::test_innermost_symbol
-- Count a deleted hunk at its new-side line — tests/unit/test_landing_membership.py::test_new_side_hunks_include_deletions
-- Distinguish a reworked approval from an already published one — tests/unit/test_landing_publish_moves.py::test_unapproved_members
+- Select the innermost indexed function or method at the reported line — zone/tests/integration/test_landing_membership.py::test_innermost_symbol
+- Count a deleted hunk at its new-side line — zone/tests/integration/test_landing_membership.py::test_new_side_hunks_include_deletions
+- Distinguish a reworked approval from an already published one — zone/tests/integration/test_landing_publish_moves.py::test_unapproved_members
 - Conflicting batch arguments stop the request — tests/unit/test_landing_batch_decisions.py::test_conflicting_batch_arguments
 - A move during admission restores the prior landing record — tests/unit/test_landing_transitions.py::test_move_during_admission_restores_record
 - Names removed from generated receipts cannot implicate a squash — tests/unit/test_g7_attribution.py::test_removed_name_in_a_receipt_is_not_a_source_removal

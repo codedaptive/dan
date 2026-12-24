@@ -24,7 +24,7 @@ from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
-from test_landing_folder_removal import _real_request
+from real_requests import real_join_case
 
 
 @pytest.mark.parametrize(
@@ -80,7 +80,7 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
     def write_set(zones, name="set1"):
         ports.files.write(sets_file, json.dumps({name: {"members": [
             {"zone": member, "wo": "wo1"} for member in zones
-        ]}}))
+        ], "named": "2026-12-22T00:00:00+00:00", "g4": {}}}))
 
     if members is not None:
         write_set(members)
@@ -227,17 +227,6 @@ def isolate_jobs(monkeypatch):
     isolate(monkeypatch, joining, 'git', 'now')
 
 
-def real_join_case(tmp_path, monkeypatch):
-    repo, ports, team, wuji, request, base, git = _real_request(tmp_path, monkeypatch)
-    (request / "app/own.txt").write_text("request change\n")
-    wuji.save(request, ("app/own.txt",), "request change")
-    team.save_wo({"wo": "R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
-                  "tree": str(request), "zone_boundary": base, "paths": ["app"]})
-    ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
-    record_tool_check(ports, team, request, "R", [], 0)
-    return repo, ports, team, wuji, request, git
-
-
 @pytest.mark.parametrize("scenario", ["joined", "dirty", "already-gone"])
 def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
     repo, ports, team, wuji, request, git = real_join_case(tmp_path, monkeypatch)
@@ -259,7 +248,7 @@ def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
         return
     if scenario == "already-gone":
         wuji.join(request)
-        ports.history.remove_folder(repo, "rwt-R")
+        ports.history.remove_folder(repo, zone="app", request="rwt-R")
         rec = team.wo("R")
         rec["joined"] = "now"
         team.save_wo(rec)
@@ -357,7 +346,7 @@ def _join_rebase_setup(tmp_path, monkeypatch, recorded=True, jin=2, checked=True
     if binary is None:
         pytest.skip("ccwuji is not on PATH")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_AUTHOR_NAME", "Test")
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")
@@ -485,7 +474,7 @@ def test_tool_check_own_tree(tmp_path, monkeypatch, base_g, head, expected, mode
     if not shutil.which("cctao") or not shutil.which("cargo"):
         pytest.skip("cctao and cargo must be on PATH")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_AUTHOR_NAME", "Test")
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")

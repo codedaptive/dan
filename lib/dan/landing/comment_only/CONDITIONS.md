@@ -1,3 +1,3 @@
-- Comment filtering preserves code, directives and executable documentation — tests/unit/test_landing_comments.py::CodeText::test_code_text
-- Mode changes, additions and deletions require a build — tests/unit/test_landing_comments.py::CommentOnlyDiff::test_comment_only
-- A test move keeps its moved paths — tests/unit/test_landing_comments.py::Kind::test_no_build_kind
+- Comment filtering preserves code, directives and executable documentation — zone/tests/integration/test_landing_comments.py::CodeText::test_code_text
+- Mode changes, additions and deletions require a build — zone/tests/integration/test_landing_comments.py::CommentOnlyDiff::test_comment_only
+- A test move keeps its moved paths — zone/tests/integration/test_landing_comments.py::Kind::test_no_build_kind

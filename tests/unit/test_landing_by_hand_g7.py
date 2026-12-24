@@ -37,6 +37,9 @@ def test_pass_without_g7_run_publishes_only_on_by_hand_evidence(
 ):
     ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
     team = RequestTeam(ports)
+    ports.git_history.init(str(team.repo))
+    base = ports.git_history.commit(str(team.repo), "base", allow_empty=True)
+    ports.git_history.checkout(str(team.repo), base, detached=True)
     team.lab = False
     team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp"}}
     tip = "tip"

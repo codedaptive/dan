@@ -19,22 +19,30 @@ from dan.ports.team import LandingTeam as Team
 
 def record_tool_check(
     ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str], code: int, mode: str = "compare",
-    *, did_not_build: list[str] | None = None, checked_head: str | None = None,
+    *, did_not_build: list[str] | None = None, checked_head: str | RuntimeError | None = None,
+    key: dict | None = None,
+    root_files: list[str] | None = None,
 ) -> None:
     """Append {"tree": top's HEAD^{tree}, "folder": str(top),
     "own_diff": own_diff_hash against tool_check_base, given the record's paths,
     "own_patch": hash of the request's sorted stable patch IDs,
-    "exit": code, "mode": mode, "commit": HEAD, "time": now()} to the work order's tool-check record (append_tool_check) under
+    "exit": code, "mode": mode, "commit": HEAD, "time": now()}, with "root_files" when root_files is given (the root
+    files a full-tree check read from that commit), to the work order's tool-check record (append_tool_check) under
     tool_check_key(team, top, wo). A path-limited check counts only if its paths cover every non-deleted file in
     the request's own diff. Nothing is recorded when the key names no work order record (team.wo_file; a zone folder
     or the integration folder), or when the folder holds an uncommitted change inside the record's paths (uncommitted,
-    the zone tool's root test records aside). Nothing is recorded either when checked_head, the HEAD read before the
-    check ran, is not HEAD now: the row would name a tree the check never judged. A row that cannot be written, or a
-    HEAD that moved, prints one stderr line; the check's exit stands either way."""
+    the zone tool's root test records aside). Nothing is recorded either when checked_head holds an error reading
+    HEAD before the check or a commit that no longer matches HEAD. Either case, or a row that cannot be written,
+    prints one stderr line without changing the check's exit. With key (a cctao run's check_key plus its
+    added_lines), the row also holds key's rules_hash, cctao_version and added_lines, so a later run can reuse the
+    pass only while they are unchanged."""
     try:
-        key = tool_check_key(ports, team, top, wo)
-        rec = read_json(ports.files, team.wo_file(key))
+        order = tool_check_key(ports, team, top, wo)
+        rec = read_json(ports.files, team.wo_file(order))
         if not isinstance(rec, dict) or _dirty(ports, team, top, rec):
+            return
+        if isinstance(checked_head, RuntimeError):
+            ports.error(f"tool-check: result not recorded: HEAD unreadable before the check: {checked_head}")
             return
         commit = git_stdout(ports, top, "rev-parse", "HEAD")
         if checked_head is not None and commit != checked_head:
@@ -52,10 +60,12 @@ def record_tool_check(
             "exit": code,
             "mode": mode,
             **({"did_not_build": did_not_build} if did_not_build else {}),
+            **({name: key[name] for name in ("rules_hash", "cctao_version", "added_lines")} if key else {}),
+            **({"root_files": root_files} if root_files is not None else {}),
             "commit": commit,
             "time": now(ports),
         }
-        append_tool_check(ports, team, key, row)
+        append_tool_check(ports, team, order, row)
     except (OSError, RuntimeError) as e:
         ports.error(f"tool-check: result not recorded: {e}")
 

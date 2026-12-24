@@ -9,15 +9,17 @@ from types import SimpleNamespace
 import pytest
 
 from dan.landing.checks.command import tool_check
-from dan.landing.folders import join as joining
+from dan.landing.checks.set_check import tool_check_set
+from dan.landing.folders import join as joining, sets
 from dan.landing.land_files import SETS_FILE
 from dan.landing.shared.records import save_record
+from dan.model.errors import JjError
 from dan.program.landing import open_landing
 
 
 def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) -> tuple:
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_AUTHOR_NAME", "Test")
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")
@@ -34,7 +36,7 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     git(repo, "init", "-b", "main")
     git(repo, "config", "user.name", "Test")
     git(repo, "config", "user.email", "test@example.invalid")
-    shared = case in ("jin_partner_moved_shared", "held_partner_moved_shared")
+    shared = case == "held_partner_moved_shared"
     if shared or case == "lone_shared":
         (repo / "shared").write_text("".join(f"line {i}\n" for i in range(20)))
         git(repo, "add", "shared")
@@ -81,7 +83,7 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
                       "tree": str(folder), "paths": [zone]})
     wo = "OTHER" if case in ("outside_set", "old_base", "lone_shared") else "APP"
     app = tmp_path / "wo/app" / f"rwt-{wo}"
-    partner = () if wo == "OTHER" else ("web/rwt-WEB",)
+    partner = () if wo == "OTHER" or case == "held_partner_missing" else ("web/rwt-WEB",)
     if case == "partner_order_flips":
         partner = ("web/rwt-WEB", "api/rwt-API")
     ports.history.wuji.request_folder(repo, "app", f"rwt-{wo}", app, ("app",), partners=partner)
@@ -94,7 +96,9 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     team.save_wo({"wo": wo, "zone": "app", "workspace": f"rwt-{wo}", "bookmark": "zone/app",
                   "tree": str(app), "paths": ["app"],
                   "partners": (["web/WEB", "api/API"] if case == "partner_order_flips" else
-                               ["web/WEB"] if partner else [])})
+                               ["web/WEB"] if case == "set_partner_order" else
+                               ["web/WEB"] if (partner or case == "held_partner_missing") and case != "on_merge_unnamed" else []),
+                  **({"base": ports.history.wuji.status(app)["base"]} if case == "on_merge_unnamed" else {})})
     if case == "old_base":
         newer = tmp_path / "wo/app/rwt-NEWER"
         ports.history.wuji.request_folder(repo, "app", "rwt-NEWER", newer, ("app",))
@@ -109,20 +113,25 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
         'printf "{\\"exit\\":0,\\"findings\\":[]}"; exit 0; else '
         'printf "{\\"exit\\":1,\\"findings\\":[]}"; exit 1; fi', "check", str(marker),
     ]
-    if case in ("held_partner_moved_after_pass", "held_partner_moved_in_reach_then_out", "jin_partner_moved",
-                "jin_partner_moved_shared", "held_partner_moved_shared", "jin_partner_moved_during_proof"):
+    if case in ("held_partner_moved_after_pass", "held_partner_moved_in_reach_then_out", "held_partner_moved_shared"):
         assert tool_check(ports, team, app, "APP", []) == 0
     if case == "held_partner_moved_in_reach_then_out":
         (web / "web/shared").mkdir()
         (web / "web/shared/file").write_text("in app scope\n")
         ports.history.wuji.save(web, ("web/shared/file",), "shared web work")
-    if case in ("held_partner_moved", "held_partner_moved_refused", "held_partner_moved_after_pass", "jin_partner_moved",
-                "jin_partner_moved_shared", "held_partner_moved_shared", "partner_order_flips", "set_partner_order"):
+    if case in ("held_partner_moved", "held_partner_moved_refused", "held_partner_moved_after_pass",
+                "held_partner_moved_shared", "partner_order_flips", "set_partner_order"):
         if shared:
             (web / "shared").write_text("inserted\n" + (web / "shared").read_text())
         else:
             (web / "web/file").write_text("web updated\n")
         ports.history.wuji.save(web, ("shared",) if shared else ("web/file",), "more web work")
+    if case == "held_partner_rewritten":
+        recorded = git(web, "rev-parse", "HEAD")
+        git(web, "commit", "--amend", "-m", "rewritten web work")
+        side = sets.partner_side(ports, team, "web/WEB")
+        assert side == "refs/heads/req/web/rwt-WEB"
+        assert subprocess.run(["git", "merge-base", "--is-ancestor", recorded, side], cwd=repo).returncode == 1
     return ports, team, git, repo, app, web, wo, marker
 
 
@@ -131,7 +140,8 @@ def held_set_case(tmp_path, monkeypatch, request):
     return make_held_set_case(tmp_path, monkeypatch, request.param, Path(__file__).resolve().parents[3] / "bin")
 
 
-@pytest.mark.parametrize("held_set_case", ["held_partner_moved", "on_full_merge", "outside_set", "old_base", "jin_partner_moved", "jin_partner_moved_shared", "jin_partner_moved_during_proof", "partner_order_flips", "set_partner_order"], indirect=True)
+@pytest.mark.parametrize("held_set_case", ["held_partner_moved", "on_full_merge", "outside_set", "old_base",
+                                           "partner_order_flips", "set_partner_order"], indirect=True)
 def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch):
     ports, team, git, repo, app, web, wo, _ = held_set_case
     case = request.node.callspec.params["held_set_case"]
@@ -157,32 +167,6 @@ def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch)
             return answer
 
         monkeypatch.setattr(ports.history, "codeteam_ccwuji", ccwuji)
-    if case in ("jin_partner_moved", "jin_partner_moved_shared", "jin_partner_moved_during_proof"):
-        calls = []
-        record = team.dir / "checks/APP.jsonl"
-        original = json.loads(record.read_text().splitlines()[0])
-
-        def prove(root, *, level, base, env):
-            calls.append((base, ports.history.wuji.status(root)["base"], git(repo, "rev-parse", "zone/app")))
-            if case == "jin_partner_moved_during_proof" and len(calls) == 1:
-                (web / "web/file").write_text("web updated during proof\n")
-                ports.history.wuji.save(web, ("web/file",), "web work during proof")
-            return {"exit": 0, "tests": [], "findings": [], "refusal": None}
-
-        team.m["land"]["jin"] = 2
-        ports.jin = SimpleNamespace(prove=prove)
-        exit_code = None
-        try:
-            joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
-        except SystemExit as exc:
-            exit_code = exc.code
-        assert exit_code is None
-        assert "joined APP" in capsys.readouterr().out
-        assert any(json.loads(line).get("carried_from") == original["tree"] for line in record.read_text().splitlines()[1:])
-        assert len(calls) == 2
-        assert all(expected != zone for _, expected, zone in calls)
-        assert [actual for actual, _, _ in calls] == [expected for _, expected, _ in calls]
-        return
     if case == "old_base":
         zone_tip = git(repo, "rev-parse", "zone/app")
         assert subprocess.run(["git", "merge-base", "--is-ancestor", zone_tip, "HEAD"], cwd=app).returncode == 1
@@ -209,7 +193,7 @@ def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch)
         git(app, "merge-base", "--is-ancestor", tip, "HEAD")
     if case == "set_partner_order":
         assert join_partners == [("web/rwt-WEB", "api/rwt-API", "core/rwt-CORE")]
-    assert tool_check(ports, team, app, wo, []) == 0
+    assert tool_check_set(ports, team, "pair") == 0
     capsys.readouterr()
     reverse = False
     try:
@@ -226,13 +210,29 @@ def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch)
     assert "joined APP" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("held_set_case", ["held_partner_moved_refused"], indirect=True)
-def test_tool_check_held_partner_moved_refused(held_set_case, capsys):
+@pytest.mark.parametrize("held_set_case", ["held_partner_moved_refused", "held_partner_rewritten", "held_partner_missing"], indirect=True)
+def test_tool_check_held_partner_merge(held_set_case, request, capsys):
     ports, team, _, _, app, _, wo, marker = held_set_case
+    case = request.node.callspec.params["held_set_case"]
+    if case == "held_partner_moved_refused":
+        assert tool_check(ports, team, app, wo, []) == 0
+        assert marker.exists()
+        capsys.readouterr()
+        with pytest.raises(SystemExit) as moved:
+            joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
+        assert moved.value.code == 3
+        assert "tool-check not carried: its pin moved" in capsys.readouterr().out
+        assert tool_check_set(ports, team, "pair") == 0
+        capsys.readouterr()
+        joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
+        assert "joined APP" in capsys.readouterr().out
+        return
     assert tool_check(ports, team, app, wo, []) == 2
     output = capsys.readouterr().out
     assert "tool-check: REFUSED:" in output
+    assert "web" in output and "APP" in output
     assert "join APP" in output
+    assert "the landing set lookup failed" not in output
     assert not marker.exists()
     assert not (team.dir / "checks/APP.jsonl").exists()
 
@@ -254,3 +254,40 @@ def test_tool_check_charges_only_own_changes(held_set_case, capsys):
     output = capsys.readouterr().out
     assert "app/file Reason:" in output
     assert "web/file Reason:" not in output
+
+
+@pytest.mark.parametrize("held_set_case", ["on_merge_unnamed"], indirect=True)
+@pytest.mark.parametrize("status_error", [False, True], ids=["wuji-names-none", "wuji-errors"])
+def test_tool_check_unnamed_partner_merge(held_set_case, status_error, monkeypatch, capsys):
+    ports, team, _, _, app, _, wo, _ = held_set_case
+    real_ccwuji = ports.history.codeteam_ccwuji
+
+    def ccwuji(args, *a, **kw):
+        if args == ["status"]:
+            if status_error:
+                raise JjError("ccwuji status exited 1: wuji store locked")
+            return {key: value for key, value in real_ccwuji(args, *a, **kw).items() if key != "partners"}
+        return real_ccwuji(args, *a, **kw)
+
+    monkeypatch.setattr(ports.history, "codeteam_ccwuji", ccwuji)
+    team.m["land"]["check_command"] = [
+        "python3", "-c",
+        "import json, subprocess, sys\n"
+        "paths = subprocess.check_output(['git', 'diff', '--name-only', sys.argv[1], 'HEAD'], text=True).splitlines()\n"
+        "findings = [dict(path=p, line=None, rule='changed', what='changed', kind='quality', severity='error') for p in paths]\n"
+        "code = int(bool(findings))\n"
+        "print(json.dumps(dict(exit=code, findings=findings)))\n"
+        "sys.exit(code)",
+        "{base}",
+    ]
+    result = tool_check(ports, team, app, wo, [])
+    output = capsys.readouterr().out
+    if status_error:
+        assert result == 2
+        assert "tool-check: REFUSED:" in output
+        assert "wuji store locked" in output
+        assert not (team.dir / "checks/APP.jsonl").exists()
+    else:
+        assert result == 0
+        assert "app/file Reason:" in output
+        assert "web/file Reason:" not in output

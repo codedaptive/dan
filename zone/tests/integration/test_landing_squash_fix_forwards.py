@@ -3,6 +3,7 @@
 import json
 from functools import partial
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from dan.fakes.team import RequestTeam
@@ -234,6 +235,8 @@ def test_accept_and_file_fix_forwards(publication, case):
         team.save_record(team.dir / "approvals/rework.json", {"commit_id": "rework", "zone": "a"})
         team.save_record(team.dir / "approvals/s1.json", {"commit_id": "s1", "zone": "a", "published": True})
     ports.output = print
+    ports.error = print
+    ports.docs_queue = Mock()
     ports.published_row = partial(published_row, ports)
     ports.close_published_fixes = partial(close_published_fixes, ports)
 

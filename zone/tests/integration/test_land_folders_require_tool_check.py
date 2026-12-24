@@ -1,4 +1,5 @@
 # codechi:test zit
+import hashlib
 import json
 import os
 import shutil
@@ -56,29 +57,117 @@ def test_require_tool_check(tmp_path, monkeypatch, capsys, rows, ccjin, expected
         assert checks.require_tool_check(ports, team, {"wo": "w", "tree": str(tmp_path)}) == expected
 
 
-@pytest.mark.parametrize("case", ["held_partner_moved_after_pass", "held_partner_moved_shared"])
-def test_join_carries_pass_past_held_partner_move(tmp_path, monkeypatch, capsys, case):
+@pytest.fixture
+def set_check_row():
+    def plant(team, app, commit, tree, pins, composed_tree, exit_code):
+        row = {
+            "set": "pair", "pins": sorted(pins), "composed_tree": composed_tree,
+            "composition": hashlib.sha256(("\n".join(sorted(pins)) + "\n" + composed_tree).encode()).hexdigest(),
+            "pin": f"app:APP@{commit}", "commit": commit, "tree": tree,
+            "folder": str(app), "exit": exit_code, "mode": "set", "findings": [],
+        }
+        (team.dir / "checks").mkdir(exist_ok=True)
+        (team.dir / "checks/APP.jsonl").write_text(json.dumps(row) + "\n")
+        return row
+    return plant
+
+
+@pytest.mark.parametrize("case,output", [
+    pytest.param("set-row-current", (), id="set-row-current"),
+    pytest.param("head-past-pin", ("moved past its pin", "tool-check --set", "pair"), id="head-past-pin"),
+    pytest.param("old-composition", ("composition", "tool-check --set"), id="old-composition"),
+    pytest.param("own-folder-row-only", ("tool-check --set",), id="own-folder-row-only"),
+    pytest.param("failing-set-row", ("exit 2",), id="failing-set-row"),
+    pytest.param("joined-partner-replayed", ("composition", "tool-check --set"), id="joined-partner-replayed"),
+    pytest.param("joined-partner-plain", (), id="joined-partner-plain"),
+])
+def test_require_tool_check_set_source(tmp_path, monkeypatch, capsys, set_check_row, case, output):
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_")):
+            monkeypatch.delenv(key)
+    for key, value in {
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    def git(folder, *args):
+        return subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-b", "main")
+    git(repo, "commit", "--allow-empty", "-m", "base")
+    base = git(repo, "rev-parse", "HEAD")
+    app, web = tmp_path / "app", tmp_path / "web"
+    for folder, branch, name in ((app, "req/app/rwt-APP", "app"), (web, "req/web/rwt-WEB", "web")):
+        git(repo, "worktree", "add", "-b", branch, str(folder), base)
+        (folder / name).write_text(name + " work\n")
+        git(folder, "add", name)
+        git(folder, "commit", "-m", name)
+    app_commit = git(app, "rev-parse", "HEAD")
+    app_tree = git(app, "rev-parse", "HEAD^{tree}")
+    web_commit = git(web, "rev-parse", "HEAD")
+    git(repo, "merge", "--no-ff", "--no-edit", app_commit)
+    git(repo, "merge", "--no-ff", "--no-edit", web_commit)
+    composed_tree = git(repo, "rev-parse", "HEAD^{tree}")
+    git(repo, "branch", "zone/web", web_commit)
+
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n[land]\nenabled = true\n')
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    team = ports.team(manifest)
+    members = [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}]
+    (team.dir / "v55-sets.json").write_text(json.dumps({"pair": {"named": "today", "members": members}}))
+    rec = {"wo": "APP", "zone": "app", "workspace": "rwt-APP", "tree": str(app)}
+    partner = {"wo": "WEB", "zone": "web", "workspace": "rwt-WEB", "tree": str(web)}
+    team.save_wo(rec)
+    team.save_wo(partner)
+    row = set_check_row(team, app, app_commit, app_tree,
+                        [f"app:APP@{app_commit}", f"web:WEB@{web_commit}"],
+                        composed_tree, 2 if case == "failing-set-row" else 0)
+    if case == "own-folder-row-only":
+        (team.dir / "checks/APP.jsonl").write_text(json.dumps({"tree": app_tree, "exit": 0}) + "\n")
+    if case == "head-past-pin":
+        git(app, "commit", "--allow-empty", "-m", "app moved")
+    if case == "old-composition":
+        git(web, "commit", "--allow-empty", "-m", "web moved")
+    if case in ("joined-partner-replayed", "joined-partner-plain"):
+        partner["joined"] = "today"
+        team.save_wo(partner)
+        if case == "joined-partner-replayed":
+            moved = git(repo, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "zone moved")
+            replay = git(repo, "commit-tree", f"{web_commit}^{{tree}}", "-p", moved, "-m", "web replayed")
+            git(repo, "update-ref", "refs/heads/zone/web", replay)
+
+    if output:
+        with pytest.raises(SystemExit) as exc:
+            checks.require_tool_check(ports, team, rec)
+        assert exc.value.code == 3
+        text = capsys.readouterr().out
+        assert all(token in text for token in output)
+    else:
+        assert checks.require_tool_check(ports, team, rec) == row
+
+
+def test_join_refuses_pass_after_own_change_and_partner_move(tmp_path, monkeypatch, capsys):
     if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
-    ports, team, _, _, _, _, _, marker = make_held_set_case(
-        tmp_path, monkeypatch, case, Path(__file__).resolve().parents[3] / "bin")
-    record = team.dir / "checks/APP.jsonl"
-    original = json.loads(record.read_text().splitlines()[0])
-    assert original["exit"] == 0
-    assert marker.exists()
-    marker.unlink()
+    ports, team, git, _, app, web, _, _ = make_held_set_case(
+        tmp_path, monkeypatch, "held_partner_moved_after_pass", Path(__file__).resolve().parents[3] / "bin")
+    (app / "app/file").write_text("changed own work\n")
+    git(app, "add", "app/file")
+    git(app, "commit", "--amend", "--no-edit")
+    (web / "web/file").write_text("web updated after own change\n")
+    ports.history.wuji.save(web, ("web/file",), "more web work after own change")
     capsys.readouterr()
-
-    exit_code = None
-    try:
+    with pytest.raises(SystemExit) as exc:
         joining.cmd_join(ports, team, SimpleNamespace(wo="APP"))
-    except SystemExit as exc:
-        exit_code = exc.code
-    assert exit_code is None
-    assert "joined APP" in capsys.readouterr().out
-    rows = [json.loads(line) for line in record.read_text().splitlines()]
-    assert any(row.get("carried_from") == original["tree"] for row in rows[1:])
-    assert not marker.exists()
+    assert exc.value.code == 3
+    assert "tool-check not carried" in capsys.readouterr().out
+    record = team.dir / "checks/APP.jsonl"
+    assert not any(json.loads(line).get("carried_from") for line in record.read_text().splitlines())
 
 
 def test_join_refuses_pass_from_before_in_reach_partner_move(tmp_path, monkeypatch, capsys):
@@ -103,14 +192,15 @@ def test_join_refuses_pass_from_before_in_reach_partner_move(tmp_path, monkeypat
     assert not any(json.loads(line).get("carried_from") == original["tree"] for line in record.read_text().splitlines())
 
 
-@pytest.mark.parametrize("cwd,wo,paths,exit_code", [
-    pytest.param("zone", "APP", [], 0, id="wo-from-zone-folder"),
-    pytest.param("web", "APP", [], 0, id="wo-from-other-request-folder"),
-    pytest.param("elsewhere", "APP", [], 0, id="wo-from-non-git-folder"),
-    pytest.param("elsewhere", "APP", ["app"], 0, id="wo-relative-path-from-elsewhere"),
-    pytest.param("zone", None, [], 2, id="no-wo-from-zone-folder"),
+@pytest.mark.parametrize("cwd,wo,paths,exit_code,recorded", [
+    pytest.param("zone", "APP", [], 0, True, id="wo-from-zone-folder"),
+    pytest.param("web", "APP", [], 0, True, id="wo-from-other-request-folder"),
+    pytest.param("elsewhere", "APP", [], 0, True, id="wo-from-non-git-folder"),
+    pytest.param("elsewhere", "APP", ["app"], 0, True, id="wo-relative-path-from-elsewhere"),
+    pytest.param("elsewhere", "APP", ["web"], 0, False, id="wo-non-covering-relative-path-from-elsewhere"),
+    pytest.param("zone", None, [], 2, False, id="no-wo-from-zone-folder"),
 ])
-def test_tool_check_from_anywhere(tmp_path, monkeypatch, cwd, wo, paths, exit_code):
+def test_tool_check_from_anywhere(tmp_path, monkeypatch, cwd, wo, paths, exit_code, recorded):
     if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
     ports, team, _, _, app, web, _, marker = make_held_set_case(
@@ -121,24 +211,24 @@ def test_tool_check_from_anywhere(tmp_path, monkeypatch, cwd, wo, paths, exit_co
     with pytest.raises(SystemExit) as exc:
         cmd_tool_check(ports, team, SimpleNamespace(wo=wo, paths=paths))
     assert exc.value.code == exit_code
+    assert marker.exists()
     record = team.dir / "checks/APP.jsonl"
-    if wo is None:
+    if not recorded:
         assert str(app) not in (record.read_text() if record.exists() else "")
     else:
-        assert marker.exists()
         row = json.loads(record.read_text().splitlines()[-1])
         assert row["exit"] == 0
         assert row["folder"] == str(app)
 
 
 @pytest.mark.parametrize("changed", [
-    pytest.param(".github/workflows/release.yml", id="workflow"),
-    pytest.param("src/lib.rs", id="rs"),
+    pytest.param(".github/workflows/release.yml", id="own-diff-workflow-only"),
+    pytest.param("src/lib.rs", id="own-diff-rs"),
 ])
 @pytest.mark.parametrize("tao_exit", [0, 4], ids=["clean", "security-only"])
-def test_tool_check_runs_cctao_through_codeteam_slot(tmp_path, monkeypatch, changed, tao_exit):
+def test_tool_check_uses_own_diff_paths(tmp_path, monkeypatch, changed, tao_exit):
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
             monkeypatch.delenv(key)
     for key, value in {
         "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
@@ -182,7 +272,7 @@ def test_tool_check_runs_cctao_through_codeteam_slot(tmp_path, monkeypatch, chan
     monkeypatch.setattr(ports, "find_tool", lambda name: (str(slot) if name == "codeteam-slot" else None,
                                                         ("PATH", "home")))
     with pytest.raises(SystemExit) as exc:
-        cmd_tool_check(ports, team, SimpleNamespace(wo="R", paths=[changed]))
+        cmd_tool_check(ports, team, SimpleNamespace(wo="R", paths=[]))
     assert exc.value.code == 0
     row = checks.require_tool_check(ports, team, rec)
     assert row["exit"] == 0

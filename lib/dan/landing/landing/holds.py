@@ -11,6 +11,7 @@ from dan.landing.land_files import (
 from dan.landing.shared.commands import die, now
 from dan.landing.shared.records import save_record
 from dan.model.errors import JjError
+from dan.paths.env_name import env_name
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -50,12 +51,12 @@ def hold_target(ports: LandingPorts, team: Team, change: str, *, what: str) -> t
 
 
 def save_hold(ports: LandingPorts, team: Team, change_id: str, zone: str, because: str) -> None:
-    """Record a hold on change_id in HOLDS_FILE: its zone, who held it (CODETEAM_SESSION, else "?"), when and why,
+    """Record a hold on change_id in HOLDS_FILE: its zone, who held it (CCDAN_SESSION, else "?"), when and why,
     replacing any hold already recorded for it. Prints `<change_id>: held (<because>)`."""
     holds = squash_holds(ports, team)
     holds[change_id] = {
         "zone": zone,
-        "by": ports.env.get("CODETEAM_SESSION", "?"),
+        "by": ports.env.get(env_name("CODETEAM_SESSION"), "?"),
         "at": now(ports),
         "because": because,
     }

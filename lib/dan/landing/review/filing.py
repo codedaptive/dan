@@ -4,6 +4,7 @@ from dan.landing.records.notices import finding_receipt
 from dan.landing.review.batches import daily_fix_forward, docs_fix_forward
 from dan.landing.review.routing import spec_doc
 from dan.landing.shared.commands import die, now
+from dan.paths.env_name import env_name
 from dan.paths.lane import safe
 from dan.ports.landing import LandingPorts
 from dan.review.findings import finding_holds, lane_review_features
@@ -96,17 +97,14 @@ def cmd_finding(team, a, *, ports: LandingPorts):
     Print the id. The v55 path uses a published change (change_finding)."""
     if team.v55:
         return change_finding(ports, team, a)
-    me = ports.session or die(ports, "set CODETEAM_SESSION to your session name")
+    me = ports.session or die(ports, f"set {env_name('CODETEAM_SESSION')} to your session name")
     in_feature, pending = finding_work_orders(team, a.feature, a.wo or [], me, ports=ports)
     backlog = backlog_finding(team, a, me, ports=ports)
-    # validate_finding reports a missing --kind; until then an absent kind is not a security finding.
     security = getattr(a, "kind", None) == "security"
     if security:
-        # Rule 12: a security finding is recorded and raised whatever the review state of the feature's work it names.
         rows = review_records(team, ports=ports)
         in_feature |= {wo for wo in a.wo or [] if (wo in rows and rows[wo].get("feature", wo) == a.feature)
                        or ((rec := landed_rec(team, wo, ports=ports)) and feature_of(rec) == a.feature)}
-    # A work order outside the feature's review that is landed, sent back, or held by its set is refused by name.
     named = [] if backlog or security else [line for wo in a.wo or [] if wo not in in_feature
                                                         if (line := review_refusal(team, wo, ports=ports))]
     if named:

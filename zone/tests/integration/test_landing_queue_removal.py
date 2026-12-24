@@ -109,7 +109,8 @@ def test_conflict_notice_and_bounce_file(shared_files, lab, causes, landed, pres
 @pytest.mark.parametrize("fail", [True, False])
 def test_retirement_commits_complete_record_before_removing_original(shared_files, monkeypatch, fail):
     team, ports = review_case(shared_files)
-    rec = dict(wo="w", zone="A", tree="/gone", branch="wo/A/w")
+    ports.git_history = SimpleNamespace(worktrees=lambda repo: [])
+    rec = dict(wo="w", zone="A", tree=str(team.root / "wo/A/w"), branch="wo/A/w")
     team.save_wo(rec)
     monkeypatch.setattr(commands, "git", Mock(return_value=SimpleNamespace(stdout="tip")))
     args = SimpleNamespace(wo="w", force=False, reason="done")
@@ -129,10 +130,13 @@ def test_retirement_commits_complete_record_before_removing_original(shared_file
 @pytest.mark.parametrize("queued", [True, False])
 def test_retire_keeps_queued_or_untracked_work(shared_files, monkeypatch, queued, capsys):
     team, ports = review_case(shared_files)
-    shared_files.ensure_folder(team.repo)
-    shared_files.write_text(team.repo / ".git", "gitdir: work")
-    shared_files.write_text(team.repo / "new_work.py", "work")
-    rec = dict(wo="w", zone="A", tree=str(team.repo))
+    tree = team.root / "wo/A/w"
+    ports.git_history = SimpleNamespace(worktrees=lambda repo: [
+        SimpleNamespace(path=str(tree), branch="refs/heads/wo/A/w")])
+    shared_files.ensure_folder(tree)
+    shared_files.write_text(tree / ".git", "gitdir: work")
+    shared_files.write_text(tree / "new_work.py", "work")
+    rec = dict(wo="w", zone="A", tree=str(tree))
     team.save_wo(rec)
     if queued:
         ports.save_record(team.dir / "queue/first.json", {"wos": ["w"]})
@@ -142,11 +146,11 @@ def test_retire_keeps_queued_or_untracked_work(shared_files, monkeypatch, queued
     with pytest.raises(SystemExit):
         commands.cmd_wo_retire(team, SimpleNamespace(wo="w", force=False), ports=ports)
     assert ("land-cancel" if queued else "new_work.py") in capsys.readouterr().err
-    assert team.wo("w") == rec and shared_files.read_text(team.repo / "new_work.py") == "work"
+    assert team.wo("w") == rec and shared_files.read_text(tree / "new_work.py") == "work"
     if queued:
         status.assert_not_called()
     else:
-        status.assert_called_once_with(ports, team.repo, "status", "--porcelain", "--untracked-files=normal")
+        status.assert_called_once_with(ports, tree, "status", "--porcelain", "--untracked-files=normal")
 
 
 def test_landed_entry_is_removed_and_unknown_order_is_set_aside(shared_files, capsys):

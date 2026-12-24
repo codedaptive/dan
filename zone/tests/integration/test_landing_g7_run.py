@@ -1,0 +1,147 @@
+# codechi:test zit
+
+import json
+from functools import partial
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+from dan.fakes.ccjin import Check, FakeJin
+from dan.fakes.team import RequestTeam
+from dan.integration.keep_stage2_records import keep_stage2_records
+from dan.landing.checks import g7
+from dan.landing.folders.failed_ids import failed_ids
+from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
+from dan.model.process import Result
+from dan.testing.g7_marker import g7_marker
+from dan.testing.landing_folders import folder_case
+
+
+@pytest.fixture
+def case():
+    ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
+    team = RequestTeam(ports)
+    ports.keep_stage2_records = partial(keep_stage2_records, ports=ports)
+    team.lab = False
+    team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp", "GROUP": "old", "CODETEAM_TEST_GROUP": "old"}}
+    ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
+    ports.jin.files["src"] = "ok"
+    return ports, team
+
+
+@pytest.mark.parametrize("scenario", ["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between"],
+                         ids=["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between"])
+def test_g7_run_plans_missing_steps(case, capsys, scenario):
+    ports, team = case
+    ports.pid = g7_marker(ports, "live")["g7_pid"]
+    team.m["land"].update({"jin": 0, "check": "", "test_owners": "test-owners.json"})
+    team.zones = {"app": []}
+    team.files.write_text(team.repo / "test-owners.json", json.dumps({"lanes": {"app": []}}))
+    ports.rit_roots = Mock()
+    path = team.dir / LANDING_FILE
+    changed = [] if scenario == "empty-plan" else ["README.md"]
+    record = {
+        "time": "t",
+        "base": "origin",
+        "position": "tip",
+        "changed": changed,
+        "batch": [{"changed": changed}],
+    }
+    team.save_record(path, record)
+    planned = [{"step": "app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; run tests\n)"}]
+    runs = []
+
+    def shell(invocation):
+        runs.append(invocation)
+        if scenario == "runs-and-fails":
+            return 0, Result(1)
+        return 0, Result(0, b"zone-test: PASS (exit 0, 1.0s); record .test-record-0271a3d94d89.json\n")
+
+    ports.proc.programs["/bin/sh"] = shell
+    if scenario in ("plans-and-runs", "runs-and-fails"):
+        ports.zone_steps = lambda *args, **kwargs: [("app", "run tests")]
+    elif scenario == "changed-between":
+        def zone_steps(*args, **kwargs):
+            changed_record = json.loads(ports.files.read_text(path))
+            changed_record["time"] = "later"
+            team.save_record(path, changed_record)
+            return [("app", "run tests")]
+
+        ports.zone_steps = zone_steps
+
+    with pytest.raises(SystemExit) as stop:
+        g7.cmd_g7_run(ports, team, None)
+
+    row = json.loads(ports.files.read_text(path))
+    if scenario == "plans-and-runs":
+        assert stop.value.code == 0
+        assert row.get("g7") == planned and row.get("g7_failed") == []
+        assert runs[0].cwd == team.root / INTEGRATION_FOLDER
+        assert runs[0].argv == ("/bin/sh", "-c", planned[0]["command"])
+        assert capsys.readouterr().out.splitlines()[-1] == "g7-run: 1 of 1 steps passed"
+        assert row["g7_result"] == {
+            "steps": [{"step": "app", "outcome": "PASS", "records_missing": [".test-record-0271a3d94d89.json"]}],
+            "passed": 1, "failed": 0,
+        }
+    elif scenario == "runs-and-fails":
+        assert stop.value.code == 3
+        assert row.get("g7_failed") == ["app"]
+        assert row["g7_result"] == {
+            "steps": [{"step": "app", "outcome": "FAIL"}], "passed": 0, "failed": 1,
+        }
+    elif scenario == "empty-plan":
+        assert stop.value.code == 0
+        assert row.get("g7") == [] and "g7_started" not in row
+        assert capsys.readouterr().out.splitlines()[-1] == "g7-run: no G7 steps wait"
+    else:
+        assert stop.value.code == 3
+        assert "g7-run: the waiting landing changed" in capsys.readouterr().err
+        assert "g7" not in row and not runs
+
+
+@pytest.mark.parametrize("outcome,code,missing", [
+    pytest.param("PASS", 0, False, id="passed-record"),
+    pytest.param("FAIL", 1, False, id="failed-record"),
+    pytest.param("PASS", 0, True, id="missing-record"),
+])
+def test_g7_run_keeps_evidence_per_candidate(case, outcome, code, missing):
+    ports, team = case
+    ports.pid = g7_marker(ports, "live")["g7_pid"]
+    team.m["land"].update({"jin": 0, "check": "", "test_owners": "test-owners.json"})
+    team.zones = {"app": []}
+    team.files.write_text(team.repo / "test-owners.json", json.dumps({"lanes": {"app": []}}))
+    ports.zone_steps = lambda *args, **kwargs: [("app", "run tests")]
+    ports.rit_roots = Mock()
+    folder = team.root / INTEGRATION_FOLDER
+    ports.files.ensure_folder(folder)
+    path = team.dir / LANDING_FILE
+
+    def shell(invocation):
+        if not missing:
+            record = {"result": outcome, "time": time, "log": ".test-record-0271a3d94d89.log"}
+            ports.files.write_text(folder / ".test-record-0271a3d94d89.json", json.dumps(record))
+            ports.files.write_text(folder / ".test-record-0271a3d94d89.log", content)
+        return 0, Result(code, f"zone-test: {outcome} (exit {code}); record .test-record-0271a3d94d89.json\n".encode())
+
+    ports.proc.programs["/bin/sh"] = shell
+    results = []
+    for position, time, content in [("1111111111aaaa", "first", "FAILED tests/test_app.py::test_first\n"),
+                                    ("2222222222bbbb", "second", "FAILED tests/test_app.py::test_second\n")]:
+        team.save_record(path, {"time": time, "position": position, "base": "origin",
+                                "changed": ["README.md"], "batch": [{"changed": ["README.md"]}]})
+        with pytest.raises(SystemExit) as stop:
+            g7.cmd_g7_run(ports, team, None)
+        assert stop.value.code == (3 if code else 0)
+        results.append(json.loads(ports.files.read_text(path))["g7_result"]["steps"][0])
+
+    if missing:
+        assert results == [{"step": "app", "outcome": "PASS", "records_missing": [".test-record-0271a3d94d89.json"]}] * 2
+    else:
+        for result, key, time, test in zip(results, ("g7-1111111111", "g7-2222222222"), ("first", "second"),
+                                           ("test_first", "test_second")):
+            assert result["step"] == "app" and result["outcome"] == outcome
+            assert len(result["records"]) == 1
+            assert Path(result["records"][0]).parent == team.dir / "stage2-records" / key
+            kept = json.loads(ports.files.read_text(result["records"][0]))
+            assert (kept["result"], kept["time"]) == (outcome, time)
+            assert failed_ids(ports, folder, [result]) == ([f"tests/test_app.py::{test}"] if code else [])

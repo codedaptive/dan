@@ -16,8 +16,8 @@
 - Rebase overlap contains only files both sides changed, excluding root Jin output — tests/unit/test_land_folders_effects.py::test_rebase_touch_intersects_only_changed_work_files
 - Reject incomplete or unresolved Ting results before selecting checks — tests/unit/test_land_folders_effects.py::test_incomplete_reach_cannot_pick_rebase_checks
 - Receipts replay creates, changes and deletes files idempotently — tests/unit/test_land_folders_effects.py::test_receipts_replay_twice
-- Zone refresh retries release the run lock before waiting — tests/unit/test_land_folders_cmd_zit.py::test_zit_folder_refresh_waits_outside_lock
-- A ZIT records its tested tip, left-out paths and receipts — tests/unit/test_land_folders_cmd_zit.py::test_zit_ccwuji_commits_receipts
+- Zone refresh retries release the run lock before waiting — zone/tests/integration/test_land_folders_cmd_zit.py::test_zit_folder_refresh_waits_outside_lock
+- A ZIT records its tested tip, left-out paths and receipts — zone/tests/integration/test_land_folders_cmd_zit.py::test_zit_ccwuji_commits_receipts
 - ZIT prints summaries from fresh records and preserves test timing order — tests/unit/test_land_folders_validation.py::test_step_results_reach_slow_tests_in_order, tests/unit/test_land_folders_validation.py::test_worked_log_example_prints_only_test_summaries
 - Zone cleanup retires records only after removal succeeds — tests/unit/test_land_folders_remove_joined.py::RemoveJoinedTests::test_zit_pass_retires_both_records
 - Use a folder graph unless absent or Ting-only — tests/unit/test_land_review_index_root.py::test_index_root
@@ -37,16 +37,16 @@
 - G4 checks freshness before running the selected checks — tests/unit/test_land_folders_g4.py::test_check_selection_and_freshness_precede_run
 - A missing lane manifest stops the run before any receipt operation — tests/unit/test_land_folders_g4.py::test_missing_lane_manifest_prevents_any_receipt_operation
 - Selecting nothing fails when the zone owns integration tests — tests/unit/test_land_folders_g4.py::test_empty_selection_fails_only_with_integration_files
-- Sparse requests expand dependencies and omit duplicate roots — tests/unit/test_landing_interrupted_work.py::test_sparse_request_expands_dependencies_and_deduplicates_root_files
+- Sparse requests expand dependencies and omit duplicate roots — zone/tests/integration/test_landing_interrupted_work.py::test_sparse_request_expands_dependencies_and_deduplicates_root_files
 - Rejoining keeps the prior boundary only for work already on the zone, excluding partner history — tests/unit/test_land_folders_ccwuji_join.py::test_rejoin_excludes_partner_history
 - A carried tool check names the previous tree and requires the same own diff — zone/tests/integration/test_land_folders_ccwuji_join.py::test_carry_requires_same_own_diff
 - A clean partner move preserves a pass only outside the unchanged zone’s scope — tests/unit/test_land_folders_ccwuji_join.py::test_partner_move_preserves_pass_only_outside_zone
-- A set run restores its zone before releasing the lock and refuses a pass if restoration fails — tests/unit/test_land_folders_cmd_zit.py::test_set_refresh_and_restore_hold_one_lock
+- A set run attempts to restore its zone before releasing the ZIT lock. If a held Wuji lock blocks the restore, it retries after releasing the ZIT lock. A wait that reaches the team's lock-wait deadline (30 min by default) writes one fault line naming the holder at that point, or the last holder seen when the attempt at or past the deadline succeeds, and keeps waiting. A shorter wait writes none. In either case the pass stands. A lasting non-lock refusal after green tests is a tool fault (one fault line, exit 5), not a failed ZIT — zone/tests/integration/test_land_folders_cmd_zit.py::test_set_refresh_and_restore_hold_one_lock
 - Expand tracked check covers once against the requested commit — tests/unit/test_land_folders_zone_folder_paths.py::test_covered_paths_are_expanded_once_on_the_request_commit
 - Explicit cuts still include dependencies, lockfiles and build scripts — tests/unit/test_land_folders_zone_folder_paths.py::test_locked_build_keeps_dependencies_and_root_inputs
 - Orchestrator checks exclude configured vendor roots — tests/unit/test_land_folders_validation.py::test_orc_skips_only_configured_vendor_roots
-- Cleanup skips torn or vanished records and propagates access errors — tests/unit/test_landing_interrupted_work.py::test_cleanup_skips_only_missing_or_torn_records
-- Failed retirement leaves the live request intact — tests/unit/test_landing_interrupted_work.py::test_retirement_saves_before_removing_live_record
+- Cleanup skips torn or vanished records and propagates access errors — zone/tests/integration/test_landing_interrupted_work.py::test_cleanup_skips_only_missing_or_torn_records
+- Failed retirement leaves the live request intact — zone/tests/integration/test_landing_interrupted_work.py::test_retirement_saves_before_removing_live_record
 - Disabled join and ZIT commands refuse before reading a request — tests/unit/test_landing_request_guards.py::test_disabled_folder_commands_refuse_before_reading_request
 - Join preserves sparse work and changes to Jin team records — tests/unit/test_landing_request_guards.py::test_join_protects_sparse_changes_and_jin_records
 - Forced removal saves unsaved work before cleaning and preserves edits if the write fails — zone/tests/integration/test_landing_folder_removal.py::test_force_saves_before_cleaning
@@ -67,7 +67,7 @@
 - Prove the request against the locked zone tip after each clean move — tests/unit/test_landing_proof.py::test_join_proves_each_moved_tree_before_join
 - Keep a refused request in its folder — tests/unit/test_landing_proof.py::test_refused_request_stays_in_its_folder
 - Keep only Jin result IDs as G4 evidence — tests/unit/test_landing_proof.py::test_g4_log_carries_ids_only
-- Retain partner order in a landing set — tests/unit/test_landing_publish_moves.py::test_landing_set_keeps_partner_order
+- Retain partner order in a landing set — zone/tests/integration/test_landing_publish_moves.py::test_landing_set_keeps_partner_order
 - Cut and widen expand Jin 1 inputs against the requested revision — tests/unit/test_jin_request_inputs.py::test_sparse_inputs_follow_the_checked_revision
 - Jin 2 skips receipt check discovery — tests/unit/test_jin_request_inputs.py::test_jin_two_does_not_use_legacy_inputs
 - Join refuses a partially checked out run directory even on a retry — tests/unit/test_jin_request_inputs.py::test_join_refuses_partial_run_directory

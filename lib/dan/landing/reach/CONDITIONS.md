@@ -1,4 +1,4 @@
 - Zone membership follows directory and glob ownership — tests/unit/test_landing_touches_zone.py::test_touches_zone_globs_and_directories
-- An empty file set does not qualify as documents only — tests/unit/test_landing_stages.py::test_stage_decisions
-- A declared dependency reaches direct callers unless the team selects the full chain — tests/unit/test_landing_reach.py::test_declared_dependencies
-- An unknown lock delta runs all zones present in the tree — tests/unit/test_landing_reach.py::test_unscoped_lock_uses_base_and_unknown_answer_runs_present_zones
+- An empty file set does not qualify as documents only — zone/tests/integration/test_landing_stages.py::test_stage_decisions
+- A declared dependency reaches direct callers unless the team selects the full chain — zone/tests/integration/test_landing_reach.py::test_declared_dependencies
+- An unreadable Cargo.lock present in the tree runs every present zone and logs the tool fault once per stored folder and reason, with a base or without. A lock absent from the tree reaches no zone — zone/tests/integration/test_landing_reach.py::test_unscoped_lock_reach

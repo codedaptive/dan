@@ -6,16 +6,17 @@ import dan.landing.approval.storage as approval_storage
 import dan.landing.approval.verify as approval_verify
 import dan.landing.landing.blast as landing_blast
 import dan.landing.landing.documentation as landing_documentation
+import dan.landing.landing.integration as landing_integration
 import dan.landing.moves.locks as moves_locks
 from dan.landing.approval.records import approval_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
 from dan.landing.land_files import (
     INTEGRATION_FOLDER,
 )
-from dan.landing.reach.dependencies import reach
+from dan.landing.reach.dependencies import reach_with_unplaced
 from dan.landing.reach.paths import changed_files
 from dan.landing.records.notices import ready_to_builder
-from dan.landing.shared.commands import out
+from dan.landing.shared.commands import die, out
 from dan.paths.testfile_rules import is_test_file
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -32,7 +33,9 @@ DOCS_SUBJECT = "docs: follow squash "
 def docs_seat_squash(ports: LandingPorts, team: Team, zone: str, subjects: list[str], made) -> bool:
     """Approve the zone's squash made (SPEC v5.5 §26 step 3) when its members' subjects are all docs-seat commits, it
     is comment-only and it would merge onto integration cleanly: save the approval as "docs-seat" under the approvals
-    lock, print it and send the builder READY to land it now. True when it approved."""
+    lock, print it and send the builder READY to land it now. True when it approved. Under that lock the zone's current
+    squash commit is read again (zone_squash_commit); when it is no longer made's, exit 5 naming the zone, made's commit
+    and the current one, with nothing approved."""
     commit = made.commit_id
     if not subjects or not all(subject.startswith(DOCS_SUBJECT) for subject in subjects):
         return False
@@ -41,6 +44,9 @@ def docs_seat_squash(ports: LandingPorts, team: Team, zone: str, subjects: list[
     if not ports.history.would_merge(team.repo, team.integration, commit, f"would-merge check {made.change_id}").clean:
         return False
     with moves_locks.approvals_lock(ports, team):
+        current = landing_integration.zone_squash_commit(ports, team, zone)
+        if current != commit:
+            die(ports, f"not approved: {zone}'s squash moved from {commit} to {current or 'no squash'}")
         approval_storage.save_approval(
             ports, team, zone, commit, "docs-seat", approval_storage.approved_commit(ports, team, zone)
         )
@@ -83,8 +89,9 @@ def crosses_zones(ports: LandingPorts, team: Team, zone: str, commit: str) -> bo
         return False
     folder = team.root / INTEGRATION_FOLDER
     tree = folder if ports.files.exists(folder) else team.repo
-    zones = reach(ports, team, tree, changed_files(ports, tree, f"{commit}^", commit), base=f"{commit}^")
-    return any(other != zone for other in zones)
+    base = f"{commit}^"
+    zones, unplaced = reach_with_unplaced(ports, team, tree, changed_files(ports, tree, base, commit), base=base)
+    return bool(unplaced) or any(other != zone for other in zones)
 
 
 def landing_when(ports: LandingPorts, team: Team, zone: str, commit: str) -> str:

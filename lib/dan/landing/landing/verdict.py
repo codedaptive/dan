@@ -13,6 +13,8 @@ from dan.landing.checks.held_failure import held_failure
 from dan.landing.folders.guards import jj_failures, require_seat, require_v55
 from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing.fail_tool_fault import fail_tool_fault
+from dan.landing.landing.g7_refused_hold import g7_refused_hold
+from dan.landing.landing.require_intact import require_intact
 from dan.landing.landing.workspace import Lock
 from dan.landing.records.evidence import wuji_published
 from dan.landing.shared.commands import CONFLICT, die
@@ -25,6 +27,7 @@ _NO_FAILURE = "fail: G7's record names no failure by test; run g7-run, then give
 
 
 def _check_verdict(ports: LandingPorts, what: str, rec: dict, a, uses_jin: bool) -> None:
+    g7_refused_hold(ports, what, rec, uses_jin)
     if a.verdict == "fail":
         if uses_jin and ("g7_tested" in rec or not rec.get("g7_jin_failed")):
             die(ports, f"{what} {_NO_FAILURE}", CONFLICT)
@@ -52,7 +55,8 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
     Exit 0 done, 2 a fail without recorded failures or naming a failure Jin did not record, refused
     before anything moves (SPEC v5.5 §11 "A fail that names no failure"), 3 publish refused (base moved, or a member
     sent back, withdrawn or reworked after it landed) or the finish of a published landing refused (above), 5
-    refused: among them a pass on a record marked "g7_check_again" unless g7-run ran its steps and none failed
+    refused: either verdict on a non-Jin landing with refused G7 steps until fixed and rerun, or
+    a pass on a record marked "g7_check_again" unless g7-run ran its steps and none failed
     ("g7_failed" == []), and a pass on a record marked "added" (land-change --all added squashes to the batch) unless
     a g7-run started at or after the add ran its steps ("g7_started" not before "added", and "g7_failed" saved) or
     the batch has no G7 step; each
@@ -73,7 +77,10 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
     (moves_after_lock). The first move failure is raised after the rest ran: exit 1 for a library, value or OS error
     (move_published_zones), else the error itself; the publish stands.
     Under the landing lock, before anything else, require_seat lets only the integrator's session and a run with no
-    session give it; any other is refused, exit 5."""
+    session give it; any other is refused, exit 5.
+    Right after the record is read, require_intact refuses the verdict, exit 5, naming any members no longer on
+    integration. A live G7 keeps the record unchanged. Otherwise the record is removed when none remain, or
+    shortened and marked "added" so its G7 steps must run afresh. land-change --all stages the dropped members again."""
     what = "land-verdict" if a.change is None else f"land-verdict {a.change}"
     require_v55(ports, "land-verdict", team)
     with moves_publish.moves_after_lock(ports, team), Lock(ports, team):
@@ -83,6 +90,7 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
             die(ports, f"{what}: no landing waits for a verdict")
         text = ports.files.read_text(path)
         rec = json.loads(text)
+        require_intact(ports, team, what, rec)
         _check_verdict(ports, what, rec, a, jin2(team.m))
         with jj_failures(ports, what):
             if a.change is not None:

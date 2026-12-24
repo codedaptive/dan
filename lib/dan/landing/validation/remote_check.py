@@ -1,9 +1,4 @@
-# ---------------------------------------------------------------- Stage 6 validation in a permanent clone
-#
-# [land.alphallm] host, path, suite and toolchain select a remote tier, with shell, distro and toolchain_fp for one
-# reached through WSL (tier_host); [land.validate] selects a local tier.
-# Push the commit into refs/codeteam/check/<first 12 hash characters> and run land-check there. Stage 6 records per-test outcomes
-# in validation-results.jsonl; migrate check keeps its own results.jsonl rows.
+from dan.paths.env_name import env_name
 
 REMOTE_CHECK = r"""#!/bin/sh
 # codeteam land-check (installed by codeteam-land alpha-install): validation on one landing hash.
@@ -29,8 +24,11 @@ git checkout -q -f --detach "$h" && git clean -q -fd $build $keep &&
   git clean -q -fdx $build -e DerivedData $keep -- ':(glob)**/__pycache__/' ':(glob)**/*.pyc' || {
   printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
 t0=$(date +%s)
-mkdir -p "$HOME/land-check-logs"
-log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"
+if [ -z "$LAND_LOGS" ]; then
+  printf '{"hash":"%s","result":"error","detail":"LAND_LOGS is not set"}\n' "$h"; exit 2
+fi
+mkdir -p "$LAND_LOGS"
+log="$LAND_LOGS/${LAND_LOG:-$h}.log"
 hung=$(mktemp)
 # A background job in non-interactive sh starts with SIGINT ignored, and `trap` cannot reset it. CPython ignores SIGPIPE
 # and SIGXFSZ at startup. python resets all three, then execs the suite in this pid, so the watcher and `wait` follow it.
@@ -45,8 +43,8 @@ import sys
 import time
 
 pid = int(sys.argv[1])
-window = float(os.environ.get("CODETEAM_HANG_WINDOW", "600"))
-pct = float(os.environ.get("CODETEAM_HANG_CPU_PCT", "1"))
+window = float(os.environ.get("@HANG_WINDOW@", "600"))
+pct = float(os.environ.get("@HANG_CPU_PCT@", "1"))
 
 def snapshot():
     rows = {}
@@ -118,4 +116,6 @@ else
 fi
 printf '{"hash":"%s","result":"%s","seconds":%s,"tail":"%s"%s}\n' "$h" "$r" "$(( $(date +%s) - t0 ))" "$tail_" "$extra"
 rm -f "$hung"
-"""
+""".replace("@HANG_WINDOW@", env_name("CODETEAM_HANG_WINDOW")).replace(
+    "@HANG_CPU_PCT@", env_name("CODETEAM_HANG_CPU_PCT")
+)

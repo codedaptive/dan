@@ -4,6 +4,7 @@ import json
 
 from dan.landing.shared.commands import now
 from dan.landing.shared.records import open_records
+from dan.landing.shared.tool_made import tool_made
 from dan.ports.landing import LandingPorts
 
 from .findings import close_named_fixes, findings_path
@@ -104,7 +105,7 @@ def after_landing(team, recs, *, ports: LandingPorts):
     if not ra(team)["enabled"]:
         return
     for rec in recs:
-        if rec.get("made_by") == "codeteam-land":
+        if tool_made(rec.get("made_by")):
             continue
         fr = load_feature(team, feature_of(rec), ports=ports)
         fr["landed"].append({"wo": rec["wo"], "zone": rec["zone"], "hash": rec.get("landed_commit"), "time": now(ports),

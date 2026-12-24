@@ -1,5 +1,5 @@
 - Each invocation gets independent team, reservation, counter and Jin services — tests/program/test_land_namespace.py::test_land_namespace
-- A plan dispatches without creating a team directory — tests/unit/test_landing_jobs.py::test_plan_dispatch_is_read_only
+- A plan dispatches without creating a team directory — zone/tests/integration/test_landing_jobs.py::test_plan_dispatch_is_read_only
 
 - The command table matches every verb in the landing parser — tests/program/test_land_namespace.py::test_land_namespace
 - A G4 receipts-only commit writes the exact bytes and passes its paths to Wuji — tests/program/test_land_folders.py::test_g4_replay_and_commit

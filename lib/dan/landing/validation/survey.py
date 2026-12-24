@@ -8,6 +8,7 @@ from dan.landing.shared.commands import git, now
 from dan.ports.landing import LandingPorts
 
 from .history import validation_rows
+from .remote_log import remote_log
 from .tier import ssh
 
 SLOW_RE = re.compile(r"^(?P<path>[^:\s]+\.swift):(?P<line>\d+):(?P<col>\d+): warning: (?P<what>.+?) took (?P<ms>\d+)ms to type-check")
@@ -68,7 +69,7 @@ def slow_report(ports: LandingPorts, team, a, h):
     """The slow-compile survey of one validation run on alphallm: every Swift function or expression over [land.alphallm]
     slow_ms, from the run's log; written to <team>/land/slow-compile.md (worst first, one row per site) and, when
     sites are new to the code (slow_new), a NOTE to the orchestrator. Code to review for compile speed, not failures."""
-    r = ssh(ports, a, f"grep -h 'ms to type-check' ~/land-check-logs/{h}.log 2>/dev/null | sort -u", timeout=300)
+    r = ssh(ports, a, f"{remote_log(ports, team, h)}grep -h 'ms to type-check' \"$f\" 2>/dev/null | sort -u", timeout=300)
     sites = {}
     root = a["path"].rstrip("/").replace("~", "")
     for line in r.stdout.splitlines():

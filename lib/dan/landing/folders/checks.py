@@ -1,32 +1,44 @@
 from __future__ import annotations
 
-import json
 import sys
-from errno import ENOENT
 from pathlib import Path
 
 from dan.landing.checks.context import tool_check_base
 from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash
+from dan.landing.folders.set_source import set_source
+from dan.landing.folders.set_tool_check import set_tool_check
 from dan.landing.folders.tool_check_refusal import tool_check_refusal
+from dan.landing.folders.tool_check_rows import tool_check_rows
 from dan.landing.shared.commands import GATE, git, now
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
 def require_tool_check(ports: LandingPorts, team: Team, rec: dict) -> dict:
-    row = passing_tool_check(ports, team, rec, report_failure=True)
+    row = request_tool_check(ports, team, rec, report_failure=True)
     if row is None:
         sys.exit(GATE)
     return row
 
 
-def passing_tool_check(ports: LandingPorts, team: Team, rec: dict, *, report_failure: bool = False) -> dict | None:
+def request_tool_check(ports: LandingPorts, team: Team, rec: dict, *, report_failure: bool = False) -> dict | None:
+    if record_set := set_source(ports, team, rec):
+        return set_tool_check(ports, team, rec, record_set, report_failure=report_failure)
+    return passing_tool_check(ports, team, rec, report_failure=report_failure)
+
+
+def passing_tool_check(
+    ports: LandingPorts, team: Team, rec: dict, *, key: dict | None = None, report_failure: bool = False
+) -> dict | None:
+    """The newest tool-check row for the request folder's HEAD^{tree} when its exit is 0, else None (printing why
+    with report_failure). With key, the row counts only when key's rules_hash and cctao_version are known and the
+    row's rules_hash, cctao_version and added_lines equal key's."""
     tree = Path(rec["tree"])
     head = git(ports, tree, "rev-parse", "HEAD^{tree}").stdout.strip()
-    rows = _rows(ports, team.dir / "checks" / f"{rec['wo']}.jsonl")
+    rows = tool_check_rows(ports, team, rec["wo"])
     row = next((row for row in reversed(rows) if row.get("tree") == head), None)
-    if row is not None and row.get("exit") == 0:
+    if row is not None and row.get("exit") == 0 and (key is None or _key_matches(row, key)):
         return row
     if report_failure:
         print(f"join {rec['wo']}: {tool_check_refusal(head, row, rows)}; run codeteam-land {team.manifest} "
@@ -34,34 +46,21 @@ def passing_tool_check(ports: LandingPorts, team: Team, rec: dict, *, report_fai
     return None
 
 
-def _rows(ports: LandingPorts, path: Path) -> list[dict]:
-    """The JSON object lines of path, in file order; none when it is missing."""
-    try:
-        lines = ports.files.read_text(path).splitlines()
-    except OSError as exc:
-        if exc.errno != ENOENT:
-            raise
-        return []
-    rows = []
-    for line in lines:
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
+def _key_matches(row: dict, key: dict) -> bool:
+    return (key["rules_hash"] is not None and key["cctao_version"] is not None
+            and all(row.get(name) == key[name] for name in ("rules_hash", "cctao_version", "added_lines")))
 
 
 def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict | None) -> bool:
-    """Return False immediately when there is no row to carry from an off-merge folder.
+    """Return False immediately when there is no row to carry from an off-merge folder, or when the row is a set
+    row (it holds a "composition"): a replay is a new pin, so a set row is never carried.
     After a join that moved the request folder with no conflicts and saved rec with its new zone_boundary: when
     the stable own patch IDs match (or own_diff matches for rows without own_patch), append a row for the
     folder's new HEAD (folder, tree, commit and time now, row's mode when it has one, "carried_from" row's tree)
     to the work order's tool-check record
     (append_tool_check) and return True. Otherwise nothing is appended and it returns False: the own diff changed, or
     the row could not be read or written, which also prints one stderr line. A rebase-only join skips this step."""
-    if row is None:
+    if row is None or "composition" in row:
         return False
     tree = Path(rec["tree"])
     try:

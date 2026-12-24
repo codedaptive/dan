@@ -13,6 +13,7 @@ from dan.landing.shared.commands import now
 from dan.landing.validation.check import check_at
 from dan.landing.validation.disk import disk_check
 from dan.landing.validation.history import validation_rows
+from dan.landing.validation.kept_log import kept_log
 from dan.landing.validation.land_check_fault import land_check_fault
 from dan.landing.validation.outcomes import validation_test_rows
 from dan.landing.validation.reruns import sort_failures
@@ -20,7 +21,6 @@ from dan.landing.validation.tool_fault_notice import tool_fault_notice
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.review.findings import validation_log
 
 
 def failing_names(tests: list[dict]) -> set[str]:
@@ -66,8 +66,8 @@ def _land_probe(ports: LandingPorts, team: Team, a: dict, c: str) -> tuple[dict,
                 "creator",
                 "NOTE",
                 f"codeteam {team.manifest.stem}: a bisect's validation run at {c[:10]} ended {first}, and its "
-                f"rerun ended {res['result']}; logs: {validation_log(a, c)} and "
-                f"{validation_log(a, log)}. Nothing is filed for it and the bisect stopped.",
+                f"rerun ended {res['result']}; logs: {kept_log(ports, team, a, c)} and "
+                f"{kept_log(ports, team, a, log)}. Nothing is filed for it and the bisect stopped.",
             )
     tests = validation_test_rows(ports, team, a, log, res)
     if res["result"] not in ("fail", "hung"):

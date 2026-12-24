@@ -7,7 +7,7 @@ from unittest.mock import patch
 import dan.landing.validation.changes as subject
 import pytest
 from dan.testing.landing_jobs import isolate
-from land_review_cases import review_ports  # noqa: F401
+from dan.testing.landing_review import review_ports  # noqa: F401
 
 
 @pytest.mark.parametrize("v55", [False, True])
@@ -46,10 +46,12 @@ def test_folder_reaching_tests(ports, name, zone, reached, expected):
 )
 def test_zone_reach_and_orchestrator(ports, zone, reached, expected):
     team = SimpleNamespace(c=lambda key, default: default)
-    with patch.object(ports, "validation_zone", return_value=zone), patch.object(ports, "reach", return_value=reached):
+    with patch.object(ports, "validation_zone", return_value=zone), patch.object(
+        ports, "reach_with_unplaced", return_value=(reached, []), create=True
+    ):
         assert subject.touches_test(ports, team, "/tree", "case", ["src/a.py"]) is expected
 
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, subject, 'git', 'reach', 'validation_zone')
+    isolate(monkeypatch, subject, 'git', 'reach_with_unplaced', 'validation_zone')

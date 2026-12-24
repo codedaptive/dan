@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 from dan.landing.docs_pass import assessment
-from landing_cases import memory
+from dan.testing.landing_folders import memory
 
 
 def told(zones, recorded, reached, open_zones=()):

@@ -8,13 +8,14 @@ from unittest.mock import Mock
 import pytest
 from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
+from dan.failures.read_faults import read_faults
 from dan.landing.bisect import probes, search
 from dan.landing.positions import guard
 from dan.landing.review.findings import load_findings
-from dan.landing.shared.migration import stage_rows
 from dan.landing.validation import history, promotion, reservations, runner, target, tool_fault_notice, validate
 from dan.model.errors import JinError
 from dan.model.process import Result
+from dan.paths.fault_log import fault_log_path
 from dan.testing.landing_folders import folder_case
 from dan.testing.validation import validation_inputs
 
@@ -27,7 +28,8 @@ def ports():
 @pytest.fixture
 def team(ports):
     return SimpleNamespace(v55=True, m={}, manifest=Path("demo.toml"), dir=ports.root, repo=ports.root,
-                           integration="integration", landing="landing", lab=False, notify=Mock(), c=lambda k, d: d)
+                           root=ports.home / "devlop" / "team-demo", integration="integration", landing="landing",
+                           lab=False, notify=Mock(), c=lambda k, d: d)
 
 
 @pytest.mark.parametrize("first,last", [("broken", "broken"), ("unproven", "unproven"),
@@ -58,22 +60,32 @@ def test_repeated_incomplete_results_recorded_without_duplicate_notices(team, po
     assert history.last_validated([{"commit": "previous", "result": "pass"}, row]) == "previous"
 
 
-@pytest.mark.parametrize("log,result,detail,tests,passed,due", [
-    pytest.param("suite started\n", "could not run", "ran nothing: the suite recorded no test", [], False, True,
-                 id="ran-nothing"),
-    pytest.param("PASS t (1 s)\n", "pass", None, [{"name": "t", "result": "pass", "seconds": 1.0}], True, False,
+NO_STEP_LINES = ("no step lines: steps = true, but the suite command make validate printed no "
+                 "'PASS|FAIL|HUNG <name> (<N> s)' line")
+
+
+@pytest.mark.parametrize("where", ["new", "old"])
+@pytest.mark.parametrize("outcome,log,result,detail,tests,passed,due", [
+    pytest.param("pass", "suite started\nok\n", "toolchain", NO_STEP_LINES, [], False, False,
+                 id="plain-suite-passes"),
+    pytest.param("fail", "suite started\nFAILED\n", "toolchain", NO_STEP_LINES, [], False, False,
+                 id="plain-suite-fails"),
+    pytest.param("pass", "PASS t (1 s)\n", "pass", None, [{"name": "t", "result": "pass", "seconds": 1.0}], True, False,
                  id="ran-a-test"),
 ])
-def test_validate_one_steps_evidence(team, ports, monkeypatch, log, result, detail, tests, passed, due):
+def test_validate_one_steps_evidence(team, ports, monkeypatch, where, outcome, log, result, detail, tests, passed, due):
     monkeypatch.setattr(validate, "check_at", Mock(return_value={
-        "result": "pass", "time": "2026-12-21T00:00:00+00:00", "seconds": 1,
+        "result": outcome, "time": "2026-12-21T00:00:00+00:00", "seconds": 1,
     }))
+    monkeypatch.setattr(validate, "tell_bob", Mock())
+    monkeypatch.setattr(validate, "sort_failures", Mock())
     findings, blame = Mock(), Mock()
     monkeypatch.setattr(validate, "apply_validation_findings", findings)
     monkeypatch.setattr(validate, "bisect_blame", blame)
-    ports.files.ensure_folder(ports.home / "land-check-logs")
-    ports.files.write_text(ports.home / "land-check-logs" / "C.log", log)
-    validate.validate_one(ports, team, {"local": True, "steps": True}, "C")
+    folder = team.root / "creator" / "land-check-logs" if where == "new" else ports.home / "land-check-logs"
+    ports.files.ensure_folder(folder)
+    ports.files.write_text(folder / "C.log", log)
+    validate.validate_one(ports, team, {"local": True, "steps": True, "suite": "make validate"}, "C")
     rows = history.validation_rows(ports, team)
     assert len(rows) == 1
     assert rows[0]["commit"] == "C"
@@ -82,9 +94,77 @@ def test_validate_one_steps_evidence(team, ports, monkeypatch, log, result, deta
     assert rows[0]["tests"] == tests
     assert history.stage6_passed(rows, "C") is passed
     assert history.validate_due(rows, "C", ports.clock.now(), 3600) is due
+    assert team.notify.call_count == (0 if passed else 1)
     if not passed:
         findings.assert_not_called()
         blame.assert_not_called()
+
+
+@pytest.mark.parametrize("exit_code", [1, 3])
+def test_validate_one_records_jin_exit(team, ports, monkeypatch, exit_code):
+    team.m = {"land": {"jin": 2}}
+    answer = {"exit": exit_code, "remaining": ["check"], "tests": [], "refusal": None, "findings": [], "feedback": []}
+    monkeypatch.setattr(validate, "prove_commit", Mock(return_value=answer))
+    validate.validate_one(ports, team, {}, "C")
+    row = json.loads(ports.files.read_text(team.dir / "validation-results.jsonl"))
+    assert row.get("exit") == exit_code
+
+
+def test_validate_one_records_failed_jin_proof(team, ports, monkeypatch):
+    team.m = {"land": {"jin": 2, "v55": True}}
+    answer = {
+        "exit": 1, "inventory": 1, "answered": 1, "ran": 0, "remaining": 0,
+        "tests": [{"test": "suite::test_failure", "outcome": "fail", "result_id": "result-x",
+                   "answered": True, "disputed": False}],
+        "refusal": None, "findings": [], "feedback": [],
+    }
+    monkeypatch.setattr(validate, "prove_commit", Mock(return_value=answer))
+    monkeypatch.setattr(validate, "apply_validation_findings", Mock())
+    monkeypatch.setattr(validate, "bisect_blame", Mock(return_value=None))
+    validate.validate_one(ports, team, {"local": True}, "C")
+    rows = [json.loads(line) for line in ports.files.read_text(team.dir / "validation-results.jsonl").splitlines()]
+    assert len(rows) == 1
+    assert rows[0]["commit"] == "C"
+    assert rows[0].get("result") == "fail"
+    assert {test["name"]: test["result"] for test in rows[0]["tests"]} == {"suite::test_failure": "fail"}
+
+
+@pytest.mark.parametrize("result,tail,reason,expected", [
+    pytest.param("fail", "...|zone-test: REFUSED (exit 2); record {record}|REFUSED: tail text|...",
+                 "REFUSED: record text", "unproven", id="record"),
+    pytest.param("fail", "...|zone-test: REFUSED: type-check failed|...",
+                 "REFUSED: type-check failed", "unproven", id="no-record"),
+    pytest.param("pass", "...|zone-test: REFUSED (exit 2); record {record}|REFUSED: tail text|...",
+                 "REFUSED: record text", "unproven", id="pass-summary"),
+    pytest.param("pass", "...|REFUSED: type-check failed|...", "", "pass", id="pass-bare"),
+])
+def test_validate_one_refusal_is_unproven(monkeypatch, result, tail, reason, expected):
+    ports = folder_case(home=Path("/home/test"))
+    team = RequestTeam(ports)
+    team.lab = False
+    record = team.dir / "refused.json"
+    ports.files.write(record, json.dumps({"result": "REFUSED", "reason": "REFUSED: record text"}))
+    check = Mock(return_value={"result": result, "time": "now", "tail": tail.format(record=record)})
+    blame, findings = Mock(return_value={}), Mock()
+    monkeypatch.setattr(validate, "check_at", check)
+    monkeypatch.setattr(validate, "bisect_blame", blame)
+    monkeypatch.setattr(validate, "apply_validation_findings", findings)
+    row = validate.validate_one(ports, team, {"local": True, "path": team.repo}, "candidate123456")
+    assert row["result"] == expected
+    recorded = json.loads(ports.files.read_text(team.dir / "validation-results.jsonl"))
+    assert recorded["result"] == expected
+    check.assert_called_once()
+    if expected == "unproven":
+        assert reason in row["detail"] and reason in recorded["detail"]
+        blame.assert_not_called()
+        findings.assert_not_called()
+        faults = read_faults(ports.files, fault_log_path(ports.home), 0, float("inf"))
+        assert len(faults) == 1 and reason in faults[0].reason
+        assert len(team.notifications) == 1
+        to, kind, message = team.notifications[0]
+        assert (to, kind) == ("creator", "NOTE")
+        assert "tool fault at candidate1:" in message and reason in message
+        assert "rerun once" not in message
 
 
 @pytest.mark.parametrize("fault", ["jin-exit-4", "jin-error", "land-check-tail"])
@@ -346,22 +426,6 @@ def test_guard_records_only_guarded_moves_and_preserves_other_ref(team, ports, m
     assert guard.recorded_positions(ports, path) == {"refs/heads/main": "new", "refs/heads/integration": "synced"}
     team.integration = "main"
     assert guard.v55_refs(team) == ["refs/heads/main"]
-
-
-def test_move_requires_completed_recheck_and_tagged_evidence(ports, team, monkeypatch):
-    team.v55 = False
-    monkeypatch.setattr(target, "move_tip", Mock(return_value="T"))
-    monkeypatch.setattr(target, "out", Mock(return_value="T\nold"))
-    for rows in ([], [{"M": "T", "move": True}]):
-        monkeypatch.setattr(target, "read_recheck", Mock(return_value=rows))
-        assert target.stage6_target(ports, team) is None
-    row = {"commit": "T", "result": "pass"}
-    assert stage_rows(team, [row], "T") == []
-    assert stage_rows(team, [row, row | {"v54": True}], "T") == [row | {"v54": True}]
-    monkeypatch.setattr(promotion, "move_tip", Mock(return_value="T"))
-    monkeypatch.setattr(promotion, "ancestry", Mock(return_value=lambda *_: False))
-    with pytest.raises(promotion.PromotionRefused, match="before the v5.4 move-over"):
-        promotion.check_promotion(ports, team, "old")
 
 
 @pytest.mark.parametrize("bad", ["pass", "fail"])

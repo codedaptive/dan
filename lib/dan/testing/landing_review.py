@@ -1,10 +1,19 @@
 """Review team records live on the same fake disk as the queue and finding files."""
 import json
 import sys
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
+from dan.fakes.clock import FakeClock
+from dan.fakes.index_backup import MemoryBackup
 from dan.fakes.proc import FakeProc
+from dan.fakes.tool_command import FakeToolCommand
+from dan.model.errors import JjError
+from dan.paths.patterns import path_matches
+from dan.paths.sparse import uncovered_paths
 from dan.timefmt.stamp import stamp
 
 
@@ -33,7 +42,7 @@ def review_case(files):
     clock = files.clock
     ports = SimpleNamespace(error=lambda text: print(text, file=sys.stderr), emit=print, stderr=lambda: sys.stderr, environment=dict, files=files, clock=clock, proc=FakeProc(clock, files=files),
                             now=lambda: stamp(clock.now()), save_record=save_record, die=die, GATE=3,
-                            MADE_BY="Made-By: codeteam-land")
+                            MADE_BY="Made-By: ccdan land")
     return team, ports
 
 
@@ -44,3 +53,77 @@ def landing_set_log(members, *, named=True):
             for wo, commit in zip(orders, ("f47", "d5e", "e20", "db0", "d15"), strict=True)]
     rows.append({"promote": "f47", "to": "develop"})
     return "".join(json.dumps(row) + "\n" for row in rows)
+
+
+def _die(message, code=5):
+    print(message, file=sys.stderr)
+    raise SystemExit(code)
+
+
+@contextmanager
+def _failures(what):
+    try:
+        yield
+    except JjError as error:
+        _die(f"{what}: {error}", 1)
+
+
+@pytest.fixture(name="ports")
+def review_ports(shared_files):
+    clock = FakeClock()
+    proc = FakeProc(clock, files=shared_files)
+    workflow = SimpleNamespace(
+        uncovered_paths=lambda tree, paths, have, recorded, **kw: uncovered_paths(
+            paths, have, set(recorded), set(), **kw
+        )
+    )
+    return SimpleNamespace(
+        emit=print, stderr=lambda: sys.stderr, environment=dict, files=shared_files,
+        clock=clock,
+        proc=proc,
+        run_tool=FakeToolCommand(proc),
+        backup=MemoryBackup(shared_files),
+        workflow=workflow,
+        git_history=SimpleNamespace(sparse_paths=lambda repo: (".",)),
+        output=print,
+        error=lambda line: print(line, file=sys.stderr),
+        die=_die,
+        jj_failures=_failures,
+        CCTING_DB="tessera.db",
+        in_scope=lambda path, entry: entry in (".", "") or path_matches(path, entry),
+        zone_coordinator=lambda team, zone: team.c("orchestrator", "orc") if zone == "orc" else "Coord-" + zone,
+        slow_tests_path=lambda team: team.dir / "slow-tests.json",
+        runs_ccjin=lambda team: False,
+        finding_receipt=lambda team, args: {},
+        FindingsLock=lambda team: nullcontext(),
+        require_v55=Mock(),
+        tier_host=lambda tier: tier.get("shell"),
+        stage6_passed=lambda rows, commit: any(row["commit"] == commit and row["result"] == "pass" for row in rows),
+        **{
+            name: Mock(name=name, side_effect=AssertionError(f"unexpected {name}"))
+            for name in (
+                "git",
+                "now",
+                "owners",
+                "ra",
+                "save_approval",
+                "find_finding",
+                "load_slow_tests",
+                "load_findings",
+                "save_findings",
+                "save_record",
+                "check_at",
+                "validation_rows",
+                "validation_zone",
+                "reach",
+                "reaching_tests",
+                "agree_finding",
+                "update_finding",
+                "close_slow_followups",
+                "layer_violations",
+                "zone_folder_paths",
+                "local_load",
+                "ssh",
+            )
+        },
+    )

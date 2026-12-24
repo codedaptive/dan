@@ -2,7 +2,10 @@
 import json
 import shlex
 
-from dan.landing.shared.commands import MADE_BY, now, out
+from dan.landing.shared.commands import now, out
+from dan.landing.shared.tool_made import tool_made
+from dan.landing.shared.tool_trailer import tool_trailer
+from dan.paths.new_stored_names import NEW_STORED
 from dan.ports.landing import LandingPorts
 from dan.timefmt.stamp import Stamp, stamp
 
@@ -12,8 +15,8 @@ from .rereview import reviewer_ranges, stage3_reviewers
 
 
 def tool_made_reason(rec: dict, messages: list[str], *, ports: LandingPorts) -> str | None:
-    if rec.get("made_by") == "codeteam-land" and all(MADE_BY in message.splitlines() for message in messages):
-        return "made by codeteam-land"
+    if tool_made(rec.get("made_by")) and all(tool_trailer(message) for message in messages):
+        return "made by " + NEW_STORED.made_by
     return None
 
 
