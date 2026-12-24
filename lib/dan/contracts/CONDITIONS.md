@@ -34,7 +34,7 @@
 ## team
 
 - Launch flags and exports preserve manifest precedence, ordering and the v5.5 unset — lib/dan/contracts/test_team.py::test_launch_order
-- Seat reads follow team.json changes and retain pre-v5.5 JJ_CONFIG — lib/dan/contracts/test_team.py::test_pre_v55_and_live_lanes
+- Seat reads follow team.json changes and a landing-off team's launch unsets JJ_CONFIG — lib/dan/contracts/test_team.py::test_landing_off_and_live_lanes
 - A missing team.json gives the initialization diagnostic — lib/dan/contracts/test_team.py::test_missing_team_json
 - Model overrides select the context window and blank flags are omitted — lib/dan/contracts/test_team.py::test_model_override_and_empty_flags
 - The seat source supplies all seats separately from managed staff, launch targets, transcripts and lane paths — lib/dan/contracts/test_team.py::test_session_inputs

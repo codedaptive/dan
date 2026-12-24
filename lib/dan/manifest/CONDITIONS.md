@@ -36,7 +36,7 @@
 ## Launch
 
 - Launch flags, settings, variable ordering and isolation follow the manifest — lib/dan/contracts/test_team.py::test_launch_order
-- Pre-v5.5 launch environments preserve JJ_CONFIG — lib/dan/contracts/test_team.py::test_pre_v55_and_live_lanes
+- Every launch environment unsets JJ_CONFIG, landing on or off — lib/dan/contracts/test_team.py::test_landing_off_and_live_lanes
 - Model selection and the compaction percentage set the exported window — lib/dan/contracts/test_team.py::test_model_override_and_empty_flags
 - Landing selection preserves legacy enabled teams and the strict boolean v5.5 switch — v2/tests/test_patrol_ports.py::test_landing_settings
 - An explicit `[land] jin` integer decides: 2 is true, any other integer is false. `jin.toml` in `root_files` counts only when `jin` is unset or not an integer (a bool or a string) — tests/unit/test_dan_manifest_jin2.py::test_jin2

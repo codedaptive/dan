@@ -11,7 +11,7 @@ def jin2(manifest) -> bool:
 
 
 def landing(t):
-    return bool((t.m.get("land") or {}).get("enabled"))
+    return uses_v55(t.m)
 
 
 def landing_branch(t) -> str:
