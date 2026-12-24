@@ -2,6 +2,7 @@
 import pytest
 
 from dan.fakes.ccjin import Check
+from dan.model.errors import JinError
 from dan.paths.env_name import env_name
 from dan.testing.zone import Checkout
 from dan.zone.answer_gone_job import answer_gone_job
@@ -54,6 +55,7 @@ def test_proof_exit(team, state, code, detail, capsys):
 
 @pytest.mark.parametrize("state,code", [
     ("clean", 0), ("failed", 1), ("disputed", 1), ("empty", 0),
+    pytest.param("nameless", 2, id="nameless"),
 ])
 def test_commit_proof(team, state, code, capsys):
     repo = Checkout(team, {"pkg/x": "bad" if state == "failed" else "ok"})
@@ -66,22 +68,51 @@ def test_commit_proof(team, state, code, capsys):
         proof = jin.prove(repo.root, level="zut")
         jin.disputed.add(proof["tests"][0]["result_id"])
         jin.calls.clear()
-    assert cmd_commit_record(["HEAD", "--key", "unused"], ports=team) == code
-    assert jin.calls == [("prove", repo.root, "zut", None, None, team.env)]
-    if state != "empty":
-        assert "0000000000000001" in capsys.readouterr().out
+    if state == "nameless":
+        team.files.write_text(team.cwd / "team.toml", '[land]\njin = 2\n[[lanes]]\nowns = ["pkg", "lib/pkg"]\n[lanes.jin_checks]\nunit = ["pkg-unit"]\n')
+        team.env[env_name("CODETEAM_OWNS")] = "pkg:lib/pkg"
+    args = ["HEAD"] if state == "nameless" else ["HEAD", "--key", "unused"]
+    assert cmd_commit_record(args, ports=team) == code
+    if state == "nameless":
+        assert capsys.readouterr().err == "ccjin: lane with owns pkg:lib/pkg has jin_checks but no name\n"
+        assert not jin.calls
+    else:
+        assert jin.calls == [("prove", repo.root, "zut", None, None, team.env)]
+        if state != "empty":
+            assert "0000000000000001" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("state,code", [("ok", 0), ("bad", 1), ("missing", 1), ("unrecorded", 2)])
-def test_registered_coverage(team, state, code):
-    Checkout(team, {"pkg/x": state, "other/y": "ignored"})
-    team.jin.files["pkg/x"] = state
-    if state == "unrecorded":
-        team.jin.has_store = False
-    elif state != "missing":
-        team.jin.prove(team.cwd, level="zut")
+@pytest.mark.parametrize("state,code", [
+    pytest.param("proven", 0, id="proven"),
+    pytest.param("not-proven", 1, id="not-proven"),
+    pytest.param("fault", 2, id="fault"),
+    pytest.param("nameless", 2, id="nameless"),
+])
+def test_covered(team, state, code, capsys, monkeypatch):
+    Checkout(team, {"pkg/x": "ok"})
+    if state == "nameless":
+        team.files.write_text(team.cwd / "team.toml", '[land]\njin = 2\n[[lanes]]\nowns = ["pkg", "lib/pkg"]\n[lanes.jin_checks]\nunit = ["pkg-unit"]\n')
+        team.env[env_name("CODETEAM_OWNS")] = "pkg:lib/pkg"
+    elif state == "fault":
+        def fail(*args, **kwargs):
+            raise JinError("read unavailable")
+        monkeypatch.setattr(team.jin, "proven", fail)
+    else:
+        team.jin.proven_answer["exit"] = code
+
     assert cmd_covered([], ports=team) == code
-    assert team.jin.calls[-1] == ("tests-for", team.cwd, ["pkg/x"], team.env)
+    output = capsys.readouterr()
+    if state == "nameless":
+        assert output.err == "ccjin: lane with owns pkg:lib/pkg has jin_checks but no name\n"
+        assert not team.jin.calls
+    elif state == "fault":
+        assert "read unavailable" in output.err
+    else:
+        assert team.jin.calls == [("proven", team.cwd, "zut", "pkg", team.env)]
+        if state == "proven":
+            assert output.out.startswith("covered")
+        else:
+            assert "not covered: no unit check is proven on this exact code" in output.out
 
 
 @pytest.mark.parametrize("installed,code", [(False, 2), (True, 4)])
