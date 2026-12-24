@@ -21,6 +21,7 @@ def test_ticket_env():
 @pytest.mark.parametrize("case", [
     pytest.param("ticket", id="ticket-ancestor"),
     pytest.param("fallback", id="fallback-run"),
+    pytest.param("fallback-late", id="fallback-run-reused-pid"),
     pytest.param("nostart", id="run-no-started"),
     pytest.param("runner", id="runner-ticket-ancestor"),
     pytest.param("self", id="holder-is-caller"),
@@ -46,6 +47,7 @@ def test_held_ticket(case):
            "pid": 100, "submitted": 90 if case == "reused" else 100}
     job = {
         "fallback": {"kind": "run", "state": "running", "pid": 100, "fallback": True, "started": 99},
+        "fallback-late": {"kind": "run", "state": "running", "pid": 100, "fallback": True, "started": 98},
         "nostart": {"kind": "run", "state": "running", "pid": 100, "submitted": 100},
     }.get(case, job)
     files.write_text(q / "allocation.json", json.dumps(job))
@@ -57,4 +59,4 @@ def test_held_ticket(case):
     env = {} if case == "none" else {key: ticket}
 
     actual = held_ticket(env, q, files, proc, caller, lambda: table)
-    assert actual == (job if case in ("ticket", "runner", "self") else None)
+    assert actual == (job if case in ("ticket", "fallback", "runner", "self") else None)

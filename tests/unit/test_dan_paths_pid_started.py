@@ -7,7 +7,9 @@ from dan.paths.pid_started import pid_started
 @pytest.mark.parametrize("job, expected", [
     pytest.param({"kind": "slot", "submitted": 10.5, "started": 100.5}, 10.5, id="slot-submitted"),
     pytest.param({"kind": "run", "submitted": 10.5, "started": 100.5}, 101.5, id="run-started-with-slack"),
-    pytest.param({"kind": "run", "started": 100.5, "fallback": True}, None, id="run-fallback"),
+    pytest.param({"kind": "run", "started": 100.5, "fallback": True}, 101.5, id="run-fallback"),
+    pytest.param({"kind": "run", "fallback": True}, None, id="run-fallback-no-started"),
+    pytest.param({"kind": "run", "started": "bad", "fallback": True}, None, id="run-fallback-started-string"),
     pytest.param({"kind": "run", "submitted": 10.5}, None, id="run-no-started"),
     pytest.param({"kind": "run", "started": "bad"}, None, id="run-started-string"),
     pytest.param({"kind": "run", "started": True}, None, id="run-started-true"),
