@@ -25,7 +25,7 @@ def install_make(ports):
 
     def make(call):
         zone_mk = getattr(ports, "here", Path("/repo/bin")).parent / "zone" / "zone.mk"
-        if "zone-clean" in call.argv and ports.files.exists(zone_mk):
+        if {"clean", "zone-clean"} & set(call.argv) and ports.files.exists(zone_mk):
             for line in ports.files.read_text(zone_mk).splitlines():
                 name, sep, words = line.partition("?=")
                 if sep and name.strip() == "CLEAN_DIRS":
