@@ -1,5 +1,7 @@
+from __future__ import annotations
+
 import json
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 from dan.model.fault_record import FaultRecord
 
@@ -26,7 +28,7 @@ def _fit(fields: dict, key: str, fits, keep_tail: bool) -> None:
 
 def format_fault_line(record: FaultRecord) -> str:
     fields = {
-        "time": datetime.fromtimestamp(record.time, UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "time": datetime.fromtimestamp(record.time, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "tool": record.tool,
         "version": record.version,
         "reason": record.reason,

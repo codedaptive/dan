@@ -4,6 +4,7 @@
 - Frame displays include line numbers only where known — tests/unit/test_codeteam_failure_frames.py::test_frames_text
 - Test-one and pytest failure words distinguish an empty failure from unrelated lines — tests/unit/test_codeteam_failure_frames.py::test_failure_words
 - Failing names cover Rust, XCTest, pytest, Swift and vitest and prefer explicit Swift lists — tests/unit/test_codeteam_failing_test_names.py::test_failing_test_names
+- A pytest FAILED or ERROR line names a failing test only at the start of a line; a durations line names none, and ERROR counts — tests/unit/test_codeteam_failing_test_names.py::test_failing_test_names
 - Vitest failures distinguish file failures from test cases — tests/unit/test_codeteam_vitest_failures.py::test_vitest_failures
 - Vitest file names appear once in first occurrence order — tests/unit/test_lane_failing_files.py::test_vitest_failing_files
 - Nested CSI escapes cannot hide a vitest failure — tests/unit/test_lane_failing_files.py::test_nested_colour_in_failure

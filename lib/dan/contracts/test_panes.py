@@ -42,6 +42,30 @@ def test_layout(herdr: Panes, tmp_path):
     assert all(p["workspace_id"] != ws for p in herdr.panes())
 
 
+def test_pane_move(herdr: Panes, tmp_path):
+    cwd = str(tmp_path)
+    created = herdr.workspace_create(cwd, "team")
+    ws = created["workspace"]["workspace_id"]
+    target = created["tab"]["tab_id"]
+    other = herdr.tab_create(ws, cwd, "lane")
+    source = other["tab"]["tab_id"]
+    root = other["root_pane"]["pane_id"]
+    split = herdr.pane_split(root, "right", cwd)["pane"]["pane_id"]
+    for pane, source_remains in ((split, True), (root, False)):
+        before = herdr.last_action
+        moved = herdr.pane_move(pane, target)
+        assert herdr.last_action > before
+        assert moved["pane"]["pane_id"] == pane
+        assert moved["pane"]["tab_id"] == target
+        assert any(p["pane_id"] == pane and p["tab_id"] == target for p in herdr.panes(ws))
+        assert (source in {tab["tab_id"] for tab in herdr.tabs(ws)}) == source_remains
+    for pane, tab, code in (("missing-pane", target, "pane_not_found"),
+                            (root, "missing-tab", "tab_not_found")):
+        with pytest.raises(HerdrError) as failure:
+            herdr.pane_move(pane, tab)
+        assert failure.value.code == code
+
+
 def test_missing_agent(herdr):
     before = herdr.last_action
     with pytest.raises(HerdrError) as missing:
@@ -55,6 +79,8 @@ def test_missing_agent(herdr):
         herdr.agent_send_keys("missing-agent", "enter")
     with pytest.raises(HerdrError):
         herdr.agent_prompt("missing-agent", "refused")
+    with pytest.raises(HerdrError):
+        herdr.agent_type("missing-agent", "refused")
     assert herdr.last_action > before
 
 
@@ -68,9 +94,12 @@ def test_agent_input(agent):
     assert herdr.agent_identity("writer") == {"pid": process["pid"], "birth": process["birth"]}
     herdr.agent_prompt("writer", "hello")
     herdr.agent_send_keys(pane, "a", "enter")
+    herdr.agent_type(pane, "typed")
+    herdr.agent_type("writer", " on")
     before = herdr.last_action
     assert "hello" in herdr.agent_read("writer")
     assert "a" in herdr.agent_screen(pane)
+    assert "typed on" in herdr.agent_screen(pane)
     assert herdr.last_action == before
 
 
@@ -118,6 +147,26 @@ def test_herdr_environment_and_input(herdr_command):
         assert command.call_args.kwargs["stdin"] is None
         assert command.call_args.kwargs["env"] == {"PATH": value, "HERDR_SESSION": "mine"}
     assert env["HERDR_SESSION"] == "other" and env["HERDR_SOCKET_PATH"] == "/other/socket"
+
+
+@pytest.mark.parametrize("reply, error", [
+    pytest.param(Result(0, b"{}"), None, id="sent"),
+    pytest.param(Result(1, b'{"error":{"code":"pane_not_found","message":"gone"}}'),
+                 "pane_not_found", id="refused"),
+])
+def test_agent_type(herdr_command, reply, error):
+    panes, command, _ = herdr_command
+    command.side_effect = [Result(0, b'{"result":{"agent":{"pane_id":"w1:p1"}}}'), reply]
+    if error:
+        with pytest.raises(HerdrError) as failure:
+            panes.agent_type("seat", "hello world")
+        assert failure.value.code == error
+    else:
+        assert panes.agent_type("seat", "hello world") is None
+    assert [c.args[0] for c in command.call_args_list] == [
+        ["herdr", "agent", "get", "seat"],
+        ["herdr", "pane", "send-text", "w1:p1", "hello world"],
+    ]
 
 
 @pytest.mark.parametrize("answer", [Result(0, b"\xff"), Result(0, b'{"agents":[]}', b"\xff")])

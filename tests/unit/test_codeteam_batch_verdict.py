@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -83,3 +83,36 @@ def test_landing_refusal_is_returned(tmp_path, monkeypatch):
     team, land, kept, run, landed, sent, finding = _setup(tmp_path, monkeypatch)
     landed.return_value = False
     assert verdict_module.batch_verdict(team, land, kept, run) is False
+
+
+@pytest.mark.parametrize("failure, remaining", [
+    pytest.param(None, [0, 1, 2], id="refused-alone"),
+    pytest.param([["b.py", 7]], [0, 2], id="refused-beside-matched-fail"),
+    pytest.param([["other.py", 100]], [0, 1, 2], id="refused-beside-unmatched-fail"),
+])
+def test_refused_step_holds_batch(tmp_path, monkeypatch, failure, remaining):
+    team, land, kept, run, landed, sent, finding = _setup(tmp_path, monkeypatch)
+    held = Mock()
+    monkeypatch.setattr(verdict_module, "batch_held", held, raising=False)
+    run["results"] = [run["results"][0], {"name": "refused", "outcome": "REFUSED",
+                                               "refused": "tool fault", "frames": [["b.py", 7]]}]
+    if failure is not None:
+        run["results"].append({"name": "fail", "outcome": "FAIL", "frames": failure})
+    assert verdict_module.batch_verdict(team, land, kept, run) is True
+    if remaining == [0, 2]:
+        sent.assert_called_once()
+        args = sent.call_args.args
+        assert args[:3] == (team, land, kept[1])
+        assert [result["name"] for result in args[3]["results"]] == ["fail"]
+        assert args[4] == [["b.py", 7]]
+    else:
+        sent.assert_not_called()
+    if failure == [["other.py", 100]]:
+        finding.assert_called_once()
+        args = finding.call_args.args
+        assert args[:3] == (team, land, kept)
+        assert [result["name"] for result in args[3]["results"]] == ["fail"]
+    else:
+        finding.assert_not_called()
+    landed.assert_not_called()
+    held.assert_called_once_with(team, land, [kept[index] for index in remaining], run)

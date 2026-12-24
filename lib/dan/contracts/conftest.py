@@ -1,7 +1,8 @@
 """Compose the port contract suites from statically imported pytest fixtures."""
 # ruff: noqa: F401
 from dan.contracts.program.git_seed import git_seed
-from dan.contracts.program.test_ccjin import project, scripted_jin
+from dan.contracts.program.test_bounded_lock import lock_clock
+from dan.contracts.program.test_ccjin import levels_jin, project, queueless_jin, scripted_jin
 from dan.contracts.program.test_clock import clock
 from dan.contracts.program.test_fault_log import fault_log
 from dan.contracts.program.test_files import (
@@ -51,8 +52,10 @@ from dan.contracts.program.test_wuji import (
     configured,
     guard_repo,
     history,
+    hold_join,
     hold_land,
-    hotfix_commit,
+    promotable,
+    save_push,
     stale_request,
 )
 from dan.contracts.program.test_wuji_replace import config_history

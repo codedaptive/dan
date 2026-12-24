@@ -16,24 +16,13 @@ def loads(source: str | bytes) -> Team:
 
 
 def uses_jin(team: Team, *, strict: bool = False) -> bool:
-    """Only an explicit int [land] jin = 0 turns ccjin off; otherwise jin = 2 or jin.toml in the landing root files."""
     land = team.get("land") or {}
     if not (strict or isinstance(land, dict)):
         return False
-    jin = land.get("jin")
-    if type(jin) is int and jin == 0:
-        return False
-    roots = land.get("root_files")
-    return jin2(team) or (isinstance(roots, (list, tuple)) and "jin.toml" in roots)
+    return jin2(team)
 
 
 def runs_ccjin(team) -> bool:
-    """Read root files through the landing team's settings or the session team's manifest."""
-    if hasattr(team, "c"):
-        jin = (team.m.get("land") or {}).get("jin")
-        if type(jin) is int and jin == 0:
-            return False
-        return jin2(team.m) or "jin.toml" in (team.c("root_files", []) or [])
     return uses_jin(team.m, strict=True)
 
 

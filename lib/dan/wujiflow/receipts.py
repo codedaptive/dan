@@ -4,9 +4,9 @@ from pathlib import Path
 
 from dan.model.errors import GitError, JjError
 from dan.model.history import JoinResult, Refusal
-from dan.model.wuji import ACTOR
 from dan.paths.argv import argv_batches
 from dan.paths.landing import receipt_path
+from dan.paths.old_stored_names import OLD_STORED
 from dan.wujiflow.join_status import join_status
 
 
@@ -17,7 +17,7 @@ def settle_receipts(self, repo, folder, onto, *, actor=None):
     commit or stops at the next conflicted one. True when it finished; False when a conflict in any other file, or an
     answer it does not know, leaves it paused for the lane (SPEC v5.5 §11, "A conflict only on receipt files").
     ccwuji only: it calls Wuji, passing actor to `ccwuji resolve`: a zone folder's resolve requires one
-    (squash_settled passes ACTOR), and join's, in a request folder, passes none. No zone is assumed: join
+    (squash_settled passes OLD_STORED.made_by), and join's, in a request folder, passes none. No zone is assumed: join
     passes the zone's ref; other callers may pass the base."""
     for _ in range(60):
         try:
@@ -58,8 +58,12 @@ def _take_onto(self, repo, folder, onto, files):
 
 
 def join(self, repo, request_folder, request, zone, *, lock=None, source=None,
-         with_=(), base=None) -> JoinResult:
+         with_=(), base=None, wait=True) -> JoinResult:
     """Bring a request's commits onto its zone (SPEC v5.5 §5.2, §5.3), under the zone's ZIT lock.
+
+    By default (wait=True), join waits for the Wuji lock. With wait=False it makes one ccwuji attempt.
+    If Wuji reports a held lock, join re-raises the busy WujiRefused to the caller instead of returning
+    a JoinResult. lock_held matches the refusal's lines. The ZIT lock is unchanged.
 
     `ccwuji join` runs in request_folder (request is only checked to be non-empty, source is not used), with
     `--with <name>` for each partner named in with_, in order: "joined", "moved" when ccwuji rebased the request onto
@@ -82,7 +86,7 @@ def join(self, repo, request_folder, request, zone, *, lock=None, source=None,
         raise ValueError("a zone name is required")
     with self.zit_lock(repo, zone, lock=lock):
         try:
-            answer = self.wuji.join(request_folder, tuple(with_))
+            answer = self.wuji.join(request_folder, tuple(with_), wait=wait)
         except JjError as error:
             if error.answer is None or error.answer.get("outcome") != Refusal.CONFLICTED:
                 raise
@@ -139,7 +143,7 @@ def squash_settled(self, repo, zone_folder, origin, zone, message, *, fix=None, 
 def _settle_paused(self, repo, error, folder, wait):
     """Settle the zone paused in folder: `ccwuji status` there names the paused replay; with none left (it was
     resolved meanwhile) return so the squash runs again. Raise from error unless every paused file is a receipt, then
-    settle them through `ccwuji resolve` (settle_receipts, as ACTOR) on the paused replay's onto, raising when the zone
+    settle them through `ccwuji resolve` (settle_receipts, as OLD_STORED.made_by) on the paused replay's onto, raising when the zone
     stays paused. Only ccwuji 0.9.4 and later pause a zone; a pause whose status names no files or no onto is raised
     from error, never settled."""
     paused = self.wuji.status(folder, wait=wait).get("paused")
@@ -150,7 +154,7 @@ def _settle_paused(self, repo, error, folder, wait):
         missing.answer = error.answer
         raise missing from error
     _raise_unless_receipts(error, list(paused["files"]))
-    if not self.settle_receipts(repo, folder, paused["onto"], actor=ACTOR):
+    if not self.settle_receipts(repo, folder, paused["onto"], actor=OLD_STORED.made_by):
         unsettled = JjError(f"{error}; the receipts were not settled: ccwuji resolve left the zone paused in "
                                  f"{folder}")
         unsettled.answer = error.answer

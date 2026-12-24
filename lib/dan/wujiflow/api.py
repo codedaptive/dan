@@ -35,7 +35,6 @@ class Workflow:
     from .folders import add_request_folder, add_zone_folder, fix_folder, remove_folder
     from .landing import land, publish, reset_integration, would_merge
     from .moves import move_zones
-    from .publish_hotfix import publish_hotfix
     from .receipts import join, settle_receipts, squash_settled
     from .revisions import (
         commit_of,

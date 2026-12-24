@@ -12,7 +12,7 @@ FAILING_TEST_LINES = (
     re.compile(r"^test (\S+) \.\.\. FAILED$"),                              # Rust (cargo test, nextest's libtest)
     re.compile(r"Test Case '-\[(\S+) (\S+)\]' failed \("),                  # XCTest
     re.compile(r"Test case '([^']+)' failed"),                              # xcodebuild's per-case line
-    re.compile(r"FAILED (\S+::\S+)"),                                       # pytest's summary
+    re.compile(r"^(?:FAILED|ERROR) (\S+::\S+)"),
 )
 SWIFT_TESTING_FAILED = re.compile(r"(?:^|\s)Test (.+?) failed after [\d.]+ seconds")
 

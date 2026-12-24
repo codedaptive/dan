@@ -14,6 +14,12 @@ def test_reached_roots():
           for path in ("kit/rust", "kit/rust/src/lib.rs", "kit/generated/a", "kitten/a")),
         ("glob", ["x", "y"], ["spec/a.rb"], {"x": ["spec/**"], "y": ["tests/**"]}, ["x"]),
         ("no-files", ["all"], [], {"all": None}, []),
+        ("root-other-file", ["crates/a"], ["Makefile"], {"crates/a": ["crates/a", "scripts"]}, []),
+        ("root-manifest", ["crates/a", "crates/b"], ["Cargo.toml"],
+         {"crates/a": ["crates/a", "scripts"], "crates/b": ["crates/b", "scripts"]}, ["crates/a", "crates/b"]),
+        ("root-lock", ["crates/a"], ["Cargo.lock"], {"crates/a": ["crates/a", "scripts"]}, ["crates/a"]),
+        ("nested-workspace-manifest", ["app", "rust/crates/a"], ["rust/Cargo.toml"],
+         {"app": ["app", "scripts"], "rust/crates/a": ["rust/crates/a", "scripts"]}, ["rust/crates/a"]),
     ]
     for case, roots, files, scopes, expected in rows:
         assert reached_roots(roots, files, scopes.get) == expected, case

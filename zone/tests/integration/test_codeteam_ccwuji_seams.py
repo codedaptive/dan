@@ -11,6 +11,7 @@ from dan.model.history import (
     JoinResult,
     Squash,
 )
+from dan.model.release_result import ReleaseResult
 from dan.paths.wuji import GIT
 
 
@@ -106,20 +107,25 @@ def test_refresh_with(wire, ccwuji_case, partners, answer, expected):
     assert calls == [([wire.binary, *args], folder)]
 
 
-@pytest.mark.parametrize("outcome", ["released", "not-on-partners", "refused"])
-def test_release_folder(wire, ccwuji_case, outcome):
+@pytest.mark.parametrize("outcome,extra,expected", [
+    ("released", {"base": "a1b2c3", "from": "d4e5f6", "to": "789abc"},
+     ReleaseResult("released", "a1b2c3", "d4e5f6", "789abc")),
+    ("not-on-partners", {}, ReleaseResult("not-on-partners", None, None, None)),
+    ("refused", {}, None),
+])
+def test_release_folder(wire, ccwuji_case, outcome, extra, expected):
     repo, calls, answers, run = ccwuji_case
     folder = repo / "request"
     wire.files.ensure_folder(folder)
     args = ("folder", "release", str(folder), "--json", "--actor", "codeteam-land")
-    answer = {"verb": "folder", "ok": outcome != "refused", "outcome": outcome, "files": ["a/file"]}
+    answer = {"verb": "folder", "ok": outcome != "refused", "outcome": outcome, "files": ["a/file"], **extra}
     answers[args] = (3 if outcome == "refused" else 0, json.dumps(answer))
     if outcome == "refused":
         with pytest.raises(JjError) as caught:
             wire(run).release_folder(folder)
         assert caught.value.answer == answer
     else:
-        assert wire(run).release_folder(folder) == outcome
+        assert wire(run).release_folder(folder) == expected
     assert calls == [([wire.binary, "folder", "release", str(folder), "--json", "--actor", "codeteam-land"], folder)]
 
 

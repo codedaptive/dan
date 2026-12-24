@@ -7,6 +7,7 @@ new lock that depends on it, directly or through other packages. Packages are ke
 Cargo can lock one name and version from two sources.
 """
 import tomllib
+from collections.abc import Mapping
 
 
 Key = tuple[str, str, str | None]
@@ -52,11 +53,11 @@ def _reaches(start: Key, targets: set[Key], packages: dict[Key, dict]) -> bool:
     return False
 
 
-def lock_changed_folders(old_text: str, new_text: str, package_folders: dict[str, str | None]) -> list[str] | None:
-    """Sorted unique folders of the workspace packages the change from `old_text` to `new_text` reaches; [] when the
-    locks hold the same packages; None when a lock does not parse or holds a package entry it cannot read (no string
-    name or version, a non-string source, dependencies not a list of strings, `package` not a list of tables), or a
-    reached package has no usable folder in `package_folders` (missing, None, "." or "")."""
+def lock_changed_folders(old_text: str, new_text: str,
+                         package_folders: Mapping[str, str | tuple[str, ...] | None]) -> list[str] | None:
+    """Sorted unique folders reached by the lock change, including every folder in a reached name's tuple.
+    Return [] for unchanged packages and None for an unreadable lock or package, a missing or None mapping
+    for a reached name, or any reached folder equal to "." or ""."""
     old, new = _packages(old_text), _packages(new_text)
     if old is None or new is None:
         return None
@@ -65,7 +66,14 @@ def lock_changed_folders(old_text: str, new_text: str, package_folders: dict[str
     external = {k for k in changed if k[2] is not None}
     if external:
         names |= {k[0] for k in new if k[2] is None and _reaches(k, external, new)}
-    folders = {package_folders.get(n) for n in names}
-    if folders & {None, ".", ""}:
-        return None
-    return sorted(folders)
+    return _reached_folders(names, package_folders)
+
+
+def _reached_folders(names: set[str], package_folders: Mapping[str, str | tuple[str, ...] | None]) -> list[str] | None:
+    folders: set[str] = set()
+    for name in names:
+        paths = package_folders.get(name)
+        if paths is None:
+            return None
+        folders.update((paths,) if isinstance(paths, str) else paths)
+    return None if folders & {".", ""} else sorted(folders)

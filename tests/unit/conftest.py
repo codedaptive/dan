@@ -96,7 +96,8 @@ def fixture(tmp_path, shared_files):
     records = {wo: {"wo": wo, "zone": zone, "queued": "now", "stage2": []}
                for wo, zone in (("a", "A"), ("a2", "A"), ("b", "B"))}
     saves, landed, runs = [], [], []
-    state = {"checkout": None, "fail": None, "conflict": None, "compile_fail": False, "skip": None, "text": "src/b.py:7: AssertionError"}
+    state = {"checkout": None, "fail": None, "conflict": None, "compile_fail": False, "skip": None,
+             "refused": None, "text": "src/b.py:7: AssertionError"}
     tree = tmp_path / "itest"
     shared_files.ensure_folder(tree / "src")
     shared_files.write_text((tree / "src/b.py"), "line\n" * 7)
@@ -128,15 +129,19 @@ def fixture(tmp_path, shared_files):
 
     def steps(team_, tree, zones, files):
         runs.append((state["checkout"], set(zones), set(files)))
-        return [("compile A", "compile")], [("tests A", "test")]
+        tests = [("tests A", "test")]
+        if state["refused"] is not None:
+            tests.append(("tests B", "test"))
+        return [("compile A", "compile")], tests
 
     def results(tree, steps_, env, **kwargs):
         group = kwargs.get("group")
-        return [{"name": name, "outcome": "SKIPPED" if group == state["skip"] else "FAIL" if
+        return [{"name": name, "outcome": "REFUSED" if name == "tests B" else
+                 "SKIPPED" if group == state["skip"] else "FAIL" if
                  (group == "compile" and state["compile_fail"]) or
                  (group == "integration" and state["fail"] and state["fail"] in state["checkout"].split("+"))
-                 else "PASS", "seconds": 1,
-                 "group": group, "text": state["text"]} for name, _ in steps_]
+                 else "PASS", "seconds": 1, "group": group, "text": state["text"],
+                 **({"refused": state["refused"]} if name == "tests B" else {})} for name, _ in steps_]
 
     def keep_logs(team_, commit, rows):
         for row in rows:
@@ -180,6 +185,7 @@ def fixture(tmp_path, shared_files):
         conflicting_landings=Mock(return_value=["prior"]), land_entry=Mock(side_effect=land_entry),
         out=Mock(side_effect=out), now=Mock(return_value="finished"),
         zone_session=lambda team_, zone: "Coord-" + zone,
+        step_owner=lambda team_, name: name.removeprefix("tests "),
         stage_admit=lambda *args, **kwargs: contextlib.nullcontext(),
         CONFLICT=2, REFUSED=5,
         keep_stage2_records=Mock(side_effect=lambda folder, key, rows: [dict(row, kept=key) for row in rows]),

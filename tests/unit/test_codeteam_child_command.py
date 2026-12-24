@@ -9,10 +9,14 @@ import dan.zone.selection as module
 
 ROOT = Path(__file__).resolve().parents[2]
 
-KEPT = {"CODETEAM_HOME": "/ct", "CODETEAM_BUILD_JOBS": "4", "CODETEAM_BUILDQ_TICKET": "t1", "CODETEAM_LANDING": "1",
-        "CODETEAM_TEST_GROUP": "integration", "CODETEAM_RIT_SELECTOR": "rit_", "HOME": "/h", "PATH": "/bin"}
-DROPPED = {"CODETEAM_MANIFEST": "/live/team.toml", "CODETEAM_OWNS": "a", "HERDR_PANE": "p", "MAKEFLAGS": "-j",
-           "MFLAGS": "-s", "MAKELEVEL": "1", "MAKEOVERRIDES": "DIR=x", "DIR": "x"}
+KEPT = {"CCDAN_HOME": "/ct", "CCDAN_BUILD_JOBS": "4", "CCDAN_BUILDQ_TICKET": "t1", "CCDAN_LANDING": "1",
+        "CCDAN_TEST_GROUP": "integration", "CCDAN_RIT_SELECTOR": "rit_", "HOME": "/h", "PATH": "/bin",
+        "CODETEAM_HOME": "/legacy", "CODETEAM_BUILD_JOBS": "8", "CODETEAM_BUILDQ_TICKET": "t2",
+        "CODETEAM_LANDING": "2", "CODETEAM_TEST_GROUP": "unit", "CODETEAM_RIT_SELECTOR": "legacy_"}
+DROPPED = {"CCDAN_MANIFEST": "/live/team.toml", "CCDAN_OWNS": "a", "CCDAN_X": "x",
+           "CODETEAM_MANIFEST": "/legacy/team.toml", "CODETEAM_X": "x", "CODETEAM_SESSION": "session",
+           "HERDR_PANE": "p", "MAKEFLAGS": "-j", "MFLAGS": "-s", "MAKELEVEL": "1",
+           "MAKEOVERRIDES": "DIR=x", "DIR": "x"}
 PLAIN = ["py3", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 KINDS = ["py3", "bin/zone-pytest", *PLAIN[3:], "--codeteam-kind=integration"]
 
@@ -44,3 +48,16 @@ def test_child_command(environ, group, kinds, expected_command, expected_env, ch
         assert "--codeteam-kind=integration" in command
     else:
         assert output == ""
+
+
+@pytest.mark.parametrize("environ,expected", [
+    ({"CODETEAM_OWNS": "pkg/a:pkg/b"}, [("pkg/a", True), ("pkg/b", True)]),
+    ({"CCDAN_OWNS": "pkg/a"}, None),
+])
+def test_dir_paths(tmp_path, environ, expected):
+    for name in ("pkg/a", "pkg/b"):
+        (tmp_path / name).mkdir(parents=True)
+    result = module.dir_paths(".", tmp_path, environ,
+                              matches=lambda root, pattern: [str(p.relative_to(root)) for p in root.glob(pattern)],
+                              canonical=Path.resolve, emit=lambda _: None)
+    assert result == expected

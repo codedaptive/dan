@@ -285,20 +285,36 @@ def test_widen_folder_wait(wire, tmp_path, monkeypatch, branch, waits):
     assert sleeps == ([5] if waits else [])
 
 
-@pytest.mark.parametrize("found", [
-    pytest.param(1, id="ccwuji-request"),
-    pytest.param(2, id="ccwuji-two-zones"),
+@pytest.mark.parametrize("scenario", [
+    pytest.param("zone-request", id="zone-request"),
+    pytest.param("folder-symlink", id="folder-symlink"),
+    pytest.param("positional-one-match", id="positional-one-match"),
+    pytest.param("positional-no-match", id="positional-no-match"),
+    pytest.param("positional-multiple-matches", id="positional-multiple-matches"),
+    pytest.param("positional-empty", id="positional-empty"),
+    pytest.param("no-match", id="no-match"),
+    pytest.param("multiple-matches", id="multiple-matches"),
+    pytest.param("bad-form", id="bad-form"),
+    pytest.param("empty-folder", id="empty-folder"),
+    pytest.param("empty-path", id="empty-path"),
+    pytest.param("folder-relative", id="folder-relative"),
 ])
-def test_remove_folder(wire, tmp_path, monkeypatch, found):
+def test_remove_folder(wire, tmp_path, monkeypatch, scenario):
     manifest = tmp_path / "team.toml"
     wire.files.write_text(manifest, '[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    folder = tmp_path / "request"
-    listing = f"worktree {tmp_path}\nHEAD 123\nbranch refs/heads/main\n\n"
-    if found:
-        listing += f"worktree {folder}\nHEAD 456\nbranch refs/heads/req/a/name\n\n"
-    if found == 2:
-        listing += f"worktree {tmp_path / 'other'}\nHEAD 789\nbranch refs/heads/req/b/name\n\n"
+    parent = tmp_path / "real"
+    parent.mkdir()
+    (tmp_path / "link").symlink_to(parent, target_is_directory=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    folder = parent / "request"
+    other = elsewhere / "real" / "request" if scenario == "folder-relative" else tmp_path / "other"
+    other_branch = "a" if scenario == "multiple-matches" else "b"
+    other_name = "other" if scenario == "positional-one-match" else "x"
+    listing = (f"worktree {tmp_path}\nHEAD 123\nbranch refs/heads/main\n\n"
+               f"worktree {folder}\nHEAD 456\nbranch refs/heads/req/a/x\n\n"
+               f"worktree {other}\nHEAD 789\nbranch refs/heads/req/{other_branch}/{other_name}\n\n")
     events = []
 
     def run(argv, **kw):
@@ -307,13 +323,44 @@ def test_remove_folder(wire, tmp_path, monkeypatch, found):
                                                  if argv[0] == CCWUJI else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
+    history = wire(run)
     git = [([GIT, "worktree", "list", "--porcelain"], str(tmp_path))]
-    if found == 2:
-        with pytest.raises(JjError) as caught:
-            wire(run).remove_folder(tmp_path, "name")
-        assert str(folder) in str(caught.value) and str(tmp_path / "other") in str(caught.value)
+    if scenario == "positional-one-match":
+        history.remove_folder(tmp_path, "x")
+        assert events == git + [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"],
+                                 str(tmp_path))]
+    elif scenario == "positional-no-match":
+        assert history.remove_folder(tmp_path, "missing") is None
         assert events == git
-        return
-    wire(run).remove_folder(tmp_path, "name")
-    assert events == git + [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"],
-                             str(tmp_path))]
+    elif scenario == "positional-multiple-matches":
+        with pytest.raises(JjError) as caught:
+            history.remove_folder(tmp_path, "x")
+        assert str(folder) in str(caught.value) and str(other) in str(caught.value)
+        assert events == git
+    elif scenario == "positional-empty":
+        with pytest.raises(ValueError):
+            history.remove_folder(tmp_path, "")
+        assert events == []
+    elif scenario in ("bad-form", "empty-folder", "empty-path"):
+        kwargs = {"bad-form": {"zone": "a"}, "empty-folder": {"folder": ""}, "empty-path": {"folder": Path("")}}[scenario]
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(ValueError):
+            history.remove_folder(tmp_path, **kwargs)
+    elif scenario in ("no-match", "multiple-matches"):
+        request = "missing" if scenario == "no-match" else "x"
+        with pytest.raises(JjError) as caught:
+            history.remove_folder(tmp_path, zone="a", request=request)
+        assert request in str(caught.value)
+        if scenario == "multiple-matches":
+            assert str(folder) in str(caught.value) and str(other) in str(caught.value)
+        assert events == git
+    else:
+        if scenario == "folder-relative":
+            monkeypatch.chdir(elsewhere)
+        kwargs = {"folder-symlink": {"folder": tmp_path / "link" / "request"},
+                  "folder-relative": {"folder": "real/request"}}.get(scenario, {"zone": "a", "request": "x"})
+        assert history.remove_folder(tmp_path, **kwargs) == str(folder)
+        assert events == git + [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"],
+                                 str(tmp_path))]
+    if scenario in ("bad-form", "empty-folder", "empty-path", "no-match", "multiple-matches"):
+        assert not any(event[0][1:3] == ["folder", "remove"] for event in events)

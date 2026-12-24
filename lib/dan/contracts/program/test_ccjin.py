@@ -85,3 +85,32 @@ def scripted_jin(request):
 
     proc.programs["ccjin"] = run
     return Ccjin(proc, "ccjin"), calls
+
+
+@pytest.fixture(params=["ccjin", "memory"])
+def levels_jin(request, tmp_path):
+    if request.param == "memory":
+        jin = FakeJin(FakeClock(), {})
+
+        def write(text):
+            if text is not None:
+                jin.jin_toml[str(tmp_path)] = text
+    else:
+        jin = Ccjin(FakeProc(FakeClock()), "ccjin")
+
+        def write(text):
+            if text is not None:
+                (tmp_path / "jin.toml").write_text(text)
+
+    return jin, tmp_path, write
+
+
+@pytest.fixture(params=["ccjin", "memory"])
+def queueless_jin(request, tmp_path):
+    if request.param == "memory":
+        return FakeJin(FakeClock(), {}, queue_available=False), tmp_path
+    proc = FakeProc(FakeClock())
+    proc.programs["ccjin"] = lambda _: (
+        0, Result(1, b"", b"codeteam-slot: build queue unavailable (the runner is not alive)\n")
+    )
+    return Ccjin(proc, "ccjin"), tmp_path

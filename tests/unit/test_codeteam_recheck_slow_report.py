@@ -40,27 +40,27 @@ def test_no_flag_does_nothing():
 def test_recheck_slow_report_source(records, source, files, no_notification):
     team, land = setup(records)
     recheck_slow_report(team, land, FLAG, ROW)
-    land.report_slow_tests.assert_called_once_with(team, FLAG, "one, two, three recheck at M cccccccccc", "Stage 5", source, files)
+    land.report_slow_tests.assert_called_once_with(team, FLAG, "one, two, three recheck at M cccccccccc", "after-landing combined integration", source, files)
     if no_notification:
         team.notify.assert_not_called()
 
 
-LOAD = "load, not a follow-up: no work order it covers had Stage 2 tests over 15 min ({})"
+LOAD = "load, not a follow-up: no work order it covers had combined integration tests over 15 min ({})"
 SINGLE = {"wo": "w1", "M": "abcdefghijk"}
 
 
 @pytest.mark.parametrize("records, row, head, figures", [
     ({"w1": {"stage2_tests_s": 240.0}, "w2": {}}, {"wo": "w2", "batch": ["w1", "w2"], "M": "abcdefghijk"},
-     "w1, w2 recheck at M abcdefghij", "w1 Stage 2 4.0 min, w2 Stage 2 not recorded"),
-    ({}, SINGLE, None, "w1 Stage 2 not recorded"),
-    ({"w1": {"stage2_tests_s": 900.0}}, SINGLE, None, "w1 Stage 2 15.0 min"),
+     "w1, w2 recheck at M abcdefghij", "w1 combined integration tests 4.0 min, w2 combined integration tests not recorded"),
+    ({}, SINGLE, None, "w1 combined integration tests not recorded"),
+    ({"w1": {"stage2_tests_s": 900.0}}, SINGLE, None, "w1 combined integration tests 15.0 min"),
 ], ids=["none-over-each-figure", "unrecorded-single-work-order", "exactly-900-is-not-over"])
 def test_none_over_notifies_load_with_each_stage2_figure(records, row, head, figures):
     team, land = setup(records)
     recheck_slow_report(team, land, FLAG, row)
     text = LOAD.format(figures)
     args = land.slow_tests_note.call_args.args
-    assert args[1:] == ("Stage 5", FLAG, text) and head in (None, args[0])
+    assert args[1:] == ("after-landing combined integration", FLAG, text) and head in (None, args[0])
     team.notify.assert_called_once_with("Orchestrator", "NOTE", text)
     land.report_slow_tests.assert_not_called()
 

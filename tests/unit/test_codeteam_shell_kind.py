@@ -15,6 +15,7 @@ import dan.zone.selection as module
     ('echo "$GROUP_ID"\n', "unit"),
     ('echo "$CODETEAM_TEST_GROUPS"\n', "unit"),
     ('echo "$CODETEAM_TEST_GROUP_ID"\n', "unit"),
+    ('echo "$CCDAN_TEST_GROUP"\n', "unit"),
     ('export -n GROUP CODETEAM_TEST_GROUP\n', "unit"),
     ('env CODETEAM_TEST_GROUP=integration cmd\n', "unit"),
     ('unset CODETEAM_TEST_GROUP\n', "unit"),

@@ -6,6 +6,8 @@ default; a zone's coordinator is `<coordinator>-<zone>`.
 
 from collections.abc import Mapping
 
+from dan.model.errors import ManifestError
+
 _DEFAULTS = {
     "orchestrator": "Orchestrator",
     "designer": "Designer",
@@ -18,11 +20,18 @@ _DEFAULTS = {
 }
 
 
+def _seats(manifest: Mapping) -> Mapping:
+    seats = manifest.get("seats", {})
+    if not isinstance(seats, Mapping):
+        raise ManifestError(f"manifest key 'seats' must be a table, not {type(seats).__name__}")
+    return seats
+
+
 def seat_name(manifest: Mapping, seat: str, zone: str | None = None) -> str:
     """Return the seat's name from `manifest["seats"]` or its default; `coordinator` with a zone gets `-<zone>`."""
     if seat not in _DEFAULTS:
         raise ValueError(f"unknown seat key: {seat!r}")
-    name = manifest.get("seats", {}).get(seat, _DEFAULTS[seat])
+    name = _seats(manifest).get(seat, _DEFAULTS[seat])
     if seat == "coordinator" and zone is not None:
         return f"{name}-{zone}"
     return name
@@ -30,5 +39,5 @@ def seat_name(manifest: Mapping, seat: str, zone: str | None = None) -> str:
 
 def loop_seat_name(m: Mapping, seat: str, zone: str | None = None) -> str:
     """The loop treats an empty seat name as an omitted setting."""
-    seats = {key: name for key, name in m.get("seats", {}).items() if name}
+    seats = {key: name for key, name in _seats(m).items() if name}
     return seat_name({**m, "seats": seats}, seat, zone)

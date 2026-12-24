@@ -1,11 +1,10 @@
 """Temporary and persistent sparse coverage and request edits."""
-import json
 from pathlib import Path
 
 from dan.model.errors import JjError
+from dan.model.release_result import ReleaseResult
 from dan.paths import sparse
-
-_GITDIR = "gitdir: "
+from dan.paths.wuji_record import wuji_record
 
 
 def widen_folder(self, folder, paths, *, wait=True) -> tuple[str, ...]:
@@ -39,19 +38,10 @@ def widen_folder(self, folder, paths, *, wait=True) -> tuple[str, ...]:
 
 
 def _recorded_paths(self, folder) -> list[str]:
-    """The "work_order_paths" then the "needed_paths" of the wuji-folder.json in the git dir that folder/.git names
-    (a file "gitdir: <path>", a relative path resolved against folder). Files only, with no git call: [] when any of
-    it is missing or unreadable."""
-    try:
-        line = self.files.read_text(Path(folder) / ".git").partition("\n")[0].rstrip("\r")
-        if not line.startswith(_GITDIR):
-            return []
-        record = json.loads(self.files.read_text(Path(folder) / line[len(_GITDIR):] / "wuji-folder.json"))
-    except (OSError, ValueError):   # a .git folder reads as OSError; ValueError: bad JSON or not UTF-8
+    found = wuji_record(self.files, folder)
+    if found is None:
         return []
-    if not isinstance(record, dict):
-        return []
-    return [*(record.get("work_order_paths") or []), *(record.get("needed_paths") or [])]
+    return [*(found.record.get("work_order_paths") or []), *(found.record.get("needed_paths") or [])]
 
 
 def uncovered_paths(self, tree, paths, have, recorded, *, recorded_folders=True) -> list[str]:
@@ -90,12 +80,9 @@ def refresh_with(self, zone_folder, partners=(), *, wait=True) -> tuple:
     return answer.get("merge"), tuple((partner["zone"], partner["tip"]) for partner in answer.get("partners", ()))
 
 
-def release_folder(self, request_folder) -> str:
-    """Run `ccwuji folder release <request_folder>` (actor codeteam-land) and return ccwuji's outcome: "released" when
-    the folder was on its partners and now sits on its zone alone, "not-on-partners" when it was not on them.
-
-    A ccwuji refusal raises JjError with ccwuji's answer on `answer` (Wuji)."""
-    return self.wuji.release(request_folder)["outcome"]
+def release_folder(self, request_folder) -> ReleaseResult:
+    answer = self.wuji.release(request_folder)
+    return ReleaseResult(answer["outcome"], answer.get("base"), answer.get("from"), answer.get("to"))
 
 
 def narrow_folder(self, folder, *, wait=True) -> tuple:

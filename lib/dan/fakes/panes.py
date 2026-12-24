@@ -24,6 +24,7 @@ class FakePanes:
         self.runs = []
         self.keys = []
         self.prompts = []
+        self.typed = []
         self.notifications = []
         self.windows = {}
         self.attached = set()
@@ -95,6 +96,19 @@ class FakePanes:
     def pane_split(self, pane, direction, cwd):
         anchor = self._item(self._panes, pane, "pane", True)
         return {"pane": self._new_pane(anchor, cwd)}
+
+    def pane_move(self, pane: str, tab: str) -> dict:
+        row = self._item(self._panes, pane, "pane", True)
+        target = self._item(self._tabs, tab, "tab")
+        source = row["tab_id"]
+        if source == tab:
+            return {"changed": False, "pane": row.copy(), "previous_tab_id": source}
+        row.update(tab_id=tab, workspace_id=target["workspace_id"])
+        result = {"changed": True, "pane": row.copy(), "previous_tab_id": source}
+        if not any(p["tab_id"] == source for p in self._panes.values()):
+            del self._tabs[source]
+            result["closed_tab_id"] = source
+        return result
 
     def pane_rename(self, pane, label):
         self._item(self._panes, pane, "pane", True)["label"] = label
@@ -173,6 +187,11 @@ class FakePanes:
                 self.screens[pane] = self.screens[pane][:-1]
             elif key == "enter" or len(key) == 1:
                 self.screens[pane] += "\n" if key == "enter" else key
+
+    def agent_type(self, target, text):
+        pane = self._agent(target, True)["pane_id"]
+        self.typed.append((target, text))
+        self.screens[pane] += text
 
     def agent_screen(self, target, lines=40):
         text = self.screens[self._agent(target)["pane_id"]]

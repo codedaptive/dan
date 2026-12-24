@@ -97,7 +97,8 @@ class LocalFiles:
             with _file_errors(folder):
                 return list(Path(folder).glob(pattern))
         import glob
-        return glob.glob(folder if pattern is None else pattern, root_dir=root_dir)
+        given = folder if pattern is None else pattern
+        return glob.glob(given) if root_dir is None else glob.glob(given, root_dir=root_dir)
 
     def walk(self, path):
         return os.walk(path)

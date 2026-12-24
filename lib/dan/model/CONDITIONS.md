@@ -7,7 +7,7 @@
 - History errors retain the Wuji answer or the refused base positions — tests/unit/test_dan_model.py::test_history_refusal
 - Session and guard errors carry their codes and refusal details — tests/unit/test_dan_model.py::test_session_errors
 - A carried order holds its name, unlanded commits and cut time — tests/unit/test_codeteam_carried_order.py::test_a_record_gives_its_name_unlanded_commits_and_cut_time
-- The queue client reports the runner start failure — tests/buildq/runner/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
+- The queue client reports the runner start failure — tests/buildq/runner/integration/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
 - A stalled job write carries the affected ticket — tests/unit/test_dan_model.py::test_stalled_ticket
 - A check that could not run has its own refusal type — tests/zone/unit/test_zone_tool_run_check.py::test_could_not_run_values
 - Join, squash and trial merge results are immutable and compare by value — tests/unit/test_dan_model.py::test_result_dataclasses_are_frozen_and_equal
@@ -27,7 +27,7 @@
 
 ## proc
 
-- Exit fields distinguish codes, signals and an unknown result after adoption — tests/buildq/runner/test_buildq_job_exit.py::test_reconcile_job_exit
+- Exit fields distinguish codes, signals and an unknown result after adoption — tests/buildq/runner/integration/test_buildq_job_exit.py::test_reconcile_job_exit
 - Process exits retain raw streams and failures distinguish deadlines from start errors — lib/dan/contracts/test_proc.py::test_run, lib/dan/contracts/test_proc.py::test_failures
 
 ## git
@@ -36,6 +36,7 @@
 
 ## wuji
 
+- A Wuji record is immutable and compares by value — tests/unit/test_dan_paths_wuji_record.py::test_wuji_record_model
 - Wuji refusals retain the parsed answer and its typed outcome — lib/dan/contracts/test_wuji.py::test_origin_moved
 - The supported Wuji version excludes obsolete and unreadable releases — lib/dan/tests/test_wuji.py::test_version_floor
 
@@ -57,13 +58,14 @@
 
 - Job labels and programs identify old copies independent of filename — lib/dan/contracts/test_launchd.py::test_installed_plists
 - Distinct UTF-8 session names retain distinct job labels — lib/dan/tests/test_jobs.py::test_server_labels
-- A failed service installation reports the label and reason — tests/buildq/watchdog/test_watchdog_install.py::test_launchd_arguments_and_error
+- A failed service installation reports the label and reason — tests/buildq/watchdog/integration/test_watchdog_install.py::test_launchd_arguments_and_error
 
 ## buildq
 
 - The wait notice precedes cached answers at the configured interval — tests/zone/unit/test_single_wait.py::test_wait_for_lock_repeats_at_each_interval_until_taken
 
-- Tool lookup reports a missing executable outside wrappers — tests/buildq/scenarios/test_slot_queue.py::test_no_wrapper_recursion
+- Tool lookup reports a missing executable outside wrappers — tests/buildq/scenarios/integration/test_slot_queue.py::test_no_wrapper_recursion
+- job_child_env(job, runner_env) returns a new copy of job["env"] with each name in job["env_dropped"] set from runner_env when present, and the dropped names runner_env lacks, sorted; it never changes job — tests/unit/test_dan_model_job_child_env.py::test_job_child_env
 
 ## net
 

@@ -3,7 +3,10 @@ import json
 import os
 import shutil
 import socket
+import subprocess
+import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -13,7 +16,7 @@ from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
 from dan.adapters.wuji import Wuji
 from dan.contracts.program.repo import checkout, commit, executable, git
-from dan.contracts.test_wuji import land_approved
+from dan.contracts.test_wuji import _save, land_approved
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
@@ -72,6 +75,146 @@ def _history(request, tmp_path, monkeypatch, *, configure=False):
     return history
 
 
+class _CheckpointRig:
+    ref = "refs/heads/req/a/r"
+
+    def __init__(self, history, checkpoint_remote):
+        self.w, self.repo, self._write = history
+        self.folder = self.repo.parent / "r"
+        self.bare = self.repo.parent / "checkpoint.git"
+        self.w.initialize(self.repo, "main", "integration", {"a": ["a"], "b": ["b"]},
+                          checkpoint_remote=checkpoint_remote)
+        self._setup()
+        self.w.request_folder(self.repo, "a", "r", self.folder, ("a",))
+
+    def _setup(self):
+        if self.w.git:
+            self.w.git.init(str(self.bare))
+            self.w.git.set_config(self.repo, "remote.checkpoint.url", str(self.bare))
+
+    def write(self, path: str, text: str) -> None:
+        self._write(self.folder, path, text)
+
+    def text(self, path: str) -> str | None:
+        f = self.w.folders[self.folder]
+        return f.edits.get(path, self.w.trees[f.tip].get(path))
+
+    def local_tip(self) -> str:
+        return self.w.folders[self.folder].tip
+
+    def remote_tip(self) -> str | None:
+        return self.w.checkpoint.remote_tip(self.ref)
+
+    def refuse_push(self) -> None:
+        self.w.checkpoint.refuse_push = True
+
+    def allow_push(self) -> None:
+        self.w.checkpoint.refuse_push = False
+
+    def mismatch(self) -> None:
+        self.w.checkpoint.mismatch = True
+
+    def unreachable(self) -> None:
+        self.w.checkpoint.unreachable = True
+
+    def diverge(self) -> str:
+        return self.w.checkpoint.diverge(self.ref)
+
+    def hang(self) -> Callable[[], bool]:
+        self.w.checkpoint.hang = True
+        return lambda: False
+
+    def rebase(self) -> str:
+        other = self.repo.parent / "o"
+        self.w.request_folder(self.repo, "a", "o", other, ("a",))
+        self._write(other, "a/other", "other")
+        self.w.save(other, ("a/other",), "other")
+        self.w.join(other)
+        self.w.join(self.folder)
+        return self.local_tip()
+
+
+class _BareCheckpointRig(_CheckpointRig):
+    def _setup(self):
+        config = self.repo / ".git/wuji/config.json"
+        config.write_text(json.dumps({**json.loads(config.read_text()), "floor_bytes": 0}))
+        git(self.repo.parent, "init", "--bare", str(self.bare))
+        git(self.repo, "remote", "add", "checkpoint", str(self.bare))
+        for key in ("user.name", "user.email"):
+            git(self.bare, "config", key, git(self.repo, "config", key))
+
+    def text(self, path: str) -> str | None:
+        file = self.folder / path
+        return file.read_text() if file.exists() else None
+
+    def local_tip(self) -> str:
+        return git(self.folder, "rev-parse", "HEAD")
+
+    def remote_tip(self) -> str | None:
+        result = subprocess.run(["git", "--git-dir", str(self.bare), "rev-parse", "--verify", "-q", self.ref],
+                                capture_output=True, text=True)
+        if result.returncode == 1:
+            return None
+        result.check_returncode()
+        return result.stdout.strip()
+
+    def _hook(self, name, body):
+        hook = self.bare / "hooks" / name
+        hook.write_text("#!/bin/sh\nset -e\n" + body + "\n")
+        hook.chmod(0o755)
+
+    def refuse_push(self) -> None:
+        self._hook("pre-receive", "exit 1")
+
+    def allow_push(self) -> None:
+        (self.bare / "hooks/pre-receive").unlink()
+
+    def mismatch(self) -> None:
+        self._hook("post-receive", '''read old new ref
+moved=$(git commit-tree "$new^{tree}" -p "$new" -m moved)
+git update-ref "$ref" "$moved" "$new"
+rm "$0"''')
+
+    def unreachable(self) -> None:
+        self.bare.rename(self.bare.with_suffix(".away"))
+
+    def diverge(self) -> str:
+        tip = self.remote_tip()
+        moved = git(self.bare, "commit-tree", f"{tip}^{{tree}}", "-p", tip, "-m", "moved")
+        git(self.bare, "update-ref", self.ref, moved, tip)
+        return moved
+
+    def hang(self) -> Callable[[], bool]:
+        pidfile = self.bare / "pid"
+        self.w.env["SAVE_PUSH_STANDIN_HANG"] = str(pidfile)
+        if "SAVE_PUSH_STANDIN_WUJI" not in self.w.env:
+            self._hook("pre-receive", 'echo $$ > pid\nexec sleep 60')
+
+        def alive():
+            try:
+                os.kill(int(pidfile.read_text()), 0)
+            except ProcessLookupError:
+                return False
+            return True
+        return alive
+
+
+@pytest.fixture(params=["standin", *HISTORIES])
+def save_push(request, tmp_path, monkeypatch) -> Callable[..., _CheckpointRig]:
+    def make(checkpoint_remote="checkpoint"):
+        if request.param in ("memory", "linked"):
+            return _CheckpointRig(_history(request, tmp_path, monkeypatch), checkpoint_remote)
+        binary, template = request.getfixturevalue("wuji_seed")
+        if request.param == "ccwuji" and subprocess.run([binary, "help", "save-push"], capture_output=True).returncode:
+            pytest.skip("installed ccwuji does not support save-push")
+        tool = str(Path(__file__).with_name("ccwuji_save_push_standin.py")) if request.param == "standin" else binary
+        history = _real((tool, template), tmp_path, monkeypatch)
+        if request.param == "standin":
+            history[0].env["SAVE_PUSH_STANDIN_WUJI"] = binary
+        return _BareCheckpointRig(history, checkpoint_remote)
+    return make
+
+
 @pytest.fixture(params=["ccwuji", "linked"])
 def guard_repo(request, tmp_path, monkeypatch):
     w, repo, _ = _history(request, tmp_path, monkeypatch)
@@ -126,6 +269,27 @@ def approved(request, tmp_path, monkeypatch):
     return history, land_approved(history)
 
 
+@pytest.fixture
+def promotable(approved, tmp_path):
+    (w, repo, write), (landed, _) = approved
+    if isinstance(w, FakeWuji):
+        w.protect("stable")
+        if w.git:
+            remote_tip = lambda: w.git.remote_refs(repo, "origin")["refs/heads/stable"]
+        else:
+            remote_tip = lambda: w.protected["stable"]
+    else:
+        remote = tmp_path / "origin.git"
+        git(tmp_path, "init", "--bare", "-b", "main", str(remote))
+        git(repo, "remote", "add", "origin", str(remote))
+        git(repo, "branch", "stable", "main")
+        git(repo, "push", "origin", "main", "stable")
+        subprocess.run([w.binary, "guard", "install", "--protect", "stable", "--json",
+                        "--actor", "codeteam-land"], cwd=repo, check=True, capture_output=True)
+        remote_tip = lambda: git(tmp_path, "--git-dir", str(remote), "rev-parse", "stable")
+    return (w, repo, write), landed, remote_tip
+
+
 @pytest.fixture(scope="session")
 def request_seed(tmp_path_factory, configured_seed):
     executable("/usr/sbin/lsof")
@@ -167,17 +331,6 @@ def advance_origin(approved):
 
 
 @pytest.fixture
-def hotfix_commit(configured):
-    w, repo, _ = configured
-    if isinstance(w, FakeWuji):
-        return w.hotfix_commit
-
-    def commit_hotfix():
-        return git(repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "hotfix")
-    return commit_hotfix
-
-
-@pytest.fixture
 def broken_wuji(tmp_path):
     return installed_wuji(str(tmp_path / "absent")), installed_wuji(executable("echo"))
 
@@ -194,6 +347,45 @@ def hold_land(configured):
     lock.write_text(f"pid={os.getpid()}\nhost={socket.gethostname()}\nkey=test\nsince={int(time.time())}\n")
     yield lock.unlink
     lock.unlink(missing_ok=True)
+
+
+@pytest.fixture
+def hold_join(configured):
+    w, repo, _ = configured
+    folder = _save(configured, "r1")
+    released = threading.Event()
+    timers = []
+    if isinstance(w, FakeWuji):
+        w.held.add("join-a")
+
+        def release():
+            w.held.discard("join-a")
+            released.set()
+    else:
+        config = repo / ".git/wuji/config.json"
+        config.write_text(json.dumps({**json.loads(config.read_text()), "join_wait_seconds": 0}))
+        lock = repo / ".git/wuji/locks/join-a.lock"
+        lock.parent.mkdir(exist_ok=True)
+        lock.write_text(f"pid={os.getpid()}\nhost={socket.gethostname()}\nkey=test\nsince={int(time.time())}\n")
+
+        def release():
+            lock.unlink(missing_ok=True)
+            released.set()
+
+    def release_later():
+        if isinstance(w, FakeWuji):
+            w.clock.call_later(1, release)
+        else:
+            timer = threading.Timer(1, release)
+            timers.append(timer)
+            timer.start()
+        return released
+
+    yield folder, release_later
+    for timer in timers:
+        timer.cancel()
+        timer.join()
+    release()
 
 
 @pytest.fixture

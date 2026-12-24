@@ -32,14 +32,17 @@ def _holds(entry: str, path: str) -> bool:
 
 
 def reached_roots(roots: list[str], files: list[str], scope: Callable[[str], list[str] | None]) -> list[str]:
-    """The roots, in their order, whose scope holds a file in `files`. scope(root) is the root's scope_dirs list;
-    None is the whole tree, which holds every file. No files: none."""
+    """Keep roots in order when their scope holds a changed file or they lie at or below a changed
+    Cargo.toml or Cargo.lock's folder. A None scope holds every file. No files: none."""
     if not files:
         return []
+    workspaces = {path.parent for path in map(PurePosixPath, files) if path.name in ("Cargo.toml", "Cargo.lock")}
     reached = []
     for root in roots:
         entries = scope(root)
-        if entries is None or any(_holds(entry, path) for entry in entries for path in files):
+        if (entries is None
+                or any(PurePosixPath(root.strip("/")).is_relative_to(folder) for folder in workspaces)
+                or any(_holds(entry, path) for entry in entries for path in files)):
             reached.append(root)
     return reached
 

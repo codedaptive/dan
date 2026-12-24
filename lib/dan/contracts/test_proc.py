@@ -1,7 +1,9 @@
 # codechi:test zit
 """Process promises shared by the local and simulated program runners."""
+import errno
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -79,6 +81,71 @@ def test_run_deadline(processes, case):
                 os.kill(int(pid_file.read_text()), signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
+
+def test_run_deadline_exited_race(processes, monkeypatch):
+    if not processes.real:
+        pytest.skip("deadline cases require real processes")
+    if not hasattr(os, "waitid"):
+        pytest.skip("the exited race needs os.waitid")
+    killpg = os.killpg
+
+    def exited(pid, sig):
+        killpg(pid, sig)
+        os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+        raise PermissionError(errno.EPERM, "operation not permitted")
+
+    monkeypatch.setattr(os, "killpg", exited)
+    start = time.monotonic()
+    with pytest.raises(ProcessError) as failure:
+        processes.proc.run([processes.sleep, "1"], timeout=.1)
+    elapsed = time.monotonic() - start
+    assert elapsed < 5
+    assert failure.value.timeout == .1
+
+
+def test_run_deadline_live_eperm(processes, monkeypatch):
+    if not processes.real:
+        pytest.skip("deadline cases require real processes")
+    pids = []
+
+    def denied(pid, sig):
+        pids.append(pid)
+        processes.children.append(pid)
+        raise PermissionError(errno.EPERM, "operation not permitted")
+
+    monkeypatch.setattr(os, "killpg", denied)
+    start = time.monotonic()
+    with pytest.raises(ProcessError) as failure:
+        processes.proc.run([processes.sleep, "30"], timeout=.2)
+    elapsed = time.monotonic() - start
+    assert elapsed < 10
+    assert failure.value.timeout == .2
+    assert len(pids) == 1
+    assert not processes.proc.pid_alive(pids[0])
+
+
+def test_run_deadline_survivor(processes, monkeypatch):
+    if not processes.real:
+        pytest.skip("deadline cases require real processes")
+
+    def denied(pid, sig):
+        processes.children.append(pid)
+        raise PermissionError(errno.EPERM, "operation not permitted")
+
+    def refused(self):
+        raise PermissionError(errno.EPERM, "operation not permitted")
+
+    monkeypatch.setattr(os, "killpg", denied)
+    monkeypatch.setattr(subprocess.Popen, "kill", refused)
+    start = time.monotonic()
+    with pytest.raises(ProcessError) as failure:
+        processes.proc.run([processes.sleep, "30"], timeout=.2)
+    elapsed = time.monotonic() - start
+    assert elapsed < 10
+    assert failure.value.timeout == .2
+    assert "survived SIGKILL" in str(failure.value)
+    assert len(processes.children) == 1
 
 
 def test_failures(processes):
@@ -173,6 +240,36 @@ def test_ancestors(processes):
     for bad in (0, -1, "1", 1.0):
         with pytest.raises(ProcessError):
             processes.proc.ancestors(bad)
+
+
+def test_ppid(processes):
+    parent, child = processes.family()
+    assert processes.proc.ppid(child) == parent
+    assert processes.proc.ppid(2**31 - 1) is None
+    processes.proc.kill_tree(parent, signal.SIGTERM)
+    processes.await_exit(child)
+    processes.await_exit(parent)
+    assert processes.proc.ppid(child) is None
+    for bad in (0, -1, "1", 1.0):
+        with pytest.raises(ProcessError):
+            processes.proc.ppid(bad)
+    if processes.real:
+        assert processes.proc.ppid(os.getpid()) == os.getppid()
+
+
+def test_ppid_zombie(processes):
+    if not processes.real:
+        pytest.skip("zombie process is adapter-only")
+    if sys.platform != "darwin":
+        pytest.skip("pid_alive's zombie check is macOS-only (sysctl)")
+    child = subprocess.Popen(["/bin/sleep", "0"])
+    try:
+        os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(child.pid)], capture_output=True, text=True)
+        assert state.stdout.strip().startswith("Z")
+        assert processes.proc.ppid(child.pid) is None
+    finally:
+        child.wait()
 
 
 @pytest.mark.parametrize("logged", [True, False])

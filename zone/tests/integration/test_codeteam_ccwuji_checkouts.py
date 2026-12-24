@@ -23,7 +23,7 @@ def test_folder_verbs(history, tmp_path, verb):
         assert git.working(folder).files["b/file"] == b"base\n"
     else:
         wuji.save(folder, (), "nothing yet")
-        history.remove_folder(tmp_path, "name")
+        history.remove_folder(tmp_path, zone="a", request="name")
         assert not history.files.exists(folder)
         assert str(folder) not in [tree.path for tree in git.worktrees(tmp_path)]
 
@@ -49,7 +49,8 @@ def test_add_zone_folder(history, tmp_path, revision):
         with pytest.raises(JjError) as error:
             history.add_zone_folder(tmp_path, folder, "name", revision, ["a"])
         assert "add_zone_folder" in str(error.value)
-        assert "landing sets wait for Wuji G6/G7" in str(error.value)
+        assert "landing sets wait for Wuji's landing on integration and combined integration tests" in str(error.value)
+        assert "G6" not in str(error.value) and "G7" not in str(error.value)
         assert not history.files.exists(folder)
         assert str(folder) not in history.git.repositories
     else:
@@ -129,7 +130,8 @@ def test_join(history, tmp_path, scenario):
 def test_remove_folder(history, tmp_path, joined_zone):
     zone, request = joined_zone
     before = history.git.worktrees(tmp_path)
-    assert history.remove_folder(tmp_path, "unknown") is None
+    with pytest.raises(JjError):
+        history.remove_folder(tmp_path, zone="a", request="unknown")
     assert history.git.worktrees(tmp_path) == before
     assert history.files.is_dir(zone) and history.files.is_dir(request)
 

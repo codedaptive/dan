@@ -118,7 +118,7 @@ class StaleTargetsTests(unittest.TestCase):
         self.assertEqual(self.ports.cleanups(), [])
 
     def test_manifests_without_opt_in_are_left_alone(self):
-        for env in ("", '[env]\nCODETEAM_CARGO_TARGET = "0"\n'):
+        for env in ("", '[env]\nCODETEAM_CARGO_TARGET = "0"\n', '[env]\nCCDAN_CARGO_TARGET = "1"\n'):
             with self.subTest(env=env):
                 self.fs.write(self.manifest, f'worktree_root = "{self.root}"\n{env}')
                 self.discover.reset_mock()

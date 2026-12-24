@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, GitError, ProcessError
+from dan.model.request_trailer import request_values
 from dan.paths.git import checkout_name, git_dir, session_git_path
 from dan.ports.files import is_file
 
@@ -489,7 +490,7 @@ class GitAdapter:
 
     def request_trailers(self, repo, revisions):
         rows = self._line(repo, "log", "--format=%(trailers:key=Wuji-Request,valueonly)%x00", revisions)
-        return [value.strip() for value in rows.split("\0")[:-1]]
+        return ["\n".join(request_values(row)) for row in rows.split("\0")[:-1]]
 
     def ahead(self, repo, base, tip):
         return bool(self._line(repo, "rev-list", "-n", "1", f"{base}..{tip}").strip())

@@ -62,6 +62,11 @@ def test_launch_order(sessions, tmp_path, key, agent, model, effort):
     assert config.settings.get("autoCompactWindow") == (123456 if key == "orc" else None)
     assert config.path_head[0].endswith("/bin") and config.mcp_file.name == "mcp.json"
     rows = config.exports
+    assert {"CODETEAM_SESSION", "CODETEAM_HOME", "CODETEAM_MANIFEST", "CODETEAM_CTX_WINDOW",
+            "CODETEAM_MODEL", "CODETEAM_EFFORT"} <= {name for name, _ in rows}
+    assert ("CODETEAM_SESSION", key) in rows
+    assert ("CODETEAM_MODEL", model) in rows
+    assert ("CODETEAM_EFFORT", effort) in rows
     assert ("CODETEAM_CTX_WINDOW", "61728" if key == "orc" else "100000") in rows
     assert ("EXAMPLE", str(tmp_path / "base")) in rows
     assert ("TEAM_HOME", str(tmp_path / "base/team/work")) in rows
@@ -94,6 +99,19 @@ def test_pre_v55_and_live_lanes(sessions, tmp_path):
     assert seats.team_json() != team
     ports.files.write_text(seats.data.home / "team.json", json.dumps(team))
     assert seats.launch_target(seats.team_json(), "alpha").cwd == tmp_path / "changed"
+
+
+def test_enabled_without_v55_key(sessions):
+    ports, _, _ = sessions(v55=None)
+    seats, files = ports.seats, ports.files
+    zone = seats.data.root / "zwt/alpha"
+    files.ensure_folder(zone / ".claude")
+    files.write_text(zone / ".git", "gitdir: elsewhere\n")
+    files.write_text(zone / ".claude/.gitignore", "*\n")
+    target = seats.launch_target(seats.team_json(), "alpha")
+    assert target.cwd == zone
+    rows = seats.launch_config("alpha", target).exports
+    assert [v for k, v in rows if k == "JJ_CONFIG"] == [None]
 
 
 def test_session_machine(sessions, tmp_path, monkeypatch):

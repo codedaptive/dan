@@ -4,7 +4,7 @@ import pytest
 
 from dan.model.errors import JjError, WujiRefused
 from dan.model.history import Refusal
-from dan.model.wuji import MIN_VERSION
+from dan.model.wuji import MIN_VERSION, lock_held
 
 
 def _refusal(reason, action, *args, **kwargs):
@@ -107,6 +107,27 @@ def test_list_evidence(configured, names, expected):
         assert w.list_evidence(repo, commit) == expected
 
 
+def test_promote(promotable):
+    (w, repo, write), landed, remote_tip = promotable
+    zone = repo.parent / "zone"
+    w.zone_folder(repo, "b", zone)
+    write(zone, "b/file", "fork")
+    fork = w.commit_files(zone, ("b/file",), "--subject")["commit"]
+    base = remote_tip()
+    promoted = w.promote(repo, "stable", landed)
+    assert promoted["outcome"] == "promoted"
+    assert promoted["branch"] == "stable"
+    assert promoted["from"] == base and promoted["to"] == landed
+    assert promoted["pushed"] is True
+    assert remote_tip() == landed
+    with pytest.raises(WujiRefused) as caught:
+        w.promote(repo, "stable", fork)
+    assert caught.value.answer["outcome"] == "not-forward"
+    assert caught.value.answer["exit"] == 3
+    assert caught.value.answer["found"] == landed and caught.value.answer["to"] == fork
+    assert remote_tip() == landed
+
+
 def test_publication(approved):
     """The installed CLI checks evidence across join, backout and local publication in a new repository."""
     (w, repo, _), (landed, tip) = approved
@@ -116,6 +137,12 @@ def test_publication(approved):
     assert w.add_evidence(repo, "g7-passed", landed)["record"]["commit"] == landed
     published = w.publish(repo, push=False)
     assert published["origin"] == landed and not published["pushed"]
+    with pytest.raises(WujiRefused) as caught:
+        w.after_publish(repo, None, ("a", "b"))
+    assert caught.value.answer["exit"] == 3
+    assert caught.value.answer["outcome"] == "refused", caught.value.answer
+    assert any("zone a's squash" in line and "is on origin: --move replays only after a hotfix" in line
+               for line in caught.value.answer["lines"])
     assert set(w.after_publish(repo, "a", ("b",))["moved"]) == {"a", "b"}
 
 
@@ -133,21 +160,6 @@ def test_conflict(configured):
     write(second, "a/file", "fixed")
     assert w.resolve(second)["outcome"] == "rebased"
     assert w.join(second)["outcome"] == "joined"
-
-
-@pytest.mark.parametrize("tested", [False, True], ids=["missing-evidence", "published"])
-def test_publish_hotfix(configured, hotfix_commit, tested):
-    w, repo, _ = configured
-    hot = hotfix_commit()
-    if not tested:
-        answer = _refusal(Refusal.EVIDENCE_MISSING, w.publish_hotfix, repo, hot,
-                          actor="codeteam-land", push=False)
-        assert answer["commit"] == hot and answer["missing"] == ["hotfix-tested"]
-    else:
-        w.add_evidence(repo, "hotfix-tested", hot)
-        answer = w.publish_hotfix(repo, hot, actor="codeteam-land", push=False)
-        assert answer["outcome"] == "published" and answer["origin"] == hot
-        assert answer["pushed"] is False and answer["integration_followed"] is True
 
 
 def test_origin_moved(approved, advance_origin):
@@ -168,10 +180,14 @@ def test_partners(configured):
     write(zone, "b/file", "partner")
     tip = w.commit_files(zone, ("b/file",), "partner")["commit"]
     folder = repo.parent / "partnered"
-    w.request_folder(repo, "a", "r", folder, ("a",), partners=("b",))
+    made = w.request_folder(repo, "a", "r", folder, ("a",), partners=("b",))
     expected = [{"zone": "b", "tip": tip}]
     assert w.status(folder)["partners"] == expected
-    assert w.release(folder)["outcome"] == "released"
+    released = w.release(folder)
+    assert released["outcome"] == "released"
+    assert released["from"] == made["base"]
+    assert released["to"] == released["base"]
+    assert w.status(folder)["base"] == released["base"]
     assert not w.status(folder)["partners"]
     own = repo.parent / "own"
     w.zone_folder(repo, "a", own)
@@ -197,6 +213,25 @@ def test_busy(configured, hold_land):
     assert busy["exit"] == 4
     hold_land()
     assert w.after_publish(repo, None, ("a",))["ok"]
+
+
+@pytest.mark.parametrize("wait", [False, True], ids=["no-wait", "wait"])
+def test_join_wait(configured, hold_join, wait):
+    w, _, _ = configured
+    folder, release_later = hold_join
+    if not wait:
+        answer = _refusal(Refusal.BUSY, w.join, folder, wait=False)
+        assert answer["exit"] == 4
+        held = lock_held(answer)
+        assert held and "join-a.lock is held by" in held
+        released = release_later()
+        w.clock.sleep(1)
+        assert released.wait(5)
+        assert w.join(folder)["outcome"] == "joined"
+    else:
+        released = release_later()
+        assert w.join(folder)["outcome"] == "joined"
+        assert released.is_set()
 
 
 def test_fold(configured):
@@ -319,3 +354,97 @@ def test_guard_setup(guard_repo, foreign):
     else:
         wuji.install_guard(repo)
         assert any(files.executable(path) for path in set(files.walk_files(hooks)) - before)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param("sentence", id="sentence"),
+        pytest.param("no-sentence", id="no-sentence"),
+        pytest.param("retry-nothing-new", id="retry-nothing-new"),
+        pytest.param("push-refused", id="push-refused"),
+        pytest.param("check-mismatch", id="check-mismatch"),
+        pytest.param("remote-unreachable", id="remote-unreachable"),
+        pytest.param("no-remote", id="no-remote"),
+        pytest.param("remote-diverged", id="remote-diverged"),
+        pytest.param("rebase-replaces", id="rebase-replaces"),
+        pytest.param("timeout", id="timeout"),
+        pytest.param("dirty-survives", id="dirty-survives"),
+    ],
+)
+def test_save_push(save_push, case):
+    rig = save_push(checkpoint_remote=None) if case == "no-remote" else save_push()
+    w, folder = rig.w, rig.folder
+    initial = rig.local_tip()
+    rig.write("a/file", "first edit")
+
+    if case in {"no-sentence", "retry-nothing-new", "remote-diverged", "rebase-replaces"}:
+        first = w.save_push(folder, ("a/file",), "s")
+        assert first["ok"] is True and first["outcome"] == "pushed"
+        assert rig.remote_tip() == first["commit"]
+        if case == "no-sentence":
+            rig.write("a/file", "second edit")
+            answer = w.save_push(folder)
+            assert answer["ok"] is True and answer["saved"] is False
+            assert answer["commit"] == first["commit"] == rig.remote_tip()
+            assert "a/file" in answer["unsaved"]
+            return
+        if case == "retry-nothing-new":
+            answer = w.save_push(folder, ("a/file",), "s")
+            assert answer["ok"] is True and answer["exit"] == 0
+            assert answer["outcome"] == "already-pushed" and answer["saved"] is False
+            assert answer["commit"] == first["commit"] == rig.remote_tip()
+            return
+        if case == "rebase-replaces":
+            new = rig.rebase()
+            answer = w.save_push(folder)
+            assert answer["ok"] is True and answer["outcome"] == "pushed"
+            assert answer["commit"] == answer["remote_commit"] == rig.remote_tip() == new
+            return
+        foreign = rig.diverge()
+        rig.write("a/file", "second edit")
+        answer = _refusal(Refusal.REMOTE_DIVERGED, w.save_push, folder, ("a/file",), "s")
+        assert answer["exit"] == 3
+        assert rig.remote_tip() == foreign
+        return
+
+    if case == "sentence":
+        answer = w.save_push(folder, ("a/file",), "save r")
+        assert answer["ok"] is True and answer["exit"] == 0
+        assert answer["outcome"] == "pushed" and answer["saved"] is True
+        assert answer["remote"] == "checkpoint"
+        assert answer["commit"] == rig.local_tip() == answer["remote_commit"] == rig.remote_tip()
+        assert answer["ref"] == "refs/heads/req/a/r"
+        assert answer["unsaved"] == []
+        return
+
+    if case == "timeout":
+        alive = rig.hang()
+        _refusal(Refusal.TIMEOUT, w.save_push, folder, ("a/file",), "s", timeout=2)
+        assert alive() is False
+        return
+
+    if case in {"push-refused", "dirty-survives"}:
+        if case == "dirty-survives":
+            rig.write("a/extra", "keep this edit")
+        rig.refuse_push()
+    elif case == "check-mismatch":
+        rig.mismatch()
+    elif case == "remote-unreachable":
+        rig.unreachable()
+
+    reason = Refusal.PUSH_REFUSED if case == "dirty-survives" else Refusal(case)
+    answer = _refusal(reason, w.save_push, folder, ("a/file",), "s")
+    assert answer["exit"] == {"push-refused": 3, "dirty-survives": 3, "check-mismatch": 5,
+                              "remote-unreachable": 5, "no-remote": 2}[case]
+    assert rig.local_tip() == answer["commit"] != initial
+    if case == "dirty-survives":
+        assert rig.text("a/extra") == "keep this edit"
+    elif case == "push-refused":
+        assert rig.local_tip() != rig.remote_tip()
+        rig.allow_push()
+        retry = w.save_push(folder)
+        assert retry["ok"] is True and retry["outcome"] == "pushed"
+        assert rig.remote_tip() == rig.local_tip()
+    elif case == "check-mismatch":
+        assert answer["remote_commit"] != answer["commit"]

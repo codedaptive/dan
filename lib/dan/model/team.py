@@ -36,6 +36,7 @@ class Team(TypedDict, total=False):
     assistants: list[dict]
     land: dict
     v2: dict
+    disk: dict
     session_cache_ttl: str
     env: dict[str, str]
     orchestrator_owns: list[str]
@@ -56,6 +57,7 @@ class RuntimeSettings(TypedDict):
     mirror_min: float
     mail_in_first_prompt: bool
     retry_watchdog: bool
+    save_push: bool
 
 
 @dataclass
@@ -109,6 +111,7 @@ class LaunchTarget:
     session_dir: Path
     claude_bin: str
     transcript: Path | None = None
+    harness: str = "claude_code"
 
 
 @dataclass(frozen=True)

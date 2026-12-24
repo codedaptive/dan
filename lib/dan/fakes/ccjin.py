@@ -10,6 +10,8 @@ from dan.fakes.proc import FakeProc
 from dan.jin.argv import prove_words
 from dan.model.errors import JinError
 from dan.model.jin import Proof, TestResult
+from dan.model.jin_levels import jin_levels
+from dan.model.jin_queue_unavailable import JinQueueUnavailable
 from dan.model.process import Result
 
 
@@ -28,11 +30,13 @@ class Check:
 class FakeJin:
     """Jin 2 inventory, with per-test registrations keyed by the covered input snapshot."""
 
-    def __init__(self, clock: FakeClock, tests: dict[str, Check], *, recorded=True, indexed=True, proc=None):
+    def __init__(self, clock: FakeClock, tests: dict[str, Check], *, recorded=True, indexed=True,
+                 proc=None, queue_available: bool = True):
+        self.queue_available = queue_available
+        self.jin_toml: dict[str, str] = {}
         self.clock, self.tests = clock, dict(tests)
         self.proc = proc or FakeProc(clock)
-        self.recorded = recorded
-        self.indexed = indexed
+        self.recorded, self.indexed = recorded, indexed
         self.calls = []
         self.pending = 0
         self.has_store = recorded
@@ -46,8 +50,18 @@ class FakeJin:
             "size": None, "skipped": [], "tests": [], "wide": None,
         }
 
+    def declared_levels(self, root: Path, *, env: dict[str, str] | None = None) -> list[str] | None:
+        self.calls.append(("declared_levels", root, env))
+        text = self.jin_toml.get(str(root))
+        return jin_levels(text) if text is not None else None
+
+    def _require_queue(self, verb: str) -> None:
+        if not self.queue_available:
+            raise JinQueueUnavailable(f"ccjin {verb} exited 1: build queue unavailable")
+
     def proven(self, root: Path, *, level: str, zone: str | None = None,
                env: dict[str, str] | None = None) -> dict:
+        self._require_queue("proven")
         self.calls.append(("proven", root, level, zone, env))
         return self.proven_answer.copy()
 
@@ -65,6 +79,7 @@ class FakeJin:
                                    new_session=True, stream=False, log=log, nice=nice)
 
     def tests_for(self, root, files, *, env=None):
+        self._require_queue("tests-for")
         if not files:
             return []
         self.calls.append(("tests-for", root, files, env))
@@ -82,6 +97,7 @@ class FakeJin:
         return rows
 
     def prove(self, root, *, level, base=None, within=None, env=None) -> Proof:
+        self._require_queue("prove")
         self.calls.append(("prove", root, level, base, within, env))
         self.has_store = True
         if not self.recorded:
@@ -129,13 +145,6 @@ class FakeJin:
         failed = any(row["disputed"] or row["outcome"] != "pass" for row in rows)
         code = int(failed)
         return Proof(
-            exit=code,
-            inventory=len(rows),
-            answered=answered,
-            ran=ran,
-            remaining=remaining,
-            tests=rows,
-            refusal=None,
-            findings=[],
-            feedback=[],
+            exit=code, inventory=len(rows), answered=answered, ran=ran, remaining=remaining,
+            tests=rows, refusal=None, findings=[], feedback=[],
         )

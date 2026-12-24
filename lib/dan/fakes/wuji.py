@@ -6,10 +6,15 @@ from hashlib import sha1
 from pathlib import Path
 
 from dan.fakes.clock import FakeClock
+from dan.fakes.wuji_can_promote import wuji_can_promote
+from dan.fakes.wuji_check_movers import wuji_check_movers
 from dan.fakes.wuji_config import wuji_config
+from dan.fakes.wuji_push_protected import wuji_push_protected
+from dan.fakes.wuji_save_push import Checkpoint
 from dan.model.errors import JjError, WujiRefused
 from dan.model.history import Refusal
 from dan.model.wuji import MIN_VERSION, PUBLISH_EVIDENCE, supported_version
+from dan.paths.old_stored_names import OLD_STORED
 
 
 def _ok(verb, outcome, **fields):
@@ -46,6 +51,7 @@ class _Folder:
     extra: list = field(default_factory=list)
     conflicts: list = field(default_factory=list)
     marked: bool = False
+    checked: str | None = None
 
 
 _DEFAULT_VERSION = ".".join(map(str, MIN_VERSION))
@@ -59,8 +65,11 @@ class FakeWuji:
         self.version = version
         self.trees = {}
         self.parents = {}
+        self.protected = {}
         self.git = git
         self.config = None
+        self.checkpoint_remote: str | None = None
+        self.checkpoint = Checkpoint(self)
         self.subjects = {}
         self.needs = []
         self.renames = {}
@@ -116,11 +125,12 @@ class FakeWuji:
         return supported_version({"version": self.version})
 
     def initialize(self, repo: Path, base: str, integration: str, zones: dict[str, list[str]], *,
-                   remote: str = "origin", root_files: tuple[str, ...] = (), build_dirs: tuple[str, ...] = (),
+                   remote: str = "origin", checkpoint_remote: str | None = None,
+                   root_files: tuple[str, ...] = (), build_dirs: tuple[str, ...] = (),
                    replace: bool = False) -> dict:
         self.require_version(repo)
         config = (repo, base, integration, zones, remote, root_files, build_dirs)
-        if self.config == config:
+        if self.config == config and self.checkpoint_remote == checkpoint_remote:
             return _ok("init", "already-done")
         if self.git and not self.config:
             tree = self.trees.pop(self.origin)
@@ -132,7 +142,11 @@ class FakeWuji:
             files.ensure_folder(folder)
             path = folder / "config.json"
             held = json.loads(files.read_text(path)) if replace and files.exists(path) else {}
-            files.write_text(path, json.dumps(wuji_config(base, integration, zones, remote, root_files, build_dirs, held)))
+            settings = wuji_config(base, integration, zones, remote, root_files, build_dirs, held)
+            if checkpoint_remote is not None:
+                settings["checkpoint_remote"] = checkpoint_remote
+            files.write_text(path, json.dumps(settings))
+        self.checkpoint_remote = checkpoint_remote
         outcome = "replaced" if replace and self.config else "written"
         self.config = deepcopy(config)
         self.paths = deepcopy(zones)
@@ -231,7 +245,7 @@ class FakeWuji:
             return _ok("folder", "not-on-partners")
         f.partners = []
         self._checkout(folder)
-        return _ok("folder", "released", base=f.base)
+        return _ok("folder", "released", base=f.base, **{"from": f.tip, "to": f.tip})
 
     def remove(self, repo, folder, *, drop=False, wait=True):
         f = self._folder(folder)
@@ -322,6 +336,10 @@ class FakeWuji:
         saved = self._save(f, paths or tuple(f.edits), sentence)
         return _ok("save", "saved" if saved else "unchanged", saved=saved, commit=f.tip, written=bool(saved))
 
+    def save_push(self, folder: Path, paths: tuple[str, ...] = (), sentence: str | None = None, *,
+                  timeout: float = 600) -> dict:
+        return self.checkpoint.save_push(folder, paths, sentence)
+
     def commit_files(self, folder, paths, message, *, wait=True):
         f = self._folder(folder)
         if f.request or not self._save(f, paths, message):
@@ -329,8 +347,18 @@ class FakeWuji:
         self.zones[f.zone] = f.tip
         return _ok("commit-files", "committed", commit=f.tip, paths=list(paths))
 
-    def join(self, folder, partners=()):
+    def join(self, folder, partners=(), *, wait=True):
         f = self._folder(folder)
+        name = f"join-{f.zone}"
+        if wait and name in self.held:
+            self.clock.advance_until(None, lambda: name not in self.held)
+        if name in self.held:
+            lock = Path(self.config[0]) / ".git/wuji/locks" / f"{name}.lock"
+            raise WujiRefused({
+                "verb": "join", "ok": False, "exit": 4, "outcome": Refusal.BUSY.value,
+                "lines": [f"the lock {lock} is held by pid 1 on fake for op test since "
+                          f"{int(self.clock.now())} (unix seconds); nothing ran"],
+            })
         self._check_paused("join", f.zone)
         self._save(f, tuple(f.edits), "save")
         target = self.zones[f.zone]
@@ -470,7 +498,7 @@ class FakeWuji:
         if commit not in self.trees:
             _refuse("evidence")
         self.evidence.setdefault(commit, set()).add(name)
-        return _ok("evidence", "recorded", record={"commit": commit, "name": name, "actor": "codeteam-land"})
+        return _ok("evidence", "recorded", record={"commit": commit, "name": name, "actor": OLD_STORED.made_by})
 
     def list_evidence(self, repo: Path, commit: str) -> frozenset[str]:
         if commit not in self.trees:
@@ -486,7 +514,7 @@ class FakeWuji:
         tree = self._trial("land", (commit,))
         if self.landing_base is None:
             self.landing_base = self.origin
-        self.integration = commit if tree == self.trees[commit] else self._commit(tree)
+        self.integration = commit if tree == self.trees[commit] else self._commit(tree, (self.integration, commit))
         self._ref("refs/heads/" + self.config[2], self.integration)
         return _ok("land", "landed", integration=self.integration, settled=[])
 
@@ -517,34 +545,22 @@ class FakeWuji:
             self.pushed = self.origin
         return _ok("publish", "published", origin=self.origin, pushed=push)
 
-    def publish_hotfix(self, repo: Path, commit: str, *, actor: str, push: bool = True) -> dict:
-        if commit not in self.trees:
-            _refuse("publish-hotfix")
-        if commit != self.origin:
-            parents = self.parents.get(commit, ())
-            if parents != (self.origin,):
-                raise WujiRefused(dict(verb="publish-hotfix", ok=False, exit=3, outcome="not-on-origin",
-                                       lines=["not-on-origin"], parents=list(parents), origin=self.origin, pushed=False))
-            self._require("publish-hotfix", commit, ("hotfix-tested",))
-        followed = self.landing_base is None and self.integration == self.origin
-        self.origin = commit
-        base_ref = "refs/heads/" + self.config[1]
-        self._ref(base_ref, commit)
-        if followed:
-            self.integration = commit
-            self._ref("refs/heads/" + self.config[2], commit)
-        if push:
-            if self.git:
-                self.git.push_ref(repo, self.config[4], base_ref, self.origin)
-            self.pushed = self.origin
-        return _ok("publish-hotfix", "published", origin=commit, pushed=push, integration_followed=followed)
+    def protect(self, branch: str) -> None:
+        wuji_push_protected(self, branch, self.origin)
 
-    def hotfix_commit(self) -> str:
-        return self._commit(dict(self.trees[self.origin]), (self.origin,), "hotfix")
+    def promote(self, repo: Path, branch: str, commit: str) -> dict:
+        if branch not in self.protected or commit not in self.trees:
+            _refuse("promote")
+        tip = self.protected[branch]
+        pushed = wuji_can_promote(self.parents, branch, tip, commit)
+        if pushed:
+            wuji_push_protected(self, branch, commit)
+        return _ok("promote", "promoted" if pushed else "held", branch=branch, to=commit, pushed=pushed) | {"from": tip}
 
     def after_publish(self, repo, published, movers):
         if "land" in self.held:
             _refuse("after-publish", Refusal.BUSY, 4)
+        wuji_check_movers(movers, self.squashes, self.parents, self.origin)
         if self.git:
             files = self.git.filesystem
             for path, f in self.folders.items():

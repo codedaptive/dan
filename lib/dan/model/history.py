@@ -19,6 +19,13 @@ class Refusal(StrEnum):
     CONFLICT = "conflict"
     CONFLICTED = "conflicted"
     NOTHING_TO_SQUASH = "nothing-to-squash"
+    NO_REMOTE = "no-remote"
+    REMOTE_DIVERGED = "remote-diverged"
+    PUSH_REFUSED = "push-refused"
+    REMOTE_UNREACHABLE = "remote-unreachable"
+    PUSH_FAILED = "push-failed"
+    CHECK_MISMATCH = "check-mismatch"
+    TIMEOUT = "timeout"
 
 
 # The folder that holds the ZIT locks, squash records and commit records, keyed by history(): ccwuji keeps no .jj, so

@@ -1,5 +1,5 @@
 """Review findings."""
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from dan.model.records import Finding
 
@@ -60,7 +60,11 @@ def reported_repeat(items: list[dict], zone: str, step: str, when: str, hours: f
     return best[1] if best else None
 
 
-def validation_log(a: dict, C: str) -> str:
-    """The kept log of the run of tier a at C: "~/land-check-logs/<C>.log", prefixed "<host>:" for a remote tier."""
-    path = f"~/land-check-logs/{C}.log"
+def validation_log(a: dict, C: str, logs: str = "~/land-check-logs",
+                   exists: Callable[[str], bool] | None = None) -> str:
+    """Tier a's kept log at C: "<logs>/<C>.log", or "~/land-check-logs/<C>.log" when exists is given and says the
+    first is missing; "<host>:" if remote."""
+    path = f"{logs}/{C}.log"
+    if exists is not None and not exists(path):
+        path = f"~/land-check-logs/{C}.log"
     return path if a.get("local") else f"{a['host']}:{path}"

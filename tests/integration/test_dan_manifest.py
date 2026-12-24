@@ -48,7 +48,7 @@ def test_bad_input(source, error):
 
 @pytest.mark.parametrize("team,expected", [
     ({}, False), ({"land": True}, False), ({"land": {"root_files": ["other.toml"]}}, False),
-    ({"land": {"root_files": ["other.toml", "jin.toml"]}}, True),
+    ({"land": {"root_files": ["other.toml", "jin.toml"]}}, False), ({"land": {"jin": 2}}, True),
 ])
 def test_jin_marker(team, expected):
     assert uses_jin(team) is expected
@@ -59,7 +59,7 @@ def test_runtime_defaults():
         "herdr_session": "codeteam", "swap_idle_min": 20, "blocked_alert_min": 2, "poll_s": 2,
         "gather_s": 30, "warm_s": 3300, "idle_exit_min": 60, "idle_mode": "compact", "typing_guard": True,
         "draft_alert_min": 10, "patrol_min": 30, "mirror_min": 60, "mail_in_first_prompt": True,
-        "retry_watchdog": True,
+        "retry_watchdog": True, "save_push": False,
     }
 
 
@@ -94,7 +94,8 @@ def test_worktree_defaults(root, landing, session):
 
 
 def test_guard_marker():
-    assert uses_jin({"land": {"root_files": ["jin.toml"]}}, strict=True)
+    assert uses_jin({"land": {"jin": 2}}, strict=True)
+    assert not uses_jin({"land": {"root_files": ["jin.toml"]}}, strict=True)
     assert not uses_jin({"land": False}, strict=True)
     with pytest.raises(AttributeError):
         uses_jin({"land": True}, strict=True)
@@ -111,7 +112,7 @@ class _LandingTeam:
 @pytest.mark.parametrize("land,roots,expected", [
     pytest.param({"jin": 0, "root_files": ["jin.toml"]}, ["jin.toml"], False, id="jin-zero-is-off"),
     pytest.param({"jin": 2}, [], True, id="jin-two-is-on"),
-    pytest.param({}, ["jin.toml"], True, id="no-jin-key-reads-root-files"),
+    pytest.param({}, ["jin.toml"], False, id="no-jin-key-ignores-root-files"),
     pytest.param({}, [], False, id="no-jin-key-no-root-file"),
 ])
 def test_runs_ccjin_master_switch(land, roots, expected):

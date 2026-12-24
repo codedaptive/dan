@@ -1,6 +1,6 @@
 """HTTP transport only. The caller owns JSON-RPC and tool error handling."""
 from http.client import HTTPException
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from dan.model.errors import NetworkError
@@ -21,5 +21,9 @@ class HttpNet(Net):
         except HTTPError as exc:
             exc.close()
             raise NetworkError(str(exc), exc.code) from exc
+        except TimeoutError as exc:
+            raise NetworkError(str(exc), timeout=True) from exc
+        except URLError as exc:
+            raise NetworkError(str(exc), timeout=isinstance(exc.reason, TimeoutError)) from exc
         except (OSError, ValueError, HTTPException) as exc:
             raise NetworkError(str(exc)) from exc

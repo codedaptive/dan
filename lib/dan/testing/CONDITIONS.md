@@ -6,8 +6,8 @@
 
 ## buildq
 
-- A queue scenario shares one fake clock, process table, file store and launch service — tests/buildq/scenarios/test_scheduling.py::test_run_lifecycle
-- Both job installers can observe the plist at each retirement — tests/buildq/watchdog/test_watchdog_install.py::test_install_retires_suffixed_old_job
+- A queue scenario shares one fake clock, process table, file store and launch service — tests/buildq/scenarios/integration/test_scheduling.py::test_run_lifecycle
+- Both job installers can observe the plist at each retirement — tests/buildq/watchdog/integration/test_watchdog_install.py::test_install_retires_suffixed_old_job
 
 ## team and lists
 

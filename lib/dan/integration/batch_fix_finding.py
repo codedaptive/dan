@@ -1,31 +1,8 @@
-"""A failure no batch entry's diff explains becomes a fix finding (rule 13, Bob 2026-11-17; D554, creator #4663).
-
-Rule 13: "A failure in a batch is sent back to the zone that owns the failing code, by file and line; the rest of the
-batch stands." When the failing steps' frames match no entry, every entry lands (batch_verdict) and each failing step
-goes to the zone that owns it as a fix-forward finding (a "compile <zone> (<folder>)" step to the zone owning its
-folder and the compile batch step to orc, as compile_folder_zone says; else step_zone's zone, orc when it has none),
-the way a Stage 5 recheck failure does (open_recheck_finding in codeteam-land): a step that already has an open test
-finding gets the batch commit as its "batch_commit" and nothing new is sent. The batch commit never lands, so it
-stays out of "Ms": Stage 7 holds a promotion for a finding whose "Ms" holds an ancestor of the candidate, and a
-pruned unlanded commit would make that ancestry check refuse every promotion. A finding opens with "Ms" empty; Stage
-5's recheck of the landed work adds a landed M, closes it or leaves it. Nothing is closed here. Bookkeeping must not
-undo a landing that already happened, so an error is logged, never raised.
-
-A step whose tail holds "the check could not run: <why>" failed because its check could not run, not for its code, so
-its REQUEST asks for a finding-drop, never a work order. When every failing step refuses with the same cause, they
-count as one step, "compile batch (<cause>)", whose finding is for orc: one REQUEST to the orchestrator instead of one
-per step per zone, as codeteam-land's recheck counts them (apply_recheck_findings).
-"""
-
 from pathlib import Path
 
-from dan.failures.integration import callees_incomplete_clause, step_failed
-from dan.review.attribution import (
-    batch_name,
-    compile_folder_zone,
-    refusal_cause,
-    step_zone,
-)
+from dan.failures.integration import callees_incomplete_clause, step_failed, step_refused
+from dan.integration.batch_step_zone import batch_step_zone
+from dan.review.attribution import batch_name, refusal_cause
 from dan.review.findings import open_test_findings
 
 
@@ -57,10 +34,9 @@ def _route(team, result: dict, fid: str, zone: str) -> str:
 
 
 def _what(team, result: dict, commit: str) -> str:
-    """The finding's text: where the step failed, why the batch landed, its failing tests and log, and which failing
-    tests were matched on their stack alone because CodeGraph's callees were incomplete."""
-    what = (f"{result['name']} fails in Stage 2's batch run at {commit[:10]} on {team.integration}'s tip; no work "
-            "order of the batch changed a file on the failure's path, so they landed")
+    what = (f"{result['name']} fails in the combined integration tests' batch run at {commit[:10]} on "
+            f"{team.integration}'s tip; no work order of the batch changed a file on the failure's path, so they "
+            "landed")
     if result.get("failing"):
         what += f"; failing tests: {', '.join(result['failing'])}"
     if result.get("log"):
@@ -84,9 +60,7 @@ def _record(team, land, items: list[tuple[Path, dict]], run: dict, result: dict,
         next(fix for fix in listed if fix["id"] == existing["id"])["batch_commit"] = commit
         land.save_findings(team, feature, listed)
         return None
-    # A compile step goes to the zone owning its folder, as codeteam-land's recheck sends it; compile batch is orc.
-    zone = (compile_folder_zone(name, lambda folder: land.fix_forward_owner(team, folder))
-            or step_zone(name, land.is_test_step, lambda step: land.step_owner(team, step)) or "orc")
+    zone = batch_step_zone(team, land, name)
     newest = land.entry_members(items[-1][1])[0][0]
     feature = land.feature_of(land.landed_rec(team, newest) or team.wo(newest))
     findings = land.load_findings(team, feature)
@@ -107,7 +81,8 @@ def batch_fix_finding(team, land, items: list[tuple[Path, dict]], run: dict) -> 
     finding for orc. `land`: codeteam-land's names."""
     wos = [wo for _, entry in items for wo, _ in land.entry_members(entry)]
     try:
-        failing = _batch_refusals([result for result in run["results"] if step_failed(result["outcome"])])
+        failing = _batch_refusals([result for result in run["results"]
+                                   if step_failed(result["outcome"]) and not step_refused(result["outcome"])])
         with land.FindingsLock(team):
             requests = [_record(team, land, items, run, result, wos) for result in failing]
         for request in filter(None, requests):

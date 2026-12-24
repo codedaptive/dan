@@ -41,7 +41,12 @@ def test_two_bases_use_both_parents_and_fixed_identity():
     assert ("merge-tree", "--write-tree", "a", "b") in [args for args, _ in git.calls]
     args, env = next(call for call in git.calls if call[0][0] == "commit-tree")
     assert args[1:6] == ("tree1", "-p", "a", "-p", "b"), args
-    assert "-m" in args
+    assert args[6:] == ("-m", "codeteam-land merged base")
+    assert {k: env[k] for k in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME",
+                                "GIT_COMMITTER_EMAIL")} == {
+        "GIT_AUTHOR_NAME": "codeteam-land", "GIT_AUTHOR_EMAIL": "codeteam-land@localhost",
+        "GIT_COMMITTER_NAME": "codeteam-land", "GIT_COMMITTER_EMAIL": "codeteam-land@localhost",
+    }
     keys = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME",
             "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE")
     assert env is not None and all(env.get(k) for k in keys), env

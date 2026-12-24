@@ -103,7 +103,7 @@ class FakeMailStore:
         return {key: row[key] for key in ("sender", "recipient", "target", "ride")} if row else None
 
     def previews(self, limit, characters):
-        fields = ("id", "ts", "sender", "kind", "recipient", "target")
+        fields = ("id", "ts", "sender", "kind", "recipient", "target", "state", "note")
         out = []
         for row in reversed(self.rows.values()):
             if len(out) == limit:

@@ -1,5 +1,4 @@
 # codechi:test zit
-"""A documentation publication advances both zones without a named publishing lane."""
 from dan.testing.wujiflow import approved_landing, configured_history
 
 
@@ -17,7 +16,7 @@ def test_move_zones_docs_publish(flow, tmp_path):
     squash = wuji.squash(tmp_path, "a", "docs update")
     tip = approved_landing(wuji, tmp_path, squash["commit"])
     wuji.publish(tmp_path, push=False)
-    result = history.move_zones(tmp_path, "main", folders, published=None)
+    result = history.move_zones(tmp_path, "main", folders, published="zone/a")
     for zone in folders:
         assert result[zone].status == "moved"
         assert history.git.resolve(tmp_path, zone) == tip

@@ -2,14 +2,14 @@
 
 from pathlib import PurePath
 
+from dan.manifest.branch_lines import branch_lines
+from dan.model.errors import ManifestError
+
 
 def jin2(manifest) -> bool:
     land = manifest.get("land") or {}
     jin = land.get("jin")
-    roots = land.get("root_files")
-    if type(jin) is int:
-        return jin == 2
-    return isinstance(roots, (list, tuple)) and "jin.toml" in roots
+    return type(jin) is int and jin == 2
 
 
 def landing(t):
@@ -17,20 +17,34 @@ def landing(t):
     return bool((t.m.get("land") or {}).get("enabled"))
 
 
-def landing_branch(t) -> str:
-    return (t.m.get("land") or {}).get("landing", "landing")
+def landing_branch(t, line: str | None = None) -> str:
+    name = (t.m.get("land") or {}).get("landing", "landing")
+    if line is None:
+        return name
+    developments = [branch.develop for branch in branch_lines(t.m)]
+    if line not in developments:
+        raise ManifestError(f"unknown line {line}; choose from {', '.join(developments)}")
+    if t.m.get("mode") == "lab":
+        return line
+    if line == developments[0]:
+        return name
+    return f"{name}-{line.removeprefix('develop-')}"
 
 
 def land_v55(t) -> bool:
-    """Branch flow v5.5 is on: `[land] v55 = true`, a TOML boolean only (as codeteam-land reads it)."""
     return uses_v55(t.m)
 
 
 def uses_v55(manifest):
-    return (manifest.get("land") or {}).get("v55") is True
+    land = manifest.get("land")
+    if not isinstance(land, dict):
+        return False
+    return land.get("v55", land.get("enabled") is True) is True
 
 
 def jin_explicitly_off(team) -> bool:
+    if not isinstance(team, dict):
+        return False
     land = team.get("land")
     if not isinstance(land, dict):
         return False

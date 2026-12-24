@@ -3,12 +3,16 @@ import re
 import shlex
 from collections.abc import Mapping
 from pathlib import Path
+from dan.paths.env_prefix import env_prefix
 from dan.paths.moves import folder_kind
 from dan.testsel.kinds import KIND_OPTION
 
 
-# $NAME or ${NAME...}; \b keeps $GROUPS, $GROUP_ID and $CODETEAM_TEST_GROUPS out.
-GROUP_EXPANSION = re.compile(r"\$\{?(?:CODETEAM_TEST_GROUP|GROUP)\b")
+_TEST_GROUP = "CODETEAM_TEST_GROUP"
+_OWNS = "CODETEAM_OWNS"
+_PREFIX = env_prefix()
+_OLD_PREFIX = "CODETEAM_"
+GROUP_EXPANSION = re.compile(r"\$\{?(?:" + re.escape(_TEST_GROUP) + r"|GROUP)\b")
 
 
 def shell_test_kind(path: Path, rel: str, *, files) -> str | None:
@@ -32,27 +36,24 @@ def shell_skip_kind(path: Path, rel: str, group: str, *, files) -> str | None:
 def dir_paths(target: str, root: Path, environ: Mapping[str, str], *, matches, canonical, emit) -> list[tuple[str, bool]] | None:
     """(path relative to root, owned) for each path to plan; None, after saying why, for the root with
     CODETEAM_OWNS empty or unset (refused rather than passing with no tests or running the whole repo)."""
-    # Resolved, not compared as text: ./ or zone/.. is the root too, and must not run as a
-    # plain folder (pytest over every lane's tests).
     if canonical(root / target) != canonical(root):
         return [(target, False)]
-    owns = [e for e in environ.get("CODETEAM_OWNS", "").split(":") if e]
+    owns = [e for e in environ.get(_OWNS, "").split(":") if e]
     if not owns:
         emit(f"test-one: DIR={target} is the repo root, which means the lane's owned "
-              "paths, and CODETEAM_OWNS is empty; set CODETEAM_OWNS or give DIR a folder")
+              f"paths, and {_OWNS} is empty; set {_OWNS} or give DIR a folder")
         return None
     return [(m, True) for e in owns for m in sorted(matches(root, e))]
 
 
-KEEP = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODETEAM_LANDING",
-        "CODETEAM_TEST_GROUP", "CODETEAM_RIT_SELECTOR")
+KEEP = tuple(prefix + name for name in ("HOME", "BUILD_JOBS", "BUILDQ_TICKET", "LANDING", "TEST_GROUP", "RIT_SELECTOR")
+             for prefix in (_PREFIX, _OLD_PREFIX))
 DROP = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR", "PYTEST_ADDOPTS")
 
 
 def child_environment(environ: Mapping[str, str]) -> dict[str, str]:
-    """Keep the queue ticket and run context, dropping make and session settings."""
     return {k: v for k, v in environ.items()
-            if k not in DROP and (k in KEEP or not k.startswith(("CODETEAM_", "HERDR_")))}
+            if k not in DROP and (k in KEEP or not k.startswith((_PREFIX, _OLD_PREFIX, "HERDR_")))}
 
 
 def child_command(environ: Mapping[str, str], py: str, group: str, kinds: bool, *, kind_runner, emit) -> tuple[list[str], dict[str, str]]:

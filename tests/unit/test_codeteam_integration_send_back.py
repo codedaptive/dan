@@ -17,6 +17,8 @@ from dan.failures.integration import integration_send_back
         {"name": "rits ui", "outcome": "FAIL", "failing": ["test_three"], "log": "/logs/ui"}], [],
         ["test_one", "test_two", "test_three", "rits ui"], [], id="incomplete-callees"),
     pytest.param(["wo-a"], "integration", "1234567890abcdef", [{"name": "tests A", "outcome": "FAIL"}],
+                 [], ["the combined integration tests failed at queue-run"], ["Stage 2"], id="combined-integration-label"),
+    pytest.param(["wo-a"], "integration", "1234567890abcdef", [{"name": "tests A", "outcome": "FAIL"}],
                  [["src/a.py", 12], ["src/b.py", None]], ["src/a.py:12", "src/b.py", "diff", "failure"], [], id="frames"),
     pytest.param(["wo-a"], "integration", "1234567890abcdef", [
         {"name": "tests skip", "outcome": "SKIPPED", "log": "/logs/skip"},

@@ -56,6 +56,8 @@
 - Detached sessions return pids and append both streams to the requested log — lib/dan/contracts/test_proc.py::test_detached
 - A supervised job exposes lines, a non-destructive timed wait and a final signed exit code — lib/dan/contracts/test_proc.py::test_supervised
 - Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/test_proc.py::test_signals
+- A process's parent pid is reported while it lives and None once it is gone (a zombie included, on macOS), and invalid pids raise a process error — lib/dan/contracts/test_proc.py::test_ppid
+- The local adapter's parent pid is None for a zombie — lib/dan/contracts/test_proc.py::test_ppid_zombie
 - Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/test_proc.py::test_descendants
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
 

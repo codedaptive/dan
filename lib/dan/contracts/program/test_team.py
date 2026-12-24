@@ -17,6 +17,7 @@ def sessions(request, tmp_path, monkeypatch, capsys):
     tool = Path(__file__).resolve().parents[4]
 
     def build(*, v55=True):
+        land = (f"v55 = {str(v55).lower()}\n" if v55 is not None else "") + f"enabled = {str(v55 is not False).lower()}"
         source = f'''product = "fixture"
 repo = "{tmp_path}/repo"
 worktree_root = "{tmp_path}/base"
@@ -50,8 +51,7 @@ coder = "worker"
 model = "lane-model"
 effort = "medium"
 [land]
-v55 = {str(v55).lower()}
-enabled = {str(v55).lower()}
+{land}
 [env]
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "50"
 EXAMPLE = "~/base"

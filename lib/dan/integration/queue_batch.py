@@ -1,21 +1,9 @@
-"""Stage 2's integration step once for every ready entry that owes it, then Stage 4 (rule 13; D554, creators #4628,
-#4663). In the itest tree, under its lock: integration's tip with each entry's members merged in the order queue-run
-gives (priority, then queue order, D575; batch_tree), the compile steps, then, unless one failed, the integration steps
-for the batch's zones and files (integration's tip: every work order tree is cut from it, so no entry fails for landed
-code it did not write; Stage 5 tests landed work, D553). The batch is tested once; no part of it is run again (Bob,
-#4663). A run with no failed step lands each entry still ready (batch_landed); a failure is decided from the run's
-record (batch_verdict): each failing step's repo frames and its tests' callees (asked of ccting), kept on the result as
-"frames" while the tree is still under the lock, and the tests whose callees answer was incomplete, as
-"callees_incomplete" when there are any. A failed checkout lands nothing and sends nothing back, one NOTE per episode
-(checkout_notice).
-`land`: codeteam-land's names, the team-bound parts.
-"""
 import json
 from contextlib import nullcontext
 from pathlib import Path
 
 from dan.failures.frames import failure_frames
-from dan.failures.integration import step_failed
+from dan.failures.integration import step_failed, step_refused
 from dan.integration.batch_landed import batch_landed
 from dan.integration.batch_verdict import batch_verdict
 from dan.integration.checkout_notice import checkout_notice
@@ -70,7 +58,7 @@ def _run_steps(team, land, tree: Path, items: list[tuple[Path, QueueEntry]], run
     if not any(step_failed(result["outcome"]) for result in results):
         results.extend(land.step_results(tree, test_steps, env, keep_text=True, group="integration"))
     for result in results:
-        if step_failed(result["outcome"]) and "text" in result:
+        if step_failed(result["outcome"]) and not step_refused(result["outcome"]) and "text" in result:
             result["frames"], incomplete = _frames(team, land, tree, result["text"])
             if incomplete:
                 result["callees_incomplete"] = incomplete
@@ -121,12 +109,11 @@ def _tested(team, land, group: list[tuple[Path, QueueEntry]], run: dict) -> tupl
 
 
 def _report_slow(team, land, items: list[tuple[Path, QueueEntry]], run: dict) -> None:
-    """R-26: the whole batch's slow-tests flag, every work order in the head, the batch's files, and as source the
-    work order and zone of the entry that brought the slowest step into the run (batch_slow_entry, D583)."""
     flag = land.slow_tests_flag(run["results"])
     chosen = batch_slow_entry(flag, [entry for _, entry in items], lambda name: land.step_owner(team, name))
     land.report_slow_tests(team, flag,
-                           ", ".join(wo for _, entry in items for wo, _ in land.entry_members(entry)), "Stage 2",
+                           ", ".join(wo for _, entry in items for wo, _ in land.entry_members(entry)),
+                           "combined integration",
                            {"wo": chosen["wo"], "zone": team.wo(chosen["wo"])["zone"], "stage": 2,
                             "commit": run["commit"]}, _union(items, "files"))
 

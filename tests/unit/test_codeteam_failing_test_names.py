@@ -51,6 +51,12 @@ Failing tests:
         " FAIL   engine  src/b.test.ts > group > case two",
     ]), ["a::first", "b::second", "src/a.test.ts > group > case one", "src/b.test.ts > group > case two"],
                  id="rust-then-vitest"),
+    pytest.param(
+        "0.01s call     tests/integration/test_codeteam_failure_frames.py::test_frames[FAILED src/t.py::test_a]",
+        [], id="pytest-durations-midline"),
+    pytest.param("ERROR tests/unit/test_a.py::test_t - RuntimeError: boom",
+                 ["tests/unit/test_a.py::test_t"], id="pytest-error-line"),
+    pytest.param("FAILED a.py::t - msg", ["a.py::t"], id="pytest-failed-with-msg"),
 ])
 def test_failing_test_names(text, expected):
     assert failing_test_names(text) == expected

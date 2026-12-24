@@ -165,12 +165,14 @@ def test_move_zones(wire, ccwuji_case, scenario):
     ("held-back", ["moved", "moved"], 1, 1, 1),
     ("receipt-carried", ["moved", "moved"], 1, 1, 1),
     ("receipt-after", ["moved", "moved"], 1, 0, 0),
+    ("glued-trailers", ["moved", "moved"], 1, 1, 1),
 ])
 def test_move_zones_retry(wire, ccwuji_case, monkeypatch, scenario, statuses, after_count, squash_count, rereview_count):
     repo, calls, answers, run = ccwuji_case
     folders = {"zone/a": repo / "a", "zone/b": repo / "b"}
     after = ("after-publish", "a", "--move", "b", "--json", "--actor", "codeteam-land")
-    squash = ("squash", "b", "--message=review b", "--json", "--actor", "codeteam-land")
+    message = ("review b\n\nFIX-FORWARD: a.py:1 sev 3 (b) test: x" if scenario == "glued-trailers" else "review b")
+    squash = ("squash", "b", f"--message={message}", "--json", "--actor", "codeteam-land")
     rereview = ("rereview", "old", "newc0ffee", "--json", "--actor", "codeteam-land")
     moved = (0, json.dumps({"verb": "after-publish", "ok": True, "outcome": "moved", "moved": ["a", "b"]}))
     current = (0, json.dumps({"verb": "after-publish", "ok": True, "outcome": "moved",
@@ -208,12 +210,15 @@ def test_move_zones_retry(wire, ccwuji_case, monkeypatch, scenario, statuses, af
         if scenario == "receipt-after":
             answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r2\n\0\n\n\0\n")
         commit = "newc0ffee" if scenario == "rereview-next-pass" else "c0ffee"
+        ref_message = ("review b\n\n- r2: b work\n\nFIX-FORWARD: a.py:1 sev 3 (b) test: x\n"
+                       "Wuji-Change-Id: kchange\nWuji-Zone: b\nWuji-Squash-Of: source\n"
+                       if scenario == "glued-trailers" else
+                       "review b\n\n- r2: b work\n\nWuji-Change-Id: kchange\n")
         answers.update({("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}"): (0, f"{commit}\n"),
                         ("rev-list", "-n", "1", f"main..{commit}"): (0, f"{commit}\n"),
                         ("rev-parse", f"{commit}^", "main^{commit}"):
                             (0, "newbase\nnewbase\n" if scenario == "rereview-next-pass" else "oldbase\nnewbase\n"),
-                        ("for-each-ref", "--format=%(contents)", "refs/wuji/squash/b"):
-                            (0, "review b\n\n- r2: b work\n\nWuji-Change-Id: kchange\n")})
+                        ("for-each-ref", "--format=%(contents)", "refs/wuji/squash/b"): (0, ref_message)})
         queues[squash] = [busy("squash") if scenario == "squash-busy" else
                           oplog("squash") if scenario == "squash-oplog" else
                           (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed",

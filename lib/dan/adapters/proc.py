@@ -18,6 +18,7 @@ from dan.model.signal_interrupt import SignalInterrupt
 from dan.model.process import Result
 from dan.ports.parent_walk import parent_walk
 
+_REAP_GRACE_S = 2.0
 _STREAMS = {
     "stderr": (2, 2),
     "both": (subprocess.PIPE, subprocess.PIPE),
@@ -100,12 +101,22 @@ class ProcAdapter:
                 try:
                     child.wait(timeout=timeout)
                 except BaseException as e:
-                    with suppress(ProcessLookupError):
+                    with suppress(ProcessLookupError, PermissionError):
                         if group:
-                            os.killpg(child.pid, signal.SIGKILL)
+                            try:
+                                os.killpg(child.pid, signal.SIGKILL)
+                            except PermissionError:
+                                child.kill()
                         else:
                             child.kill()
-                    child.wait()
+                    try:
+                        child.wait(timeout=_REAP_GRACE_S)
+                    except subprocess.TimeoutExpired:
+                        raise ProcessError(
+                            f"child {child.pid} survived SIGKILL",
+                            timeout=timeout if isinstance(e, subprocess.TimeoutExpired) else None,
+                            output=_captured(out), stderr=_captured(err),
+                        ) from e
                     if not isinstance(e, subprocess.TimeoutExpired):
                         raise
                     raise ProcessError(str(e), timeout=timeout, output=_captured(out), stderr=_captured(err)) from e
@@ -295,6 +306,15 @@ class ProcAdapter:
     def ancestors(self, pid: int) -> list[int]:
         _positive(pid)
         return parent_walk(_ps_parents(self.run(["ps", "-A", "-o", "pid=,ppid="])), pid)
+
+    def ppid(self, pid: int) -> int | None:
+        _positive(pid)
+        if not self.pid_alive(pid):
+            return None
+        try:
+            return _ps_parents(self.run(["ps", "-A", "-o", "pid=,ppid="])).get(pid)
+        except ProcessError:
+            return None
 
     def kill_tree(self, pid, sig):
         _positive(pid)

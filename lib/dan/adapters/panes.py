@@ -177,6 +177,9 @@ class TerminalPanes:
     def pane_split(self, pane, direction, cwd):
         return self._call("pane", "split", pane, "--direction", direction, "--cwd", cwd, "--no-focus")
 
+    def pane_move(self, pane: str, tab: str) -> dict:
+        return self._call("pane", "move", pane, "--tab", tab, "--split", "right", "--no-focus")["move_result"]
+
     def pane_rename(self, pane, label):
         self._call("pane", "rename", pane, label)
 
@@ -226,6 +229,9 @@ class TerminalPanes:
 
     def agent_send_keys(self, target, *keys):
         self._call("agent", "send-keys", target, *keys)
+
+    def agent_type(self, target, text):
+        self._call("pane", "send-text", self.agent_get(target)["pane_id"], text)
 
     def agent_read(self, target, lines=60):
         return self._call("agent", "read", target, "--source", "recent-unwrapped", "--lines", lines, raw=True)

@@ -5,6 +5,7 @@ from collections import Counter
 
 from dan.model.errors import JjError
 from dan.model.history import ZIT_LOCK_PREFIX, Refusal, ZoneMove
+from dan.model.request_trailer import request_values
 from dan.model.wuji import lock_held
 
 from .message import default_message, request_lines
@@ -218,7 +219,10 @@ def _rereview(self, repo, approved, commit):
 
 
 def _request_counts(self, repo, revisions):
-    return Counter(value or None for value in self.git.request_trailers(repo, revisions))
+    counts = Counter()
+    for field in self.git.request_trailers(repo, revisions):
+        counts.update(request_values(field) or [None])
+    return counts
 
 
 def _held_back(self, repo, origin, key, squash, *, message) -> tuple[str, ...]:

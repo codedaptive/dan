@@ -13,7 +13,8 @@ from dan.fakes.patrol import FakeLedger
 @pytest.fixture(params=["session", "memory"])
 def evidence(request, tmp_path, shared_files):
     team = SimpleNamespace(base="main", lab=False, exchange="exchange", integration="integration",
-                           root=tmp_path, repo=tmp_path / "repo", m={"land": {"enabled": True}}, mirror_remote="",
+                           root=tmp_path, repo=tmp_path / "repo", m={"land": {"enabled": True}},
+                           mirror_remote="",
                            lane_dir=lambda n: tmp_path / "workcrews" / n,
                            ledger=lambda n: tmp_path / "workcrews" / n)
     tree = tmp_path / "wo/z/q"

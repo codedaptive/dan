@@ -12,8 +12,9 @@ when every such step could not run for the same cause, they become one finding f
 
 from pathlib import Path
 
-from dan.failures.integration import step_failed
+from dan.failures.integration import step_failed, step_refused
 from dan.integration.batch_fix_finding import batch_fix_finding
+from dan.integration.batch_held import batch_held
 from dan.integration.batch_landed import batch_landed
 from dan.integration.batch_send_back import batch_send_back
 from dan.review.changes import batch_culprits, diff_ranges
@@ -34,7 +35,9 @@ def _routes(results: list[dict], changes: dict[str, dict]) -> tuple[dict[str, li
     and the failing steps no entry matched."""
     matched: dict[str, list[tuple[dict, list]]] = {}
     unmatched = []
-    for result in (result for result in results if step_failed(result["outcome"])):
+    for result in results:
+        if not step_failed(result["outcome"]) or step_refused(result["outcome"]):
+            continue
         culprits = batch_culprits(result.get("frames", []), changes)
         for key, hits in culprits.items():
             matched.setdefault(key, []).append((result, hits))
@@ -60,7 +63,11 @@ def batch_verdict(team, land, kept: list[tuple[Path, dict]], run: dict) -> bool:
     for item in kept:
         if steps := matched.get(str(item[0])):
             batch_send_back(team, land, item, run | {"results": [step for step, _ in steps]}, _frames(steps))
-    landed = batch_landed(team, land, [item for item in kept if str(item[0]) not in matched], run)
+    remaining = [item for item in kept if str(item[0]) not in matched]
+    refused = any(step_refused(result["outcome"]) for result in run["results"])
+    proceed = refused or batch_landed(team, land, remaining, run)
     if unmatched:
         batch_fix_finding(team, land, kept, run | {"results": unmatched})
-    return landed
+    if refused:
+        batch_held(team, land, remaining, run)
+    return proceed

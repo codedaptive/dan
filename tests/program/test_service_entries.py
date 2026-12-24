@@ -1,6 +1,7 @@
 # codechi:test rit
 """Background commands and hooks run in their own interpreter, including deferred imports."""
 import json
+import shlex
 
 import pytest
 
@@ -32,14 +33,42 @@ def test_periodic_command(tmp_path, launch, entry, output):
         assert "herdr:" in (script.parents[1] / "scratchpad/continue.log").read_text()
 
 
-def test_forwarder_without_route(tmp_path, launch):
-    box = tmp_path / "devlop/.codeteam-mail-outbox"
+@pytest.mark.parametrize("entry,hosts,output,exit_code,log_text,place,ssh_calls", [
+    pytest.param({"to": "absent"}, {}, "", 0,
+                 "no machine for sample.json (absent), left in place", "sample.json", 0, id="no-machine"),
+    pytest.param({"to": "m1", "args": ["say", "x"]}, {"m1": {"ssh": "host1"}}, "", 0,
+                 "", None, 1, id="no-program"),
+    pytest.param({"to": "m1", "program": "recorder", "args": ["say", "x"]},
+                 {"m1": {"ssh": "host1"}}, "-> team sample (FAILED)", 1,
+                 "FORWARD FAILED on m1 sample.json (moved to refused/; the loop there retries it)",
+                 "refused/sample.json", 1, id="failed"),
+])
+def test_forwarder(tmp_path, launch, entry, hosts, output, exit_code, log_text, place, ssh_calls):
+    box = tmp_path / ".local/state/codeteam/mail-outbox"
     box.mkdir(parents=True)
-    (box / "sample.json").write_text('{"to":"absent"}')
-    (box.parent / ".codeteam-hosts.json").write_text("{}")
-    result = launch(ROOT / "bin/codeteam-mail-forward")
+    (box / "sample.json").write_text(json.dumps(entry))
+    (tmp_path / ".local/state/codeteam/hosts.json").write_text(json.dumps({"machines": hosts}))
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    calls = tmp_path / "ssh.calls"
+    ssh = stubs / "ssh"
+    ssh.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" >> {shlex.quote(str(calls))}\n"
+                   f"printf '%s\\n' {shlex.quote(output)}\nexit {exit_code}\n")
+    ssh.chmod(0o755)
+    marker = tmp_path / "recorder.called"
+    recorder = tmp_path / "recorder"
+    recorder.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(marker))}\n")
+    recorder.chmod(0o755)
+    result = launch(ROOT / "bin/codeteam-mail-forward",
+                    env={"PATH": f"{stubs}:/usr/bin:/bin", "PYTHONPATH": ""})
     assert result.returncode == 0
-    assert "no machine or program" in (tmp_path / ".local/state/codeteam-mail-forward/forward.log").read_text()
+    log = tmp_path / ".local/state/codeteam-mail-forward/forward.log"
+    logged = log.read_text() if log.exists() else ""
+    assert log_text in logged and "REFUSED on" not in logged
+    assert (box / "sample.json").exists() == (place == "sample.json")
+    assert [p.name for p in (box / "refused").glob("*")] == (["sample.json"] if place == "refused/sample.json" else [])
+    assert (calls.read_text().splitlines().count("host1") if calls.exists() else 0) == ssh_calls
+    assert not marker.exists()
 
 
 def test_runtime_mail(tmp_path, launch):

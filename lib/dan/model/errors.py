@@ -114,11 +114,10 @@ class LaunchdError(Exception):
 
 
 class NetworkError(Exception):
-    """The request failed. HTTP responses retain their status."""
-
-    def __init__(self, message: str, status: int | None = None):
+    def __init__(self, message: str, status: int | None = None, *, timeout: bool = False):
         super().__init__(message)
         self.status = status
+        self.timeout = timeout
 
 
 class TmuxError(Exception):

@@ -42,3 +42,23 @@ def gh_proc(gh: Gh | None) -> FakeProc:
     if gh is not None:
         proc.programs["gh"] = gh
     return proc
+
+
+def cargo_manifest_ports(workspace: Path, manifests: dict[str, str]):
+    files = {workspace / folder / "Cargo.toml": text for folder, text in manifests.items()}
+    directories = {workspace}
+    for path in files:
+        directory = path.parent
+        while directory != workspace:
+            directories.add(directory)
+            directory = directory.parent
+
+    def walk(root):
+        root = Path(root)
+        dirs = sorted(path.name for path in directories if path != root and path.parent == root)
+        names = sorted(path.name for path in files if path.parent == root)
+        yield root, dirs, names
+        for directory in dirs:
+            yield from walk(root / directory)
+
+    return walk, files.__contains__, files.__getitem__

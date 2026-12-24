@@ -1,14 +1,19 @@
 # codechi:test zit
 """Unscoped file reach through the shared interface and in-memory Git history."""
+import json
+
 import pytest
 
-from dan.integration.unscoped_reach import unscoped_reach
+from dan.integration.reach_answer import reach_answer
+from dan.paths.fault_log import fault_log_path
 
 
 @pytest.fixture
 def unscoped_case(tmp_path, worktree_history):
     repo = str(tmp_path)
     files, git = worktree_history.files, worktree_history.git
+    worktree_history.clock = files.clock
+    worktree_history.home = tmp_path / "home"
     git.init(repo)
 
     def lock(a_deps, c_deps):
@@ -19,7 +24,7 @@ def unscoped_case(tmp_path, worktree_history):
         )
 
     def owners(folder):
-        return {"crates/a": {"za"}, "crates/b": {"zb"}}.get(folder, set())
+        return {"crates/a": {"za"}, "crates/b": {"zb"}, "crates/e": {"ze"}}.get(folder, set())
 
     files.write(tmp_path / "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n')
     for name in "abcd":
@@ -29,21 +34,124 @@ def unscoped_case(tmp_path, worktree_history):
     first = worktree_history.commit(repo, "Cargo.lock", lock([], []))
     second = worktree_history.commit(repo, "Cargo.lock", lock(["d"], []))
     tip = worktree_history.commit(repo, "Cargo.lock", lock(["d"], ["d"]))
-    refs = {"first": first, "second": second, "tip": tip, None: None}
+    files.ensure_folder(tmp_path / "no-workspace")
+    nested = worktree_history.commit(repo, "no-workspace/Cargo.lock", lock([], []))
+    invalid = worktree_history.commit(repo, "Cargo.lock", "not valid toml = [")
+    added = worktree_history.commit(repo, "crates/f/Cargo.toml", '[package]\nname = "f"\nversion = "1.0.0"\n')
+    git.remove_files(repo, ("crates/f/Cargo.toml",))
+    deleted = git.commit(repo, "remove crate f")
+    workspace_added = worktree_history.commit(
+        repo, "crates/g/Cargo.toml", '[workspace]\nmembers = []\n[package]\nname = "g"\nversion = "1.0.0"\n')
+    owned = worktree_history.commit(repo, "crates/a/Cargo.toml", '[package]\nname = "a"\nversion = "1.0.0"\n')
+    git.remove_files(repo, ("crates/a/Cargo.toml",))
+    owned_deleted = git.commit(repo, "remove crate a")
+    root = worktree_history.commit(repo, "Cargo.toml", '[package]\nname = "root"\nversion = "1.0.0"\n')
+    git.remove_files(repo, ("Cargo.toml",))
+    root_deleted = git.commit(repo, "remove root manifest")
+    refs = {"first": first, "second": second, "tip": tip, "nested": nested, "invalid": invalid,
+            "added": added, "deleted": deleted, "workspace_added": workspace_added, "owned": owned,
+            "owned_deleted": owned_deleted, "root": root, "root_deleted": root_deleted, None: None}
 
-    def query(path, base, current):
+    def query(path, base, current, workspace):
         git.checkout(repo, refs[current], detached=True)
-        return unscoped_reach(tmp_path, path, refs[base], (".md",), owners, ports=worktree_history)
+        base_ref = refs[base]
+        if path == "Cargo.lock" and workspace is not None:
+            folder_name, package_name = workspace
+            folder = tmp_path / "crates" / folder_name
+            files.ensure_folder(folder)
+            files.write(folder / "Cargo.toml", f'[package]\nname = "{package_name}"\nversion = "1.0.0"\n')
+            workspace = None
+        if workspace is not None:
+            before, after, a, b = workspace[:4]
+            if len(workspace) > 4:
+                folder = tmp_path / "crates" / "e"
+                files.ensure_folder(folder)
+                files.write(folder / "Cargo.toml", f'[package]\nname = "{workspace[4]}"\nversion = "1.0.0"\n' + workspace[5])
+            root = '[workspace]\nmembers = ["crates/*"]\n'
+            base_ref = worktree_history.commit(repo, "Cargo.toml", root + before)
+            worktree_history.commit(repo, "Cargo.toml", root + after)
+            files.write(tmp_path / "Cargo.toml", root + after)
+            for name, extra in (("a", a), ("b", b)):
+                member = tmp_path / "crates" / name / "Cargo.toml"
+                files.write(member, files.read_text(member) + extra)
+        answer = reach_answer(tmp_path, path, base_ref, (".md",), owners, ports=worktree_history)
+        log = fault_log_path(worktree_history.home)
+        faults = [json.loads(line) for line in files.read_text(log).splitlines()] if files.exists(log) else []
+        return answer, [(fault["tool"], fault["reason"], fault["folder"]) for fault in faults]
 
     return query
 
 
-@pytest.mark.parametrize("path,base,current,expected", [
-    ("docs/lanes/tools.md", "first", "tip", set()),
-    ("Makefile", "first", "tip", set()),
-    ("Cargo.lock", None, "tip", None),
-    ("Cargo.lock", "first", "second", {"za"}),
-    ("Cargo.lock", "second", "tip", None),
-], ids=["document", "other-file-no-kit", "no-base", "owned-crate", "unowned-crate"])
-def test_unscoped_reach(path, base, current, expected, unscoped_case):
-    assert unscoped_case(path, base, current) == expected
+@pytest.mark.parametrize("path,base,current,workspace,expected,expected_faults", [
+    ("docs/lanes/tools.md", "first", "tip", None, (set(), None), []),
+    ("Makefile", "first", "tip", None, (set(), None), []),
+    ("Cargo.lock", None, "tip", None, (None, "no-base"), []),
+    ("Cargo.lock", "first", "second", None, ({"za"}, None), []),
+    ("Cargo.lock", "second", "tip", None, (None, "unowned-folder"), []),
+    ("no-workspace/Cargo.lock", "tip", "nested", None, (None, "missing-at-base"), []),
+    ("no-workspace/Cargo.lock", "nested", "tip", None, (None, "missing-at-head"), []),
+    ("no-workspace/Cargo.lock", "nested", "nested", None, (None, "no-workspace-manifest"), []),
+    ("Cargo.lock", "tip", "invalid", None, (None, "unreadable-lock"), []),
+    ("crates/f/Cargo.toml", "invalid", "added", None, (set(), None), []),
+    ("crates/f/Cargo.toml", "added", "deleted", None, (set(), None), []),
+    ("crates/g/Cargo.toml", "deleted", "workspace_added", None, (None, "missing-at-base"), []),
+    ("crates/a/Cargo.toml", "owned", "owned_deleted", None, (None, "missing-at-head"), []),
+    ("Cargo.toml", "root", "root_deleted", None, (None, "missing-at-head"), []),
+    ("Cargo.toml", "tip", "tip", (
+        '\n[workspace.dependencies]\nserde = "1.0.1"\n',
+        '\n[workspace.dependencies]\nserde = "1.0.2"\n',
+        '\n[dependencies]\nserde = { workspace = true }\n', ''), ({"za"}, None), []),
+    ("Cargo.toml", "tip", "tip", (
+        '\n[workspace.package]\nedition = "2021"\nlicense = "MIT"\n',
+        '\n[workspace.package]\nedition = "2024"\nlicense = "MIT"\n',
+        'license.workspace = true\n', 'edition.workspace = true\n'), ({"zb"}, None), []),
+    ("Cargo.toml", "tip", "tip", (
+        '\n[profile.release]\nlto = false\n', '\n[profile.release]\nlto = true\n', '', ''),
+        (None, "unplaced-table:profile.release"), []),
+    ("Cargo.toml", "tip", "tip", (
+        '\n[profile.release]\nlto = false\n[patch.crates-io]\nfoo = "1"\n'
+        '[badges.x]\nvalue = "1"\n[lints.rust]\nunsafe_code = "warn"\n[replace.x]\nversion = "1"\n',
+        '\n[profile.release]\nlto = true\n[patch.crates-io]\nfoo = "2"\n'
+        '[badges.x]\nvalue = "2"\n[lints.rust]\nunsafe_code = "deny"\n[replace.x]\nversion = "2"\n', '', ''),
+        (None, "unplaced-table:badges.x,lints.rust,patch.crates-io,profile.release,replace.x"),
+        []),
+    ("Cargo.toml", "tip", "tip", (
+        '\n[workspace.dependencies]\nserde = "1.0.1"\n[profile.release]\nlto = false\n',
+        '\n[workspace.dependencies]\nserde = "1.0.2"\n[profile.release]\nlto = true\n',
+        '\n[dependencies]\nserde.workspace = true\n',
+        '\n[dev-dependencies]\nserde.workspace = true\n'),
+        ({"za", "zb"}, "unplaced-table:profile.release"),
+        []),
+    ("Cargo.toml", "tip", "tip", (
+        '\n[package]\nname = "root"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n'
+        '[workspace.dependencies]\nserde = "1.0.1"\n[profile.release]\nlto = false\n',
+        '\n[package]\nname = "root"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n'
+        '[workspace.dependencies]\nserde = "1.0.2"\n[profile.release]\nlto = true\n',
+        '\n[dependencies]\nserde.workspace = true\n', ''),
+        (None, "unplaced-table:profile.release"),
+        []),
+    ("Cargo.toml", "tip", "tip", (
+        '\n[workspace.dependencies]\nanyhow = "1.0.80"\n',
+        '\n[workspace.dependencies]\nanyhow = "=1.0.86"\n',
+        '\n[dependencies]\nanyhow.workspace = true\n',
+        '\n[dev-dependencies]\nanyhow = { workspace = true, features = ["std"] }\n'), ({"za", "zb"}, None), []),
+    ("Cargo.toml", "tip", "tip", ('', '\nbroken = [', '', ''), (None, "unreadable-manifest"), []),
+    ("Cargo.toml", "tip", "tip", (
+        '\n[workspace.dependencies]\nserde = "1.0.1"\n',
+        '\n[workspace.dependencies]\nserde = "1.0.2"\n',
+        '\n[dependencies]\nserde.workspace = true\n', '', 'a',
+        '\n[dependencies]\nserde = { workspace = true }\n'), ({"za", "ze"}, None), []),
+    ("Cargo.lock", "first", "second", ("e", "a"), ({"za", "ze"}, None), []),
+    ("Cargo.lock", "first", "second", ("e", "e"), ({"za"}, None), []),
+    ("Cargo.lock", "first", "second", ("h", "a"), (None, "unowned-folder"), []),
+], ids=["document", "other-file-no-kit", "no-base", "owned-crate", "unowned-crate",
+        "missing-at-base", "missing-at-head", "no-workspace-manifest", "unreadable-lock",
+        "new-crate-outside-zones-added", "new-crate-outside-zones-deleted",
+        "new-workspace-crate-outside-zones", "owned-crate-manifest-deleted", "root-manifest-missing",
+        "deps-entry-changed", "package-field-changed", "profile-release-unplaced", "unplaced-sorted-join",
+        "mixed-deps-and-profile", "mixed-placed-fails", "dd714f12-pin", "unreadable-manifest",
+        "duplicate-name-both-folders", "tuple-lock-both-owned", "str-lock-unchanged", "tuple-lock-one-unowned"])
+def test_unscoped_reach(path, base, current, workspace, expected, expected_faults, unscoped_case):
+    answer, faults = unscoped_case(path, base, current, workspace)
+    assert answer == expected
+    assert faults == expected_faults

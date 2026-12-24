@@ -1,4 +1,5 @@
 """Create request, zone and integration folders, with bounded path batches."""
+import os
 from pathlib import Path
 
 from dan.model.errors import JjError
@@ -104,9 +105,6 @@ def _need(self, repo, folder, path, *, wait) -> None:
 def _remove_and_raise(self, repo, folder, path, error, *, wait) -> None:
     """Remove the folder after git could not be run twice for path's need, and raise JjError saying so."""
     try:
-        # By its folder path in repo, not remove_folder, which matches folders by name across zones. A give-up
-        # always uses --drop, as SPEC v5.5 §5 step 4 does: ccwuji refuses a plain remove of a branch the zone has not
-        # taken in (a cut with partners leaves one), and --drop keeps the branch's tip under refs/wuji/dropped/.
         self.wuji.remove(repo, folder, drop=True, wait=wait)
     except JjError as removing:
         raised = JjError(f"ccwuji need {path} failed twice because git could not be run: {error}; removing the "
@@ -119,17 +117,9 @@ def _remove_and_raise(self, repo, folder, path, error, *, wait) -> None:
 
 
 def add_zone_folder(self, repo, folder, name, zone, paths, *, lock=None, wait=True) -> None:
-    """Make a folder at the zone's revision.
-
-    A zone "zone/<z>" is made by `ccwuji folder zone <z>` in repo, on branch zone/<z> with the zone paths of ccwuji's
-    config; any other single revision (the integration folder) is a full `git worktree add` on it; a list of
-    revisions raises JjError before any process starts. name, paths and lock are not used.
-
-    wait goes to both ccwuji calls (the version check and `folder zone`): with wait True a refusal on a held Wuji
-    lock is waited out (Wuji); with wait False it raises after one call. The git worktree add takes none.
-    """
     if not isinstance(zone, str):
-        raise JjError(f"add_zone_folder {', '.join(zone)}: landing sets wait for Wuji G6/G7")
+        raise JjError(f"add_zone_folder {', '.join(zone)}: landing sets wait for Wuji's landing on integration and "
+                      "combined integration tests")
     if not zone.startswith("zone/"):
         self.git.add_worktree(repo, str(folder), zone)
         return
@@ -152,17 +142,37 @@ def fix_folder(self, repo, parent, revision, paths, *, lock=None) -> tuple[str, 
     return change, self.git.revision(folder, "HEAD"), folder, name
 
 
-def remove_folder(self, cwd, name) -> None:
-    """Remove the ccwuji request folder of that name: the git worktree in cwd's repository on branch
-    req/<zone>/<name>, removed with `ccwuji folder remove`. With no such worktree nothing is removed (an unknown name
-    is a no-op), and with more than one (two zones each holding a request of that name) JjError names their paths and
-    nothing is removed.
-    """
+def remove_folder(self, cwd, name: str | None = None, *, folder: str | Path | None = None, zone: str | None = None,
+                  request: str | None = None) -> str | None:
+    if name is not None:
+        if folder is not None or zone is not None or request is not None:
+            raise ValueError("provide either a name or folder, or both zone and request")
+        return _remove_named(self, cwd, name)
+    named = folder is not None and Path(folder) != Path("")
+    if named and zone is None and request is None:
+        target = os.path.realpath(os.path.join(cwd, folder))
+        matches = [tree.path for tree in self.git.worktrees(cwd) if os.path.realpath(tree.path) == target]
+    elif folder is None and zone and request:
+        target = f"refs/heads/req/{zone}/{request}"
+        matches = [tree.path for tree in self.git.worktrees(cwd) if tree.branch == target]
+    else:
+        raise ValueError("provide either folder or both zone and request")
+    if len(matches) != 1:
+        raise JjError(f"expected one worktree for {folder if folder is not None else target}; "
+                      f"found {', '.join(matches) or 'none'}")
+    found, = matches
+    self.wuji.remove(cwd, Path(found))
+    return found
+
+
+def _remove_named(self, cwd, name: str) -> str | None:
     if not name:
         raise ValueError("a folder name is required")
     found = [tree.path for tree in self.git.worktrees(cwd) if tree.branch
              and tree.branch.startswith("refs/heads/req/") and tree.branch.endswith(f"/{name}")]
     if len(found) > 1:
         raise JjError(f"request folder {name} is held by more than one zone: {', '.join(found)}")
-    if found:
-        self.wuji.remove(cwd, Path(found[0]))
+    if not found:
+        return None
+    self.wuji.remove(cwd, Path(found[0]))
+    return found[0]

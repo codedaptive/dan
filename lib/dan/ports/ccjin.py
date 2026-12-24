@@ -6,6 +6,8 @@ from dan.model.jin import Proof
 
 
 class Jin(Protocol):
+    def declared_levels(self, root: Path, *, env: dict[str, str] | None = None) -> list[str] | None: ...
+
     def prove(self, root: Path, *, level: str, base: str | None = None, within: str | None = None,
               env: dict[str, str] | None = None) -> Proof:
         ...

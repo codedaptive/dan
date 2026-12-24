@@ -41,6 +41,8 @@ def test_unmatched_failure_opens_and_routes_finding_on_newest_feature(tmp_path):
         "kind": "test", "test": "tests owner", "Ms": [], "batch_commit": "1234567890abcdef"}
     assert all(text in finding["what"] for text in ("tests owner", "1234567890", "integration", "test_bad",
                                                     "/logs/fail"))
+    assert "fails in the combined integration tests' batch run at" in finding["what"]
+    assert "Stage 2" not in finding["what"]
     assert "incomplete" not in finding["what"]
     land.save_findings.assert_called_once_with(team, "new", items)
     recipient, kind, text = team.notify.call_args.args
@@ -86,6 +88,11 @@ def test_incomplete_callees_are_in_finding_and_request(tmp_path):
 
 
 @pytest.mark.parametrize("results, expected", [
+    pytest.param([{"name": "tests refused", "outcome": "REFUSED", "refused": "tool unavailable"}],
+                 {}, id="refused-alone"),
+    pytest.param([{"name": "tests refused", "outcome": "REFUSED", "refused": "tool unavailable"},
+                  {"name": "tests beta", "outcome": "FAIL"}],
+                 {"tests beta": ("beta", None, False)}, id="refused-beside-fail"),
     pytest.param(
         [{"name": "tests alpha", "outcome": "FAIL", "tail": [
              "tool-check: REFUSED: the check could not run: earlier cause",

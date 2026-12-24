@@ -11,12 +11,14 @@ it: it is only diffed against, and git's gc can remove it once unreferenced obje
 conflict cannot be merged without a person; then there is no merged base and the caller keeps its one-base answer.
 """
 
+from dan.paths.old_stored_names import OLD_STORED
+
 _IDENTITY = {
-    "GIT_AUTHOR_NAME": "codeteam-land",
-    "GIT_AUTHOR_EMAIL": "codeteam-land@localhost",
+    "GIT_AUTHOR_NAME": OLD_STORED.made_by,
+    "GIT_AUTHOR_EMAIL": OLD_STORED.email,
     "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z",
-    "GIT_COMMITTER_NAME": "codeteam-land",
-    "GIT_COMMITTER_EMAIL": "codeteam-land@localhost",
+    "GIT_COMMITTER_NAME": OLD_STORED.made_by,
+    "GIT_COMMITTER_EMAIL": OLD_STORED.email,
     "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z",
 }
 
@@ -48,8 +50,8 @@ def merged_base(git, tip: str, refs: list[str], *, environment) -> str | None:
             tree = _first(git("merge-tree", "--write-tree", cur, head))
             if tree is None:
                 return None
-            cur = _first(git("commit-tree", tree, "-p", cur, "-p", head, "-m", "codeteam-land merged base",
-                             env=env))
+            cur = _first(git("commit-tree", tree, "-p", cur, "-p", head, "-m",
+                             f"{OLD_STORED.made_by} merged base", env=env))
             if cur is None:
                 return None
         return cur

@@ -6,6 +6,7 @@ from xml.parsers.expat import ExpatError
 from pathlib import Path
 
 from dan.model.jobs import LABELS, PREFIX, OLD_PREFIX
+from dan.paths.program_name import program_name
 
 
 # A cancel settles a job as state "broken" with reason "cancelled"; there is no cancelled state.
@@ -36,8 +37,6 @@ LOGS = {"landing": "queue-run.log", "recheck": "recheck-run.log", "validation": 
 
 
 def runner_down_note(problem: str, printed: str, root: Path, manifest: Path) -> str:
-    """The note for `problem` ("landing queue runner not running"), given `printed` (the job's `launchctl print`
-    output), the team's folder `root` and its manifest."""
     state, code = TOP_STATE.search(printed), LAST_EXIT.search(printed)
     said = [state.group(1).strip()] if state else []
     exit_code = code.group(1).strip() if code else ""
@@ -46,7 +45,7 @@ def runner_down_note(problem: str, printed: str, root: Path, manifest: Path) -> 
     launchd = f" (launchd: {', '.join(said)})" if said else ""
     log = Path(root) / "land" / LOGS.get(problem.split(" ")[0], "queue-run.log")
     return (f"watchdog: {problem}{launchd}. Its log is {log}. Once the cause is gone, "
-            f"`codeteam-land {manifest} service install` starts the runners again.")
+            f"`{program_name('codeteam-land')} {manifest} service install` starts the runners again.")
 
 
 def runner_jobs(repo: Path, agents: Path, *, files) -> list[tuple[Path, str]]:

@@ -18,6 +18,9 @@ from dan.testsel.records import record_paths
      "record /p/.test-record-f.json", ["/p/.test-record-f.json"]),
     ("zone-test: FAIL (exit unknown, the codeteam-slot process ended without recording the tool's exit "
      "(killed by SIGKILL, or its pid was reused)); record /p/.test-record-g.json", ["/p/.test-record-g.json"]),
-], ids=["ordered-deduplicated", "not-summary", "killed-job", "adopted-job-unknown-exit", "slot-gone-parentheses"])
+    ("zone-test: REFUSED (exit 5); record /p/.test-record-h.json\n", ["/p/.test-record-h.json"]),
+    ("zone-test: REFUSED: the type-check failed; fix it, then run again\n", []),
+], ids=["ordered-deduplicated", "not-summary", "killed-job", "adopted-job-unknown-exit", "slot-gone-parentheses",
+        "refused-record", "refused-guard-no-record"])
 def test_record_paths(text, expected):
     assert record_paths(text) == expected

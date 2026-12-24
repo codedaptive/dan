@@ -62,7 +62,7 @@ def _select(config: pytest.Config, items: list[pytest.Item], kind: str) -> None:
 
 
 def _probe_unit_run(config: pytest.Config) -> set[str]:
-    env = dict(os.environ, CODETEAM_TEST_GROUP="unit", GROUP="unit")
+    env = {**os.environ, "CODETEAM_TEST_GROUP": "unit", "GROUP": "unit"}
     with tempfile.TemporaryDirectory(prefix="codeteam-kinds-") as folder:
         probe_file = Path(folder) / "unit-nodeids.json"
         command = [sys.executable, str(Path(__file__).resolve().parents[3] / "bin/zone-pytest"),

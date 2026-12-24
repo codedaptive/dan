@@ -24,7 +24,7 @@ def test_non_current_entry_is_set_aside_and_refused(capsys):
 
 def test_review_not_land_is_refused_without_set_aside_or_hold(capsys):
     assert lane_entry_refused(P, {"wo": "w", "review": "pending"}, lambda e: True, _never, _never, ports=SimpleNamespace(error=lambda msg: print(msg, file=sys.stderr))) is True
-    assert capsys.readouterr().err == "w: Stage 3 review is not land\n"
+    assert capsys.readouterr().err == "w: its approval review is not land\n"
 
 
 def test_reviewed_entry_takes_the_holds_answer(capsys):

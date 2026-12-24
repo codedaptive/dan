@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pathlib import Path
 
 from dan.failures.parse_fault_line import parse_fault_line

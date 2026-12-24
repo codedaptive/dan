@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, JjError, ProcessError, TextError, WujiRefused
-from dan.model.wuji import ACTOR, PUBLISH_EVIDENCE, lock_held, supported_version
+from dan.model.wuji import PUBLISH_EVIDENCE, lock_held, supported_version
 from dan.model.wuji_held_flags import held_flags
+from dan.paths.old_stored_names import OLD_STORED
 
 if TYPE_CHECKING:
     from dan.ports.clock import Clock
@@ -31,7 +32,7 @@ class Wuji:
         self.history = history
         self.env = env if history else dict(env)
 
-    def command(self, args, cwd, *, actor=ACTOR, key=None, wait=True):
+    def command(self, args, cwd, *, actor=OLD_STORED.made_by, key=None, wait=True, timeout: float | None = None):
         argv = [self.binary, *args, "--json"]
         if actor is not None:
             argv.extend(("--actor", actor))
@@ -41,29 +42,7 @@ class Wuji:
         self._clear_stale_lock(cwd)
         announced = False
         while True:
-            try:
-                result = self.proc.run(argv, cwd=str(cwd), capture="both", stdin=b"", env=env)
-            except ProcessError as error:
-                if not self.files.exists(cwd):
-                    raise JjError(f"no folder at {cwd}") from error
-                if self.history and isinstance(error.__cause__, FileNotFoundError):
-                    raise JjError("ccwuji not found") from error
-                raise JjError(f"ccwuji {args[0]}: {error}") from error
-            try:
-                answer = json.loads(result.text())
-            except ValueError:
-                answer = None
-            # Land historically keeps every JSON object, including a refusal without a verb or outcome.
-            # Zone requires a typed answer and supplies defaults for missing refusal fields.
-            if not isinstance(answer, dict) or not self.history and (
-                not isinstance(answer.get("ok"), bool)
-                or not isinstance(answer.get("lines", []), list)
-                or not all(isinstance(line, str) for line in answer.get("lines", []))
-                or not isinstance(answer.get("outcome", ""), str)
-            ):
-                raise JjError(f"ccwuji {args[0]} exited {result.returncode}: {result.error_text().strip()}")
-            if self.history and result.error_text().strip():
-                answer.setdefault("stderr", result.error_text().strip())
+            answer = self._invoke(args[0], argv, cwd, env, timeout)
             if answer.get("ok") is True:
                 return answer
             if not self.history:
@@ -76,6 +55,38 @@ class Wuji:
                 print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
                 announced = True
             self.clock.sleep(5)
+
+    def _invoke(self, verb, argv, cwd, env, timeout):
+        try:
+            result = self.proc.run(argv, cwd=str(cwd), capture="both", stdin=b"", env=env, timeout=timeout)
+        except ProcessError as error:
+            if timeout is not None and error.timeout is not None:
+                raise WujiRefused({"verb": verb, "ok": False, "outcome": "timeout", "exit": None,
+                                   "lines": [str(error)], "kept": True}) from error
+            if not self.files.exists(cwd):
+                raise JjError(f"no folder at {cwd}") from error
+            if self.history and isinstance(error.__cause__, FileNotFoundError):
+                raise JjError("ccwuji not found") from error
+            raise JjError(f"ccwuji {verb}: {error}") from error
+        return self._answer(verb, result)
+
+    def _answer(self, verb, result):
+        try:
+            answer = json.loads(result.text())
+        except ValueError:
+            answer = None
+        if not isinstance(answer, dict) or not self.history and (
+            not isinstance(answer.get("ok"), bool)
+            or not isinstance(answer.get("lines", []), list)
+            or not all(isinstance(line, str) for line in answer.get("lines", []))
+            or not isinstance(answer.get("outcome", ""), str)
+        ):
+            raise JjError(f"ccwuji {verb} exited {result.returncode}: {result.error_text().strip()}")
+        if self.history and result.error_text().strip():
+            answer.setdefault("stderr", result.error_text().strip())
+        if verb == "save-push" and result.returncode and answer.get("ok") is True:
+            raise WujiRefused({**answer, "ok": False, "exit": result.returncode, "outcome": "failed"})
+        return answer
 
     def _clear_stale_lock(self, cwd):
         try:
@@ -121,8 +132,8 @@ class Wuji:
     def require_version(self, cwd, *, wait=True):
         return supported_version(self.command(["--version"], cwd, actor=None, wait=wait))
 
-    def initialize(self, repo, base, integration, zones, *, remote="origin", root_files=(), build_dirs=(),
-                   replace: bool = False) -> dict:
+    def initialize(self, repo, base, integration, zones, *, remote="origin", checkpoint_remote: str | None = None,
+                   root_files=(), build_dirs=(), replace: bool = False) -> dict:
         self.require_version(repo)
         extra = []
         if replace:
@@ -140,6 +151,7 @@ class Wuji:
                 integration,
                 "--remote",
                 remote,
+                *(["--checkpoint-remote", checkpoint_remote] if checkpoint_remote is not None else []),
                 *_each("--zone", (f"{z}={','.join(paths)}" for z, paths in zones.items())),
                 *_each("--root-file", root_files),
                 *_each("--build-dir", build_dirs),
@@ -194,14 +206,19 @@ class Wuji:
     def save(self, folder, paths, sentence):
         return self.command(["save", sentence, *_each("--path", paths)], folder, actor=None)
 
+    def save_push(self, folder: Path, paths: tuple[str, ...] = (), sentence: str | None = None, *,
+                  timeout: float = 600) -> dict:
+        args = ["save-push", *([sentence] if sentence is not None else []), *_each("--path", paths)]
+        return self.command(args, folder, actor=None, timeout=timeout)
+
     def commit_files(self, folder, paths, message, *, wait=True):
         return self.command(["commit-files", *paths, f"--message={message}"], folder, wait=wait)
 
-    def join(self, folder, partners=()):
-        return self.command(["join", *_each("--with", partners)], folder, actor=None)
+    def join(self, folder, partners=(), *, wait=True):
+        return self.command(["join", *_each("--with", partners)], folder, actor=None, wait=wait)
 
     def resolve(self, folder, *, zone=False):
-        return self.command(["resolve"], folder, actor=ACTOR if zone else None)
+        return self.command(["resolve"], folder, actor=OLD_STORED.made_by if zone else None)
 
     def squash(self, repo, zone, message=None, *, fix=None, without=(), wait=True):
         return self.command(
@@ -240,8 +257,8 @@ class Wuji:
     def publish(self, repo, *, push=True):
         return self.command(["publish", *(() if push else ("--no-push",))], repo)
 
-    def publish_hotfix(self, repo: Path, commit: str, *, actor: str, push: bool = True) -> dict:
-        return self.command(["publish-hotfix", commit, *(() if push else ("--no-push",))], repo, actor=actor)
+    def promote(self, repo: Path, branch: str, commit: str) -> dict:
+        return self.command(["promote", branch, commit], repo)
 
     def after_publish(self, repo, published, movers):
         return self.command(

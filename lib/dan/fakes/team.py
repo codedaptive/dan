@@ -5,6 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.manifest import launch, reader
+from dan.manifest.landing import uses_v55
 from dan.model.team import (
     LanePaths,
     LaunchConfig,
@@ -79,7 +80,7 @@ class FakeSeats:
         if paths.ledger != paths.worktree:
             zone = self.data.root / "zwt" / key
             marker = zone / ".claude/.gitignore"
-            if (self.data.manifest["land"].get("v55") is True and self.files.exists(zone / ".git")
+            if (uses_v55(self.data.manifest) and self.files.exists(zone / ".git")
                     and self.files.info(zone / ".git").is_file and self.files.exists(marker)
                     and self.files.read_text(marker).strip() == "*"):
                 return zone
@@ -141,7 +142,7 @@ class FakeSeats:
         flags = launch.flag_words(target.agent, target.model, effort, target.mode, m.get("isolate"))
         settings = launch.launch_settings(target.session_dir / "ledger", self.data.home, self.tool, compact,
                                           m.get("session_cache_ttl", "1h"), self.environment, False)
-        v55 = m.get("land", {}).get("v55") is True
+        v55 = uses_v55(m)
         values = launch.session_variables(launch.SESSION_ENV_DEFAULTS, m.get("env", {}), v55)
         expand = partial(self.files.expanduser, strict=True)
         env = {k: launch.expand_value(v, self.data.root, self.data.home, expand) for k, v in values.items()}
@@ -169,6 +170,9 @@ class RequestTeam:
         self.notifications = []
         self.die = ports.die
         self.repo = root / "repo"
+        self.base = "main"
+        self.line = "main"
+        self.store = self.repo
         self.files = ports.files
         self.files.ensure_folder(self.dir / "wo")
         self.files.ensure_folder(self.repo)
@@ -183,6 +187,9 @@ class RequestTeam:
 
     def wo_file(self, wo):
         return self.dir / "wo" / f"{wo}.json"
+
+    def land_file(self, name):
+        return self.dir / name
 
     def wo(self, wo):
         path = self.wo_file(wo)

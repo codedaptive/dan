@@ -8,6 +8,8 @@ from dan.jin.argv import prove_words
 from dan.jin.proof import read_proof
 from dan.model.errors import JinError, ProcessError
 from dan.model.jin import Proof
+from dan.model.jin_levels import jin_levels
+from dan.model.jin_queue_unavailable import JinQueueUnavailable
 from dan.model.process import Result
 from dan.ports.proc import Proc
 
@@ -16,10 +18,23 @@ def _detail(result: Result) -> str:
     return (result.stderr or result.stdout)[:4096].decode(errors="replace").strip()[:500]
 
 
+def _failure(result: Result, message: str) -> JinError:
+    if any(b"build queue unavailable" in stream for stream in (result.stderr, result.stdout)):
+        return JinQueueUnavailable(message)
+    return JinError(message)
+
+
 class Ccjin:
     def __init__(self, proc: Proc, binary: str, *, answer_cap: int = 256 * 1024 * 1024):
         self.proc, self.binary = proc, binary
         self.answer_cap = answer_cap
+
+    def declared_levels(self, root: Path, *, env: dict[str, str] | None = None) -> list[str] | None:
+        try:
+            text = (root / "jin.toml").read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+        return jin_levels(text)
 
     def _run(self, root, words, env) -> Result:
         try:
@@ -55,8 +70,11 @@ class Ccjin:
             result = self._run(root, words, env)
         answer = self._decode(result)
         if answer is None or answer.get("exit") != result.returncode:
-            raise JinError(f"ccjin prove exited {result.returncode}: invalid answer {_detail(result)}")
-        return read_proof(answer)
+            raise _failure(result, f"ccjin prove exited {result.returncode}: invalid answer {_detail(result)}")
+        try:
+            return read_proof(answer)
+        except JinError as error:
+            raise _failure(result, str(error)) from error
 
     def proven(self, root: Path, *, level: str, zone: str | None = None,
                env: dict[str, str] | None = None) -> dict:
@@ -68,7 +86,7 @@ class Ccjin:
         answer = self._decode(result)
         if result.returncode in (0, 1) and answer is not None and answer.get("exit") == result.returncode:
             return answer
-        raise JinError(f"ccjin proven exited {result.returncode}: invalid answer {_detail(result)}")
+        raise _failure(result, f"ccjin proven exited {result.returncode}: invalid answer {_detail(result)}")
 
     def start_prove(self, root, *, level, env, log, nice, base=None, within=None):
         words = prove_words(self.binary, level, base=base, within=within)
@@ -80,12 +98,12 @@ class Ccjin:
             return []
         result = self._run(root, [self.binary, "tests-for", *files, "--json"], env)
         if result.returncode:
-            raise JinError(f"ccjin tests-for exited {result.returncode}: {_detail(result)}")
+            raise _failure(result, f"ccjin tests-for exited {result.returncode}: {_detail(result)}")
         answer = self._decode(result) or {}
         rows = answer.get("tests")
         keys = ("test", "file", "result_id", "outcome")
         if (type(answer.get("version")) is not int or answer["version"] != 1 or not isinstance(rows, list)
                 or any(not isinstance(row, dict) or not all(isinstance(row.get(k), str) for k in keys)
                        for row in rows)):
-            raise JinError("ccjin tests-for returned invalid registrations")
+            raise _failure(result, "ccjin tests-for returned invalid registrations")
         return [{key: row[key] for key in keys} for row in rows]

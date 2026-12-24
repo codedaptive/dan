@@ -39,7 +39,7 @@ def test_sparse_zone_collects(tmp_path, monkeypatch):
     roots = tomllib.loads((ROOT / "teams/codeteam-jj.toml").read_text())["land"]["root_files"]
     manifest = tmp_path / "sample.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\n[[lanes]]\npath = "lane"\n'
-                        f'[land]\nroot_files = {json.dumps(roots)}\n')
+                        f'[land]\njin = 2\nroot_files = {json.dumps(roots)}\n')
     monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/test")
     monkeypatch.setenv("GIT_SSH_COMMAND", "")
     env = tool_environment(tmp_path)

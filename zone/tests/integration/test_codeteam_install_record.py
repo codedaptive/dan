@@ -3,40 +3,74 @@
 
 import pytest
 
+from dan.manifest.toml_text import toml_text
 from dan.team.install import install_record
 
 
 @pytest.mark.parametrize("content,expected,string_path", [
     pytest.param(None, {
-        "exists": False, "harness": {"claude_code": False},
+        "exists": False, "harness": {"claude_code": False, "codex": False}, "harness_bin": {},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+        "mirror_remote": "origin",
     }, False, id="no-file"),
     pytest.param(
         '[harness]\nclaude_code = true\nother = false\n[branches]\n'
         'develop = "dev"\ncandidate = "stage"\nmain = "prod"\n[mirror]\nremote = "upstream"\n',
-        {"exists": True, "harness": {"claude_code": True, "other": False},
+        {"exists": True, "harness": {"claude_code": True, "codex": False, "other": False}, "harness_bin": {},
          "branches": {"develop": "dev", "candidate": "stage", "main": "prod"},
          "mirror_remote": "upstream"}, True, id="full-file-string-path"),
     pytest.param('[harness]\nother = true\n', {
-        "exists": True, "harness": {"claude_code": False, "other": True},
+        "exists": True, "harness": {"claude_code": False, "codex": False, "other": True}, "harness_bin": {},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+        "mirror_remote": "origin",
     }, False, id="missing-harness-key"),
     pytest.param('[branches]\ndevelop = "dev"\nmain = "prod"\n', {
-        "exists": True, "harness": {"claude_code": False},
+        "exists": True, "harness": {"claude_code": False, "codex": False}, "harness_bin": {},
         "branches": {"develop": "dev", "candidate": "candidate", "main": "prod"},
+        "mirror_remote": "origin",
     }, False, id="missing-branch-key"),
     pytest.param('[branches]\ndevelop = ""\ncandidate = "  "\nmain = "prod"\n', {
-        "exists": True, "harness": {"claude_code": False},
+        "exists": True, "harness": {"claude_code": False, "codex": False}, "harness_bin": {},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "prod"},
+        "mirror_remote": "origin",
     }, False, id="blank-branches"),
     pytest.param('[mirror]\n', {
-        "exists": True, "harness": {"claude_code": False},
+        "exists": True, "harness": {"claude_code": False, "codex": False}, "harness_bin": {},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+        "mirror_remote": "origin",
     }, False, id="missing-mirror-remote"),
     pytest.param('[mirror]\nremote = "  "\n', {
-        "exists": True, "harness": {"claude_code": False},
+        "exists": True, "harness": {"claude_code": False, "codex": False}, "harness_bin": {},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+        "mirror_remote": "origin",
     }, False, id="blank-mirror-remote"),
+    pytest.param(
+        '[harness]\nclaude_code = true\n[harness.codex]\n'
+        'path = "/opt/homebrew/bin/codex"\nversion = "0.179.0"\n', {
+            "exists": True, "harness": {"claude_code": True, "codex": True},
+            "harness_bin": {"codex": {"path": "/opt/homebrew/bin/codex", "version": "0.179.0"}},
+            "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+            "mirror_remote": "origin",
+        }, False, id="codex-table"),
+    pytest.param('[harness]\ncodex = true\n', {
+        "exists": True, "harness": {"claude_code": False, "codex": True}, "harness_bin": {},
+        "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+        "mirror_remote": "origin",
+    }, False, id="codex-boolean"),
+    pytest.param(toml_text({"harness": {"claude_code": True, "codex": {
+        "path": "/opt/homebrew/bin/codex", "version": "0.179.0",
+    }}}), {
+        "exists": True, "harness": {"claude_code": True, "codex": True},
+        "harness_bin": {"codex": {"path": "/opt/homebrew/bin/codex", "version": "0.179.0"}},
+        "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+        "mirror_remote": "origin",
+    }, False, id="codex-toml-round-trip"),
+    pytest.param('[harness.codex]\npath = "/bin/codex"\n', ValueError, False, id="codex-missing-version"),
+    pytest.param('[harness.codex]\npath = "/bin/codex"\nversion = "1"\nextra = true\n',
+                 ValueError, False, id="codex-extra-key"),
+    pytest.param('[harness.codex]\npath = "  "\nversion = "1"\n', ValueError, False, id="codex-blank-path"),
+    pytest.param('[harness.codex]\npath = "/bin/codex"\nversion = 1\n',
+                 ValueError, False, id="codex-non-string-version"),
     pytest.param('[harness\n', ValueError, False, id="broken-toml"),
     pytest.param('[harness]\nclaude_code = "yes"\n', ValueError, False, id="wrong-harness-value"),
     pytest.param('harness = 5\n', ValueError, False, id="wrong-harness-table"),
@@ -61,7 +95,7 @@ def test_install_record_default_path(tmp_path, shared_files):
     shared_files.ensure_folder(path.parent)
     shared_files.write(path, '[harness]\nclaude_code = true\n[mirror]\nremote = "home-remote"\n')
     assert install_record(files=shared_files) == {
-        "exists": True, "harness": {"claude_code": True},
+        "exists": True, "harness": {"claude_code": True, "codex": False}, "harness_bin": {},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
         "mirror_remote": "home-remote",
     }

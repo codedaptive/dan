@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import re
 from datetime import datetime
@@ -18,7 +20,7 @@ def parse_fault_line(line: str) -> FaultRecord | None:
         stamp = data["time"]
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", stamp):
             return None
-        return FaultRecord(datetime.fromisoformat(stamp).timestamp(), data["tool"], data["version"],
+        return FaultRecord(datetime.fromisoformat(stamp[:-1] + "+00:00").timestamp(), data["tool"], data["version"],
                            data["reason"], data["folder"], minutes)
     except (ValueError, RecursionError):
         return None

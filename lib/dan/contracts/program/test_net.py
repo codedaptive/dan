@@ -1,6 +1,7 @@
 """Exercise urllib request construction, responses and failures over an in-memory HTTP handler."""
 from email.message import Message
 from io import BytesIO
+from urllib.error import URLError
 from urllib.request import HTTPHandler, ProxyHandler, build_opener
 from urllib.response import addinfourl
 
@@ -9,6 +10,7 @@ import pytest
 from dan.adapters.net import HttpNet
 from dan.fakes.clock import FakeClock
 from dan.fakes.net import FakeNet
+from dan.model.errors import NetworkError
 
 ROUTES = {("POST", "/rpc"): (b'{"ok":true}', 200, 0), ("GET", "/rpc"): (b"\xff", 200, 0),
           ("GET", "/slow"): (b"late", 200, 0.2), ("POST", "/bad"): (b"", 503, 0)}
@@ -49,3 +51,20 @@ def endpoint(request):
 @pytest.fixture
 def transport(endpoint):
     return endpoint[0]
+
+
+@pytest.mark.parametrize(
+    ("failure", "timeout"),
+    [
+        pytest.param(URLError(TimeoutError("timed out")), True, id="url-timeout"),
+        pytest.param(ConnectionRefusedError(), False, id="connection-refused"),
+        pytest.param(URLError(ConnectionRefusedError()), False, id="url-connection-refused"),
+    ],
+)
+def test_http_net_transport_error(failure, timeout):
+    def open_url(request, timeout):
+        raise failure
+
+    with pytest.raises(NetworkError) as error:
+        HttpNet(open_url).get("http://localhost", timeout=1)
+    assert error.value.timeout is timeout

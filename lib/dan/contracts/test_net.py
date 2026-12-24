@@ -22,9 +22,11 @@ def test_http_error(endpoint):
     with pytest.raises(NetworkError) as error:
         net.post(url + "/bad", b"x", timeout=1)
     assert error.value.status == 503
+    assert error.value.timeout is False
     with pytest.raises(NetworkError) as missing:
         net.get(url + "/bad", timeout=1)
     assert missing.value.status == 404
+    assert missing.value.timeout is False
 
 
 def test_timeout(endpoint):
@@ -32,6 +34,7 @@ def test_timeout(endpoint):
     with pytest.raises(NetworkError) as error:
         net.get(url + "/slow", timeout=0.03)
     assert error.value.status is None
+    assert error.value.timeout is True
 
 
 def test_invalid_url(transport: Net):

@@ -1,7 +1,8 @@
 # codechi:test zut
 import pytest
 
-from dan.manifest.seats import seat_name
+from dan.manifest.seats import loop_seat_name, seat_name
+from dan.model.errors import ManifestError
 
 
 @pytest.mark.parametrize("manifest,seat,zone,expected", [
@@ -35,3 +36,16 @@ def test_seat_name(manifest, seat, zone, expected):
 def test_seat_name_unknown():
     with pytest.raises(ValueError):
         seat_name({}, "unknown")
+
+
+@pytest.mark.parametrize("lookup", [seat_name, loop_seat_name], ids=["seat_name", "loop_seat_name"])
+@pytest.mark.parametrize("seats,type_name", [
+    pytest.param("x", "str", id="str"),
+    pytest.param([], "list", id="list"),
+    pytest.param(3, "int", id="int"),
+])
+def test_seat_name_non_table(lookup, seats, type_name):
+    with pytest.raises(ManifestError) as excinfo:
+        lookup({"seats": seats}, "orchestrator")
+    assert "seats" in str(excinfo.value)
+    assert type_name in str(excinfo.value)

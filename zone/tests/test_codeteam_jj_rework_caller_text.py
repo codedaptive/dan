@@ -17,8 +17,18 @@ import pytest
     ("review b\n\n- r1: a\n- r2: b\n\nWuji-Change-Id: kchange\n", "review b"),
     ("b: 2 requests\n\n- r1: a\n- r2: b\n\nWuji-Change-Id: kchange\nWuji-Zone: b\n", None),
     ("Wuji-Change-Id: kchange\nWuji-Zone: b\n", None),
+    ("review b\n\n- r2: b work\n\nFIX-FORWARD: a.py:1 sev 3 (b) test: x\n"
+     "Wuji-Change-Id: kchange\nWuji-Zone: b\nWuji-Squash-Of: c0ffee\n",
+     "review b\n\nFIX-FORWARD: a.py:1 sev 3 (b) test: x"),
+    ("review b\n\n- r1: a\n- r2: b\n\nDoc-Level: docs/SPEC.md minor\n"
+     "FIX-FORWARD: a.py:1 sev 3 (b) test: x\nWuji-Change-Id: kchange\n",
+     "review b\n\nDoc-Level: docs/SPEC.md minor\nFIX-FORWARD: a.py:1 sev 3 (b) test: x"),
+    ("review b\n\nFIX-FORWARD: a.py:1 sev 3 (b) test: x\n- r2: b work\n"
+     "Wuji-Change-Id: kchange\nWuji-Zone: b\nWuji-Squash-Of: c0ffee\n",
+     "review b\n\nFIX-FORWARD: a.py:1 sev 3 (b) test: x"),
 ], ids=["trailers", "doc-level", "doc-level-before-trailers", "mixed-paragraph", "one-paragraph", "two-requests",
-        "default-subject", "only-trailers"])
+        "default-subject", "only-trailers", "glued-fix-forward", "doc-level-in-trailers",
+        "requests-in-trailers"])
 def test_rework_caller_text(wire, ccwuji_case, message, expected):
     repo, calls, answers, run = ccwuji_case
     answers[("for-each-ref", "--format=%(contents)", "refs/wuji/squash/b")] = (0, message)

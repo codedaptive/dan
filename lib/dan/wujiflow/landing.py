@@ -3,6 +3,7 @@ from dan.model.errors import JjError, PublishRefused
 from dan.model.history import Landing, MergeCheck, Refusal
 from dan.model.publish_unmoved import PublishUnmoved
 
+from .origin_moved import origin_moved
 from .push_off import push_off
 
 
@@ -114,8 +115,9 @@ def publish(self, cwd, base, integration, expected) -> str:
     `ccwuji publish --no-push`, which moves the local base only, and the remote base is pushed outside this call;
     otherwise `ccwuji publish` runs, which pushes integration to origin and the base ends on it locally.
     PublishRefused before any write when the base is not at expected; when ccwuji refuses because origin's base
-    moved (outcome "origin-moved"), at origin's position from ccwuji's answer (its "found"); and after the publish
-    when the base did not end on integration, naming integration's commit. Any other ccwuji refusal raises its JjError unchanged."""
+    moved (outcome "origin-moved"), PublishRefused carries origin's position from ccwuji's answer ("found"), never
+    the local base, or position None with a message saying origin's position is unknown if "found" is missing or
+    empty; and after the publish when the base did not end on integration, naming integration's commit. Any other ccwuji refusal raises its JjError unchanged."""
     if not base:
         raise ValueError("a base revision is required")
     if not integration:
@@ -132,9 +134,7 @@ def publish(self, cwd, base, integration, expected) -> str:
             refused = JjError(str(error))
             refused.answer = error.answer
             raise refused from error
-        position = error.answer.get("found") or self.git.revision(cwd, base)
-        raise PublishUnmoved(base, expected, position,
-                             f"ccwuji refused publish (origin-moved): origin's {base} is at {position}") from error
+        raise origin_moved("publish", base, expected, error.answer) from error
     target = self.git.revision(cwd, integration)
     position = self.git.revision(cwd, base)
     if position != target:

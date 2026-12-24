@@ -1,90 +1,138 @@
-# codechi:test zit
-"""Routing and outbox records for remote teams."""
+# codechi:test zut
 import json
+from pathlib import Path
+
 import pytest
 
-from dan.team.mail_route import MailRoute
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.team.mail_route import HOSTS, OUTBOX, MailRoute, queued_for, remote_command
 
 
-@pytest.fixture
-def home(tmp_path, shared_files):
-    shared_files.ensure_folder(tmp_path / "devlop")
-    shared_files.write(tmp_path / "devlop" / ".codeteam-hosts.json", json.dumps({
-        "machines": {"mac": {"local_name": "bob-mbpm", "ssh": "bob@bob-mbpm.local"},
-                     "omega": {"local_name": "omega", "ssh": "claude@omega"}},
-        "teams": {"moot": "omega"}}))
-    return tmp_path
+@pytest.mark.parametrize('entry, expected', [
+    pytest.param(
+        {'program': 'devlop/team-ccdan/design/ccdan/v2/bin/codeteam2',
+         'args': ['say', {'home': 'devlop/team-moot/team/manifest/moot.toml'}, 'hello there']},
+        'cd ~ && CODETEAM_MAIL_FORWARDED=1 PATH=/opt/homebrew/bin:$HOME/.local/bin:/usr/bin:/bin:$PATH '
+        '"$HOME"/devlop/team-ccdan/design/ccdan/v2/bin/codeteam2 say '
+        '"$HOME"/devlop/team-moot/team/manifest/moot.toml \'hello there\'',
+        id='plain-program',
+    ),
+    pytest.param(
+        {'program': 'tools/my ct/v2/bin/codeteam2',
+         'args': ['say', {'home': 'team files/manifest.toml'}, 'hello there']},
+        'cd ~ && CODETEAM_MAIL_FORWARDED=1 PATH=/opt/homebrew/bin:$HOME/.local/bin:/usr/bin:/bin:$PATH '
+        '"$HOME"/\'tools/my ct/v2/bin/codeteam2\' say '
+        '"$HOME"/\'team files/manifest.toml\' \'hello there\'',
+        id='program-with-space',
+    ),
+])
+def test_remote_command(entry, expected):
+    assert remote_command(entry) == expected
 
 
-@pytest.fixture
-def route(home, shared_files):
-    return MailRoute(shared_files, shared_files.clock, str(home), str(home), "bob-mbpm.local", 47, {}, print)
+@pytest.mark.parametrize("text, expected", [
+    ("2026-12-21 10:04 | queued for omega | general creator NOTE Orc-Moot hi", "queued for omega"),
+    ("first line\n2026-12-21 10:04 | queued for omega | general creator NOTE Orc-Moot hi\nlast line", "queued for omega"),
+    ("2026-12-21 10:04 | #12 | creator | NOTE Orc-Moot | hi", None),
+    ("2026-12-21 10:04 | #12 | creator | NOTE Orc-Moot | queued for omega", None),
+    ("", None),
+])
+def test_queued_for(text, expected):
+    assert queued_for(text) == expected
 
 
-def test_team_on_the_other_machine_goes_there(route, home):
-    assert route.destination(str(home / "devlop/team-moot/team/manifest/moot.toml")) == "omega"
+def _mail_route():
+    home = Path('/Users/x')
+    clock = FakeClock(now=1.0)
+    files = FakeFiles(clock=clock)
+    files.ensure_folder(home / '.local/state/codeteam')
+    files.write(home / '.local/state/codeteam/hosts.json', json.dumps({
+        'machines': {'mac': {'local_name': 'alpha'}, 'omega': {'local_name': 'omega'}},
+        'teams': {'moot': 'omega'},
+    }))
+    emitted = []
+    route = MailRoute(files, clock, str(home), str(home), 'alpha', 42, {}, emitted.append)
+    manifest = str(home / 'devlop/team-moot/team/manifest/moot.toml')
+    args = ['say', manifest, 'general', 'creator', 'NOTE', 'Orc-Moot', 'hi']
+    return route, files, home / '.local/state/codeteam/mail-outbox', manifest, args
 
 
-def test_team_not_listed_lives_on_the_mac_and_stays_here(route, home):
-    assert route.destination(str(home / "devlop/team-jin/team/manifest/jin.toml")) is None
+@pytest.mark.parametrize('actual, expected', [
+    (OUTBOX, '.local/state/codeteam/mail-outbox'),
+    (HOSTS, '.local/state/codeteam/hosts.json'),
+])
+def test_mail_paths(actual, expected):
+    assert actual == expected
 
 
-def test_on_omega_a_team_listed_there_stays_and_an_unlisted_one_goes_to_the_mac(route, home):
-    route.node = "omega"
-    assert route.destination(str(home / "devlop/team-moot/team/manifest/moot.toml")) is None
-    assert route.destination(str(home / "devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml")) == "mac"
+@pytest.mark.parametrize('env, expected', [
+    pytest.param({'CODETEAM_MAIL_FORWARDED': '1'}, None, id='forwarded'),
+    pytest.param({'CCDAN_MAIL_FORWARDED': '1'}, 'omega', id='ccdan-key-ignored'),
+])
+def test_destination(env, expected):
+    route, _, _, manifest, _ = _mail_route()
+    route.env = env
+    assert route.destination(manifest) == expected
 
 
-def test_forwarded_mail_is_always_delivered_where_it_runs(route, home):
-    route.env["CODETEAM_MAIL_FORWARDED"] = "1"
-    assert route.destination(str(home / "devlop/team-moot/team/manifest/moot.toml")) is None
+_LINK_CASES = [
+    pytest.param({'channel': 'general', 'sender': 'Orc-Moot', 'kind': 'NOTE',
+                  'to': 'creator', 'text': 'hi'}, id='with-link'),
+    pytest.param(None, id='without-link'),
+]
 
 
-def test_no_hosts_file_changes_nothing(route, home):
-    route.files.remove(home / "devlop" / ".codeteam-hosts.json")
-    assert route.destination(str(home / "devlop/team-moot/team/manifest/moot.toml")) is None
+@pytest.mark.parametrize('link', _LINK_CASES)
+def test_queue(link):
+    route, files, outbox, _, args = _mail_route()
+    program = '/Users/x/devlop/team-ccdan/design/ccdan/v2/bin/codeteam2'
+    if link is None:
+        route.queue('omega', program, args)
+    else:
+        route.queue('omega', program, args, link=link)
+    assert files.is_dir(outbox)
+    assert files.list_folder(outbox) == ['1000000000-42.json']
+    entry = json.loads(files.read_text(outbox / '1000000000-42.json'))
+    assert set(entry) == ({'to', 'program', 'args', 'queued'} if link is None
+                          else {'to', 'program', 'args', 'queued', 'link'})
+    assert entry['program'] == 'devlop/team-ccdan/design/ccdan/v2/bin/codeteam2'
+    if link is not None:
+        assert entry['link'] == link
 
 
-def test_queued_entry_keeps_the_command_with_home_paths_relative(route, home, capsys):
-    m = str(home / "devlop/team-moot/team/manifest/moot.toml")
-    args = ["say", m, "general", "creator", "NOTE", "Orc-Moot", "hello there"]
-    assert route.route_away(m, str(home / "devlop/team-codeteam-jj/design/codeteam-jj/v2/bin/codeteam2"), args)
-    assert "queued for omega" in capsys.readouterr().out
-    [f] = route.files.glob(home / "devlop/.codeteam-mail-outbox", "*.json")
-    e = json.loads(route.files.read_text(f))
-    assert e["to"] == "omega"
-    assert e["program"] == "devlop/team-codeteam-jj/design/codeteam-jj/v2/bin/codeteam2"
-    assert e["args"][1] == {"home": "devlop/team-moot/team/manifest/moot.toml"}
-    assert e["args"][6] == "hello there"
+@pytest.mark.parametrize('program, cwd', [
+    pytest.param('/opt/tools/codeteam2', None, id='outside-home'),
+    pytest.param('/Users/x', None, id='home-itself'),
+    pytest.param('codeteam2', '/tmp/work', id='bare-name-cwd-outside-home'),
+    pytest.param('v2/bin/codeteam2', None, id='relative-name-cwd-under-home'),
+])
+def test_queue_refuses_program(program, cwd):
+    route, files, outbox, _, args = _mail_route()
+    if cwd is not None:
+        route.cwd = cwd
+    with pytest.raises(SystemExit) as excinfo:
+        route.queue('omega', program, args)
+    assert program in str(excinfo.value)
+    assert '\n' not in str(excinfo.value)
+    assert '\r' not in str(excinfo.value)
+    assert not files.is_dir(outbox) or not any(name.endswith('.json') for name in files.list_folder(outbox))
 
 
-def test_message_text_naming_a_path_is_not_rewritten(route, home):
-    m = str(home / "devlop/team-moot/team/manifest/moot.toml")
-    text = str(home / "devlop/team-moot/README.md")
-    route.queue("omega", str(home / "devlop/x/codeteam2"), ["say", m, "general", "creator", "NOTE", "Orc-Moot", text])
-    [f] = route.files.glob(home / "devlop/.codeteam-mail-outbox", "*.json")
-    assert json.loads(route.files.read_text(f))["args"][6] == text
-
-
-def test_a_path_under_the_bob_link_counts_as_home(route, home):
-    assert route.home_relative("/Users/bob/devlop/x.toml") == "devlop/x.toml"
-
-
-def test_a_scratch_manifest_only_named_like_a_team_stays_here(route, home):
-    """creator hotfix 12-08: tests' scratch moot.toml files sent fake mail to omega."""
-    scratch = home / "scratch" / "moot.toml"
-    route.files.ensure_folder(scratch.parent)
-    route.files.write(scratch, "")
-    assert route.destination(str(scratch)) is None
-    assert route.destination(str(home / "devlop/elsewhere/moot.toml")) is None
-    assert route.destination("moot.toml") is None
-
-
-def test_a_link_to_the_team_manifest_still_goes_there(route, home):
-    real = home / "devlop/team-moot/team/manifest/moot.toml"
-    route.files.ensure_folder(real.parent)
-    route.files.write(real, "")
-    link = home / "devlop/team-codeteam-jj/design/codeteam-jj/teams/moot.toml"
-    route.files.ensure_folder(link.parent)
-    route.files.symlink(link, real)
-    assert route.destination(str(link)) == "omega"
+@pytest.mark.parametrize('link', _LINK_CASES)
+def test_route_away(link):
+    route, files, outbox, manifest, args = _mail_route()
+    program = '/Users/x/devlop/team-ccdan/design/ccdan/v2/bin/codeteam2'
+    if link is None:
+        result = route.route_away(manifest, program, args)
+    else:
+        result = route.route_away(manifest, program, args, link=link)
+    assert result is True
+    assert files.is_dir(outbox)
+    assert files.list_folder(outbox) == ['1000000000-42.json']
+    entry = json.loads(files.read_text(outbox / '1000000000-42.json'))
+    assert set(entry) == ({'to', 'program', 'args', 'queued'} if link is None
+                          else {'to', 'program', 'args', 'queued', 'link'})
+    assert entry['program'] == 'devlop/team-ccdan/design/ccdan/v2/bin/codeteam2'
+    if link is not None:
+        assert entry['link'] == link

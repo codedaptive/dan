@@ -23,6 +23,73 @@ def test_queue_batch_stage_admission_team(fixture):
     assert "holds" not in kwargs
 
 
+@pytest.mark.parametrize("reason, recipient, tool, matched_fail, all_sent", [
+    pytest.param("zit_skip is not configured", "Coord-B", None, False, False, id="zit-skip-owner"),
+    pytest.param("ccjin prove refused: no check", "creator", "Jin", False, False, id="jin-owner"),
+    pytest.param("missing team configuration", "creator", None, False, False, id="team-setup-owner"),
+    pytest.param("ccdan refused: missing setup", "creator", None, False, False, id="dan-owner"),
+    pytest.param("zit_skip is not configured", "Coord-B", None, True, False, id="refused-beside-matched-fail"),
+    pytest.param("zit_skip is not configured", "Coord-B", None, True, True, id="every-entry-sent-back"),
+])
+def test_refused_step_holds_queue_batch(fixture, reason, recipient, tool, matched_fail, all_sent):
+    f = fixture
+    other = f.paths[0].parent / "03.json"
+    f.land.files.write_text(other, json.dumps({"wo": "other", "tip": "to"}))
+    if all_sent:
+        f.paths = [f.paths[1]]
+    f.state["refused"] = reason
+    if matched_fail:
+        f.state["fail"] = "tb"
+    assert queue_batch(f.team, f.paths, f.land) is True
+    assert f.landed == []
+    held_paths = [] if all_sent else f.paths[:1] if matched_fail else f.paths
+    for path in held_paths:
+        assert f.land.files.exists(path)
+        hold = json.loads(f.land.files.read_text(path))["hold"]
+        assert set(hold) == {"by", "at", "because"}
+        assert hold["by"] == "queue-run"
+        assert isinstance(hold["at"], str)
+        assert isinstance(hold["because"], str)
+        assert hold["because"].startswith("tool fault: ")
+        assert "tests B" in hold["because"] and reason in hold["because"]
+    assert "hold" not in json.loads(f.land.files.read_text(other))
+    held_wos = [] if all_sent else ["a", "a2"] if matched_fail else ["a", "a2", "b"]
+    assert all(f.records[wo]["queued"] == "now" for wo in held_wos)
+    notices = [call.args for call in f.team.notify.call_args_list]
+    notes = [notice for notice in notices if notice[1] == "NOTE"]
+    assert len(notes) == 1
+    assert notes[0][0] == recipient
+    text = notes[0][2]
+    assert reason in text
+    assert all(wo in text for wo in held_wos)
+    if all_sent:
+        assert "land-hold" not in text
+    else:
+        heads = ["a"] if matched_fail else ["a", "b"]
+        lines = text.splitlines()
+        release_lines = [[line for line in lines if f"land-hold {wo} --release" in line] for wo in heads]
+        assert all(release_lines)
+        assert len({matching[0] for matching in release_lines}) == len(heads)
+    if tool:
+        assert tool in text
+    requests = [notice for notice in notices if notice[1] == "REQUEST"]
+    if matched_fail:
+        assert len(requests) == 1 and requests[0][:2] == ("Coord-B", "REQUEST")
+        assert not f.land.files.exists(f.paths[-1])
+        assert "queued" not in f.records["b"]
+        f.land.batch_callees.assert_called_once()
+    else:
+        assert requests == []
+        f.land.batch_callees.assert_not_called()
+    held_events = [call.args[0] for call in f.team.log.call_args_list
+                   if call.args[0].get("result") == "integration held"]
+    if all_sent:
+        assert held_events == []
+    else:
+        assert len(held_events) == 1
+        assert held_events[0]["wos"] == held_wos
+
+
 def test_whole_batch_passes_and_saves_rows_before_landing_in_order(fixture):
     f = fixture
     f.records["a"]["stage2_tests_s"] = 1200.0
@@ -99,7 +166,7 @@ def test_matched_entry_is_sent_back_with_batch_results_and_other_entry_lands(fix
     f.land.report_slow_tests.assert_called_once()
     args = f.land.report_slow_tests.call_args.args
     assert args[0] is f.team and args[1] == {"total_s": 901}
-    assert args[3] == "Stage 2"
+    assert args[3] == "combined integration"
     assert args[4] == {"wo": "a", "zone": "A", "stage": 2, "commit": "integ+ta+ta2+tb"}
     assert set(args[5]) == {"src/a", "src/b", "shared"}
 

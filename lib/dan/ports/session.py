@@ -7,6 +7,7 @@ from typing import Protocol, TextIO
 
 from .clock import Clock
 from .files import BackupMarker, Files, HomePaths
+from .moot_call import moot_call
 from .net import Net
 from .proc import Proc
 
@@ -145,7 +146,9 @@ class RuntimePorts(BackupPorts, HomePaths):
     open_panes: Callable
     plugin_writer: Callable
     workspace: Callable
+    moot_call: Callable = field(default=moot_call)
     agent_name: Callable
+    agent_name_legacy: Callable | None = None
     package_rules: tuple[tuple[str, ...], Callable]
     process_tools: Callable
     agents: Path
@@ -155,6 +158,10 @@ class RuntimePorts(BackupPorts, HomePaths):
     read_tail: Callable
     wall_reader: Callable
     state: SweepState = field(default_factory=SweepState)
+
+    def __post_init__(self) -> None:
+        if self.agent_name_legacy is None:
+            self.agent_name_legacy = self.agent_name
 
 
 class Session(Protocol):

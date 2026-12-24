@@ -25,8 +25,10 @@ def test_partner(history, tmp_path, operation):
     wuji.join(saved_request(wuji, tmp_path, "b1", "b/partner", "partner\n", zone="b"))
     request = saved_request(wuji, tmp_path, "r1", "a/file", "own work\n", partners=("b",))
     if operation == "release":
-        assert history.release_folder(request) == "released"
-        assert history.release_folder(request) == "not-on-partners"
+        assert history.release_folder(request).outcome == "released"
+        released = history.release_folder(request)
+        assert released.outcome == "not-on-partners"
+        assert released.base is None and released.source is None and released.target is None
     else:
         assert history.join(tmp_path, request, "r1", "zone/a", with_=("b",)) == JoinResult("joined", {})
         assert wuji.trees[wuji.zones["a"]]["a/file"] == "own work\n"

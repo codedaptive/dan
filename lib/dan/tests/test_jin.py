@@ -31,11 +31,16 @@ def test_batch():
             read_proof(invalid)
 
 
-@pytest.mark.parametrize("path,landing,expected", [
-    ("/team/wo/app/r", "1", "zut"), ("/team/zwt/app", "1", "zit"),
-    ("/team/jj-integration", "", "rit"), ("/team/land/itest", "1", "rit"),
+@pytest.mark.parametrize("path,environ,expected", [
+    ("/team/wo/app/r", {"CODETEAM_LANDING": "1"}, "zut"),
+    ("/team/zwt/app", {"CODETEAM_LANDING": "1"}, "zit"),
+    ("/team/jj-integration", {}, "rit"),
+    ("/team/land/itest", {"CODETEAM_LANDING": "1"}, "rit"),
+    ("/team/other", {"CODETEAM_LANDING": "1"}, "rit"),
+    ("/team/other", {"CODETEAM_LANDING": "0"}, "zut"),
+    ("/team/other", {"CCDAN_LANDING": "1"}, "zut"),
 ])
-def test_worktree_level(path, landing, expected):
+def test_worktree_level(path, environ, expected):
     from dan.jin.argv import proof_level
 
-    assert proof_level(path, {"CODETEAM_LANDING": landing}) == expected
+    assert proof_level(path, environ) == expected

@@ -231,6 +231,11 @@ class FakeProc:
             raise ProcessError("expected a positive pid")
         return parent_walk({p: proc.parent for p, proc in self.processes.items()}, pid)
 
+    def ppid(self, pid: int) -> int | None:
+        if type(pid) is not int or pid <= 0:
+            raise ProcessError("expected a positive pid")
+        return self.processes[pid].parent if self.pid_alive(pid) else None
+
     def kill_tree(self, pid, sig):
         for target in [*reversed(self.descendants(pid)), pid]:
             if self.pid_alive(target) and target not in self.denied:

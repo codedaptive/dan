@@ -79,10 +79,8 @@ def lane_leg_ran(rc: int, lines: list[str]) -> bool:
     return not (rc == 5 or (rc == 0 and lane_ran_no_tests(lines)))
 
 
-# A codeteam selection's line: the kinds plugin's "codeteam kinds: group integration: 0 selected, 4 deselected (...)",
-# or the RIT selector's "CODETEAM_RIT_SELECTOR=picks: 0 selected, 3 deselected".
-_SELECTION = re.compile(r"(?:codeteam kinds: group \S+|CODETEAM_RIT_SELECTOR=.*): \d+ selected, (\d+) deselected")
-# pytest's stats line, `=` padding allowed: "3 deselected in 0.01s", "===== 2 deselected in 0.10s =====".
+_RIT_SELECTOR = re.escape("CODETEAM_RIT_SELECTOR")
+_SELECTION = re.compile(rf"(?:codeteam kinds: group \S+|{_RIT_SELECTOR}=.*): \d+ selected, (\d+) deselected")
 
 
 def _deselected(line: str) -> int:

@@ -474,6 +474,8 @@ def test_hook_records(files, record_folder, make_link):
     before = files.info(path)
     link = record_folder / "link"
     make_link(link, "dir")
+    top = next(iter(files.walk(record_folder)))
+    assert "link" in top[1] and "link" not in top[2]
     assert files.exists(link / "entry")
     assert files.info(link).is_dir and stat.S_ISLNK(files.link_mode(link))
     assert files.link_target(link) == "dir"

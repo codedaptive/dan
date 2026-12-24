@@ -159,14 +159,20 @@ class FakeFiles:
         return sorted(matches) if paths else matches
 
     def walk(self, path):
-        if _path(path) not in self._folders:
+        folder = _path(path)
+        if folder not in self._folders:
             return
         dirs, files = [], []
         for name in self.list_folder(path):
-            (dirs if _path(path) / name in self._folders else files).append(name)
+            child = folder / name
+            if child in self._folders or (child in self.links and self.is_dir(child)):
+                dirs.append(name)
+            else:
+                files.append(name)
         yield str(path), dirs, files
         for name in dirs:
-            yield from self.walk(Path(path) / name)
+            if folder / name not in self.links:
+                yield from self.walk(Path(path) / name)
 
     def write(self, path, data):
         record = self._file(self.resolve(path), 0o666)

@@ -174,6 +174,7 @@
 
 - Net preserves HTTP request headers and response bytes — lib/dan/contracts/test_net.py::test_moot_post_and_get
 - Socket waits have a caller-supplied timeout — lib/dan/contracts/test_net.py::test_timeout
+- moot_call waits up to its timeout keyword for MOOT (default 5 s, passed to Net.post); writers pass a longer timeout by keyword — lib/dan/tests/test_moot_call.py::test_moot_call
 
 ## Zone command dependencies
 
@@ -181,7 +182,7 @@
 - A prefixed temporary directory stays under the requested parent — lib/dan/contracts/test_files.py::test_named_temporary_folder
 - Piped output can be drained after exit — lib/dan/contracts/test_proc.py::test_drain_after_exit
 - A background reader delivers each line — lib/dan/contracts/test_proc.py::test_background_output
-- Leaving the interrupt scope restores SIGTERM behavior — lib/dan/contracts/test_proc.py::test_term_scope
+- interrupt_on_term covers SIGTERM, SIGHUP and SIGINT with one handler that raises SignalInterrupt carrying .signum, and restores all three after — lib/dan/contracts/test_proc.py::test_term_scope
 - A snapshot works before the first commit — lib/dan/contracts/test_git.py::test_unborn_snapshot
 - Receipt queries support JSON, displayed and direct commands — lib/dan/contracts/test_ccjin.py::test_legacy_answer
 - The launcher can kickstart a loaded queue job — lib/dan/contracts/test_launchd.py::test_job_lifecycle

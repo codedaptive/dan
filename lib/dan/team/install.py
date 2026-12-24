@@ -8,10 +8,10 @@ from dan.manifest import reader
 from pathlib import Path
 
 
-# Unexpanded so HOME is read at call time, not at import.
 DEFAULT_PATH = "~/.codeteam/install.toml"
-KNOWN_HARNESSES = ("claude_code",)
+KNOWN_HARNESSES = ("claude_code", "codex")
 DEFAULT_BRANCHES = {"develop": "develop", "candidate": "candidate", "main": "main"}
+_BIN_KEYS = {"path", "version"}
 
 
 def install_record(path: str | Path | None = None, *, files) -> dict:
@@ -30,21 +30,25 @@ def _record(file: Path, exists: bool, data: dict) -> dict:
     harness = _table(file, data, "harness")
     branches = _table(file, data, "branches")
     mirror = _table(file, data, "mirror")
-    for name, value in harness.items():
-        if not isinstance(value, bool):
-            raise ValueError(f"{file}: [harness] {name} must be true or false")
-    record = {
+    bins = {name: _bin(file, name, value) for name, value in harness.items() if not isinstance(value, bool)}
+    return {
         "exists": exists,
-        "harness": {name: False for name in KNOWN_HARNESSES} | harness,
+        "harness": {name: False for name in KNOWN_HARNESSES} | harness | dict.fromkeys(bins, True),
+        "harness_bin": bins,
         "branches": {
             key: _name(file, branches, "branches", key, default)
             for key, default in DEFAULT_BRANCHES.items()
         },
+        "mirror_remote": _name(file, mirror, "mirror", "remote", "origin"),
     }
-    remote = _name(file, mirror, "mirror", "remote", "")
-    if remote:
-        record["mirror_remote"] = remote
-    return record
+
+
+def _bin(file: Path, name: str, value: object) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError(f"{file}: [harness] {name} must be true, false or a table of path and version")
+    if value.keys() != _BIN_KEYS or not all(isinstance(text, str) and text.strip() for text in value.values()):
+        raise ValueError(f"{file}: [harness.{name}] must hold exactly path and version, both non-blank strings")
+    return value
 
 
 def _table(file: Path, data: dict, section: str) -> dict:

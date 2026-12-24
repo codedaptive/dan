@@ -13,13 +13,13 @@ from pathlib import Path
 _SKIPPED = {"target", "node_modules"}
 
 
-def cargo_package_folders(workspace: Path, *, walk, is_file, read) -> dict[str, str | None] | None:
-    """{package name: folder relative to `workspace` as posix, "." for the root} for every Cargo.toml with a
-    [package] name; a name found in two folders maps to None; an unparsable Cargo.toml is skipped. None when
-    `workspace` has no Cargo.toml of its own."""
+def cargo_package_folders(workspace: Path, *, walk, is_file, read) -> dict[str, str | tuple[str, ...]] | None:
+    """Map each Cargo.toml [package] name to its relative POSIX folder ("." for the root) or a sorted tuple
+    of all its folders when declared in more than one. Skip unparsable manifests. Return None when `workspace`
+    has no Cargo.toml of its own."""
     if not is_file(workspace / "Cargo.toml"):
         return None
-    folders: dict[str, str | None] = {}
+    folders: dict[str, list[str]] = {}
     for root, dirs, files in walk(workspace):
         dirs[:] = [d for d in dirs if d not in _SKIPPED and not d.startswith(".")]
         if "Cargo.toml" not in files:
@@ -29,8 +29,8 @@ def cargo_package_folders(workspace: Path, *, walk, is_file, read) -> dict[str, 
         except tomllib.TOMLDecodeError:
             continue
         if name is not None:
-            folders[name] = None if name in folders else Path(root).relative_to(workspace).as_posix()
-    return folders
+            folders.setdefault(name, []).append(Path(root).relative_to(workspace).as_posix())
+    return {name: paths[0] if len(paths) == 1 else tuple(sorted(paths)) for name, paths in folders.items()}
 
 
 def generated_key(manifest, *, files) -> dict[str, tuple[str, ...]]:

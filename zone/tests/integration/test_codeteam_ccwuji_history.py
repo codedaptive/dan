@@ -177,7 +177,7 @@ def test_fix_folder(history, tmp_path, reviewed):
     assert git.current_branch(folder) == f"req/a/{name}"
     assert str(folder) in [tree.path for tree in git.worktrees(tmp_path)]
     wuji.save(folder, (), "fix")
-    history.remove_folder(tmp_path, name)
+    history.remove_folder(tmp_path, zone="a", request=name)
     assert not history.files.exists(folder)
 
 

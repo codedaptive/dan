@@ -144,6 +144,7 @@ class LandingPorts(WorktreePorts):
     moved_line: Callable = field(init=False)
     moves_after_lock: Callable = field(init=False)
     queue_batch: Callable = field(init=False)
+    reach_answer: Callable | None = field(init=False, default=None)
     recheck_at: Callable = field(init=False)
     recheck_slow_report: Callable = field(init=False)
     release_squash: Callable = field(init=False)

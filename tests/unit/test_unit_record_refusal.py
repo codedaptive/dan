@@ -16,6 +16,9 @@ class UnitRecordRefusalTests(unittest.TestCase):
         for case, keys, commands, tokens, lines in rows:
             with self.subTest(case=case):
                 text = unit_record_refusal("work-42", "alpha", "0123456789abcdef", keys, commands)
+                self.assertIn("the combined integration tests of a team with", text)
+                self.assertIn("run no unit tests; they take the lead's clean unit record instead.", text)
+                self.assertNotIn("Stage 2", text)
                 for token in tokens:
                     self.assertIn(token, text)
                 for line in lines:

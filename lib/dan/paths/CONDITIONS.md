@@ -14,7 +14,15 @@
 - Path batches preserve order and count UTF-8 bytes and terminators — tests/zone/unit/test_widen_request.py::test_argv_batches
 - Temporary widening preserves batch order and reports only newly checked-out paths — zone/tests/test_codeteam_ccwuji_seams.py::test_widen_for_run
 - Widening tracks the request’s sparse state — tests/zone/unit/test_widen_request.py::test_ccwuji_widen_record
-- Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/test_landing_entry_options.py::test_build_queue_expands_home, tests/buildq/runner/test_slot_class.py::test_queue_dir
+- Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/integration/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/test_landing_entry_options.py::test_build_queue_expands_home, tests/buildq/runner/integration/test_slot_class.py::test_queue_dir
+- The install root reads CODETEAM_INSTALL_ROOT expanded, and blank or unset reads the default root — tests/unit/test_dan_paths_install_root.py::test_install_root
+- The team name is the manifest's stem from CODETEAM_MANIFEST, and blank or unset reads codeteam-jj — tests/unit/test_dan_paths_install_root.py::test_team_name
+- The paths CLI prints the install root or the team name and exits 0, and any other verb exits 2 with nothing on stdout — tests/unit/test_dan_paths_cli.py::test_main
+- A request's Wuji record is read from the first gitdir line of its .git file, joined not resolved, and is None for anything unreadable or not an object — tests/unit/test_dan_paths_wuji_record.py::test_wuji_record
+- A git dir's Wuji record is its wuji-folder.json object, or None — tests/unit/test_dan_paths_wuji_record.py::test_wuji_record_at
+- The queue config is read from CODETEAM_QUEUE_CONF, or the caller's fallback when it is empty or missing, ~-expanded and joined to the working folder when relative — tests/unit/test_dan_paths_queue_conf_path.py::test_queue_conf_path
+- The runner's beat age is now minus a finite numeric beat from queue-runner.json beside the queue, else None (unreadable, bad JSON, non-dict, no beat, bool, non-number, NaN or Infinity) — tests/unit/test_dan_paths_runner_beat_age.py::test_runner_beat_age
+- A tree is an agent tree when its folder is named agent-<id>, or its branch is req/.../rwt-agent-<id> — tests/unit/test_dan_is_agent_tree.py::test_is_agent_tree
 - The longest matching lane area wins and ties exclude foreign edits — tests/unit/test_lane_walls_in_area.py::test_in_area
 - The current account expands against the supplied home even when the host account differs — lib/dan/contracts/test_files.py::test_hook_records
 - A job may name its team explicitly or by its worktree — tests/unit/test_codeteam_job_team.py::test_job_team

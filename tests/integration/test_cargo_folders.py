@@ -13,7 +13,7 @@ from dan.zone.workspace import cargo_package_folders
       "node_modules/z": '[package]\nname = "ignored-node"\n'}, {"a": "crates/a", "bee": "crates/b"}),
     ({".": "[workspace]\n", "crates/a": '[package]\nname = "same"\n',
       "crates/b": '[package]\nname = "same"\n', "crates/c": '[package]\nname = "other"\n'},
-     {"same": None, "other": "crates/c"}),
+     {"same": ("crates/a", "crates/b"), "other": "crates/c"}),
     ({".": '[package]\nname = "root"\n'}, {"root": "."}),
     ({"crates/a": '[package]\nname = "a"\n'}, None),
     ({".": "[workspace]\n", "crates/broken": '[package\nname = "broken"\n',

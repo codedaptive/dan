@@ -25,7 +25,6 @@ class LandingHistory(Workflow):
     STATE_FOLDER = history.STATE_FOLDER
     LOCK_NAME = history.LOCK_NAME
     ZIT_LOCK_PREFIX = history.ZIT_LOCK_PREFIX
-    ACTOR = wuji.ACTOR
     _lock_held = staticmethod(wuji.lock_held)
     _exclusive = Workflow.exclusive
     _try_exclusive = Workflow.try_exclusive

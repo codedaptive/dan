@@ -100,18 +100,23 @@ def test_migrate_broadcast(legacy_store, state, note, flags):
     assert mail.get(mid)["ride"] == 0 and mail.get(mid)["flags"] == flags
 
 
-def test_deck_and_status(mail):
+@pytest.mark.parametrize("mark_note,expected_note", [
+    pytest.param((), None, id="without-note"),
+    pytest.param(("forward to x failed: y",), "forward to x failed: y", id="forward-failure"),
+])
+def test_deck_and_status(mail, mark_note, expected_note):
     assert mail.latest_id() == 0
     waiting, held, done = [_add(mail) for _ in range(3)]
     mail.mark(held, "held")
-    mail.mark(done, "delivered")
+    mail.mark(done, "delivered", *mark_note)
     last = _add(mail, kind="runtime")
     assert mail.latest_id() == last
     assert mail.delivery_parties(done) == {"sender": "Orc", "recipient": "All", "target": "a", "ride": 0}
     assert mail.delivery_parties(last + 1) is None
     assert mail.previews(2, 3) == [
         {"id": mid, "ts": mail.get(mid)["ts"], "sender": "Orc", "kind": "NOTE", "recipient": "All",
-         "target": "a", "body": "hi\n"} for mid in (done, held)]
+         "target": "a", "body": "hi\n", "state": state, "note": note}
+        for mid, state, note in ((done, "delivered", expected_note), (held, "held", None))]
     assert mail.previews(0, 400) == []
     assert _ids(mail.delivery_window("9999")) == [waiting, held]
     assert _ids(mail.delivery_window("1900")) == [waiting, held, done]

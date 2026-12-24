@@ -26,7 +26,7 @@ class FakeNet(Net):
         response, status, delay = self.routes.get((method, url), (b"", 404, 0))
         self.clock.sleep(max(0, min(timeout, delay)))
         if timeout <= 0 or delay > timeout:
-            raise NetworkError("timed out")
+            raise NetworkError("timed out", timeout=True)
         if not 200 <= status < 300:
             raise NetworkError(f"HTTP Error {status}", status)
         return response

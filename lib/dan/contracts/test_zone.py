@@ -16,6 +16,8 @@ def test_queue_packages(rules: ZoneRules, files, record_folder):
 
 
 def test_watch_and_counts(rules: ZoneRules):
+    assert rules.hang_settings({"CODETEAM_HANG_WINDOW": "10", "CODETEAM_HANG_CPU_PCT": "3"}) == (10.0, 3.0)
+    assert rules.hang_settings({"CCDAN_HANG_WINDOW": "10", "CCDAN_HANG_CPU_PCT": "3"}) == (600.0, 1.0)
     watch = rules.hang_watch(*rules.hang_settings({"CODETEAM_HANG_WINDOW": "10"}), 0)
     watch.output(2)
     watch.sample(9, {123: 0})
@@ -39,7 +41,7 @@ def test_fallback_answer(rules: ZoneRules, files, record_folder):
 
 
 def test_kind_entry(rules: ZoneRules):
-    env = {"PYTHONPATH": "/project", "PYTEST_ADDOPTS": "-x", "CODETEAM_SESSION": "private"}
+    env = {"PYTHONPATH": "/project", "PYTEST_ADDOPTS": "-x", "CCDAN_SESSION": "private"}
     command, child = rules.child_command(env, "python", "integration", True)
     assert command[0] == "python" and command[1].endswith("/bin/zone-pytest")
     assert command[2:] == ["-q", "-p", "no:cacheprovider", "--codeteam-kind=integration", "-x"]

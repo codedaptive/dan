@@ -151,8 +151,8 @@ class SqliteMailStore:
         return rows[0] if rows else None
 
     def previews(self, limit, characters):
-        return self._rows("SELECT id, ts, sender, kind, recipient, target, substr(body, 1, ?) AS body "
-                          "FROM messages WHERE kind!=? ORDER BY id DESC LIMIT ?", characters, RUNTIME, limit)
+        return self._rows("SELECT id, ts, sender, kind, recipient, target, substr(body, 1, ?) AS body, "
+                          "state, note FROM messages WHERE kind!=? ORDER BY id DESC LIMIT ?", characters, RUNTIME, limit)
 
     def traffic(self):
         return self._rows("SELECT ts, sender, target, kind FROM messages ORDER BY id")
