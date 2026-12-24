@@ -142,22 +142,25 @@ def test_common_values_without_mirror_remote(runtime_session, seat_role_team):
     assert values["backup_note"] == "This team keeps its branches local."
 
 
-@pytest.mark.parametrize("name,role,landing,approval,session,interface,prefix", [
-    pytest.param("Kong", "kong", True, "kong", True, True, None, id="kong-v55"),
-    pytest.param("Kong", "kong", True, "scripted", True, False, None, id="kong-v55-scripted"),
-    pytest.param("Nagatha", "nagatha", True, "kong", True, False, None, id="nagatha-v55"),
-    pytest.param("Perkins", "perkins", True, "kong", True, False, None, id="perkins-land"),
-    pytest.param("Kong", "kong", False, "kong", False, True, None, id="kong-v1"),
-    pytest.param("Nagatha", "nagatha", False, "kong", False, False, None, id="nagatha-v1"),
-    pytest.param("Kong", "kong", True, "kong", True, True, "DAN_", id="kong-v55-prefixed"),
+@pytest.mark.parametrize("name,role,landing,approval,review,session,interface,prefix", [
+    pytest.param("Kong", "kong", True, "kong", "fix-forward", True, "fix-forward", None, id="kong-v55"),
+    pytest.param("Kong", "kong", True, "kong", None, True, "send-back", None, id="kong-v55-send-back"),
+    pytest.param("Kong", "kong", True, "scripted", None, True, "scripted", None, id="kong-v55-scripted"),
+    pytest.param("Nagatha", "nagatha", True, "kong", None, True, None, None, id="nagatha-v55"),
+    pytest.param("Perkins", "perkins", True, "kong", None, True, None, None, id="perkins-land"),
+    pytest.param("Kong", "kong", False, "kong", None, False, "v1", None, id="kong-v1"),
+    pytest.param("Nagatha", "nagatha", False, "kong", None, False, None, None, id="nagatha-v1"),
+    pytest.param("Kong", "kong", True, "kong", None, True, None, "DAN_", id="kong-v55-prefixed"),
 ])
-def test_render_assistant_roles(runtime_session, seat_role_team, shared_files, monkeypatch, name, role, landing, approval, session, interface, prefix):
+def test_render_assistant_roles(runtime_session, seat_role_team, shared_files, monkeypatch, name, role, landing, approval, review, session, interface, prefix):
     root = Path(__file__).resolve().parents[3] / "roles"
     shared_files.ensure_folder(runtime_session.ROLES_DIR / "assistants")
     shared_files.write_text(runtime_session.ROLES_DIR / "orchestrator.md", (root / "orchestrator.md").read_text())
     for template in (root / "assistants").glob("*.md"):
         shared_files.write_text(runtime_session.ROLES_DIR / "assistants" / template.name, template.read_text())
     seat_role_team.m["land"].update(enabled=landing, approval=approval)
+    if review is not None:
+        seat_role_team.m["review"] = review
     seat_role_team.mirror_remote = "none"
     seat_role_team.assistants = {name: {"role": role}}
     seat_role_team.staff = lambda: ["orc", name]
@@ -165,10 +168,20 @@ def test_render_assistant_roles(runtime_session, seat_role_team, shared_files, m
         monkeypatch.setattr("dan.runtime.role_values.env_name", lambda key: prefix + key)
     runtime_session.render_roles(seat_role_team, {"lanes": {}})
     text = shared_files.read_text(seat_role_team.home / "roles" / f"{name}.md")
-    if interface:
+    if interface == "scripted":
+        assert "Interface sync:" not in text
+        assert "boundary finding, severity 1" in runtime_session.land_role_values(seat_role_team)["kong_interface_flaw"]
+    elif interface:
         line = next(line for line in text.splitlines() if "Interface sync:" in line)
-        assert "the squash still lands" in line
-        assert "boundary finding, severity 1" in line
+        if interface == "fix-forward":
+            assert "the squash still lands" in line
+            assert "boundary finding, severity 1" in line
+        elif interface == "send-back":
+            assert "nothing lands" in line
+            assert "the squash still lands" not in line
+        else:
+            assert "boundary finding" not in line
+            assert "lands" not in line
     if session:
         if prefix:
             assert "`DAN_CODETEAM_SESSION=Kong`" in text
