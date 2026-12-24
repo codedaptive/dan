@@ -1,4 +1,5 @@
 import re
+import tomllib
 
 from dan.manifest.branch_lines import branch_lines
 from dan.manifest.branch_lines_mismatch import branch_lines_mismatch
@@ -6,11 +7,21 @@ from dan.manifest.reader import loads
 from dan.model.errors import ManifestError
 
 
-_LINES_HEADER = re.compile(r"\[(\[)?\s*branches\s*\.\s*lines\s*\](?(1)\])")
+_HEADER = re.compile(r"""\[(\[)?((?:[^\]"']|"(?:[^"\\]|\\.)*"|'[^']*')+)\](?(1)\])\s*(?:#.*)?""")
+
+
+def _names_lines(line: str) -> bool:
+    header = _HEADER.fullmatch(line.strip())
+    if header is None:
+        return False
+    try:
+        return tomllib.loads(f"{header.group(2)} = 0") == {"branches": {"lines": 0}}
+    except tomllib.TOMLDecodeError:
+        return False
 
 
 def check_branches(text: str) -> None:
-    if any(_LINES_HEADER.match(line.lstrip()) for line in text.splitlines()):
+    if any(_names_lines(line) for line in text.splitlines()):
         raise ManifestError("branches.lines must be an inline array")
     m = loads(text)
     if "branches" not in m:
