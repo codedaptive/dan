@@ -4,6 +4,7 @@ import plistlib
 import pytest
 from dan.model.errors import ProcessError
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 
 
 @pytest.mark.parametrize("plists,override,rc,stderr,error,argv,tokens", [
@@ -13,11 +14,11 @@ from dan.model.process import Result
                   ("a.plist", "com.test.z", "codeteam-buildq", "queue")], False, 0, "", None,
                  ["/bin/launchctl", "kickstart", "gui/501/com.test.z"], None, id="first-file"),
     pytest.param([], False, 0, "", None, None,
-                 ["no installed launchd job", "CODETEAM_BUILDQ_LAUNCH"], id="no-plist"),
+                 ["no installed launchd job", env_name("CODETEAM_BUILDQ_LAUNCH")], id="no-plist"),
     pytest.param([("a.plist", "com.test.a", "another-program", "queue")], False, 0, "", None, None,
-                 ["no installed launchd job", "CODETEAM_BUILDQ_LAUNCH"], id="another-program"),
+                 ["no installed launchd job", env_name("CODETEAM_BUILDQ_LAUNCH")], id="another-program"),
     pytest.param([("a.plist", "com.test.a", "codeteam-buildq", "another-queue")], False, 0, "", None, None,
-                 ["no installed launchd job", "CODETEAM_BUILDQ_LAUNCH"], id="another-queue"),
+                 ["no installed launchd job", env_name("CODETEAM_BUILDQ_LAUNCH")], id="another-queue"),
     pytest.param([("a.plist", "com.test.a-buildq", "codeteam-buildq", "queue")], False, 113,
                  'Could not find service "com.test.a-buildq" in domain for user gui: 501', None,
                  ["/bin/launchctl", "kickstart", "gui/501/com.test.a-buildq"], ["com.test.a-buildq"],
@@ -42,10 +43,10 @@ def test_launch_installed_job(zone_ports, monkeypatch, root, tmp_path, plists, o
         zone_ports.files.write_atomic(agents / filename, plistlib.dumps({
             "Label": label,
             "ProgramArguments": ["/opt/homebrew/bin/python3", str(root / "bin" / program), "--standby"],
-            "EnvironmentVariables": {"CODETEAM_QUEUE_DIR": str(tmp_path / queue)},
+            "EnvironmentVariables": {env_name("CODETEAM_QUEUE_DIR"): str(tmp_path / queue)},
         }))
     if override:
-        zone_ports.env["CODETEAM_BUILDQ_LAUNCH"] = "/x/fake-launchctl"
+        zone_ports.env[env_name("CODETEAM_BUILDQ_LAUNCH")] = "/x/fake-launchctl"
 
         def kick(call):
             if error:
@@ -73,10 +74,10 @@ def test_launch_installed_job(zone_ports, monkeypatch, root, tmp_path, plists, o
     elif override:
         assert not start.called
         run.assert_called_once_with(argv, cwd="/", new_session=True,
-                                    env=dict(zone_ports.env, CODETEAM_QUEUE_DIR=str(q)))
+                                    env={**zone_ports.env, env_name("CODETEAM_QUEUE_DIR"): str(q)})
     else:
         assert not run.called
-        start.assert_called_once_with(argv[-1].split("/")[-1], {"CODETEAM_QUEUE_DIR": str(q)})
+        start.assert_called_once_with(argv[-1].split("/")[-1], {env_name("CODETEAM_QUEUE_DIR"): str(q)})
     if tokens is None:
         assert reason is None
     else:

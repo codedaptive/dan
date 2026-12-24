@@ -4,6 +4,7 @@ identity's candidate words."""
 
 import pytest
 from dan.model.errors import CouldNotRunRefusal
+from dan.paths.env_name import env_name
 from dan.zone.check_could_not_run import CHECK_COULD_NOT_RUN
 from dan.zone.checker_identity import _words
 from dan.zone.run_check import run_check
@@ -69,13 +70,14 @@ def test_run_check_invokes_only_the_check_without_timeout(zone_ports, tmp_path, 
 
     zone_ports.files.ensure_folder(tmp_path / ".git")
     monkeypatch.setattr(zone_ports.proc, "run", run)
+    zone_ports.which = lambda name, path=None: "/tools/codeteam-slot" if name == "codeteam-slot" else None
     zone_ports.env["ZONE_CHECK_CMD"] = "printf ok"
     if blind is None:
         zone_ports.env.pop("ZONE_CHECK_GROUP_BLIND", None)
     else:
         zone_ports.env["ZONE_CHECK_GROUP_BLIND"] = blind
     zone_ports.env.pop("ZONE_CHECK", None)
-    zone_ports.env["CODETEAM_TEST_GROUP"] = test_group
+    zone_ports.env[env_name("CODETEAM_TEST_GROUP")] = test_group
     zone_ports.env.pop("GROUP", None)
     if group is not None:
         zone_ports.env["GROUP"] = group
@@ -83,9 +85,9 @@ def test_run_check_invokes_only_the_check_without_timeout(zone_ports, tmp_path, 
     kwargs = {"all_groups": True} if all_groups else {}
     run_check(tmp_path, "pk/A", "tree", guards, **kwargs, ports=zone_ports)
     assert [argv for argv, _ in calls if argv[0] != "git"] == [
-        ["sh", "-c", 'printf ok "$@"', "zone-check", "pk/A"]
+        ["/tools/codeteam-slot", "--always", "--", "sh", "-c", 'printf ok "$@"', "zone-check", "pk/A"]
     ]
-    check_env = next(kwargs["env"] for argv, kwargs in calls if argv[0] == "sh")
+    check_env = next(kwargs["env"] for argv, kwargs in calls if argv[0] == "/tools/codeteam-slot")
     assert check_env.get("GROUP") == expected_group
     assert set(guards["checks"]) == {scope}
     assert all("clean" not in str(arg) for argv, _ in calls for arg in argv)

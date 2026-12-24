@@ -4,13 +4,14 @@ import json
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.record_path import record_path
 
 
 @pytest.fixture
 def repo(zone_ports):
-    zone_ports.env = {"CODETEAM_HANG_WINDOW": "2", "CODETEAM_HANG_CPU_PCT": "1"}
+    zone_ports.env = {env_name("CODETEAM_HANG_WINDOW"): "2", env_name("CODETEAM_HANG_CPU_PCT"): "1"}
     return zone_ports
 
 

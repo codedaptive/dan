@@ -5,6 +5,7 @@ import signal
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.zone import Checkout
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_job_wait import cmd_job_wait
@@ -15,8 +16,14 @@ TICKET = "20261202-120000-abcdef"
 @pytest.fixture
 def queued(zone_ports):
     p = zone_ports
-    p.env = dict(CODETEAM_BUILDQ_TICK="0.05", CODETEAM_BUILDQ_STALE="1", CODETEAM_BUILDQ_GONE_GRACE="1",
-                 CODETEAM_BUILDQ_START_WAIT="0.5", CODETEAM_BUILDQ_LAUNCH="/usr/bin/true", ZONE_CHECK="0")
+    p.env = {
+        env_name("CODETEAM_BUILDQ_TICK"): "0.05",
+        env_name("CODETEAM_BUILDQ_STALE"): "1",
+        env_name("CODETEAM_BUILDQ_GONE_GRACE"): "1",
+        env_name("CODETEAM_BUILDQ_START_WAIT"): "0.5",
+        env_name("CODETEAM_BUILDQ_LAUNCH"): "/usr/bin/true",
+        "ZONE_CHECK": "0",
+    }
     p.files.ensure_folder(p.queue)
     p.proc.programs["/usr/bin/true"] = lambda call: (0, Result(0))
     p.proc.programs["sleep"] = lambda call: (float(call.argv[1]), Result(0))
@@ -30,34 +37,50 @@ def _job(repo, state, now, pid=None):
 
 
 @pytest.mark.parametrize(
-    "runner_beat, waiting_line",
+    "runner_beat,lock_mode,waiting_line",
     [
-        pytest.param(3600, None, id="fresh beat"),
-        pytest.param(-100, "WAITING: the runner is not responding (last beat 100 s ago)", id="stale beat"),
-        pytest.param(None, "WAITING: the runner is not responding (no beat)", id="no beat"),
+        pytest.param(3600, "fresh", None, id="fresh-beat"),
+        pytest.param(-100, "fresh", "WAITING: the runner is not responding (last beat 100 s ago)", id="stale-beat"),
+        pytest.param(None, "old", "WAITING: the runner is not responding (no beat)", id="no-beat"),
+        pytest.param(None, "retake", None, id="fresh-retake"),
+        pytest.param(None, "two-waiters", "WAITING: the runner is not responding (no beat)", id="two-waiters"),
     ],
 )
-def test_wait_queued_job_reports_runner_state(queued, runner_beat, waiting_line):
+def test_wait_queued_job_reports_runner_state(queued, runner_beat, lock_mode, waiting_line):
     p = queued.ports
-    p.files.lock(p.queue / ".runner.lock")
     now = p.clock.now()
+    taken = now - 100 if lock_mode in ("old", "two-waiters") else now
+    p.files.write_atomic(p.queue / ".runner.lock", f"{repr(taken)}\n")
+    p.files.lock(p.queue / ".runner.lock")
     if runner_beat is not None:
         p.files.write_atomic(p.queue.parent / "queue-runner.json", json.dumps({"beat": now + runner_beat}))
+    if lock_mode == "retake":
+        def retake():
+            p.files.write_atomic(p.queue / ".runner.lock", f"{repr(p.clock.now())}\n")
+            p.files.lock(p.queue / ".runner.lock")
+            p.clock.call_later(0.5, retake)
+        p.clock.call_later(0.5, retake)
+    if lock_mode == "two-waiters":
+        p.env[env_name("CODETEAM_BUILDQ_STALE")] = "2"
     p.files.write_atomic(p.queue / f"{TICKET}.json", json.dumps(_job(p.cwd, "queued", now)))
-    started = p.clock.now()
-    process = queued.run(cmd_job_wait, TICKET, "--max", "5")
-    stdout, stderr = process.stdout, process.stderr
-    lines = stdout.splitlines()
-    assert process.returncode == 4, (stdout, stderr)
-    if waiting_line is None:
-        assert not any("not responding" in line for line in lines), stdout
-    else:
-        assert waiting_line in lines, stdout
-    assert lines[-1] == f"WAITING: zone-tool job wait {TICKET}"
-    if runner_beat is None:
-        elapsed = p.clock.now() - started
-        assert elapsed >= 1
-        assert elapsed < 5
+    results = []
+    for _ in range(2 if lock_mode == "two-waiters" else 1):
+        started = p.clock.now()
+        process = queued.run(cmd_job_wait, TICKET, "--max", "1" if lock_mode == "two-waiters" else "5")
+        results.append((process, p.clock.now() - started))
+        if lock_mode == "two-waiters":
+            p.clock.sleep(0.5)
+    for process, elapsed in results:
+        stdout, stderr = process.stdout, process.stderr
+        lines = stdout.splitlines()
+        assert process.returncode == 4, (stdout, stderr)
+        if waiting_line is None:
+            assert not any("not responding" in line for line in lines), stdout
+        else:
+            assert waiting_line in lines, stdout
+        assert lines[-1] == f"WAITING: zone-tool job wait {TICKET}"
+        if lock_mode == "old":
+            assert elapsed < 1
 
 
 @pytest.mark.parametrize("verb,death,runner,max_wait,grace,record_case", [
@@ -80,9 +103,11 @@ def test_wait_queued_job_reports_runner_state(queued, runner_beat, waiting_line)
 ])
 def test_waiting_cli_reports_dead_job(queued, verb, death, runner, max_wait, grace, record_case):
     p = queued.ports
-    p.env["CODETEAM_BUILDQ_GONE_GRACE"] = str(grace)
+    p.env[env_name("CODETEAM_BUILDQ_GONE_GRACE")] = str(grace)
     now = p.clock.now()
     if runner != "absent":
+        if runner == "silent":
+            p.files.write_atomic(p.queue / ".runner.lock", f"{repr(now - 100)}\n")
         p.files.lock(p.queue / ".runner.lock")
         if runner == "beating":
             p.files.write_atomic(p.queue.parent / "queue-runner.json", json.dumps({"beat": now + 3600}))
@@ -95,7 +120,7 @@ def test_waiting_cli_reports_dead_job(queued, verb, death, runner, max_wait, gra
         if record_case == "jin2":
             manifest = p.cwd / "team.toml"
             p.files.write_atomic(manifest, "[land]\njin = 2\n")
-            job["env"] = {"CODETEAM_MANIFEST": str(manifest)}
+            job["env"] = {env_name("CODETEAM_MANIFEST"): str(manifest)}
         elif record_case != "none":
             record = p.cwd / "record.json"
             p.files.write_atomic(record, json.dumps({"result": "PASS", "exit": 0}))
@@ -105,7 +130,7 @@ def test_waiting_cli_reports_dead_job(queued, verb, death, runner, max_wait, gra
             if record_case == "ccjin":
                 manifest = p.cwd / "team.toml"
                 p.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
-                job["env"] = {"CODETEAM_MANIFEST": str(manifest)}
+                job["env"] = {env_name("CODETEAM_MANIFEST"): str(manifest)}
         p.files.write_atomic(job_path, json.dumps(job))
         before = p.files.read_bytes(job_path)
     else:

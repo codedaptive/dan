@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dan.manifest.reader import team_history
 from dan.model.errors import GitError, JjError
+from dan.paths.env_name import env_name
 from dan.paths.sparse import git_noise
 from dan.zone.constants import REVIEW_MARK
 from dan.zone.exclude_ledger import LEDGER_CLOSED
@@ -26,7 +27,7 @@ def commit_state(root: Path, *, ports) -> tuple[str | None, bool]:
     tracked = list(ports.git.status(str(root), untracked="no"))
     untracked = ports.git.files(str(root), untracked=True)
     try:
-        if manifest := ports.env.get("CODETEAM_MANIFEST"):
+        if manifest := ports.env.get(env_name("CODETEAM_MANIFEST")):
             path = ports.expand(manifest)
             team_history(ports.files.read_manifest(path), path)
         sparse = ports.wuji_git.sparse_paths(str(root))
@@ -37,7 +38,6 @@ def commit_state(root: Path, *, ports) -> tuple[str | None, bool]:
             tracked = [p for p in tracked if not git_noise(p, sparse, False)]
             untracked = [p for p in untracked if not git_noise(p, sparse, True)]
     skip = {RECORD, LEDGER, LEDGER_CLOSED, REVIEW_MARK}
-    # The CodeGraph server writes .codegraph/.gitignore into every worktree; it is no part of the code (D515).
     return commit, all(_run_record(t) for t in tracked) and not any(
         u and Path(u).name not in skip and not _run_record(u) and Path(u).parts[0] != ".codegraph" for u in untracked)
 

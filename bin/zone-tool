@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """zone-tool: test record, warm build cache, docs, ledger and changelog for one zone, and
 test-one: the tests of one folder or file, for a repo with no Makefile (zone.mk's test-one), and
-job: the build queue's client verbs (submit, wait, status; bin/codeteam-buildq is the runner).
+job: the build queue's client verbs (submit, wait, status).
 
 Run from inside the zone's worktree (standing or per-request), or its folder for ledger/backlog."""
 import sys

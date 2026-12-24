@@ -2,6 +2,7 @@
 """Owned glob expansion limits the child command to matching paths."""
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone.cmd_test_one import cmd_test_one
 
 
@@ -16,7 +17,7 @@ def test_owned_globs(checkout, owns, expected, code):
     checkout.write("bad/test_bad.py", "")
     checkout.write("shpkg/tests/a.sh", "")
     p = checkout.ports
-    p.env.update(CODETEAM_OWNS=owns, ZONE_PYTHON="py3")
+    p.env.update({env_name("CODETEAM_OWNS"): owns, "ZONE_PYTHON": "py3"})
     targets = []
 
     def run(call):

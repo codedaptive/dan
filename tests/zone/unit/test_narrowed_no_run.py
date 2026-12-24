@@ -1,5 +1,6 @@
 # codechi:test zut
 import pytest
+from dan.paths.env_name import env_name
 from dan.zone.narrowed_no_run import narrowed_no_run
 
 
@@ -14,7 +15,7 @@ from dan.zone.narrowed_no_run import narrowed_no_run
     pytest.param({}, [], None, "", id="unnarrowed-empty"),
 ])
 def test_narrowed_no_run(zone_ports, env, runs, expected, out, capsys):
-    for name in ("PYTEST_ARGS", "SWIFT_TEST_ARGS", "CARGO_TEST_ARGS", "CODETEAM_CCJIN_INNER"):
+    for name in ("PYTEST_ARGS", "SWIFT_TEST_ARGS", "CARGO_TEST_ARGS", env_name("CODETEAM_CCJIN_INNER")):
         zone_ports.env.pop(name, None)
     for name, value in env.items():
         zone_ports.env[name] = value

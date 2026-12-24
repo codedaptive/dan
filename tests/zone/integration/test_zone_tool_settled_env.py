@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from dan.paths.env_name import env_name
 from dan.zone.cmd_job_cancel import cmd_job_cancel
 from dan.zone.update_job import update_job
 
@@ -28,7 +29,7 @@ def test_update_job_settled_state_writes_empty_env(zone_ports, tmp_path, state):
 
 def test_cancel_queued_job_writes_empty_env(zone_ports, tmp_path, capsys):
     zone_ports.files.write_atomic(tmp_path / "T.json", json.dumps(job("queued")))
-    zone_ports.env["CODETEAM_QUEUE_DIR"] = str(tmp_path)
+    zone_ports.env[env_name("CODETEAM_QUEUE_DIR")] = str(tmp_path)
     assert cmd_job_cancel(["T"], ports=zone_ports) == 0
     assert capsys.readouterr().out == "T: cancelled\n"
     saved = read(tmp_path, zone_ports)

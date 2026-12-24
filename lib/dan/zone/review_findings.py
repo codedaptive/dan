@@ -3,24 +3,24 @@ from pathlib import Path
 
 from dan.model.errors import GitError, ProcessError
 from dan.zone._guards_load_strict import _guards_load_strict
-from dan.zone.guard_file import GUARD_FILE
+from dan.zone.guard_paths import guard_paths
 from dan.zone.storage import is_dir
 
 _FIELDS = ("where", "severity", "owner", "text", "wo", "kind", "reason")
 
 
-def _bad_shape(folder, what: str, *, ports) -> ValueError:
-    return ValueError(f"{Path(ports.git.git_dir(str(folder))) / GUARD_FILE}: {what}")
+def _bad_shape(path: Path, what: str) -> ValueError:
+    return ValueError(f"{path}: {what}")
 
 
-def _row_findings(folder, row, *, ports) -> list[dict]:
+def _row_findings(path: Path, row) -> list[dict]:
     if not isinstance(row, dict):
-        raise _bad_shape(folder, "a review row is not an object", ports=ports)
+        raise _bad_shape(path, "a review row is not an object")
     findings = row.get("findings", [])
     if not isinstance(findings, list):
-        raise _bad_shape(folder, "a review row's findings is not a list", ports=ports)
+        raise _bad_shape(path, "a review row's findings is not a list")
     if not all(isinstance(f, dict) for f in findings):
-        raise _bad_shape(folder, "a finding is not an object", ports=ports)
+        raise _bad_shape(path, "a finding is not an object")
     return [{k: f.get(k) for k in _FIELDS} for f in findings]
 
 
@@ -42,14 +42,11 @@ def review_findings(folder, *, ports) -> list[dict]:
     except GitError as e:
         if isinstance(e.__cause__, ProcessError) and isinstance(e.__cause__.__cause__, FileNotFoundError):
             raise e.__cause__.__cause__ from e
-        # Only git's search finding no repository ("not a git repository (or any of the parent directories)") means
-        # no guard file can exist. Any other failure (dubious ownership, a .git file pointing at a missing git dir,
-        # which git reports as "gitfile does not point to a valid repository: <path>", or this text in another
-        # locale) raises: the folder may hold findings.
         if "not a git repository (or any of the parent directories)" in e.stderr.decode(errors="replace"):
             return []
         raise
+    path = guard_paths(folder, ports=ports)
     reviews = g.get("reviews", [])
     if not isinstance(reviews, list):
-        raise _bad_shape(folder, '"reviews" is not a list', ports=ports)
-    return [f for row in reviews for f in _row_findings(folder, row, ports=ports)]
+        raise _bad_shape(path, '"reviews" is not a list')
+    return [f for row in reviews for f in _row_findings(path, row)]

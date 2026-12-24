@@ -1,6 +1,7 @@
 """Start a detached warm build in a zone worktree."""
 from pathlib import Path
 
+from dan.paths.env_name import env_name
 from dan.zone.configured_manifest import configured_manifest
 from dan.zone.ports import Ports
 from dan.zone.usage_error import usage_error
@@ -9,7 +10,7 @@ from dan.zone.usage_error import usage_error
 def cmd_warm_zone(args: list[str], *, ports: Ports) -> int:
     match args:
         case [folder] if folder != "--zone":
-            zone = ports.env.get("CODETEAM_ZONE")
+            zone = ports.env.get(env_name("CODETEAM_ZONE"))
             if not zone:
                 print(f"warm-zone: nothing to build in {folder}")
                 return 0
@@ -34,12 +35,16 @@ def cmd_warm_zone(args: list[str], *, ports: Ports) -> int:
         if manifest is not None:
             for key, value in manifest.get("env", {}).items():
                 env[key] = ports.expand(str(value))
-        env.update(
-            CARGO_TARGET_DIR=str(Path(folder) / "cargo-target"),
-            CODETEAM_CARGO_TARGET="1", MOOT_SWIFT_XCODE="1",
-            CODETEAM_ZONE=zone, CODETEAM_WARMING="1", CODETEAM_SLOT_CLASS="dev",
-            MAKEFILES=str(ports.root / "zone" / "zone.mk"), CODETEAM_HOME=str(ports.root),
-        )
+        env.update({
+            "CARGO_TARGET_DIR": str(Path(folder) / "cargo-target"),
+            env_name("CODETEAM_CARGO_TARGET"): "1",
+            "MOOT_SWIFT_XCODE": "1",
+            env_name("CODETEAM_ZONE"): zone,
+            env_name("CODETEAM_WARMING"): "1",
+            env_name("CODETEAM_SLOT_CLASS"): "dev",
+            "MAKEFILES": str(ports.root / "zone" / "zone.mk"),
+            env_name("CODETEAM_HOME"): str(ports.root),
+        })
         ports.proc.spawn_detached(
             ["nice", "-n", "10", "make", "--no-print-directory", "warm-build"],
             cwd=folder,

@@ -7,6 +7,7 @@ import pytest
 
 from dan.model.errors import GitError, ProcessError
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.zone import fake_tree
 from dan.zone.cmd_test_one import cmd_test_one
 from dan.zone.swift_suites import SwiftRun, run_swift, swift_plan
@@ -50,13 +51,17 @@ def test_swift_plan(zone_ports, tmp_path, suite, expected):
 ])
 def test_run_swift(zone_ports, tmp_path, capsys, suite, code):
     swift = str(tmp_path / "bin/swift")
-    zone_ports.env.update(SWIFT_TEST_ARGS=f"--filter {suite}", GROUP="unit", CODETEAM_BUILDQ_TICKET="ticket")
+    zone_ports.env.update({
+        "SWIFT_TEST_ARGS": f"--filter {suite}",
+        "GROUP": "unit",
+        env_name("CODETEAM_BUILDQ_TICKET"): "ticket",
+    })
     plan = [SwiftRun("integration", (swift, "test", "--package-path", "Kit", "--filter", f"^Flow[./]{suite}[./]"))]
 
     def run(call):
         assert call.cwd == tmp_path
-        assert call.env["GROUP"] == call.env["CODETEAM_TEST_GROUP"] == "integration"
-        assert call.env["CODETEAM_BUILDQ_TICKET"] == "ticket"
+        assert call.env["GROUP"] == call.env[env_name("CODETEAM_TEST_GROUP")] == "integration"
+        assert call.env[env_name("CODETEAM_BUILDQ_TICKET")] == "ticket"
         candidates = ["KitTests.Shared/test", "Flow.SharedMore/test", "Flow.Shared/test", "Flow.Broken/test"]
         chosen = [name for name in candidates if re.search(call.argv[-1], name)]
         return 0, Result(int("Flow.Broken/test" in chosen), f"Test run with {len(chosen)} tests\n".encode())
@@ -76,8 +81,10 @@ def test_swift_empty_plan(zone_ports, tmp_path, capsys):
         "Kit/tests/test_unrelated.py": "def test_other(): pass",
         "Kit/tests/check.sh": "exit 0",
     })
-    zone_ports.env.update(SWIFT_TEST_ARGS="--filter Missing",
-                          CODETEAM_MANIFEST=str(tmp_path / "team.toml"))
+    zone_ports.env.update({
+        "SWIFT_TEST_ARGS": "--filter Missing",
+        env_name("CODETEAM_MANIFEST"): str(tmp_path / "team.toml"),
+    })
     assert cmd_test_one(["Kit"], ports=zone_ports) == 6
     assert capsys.readouterr().out == "test-one: Kit: the filter selected no test\n"
     assert not zone_ports.proc.processes
@@ -140,9 +147,9 @@ def test_swift_request_target(zone_ports, tmp_path, capsys, run, target, change,
         fake_tree(ports.files, request, {".git": f"gitdir: {git_dir}\n"})
         fake_tree(ports.files, git_dir, {"wuji-folder.json": '{"kind": "request", "zone": "zonetool"}'})
     ports.cwd = request
-    ports.env.update(GROUP=run, CODETEAM_MANIFEST=str(request / "team.toml"))
+    ports.env.update({"GROUP": run, env_name("CODETEAM_MANIFEST"): str(request / "team.toml")})
     if context == "landing":
-        ports.env["CODETEAM_LANDING"] = "1"
+        ports.env[env_name("CODETEAM_LANDING")] = "1"
     changed = ("Kit/Tests/Validation/Bench/Bench.swift" if change == "bench" else
                "Kit/Tests/Integration/Loose/Loose.swift" if change == "loose" else
                "Kit/Tests/Integration/Flows/New.swift" if change == "untracked" else
@@ -180,4 +187,4 @@ def test_swift_request_target(zone_ports, tmp_path, capsys, run, target, change,
         assert pattern.search(f"{module}/Read/testA()")
         assert not pattern.search(f"{module}More.Read/testA")
         assert not pattern.search("OtherFlows.Read/testA")
-        assert calls[0].env["GROUP"] == calls[0].env["CODETEAM_TEST_GROUP"] == group
+        assert calls[0].env["GROUP"] == calls[0].env[env_name("CODETEAM_TEST_GROUP")] == group

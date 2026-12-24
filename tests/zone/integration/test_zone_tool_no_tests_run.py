@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone.cmd_test_one import cmd_test_one
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.record_path import record_path
@@ -16,6 +17,8 @@ MIXED = "import pytest\ndef test_pass(): pass\ndef test_skip(): pytest.skip('ski
 TEST_ONE = [sys.executable, str(Path(__file__).resolve().parents[3] / "bin" / "zone-tool"), "test-one"]
 PYTEST = [sys.executable, "-m", "pytest", "-q"]
 @pytest.mark.parametrize("files,scope,command,result,code,message", [
+    pytest.param({"crates/x/Cargo.toml": '[package]\nname = "x"\n', "crates/x/src/lib.rs": ""},
+                 None, [*TEST_ONE, "crates/x"], "REFUSED", 5, "", id="crate-integration-refused"),
     pytest.param({"test_s.py": SKIP}, None, [*TEST_ONE, "test_s.py"], "NO TESTS", 0, "", id="test-one-all-skipped"),
     pytest.param({"test_m.py": "def test_present(): pass\n"}, None, [*TEST_ONE, "test_m.py::test_missing"], "NO TESTS", 0, "",
                  id="test-one-missing-test-id"),
@@ -35,11 +38,18 @@ def test_record_result(checkout, files, scope, command, result, code, message):
     for name, source in files.items():
         checkout.write(name, source)
     install_python(checkout, files)
+    if command[-1] == "crates/x":
+        checkout.ports.env[env_name("CODETEAM_TEST_GROUP")] = "integration"
     run = checkout.run(cmd_test, "--key", "k", *(["--scope", scope] if scope is not None else []), "--", *command)
     assert run.returncode == code, run.stdout + run.stderr
     assert message in run.stdout
     record = json.loads(checkout.read(record_path(checkout.root, "k")))
     assert (record["result"], record["exit"]) == (result, code)
+    if command[-1] == "crates/x":
+        assert record["reason"] == (
+            "REFUSED: integration has no run for crates/x, since Rust tests run only in the unit group. "
+            "There is no Rust test to run in crates/x under the unit group either."
+        )
     if "ran no test" in " ".join(command):
         if code == 1:
             assert record["reason"] == "ran no test: tests/test_a.py"
@@ -50,7 +60,7 @@ def test_record_result(checkout, files, scope, command, result, code, message):
 
 @pytest.mark.parametrize("variables,command,expected", [
     pytest.param({"GROUP": "integration"}, [*TEST_ONE, "pkg"], ("PASS", 0), id="group-only"),
-    pytest.param({"CODETEAM_TEST_GROUP": "integration"}, [*TEST_ONE, "pkg"], ("PASS", 0), id="test-group-only"),
+    pytest.param({env_name("CODETEAM_TEST_GROUP"): "integration"}, [*TEST_ONE, "pkg"], ("PASS", 0), id="test-group-only"),
     pytest.param({}, [*TEST_ONE, "pkg"], ("NO TESTS", 0), id="neither"),
 ])
 def test_integration_group_reaches_pytest(checkout, variables, command, expected):
@@ -87,7 +97,7 @@ def install_python(checkout, files):
                 continue
             for node in tree.body:
                 if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
-                    gated = "integration" in path.parts and call.env.get("CODETEAM_TEST_GROUP") != "integration"
+                    gated = "integration" in path.parts and call.env.get(env_name("CODETEAM_TEST_GROUP")) != "integration"
                     skipped = any(isinstance(n, ast.Call) and ast.unparse(n.func) == "pytest.skip" for n in ast.walk(node))
                     counts["skipped" if gated or skipped else "passed"] += 1
         stats = ", ".join(f"{count} {key}" for key, count in counts.items() if count)

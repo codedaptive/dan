@@ -1,14 +1,9 @@
 """The open requests of a lane's ledger, as [name, stage, worktrees] rows."""
-# A lane's ledger of open requests at the worktree root, kept out of git.
-LEDGER = ".ledger.md"
+from pathlib import Path
+
+from dan.zone.ports import Ports
+from dan.zone.read_ledger_lines import LEDGER as LEDGER, read_ledger_lines
 
 
-def read_ledger(root, *, ports):
-    path = root / LEDGER
-    rows = []
-    if ports.files.exists(path):
-        for line in ports.files.read_text(path).splitlines():
-            parts = [p.strip() for p in line.split("·")]
-            if len(parts) == 3:
-                rows.append(parts)
-    return rows
+def read_ledger(root: Path, *, ports: Ports) -> list[list[str]]:
+    return read_ledger_lines(root, ports=ports)[0]

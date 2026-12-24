@@ -1,6 +1,7 @@
 """The test guards on a job submit: None to go ahead, or the refusal text."""
 
 from dan.model.errors import CouldNotRunRefusal
+from dan.paths.env_name import env_name
 from dan.zone._guards_load_strict import _guards_load_strict
 from dan.zone._key_env import _key_env
 from dan.zone._key_parts import _key_parts
@@ -10,21 +11,14 @@ from dan.zone.guards_write_back import guards_write_back
 from dan.zone.jin_team import jin_team
 from dan.zone.key_short import key_short
 from dan.zone.read_record import read_record
+from dan.zone.refused_text import refused_text
 from dan.zone.run_check import run_check
 from dan.zone.storage import is_dir
 from dan.zone.whole_rerun_clears import whole_rerun_clears
 
 
 def guard_run(root, key, tree_hash, joined, *, ports):
-    """None to go ahead, or the refusal text. `joined`: an identical job is already queued (joining it is free).
-    A joined job, a job the queue is running (CODETEAM_BUILDQ_TICKET), a landing and a ccjin team (jin_team) return
-    None at once: on a ccjin team no type check, whole-rerun lock or whole-run budget guards a run, and the guard
-    file is neither read nor written. Unless one of those returns first, a damaged guard file raises
-    (_guards_load_strict) before any check runs. Then the type check (_check_refusal); then, for a whole run (a
-    folder DIR with no filter words), the lock after a whole FAIL (whole_rerun_clears), and in a request worktree
-    (/requests/ or /wo/ in its path) the budget of whole runs (_budget_refusal)."""
-    if (joined or ports.env.get("CODETEAM_BUILDQ_TICKET") or ports.env.get("CODETEAM_LANDING") == "1"
-            or jin_team(ports.env, ports=ports)):
+    if joined or ports.env.get(env_name("CODETEAM_LANDING")) == "1" or jin_team(ports.env, ports=ports):
         return None
     g = _guards_load_strict(root, ports=ports)
     _, d, filters = _key_parts(key)
@@ -36,7 +30,7 @@ def guard_run(root, key, tree_hash, joined, *, ports):
     clears = whole_rerun_clears(root, key, d, rec, ports=ports) if rec and rec.get("result") == "FAIL" else []
     if clears:
         return ("\n".join([
-            f"zone-test: REFUSED: the last whole run of {d} FAILED, and no run of the failing tests has passed since.",
+            f"zone-test: {refused_text(f'the last whole run of {d} FAILED, and no run of the failing tests has passed since.')}",
             "  Fix every failure it lists in one round, get `make zone-check` clean, then run only the failing tests;",
             "  the whole zone runs once after they pass. The failing run's last lines:",
             *[f"  | {l}" for l in (rec.get("tail") or [])[-20:]],
@@ -49,13 +43,14 @@ def guard_run(root, key, tree_hash, joined, *, ports):
 
 
 def _check_refusal(root, key, d, tree_hash, g, *, ports):
-    """The type check's refusal when it fails or could not run, or None when it is clean or not gated. A
-    key with no DIR (the zone suite, or a product's own suite key) checks the lane's zone, not the whole repo."""
+    """The type check's refusal when it fails or could not run (it exited 5, or got no build slot), or None when it
+    is clean or not gated. A key with no DIR (the zone suite, or a product's own suite key) checks the lane's zone,
+    not the whole repo. RunSlotMissing from the check propagates."""
     ok, tail, shown = run_check(root, d if d is not None else _zone_dir(ports=ports), tree_hash, g, ports=ports)
     guards_write_back(root, g, ports=ports)
     if ok is CHECK_COULD_NOT_RUN:
         return CouldNotRunRefusal("\n".join([
-            f"zone-test: REFUSED: `{shown}` could not run (it exited 5). This is not a failure of the code, and no check",
+            f"zone-test: {refused_text(f'`{shown}` could not run. This is not a failure of the code, and no check')}",
             "  result was kept. The check's verdict:",
             *[f"  | {l}" for l in tail],
             "  Submit the tests again once the check can run.",
@@ -63,7 +58,7 @@ def _check_refusal(root, key, d, tree_hash, g, *, ports):
     if ok is not False:
         return None
     return ("\n".join([
-        f"zone-test: REFUSED: `{shown}` fails on this code, and you asked for a test run anyway.",
+        f"zone-test: {refused_text(f'`{shown}` fails on this code, and you asked for a test run anyway.')}",
         "  A test run on code that does not type-check burns a build slot to tell you what the check already",
         "  says in seconds. Run the check after every batch of edits and get it clean BEFORE you ask for tests;",
         "  that is your job, not the test queue's. Its verdict:",
@@ -80,7 +75,7 @@ def _budget_refusal(root, key, d, g, *, ports):
     used = int(g["whole"].get(key, 0))
     if used >= budget:
         return ("\n".join([
-            f"zone-test: REFUSED: this request worktree has used its {budget} whole runs of {d}.",
+            f"zone-test: {refused_text(f'this request worktree has used its {budget} whole runs of {d}.')}",
             "  Whole-zone runs are for the baseline, the final set and a review round, not for checking each",
             "  edit. Batch your changes, keep the type-check (`make zone-check`) clean, and run only the tests your change touches",
             "  (a filter; `codegraph affected <files> -p <worktree>` names them). If the whole zone really must",

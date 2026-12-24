@@ -1,11 +1,10 @@
 """Mark a queued job running outside the runner (a fallback run) so the runner leaves it alone."""
 import json
 
+from dan.model.pid_started import pid_started
 from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
 
-# The tickets of zone-tool's fallback claims, read and written only under Q/.lock. No .json suffix: the pathlib readers
-# (codeteam-slot, buildq's watchdog) glob Q/*.json, which matches dot-names too.
 _CLAIMS = ".fallback-claims"
 
 
@@ -35,7 +34,8 @@ def _record_claims(q, tickets, *, ports):
 
 def _live_running(q, tickets, *, ports):
     jobs = (read_job(q, t, ports=ports) for t in tickets)
-    return [j for j in jobs if j and j["state"] == "running" and (j.get("pid") is None or ports.proc.pid_alive(j["pid"]))]
+    return [j for j in jobs if j and j["state"] == "running"
+            and (j.get("pid") is None or ports.proc.pid_alive(j["pid"], started=pid_started(j)))]
 
 
 def claim_fallback(q, ticket, why, record, *, ports):
@@ -58,8 +58,9 @@ def claim_fallback(q, ticket, why, record, *, ports):
             live = _live_running(q, {*candidates, *claims}, ports=ports)
             if ports.rules.tree_busy(live, job):
                 return None
+            now = ports.clock.now()
             job.update(state="running", fallback=True, reason=f"fallback: {why}", pid=ports.pid,
-                       started=ports.clock.now(), record_mtime=ports.files.info(record).mtime if ports.files.exists(record) else None)
+                       pid_stamp=now, started=now, record_mtime=ports.files.info(record).mtime if ports.files.exists(record) else None)
             ports.rules.store_job(ports, q, job["ticket"], job)
             _record_claims(q, [*(j["ticket"] for j in live if j["ticket"] in claims), ticket], ports=ports)
     except Exception:

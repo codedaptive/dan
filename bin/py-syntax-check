@@ -2,8 +2,7 @@
 """py-syntax-check [paths...]: compile every .py file (or those under the paths) without writing anything:
 tracked files, and untracked ones git's standard ignore rules (--exclude-standard: .gitignore, .git/info/exclude, the
 global excludes file) leave in, so a new file not yet added is checked too. A tracked file missing from disk (deleted,
-not yet committed) is skipped. Exit 1 with each error. codeteam's type-check for Python teams (ZONE_CHECK_CMD; Bob,
-2026-11-06)."""
+not yet committed) is skipped. Exit 1 with each error. ccdan's type-check for Python teams (ZONE_CHECK_CMD)."""
 import sys
 
 from dan.adapters.files import LocalFiles

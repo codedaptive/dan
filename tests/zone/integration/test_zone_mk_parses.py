@@ -4,6 +4,7 @@ import shutil
 import subprocess
 
 import pytest
+from dan.paths.env_name import env_name
 
 
 def _make_four(env):
@@ -19,7 +20,7 @@ def _make_four(env):
 @pytest.mark.parametrize("caller_value", ["run $(DIR) now", "echo a # b"], ids=["dollar", "hash"])
 def test_zone_mk_parses_and_preserves_team_command(root, make_version, load_mode, caller_value):
     env = os.environ.copy()
-    for name in ("MAKEFILES", "MAKEFLAGS", "MFLAGS", "MAKELEVEL", "CODETEAM_MANIFEST",
+    for name in ("MAKEFILES", "MAKEFLAGS", "MFLAGS", "MAKELEVEL", env_name("CODETEAM_MANIFEST"),
                  "ZONE_MK_LOADED", "ZONE_TEST_ONE_TEAM_CMD"):
         env.pop(name, None)
     env["ZONE_TEST_ONE_CMD"] = caller_value

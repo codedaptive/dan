@@ -1,4 +1,4 @@
-"""run_planned: zone-tool test-one (lib/dan/zone/cmd_test_one.py) runs its planned tests from the repo root and reports them (D526).
+"""run_planned: zone-tool test-one (lib/dan/zone/cmd_test_one.py) runs its planned tests from the repo root and reports them.
 
 Planned pytest files (a "py" path ending in ".py") run as one pytest process per folder's files: each folder's files
 form one leg, placed where that folder's first file was planned, files in planned order. Same-named planned files
@@ -19,7 +19,7 @@ one exception judged over the whole run: when a filter deselected every test of 
 and no pytest leg of the run ran a test, each such leg prints `FAIL <paths> (exit <rc>, ran no test, <s> s)` after
 the legs and counts as failed. A filter that matched tests elsewhere in the run narrowed it; one that matched none
 ran nothing, which proves nothing. A leg whose every test skipped stays no tests, a plain skip as well as a skipif on
-CODETEAM_TEST_GROUP (how a test keeps out of another group's run): the output does not tell them apart. pytest's
+CCDAN_TEST_GROUP (how a test keeps out of another group's run): the output does not tell them apart. pytest's
 output is echoed line by line as it arrives, so the parent's hang watch sees it move. A batch of files is labelled by
 its file count, or when it fails by the files its FAILED and ERROR lines name (its file count when none do).
 """

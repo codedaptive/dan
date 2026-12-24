@@ -17,6 +17,7 @@ ROWS = [
     ("space", "Out Of Space", 1, "BROKEN", "out of space", "Out Of Space", 1, 1),
     ("broken-rerun", SPACE, 1, "BROKEN", "out of space", SPACE, 2, 2),
     ("plain-fail", "boom", 1, "FAIL", None, "", 2, 1),
+    ("refused-rerun", "REFUSED: x", 5, "REFUSED", None, "", 2, 2),
     ("early-line", SPACE + "\nfiller" * 200, 1, "BROKEN", "out of space", SPACE, 1, 1),
     ("success", "out of space", 0, "PASS", None, "", 1, 1),
     ("long-line", "0" * 300 + SPACE, 1, "BROKEN", "out of space", SPACE, 1, 1),

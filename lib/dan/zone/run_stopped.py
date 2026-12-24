@@ -1,11 +1,12 @@
 from collections.abc import Callable
 
+from dan.paths.env_name import env_name
 from dan.zone.ports import Ports
 from dan.zone.read_job import read_job
 
 
 def run_stopped(ports: Ports) -> Callable[[], bool] | None:
-    ticket = ports.env.get("CODETEAM_BUILDQ_TICKET")
+    ticket = ports.env.get(env_name("CODETEAM_BUILDQ_TICKET"))
     if not ticket:
         return None
     queue = ports.queue

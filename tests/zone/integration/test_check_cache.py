@@ -5,6 +5,7 @@ import shlex
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone.check_could_not_run import CHECK_COULD_NOT_RUN
 from dan.zone.cmd_check import cmd_check
 from dan.zone.guard_run import guard_run
@@ -30,8 +31,8 @@ from dan.zone.run_check import run_check
     pytest.param([("a", "pk/A", "unit", "integration")], [0], ["a|pk/A|unit"], id="caller-group-kept"),
 ])
 def test_check_cache(checkout, tmp_path, steps, expected_codes, expected_runs):
-    """Each step: (check script, DIR, GROUP, CODETEAM_TEST_GROUP); None sets neither, so the check gets the run's
-    group (CODETEAM_TEST_GROUP, else unit), and a caller's GROUP is kept. "legacy" reruns b after its saved result
+    """Each step: (check script, DIR, GROUP, the test group variable); None sets neither, so the check gets the run's
+    group (the test group variable, else unit), and a caller's GROUP is kept. "legacy" reruns b after its saved result
     is rewritten as a clean one with no command (a guard file from before commands were kept); DIR "edit" changes
     pk/A/test_a.py and checks pk/A. "a-broken" checks a syntax error with a; "upgrade" replaces a in place
     with a Python syntax checker and checks the unchanged tree."""
@@ -73,9 +74,9 @@ def test_check_cache(checkout, tmp_path, steps, expected_codes, expected_runs):
             directory = "pk/A"
         env["ZONE_CHECK_CMD"] = str(tmp_path / ("a" if name in ("a-broken", "upgrade") else name))
         if test_group is None:
-            env.pop("CODETEAM_TEST_GROUP", None)
+            env.pop(env_name("CODETEAM_TEST_GROUP"), None)
         else:
-            env["CODETEAM_TEST_GROUP"] = test_group
+            env[env_name("CODETEAM_TEST_GROUP")] = test_group
         result = checkout.run(cmd_check, directory, group=group)
         codes.append(result.returncode)
         assert ("zone-check: clean" if expected_code == 0 else "zone-check: FAILS") in result.stdout
@@ -84,7 +85,6 @@ def test_check_cache(checkout, tmp_path, steps, expected_codes, expected_runs):
     assert codes == expected_codes
     assert log == expected_runs
     if ("a", "edit", None, None) in steps:
-        # The check on the changed tree drops every other scope's cached result: only pk/A's is kept.
         assert set(json.loads(checkout.read(".git/codeteam-test-guards.json"))["checks"]) == {"pk/A"}
 
 
@@ -99,7 +99,7 @@ def test_check_shows_quoted_path(checkout):
 @pytest.mark.parametrize("observation", ["refusal", "cache", "status", "check-cli"])
 def test_check_exit_five_could_not_run(checkout, observation):
     p, repo = checkout.ports, checkout.root
-    p.env.update(CODETEAM_TEST_GROUP="unit", ZONE_CHECK_CMD="check-five")
+    p.env.update({env_name("CODETEAM_TEST_GROUP"): "unit", "ZONE_CHECK_CMD": "check-five"})
     p.proc.programs["sh"] = lambda call: (0, Result(5, b"last-out\n", b"last-err\n"))
     if observation == "check-cli":
         result = checkout.run(cmd_check, "pk/A")

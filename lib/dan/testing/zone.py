@@ -1,4 +1,7 @@
 """Build isolated zone dependencies for one test."""
+import sys
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,6 +12,8 @@ from dan.fakes.git import FakeGit
 from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.fakes.wuji import FakeWuji
+from dan.paths.env_name import env_name
+from dan.paths.program_name import program_name
 
 
 def fake_tree(files, base, content):
@@ -16,6 +21,45 @@ def fake_tree(files, base, content):
         files.ensure_folder((base / name).parent)
         files.write_atomic(base / name, text)
     return base
+
+
+def _slot_stand_in(proc, call):
+    """`codeteam-slot --always -- <argv>` that takes no slot: argv runs through proc's programs, and a program it does
+    not know exits 2 with the slot's own refusal line, as the real slot does."""
+    from dan.model.process import Result
+
+    inner = call.argv[3:]
+    if not inner or inner[0] not in proc.programs:
+        name = inner[0] if inner else ""
+        return 0, Result(2, stderr=f"{program_name('codeteam-slot')}: --always: no real {name} on PATH or in "
+                                   "~/.local/bin outside codeteam-slot wrappers\n".encode())
+    return proc.programs[inner[0]](replace(call, argv=inner))
+
+
+def _zone_child(ports, call):
+    """The python child a fallback starts, run in this process: bin/zone-fallback runs fallback_child with its output
+    appended to the job log, as the real child's start_job log does; bin/zone-tool test runs cmd_test with its
+    output returned."""
+    from contextlib import redirect_stderr, redirect_stdout
+    from io import StringIO
+
+    from dan.model.process import Result
+    from dan.zone.cmd_test_run import cmd_test
+    from dan.zone.run_here import fallback_child
+
+    child = replace(ports, env=dict(call.env))
+    out, err = StringIO(), StringIO()
+    if call.argv[1:2] == (ports.fallback,):
+        q, ticket = Path(call.argv[2]), call.argv[3]
+        with redirect_stdout(out), redirect_stderr(out):
+            rc = fallback_child(str(q), ticket, list(call.argv[4:]), ports=child)
+        ports.files.append(q / f"{ticket}.log", out.getvalue(), mode=0o600)
+        return 0, Result(rc)
+    if call.argv[1:3] != (str(ports.root / "bin/zone-tool"), "test"):
+        return 0, Result(2, stderr=f"python: no stand-in for {call.argv[1:]}\n".encode())
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = cmd_test(list(call.argv[3:]), ports=child)
+    return 0, Result(rc, out.getvalue().encode(), err.getvalue().encode())
 
 
 def fake_ports(folder, env, rules, bundle, *, shared=None):
@@ -27,6 +71,8 @@ def fake_ports(folder, env, rules, bundle, *, shared=None):
     else:
         clock, files, git, proc = shared.clock, shared.files, shared.git, shared.proc
     git.init(str(folder))
+    slot = str(folder / "fake-slot-bin/codeteam-slot")
+    proc.programs[slot] = partial(_slot_stand_in, proc)
 
     def tree_cpu(pid):
         return {pid: 0.0} if proc.pid_alive(pid) else None
@@ -40,9 +86,11 @@ def fake_ports(folder, env, rules, bundle, *, shared=None):
         rules=rules(files), tree_cpu=tree_cpu, env=env, cwd=folder, root=folder, home=folder,
         uid=501, pid=42, cpu_count=4, system="Darwin", load=lambda: 1,
         usage=lambda: SimpleNamespace(ru_utime=0, ru_stime=0), expand=expand,
-        which=lambda name, path=None: None, matches=lambda root, pattern: files.glob(pattern, root_dir=root),
+        which=lambda name, path=None: slot if name == "codeteam-slot" else None,
+        matches=lambda root, pattern: files.glob(pattern, root_dir=root),
         nonce=lambda size: "ab" * size, fallback=str(folder / "bin/zone-fallback"),
     )
+    proc.programs.setdefault(sys.executable, partial(_zone_child, ports))
     return ports
 
 
@@ -74,7 +122,6 @@ class Checkout:
 
     def run(self, command, *args, group=None):
         from contextlib import redirect_stderr, redirect_stdout
-        from dataclasses import replace
         from io import StringIO
 
         out, err = StringIO(), StringIO()
@@ -101,7 +148,7 @@ class QueueRunner:
         from dan.model.process import Result
 
         assert call.argv == ("kick", "kickstart") and call.new_session
-        assert call.env["CODETEAM_QUEUE_DIR"] == str(self.queue)
+        assert call.env[env_name("CODETEAM_QUEUE_DIR")] == str(self.queue)
         self.starts += 1
         self.p.files.lock(self.queue / ".runner.lock")
         self.beat()

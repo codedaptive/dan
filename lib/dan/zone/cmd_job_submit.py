@@ -11,7 +11,7 @@ from dan.zone.code_hash import code_hash
 from dan.zone.constants import COULD_NOT_RUN, REFUSED
 from dan.zone.enqueue import enqueue
 from dan.zone.ensure_runner import ensure_runner
-from dan.zone.guard_file import GUARD_FILE
+from dan.zone.guard_paths import guard_paths
 from dan.zone.guard_run import guard_run
 from dan.zone.jin_team import jin_team
 from dan.zone.new_job import new_job
@@ -19,7 +19,9 @@ from dan.zone.parse_submit import parse_submit
 from dan.zone.read_jobs import read_jobs
 from dan.zone.record_hit import record_hit
 from dan.zone.record_path import record_path
+from dan.zone.refused_text import refused_text
 from dan.zone.run_fallback import run_fallback
+from dan.zone.run_slot_missing import RunSlotMissing
 from dan.zone.snapshot import snapshot
 from dan.zone.submit_exit import submit_exit
 from dan.zone.wait_job import wait_job
@@ -28,18 +30,15 @@ from dan.zone.widen_request import widen_request
 
 
 def _guard_refusal(root, key, tree_hash, joined, *, ports):
-    """guard_run's refusal, or a refusal naming the guard file when that file cannot be read.
-
-    Only the guard file's own errors are caught: a ValueError _guards_load_strict raises with the path as its prefix,
-    or an OSError on exactly that path (the lock file beside it shares the path as a prefix, so a startswith test on
-    the filename would wrongly match it)."""
+    """guard_run's refusal, or a refusal naming the guard file when that file cannot be read."""
     try:
         return guard_run(root, key, tree_hash, joined, ports=ports)
     except (ValueError, OSError) as e:
-        p = Path(ports.git.git_dir(str(root))) / GUARD_FILE
+        p = guard_paths(root, ports=ports)
         if not (str(e).startswith(f"{p}:") if isinstance(e, ValueError) else e.filename == str(p)):
             raise
-        return (f"zone-test: REFUSED: the test guards' file {p} cannot be read: {e}\n"
+        reason = f"the test guards' file {p} cannot be read: {e}"
+        return (f"zone-test: {refused_text(reason)}\n"
                 "Fix or remove the damaged file; any review findings in it go to the coordinator first.")
 
 
@@ -48,7 +47,7 @@ def cmd_job_submit(args, *, ports):
     deadline = ports.clock.now() + o["wait"] if o["wait"] else None
     test_args = [*o["flags"], "--", *o["cmd"]]
     root = Path(ports.git.root(str(ports.cwd)))
-    if ports.env.get("CODETEAM_BUILDQ_TICKET"):
+    if ports.held_ticket is not None and ports.held_ticket(ports.env):
         return cmd_test(test_args, ports=ports)
     if whole_set_refused(root, o["scope"] or _zone_dir(ports=ports), ports=ports):
         return REFUSED
@@ -76,7 +75,11 @@ def _submit(root, o, test_args, deadline, use_jin, *, ports):
     q = ports.queue
     joined = any(j["kind"] == "run" and j["state"] in ("queued", "running") and j["worktree"] == str(root)
                  and j["key"] == o["key"] and j["command"] == o["cmd"] for j in read_jobs(q, ports=ports)) if ports.files.exists(q) else False
-    refusal = _guard_refusal(root, o["key"], tree_hash, joined, ports=ports)
+    try:
+        refusal = _guard_refusal(root, o["key"], tree_hash, joined, ports=ports)
+    except RunSlotMissing as e:
+        print(e, file=sys.stderr)
+        return 2
     if refusal:
         print(refusal, flush=True)
         return COULD_NOT_RUN if isinstance(refusal, CouldNotRunRefusal) else REFUSED

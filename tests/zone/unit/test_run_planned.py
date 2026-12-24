@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone import run_planned as module
 
 PYTEST = ["py3", "-m", "pytest", "-q"]
@@ -43,7 +44,7 @@ def runs(zone_ports):
                       full=["test-one: run py3 -m pytest -q pkg", "ok   pkg (0.0 s)", "test-one: run py3 tests/unit/a.py", "ok   tests/unit/a.py (0.0 s)", "test-one: run bash tests/b.sh", "ok   tests/b.sh (0.0 s)", "test-one: 3 legs ok, 0 failed"]), id="each-kind"),
     pytest.param(dict(planned=[("py", "tests/validation"), ("sh", "a.sh"), ("sh", "b.sh")], codes={"tests/validation": 5}, lines={"tests/validation": ["35 deselected in 0.01s\n"]}, rc=6, contains=["FAIL tests/validation (exit 5, ran no test, 0.0 s)"], last="test-one: 2 legs ok, 1 failed: tests/validation"), id="folder-deselected-and-two-shells"),
     pytest.param(dict(planned=[("py", "tests/unit")], codes={"tests/unit": 5}, lines={"tests/unit": ["codeteam kinds: group integration: 0 selected, 4 deselected (unnamed tests are ZUTs, unit run only)\n", "4 deselected in 0.01s\n"]}, last="test-one: t: no tests"), id="folder-other-group"),
-    pytest.param(dict(planned=[("py", "tests/unit")], codes={"tests/unit": 5}, lines={"tests/unit": ["CODETEAM_RIT_SELECTOR=picks: 0 selected, 3 deselected\n", "3 deselected in 0.01s\n"]}, last="test-one: t: no tests"), id="folder-rit-selector"),
+    pytest.param(dict(planned=[("py", "tests/unit")], codes={"tests/unit": 5}, lines={"tests/unit": [f"{env_name('CODETEAM_RIT_SELECTOR')}=picks: 0 selected, 3 deselected\n", "3 deselected in 0.01s\n"]}, last="test-one: t: no tests"), id="folder-rit-selector"),
     pytest.param(dict(planned=[("py", "pkg"), ("py", "bad")], codes={"bad": 5}, lines={"pkg": ["1 passed in 0.01s\n"], "bad": ["1 deselected in 0.01s\n"]}, full=["test-one: run py3 -m pytest -q pkg", "1 passed in 0.01s", "ok   pkg (0.0 s)", "test-one: run py3 -m pytest -q bad", "1 deselected in 0.01s", "test-one: 1 legs ok, 0 failed"], last="test-one: 1 legs ok, 0 failed"), id="filter-matched-elsewhere"),
     pytest.param(dict(planned=[("sh", "s.sh")], codes={"s.sh": 5}, rc=1, last="test-one: 0 legs ok, 1 failed: s.sh"), id="shell-exit-five"),
     pytest.param(dict(planned=[], codes={"empty": 5}, target="pkg", last="test-one: pkg: no tests"), id="nothing-planned"),
@@ -66,7 +67,7 @@ def runs(zone_ports):
     pytest.param(dict(planned=[("py", A)], codes={A: 5}, lines={A: ["no tests ran in 0.01s\n"]}, last="test-one: t: no tests"), id="file-nothing-collected"),
     pytest.param(dict(planned=[("py", A)], lines={A: ["89 skipped in 1.20s\n"]}, last="test-one: t: no tests"), id="file-skipped"),
     pytest.param(dict(planned=[("py", A)], codes={A: 5}, lines={A: ["codeteam kinds: group integration: 0 selected, 4 deselected (unnamed tests are ZUTs, unit run only)\n", "4 deselected in 0.01s\n"]}, last="test-one: t: no tests"), id="file-other-group"),
-    pytest.param(dict(planned=[("py", A)], codes={A: 5}, lines={A: ["CODETEAM_RIT_SELECTOR=picks: 0 selected, 3 deselected\n", "3 deselected in 0.01s\n"]}, last="test-one: t: no tests"), id="file-rit-selector"),
+    pytest.param(dict(planned=[("py", A)], codes={A: 5}, lines={A: [f"{env_name('CODETEAM_RIT_SELECTOR')}=picks: 0 selected, 3 deselected\n", "3 deselected in 0.01s\n"]}, last="test-one: t: no tests"), id="file-rit-selector"),
     pytest.param(dict(planned=PAIR, codes={B: 1}, lines={B: ["\x1b[31mFAILED\x1b[0m tests/unit/test_b.py::t - assert 0\n"]}, rc=1, contains=["FAIL tests/unit/test_b.py (exit 1, 0.0 s)"], last="test-one: 0 legs ok, 1 failed: tests/unit/test_b.py"), id="coloured-failure"),
     pytest.param(dict(planned=PAIR, codes={B: 2}, lines={B: ["collection interrupted\n"]}, rc=1, contains=["FAIL 2 pytest files (exit 2, 0.0 s)"], last="test-one: 0 legs ok, 1 failed: 2 pytest files"), id="unnamed-failure"),
     pytest.param(dict(planned=[("py", A), ("py", B), ("py", C)], codes={C: 1}, lines={C: ["FAILED tests/unit/test_b.py::test_x - assert\n", "ERROR tests/unit/test_c.py\n", "FAILED tests/unit/test_b.py::test_y - assert\n"]}, rc=1, contains=["FAIL tests/unit/test_b.py tests/unit/test_c.py (exit 1, 0.0 s)"], last="test-one: 0 legs ok, 1 failed: tests/unit/test_b.py tests/unit/test_c.py"), id="failure-order"),

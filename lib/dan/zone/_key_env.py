@@ -1,9 +1,8 @@
 """The environment assignments that give a make command the same group words as a key."""
+from dan.paths.env_name import env_name
 from dan.zone._key_groups import _key_groups
 
-# zone.mk turns these variables into the key's group words; a clearing command sets them again so that its record
-# is in the same groups as the run it clears.
-_VARS = {"group=": "GROUP=", "test-group=": "CODETEAM_TEST_GROUP=", "env:": ""}
+_VARS = {"group=": "GROUP=", "test-group=": env_name("CODETEAM_TEST_GROUP") + "=", "env:": ""}
 
 
 def _key_env(key: str) -> str:

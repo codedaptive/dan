@@ -44,22 +44,36 @@ class LocalZone(LocalGit, ZoneContext):
 
     def request_changes(self, root: Path) -> list[str] | None:
         from dan.hooks.zone_guard.git_changes import git_changes
-        from dan.hooks.zone_guard.wuji_kind import wuji_kind
-        ctx = SimpleNamespace(ports=SimpleNamespace(guarded=self.guarded_git, files=self.files))
-        record = wuji_kind(ctx, root)
-        if record is None or record[0] != "request" or not isinstance(record[1], str) or not record[1]:
-            return None
-        ctx.LANE = record[1]
-        return git_changes(ctx, root)
+        ctx = _request_context(self, root)
+        return None if ctx is None else git_changes(ctx, root)
+
+    def request_base(self, root: Path) -> str | None:
+        from dan.hooks.zone_guard.request_base import request_base
+        ctx = _request_context(self, root)
+        return None if ctx is None else request_base(ctx, root)
 
     def tree_cpu(self, pid):
         from dan.buildq.process_table import process_table, tree_cpu
         return tree_cpu(pid, process_table(self.proc), sample=self.proc.cpu_seconds)
 
     def job_pid_alive(self, job):
-        from dan.buildq.pid_started import pid_started
-        started = pid_started(job)
-        return started is not None and self.proc.pid_alive(job["pid"], started=started)
+        from dan.model.job_alive import job_alive
+        return job_alive(job, self.proc.pid_alive)
+
+    def held_ticket(self, env):
+        from dan.buildq.slot.held_ticket import held_ticket
+        return held_ticket(SimpleNamespace(env=env, expand=self.expand, root=self.root, files=self.files,
+                                           proc=self.proc, pid=self.pid))
+
+
+def _request_context(zone, root):
+    from dan.hooks.zone_guard.wuji_kind import wuji_kind
+    ctx = SimpleNamespace(ports=SimpleNamespace(guarded=zone.guarded_git, files=zone.files))
+    record = wuji_kind(ctx, root)
+    if record is None or record[0] != "request" or not isinstance(record[1], str) or not record[1]:
+        return None
+    ctx.LANE = record[1]
+    return ctx
 
 
 def zone_ports():

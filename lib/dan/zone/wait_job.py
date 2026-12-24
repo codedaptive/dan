@@ -1,6 +1,7 @@
 """Poll a job until it is done or broken, or a time limit passes."""
 import sys
 
+from dan.paths.env_name import env_name
 from dan.zone.answer_gone_job import answer_gone_job
 from dan.zone.beat_age import beat_age
 from dan.zone.ensure_runner import ensure_runner
@@ -10,7 +11,7 @@ from dan.zone.pause_until import pause_until
 from dan.zone.print_done import print_done
 from dan.zone.print_waiting import print_waiting
 from dan.zone.read_job import read_job
-from dan.zone.run_beating import run_beating
+from dan.zone.run_hung import run_hung
 from dan.zone.runner_held import runner_held
 
 
@@ -41,10 +42,10 @@ def _gone_since(q, job, since, hung, *, ports):
 
 def _report_gone(job, since, hung, *, ports):
     """Whether a gone job is answered now: at once when the runner is hung and the job is not a fallback (its own
-    client settles that), else after CODETEAM_BUILDQ_GONE_GRACE seconds gone, the runner's ticks to settle it."""
+    client settles that), else after CCDAN_BUILDQ_GONE_GRACE seconds gone, the runner's ticks to settle it."""
     if hung and not job.get("fallback"):
         return True
-    return ports.clock.now() - since >= env_seconds("CODETEAM_BUILDQ_GONE_GRACE", 10, env=ports.env)
+    return ports.clock.now() - since >= env_seconds(env_name("CODETEAM_BUILDQ_GONE_GRACE"), 10, env=ports.env)
 
 
 def _no_runner(ticket, job, runs_here, why):
@@ -55,14 +56,6 @@ def _no_runner(ticket, job, runs_here, why):
     print(f"WAITING: {why}")
     print(f"WAITING: zone-tool job wait {ticket}")
     return 4, job
-
-
-def _hung_reason(held, age, stale, started, *, ports):
-    if not held or run_beating(held, age, stale):
-        return None
-    if age is not None:
-        return f"last beat {int(age)} s ago"
-    return "no beat" if ports.clock.now() - started >= stale else None
 
 
 def _continue_wait(q, ticket, job, held, runs_here, deadline, *, ports):
@@ -78,15 +71,16 @@ def _continue_wait(q, ticket, job, held, runs_here, deadline, *, ports):
 
 
 def wait_job(q, ticket, max_s, runs_here=False, deadline=None, *, ports):
-    """Poll the job every CODETEAM_BUILDQ_TICK until it is done or broken, or until the deadline (epoch seconds)
+    """Poll the job every CCDAN_BUILDQ_TICK until it is done or broken, or until the deadline (epoch seconds)
     when one is given, else until max_s seconds pass (0: no limit); no sleep between polls runs past that limit.
     Returns (exit code, job): 0 done (its log, then a summary line, are printed), 4 still waiting, 3 broken (one
     `BROKEN: <reason> (exit N[, <exit_reason>])` line, the job's exit as its record holds it, or `exit unknown` for a
     gone job answer_gone_job answers), 2 no such job.
     A job the queue still shows running whose process is gone (_gone_since: a dead pid, or a null pid while no runner
-    serves the queue) is answered whatever the deadline, at once when the runner is hung (holds its lock and its beat
-    is older than CODETEAM_BUILDQ_STALE or missing after this wait has lasted that long; not for
-    a fallback job), else after CODETEAM_BUILDQ_GONE_GRACE seconds
+    serves the queue) is answered whatever the deadline. A runner is hung if it holds its lock and its beat is older
+    than CCDAN_BUILDQ_STALE, or if it holds its lock without a beat and the take time written in the lock is at
+    least that old (no readable take time: not hung). A gone job is answered at once when the runner is hung and
+    the job is not a fallback, else after CCDAN_BUILDQ_GONE_GRACE seconds
     (_report_gone): answer_gone_job reads it as buildq settles an adopted job, done (0) from a fresh record for a job
     with a pid, else broken (3); the job file is left as it is. A null pid under a live, beating runner is never
     answered.
@@ -98,7 +92,7 @@ def wait_job(q, ticket, max_s, runs_here=False, deadline=None, *, ports):
     started = ports.clock.now()
     if deadline is None:
         deadline = started + max_s if max_s else None
-    stale = env_seconds("CODETEAM_BUILDQ_STALE", 60, env=ports.env)
+    stale = env_seconds(env_name("CODETEAM_BUILDQ_STALE"), 60, env=ports.env)
     gone = None
     while True:
         job = read_job(q, ticket, ports=ports)
@@ -108,7 +102,7 @@ def wait_job(q, ticket, max_s, runs_here=False, deadline=None, *, ports):
         if (code := _settled(q, job, ports=ports)) is not None:
             return code, job
         held = runner_held(q, ports=ports)
-        reason = _hung_reason(held, beat_age(q, ports=ports), stale, started, ports=ports)
+        reason = run_hung(q, held, beat_age(q, ports=ports), stale, ports=ports)
         hung = reason is not None
         gone = _gone_since(q, job, gone, hung, ports=ports)
         if gone and _report_gone(job, gone, hung, ports=ports):

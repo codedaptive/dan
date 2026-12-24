@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone.cmd_check import cmd_check
 from dan.zone.cmd_job_submit import cmd_job_submit
 
@@ -41,7 +42,7 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
     pytest.param("one pk/A", "boom", FILES, None, False, CLEAR, id="failing-files-only"),
     pytest.param("one pk/A", "boom", FILES, "one pk/A/test_a.py", True, None, id="failing-files-only-cleared"),
     pytest.param("one pk/A group=integration test-group=integration", TAIL, [], None, False,
-                 "GROUP=integration CODETEAM_TEST_GROUP=integration " + CLEAR, id="existing-failure-groups"),
+                 f"GROUP=integration {env_name('CODETEAM_TEST_GROUP')}=integration " + CLEAR, id="existing-failure-groups"),
     # D353: an env: word is not a filter, so the run is still whole, and a pass without it unlocks nothing.
     pytest.param("one pk/A env:MOOT_X=1", TAIL, [], None, False, "MOOT_X=1 " + CLEAR, id="env-word-is-whole"),
     pytest.param("one pk/A env:MOOT_X=1", TAIL, [], "one pk/A/test_a.py", False, "MOOT_X=1 " + CLEAR,
@@ -55,20 +56,20 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
     # The group words compare sorted: the same words in another order are the same groups.
     pytest.param("one pk/A group=integration env:MOOT_X=1", TAIL, [], "one pk/A/test_a.py env:MOOT_X=1 group=integration",
                  True, None, id="group-words-in-any-order"),
-    pytest.param("one pk/A env:CODETEAM_KINDS_BY_NAME=1", "FAIL pk/A/integration/test_i.py (exit 1)", [],
-                 None, False, "CODETEAM_KINDS_BY_NAME=1 make zone-test-one DIR=pk/A PYTEST_ARGS=-x",
+    pytest.param(f"one pk/A env:{env_name('CODETEAM_KINDS_BY_NAME')}=1", "FAIL pk/A/integration/test_i.py (exit 1)", [],
+                 None, False, f"{env_name('CODETEAM_KINDS_BY_NAME')}=1 make zone-test-one DIR=pk/A PYTEST_ARGS=-x",
                  id="other-kind-with-kinds"),
-    pytest.param("one pk/A env:CODETEAM_KINDS_BY_NAME=1", "FAIL pk/A/integration/test_i.py (exit 1)", [],
-                 "one pk/A pytest=-x env:CODETEAM_KINDS_BY_NAME=1", True, None, id="other-kind-cleared"),
+    pytest.param(f"one pk/A env:{env_name('CODETEAM_KINDS_BY_NAME')}=1", "FAIL pk/A/integration/test_i.py (exit 1)", [],
+                 f"one pk/A pytest=-x env:{env_name('CODETEAM_KINDS_BY_NAME')}=1", True, None, id="other-kind-cleared"),
     pytest.param("one pk/A", "FAIL pk/A/integration/test_i.py (exit 1)", [], None, False,
                  "make zone-test-one DIR=pk/A PYTEST_ARGS=-x", id="other-kind-without-kinds"),
-    pytest.param("one pk/A group=integration env:CODETEAM_KINDS_BY_NAME=1", "FAIL pk/A/tests/guard.sh (exit 1)", [],
-                 None, False, "CODETEAM_KINDS_BY_NAME=1 GROUP=integration make zone-test-one DIR=pk/A/tests/guard.sh",
+    pytest.param(f"one pk/A group=integration env:{env_name('CODETEAM_KINDS_BY_NAME')}=1", "FAIL pk/A/tests/guard.sh (exit 1)", [],
+                 None, False, f"{env_name('CODETEAM_KINDS_BY_NAME')}=1 GROUP=integration make zone-test-one DIR=pk/A/tests/guard.sh",
                  id="other-kind-group-script"),
 ])
 def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed, clearing):
     repo, env = checkout.root, checkout.ports.env
-    env.update(ZONE_CHECK="0", CODETEAM_BUILDQ_LAUNCH="/nonexistent")
+    env.update({"ZONE_CHECK": "0", env_name("CODETEAM_BUILDQ_LAUNCH"): "/nonexistent"})
     failure = repo / "pk/A/test_a.py"
     if isinstance(tail, str) and "pk/A/integration/test_i.py" in tail:
         checkout.write("pk/A/integration/test_i.py", "test\n")
@@ -97,7 +98,7 @@ def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed,
         assert f"  {clearing}" in result.stdout.splitlines(), result.stdout
     if clearing and isinstance(tail, str) and "pk/A/integration/test_i.py" in tail:
         narrow = "make zone-test-one DIR=pk/A/integration/test_i.py"
-        if "env:CODETEAM_KINDS_BY_NAME=1" in key:
+        if f"env:{env_name('CODETEAM_KINDS_BY_NAME')}=1" in key:
             assert not any(narrow in line for line in result.stdout.splitlines()), result.stdout
         else:
             assert f"  {narrow}" in result.stdout.splitlines(), result.stdout
@@ -111,7 +112,7 @@ def test_submit_check_exit_five_could_not_run(checkout, tmp_path):
     repo, env = checkout.root, checkout.ports.env
     script = tmp_path / "check-five"
     checkout.ports.proc.programs["sh"] = lambda call: (0, Result(5, b"last-out\n", b"last-err\n"))
-    env.update(ZONE_CHECK_CMD=shlex.quote(str(script)), CODETEAM_BUILDQ_LAUNCH="/nonexistent")
+    env.update({"ZONE_CHECK_CMD": shlex.quote(str(script)), env_name("CODETEAM_BUILDQ_LAUNCH"): "/nonexistent"})
     result = checkout.run(cmd_job_submit, "--wait", "auto", "--key", "one pk/A", "--", "sh", "-c", "echo command-ran")
     assert result.returncode == 7
     assert "REFUSED" in result.stdout
@@ -134,12 +135,15 @@ def test_submit_check_exit_five_could_not_run(checkout, tmp_path):
                  "Packages/VaultKit/Tests/Integration", id="submit-key-dir"),
 ])
 def test_check_dir(checkout, tmp_path, verb, zone, args, expected):
-    """The check's DIR: the argument or the key's DIR, else the lane's zone (CODETEAM_ZONE, . when it names none)."""
+    """The check's DIR: the argument or the key's DIR, else the lane's zone (the zone variable, . when it names none)."""
     env = checkout.ports.env
     log = tmp_path / "dir.log"
-    env.update(CODETEAM_BUILDQ_LAUNCH="/nonexistent", ZONE_CHECK_CMD=f"printf '%s\\n' \"$DIR\" > '{log}'; :")
+    env.update({
+        env_name("CODETEAM_BUILDQ_LAUNCH"): "/nonexistent",
+        "ZONE_CHECK_CMD": f"printf '%s\\n' \"$DIR\" > '{log}'; :",
+    })
     if zone is not None:
-        env["CODETEAM_ZONE"] = zone
+        env[env_name("CODETEAM_ZONE")] = zone
     def check(call):
         checkout.files.write_atomic(log, call.env["DIR"] + "\n")
         return 0, Result(0)

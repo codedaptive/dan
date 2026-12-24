@@ -4,6 +4,7 @@ import re
 
 import pytest
 from dan.fakes.git import FakeGit
+from dan.paths.env_name import env_name
 from dan.zone.cmd_backlog import cmd_backlog
 from dan.zone.cmd_ledger import cmd_ledger
 
@@ -91,7 +92,7 @@ def test_named_folder(lane, tmp_path):
     p, call = lane
     call("repo", "add", "s1")
     root = tmp_path / "lane"
-    p.env["CODETEAM_LEDGER_ROOT"] = str(root)
+    p.env[env_name("CODETEAM_LEDGER_ROOT")] = str(root)
     call("lane/ledger", "add", "L1")
     assert p.files.read_text(root / ".ledger.md") == "L1 · queued · -\n"
     assert not p.files.exists(root / "ledger/.ledger.md")

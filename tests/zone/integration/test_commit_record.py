@@ -153,17 +153,17 @@ def test_unfinished_record_fails_status_and_cannot_answer_cache(checkout, result
     assert "ran" in rerun.stdout.splitlines()
 
 
-def test_clean_hung_commit_record_is_failure(checkout):
+@pytest.mark.parametrize("result,exit_code", [("HUNG", 124), ("REFUSED", 5)])
+def test_clean_hung_commit_record_is_failure(checkout, result, exit_code):
     repo, tool = checkout.root, checkout.run
     assert run_test(tool).returncode == 0
     log = repo / ".git/zone-test-commits.jsonl"
     entry = json.loads(checkout.read(log).splitlines()[-1])
     assert (entry["clean"], entry["group"]) == (True, "unit")
-    # Append a HUNG outcome by hand to exercise lookup without a real hung process.
-    checkout.files.append(log, json.dumps(dict(entry, result="HUNG", exit=124)) + "\n")
+    checkout.files.append(log, json.dumps(dict(entry, result=result, exit=exit_code)) + "\n")
     answer = tool(cmd_commit_record, "HEAD", "--key", "k")
     assert answer.returncode == 1, answer.stderr
-    assert answer.stdout.startswith("HUNG ")
+    assert answer.stdout.startswith(result + " ")
     assert len(answer.stdout.splitlines()) == 1
 
 

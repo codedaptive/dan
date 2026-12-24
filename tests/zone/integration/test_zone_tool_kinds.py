@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+from dan.paths.env_name import env_name
 from dan.zone.record_hit import record_hit
 from dan.zone.record_path import record_path
 
@@ -39,13 +40,13 @@ def test_plan_by_kind(zone_ports, kinds_tree, rel, owned, group, kinds, expected
     ('0', '/inherited', 'integration'), ('yes', None, 'validation'),
 ])
 def test_pytest_command_and_pythonpath_follow_switch(zone_ports, kinds_tree, monkeypatch, patch_zt, switch, inherited, group):
-    for name in ('CODETEAM_KINDS_BY_NAME', 'PYTHONPATH', 'GROUP', 'CODETEAM_OWNS'):
+    for name in (env_name("CODETEAM_KINDS_BY_NAME"), 'PYTHONPATH', 'GROUP', env_name("CODETEAM_OWNS")):
         zone_ports.env.pop(name, None)
     if switch is not None:
-        zone_ports.env['CODETEAM_KINDS_BY_NAME'] = switch
+        zone_ports.env[env_name("CODETEAM_KINDS_BY_NAME")] = switch
     if inherited is not None:
         zone_ports.env['PYTHONPATH'] = inherited
-    zone_ports.env['CODETEAM_TEST_GROUP'] = group
+    zone_ports.env[env_name("CODETEAM_TEST_GROUP")] = group
     zone_ports.env['ZONE_PYTHON'] = 'fixed-python'
 
     from dan.zone.cmd_test_one import cmd_test_one
@@ -73,7 +74,7 @@ def test_pytest_command_and_pythonpath_follow_switch(zone_ports, kinds_tree, mon
 def test_cmd_test_one_reports_helper_module(zone_ports, plan_tree, monkeypatch, patch_zt, capsys):
     from dan.zone.cmd_test_one import cmd_test_one
 
-    zone_ports.env["CODETEAM_TEST_GROUP"] = "integration"
+    zone_ports.env[env_name("CODETEAM_TEST_GROUP")] = "integration"
     zone_ports.files.write_atomic(
         plan_tree / "zone/tests/integration/real_requests.py",
         "import subprocess\n\ndef real_request(tmp_path):\n    return subprocess.run\n",
@@ -98,9 +99,9 @@ def test_cmd_test_one_reports_helper_module(zone_ports, plan_tree, monkeypatch, 
 ])
 @pytest.mark.parametrize('branch', ['whole', 'restamp'])
 def test_record_hit_requires_matching_kind_in_both_branches(zone_ports, tmp_path, patch_zt, record_kind, switch, hit, branch):
-    zone_ports.env.pop('CODETEAM_KINDS_BY_NAME', None)
+    zone_ports.env.pop(env_name("CODETEAM_KINDS_BY_NAME"), None)
     if switch is not None:
-        zone_ports.env['CODETEAM_KINDS_BY_NAME'] = switch
+        zone_ports.env[env_name("CODETEAM_KINDS_BY_NAME")] = switch
     patch_zt('snapshot', lambda root: ('tree', []))
     patch_zt('scope_dirs', lambda root, arg: ['pkg!rust'])
     patch_zt('code_hash', lambda root, scope, snap: {
@@ -121,9 +122,9 @@ def test_record_hit_requires_matching_kind_in_both_branches(zone_ports, tmp_path
 
 @pytest.mark.parametrize('switch,expected', [(None, None), ('1', 'by-name'), ('0', None)])
 def test_cmd_test_records_only_enabled_kind(zone_ports, tmp_path, patch_zt, switch, expected):
-    zone_ports.env.pop('CODETEAM_KINDS_BY_NAME', None)
+    zone_ports.env.pop(env_name("CODETEAM_KINDS_BY_NAME"), None)
     if switch is not None:
-        zone_ports.env['CODETEAM_KINDS_BY_NAME'] = switch
+        zone_ports.env[env_name("CODETEAM_KINDS_BY_NAME")] = switch
     patch_zt('record_hit', lambda *args: (None, ('tree', []), 'hash', None, None))
     patch_zt('commit_state', lambda root: (None, False))
     patch_zt('append_commit_record', lambda *args: None)

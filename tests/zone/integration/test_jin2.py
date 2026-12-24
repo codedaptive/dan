@@ -2,6 +2,7 @@
 import pytest
 
 from dan.fakes.ccjin import Check
+from dan.paths.env_name import env_name
 from dan.testing.zone import Checkout
 from dan.zone.answer_gone_job import answer_gone_job
 from dan.zone.cmd_commit_record import cmd_commit_record
@@ -20,7 +21,7 @@ def team(zone_ports):
     p = zone_ports
     path = p.cwd / "team.toml"
     p.files.write_text(path, "[land]\njin = 2\n")
-    p.env.update(CODETEAM_MANIFEST=str(path), CODETEAM_ZONE="pkg", PATH="/job/tools")
+    p.env.update({env_name("CODETEAM_MANIFEST"): str(path), env_name("CODETEAM_ZONE"): "pkg", "PATH": "/job/tools"})
     p.jin.tests["case"] = Check(("pkg",), lambda files: files["pkg/x"] == "ok")
     p.jin.files["pkg/x"] = "ok"
     return p
@@ -30,7 +31,7 @@ def team(zone_ports):
     (cmd_test,["--single", "--cached", "--scope", "pkg", "--", "cargo", "test"]),
 ])
 def test_proves_tree_only(team, command, args, capsys):
-    team.env.update(CODETEAM_CCJIN_INNER="1", PYTEST_ARGS="-k missing")
+    team.env.update({env_name("CODETEAM_CCJIN_INNER"): "1", "PYTEST_ARGS": "-k missing"})
     assert command(args, ports=team) == 0
     assert team.jin.calls == [("prove", team.cwd, "zut", None, None, team.env)]
     assert not team.proc.processes
@@ -88,7 +89,7 @@ def test_registered_coverage(team, state, code):
 
 @pytest.mark.parametrize("installed,code", [(False, 2), (True, 4)])
 def test_submit_never_claims_queued_proof(team, installed, code, capsys):
-    team.env.update(CODETEAM_BUILDQ_LAUNCH="absent", CODETEAM_WARMING="1")
+    team.env.update({env_name("CODETEAM_BUILDQ_LAUNCH"): "absent", env_name("CODETEAM_WARMING"): "1"})
     team.which = lambda name, path: path + "/" + name if installed and path == "/job/tools" and name == "ccjin" else None
     assert cmd_job_submit(["--class", "dev", "--wait", "0", "--", "pytest"], ports=team) == code
     assert not team.jin.calls

@@ -1,8 +1,8 @@
 # codechi:test zit
 import json
-import sys
 
 import pytest
+from dan.paths.env_name import env_name
 from dan.zone.new_job import new_job
 from dan.zone.run_here import _settle, run_here
 
@@ -15,10 +15,10 @@ def test_new_job(zone_ports, tmp_path, ccjin):
     manifest = tmp_path / "team.toml"
     zone_ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
     if ccjin:
-        zone_ports.env["CODETEAM_MANIFEST"] = str(manifest)
+        zone_ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
     else:
-        zone_ports.env.pop("CODETEAM_MANIFEST", None)
-    zone_ports.env["CODETEAM_WARMING"] = "1"
+        zone_ports.env.pop(env_name("CODETEAM_MANIFEST"), None)
+    zone_ports.env[env_name("CODETEAM_WARMING")] = "1"
     job = new_job(tmp_path, {"class": "dev", "key": "", "cmd": ["test"], "flags": []}, ports=zone_ports)
     assert job["record"] == (None if ccjin else str(tmp_path / ".test-record.json"))
 
@@ -35,9 +35,9 @@ def test_settle(zone_ports, tmp_path, ccjin, rc, state, result, exit_reason):
     manifest = tmp_path / "team.toml"
     zone_ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
     if ccjin:
-        zone_ports.env["CODETEAM_MANIFEST"] = str(manifest)
+        zone_ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
     else:
-        zone_ports.env.pop("CODETEAM_MANIFEST", None)
+        zone_ports.env.pop(env_name("CODETEAM_MANIFEST"), None)
     job = {"ticket": "T", "kind": "run", "class": "dev", "state": "running", "submitted": 1,
            "key": "k", "command": [], "worktree": "/scratch", "test_flags": [], "record": None,
            "env": {"JOBENV_FAKE": "x"}}
@@ -53,11 +53,11 @@ def test_settle(zone_ports, tmp_path, ccjin, rc, state, result, exit_reason):
         assert saved.get("exit_reason") == exit_reason
 
 
-def test_run_here_child_start_failure_with_zone_tool_error(zone_ports, tmp_path, monkeypatch):
+def test_run_here_child_start_failure_with_zone_tool_error(zone_ports, tmp_path):
     manifest = tmp_path / "team.toml"
     zone_ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
-    zone_ports.env["CODETEAM_MANIFEST"] = str(manifest)
-    monkeypatch.setattr(sys, "executable", str(tmp_path / "no-python"))
+    zone_ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
+    zone_ports.which = lambda name, path=None: str(tmp_path / "no-slot") if name == "codeteam-slot" else None
     ticket = "20261202-120000-abcdef"
     job = {"ticket": ticket, "kind": "run", "class": "dev", "state": "running", "submitted": 1,
            "key": "k", "command": [], "worktree": "/scratch", "test_flags": [], "record": None,
@@ -72,3 +72,4 @@ def test_run_here_child_start_failure_with_zone_tool_error(zone_ports, tmp_path,
     saved = json.loads(zone_ports.files.read_text(job_path))
     assert saved["state"] == "broken"
     assert saved["exit"] == 2
+    assert "could not start" in saved["reason"]

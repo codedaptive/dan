@@ -2,6 +2,7 @@
 """Group selection at the check command boundary, with the checker's actual invocation recorded."""
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone.cmd_check import cmd_check
 
 
@@ -27,7 +28,7 @@ def checks(checkout):
 @pytest.mark.parametrize("extra_env,steps,expected_runs", [
     pytest.param({}, ["make"], ["a|pk/A|unset"], id="no-group"),
     pytest.param({"GROUP": "integration"}, ["make"], ["a|pk/A|unset"], id="environment-group"),
-    pytest.param({"CODETEAM_TEST_GROUP": "integration"}, ["make"], ["a|pk/A|unset"], id="environment-test-group"),
+    pytest.param({env_name("CODETEAM_TEST_GROUP"): "integration"}, ["make"], ["a|pk/A|unset"], id="environment-test-group"),
     pytest.param({}, ["make-group"], ["a|pk/A|integration"], id="command-line-group"),
     pytest.param({}, ["make", "direct", "make"], ["a|pk/A|unset", "a|pk/A|unit"], id="make-direct-make"),
     pytest.param({}, ["direct", "make"], ["a|pk/A|unit", "a|pk/A|unset"], id="direct-make"),
@@ -61,7 +62,7 @@ def test_check_group_blind(checkout, checks, blind, command, expected_runs):
         checkout.git.commit(checkout.repo, "add check")
     for group, args in [(None, ["--all-groups"]), (None, []), ("integration", [])]:
         if group:
-            env["CODETEAM_TEST_GROUP"] = group
+            env[env_name("CODETEAM_TEST_GROUP")] = group
         result = checkout.run(cmd_check, *args, "pk/A")
         assert result.returncode == 0, result.stdout + result.stderr
     assert checks == expected_runs
