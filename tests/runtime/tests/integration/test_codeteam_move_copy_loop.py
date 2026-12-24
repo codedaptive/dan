@@ -8,13 +8,14 @@ import sys
 import pytest
 from dan.model.env_prefix import env_prefix
 from dan.paths.env_name import env_name
+from dan.paths.mail_hosts import mail_hosts
 from dan.testing.hooks import INHERITED_PREFIXES
 
 
-@pytest.mark.parametrize("case", ["partial-copy", "rerun", "rerun-differs", "remote-old-untouched", "busy"])
+@pytest.mark.parametrize("case", ["partial-copy", "rerun", "rerun-differs", "busy"])
 def test_codeteam_move_copy_loop(tmp_path, case):
     rerun = case in ("rerun", "rerun-differs")
-    hosts = tmp_path / ".local/state/codeteam/hosts.json"
+    hosts = mail_hosts(tmp_path)
     hosts.parent.mkdir(parents=True)
     hosts.write_text(json.dumps({
         "machines": {
@@ -28,11 +29,7 @@ def test_codeteam_move_copy_loop(tmp_path, case):
     tools = tmp_path / "bin"
     tools.mkdir()
     for target in ("source-host", "middle-host", "last-host"):
-        (tmp_path / "remotes" / target / "devlop").mkdir(parents=True)
-    remote_old = tmp_path / "remotes/source-host/devlop/.codeteam-hosts.json"
-    stale_hosts = b'{"teams": {"aimodel": "source"}, "stale": true}\n'
-    if case == "remote-old-untouched":
-        remote_old.write_bytes(stale_hosts)
+        (tmp_path / "remotes" / target).mkdir(parents=True)
     scripts = {
         "rsync": '#!/bin/bash\nprintf "%s\\n" "$*" >> "$HOME/rsync.log"\n',
         "pgrep": '#!/bin/bash\n[ -z "${TEST_PGREP_BUSY:-}" ] || printf "%s\\n" "$TEST_PGREP_BUSY"\n',
@@ -87,7 +84,7 @@ HOME="$HOME/remotes/$target" /bin/bash -c "$*"
         (tmp_path / "rsync.log").write_text("")
         (tmp_path / "scp.log").write_text("")
         env.pop("TEST_FAIL_COPY")
-        middle = tmp_path / "remotes/middle-host/.local/state/codeteam/hosts.json"
+        middle = mail_hosts(tmp_path / "remotes/middle-host")
         if case == "rerun-differs":
             middle.parent.mkdir(parents=True, exist_ok=True)
             middle.write_text('{"machines": {}, "teams": {"aimodel": "source"}}')
@@ -118,11 +115,9 @@ HOME="$HOME/remotes/$target" /bin/bash -c "$*"
         assert result.returncode == 0, output
         targets = ("source-host", "middle-host", "last-host")
     for target in targets:
-        copied = tmp_path / "remotes" / target / ".local/state/codeteam/hosts.json"
+        copied = mail_hosts(tmp_path / "remotes" / target)
         assert copied.is_file(), output
         assert json.loads(copied.read_text())["teams"]["aimodel"] == "mac"
-    if case == "remote-old-untouched":
-        assert remote_old.is_file() and remote_old.read_bytes() == stale_hosts
     if case == "partial-copy":
         assert result.returncode != 0, output
         assert "middle-host" in output

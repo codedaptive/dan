@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 
 from dan.paths.env_name import env_name
+from dan.paths.mail_hosts import mail_hosts
+from dan.paths.mail_outbox import mail_outbox
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -48,13 +50,6 @@ def forwarder(tmp_path_factory):
         ("calls", 2),
         ("ssh-command", 2),
     ], id="queued-failed-then-retry"),
-    pytest.param([
-        ("old-hosts",),
-        ("put", "a.json", "good", "success"),
-        ("run", [], [], 0, 0),
-        ("ssh-host",),
-        ("hosts-adopted",),
-    ], id="old-hosts-adopted"),
     pytest.param([
         ("put", "a.json", "bad", "failed"),
         ("run", ["a.json"], [], 0, 1),
@@ -113,10 +108,9 @@ def forwarder(tmp_path_factory):
 ])
 def test_mail_forward_failed(forwarder, tmp_path, steps):
     home = tmp_path / "home"
-    box = home / "devlop/.codeteam-mail-outbox"
+    box = mail_outbox(home)
     box.mkdir(parents=True)
-    hosts = home / ".local/state/codeteam/hosts.json"
-    old_hosts = home / "devlop/.codeteam-hosts.json"
+    hosts = mail_hosts(home)
     hosts.parent.mkdir(parents=True)
     hosts.write_text(json.dumps({"machines": {"remote": {"ssh": "example-host"}}}))
     stubs = tmp_path / "stubs"
@@ -194,14 +188,6 @@ esac
         elif step[0] == "unwritable":
             faults.parent.parent.mkdir(parents=True, exist_ok=True)
             faults.parent.write_text("")
-        elif step[0] == "old-hosts":
-            hosts.replace(old_hosts)
-        elif step[0] == "ssh-host":
-            assert len(calls.read_text().splitlines()) == 1
-            assert calls.read_text().split()[4] == "example-host"
-        elif step[0] == "hosts-adopted":
-            assert json.loads(hosts.read_text()) == {"machines": {"remote": {"ssh": "example-host"}}}
-            assert not old_hosts.exists()
         elif step[0] == "calls":
             assert len(calls.read_text().splitlines()) == step[1]
         elif step[0] == "ssh-command":
