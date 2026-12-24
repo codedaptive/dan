@@ -4,10 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE, POSITIONS_FILE
 from dan.landing.landing.backout import cmd_back_out
 from dan.testing.g7_marker import g7_marker
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize("state,exit_code", [("live", 5), ("dead", None), ("legacy", None)])

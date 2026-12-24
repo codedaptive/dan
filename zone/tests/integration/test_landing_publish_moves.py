@@ -4,7 +4,6 @@
 import json
 
 import pytest
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.landing.approval import returns, storage, verify
 from dan.landing.folders.membership import zone_set
 from dan.landing.folders.sets import end_set
@@ -23,6 +22,7 @@ from dan.landing.publication.followups import squash_wos
 from dan.landing.shared.commands import CommandResult
 from dan.paths.landing import PUBLISHED_FILE
 from dan.model.process import Result
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize(

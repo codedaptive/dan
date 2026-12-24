@@ -6,13 +6,13 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.fakes.team import RequestTeam
 from dan.landing.documents.squash import cmd_docs_land, request_squash_ref
 from dan.model.errors import JjError
 from dan.landing.approval.squash import with_doc_levels
 from dan.landing.landing.documentation import code_read_docs, doc_fix_crew_docs, doc_fix_crew_refusal
 from dan.testing.landing_folders import folder_case
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 def team_with(config):

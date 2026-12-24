@@ -8,7 +8,7 @@ from dan.landing.checks import comparison
 from dan.landing.folders import membership
 from dan.landing.land_files import HOLDS_FILE, SETS_FILE
 from dan.landing.landing import failure, unapproved
-from dan.testing.base_red_case import base_red_case  # noqa: F401
+from landing_cases import base_red_case  # noqa: F401
 
 
 @pytest.mark.parametrize("case", ["stamp", "sets-file", "head-partner", "transitive", "none-whole", "held"])

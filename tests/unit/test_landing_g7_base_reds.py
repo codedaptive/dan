@@ -10,8 +10,8 @@ from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing import failure, verdict
 from dan.landing.review.findings import all_findings
 from dan.model.errors import JinError
-from dan.testing.base_red_case import base_red_case  # noqa: F401
 from dan.testing.g7_marker import g7_marker
+from landing_cases import base_red_case  # noqa: F401
 
 
 @pytest.mark.parametrize(

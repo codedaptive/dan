@@ -5,13 +5,13 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.fakes.team import RequestTeam
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.queue import commands, merge
 from dan.landing.shared.records import read_record, save_record
 from dan.model.errors import FileError
 from dan.testing.landing_folders import folder_case
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.fixture

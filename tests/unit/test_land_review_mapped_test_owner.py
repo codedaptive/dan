@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import dan.landing.owners.tests_map as subject
 import pytest
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 def make_team(ports, zones, setting, text=None, error=None):
