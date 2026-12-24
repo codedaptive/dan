@@ -51,8 +51,7 @@ exit a job file records. This file adds that, and how a run job on a ccjin team 
      with exit 4, and the client ends with exit 4.
    - A waiter joined to the job takes the job's final exit.
 
-   This comes before section 3's rule that exit 4 settles `broken`. That rule covers a run job, and a slot job's
-   second exit 4.
+   A slot job's second exit 4 is recorded as its final exit. A Jin run job's first exit 4 is also retried as described in section 3.
 
 ## 3. A run job on a ccjin team
 **Source.** Creator #23470 (2026-12-02, required, a throughput fast pass). On a ccjin team, run jobs that ccjin had
@@ -68,7 +67,9 @@ stopped. Buildq builds items 1 to 3 and 5 (`ccjin-run-settles`, buildq #23480). 
 3. **How the runner settles it,** from its exit alone:
    - exit 0: `done`, result PASS;
    - exit 1: `done`, result FAIL;
-   - any other exit, a signal, or an adopted job whose exit is unknown: `broken`.
+   - any other exit, a signal, or an adopted job whose exit is unknown: `broken`, except for the first exit 4 retry below.
+
+   A first exit 4 from a job not stopped by the hang backstop requeues it at the front. The runner clears its submitter, guarantee and exit-5 repeat marker; a further exit 4 settles it `broken`. Clearing the repeat marker gives the retried run its own one exit-5 repeat.
 
    The record keeps the exit and the reason as section 1 says. One rule comes before the exit, for every run job,
    ccjin or not: a job the runner's hang backstop stopped is `broken` with its `hung:` reason, whatever its exit
