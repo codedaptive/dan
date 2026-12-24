@@ -12,7 +12,8 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
   No load guard: load never holds a start (R-16). The swap guard holds dev starts when swap use exceeds `swap_max`
   (90% by default).
 - A job is a file. A test run's submitter gets a ticket at once and waits in bounded steps (`zone-tool job submit`,
-  `job wait`, `job status`), so a shell command can stop waiting while the job remains queued or running; killing the
+  `job wait`, `job status`), so a shell command can stop waiting while the job remains queued or running. A bounded
+  submit wait that ends with the job still queued clears its `submitter` if it still names that process; killing the
   shell does not stop a run started by the runner. A gated build through `codeteam-slot` is a job file too, but it waits for its turn inside the caller's
   shell and then runs as that shell's child, as before the queue.
 - The runner can die and come back at any time and settle every job from the files; no job runs twice.
@@ -911,6 +912,10 @@ These fields belong to the test record, not the queue job:
 | `load_at_start`, `load_at_end`, `load_mean` numbers | The machine's 1-minute load average (`os.getloadavg()[0]`) at the run's start, at its end (read when the record is written), and the plain mean of the start sample, one sample at each hang-watch poll and the end sample; each to 1 place |
 | `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `<fault label>: <first matching output line>` (label `out of space`, `package resolution` or `build database in use`), stripped, cut to at most 200 characters around the matched phrase; for that FAIL, the sentence naming the `Package.swift` and the group's folder; for a ran-no-test FAIL, `ran no test: <files>` (the no-run legs' files, space-joined); for a cargo filtered-out FAIL, `cargo ran no test: <N> filtered out` (N summed over the run's zero cargo test-result lines), with `; <folder> has <group> tests (<file>)` appended in an integration or validation run (`<folder>` relative to the worktree root, `.` for it; `<file>` the first matching file in path order); null for other results. This is distinct from the queue job's `reason` |
 
+The clearing lines a locked whole-run FAIL prints name each existing failing path under DIR in sorted order. A folder
+of another kind gets no line with kinds by name on or off; a file of another kind gets its own line only with kinds
+by name off. When any such path is named, a `make zone-test-one DIR=<DIR> PYTEST_ARGS=-x` line follows the others.
+
 `dan.zone.commit_state` reads tracked status and untracked paths through the Git port. For a sparse checkout,
 `dan.paths.sparse.git_noise` filters each list using literal sparse entries. Only untracked files under the
 root `cargo-target/` receive the build-output exemption.
@@ -1157,6 +1162,7 @@ once the runner marks it running: it execs `bin/buildq/slot/run_tool.py`, which 
 | `session` str or null | `CODETEAM_SESSION`; empty is null |
 | `submitted`, `started`, `finished` | `started` and `finished` are null until they happen; a run job's `started` is stamped again just after its process is spawned |
 | `pid` int or null | run: the `zone-tool test` child (null from marking to spawn; zone-tool fallback: the submitter's pid from the claim, then the detached child's once it starts); slot: the waiting `codeteam-slot` process, which execs `bin/buildq/slot/run_tool.py` and keeps the pid; `run_tool.py` runs the tool as its child (a gated xcodebuild under its watch); zone-tool's `job wait` and `job submit --wait` read it: a running job whose pid is null (buildq's mark before the spawn) is live to them while a runner serves the queue, and one whose pid names no live process, or a zombie, is gone (see `job wait`) |
+| `submitter` int or null | run: the pid of the `zone-tool job submit --wait` process that wrote the job, including `--wait 0`; null when it does not wait or when a bounded wait ends with the job still queued and the submitter clears its own pid. A submitter killed while waiting leaves its pid on the job. A waiting submit that joins an existing no-wait job does not add its pid. The intended runner behavior is to settle a queued run job broken when its submitter is gone; that reader is separate work. Slot: absent |
 | `state` | `"queued"`, `"running"`, `"done"`, `"broken"` |
 | `record` str or null | run: the record path; null for a ccjin team's run job (ccjin's receipts are the record); slot: null |
 | `cost` float or null | CPU units against the budget; see build-queue.md |
@@ -1349,7 +1355,7 @@ and in any group when given as DIR. Such a `.py` file (not `conftest.py` or `__i
 `CODETEAM_OWNS` entry of a `DIR=.` run) whose kind (`folder_kind`; for a folder, its own kind) is a named kind other
 than the run's group does not run either: each of its pytest test files is skipped with that kind. The run lists each skipped file in a `skipped N test file(s) in <folder>: the
 <kind> group's, and this run is <group>; run them with CODETEAM_TEST_GROUP=<kind>` line. A `make zone-test-one` of one such file as DIR sets that variable itself; with `CODETEAM_TEST_GROUP` on make's command line it is refused (exit 2, nothing submitted) with the environment spelling to use. For a folder run whose own
-folder names no kind (in this mode, and an owned folder of a `DIR=.` run with or without it), pytest gets `--ignore=<folder>` for every folder below it that starts another kind's tests, so it never collects them; a folder of this group's tests under such
+folder names no kind, with or without this mode and whether or not the folder is owned, pytest gets `--ignore=<folder>` for every folder below it that starts another kind's tests, so it never collects them; each file left out is listed in that run's skipped line. A folder of this group's tests under such
 an ignored folder runs as a leg of its own. In a non-unit run, a folder that holds unnamed test files and this group's
 tests splits into legs: the folder itself, also ignoring this group's folders, so it collects only the unnamed files
 (with this mode, the kinds plugin's unit probe gets the same `--ignore` words and re-collects only those); then each folder of this
