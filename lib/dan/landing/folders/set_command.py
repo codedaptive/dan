@@ -10,7 +10,7 @@ from dan.landing.folders.named_live_records import named_live_records
 from dan.landing.land_files import (
     SETS_FILE,
 )
-from dan.landing.shared.commands import CONFLICT, die, now
+from dan.landing.shared.commands import CONFLICT, GATE, die, now
 from dan.landing.shared.records import read_record, save_record
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
@@ -33,6 +33,8 @@ def cmd_set(ports: LandingPorts, team, a):
     released = named_live_records(ports, team, [m for m in previous if m["zone"] in departed])
     partners = refuse_live_leads(ports, team, a.name, released)
     kept = folders_sets.release_set_folders(ports, team, a.name, released, partners)
+    if kept is None:
+        raise SystemExit(GATE)
     sets[a.name] = {"members": members, "named": now(ports), "g4": {}}
     save_record(ports, path, sets)
     ports.emit(f"set {a.name}: {' '.join(a.members)}")
@@ -54,6 +56,8 @@ def _end(ports: LandingPorts, team: Team, name: str) -> None:
         )
         die(ports, f"set {name}: release refused; still on partners:\n{held}")
     else:
+        if kept is None:
+            raise SystemExit(GATE)
         _exit_on_kept(ports, name, kept)
 
 

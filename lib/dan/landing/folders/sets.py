@@ -10,6 +10,7 @@ from dan.landing.folders.member_joined import member_joined
 from dan.landing.folders.named_live_records import named_live_records
 from dan.landing.folders.names_request import names_request
 from dan.landing.folders.release_member import release_member
+from dan.landing.folders.unjoined_partners import unjoined_partners
 from dan.landing.folders.zones import folder_lock_path
 from dan.landing.land_files import (
     SETS_FILE,
@@ -89,7 +90,9 @@ def member_zones(members: list[dict]) -> set[str]:
 
 
 def end_set(ports: LandingPorts, team: Team, name: str, record: dict | None = None,
-            partners: dict[str, list[str]] | None = None) -> list[dict]:
+            partners: dict[str, list[str]] | None = None) -> list[dict] | None:
+    """Release the set's open requests and end it. Returns the records whose release conflicted, or None when the
+    release was held and the set stays."""
     path = team.dir / SETS_FILE
     if record is None:
         record = read_record(ports.files, path, {}).get(name)
@@ -97,6 +100,8 @@ def end_set(ports: LandingPorts, team: Team, name: str, record: dict | None = No
     current = None
     if record is not None:
         kept = release_set_folders(ports, team, name, named_live_records(ports, team, record["members"]), partners)
+        if kept is None:
+            return None
         sets = read_record(ports.files, path, {})
         current = sets.get(name)
     if current is None:
@@ -111,13 +116,17 @@ def end_set(ports: LandingPorts, team: Team, name: str, record: dict | None = No
 
 
 def release_set_folders(ports: LandingPorts, team: Team, name: str, records: list[dict],
-                        partners: dict[str, list[str]] | None = None) -> list[dict]:
-    known = partners or {}
+                        partners: dict[str, list[str]] | None = None) -> list[dict] | None:
+    """Take the records out of the set. Returns those whose release conflicted, or None when a partner request has
+    not joined: then nothing is released and each such partner is printed."""
+    releasing = [(rec, merges) for rec in records if (merges := known_partners(ports, team, rec, partners or {}))]
+    unjoined = [(rec["wo"], word) for rec, merges in releasing for word in unjoined_partners(ports, team, rec, merges)]
+    for wo, word in unjoined:
+        ports.emit(f"set {name}: held, nothing released: {wo}'s partner {word} has not joined")
+    if unjoined:
+        return None
     conflicted = []
-    for rec in records:
-        merges = known_partners(ports, team, rec, known)
-        if not merges:
-            continue
+    for rec, merges in releasing:
         try:
             release_member(ports, name, rec, merges)
         except JjError as ex:
