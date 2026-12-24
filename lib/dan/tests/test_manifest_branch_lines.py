@@ -39,13 +39,15 @@ def test_branch_lines_malformed(lines, key):
         branch_lines({"base": "d", "branches": {"lines": lines}})
 
 
-@pytest.mark.parametrize("candidate", [
-    pytest.param(2, id="non-string"),
-    pytest.param("", id="empty"),
+@pytest.mark.parametrize("branches", [
+    pytest.param({"candidate": 2}, id="non-string"),
+    pytest.param({"candidate": ""}, id="empty"),
+    pytest.param({"lines": ONE, "candidate": 2}, id="lines-non-string"),
+    pytest.param({"lines": ONE, "candidate": ""}, id="lines-empty"),
 ])
-def test_branch_lines_flat_candidate(candidate):
+def test_branch_lines_flat_candidate(branches):
     with pytest.raises(ManifestError, match="branches.candidate must be a non-empty string"):
-        branch_lines({"base": "develop-1.x", "branches": {"candidate": candidate}})
+        branch_lines({"base": "develop-1.x", "branches": branches})
 
 
 @pytest.mark.parametrize("manifest,expected", [

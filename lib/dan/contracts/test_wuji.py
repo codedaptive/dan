@@ -220,11 +220,11 @@ def test_join_wait(configured, hold_join, wait):
     w, _, _ = configured
     folder, release_later = hold_join
     if not wait:
+        released = release_later()
         answer = _refusal(Refusal.BUSY, w.join, folder, wait=False)
         assert answer["exit"] == 4
         held = lock_held(answer)
         assert held and "join-a.lock is held by" in held
-        released = release_later()
         w.clock.sleep(1)
         assert released.wait(5)
         assert w.join(folder)["outcome"] == "joined"
