@@ -352,6 +352,19 @@ def _check_config_write(setup, command, refused):
     pytest.param("kong", ". ./pre.sh; git zz", "GIT_CONFIG_GLOBAL", id="r5-kong-source-unknown"),
     pytest.param("kong", "HOME=/tmp/x; git status", "HOME", id="r5-kong-home-assignment"),
     pytest.param("kong", "read HOME < f; git status", "HOME", id="r5-kong-home-read"),
+    *[
+        pytest.param(seat, command, refused, id=f"bare-home-arg-{seat}-{form}")
+        for seat in ("kong", "docs")
+        for form, command, refused in (
+            ("grep", "grep -rn HOME docs && git status", False),
+            ("echo-key", "echo GIT_CONFIG_KEY_0 && git status", False),
+            ("for", "for HOME in /x; do git status; done", "HOME"),
+            ("select", "select HOME in /x; do git status; done", "HOME"),
+            ("printf", "printf -v HOME /x && git status", "HOME"),
+            ("unset", "unset HOME && git status", "HOME"),
+            ("env-unset", "env -u HOME git status", "HOME"),
+        )
+    ],
     pytest.param("kong", "export GIT_CONFIG_GLOBAL+=g.cfg; git status", "GIT_CONFIG_GLOBAL", id="r5r-kong-append-export"),
     pytest.param("kong", 'V=GIT_CONFIG_GLOBAL; read "$V" <<< g.cfg; git status', "GIT_CONFIG_GLOBAL", id="r5r-kong-dynamic-read"),
     pytest.param("kong", 'eval "echo hi"; git status', False, id="r5-kong-allow-eval-literal"),

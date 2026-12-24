@@ -43,14 +43,30 @@ def _unknown_command(words: list[str]) -> bool:
     return command in _DECLARATIONS and any(_dynamic(arg.partition("=")[0]) for arg in words[1:])
 
 
+def _env_unsets(raw: list[str]) -> bool:
+    env = next((i for i, word in enumerate(raw) if basename(word) == "env"), len(raw))
+    return any(word == "--unset" or (word[:1] == "-" and word[1:2] != "-" and word.endswith("u"))
+               for word in raw[env + 1:])
+
+
+def _sets_names(raw: list[str], words: list[str]) -> bool:
+    command = basename(words[0]) if words else ""
+    if command in (*_DECLARATIONS, *_SETTERS, "for", "select", "unset"):
+        return True
+    return command == "printf" and "-v" in words[1:] or _env_unsets(raw)
+
+
 def _settings(raw: list[str], words: list[str], result: dict[str, str]) -> None:
     if _unknown_command(words):
         result[_GLOBAL] = "$"
+    bare = _sets_names(raw, words)
     for word in raw:
         name, eq, value = word.partition("=")
         appended = name.endswith("+")
         name = name.removesuffix("+")
         if name not in _CONFIG and not name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
+            continue
+        if not eq and not bare:
             continue
         if not _dynamic(result.get(name, "")):
             result[name] = "$" + name + value if appended or not eq else value
