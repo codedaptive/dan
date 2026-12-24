@@ -1,6 +1,6 @@
 # 2032: the roles that never edit run git read-only
 
-- **Status:** accepted. Hooks builds it in the zone guard.
+- **Status:** built in qyxvvovykykxnrsylsvmxuqtnzlkplwn.
 - **Date:** 2026-12-24
 - **Who decided:** Bob, via creator #5799, on the designer's question read-only-git-guard: "Approve mechanical
   read-only Git by default for all six non-editing roles in all folders. Permit reads, refuse mutations including
