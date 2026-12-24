@@ -84,11 +84,12 @@ def test_end_reports_removed_partner_merges(landing_case, tmp_path, capsys, part
         assert matching[0] < output.index("set pair: A taken out of the set")
 
 
-@pytest.mark.parametrize("joined, exit_code, released", [
-    pytest.param(False, 3, False, id="unjoined-partner-holds-release"),
-    pytest.param(True, None, True, id="all-joined-releases"),
+@pytest.mark.parametrize("joined, exit_code, released, unrelated", [
+    pytest.param(False, 3, False, False, id="unjoined-partner-holds-release"),
+    pytest.param(True, None, True, False, id="all-joined-releases"),
+    pytest.param(True, None, True, True, id="unrelated-live-and-held-not-collected"),
 ])
-def test_end_set_waits_for_unjoined_partner(landing_case, tmp_path, capsys, joined, exit_code, released):
+def test_end_set_waits_for_unjoined_partner(landing_case, tmp_path, capsys, joined, exit_code, released, unrelated):
     ports, _ = landing_case
     ports.files = LocalFiles()
     team = RequestTeam(ports, root=tmp_path)
@@ -104,6 +105,16 @@ def test_end_set_waits_for_unjoined_partner(landing_case, tmp_path, capsys, join
     team.save_wo(original_a)
     team.save_wo({"wo": "B", "zone": "web", "workspace": "B", "tree": str(tmp_path / "gone"),
                   **({"joined": "2026-12-24T00:00:00Z"} if joined else {})})
+    if unrelated:
+        x = {"wo": "X", "zone": "app", "workspace": "X", "tree": str(tmp_path / "X"),
+             "partners": ["web/Y"], "v55_set": "pair"}
+        h = {"wo": "H", "zone": "app", "workspace": "H", "tree": str(tmp_path / "H"),
+             "partners": ["web/Y"], "held": {"because": "waits", "at": "2026-12-24T00:00:00Z"}}
+        for record in (x, h):
+            (tmp_path / record["wo"]).mkdir()
+            subprocess.run(["git", "init", "-q", record["tree"]], check=True, capture_output=True)
+            team.save_wo(record)
+        team.save_wo({"wo": "Y", "zone": "web", "workspace": "Y", "tree": str(tmp_path / "missing")})
     calls = []
 
     def release(folder):
@@ -116,7 +127,13 @@ def test_end_set_waits_for_unjoined_partner(landing_case, tmp_path, capsys, join
         cmd_set(ports, team, SimpleNamespace(end=True, name="pair", members=[]))
     except SystemExit as error:
         actual_exit = error.code
-    output = capsys.readouterr().out.splitlines()
+    captured = capsys.readouterr()
+    output = captured.out.splitlines()
+    if unrelated:
+        assert team.wo("X") == x
+        assert team.wo("H") == h
+        assert all(not {"X", "X's", "H", "H's"} & set(line.split()) and "held," not in line
+                   for line in (captured.out + captured.err).splitlines())
     assert actual_exit == exit_code
     assert calls == ([str(tree)] if released else [])
     if released:
