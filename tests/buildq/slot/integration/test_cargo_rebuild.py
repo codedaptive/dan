@@ -9,8 +9,8 @@ def test_offline_rebuild(ports, tmp_path):
     ports.files.ensure_folder(tool.parent)
     ports.files.write_text(tool, "executable", mode=0o755)
     held_slot(ports, tmp_path / "queue")
-    ports.env.update(PATH=str(tool.parent), CODETEAM_SLOT_HELD="1", CARGO_NET_OFFLINE="true",
-                     CARGO_TARGET_DIR=str(tmp_path / "target"), RUSTC_WRAPPER="")
+    ports.env.update({"PATH": str(tool.parent), "CARGO_NET_OFFLINE": "true",
+                      "CARGO_TARGET_DIR": str(tmp_path / "target"), "RUSTC_WRAPPER": ""})
     for _ in range(2):
         assert command(ports, "cargo", ["build", "--workspace"]) == [str(tool), "build", "--workspace"]
         assert ports.env["RUSTC_WRAPPER"] == ""

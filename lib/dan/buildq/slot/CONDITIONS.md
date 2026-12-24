@@ -7,10 +7,13 @@
 - An unavailable runner allows local execution with a fallback record — tests/buildq/scenarios/integration/test_slot_queue.py::test_fallback
 - A grant wins a concurrent fallback attempt — tests/buildq/scenarios/integration/test_slot_queue.py::test_grant_wins_stale_heartbeat_race
 - Local execution remains available when submission fails — tests/buildq/scenarios/integration/test_slot_queue.py::test_unwritable_queue
+- Under a landing, a gated Swift or Xcode build's passed scratch, build or DerivedData path becomes the landing tree's DerivedData/landing-own; without a landing, and for information calls, it is kept — tests/buildq/slot/test_landing_build_path.py::test_landing_build_path, tests/buildq/slot/integration/test_landing_build_path_slot.py::test_landing_build_path_slot
+- A landing xcodebuild with -configuration Release keeps its own DerivedData path, since moot-test-xcode.py reads Build/Products/Release under it — tests/buildq/slot/test_landing_build_path.py::test_landing_build_path
 - The configured share controls tool parallelism — tests/buildq/scenarios/integration/test_slot_queue.py::test_jobs_per_slot
 - Tool discovery skips wrappers from other checkouts — tests/buildq/scenarios/integration/test_slot_queue.py::test_no_wrapper_recursion
 - A granted job runs with the requested tool, arguments and queue environment — tests/buildq/scenarios/integration/test_slot_queue.py::test_grant
 - Informational and ungated calls bypass the queue — tests/buildq/scenarios/integration/test_slot_queue.py::test_direct
+- A `ccjin tests-for` waits for its class turn unless the caller holds one; its --help and -h run at once — tests/buildq/scenarios/test_gated.py::test_gated_ccjin, tests/buildq/scenarios/integration/test_slot_queue.py::test_direct
 - An exit is retained until the writer can acquire the queue lock — tests/buildq/slot/integration/test_record_exit_waits.py::test_record_exit_waits_for_queue_lock
 - Request-folder Cargo builds disable incremental compilation — tests/buildq/slot/integration/test_slot_incremental.py::test_slot_cargo_incremental
 - Nested builds reuse the original turn — tests/buildq/slot/integration/test_slot_nesting.py::test_nested_builds_use_parent_slot
@@ -31,3 +34,7 @@
 - The slot records the executed tool’s exit — tests/program/test_child_entries.py::test_slot_exec_records_exit
 - Informational requests do not start a process during admission — tests/buildq/slot/integration/test_slot_startup.py::test_version_bypasses_queue
 - A named home in the runner override and plist selects the same queue — tests/buildq/runner/integration/test_slot_start_runner.py::test_named_home_launch_and_plist
+- A tool run the runner reaped and requeued waits for its turn again and reruns — tests/buildq/slot/integration/test_run_slot.py::test_run_slot
+- A requeue wait that cannot reach the queue records the job broken with the unknown exit and its reason, and the slot exits 75 — tests/buildq/slot/integration/test_run_slot.py::test_run_slot
+- A twin waiting on a job that ended with the unknown exit ends 1 — tests/buildq/slot/test_served.py::test_served_code
+- The tool's output is forwarded and copied to a job log created 0600 with the stamped time — tests/buildq/slot/integration/test_run_tool_output.py::test_run_tool_output

@@ -4,6 +4,7 @@ import json
 import pytest
 from dan.buildq.runner import runner_reconcile
 from dan.buildq.runner.runner import Runner
+from dan.paths.env_name import env_name
 from dan.testing.buildq import child
 
 
@@ -34,8 +35,9 @@ def test_reconcile_job_exit(ports, monkeypatch, tmp_path, kind, child_exit, reco
            "env": {}, "pid": 999999, "record": str(record_path), "exit": None, "exit_reason": None}
     if manifest is not None:
         manifest_path = tmp_path / "team.toml"
-        ports.files.write_atomic(manifest_path, f"[land]\nroot_files = {json.dumps(manifest)}\n")
-        job["env"] = {"CODETEAM_MANIFEST": str(manifest_path)}
+        jin = "jin = 2\n" if manifest == ["jin.toml"] else ""
+        ports.files.write_atomic(manifest_path, f"[land]\n{jin}root_files = {json.dumps(manifest)}\n")
+        job["env"] = {env_name("CODETEAM_MANIFEST"): str(manifest_path)}
     if stopped is not None:
         job.update(stopped=stopped, reason=reason)
     ports.files.write_atomic(q / "T.json", json.dumps(job))
@@ -72,7 +74,7 @@ def test_reconcile_job_exit(ports, monkeypatch, tmp_path, kind, child_exit, reco
     pytest.param("absent", "queued", None, id="run-submitter-absent"),
 ])
 def test_tick_queued_run_submitter(world, runner, ports, submitter, expected_state, reason):
-    ports.env["CODETEAM_BUILD_BUDGET"] = "1"
+    ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "1"
     runner.start(world.put("blocker", cost=1))
     fields = {}
     if submitter != "absent":

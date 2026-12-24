@@ -15,9 +15,9 @@ For every gated tool, a held turn is CODETEAM_BUILDQ_TICKET or CODETEAM_SLOT_TIC
 whose process is this one or one of its ancestors, with a matching start time; CODETEAM_SLOT_HELD alone is not enough.
 If the queue folder is unwritable, a runner start fails or the runner goes quiet, the client falls back to
 running the build directly and says why on stderr; a job file it wrote still gets the tool's exit.
-`codeteam-slot --always [--deadline S] -- ARGV` takes a ticket for any command with no twin, join or fallback, and
-exits 7 on a queue fault, 2 on a refused call or 4 when the deadline passes first, with one line on stderr
-naming why."""
+`codeteam-slot --always [--deadline S] [--record FILE] -- ARGV` takes a ticket for any command with no twin, join
+or fallback, and exits 7 on a queue fault, 2 on a refused call or 4 when the deadline passes first, with one line on
+stderr naming why; with --record it writes its ticket, queue wait and run time to FILE on every exit."""
 import os
 import sys
 from pathlib import Path
@@ -30,11 +30,10 @@ from dan.model.errors import QueueUnavailable, ToolNotFound
 
 
 def _always(ports, args):
-    from dan.buildq.slot.always_args import always_args
-    from dan.buildq.slot.always_command import always_command
+    from dan.buildq.slot.always_exec import always_exec
     from dan.buildq.slot.always_refused import AlwaysRefused
     try:
-        return always_command(ports, *always_args(args))
+        return always_exec(ports, args)
     except AlwaysRefused as error:
         print(error, file=sys.stderr)
         sys.exit(error.code)

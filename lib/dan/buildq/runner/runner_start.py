@@ -4,9 +4,9 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
-from dan.buildq.runner.ccjin_admits import ccjin_admits
 from dan.buildq.runner.ccjin_run import job_jin
-from dan.buildq.runner.constants import CLASSES, DEV_CCJIN_SHARE, QUICK_MAX
+from dan.buildq.runner.ccjin_share import CcjinShare
+from dan.buildq.runner.constants import CLASSES, QUICK_MAX
 from dan.buildq.runner.hkey import hkey
 from dan.buildq.runner.is_full_prove import is_full_prove
 from dan.buildq.runner.is_lane_job import is_lane_job
@@ -73,18 +73,12 @@ class RunnerStart(RunnerChild):
                 return False
             return self.ports.rules.startable(job, jobs, guard.hold, warm, port)
 
-        def shared_jin(job: dict) -> bool:
-            return job_jin(self.ports, job) and not is_full_prove(job)
-
-        jin_running = [j.get("class") for j in running if shared_jin(j)]
-        jin_waiting = [j["class"] for j in jobs if j.get("state") == "queued" and not is_lane_job(j)
-                       and self.guarded(j, lambda job: shared_jin(job) and rules_ok(job), False)]
+        share = CcjinShare(self.ports, jobs, cfg.ccjin_slots, rules_ok, self.guarded)
 
         def startable(job: dict) -> bool:
             if is_full_prove(job) or is_lane_job(job):
                 return False
-            if job_jin(self.ports, job) and not ccjin_admits(
-                    job["class"], jin_running, jin_waiting, cfg.ccjin_slots, DEV_CCJIN_SHARE):
+            if not share.admits(job):
                 return False
             return rules_ok(job)
 
@@ -93,7 +87,7 @@ class RunnerStart(RunnerChild):
 
         if (job := long_lane(jobs, eligible)) is not None:
             return job, "long"
-        if len(jin_running) < cfg.ccjin_slots:
+        if share.has_free_slot():
             for job, lane, reason in self.jin_lanes.routes(jobs, running, eligible):
                 if lane is not None:
                     return job | {"lane": lane, "lane_reason": reason}, None

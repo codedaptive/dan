@@ -7,19 +7,24 @@ from dan.buildq.slot.held_ticket import held_ticket
 from dan.buildq.slot.is_slot_wrapper import is_slot_wrapper
 from dan.buildq.slot.real_tool import real_tool
 from dan.model.errors import ToolNotFound
+from dan.paths.env_name import env_name
 
 
-def always_command(ports, deadline: float | None, argv: list[str]) -> list[str]:
-    """The exec arguments of `codeteam-slot --always`: the real tool at once under a verified live ticket, else
-    run_tool.py with the job file of a ticket taken for it."""
+def always_command(ports, deadline: float | None, argv: list[str], *, record: str | None = None) -> list[str]:
+    """The exec arguments of `codeteam-slot --always`: the real tool at once under a verified live ticket (through
+    run_tool.py --held when there is a record file), else run_tool.py with the job file of a ticket taken for it."""
     name, args = argv[0], argv[1:]
     tool = _resolve(ports, name)
-    if held_ticket(ports):
-        return [tool, *args]
+    slot = ports.root / "bin" / "buildq" / "slot"
+    if ticket := held_ticket(ports):
+        if record is None:
+            return [tool, *args]
+        return [ports.python, str(slot / "run_tool.py"), "--held", ticket, record, tool, *args]
     jf = always_turn(ports, name, args, binary=tool, deadline=deadline)
-    ports.env["CODETEAM_SLOT_HELD"] = "1"
-    ports.env["CODETEAM_SLOT_TICKET"] = jf.stem
-    return [ports.python, str(ports.root / "bin" / "buildq" / "slot" / "run_tool.py"), str(jf), tool, *args]
+    ports.env[env_name("CODETEAM_SLOT_HELD")] = "1"
+    ports.env[env_name("CODETEAM_SLOT_TICKET")] = jf.stem
+    flag = [] if record is None else ["--record", record]
+    return [ports.python, str(slot / "run_tool.py"), str(jf), *flag, tool, *args]
 
 
 def _resolve(ports, name: str) -> str:

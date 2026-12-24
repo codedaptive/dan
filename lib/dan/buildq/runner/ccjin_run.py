@@ -1,14 +1,14 @@
 """Select the job's own team, independently of the runner's environment."""
 from dan.manifest.reader import uses_jin
+from dan.paths.env_name import env_name
 
 
 def job_jin(ports, job: dict) -> bool:
     if job.get("kind") == "slot":
         return job.get("tool") == "ccjin"
-    # Once prove has started, changes to the manifest must not change how we read its output.
     if job.get("state") == "running" and job.get("jin2"):
         return True
-    path = (job.get("env") or {}).get("CODETEAM_MANIFEST")
+    path = (job.get("env") or {}).get(env_name("CODETEAM_MANIFEST"))
     if not path:
         return False
     try:

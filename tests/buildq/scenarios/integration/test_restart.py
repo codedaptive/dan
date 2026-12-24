@@ -2,11 +2,12 @@
 """Process adoption, settlement, pruning and crash windows across runner restarts."""
 import pytest
 from dan.buildq.runner.runner import Runner
+from dan.paths.env_name import env_name
 from dan.testing.buildq import child
 
 
 def test_adopt_after_restart(world, runner, ports):
-    ports.env["CODETEAM_BUILD_BUDGET"] = "1"
+    ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "1"
     for i in range(3):
         world.put(f"J{i+1}", submitted=1000+i)
     runner.tick()
@@ -55,7 +56,7 @@ def test_slots_and_launch_failure(world, runner, ports):
     assert world.read("SD")["state"] == "broken" and world.read("SD")["reason"]
     assert world.read("SL")["state"] == "running" and world.read("SL")["env"] == {"FOO": "bar"}
     gone = world.read("SR")
-    assert gone["state"] == "done" and gone["exit"] == "unknown" and "codeteam-slot" in gone["exit_reason"]
+    assert gone["state"] == "done" and gone["exit"] == "unknown" and "the ccdan slot process ended" in gone["exit_reason"]
     failed = world.read("B")
     assert failed["state"] == "broken" and failed["reason"] and failed["env"] == {}
 

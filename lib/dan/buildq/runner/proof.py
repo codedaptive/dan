@@ -64,8 +64,8 @@ def _reason(code, report, job):
     if code in (3, 4):
         return _refusal(report) or ("ccjin prove refused the run." if code == 3 else "ccjin prove reported an error.")
     if code == 5:
-        tries = (job.get("repeats") or 0) + 1
-        return f"Jin could not answer: {_refusal(report) or f'ccjin prove still exited 5 after {tries} tries.'}"
+        return "Jin could not answer: " + (
+            _refusal(report) or f"ccjin prove still exited 5 after {(job.get('repeats') or 0) + 1} tries.")
     if code == "unknown" and type(report.get("exit")) is int:
         return _adopted_reason(report)
     return f"ccjin prove gave no exit of its own (exit {code})."

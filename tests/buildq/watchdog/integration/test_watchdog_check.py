@@ -114,6 +114,7 @@ def test_check_reports_all_runner_problems_for_land_enabled_team(ports, messages
     with patch.object(teams, "tell_orchestrator", wraps=tell_orchestrator) as tell:
         cycle.check(ports)
     assert [body for _, body in ports.panes.notifications] == DOWN
+    assert [title for title, _ in ports.panes.notifications] == ["ccdan watchdog: demo"] * 3
     assert [call.args[5] for call in tell.call_args_list] == DOWN
     assert [argv[1] for argv in messages] == ["say"] * 3
     episodes = {"demo: landing queue", "demo: recheck runner", "demo: validation runner"}
@@ -173,7 +174,7 @@ def test_the_note_goes_through_the_teams_own_codeteam2_to_its_orchestrator(ports
         service.stopped[LAND] = ("spawn scheduled", 1)
     tell_orchestrator(ports, Path("/x/jj"), Path("/x/jj/teams/demo.toml"), Path("/x/team-demo"), "demo", DOWN[0])
     argv, = messages
-    assert argv[:7] == ["/x/jj/v2/bin/codeteam2", "say", "/x/jj/teams/demo.toml", "general", "codeteam", "NOTE", "orc"]
+    assert argv[:7] == ["/x/jj/v2/bin/codeteam2", "say", "/x/jj/teams/demo.toml", "general", "ccdan", "NOTE", "orc"]
     assert ("spawn scheduled" if current else "waiting") in argv[7]
     assert ("last exit code 1" if current else "last exit code 2") in argv[7]
     assert ("waiting" if current else "spawn scheduled") not in argv[7]

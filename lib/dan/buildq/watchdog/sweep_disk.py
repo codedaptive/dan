@@ -2,6 +2,7 @@ import shlex
 from pathlib import Path
 
 from dan.buildq.folders import real_folder
+from dan.paths.env_name import env_name
 from dan.paths.queue import queue_path
 from dan.buildq.watchdog.busy_land_clones import busy_land_clones
 from dan.buildq.watchdog.constants import (
@@ -28,7 +29,7 @@ def sweep_disk(ports, teams=None, q=None, min_gb=None, idle_s=None, free=None, l
     tool (runs_from) has its builds read from that checkout's queue too, and its landing clones are left alone
     (D413). Each removal is a line in the watchdog's log; nobody is messaged. When free space is unknown (free
     returns None) it logs one line and touches nothing. Returns the lines it logged."""
-    min_gb = float(ports.env.get("CODETEAM_DISK_MIN_GB", DISK_MIN_GB)) if min_gb is None else min_gb
+    min_gb = float(ports.env.get(env_name("CODETEAM_DISK_MIN_GB"), DISK_MIN_GB)) if min_gb is None else min_gb
     land_min_gb = LAND_DISK_MIN_GB if land_min_gb is None else land_min_gb
     idle_s = DISK_IDLE_S if idle_s is None else idle_s
     have = (free or (lambda: free_gb(ports)))()

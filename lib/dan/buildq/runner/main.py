@@ -1,4 +1,5 @@
 from dan.buildq.runner.logged_exit import logged_exit
+from dan.buildq.runner.queue_conf import queue_conf
 from dan.buildq.runner.runner import Runner
 from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.runner.say import say
@@ -13,7 +14,7 @@ def main(ports, argv: list[str]) -> int:
     q = ports.cwd / queue_path(ports.env, ports.expand, lambda: ports.root)
 
     def _body() -> str:
-        conf = ports.cwd / ports.expand(ports.env.get("CODETEAM_QUEUE_CONF") or q.parent / "queue.toml")
+        conf = queue_conf(ports, q)
         ports.files.ensure_folder(q, private=True)
         lock = take_runner_lock(ports, q, standby)
         if lock is None:

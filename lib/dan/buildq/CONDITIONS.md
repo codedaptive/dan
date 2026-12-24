@@ -2,10 +2,16 @@
 - Submitting to an existing folder preserves its mode — tests/buildq/runner/integration/test_main_queue.py::test_existing_queue_keeps_its_mode
 - A writer with no deadline keeps the heartbeat moving until the lock is free — tests/buildq/runner/integration/test_main_queue.py::test_unbounded_writer_keeps_beating
 - The queue directory honors the explicit override and home expansion — tests/buildq/runner/integration/test_slot_class.py::test_queue_dir
-- Environment filtering drops secret names case-insensitively and the whole GIT_CONFIG_COUNT/KEY_n/VALUE_n/PARAMETERS block, and keeps the exemptions and every name ZONE_TEST_KEY_VARS lists — tests/buildq/scenarios/test_job_env_keep.py::test_job_env_keep
-- A job record excludes secret names but keeps the names its ZONE_TEST_KEY_VARS lists, without changing the caller’s environment — tests/buildq/runner/integration/test_job_env_keep.py::test_store_job_keeps_no_secret_names
+- Except for ZONE_KEY_DIRS, ZONE_TEST_KEY_VARS, SSH_AUTH_SOCK, GIT_AUTHOR_* and GIT_COMMITTER_*, a name is secret if, ignoring case, it contains TOKEN, KEY, PASS, SECRET, CRED, COOKIE, DSN or AUTH anywhere (AUTH inside an underscore-separated part that is exactly AUTHOR or AUTHORS does not count), or has PAT as a whole underscore-separated part. Listing a name in ZONE_TEST_KEY_VARS does not exempt it. GIT_CONFIG_COUNT, GIT_CONFIG_KEY_*, GIT_CONFIG_VALUE_* and GIT_CONFIG_PARAMETERS are removed without recording their names — tests/buildq/scenarios/test_job_env_keep.py::test_job_env_keep
+- A job record stores secret names in env_dropped without their values and leaves the caller’s environment unchanged. In queue.toml, [job_env] drop_affixes and drop_parts can only add patterns; an empty or blank pattern rejects the file. A bad file keeps the built-in list and writes one line to stderr. CODETEAM_QUEUE_CONF is resolved relative to the runner’s folder with ~ expanded; a configured file that does not exist also writes that one line — tests/buildq/runner/integration/test_job_env_keep.py::test_store_job_keeps_no_secret_names
+- Queue updates preserve env_dropped and merge newly dropped names in sorted order — tests/buildq/runner/integration/test_job_env_keep.py::test_queue_update_preserves_env_dropped
+- At every start the runner refills each env_dropped name from its own environment for the child only, logs missing names and writes the record’s env_missing ([] when none). Requeue clears env_missing — tests/buildq/runner/integration/test_job_env_keep.py::test_runner_start_refills_dropped_env
+- A requeued run's env_missing is cleared — tests/buildq/runner/integration/test_job_env_keep.py::test_requeue_clears_missing_env
+- A failed job's settle reason ends with the missing names, read from the current record — tests/buildq/runner/integration/test_job_env_keep.py::test_failed_settle_names_missing_env
+
+Under the launchd job the runner’s environment holds only PATH and HOME (lib/dan/buildq/runner/install.py), so dropped names are reported missing unless setup provides them.
+
 - Settlement clears the environment in both the returned and published record — tests/buildq/runner/integration/test_buildq_settled_env.py::test_queue_update_returns_and_writes_empty_settled_env
-- Process identity uses the job’s earliest applicable start time — tests/buildq/runner/test_buildq_pid_started.py::test_pid_started
 - Retirement stops at the first old label still loaded — tests/buildq/watchdog/integration/test_retire_old_jobs.py::test_retire_old_jobs
 - Zone reports position, output and completion even after the submitter exits — tests/buildq/scenarios/integration/test_zone_clients.py::test_wait_and_orphaned_submit
 - A cached submission prints the direct result without creating a ticket — tests/buildq/scenarios/integration/test_zone_clients.py::test_cached_submit_matches_direct

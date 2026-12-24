@@ -7,6 +7,7 @@ from pathlib import Path
 
 from dan.model.errors import InstallFailed
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 
 
 def queue_services(folder):
@@ -17,6 +18,7 @@ def queue_services(folder):
     from dan.fakes.launchd import FakeLaunchctl
     from dan.fakes.panes import FakePanes
     from dan.fakes.proc import FakeProc
+    from dan.buildq.slot.write_stream import write_stream
 
     class ReadyIndex:
         def ready(self, folder: str) -> bool:
@@ -35,6 +37,7 @@ def queue_services(folder):
                 jin=FakeJin(clock, {}, proc=proc), ting_index=ReadyIndex(),
                 panes=FakePanes(clock), root=folder / "checkout", home=folder, cwd=folder,
                 expand=expand, emit=partial(print, flush=True), report=lambda message: print(message, file=sys.stderr, flush=True),
+                write_stream=write_stream,
                 pid=4242, uid=1234, cores=8, priority=0, env={}, ticket_suffix=lambda: "abc123")
 
 
@@ -64,7 +67,7 @@ def held_slot(ports, queue, ticket="parent"):
     now = ports.clock.now()
     ports.files.write_atomic(queue / f"{ticket}.json", json.dumps(
         {"state": "running", "kind": "slot", "pid": ports.pid, "submitted": now, "started": now}))
-    ports.env.update(CODETEAM_QUEUE_DIR=str(queue), CODETEAM_SLOT_TICKET=ticket)
+    ports.env.update({env_name("CODETEAM_QUEUE_DIR"): str(queue), env_name("CODETEAM_SLOT_TICKET"): ticket})
 
 
 def installation(ports, label, answers):
@@ -151,7 +154,7 @@ class QueueWorld:
         process_listing(ports.proc)
 
     def execute(self, invocation):
-        ticket = invocation.env["CODETEAM_BUILDQ_TICKET"]
+        ticket = invocation.env[env_name("CODETEAM_BUILDQ_TICKET")]
         self.marks.setdefault(ticket, []).append(invocation)
         return 60, Result(0)
 

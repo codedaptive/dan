@@ -3,28 +3,32 @@ import math
 from pathlib import Path
 
 from dan.buildq.runner.constants import CLASS_NICE
+from dan.buildq.runner.job_child_env import job_child_env
 from dan.buildq.runner.load_config import load_config
 from dan.buildq.runner.proof import log_offset
+from dan.buildq.runner.runner_log import runner_log
+from dan.paths.env_name import env_name
 from dan.jin.argv import proof_level
 from dan.model.errors import LockStall, ProcessError
 
 
 class RunnerChild:
-    def start_child(self, job, *, repeat=False, rollback=None):
+    def start_child(self, job: dict, *, repeat: bool = False, rollback: dict | None = None) -> None:
         ticket = job["ticket"]
+        missing: list[str] = []
         try:
+            missing = job_child_env(job, self.ports.env)[1]
             if job.get("jin2"):
                 offset = log_offset(self.ports.files, self.q / f"{ticket}.log")
                 change = {"log_offset": offset, "pid": None}
                 if repeat:
                     change["repeated"] = True
-                # Claim this batch and its exact log range before a child can append a byte.
                 if self.write(ticket, change, expect="running") is None:
                     self.forget_child(ticket)
                     return
             proc = self.spawn(job)
         except (OSError, ProcessError) as error:
-            self.settle(job, "broken", expect="running", reason=f"could not start: {error}")
+            self.settle(job, "broken", expect="running", reason=f"could not start: {error}", env_missing=missing)
             self.forget_child(ticket)
             return
         except LockStall:
@@ -36,23 +40,21 @@ class RunnerChild:
         self.exits.pop(ticket, None)
         self.children[ticket] = proc
         self.watches.pop(ticket, None)
-        self.write(ticket, {"pid": proc, "started": self.ports.clock.now()}, expect="running")
+        started = {"pid": proc, "started": self.ports.clock.now(), "env_missing": missing}
+        if missing:
+            runner_log(self.ports, self.q, f"start {ticket} missing environment: {', '.join(missing)}")
+        self.write(ticket, started, expect="running")
 
     def spawn(self, job: dict) -> int:
         flags = list(job.get("test_flags") or [])
-        env = {**job["env"], "CODETEAM_SLOT_HELD": "1", "CODETEAM_BUILDQ_TICKET": job["ticket"]}
-        # The job's share of the machine as compile threads (Bob, 2026-11-07): one build started one thread per core,
-        # and a few at once ran the load to 150-200 on 18 cores. Its cost units out of the budget, times the cores.
+        env = job_child_env(job, self.ports.env)[0]
+        env.update({env_name("CODETEAM_SLOT_HELD"): "1", env_name("CODETEAM_BUILDQ_TICKET"): job["ticket"]})
         cfg = load_config(self.ports, self.conf)
         budget = max(1.0, float(cfg.budget))
         jobs = max(2, math.ceil(float(job.get("cost") or 1) * (self.ports.cores) / budget))
-        # The landing gate's tests are what every team waits on (Bob, 2026-11-09: moot's gate ran two hours at two
-        # compile threads a build and timed out): a land job gets at least land_jobs threads, and runs at normal
-        # priority while leads' own builds yield the CPU to it.
         if job.get("class") == "land":
             jobs = max(jobs, int(cfg.land_jobs))
-        env["CODETEAM_BUILD_JOBS"] = str(jobs)
-        # never below the runner's own: a process that is not root cannot lower its nice (Kong disk-and-gate F-5)
+        env[env_name("CODETEAM_BUILD_JOBS")] = str(jobs)
         nice = max(CLASS_NICE.get(job.get("class"), 5), self.ports.priority)
 
         log = self.q / f"{job['ticket']}.log"

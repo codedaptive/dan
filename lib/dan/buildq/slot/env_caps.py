@@ -1,0 +1,4 @@
+ENV_CAPS = {
+    "cargo": ("CARGO_BUILD_JOBS", "RUST_TEST_THREADS"),
+    "cctao": ("CARGO_BUILD_JOBS", "RAYON_NUM_THREADS", "GOMAXPROCS"),
+}

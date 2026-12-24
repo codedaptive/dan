@@ -4,27 +4,26 @@ from pathlib import Path
 
 import pytest
 from dan.buildq.slot.client import command
+from dan.paths.env_name import env_name
 
 
-@pytest.mark.parametrize("marker,owner,state,inherits,queue_key,local", [
-    pytest.param("CODETEAM_SLOT_TICKET", "same", "running", True, None, False, id="same-process"),
-    pytest.param("CODETEAM_SLOT_TICKET", "ancestor", "running", True, None, False, id="codeteam-slot-ticket-ancestor"),
-    pytest.param("CODETEAM_BUILDQ_TICKET", "ancestor", "running", True, None, False, id="codeteam-buildq-ticket-ancestor"),
-    pytest.param("CODETEAM_SLOT_TICKET", "ancestor", "done", False, None, False, id="stale-ticket"),
-    pytest.param("CODETEAM_SLOT_TICKET", "unrelated", "running", False, None, False, id="unrelated-pid"),
-    pytest.param("CODETEAM_SLOT_TICKET", "dead", "running", False, None, False, id="dead-pid"),
-    pytest.param("CODETEAM_SLOT_TICKET", "reused", "running", False, None, False, id="reused-pid"),
-    pytest.param("CODETEAM_SLOT_TICKET", "self-reused", "running", False, None, False, id="self-pid-reused"),
-    pytest.param("CODETEAM_SLOT_TICKET", "no-pid", "running", False, None, False, id="no-pid"),
-    pytest.param("CODETEAM_SLOT_HELD", None, None, False, None, False, id="held-flag-alone"),
-    pytest.param("CODETEAM_SLOT_TICKET", None, None, False, None, False, id="missing-ticket"),
-    pytest.param("CCDAN_SLOT_TICKET", "ancestor", "running", False, None, False, id="ccdan-slot-ticket-ignored"),
-    pytest.param("CCDAN_BUILDQ_TICKET", "ancestor", "running", False, None, False, id="ccdan-buildq-ticket-ignored"),
-    pytest.param(None, None, None, False, "CODETEAM_QUEUE_DIR", False, id="codeteam-queue-dir"),
-    pytest.param(None, None, None, False, "CCDAN_QUEUE_DIR", False, id="ccdan-queue-dir-ignored"),
-    pytest.param(None, None, None, False, None, True, id="local-bin-only"),
+@pytest.mark.parametrize("marker,owner,state,inherits,queue_key,local,with_record", [
+    pytest.param("CODETEAM_SLOT_TICKET", "same", "running", True, None, False, False, id="same-process"),
+    pytest.param("CODETEAM_SLOT_TICKET", "ancestor", "running", True, None, False, False, id="codeteam-slot-ticket-ancestor"),
+    pytest.param("CODETEAM_BUILDQ_TICKET", "ancestor", "running", True, None, False, False, id="codeteam-buildq-ticket-ancestor"),
+    pytest.param("CODETEAM_SLOT_TICKET", "ancestor", "done", False, None, False, False, id="stale-ticket"),
+    pytest.param("CODETEAM_SLOT_TICKET", "unrelated", "running", False, None, False, False, id="unrelated-pid"),
+    pytest.param("CODETEAM_SLOT_TICKET", "dead", "running", False, None, False, False, id="dead-pid"),
+    pytest.param("CODETEAM_SLOT_TICKET", "reused", "running", False, None, False, False, id="reused-pid"),
+    pytest.param("CODETEAM_SLOT_TICKET", "self-reused", "running", False, None, False, False, id="self-pid-reused"),
+    pytest.param("CODETEAM_SLOT_TICKET", "no-pid", "running", False, None, False, False, id="no-pid"),
+    pytest.param("CODETEAM_SLOT_HELD", None, None, False, None, False, False, id="held-flag-alone"),
+    pytest.param("CODETEAM_SLOT_TICKET", None, None, False, None, False, False, id="missing-ticket"),
+    pytest.param(None, None, None, False, "CODETEAM_QUEUE_DIR", False, False, id="codeteam-queue-dir"),
+    pytest.param(None, None, None, False, None, True, False, id="local-bin-only"),
+    pytest.param(None, None, None, False, None, False, True, id="granted-record"),
 ])
-def test_always_command(ports, world, tmp_path, marker, owner, state, inherits, queue_key, local):
+def test_always_command(ports, world, tmp_path, marker, owner, state, inherits, queue_key, local, with_record):
     from dan.buildq.slot.always_command import always_command
     from dan.model.process import Result
     from dan.testing.buildq import child
@@ -36,13 +35,14 @@ def test_always_command(ports, world, tmp_path, marker, owner, state, inherits, 
     alternate = tmp_path / "alternate-queue"
     queue = alternate if queue_key == "CODETEAM_QUEUE_DIR" else world.q
     ports.files.ensure_folder(queue)
-    ports.env.update({"PATH": str(tmp_path / "empty") if local else str(tool.parent), "CODETEAM_BUILDQ_TICK": "0.1"})
+    ports.env.update({"PATH": str(tmp_path / "empty") if local else str(tool.parent),
+                      env_name("CODETEAM_BUILDQ_TICK"): "0.1"})
     if queue_key:
-        ports.env[queue_key] = str(alternate)
+        ports.env[env_name(queue_key)] = str(alternate)
     else:
-        ports.env["CODETEAM_QUEUE_DIR"] = str(queue)
+        ports.env[env_name("CODETEAM_QUEUE_DIR")] = str(queue)
     if marker:
-        ports.env[marker] = "1" if marker == "CODETEAM_SLOT_HELD" else "ticket-1"
+        ports.env[env_name(marker)] = "1" if marker == "CODETEAM_SLOT_HELD" else "ticket-1"
     ports.pid = child(ports.proc, 0, 60)
     pid = ports.pid if owner in ("same", "self-reused") else child(ports.proc, 0, 0 if owner == "dead" else 60)
     if state:
@@ -69,21 +69,23 @@ def test_always_command(ports, world, tmp_path, marker, owner, state, inherits, 
                 world.write(path, row | {"state": "running", "started": ports.clock.now()})
 
     ports.clock.call_later(.1, grant)
-    argv = always_command(ports, None, ["custom-tool", "--help"])
+    record = str(tmp_path / "record.json") if with_record else None
+    argv = always_command(ports, None, ["custom-tool", "--help"], record=record)
     jobs = [path for path in world.files.glob(queue, "*.json") if path.stem != "ticket-1"]
     assert len(jobs) == (0 if inherits else 1)
     if inherits:
         assert argv == [str(tool), "--help"]
         return
     path, = jobs
-    assert argv == [ports.python, str(ports.root / "bin/buildq/slot/run_tool.py"), str(path), str(tool), "--help"]
+    flags = ["--record", record] if with_record else []
+    assert argv == [ports.python, str(ports.root / "bin/buildq/slot/run_tool.py"), str(path), *flags, str(tool), "--help"]
     row = json.loads(world.files.read_text(path))
     assert row["always"] is True
     assert row["class"] == "dev"
     assert row["command"] == ["custom-tool", "--help"]
     assert row["state"] == "running"
-    assert ports.env["CODETEAM_SLOT_HELD"] == "1"
-    assert ports.env["CODETEAM_SLOT_TICKET"] == path.stem
+    assert ports.env[env_name("CODETEAM_SLOT_HELD")] == "1"
+    assert ports.env[env_name("CODETEAM_SLOT_TICKET")] == path.stem
     if queue_key:
         other = world.q if queue_key == "CODETEAM_QUEUE_DIR" else alternate
         assert not world.files.glob(other, "*.json")
@@ -97,7 +99,8 @@ def test_always_command_queued_then_granted(ports, world, tmp_path, capsys, posi
     ports.files.ensure_folder(tool.parent)
     ports.files.write_atomic(tool, "tool", mode=0o755)
     ports.git.init(str(ports.cwd))
-    ports.env.update({"PATH": str(tool.parent), "CODETEAM_QUEUE_DIR": str(world.q), "CODETEAM_BUILDQ_TICK": "0.1"})
+    ports.env.update({"PATH": str(tool.parent), env_name("CODETEAM_QUEUE_DIR"): str(world.q),
+                      env_name("CODETEAM_BUILDQ_TICK"): "0.1"})
     world.files.lock(world.q / ".runner.lock")
     world.write(world.beat, {"beat": ports.clock.now()})
 
@@ -131,7 +134,8 @@ def test_always_command_with_queued_twin(ports, world, tmp_path, marked):
     ports.files.ensure_folder(tool.parent)
     ports.files.write_atomic(tool, "tool", mode=0o755)
     ports.git.init(str(ports.cwd))
-    ports.env.update({"PATH": str(tool.parent), "CODETEAM_QUEUE_DIR": str(world.q), "CODETEAM_BUILDQ_TICK": "0.1"})
+    ports.env.update({"PATH": str(tool.parent), env_name("CODETEAM_QUEUE_DIR"): str(world.q),
+                      env_name("CODETEAM_BUILDQ_TICK"): "0.1"})
     pid = child(ports.proc, 0, 60)
     first = world.put("first", state="queued", kind="slot", pid=pid, worktree=str(ports.cwd),
                       command=["custom-tool", "arg"], tool="custom-tool", always=marked)
@@ -169,9 +173,10 @@ def test_gated_command_with_queued_twin(ports, world, tmp_path, marked):
     ports.files.ensure_folder(tool.parent)
     ports.files.write_atomic(tool, "tool", mode=0o755)
     ports.git.init(str(ports.cwd))
-    ports.env.update({"PATH": str(tool.parent), "CODETEAM_QUEUE_DIR": str(world.q), "CODETEAM_BUILDQ_TICK": "0.1"})
+    ports.env.update({"PATH": str(tool.parent), env_name("CODETEAM_QUEUE_DIR"): str(world.q),
+                      env_name("CODETEAM_BUILDQ_TICK"): "0.1"})
     pid = child(ports.proc, 0, 60)
-    first = world.put("first", state="queued", kind="slot", pid=pid, worktree=str(ports.cwd),
+    first = world.put("first", state="queued", kind="slot", pid=pid, worktree=str(ports.cwd), cwd=str(ports.cwd),
                       command=["cargo", "build"], tool="cargo", **({"always": True} if marked else {}))
     assert ports.proc.pid_alive(pid) and pid != ports.pid
     world.files.lock(world.q / ".runner.lock")
@@ -215,7 +220,8 @@ def test_always_command_two_queued(ports, world, tmp_path, args):
     ports.files.ensure_folder(tool.parent)
     ports.files.write_atomic(tool, "tool", mode=0o755)
     ports.git.init(str(ports.cwd))
-    ports.env.update({"PATH": str(tool.parent), "CODETEAM_QUEUE_DIR": str(world.q), "CODETEAM_BUILDQ_TICK": "0.1"})
+    ports.env.update({"PATH": str(tool.parent), env_name("CODETEAM_QUEUE_DIR"): str(world.q),
+                      env_name("CODETEAM_BUILDQ_TICK"): "0.1"})
     ports.pid = child(ports.proc, 0, 60)
     suffixes = iter(("abc123", "def456"))
     ports.ticket_suffix = lambda: next(suffixes)

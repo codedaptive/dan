@@ -5,6 +5,7 @@ from pathlib import Path
 
 from dan.buildq.xcode.main import main
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 
 
 def test_list_then_run_filtered(ports, tmp_path, capsys):
@@ -12,7 +13,7 @@ def test_list_then_run_filtered(ports, tmp_path, capsys):
     ports.files.ensure_folder(pkg)
     ports.files.write_atomic(pkg / "Package.swift", "// example")
     ports.git.init(str(pkg))
-    ports.env.update(CODETEAM_BUILD_JOBS="3", APP="value", PWD="/skip")
+    ports.env.update({env_name("CODETEAM_BUILD_JOBS"): "3", "APP": "value", "PWD": "/skip"})
     commands, folders = [], []
     tests = ["Suite/Tests/one()", "Suite/Tests/two()"]
 

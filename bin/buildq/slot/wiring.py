@@ -7,6 +7,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.buildq.slot.write_stream import write_stream
 from dan.program.local_git import LocalGit
 
 if TYPE_CHECKING:
@@ -40,6 +41,7 @@ class LocalSlot(LocalGit):
             self.cwd = Path(".")  # Git discovery is best effort even when the caller's directory has gone.
         self.pid, self.uid, self.python = os.getpid(), os.getuid(), sys.executable
         self.ticket_suffix, self.expand, self.report = ticket_suffix, expand, report
+        self.write_stream = write_stream
 
     @cached_property
     def ting_index(self) -> "IndexReady":

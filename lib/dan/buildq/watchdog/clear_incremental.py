@@ -11,10 +11,10 @@ from pathlib import Path
 from dan.buildq.folders import real_folder
 from dan.buildq.watchdog.queued_trees import queued_trees
 from dan.buildq.watchdog.runs_from import runs_from as lookup_runner
+from dan.paths.env_name import env_name
 from dan.manifest import reader
 
-# The manifest's [env] entry that puts a team's Rust builds in <worktree>/cargo-target: the mark of a Rust team.
-RUST_ENV = "CODETEAM_CARGO_TARGET"
+RUST_ENV = env_name("CODETEAM_CARGO_TARGET")
 
 
 def _real_dirs(ports, folder):

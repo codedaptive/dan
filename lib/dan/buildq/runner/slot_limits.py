@@ -1,15 +1,9 @@
 from __future__ import annotations
 
 import math
-import tomllib
 from dataclasses import dataclass
-from pathlib import Path
-from typing import TYPE_CHECKING
 
 from dan.buildq.runner.constants import SLOT_G7_WALL_MINUTES, SLOT_SILENCE_MINUTES, SLOT_WALL_MINUTES
-
-if TYPE_CHECKING:
-    from dan.buildq.dependencies import Ports
 
 
 @dataclass(frozen=True)
@@ -19,12 +13,7 @@ class SlotLimits:
     g7_wall_s: float = SLOT_G7_WALL_MINUTES * 60
 
     @classmethod
-    def load(cls, ports: Ports, path: Path) -> SlotLimits:
-        try:
-            data = tomllib.loads(ports.files.read_text(path))
-        except (OSError, ValueError):
-            return cls()
-
+    def from_table(cls, data: dict) -> SlotLimits:
         def seconds(key: str, default: float) -> float:
             minutes = data.get(key)
             if type(minutes) not in (int, float) or minutes <= 0:

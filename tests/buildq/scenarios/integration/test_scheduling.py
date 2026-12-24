@@ -7,6 +7,7 @@ from dan.buildq.runner.main import main
 from dan.buildq.runner.constants import SHARES
 from dan.buildq.runner.guard import Guard
 from dan.model.queue import Config
+from dan.paths.env_name import env_name
 from dan.testing.buildq import child, locked
 
 
@@ -24,8 +25,8 @@ def test_run_lifecycle(world, runner, ports):
     assert not world.files.glob(world.q, "*.tmp")
     assert [json.loads(world.files.read_text(p)) for p in world.files.glob(world.q, "*.json")] == [row]
     call, = world.marks["T1"]
-    assert call.env["FOO"] == "bar" and call.env["CODETEAM_SLOT_HELD"] == "1"
-    assert call.env["CODETEAM_BUILDQ_TICKET"] == "T1" and call.nice == 10
+    assert call.env["FOO"] == "bar" and call.env[env_name("CODETEAM_SLOT_HELD")] == "1"
+    assert call.env[env_name("CODETEAM_BUILDQ_TICKET")] == "T1" and call.nice == 10
     assert ports.proc.processes[row["pid"]].invocation == call and call.cwd == row["worktree"]
     heartbeat = json.loads(world.files.read_text(world.beat))
     assert {"pid", "beat", "budget", "used", "swap", "swap_max", "swap_hold"} <= heartbeat.keys()
@@ -39,7 +40,7 @@ def test_run_lifecycle(world, runner, ports):
     (1, False), (2, False), pytest.param(1, True, id="front-before-older"),
 ])
 def test_class_order(world, runner, ports, budget, front):
-    ports.env["CODETEAM_BUILD_BUDGET"] = str(budget)
+    ports.env[env_name("CODETEAM_BUILD_BUDGET")] = str(budget)
     if front:
         world.put("older", submitted=1000)
         world.put("retry", submitted=1001, front=True)
@@ -85,7 +86,7 @@ def test_class_order(world, runner, ports, budget, front):
 ], ids=["ceiling", "configured", "default", "bad-types", "big-budget", "big-class"])
 def test_budget(world, ports, budget, config, cls, count, limit):
     if budget:
-        ports.env["CODETEAM_BUILD_BUDGET"] = budget
+        ports.env[env_name("CODETEAM_BUILD_BUDGET")] = budget
     world.files.write_atomic(world.conf, config)
     world.write(world.q / "BAD.json", {"ticket": "BAD"})
     for i in range(count):
@@ -101,7 +102,7 @@ def test_budget(world, ports, budget, config, cls, count, limit):
 
 
 def test_round_robin(world, ports, runner):
-    ports.env["CODETEAM_BUILD_BUDGET"] = "2"
+    ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "2"
     for i, ticket in enumerate(["A1", "B1", "A2", "A3", "B2"]):
         world.put(ticket, team="team-" + ticket[0], submitted=1000+i)
         if i < 2:
@@ -110,7 +111,7 @@ def test_round_robin(world, ports, runner):
     runner.tick()
     assert world.running() == ["A1", "B1"]
     assert [world.read(t)["position"] for t in ("A2", "B2", "A3")] == [1, 2, 3]
-    ports.env["CODETEAM_BUILD_BUDGET"] = "4"
+    ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "4"
     runner.tick()
     assert world.running() == ["A1", "A2", "B1", "B2"]
     assert world.read("A3")["state"] == "queued"
@@ -129,7 +130,7 @@ def test_pricing(world, runner, key, cpu, cls, cost):
 
 
 def test_estimate_refreshed(world, runner, ports):
-    ports.env["CODETEAM_BUILD_BUDGET"] = "1"
+    ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "1"
     world.put("E1", key="k-est1")
     runner.tick()
     world.put("E2")
@@ -190,7 +191,7 @@ def test_index_wait_scheduling(world, runner, ports, ting_wait, expected, tool, 
 @pytest.mark.parametrize("hold", ["swap", "warm"])
 def test_transient_hold(world, runner, ports, hold):
     load, lock = world.q / ".load", world.q / ".warm"
-    ports.env["CODETEAM_BUILDQ_LOAD_FILE"] = str(load)
+    ports.env[env_name("CODETEAM_BUILDQ_LOAD_FILE")] = str(load)
     world.files.write_atomic(load, "1 0.95" if hold == "swap" else "1 0.1")
     world.put("W1", warm_lock=str(lock) if hold == "warm" else None)
     with locked(world.files, lock):

@@ -2,7 +2,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.buildq.dependencies import Ports
-from dan.buildq.runner.exit_on_signals import EXIT_SIGNALS, exit_on_signals
+from dan.buildq.runner.exit_on_signals import exit_on_signals
+from dan.buildq.runner.exit_signals import EXIT_SIGNALS
 from dan.buildq.runner.held_signals import held_signals
 from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.runner.signal_exit import signal_exit

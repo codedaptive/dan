@@ -1,6 +1,7 @@
 # codechi:test zit
 import pytest
 from dan.buildq.slot.client import command
+from dan.paths.env_name import env_name
 from dan.testing.buildq import held_slot
 
 
@@ -24,8 +25,8 @@ def test_slot_cargo_incremental(ports, tmp_path, tree, given, expected):
         "PATH": f"{stub}:/usr/bin:/bin",
         "HOME": str(tmp_path),
         "GIT_CEILING_DIRECTORIES": str(tmp_path),
-        "CODETEAM_QUEUE_DIR": str(tmp_path / "run" / "queue"),
-        "CODETEAM_BUILDQ_TICKET": "t1",
+        env_name("CODETEAM_QUEUE_DIR"): str(tmp_path / "run" / "queue"),
+        env_name("CODETEAM_BUILDQ_TICKET"): "t1",
         "RECORD": str(tmp_path / "record"),
     }
     if given is not None:

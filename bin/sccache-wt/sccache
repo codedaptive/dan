@@ -22,8 +22,6 @@ unset CARGO_INCREMENTAL
 TMPDIR="$HOME/Library/Caches/codeteam-sccache-tmp"
 mkdir -p "$TMPDIR"
 export TMPDIR
-# CODETEAM_SCCACHE_BIN stands in for the sccache binary in tests. A leading ~/ in it is expanded against $HOME here:
-# the shell does not expand a tilde that comes from a variable.
 bin="${CODETEAM_SCCACHE_BIN:-/opt/homebrew/bin/sccache}"
 case "$bin" in
   "~/"*) bin="${HOME}/${bin#\~/}" ;;

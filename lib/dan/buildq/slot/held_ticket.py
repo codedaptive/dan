@@ -1,35 +1,36 @@
 from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
-from dan.buildq.pid_started import pid_started
 from dan.buildq.read_json import read_json
 from dan.model.errors import ProcessError
+from dan.model.job_alive import job_alive
+from dan.paths.env_name import env_name
 from dan.paths.queue import queue_path
 
 
-def _ancestor_holds(ports: SlotPorts, owners: set[int]) -> bool:
+def _ancestor_holds(ports: SlotPorts, owners: dict[int, str]) -> str | None:
     try:
         result = ports.proc.run(["ps", "-A", "-o", "pid=,ppid="])
         if result.returncode:
-            return False
+            return None
         parents = {}
         for line in result.text().splitlines():
             child, parent = map(int, line.split())
             parents[child] = parent
     except (ProcessError, ValueError):
-        return False
+        return None
 
     pid = ports.pid
     while pid > 1:
         if pid in owners:
-            return True
+            return owners[pid]
         pid = parents.pop(pid, 0)
-    return False
+    return None
 
 
-def held_ticket(ports: SlotPorts) -> bool:
-    owners = set()
-    for marker in ("CODETEAM_BUILDQ_TICKET", "CODETEAM_SLOT_TICKET"):
+def held_ticket(ports: SlotPorts) -> str | None:
+    owners: dict[int, str] = {}
+    for marker in (env_name("CODETEAM_BUILDQ_TICKET"), env_name("CODETEAM_SLOT_TICKET")):
         ticket = ports.env.get(marker)
         if not ticket or Path(ticket).name != ticket:
             continue
@@ -38,8 +39,8 @@ def held_ticket(ports: SlotPorts) -> bool:
         if not isinstance(job, dict) or job.get("state") != "running":
             continue
         pid = job.get("pid")
-        if isinstance(pid, int) and ports.proc.pid_alive(pid, started=pid_started(job)):
+        if isinstance(pid, int) and job_alive(job, ports.proc.pid_alive):
             if pid == ports.pid:
-                return True
-            owners.add(pid)
-    return bool(owners) and _ancestor_holds(ports, owners)
+                return ticket
+            owners.setdefault(pid, ticket)
+    return _ancestor_holds(ports, owners) if owners else None

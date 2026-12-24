@@ -22,6 +22,7 @@ from dan.model.errors import LockStall
 from dan.model.queue import Config
 from dan.testing.buildq import locked
 from dan.timefmt.stamp import stamp
+from dan.paths.env_name import env_name
 
 
 FIXTURES = Path(__file__).parents[2] / "fixtures"
@@ -37,7 +38,7 @@ def test_main_queue(ports, tmp_path):
     ports.files.write_atomic(q / source.name, data, mode=0o600)
     queue = Queue(ports, q)
     assert queue.all() == [row]
-    ports.env["CODETEAM_BUILDQ_LOCK_WAIT"] = "0"
+    ports.env[env_name("CODETEAM_BUILDQ_LOCK_WAIT")] = "0"
     with locked(ports.files, q / ".lock"):
         with pytest.raises(LockStall):
             queue.update(source.stem, {"state": "running"})
@@ -47,18 +48,18 @@ def test_main_queue(ports, tmp_path):
     ports.cwd = Path(row["worktree"])
     ports.git.init(str(ports.cwd))
     ports.clock.wall_ns = 1797163200250000000
-    ports.env["CODETEAM_SESSION"] = "sample"
+    ports.env[env_name("CODETEAM_SESSION")] = "sample"
     local_stamp = partial(stamp, zone=timezone(timedelta(hours=-6)))
     written = write_job(ports, tmp_path / "new", "cargo", ["build", "--package", "app"], format_stamp=local_stamp)
     assert written.name == source.name
-    assert ports.files.read_bytes(written) == data
+    assert ports.files.read_bytes(written) == data.replace(b'"session"', b'"source": "manual", "zone": null, "session"')
     assert ports.files.info(written.parent).mode == 0o700
     assert ports.files.info(written).mode == 0o600
     assert ports.files.info(written.parent / ".lock").mode == 0o600
 
 
 def test_unbounded_writer_keeps_beating(ports, tmp_path):
-    ports.env.update(CODETEAM_BUILDQ_TICK="1", CODETEAM_BUILDQ_LOCK_WAIT="0")
+    ports.env.update({env_name("CODETEAM_BUILDQ_TICK"): "1", env_name("CODETEAM_BUILDQ_LOCK_WAIT"): "0"})
     path = tmp_path / "ticket.json"
     ports.files.write_atomic(path, '{"ticket":"ticket","state":"running","env":{}}')
     token = ports.files.lock(tmp_path / ".lock")

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from dan.buildq.runner.release_when_idle import release_when_idle
 from dan.buildq.runner.say import say
 from dan.buildq.tick_seconds import tick_seconds
+from dan.paths.env_name import env_name
 from dan.model.errors import LockStall
 from dan.policy.num import num
 
@@ -28,7 +29,7 @@ def serve_loop(runner: Runner, q: Path, lock: int, once: bool) -> str:
 def _loop(runner: Runner, q: Path, lock: int) -> None:
     ports = runner.ports
     tick = tick_seconds(ports.env)
-    idle_exit = num(ports.env.get("CODETEAM_BUILDQ_IDLE_EXIT"), 0)
+    idle_exit = num(ports.env.get(env_name("CODETEAM_BUILDQ_IDLE_EXIT")), 0)
     busy_at, last_error = ports.clock.monotonic(), ""
     while True:
         try:

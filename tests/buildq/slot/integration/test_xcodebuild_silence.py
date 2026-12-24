@@ -6,11 +6,12 @@ import pytest
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.watch_build import watch_build
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 
 
 @pytest.mark.parametrize("scheme, output", [("FakeScheme", "Compiling FakeTarget")])
 def test_slot_xcodebuild_silence(ports, capsys, scheme, output):
-    ports.env["CODETEAM_XCODEBUILD_SILENCE"] = "2"
+    ports.env[env_name("CODETEAM_XCODEBUILD_SILENCE")] = "2"
     ports.proc.programs["xcodebuild"] = lambda call: (300, Result(0, b"Compiling FakeTarget\n"))
     ports.proc.programs["ps"] = lambda call: (0, Result(0, b"100 1 00:00.00\n" if "time=" in call.argv[-1] else b"100 1\n"))
     returncode = watch_build(ports, ForwardSignals(ports), "xcodebuild", ["-scheme", scheme, "build-for-testing"])

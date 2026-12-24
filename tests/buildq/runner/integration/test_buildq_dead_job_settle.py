@@ -5,6 +5,7 @@ import pytest
 from dan.buildq.runner import runner_reconcile
 from dan.buildq.runner.runner import Runner
 from dan.model.errors import LockStall
+from dan.paths.env_name import env_name
 from dan.testing.buildq import locked
 
 
@@ -14,7 +15,7 @@ from dan.testing.buildq import locked
     pytest.param("already-done", id="done-on-disk-after-stall"),
 ])
 def test_tick_settles_stalled_running_job(ports, tmp_path, monkeypatch, case):
-    monkeypatch.setitem(ports.env, "CODETEAM_BUILDQ_LOCK_WAIT", "0")
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_BUILDQ_LOCK_WAIT"), "0")
     alive = [case != "fresh-record"]
     monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: alive[0])
     monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid: "cargo")
