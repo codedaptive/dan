@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from dan.ports.proc import Proc
 
 
+_PATHSPEC_MODES = frozenset({"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"})
+
+
 def _fields(data):
     return data.decode(errors="surrogateescape").removesuffix("\0").split("\0") if data else []
 
@@ -56,7 +59,7 @@ class GitAdapter:
             self.env["CODETEAM_LAND_TOOL"] = "1"
         self.guarded = guarded
 
-    def _run(self, repo, *args, ok=(0,), stdin=b"", index=None):
+    def _run(self, repo, *args, ok=(0,), stdin=b"", index=None, literal=False):
         env = dict(self.env) if self.history else self.env
         if self.guarded:
             env = {k: v for k, v in env.items() if not k.startswith("GIT_")}
@@ -64,6 +67,8 @@ class GitAdapter:
             args = ("--no-optional-locks", *args)
         if index:
             env = dict(env, GIT_INDEX_FILE=index)
+        if literal:
+            env = {k: v for k, v in env.items() if k not in _PATHSPEC_MODES} | {"GIT_LITERAL_PATHSPECS": "1"}
         try:
             if self.history and self.executable == "git":
                 r = self.proc.run(["git", "-C", str(repo), *args], env=env, stdin=stdin)
@@ -273,8 +278,7 @@ class GitAdapter:
         return [p.removeprefix(f"{revision}:") if revision else p for p in _fields(data.stdout)]
 
     def tracks_top(self, repo, top):
-        ignored = {"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"}
-        env = {key: value for key, value in self.env.items() if key not in ignored}
+        env = {key: value for key, value in self.env.items() if key not in _PATHSPEC_MODES}
         env["GIT_CEILING_DIRECTORIES"] = str(Path(repo).parent)
         try:
             result = self.proc.run([self.executable, "-C", repo, "ls-files", "--", f":(icase,literal){top}"], env=env)
@@ -284,9 +288,9 @@ class GitAdapter:
             raise GitError(result.error_text())
         return bool(result.stdout.strip())
 
-    def files(self, repo, *, untracked=False, paths=()):
+    def files(self, repo, *, untracked=False, paths=(), literal=False):
         options = ["--others", "--exclude-standard"] if untracked else []
-        return _fields(self._run(repo, "ls-files", "-z", *options, "--", *paths).stdout)
+        return _fields(self._run(repo, "ls-files", "-z", *options, "--", *paths, literal=literal).stdout)
 
     def status(self, repo, *, untracked="all"):
         data = self._run(repo, "status", "--porcelain", "-z", "--no-renames", f"--untracked-files={untracked}")
