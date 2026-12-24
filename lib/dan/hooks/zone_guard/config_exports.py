@@ -42,12 +42,16 @@ def _names(command: str, args: list[str]) -> list[str]:
     return args if command in _SETTERS else []
 
 
+def _worktree_file(path: str) -> bool:
+    return "/" in path and not _dynamic(path) and not path.startswith(("/", "~", "-")) and ".." not in path
+
+
 def _unknown_command(words: list[str]) -> bool:
     if not words:
         return False
     command = basename(words[0])
     if command in (".", "source"):
-        return len(words) > 1
+        return len(words) > 1 and not _worktree_file(words[1])
     return any(_dynamic(name) for name in _names(command, words[1:]))
 
 
