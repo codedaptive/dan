@@ -912,6 +912,8 @@ These fields belong to the test record, not the queue job:
 | `load_at_start`, `load_at_end`, `load_mean` numbers | The machine's 1-minute load average (`os.getloadavg()[0]`) at the run's start, at its end (read when the record is written), and the plain mean of the start sample, one sample at each hang-watch poll and the end sample; each to 1 place |
 | `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `<fault label>: <first matching output line>` (label `out of space`, `package resolution` or `build database in use`), stripped, cut to at most 200 characters around the matched phrase; for that FAIL, the sentence naming the `Package.swift` and the group's folder; for a ran-no-test FAIL, `ran no test: <files>` (the no-run legs' files, space-joined); for a cargo filtered-out FAIL, `cargo ran no test: <N> filtered out` (N summed over the run's zero cargo test-result lines), with `; <folder> has <group> tests (<file>)` appended in an integration or validation run (`<folder>` relative to the worktree root, `.` for it; `<file>` the first matching file in path order); null for other results. This is distinct from the queue job's `reason` |
 
+For the cargo filtered-out FAIL, a `.rs` file under `target` or a folder in `TEST_ONE_SKIP_DIRS` does not count. `dan.zone.plan.TEST_ONE_SKIP_DIRS` names folders the nested test walk does not enter: `__pycache__`, `node_modules`, `cargo-target`, `.build`, `build`, `dist`, and `venv`; dot folders are skipped too. Test-one's Python and kind-region walks, the cargo group walk, and landing's repository test list use this set.
+
 The clearing lines a locked whole-run FAIL prints name each existing failing path under DIR in sorted order. A folder
 of another kind gets no line with kinds by name on or off; a file of another kind gets its own line only with kinds
 by name off. When any such path is named, a `make zone-test-one DIR=<DIR> PYTEST_ARGS=-x` line follows the others.
@@ -929,6 +931,8 @@ counts; a root `Cargo.toml` workspace does not count) lies at or above it, every
 untracked files included) is a placeholder (`.gitkeep`, `.keep`, `.DS_Store`), and no manifest (`Cargo.toml`,
 `Package.swift`, `pyproject.toml`, `setup.py`, `package.json`) lies at any depth; a folder with no files counts. A
 placeholder folder inside a package runs as usual, under that package's group gate.
+
+A direct child of a Swift or Cargo package, including one at the worktree root, whose `pyproject.toml` is git-tracked is its own package for `package_of`: a test of DIR inside it is scoped to the child and does not inherit the parent's Swift test targets. A folder with only a `pyproject.toml` and no such parent, or an untracked child, keeps the earlier package answer. This child also counts as a package in the placeholder and group checks above.
 
 A request folder's run outside the unit group of a folder or the lane's whole set is refused before any record answers and before the command runs: REFUSED on stderr, exit 5, no lock, no record. This applies when the folder's real path holds a `wo` folder, `CODETEAM_LANDING` is not 1, the group is not unit, and the target (`--scope DIR`, else the lane's zone) names the folder's root or any existing folder, a `~` form included; a file target is allowed (`lib/dan/zone/whole_set_refused.py`).
 
