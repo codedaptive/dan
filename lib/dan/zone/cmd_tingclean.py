@@ -40,8 +40,8 @@ def cmd_tingclean(args, *, ports) -> int:
     files = _disposable(index, ports)
     refusal = (recorded and _wait_for_writer(root, index, ports)) or check_reopened(index, files, ports)
     if refusal:
-        return _fail(f"{refusal}; {root} is no longer registered with Ting: run ccting project register {root} "
-                     "before trying again")
+        return _fail(f"{refusal}; {root} is no longer registered with Ting: register it again with the kind and "
+                     "base it had before trying again")
     size = sum(ports.files.info(path, follow=False).size for path in files)
     for path in files:
         ports.files.remove(path)

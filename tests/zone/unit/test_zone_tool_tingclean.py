@@ -198,7 +198,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             assert str(root) in result.stderr
         if case in ("live-writer", "writer-becomes-unreadable", "reopen-writer", "reopen-held"):
             assert "no longer registered" in result.stderr
-            assert "ccting project register" in result.stderr
+            assert "register it again with the kind and base it had" in result.stderr
     else:
         assert result.returncode == 0
         expected_bytes = 0 if case in ("absent-index", "base-clone-no-index") else 9 if case == "idle-ting" else 521
