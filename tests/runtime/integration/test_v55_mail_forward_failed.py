@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from dan.paths.env_name import env_name
+
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -24,7 +26,7 @@ def forwarder(tmp_path_factory):
     (tool / "bin/dan").symlink_to("../lib/dan")
     (tool / "v2/bin").mkdir(parents=True)
     fake = tool / "v2/bin/codeteam2"
-    fake.write_text('#!/bin/sh\nprintf "%s|%s|%s\\n" "$*" "${CCDAN_MAIL_FORWARDED-}" "${CODETEAM_MAIL_FORWARDED-}" >> "$NOTES"\n')
+    fake.write_text(f'#!/bin/sh\nprintf "%s|%s\\n" "$*" "${{{env_name("CODETEAM_MAIL_FORWARDED")}-}}" >> "$NOTES"\n')
     fake.chmod(0o755)
     return tool / "bin/codeteam-mail-forward"
 
@@ -143,8 +145,7 @@ esac
     env = dict(os.environ, HOME=str(home), PATH=f"{stubs}:/usr/bin:/bin",
                PYTHONNOUSERSITE="1", OUTCOMES=str(outcomes), NOTES=str(notes), CALLS=str(calls))
     env.pop("PYTHONPATH", None)
-    env.pop("CCDAN_MAIL_FORWARDED", None)
-    env.pop("CODETEAM_MAIL_FORWARDED", None)
+    env.pop(env_name("CODETEAM_MAIL_FORWARDED"), None)
     for step in steps:
         if step[0] == "queue":
             _, word, outcome = step
@@ -223,7 +224,7 @@ esac
             assert all(line.split()[:5] == ["say", str(forwarder.resolve().parents[1] / "teams/codeteam-jj.toml"),
                                                 "general", "ccdan", "NOTE"] for line in note_lines)
             assert all(" NOTE creator " in line for line in note_lines)
-            assert all(line.rsplit("|", 2)[1:] == ["", "1"] for line in note_lines)
+            assert all(line.rsplit("|", 1)[1] == "1" for line in note_lines)
             fault_lines = faults.read_text().splitlines() if faults.exists() else []
             assert len(fault_lines) == fault_count
             for line in fault_lines:

@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 import pytest
+from dan.model.env_prefix import env_prefix
 from dan.paths.env_name import env_name
 from dan.testing.hooks import INHERITED_PREFIXES
 
@@ -56,7 +57,7 @@ HOME="$HOME/remotes/$target" /bin/bash -c "$*"
         executable.write_text(content)
         executable.chmod(0o755)
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith((*INHERITED_PREFIXES, "CT_"))}
+           if not key.startswith((*INHERITED_PREFIXES, env_prefix(), "CT_"))}
     env.update({
         "HOME": str(tmp_path),
         "TMPDIR": str(tmp_path),
