@@ -1,23 +1,25 @@
 """zone-tool tingclean: remove this checkout's disposable Ting index once its writer has stopped."""
-import errno
-import json
 import sys
 from pathlib import Path
 
 from dan.model.errors import GitError, ProcessError
 from dan.model.process import Result
 from dan.zone.check_idle_ting_store import check_idle_ting_store
+from dan.zone.check_quiesced import check_quiesced
+from dan.zone.check_reopened import check_reopened
+from dan.zone.check_ting_registered import check_ting_registered
+from dan.zone.check_writer_record import UNREADABLE, check_writer_record
 from dan.zone.storage import children, is_dir
 
 WAIT_SECONDS = 10
 POLL_SECONDS = 0.2
 DISPOSABLE = ("ccting.db", "ccting.db-shm", "ccting.db-wal", "writer.pid")
 IGNORE_HEADER = "# Ting data files"
-UNREADABLE = (None, None)
 
 
 def cmd_tingclean(args, *, ports) -> int:
     """Close Ting's handles on this checkout, then remove its index files and print the bytes reclaimed."""
+    ccting = ports.env.get("CODETEAM_CCTING") or "ccting"
     try:
         root = Path(ports.git.root(str(ports.cwd)))
         index = root / ".ccting"
@@ -28,14 +30,15 @@ def cmd_tingclean(args, *, ports) -> int:
             print(f"tingclean: 0 bytes reclaimed from {index}")
             return 0
         recorded = "writer.pid" in ports.files.list_folder(index)
-        refusal = _unproven(root, index, recorded, ports) or _base_clone(root, ports)
+        refusal = (_unproven(root, index, files, recorded, ports) or _base_clone(root, ports)
+                   or check_quiesced(root, ports) or check_ting_registered(root, ccting, ports)
+                   or _project_remove(root, ccting, ports))
     except GitError as error:
         return _fail(str(error).strip())
-    if not refusal and recorded:
-        refusal = _project_remove(root, ports) or _wait_for_writer(root, index, ports)
-        files = _disposable(index, ports)
-    elif not refusal:
-        refusal = check_idle_ting_store(root, index, files, ports) or _project_remove(root, ports)
+    if recorded and not refusal:
+        refusal = _wait_for_writer(root, index, ports)
+    files = _disposable(index, ports)
+    refusal = refusal or check_reopened(index, files, ports)
     if refusal:
         return _fail(refusal)
     size = sum(ports.files.info(path, follow=False).size for path in files)
@@ -50,20 +53,26 @@ def _fail(message):
     return 1
 
 
-def _unproven(root, index, recorded, ports):
-    """Why Ting's .gitignore, or a recorded writer.pid, does not show the index to be this root's, or None."""
-    record = _writer_record(index, ports) if _is_regular(index / "writer.pid", ports) else None
+def _unproven(root, index, files, recorded, ports):
+    """Why the index is not shown to be Ting's for this root, or None."""
     if not _has_ting_ignore(index, ports):
         reason = ".gitignore is not Ting's"
+    elif index / "ccting.db" not in files:
+        reason = "ccting.db is not this root's own database"
     elif not recorded:
-        return None
-    elif record in (None, UNREADABLE):
-        reason = "writer.pid cannot be read"
-    elif ports.files.resolve(record[1]) != ports.files.resolve(root):
-        reason = f"writer.pid names {record[1]}"
+        return check_idle_ting_store(root, index, files, ports)
     else:
-        return None
-    return f"{index} is not proven Ting's index for {root} ({reason}); nothing removed"
+        reason = _writer_fault(root, index, files, ports)
+    return reason and f"{index} is not proven Ting's index for {root} ({reason}); nothing removed"
+
+
+def _writer_fault(root, index, files, ports):
+    record = check_writer_record(index, ports) if index / "writer.pid" in files else UNREADABLE
+    if record in (None, UNREADABLE):
+        return "writer.pid cannot be read"
+    if ports.files.resolve(record[1]) != ports.files.resolve(root):
+        return f"writer.pid names {record[1]}"
+    return None
 
 
 def _has_ting_ignore(index, ports):
@@ -87,21 +96,8 @@ def _base_clone(root, ports):
     return None
 
 
-def _writer_record(index, ports):
-    """The recorded pid and root folder, UNREADABLE for a record that cannot be trusted, None with no record."""
-    try:
-        record = json.loads(ports.files.read_text(index / "writer.pid"))
-        pid, root = record["pid"], Path(record["root"])
-    except OSError as error:
-        return None if error.errno == errno.ENOENT else UNREADABLE
-    except (ValueError, TypeError, KeyError):
-        return UNREADABLE
-    return (pid, root) if type(pid) is int else UNREADABLE
-
-
-def _project_remove(root, ports):
+def _project_remove(root, ccting, ports):
     """Why Ting could not forget the checkout, or None."""
-    ccting = ports.env.get("CODETEAM_CCTING") or "ccting"
     try:
         result = ports.proc.run([ccting, "project", "remove", str(root)], env=ports.env)
     except ProcessError as error:
@@ -114,7 +110,7 @@ def _project_remove(root, ports):
 def _wait_for_writer(root, index, ports):
     """Why the writer still counts as live at the deadline, or None once it has stopped."""
     deadline = ports.clock.monotonic() + WAIT_SECONDS
-    while record := _writer_record(index, ports):
+    while record := check_writer_record(index, ports):
         if record != UNREADABLE and not ports.proc.pid_alive(record[0]):
             return None
         if ports.clock.monotonic() >= deadline:
