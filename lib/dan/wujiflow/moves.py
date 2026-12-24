@@ -218,10 +218,14 @@ def _rereview(self, repo, approved, commit):
     return ZoneMove("moved", {}, "unchanged" if same else "changed", commit, None)
 
 
-def _request_counts(self, repo, revisions):
+def _request_values(self, repo, revisions):
+    return [request_values(field) for field in self.git.request_trailers(repo, revisions)]
+
+
+def _request_counts(commits):
     counts = Counter()
-    for field in self.git.request_trailers(repo, revisions):
-        counts.update(request_values(field) or [None])
+    for names in commits:
+        counts.update(names or [None])
     return counts
 
 
@@ -234,12 +238,16 @@ def _held_back(self, repo, origin, key, squash, *, message) -> tuple[str, ...]:
         source = self.git.trailer(repo, squash, "Wuji-Squash-Of")
         if not source:
             raise JjError(f"squash {squash} has no Wuji-Squash-Of for {', '.join(sorted(carried))}")
-        original = _request_counts(self, repo, f"{squash}^1..{source}")
-        zone = _request_counts(self, repo, f"{origin}..refs/heads/{key}")
+        original = _request_counts(_request_values(self, repo, f"{squash}^1..{source}"))
+        commits = _request_values(self, repo, f"{origin}..refs/heads/{key}")
+        zone = _request_counts(commits)
     except (JjError, OSError, UnicodeError) as error:
         raise JjError(f"{key}: cannot identify requests: {' '.join(str(error).splitlines())}") from error
     if zone[None] > original[None]:
         raise JjError(f"{key}: {zone[None] - original[None]} zone commits since the squash have no Wuji-Request")
+    mixed = sorted({name for names in commits if carried & set(names) and set(names) - carried for name in names})
+    if mixed:
+        raise JjError(f"{key}: a zone commit holds carried and held-back requests: {', '.join(mixed)}")
     for name in carried:
         if not original[name] or zone[name] != original[name]:
             raise JjError(f"{key}: request {name} has {original[name]} source commits and {zone[name]} zone commits")

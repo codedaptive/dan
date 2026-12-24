@@ -419,7 +419,7 @@ def test_verified_commit(repository):
 def test_history_reads(repository):
     """The adapter uses a private Git repository and separate Git commands to compare history queries across revisions."""
     g, r, base = repository.git, repository.repo, repository.base
-    message = "work\n\nWuji-Change-Id: klmn\nWuji-Request: request"
+    message = "work\n\nWuji-Change-Id: klmn\nWuji-Request: request\nWuji-Request: next"
     tip = _change(repository, "dir/file", b"second\n", message)
     assert g.current_branch(r) == "main"
     assert g.revision(r, "HEAD^{commit}", verify=True, quiet=True) == tip
@@ -428,7 +428,8 @@ def test_history_reads(repository):
     assert g.tree_names(r, tip) == ["bytes", "dir/file"]
     assert g.tree_names(r, tip, directories=("absent", "dir")) == ["dir"]
     assert "+second" in g.diff_text(r, base, tip)
-    assert g.request_trailers(r, f"{base}..{tip}") == ["request"]
+    assert g.request_trailers(r, f"{base}..{tip}") == ["request\nnext"]
+    assert g.trailer(r, tip, "Wuji-Request") == "request\nnext"
     ref = "refs/wuji/request-squash/a/request"
     assert not g.squash_refs(r) and g.ref_change(r, ref) == ""
     g.update_ref(r, ref, tip)
