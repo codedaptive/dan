@@ -123,6 +123,9 @@ def test_move_zones_notes_across_passes(landing_case, statuses, expected_notes, 
                      {"app": b"Squash app\n\nWuji-Zone: app\nWuji-Squash-Of: abc123\n"
                              b"Wuji-Squash-Request: rwt-r1\n\x00"}, set(),
                      [({"zone/app", "zone/web", "zone/ops"}, None)], id="docs-key-request-squash"),
+        pytest.param([("docs:r1", "D1")], set(), False, None,
+                     {"app": b"Squash web\n\nWuji-Zone: web\nWuji-Squash-Of: abc123\n\x00"}, set(),
+                     [({"zone/app", "zone/web", "zone/ops"}, None)], id="docs-key-other-zone-squash"),
     ],
 )
 def test_move_zones_published_before_unpublished(landing_case, rows, on_branch, mark, published, logs, squash_owed, expected):
