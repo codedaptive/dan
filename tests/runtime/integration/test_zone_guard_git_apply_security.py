@@ -32,7 +32,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("echo patch | git lg", "config-log", "", id="lane-pipe-config-log"),
     pytest.param("echo patch | git -c alias.a=b -c alias.b=status a", None, "", id="lane-pipe-readable-status"),
     pytest.param("git zap {diff}", "file-apply", "BKit", id="lane-config-file-apply"),
-    pytest.param("git -c alias.zap=status -c include.path={config} zap {diff}", "file-include-apply", "BKit", id="lane-include-file-apply"),
+    pytest.param("git -c alias.zap=status -c include.path={config} zap {diff}", "file-include-apply", "include.path", id="lane-include-file-apply"),
     pytest.param("git lg", "config-log", "", id="lane-no-stdin-config-log"),
     pytest.param("git status", None, "", id="lane-status"),
     pytest.param("git log", None, "", id="lane-log"),
@@ -112,9 +112,8 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
     pytest.param("Kong", "git apply --whitespace README.md", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-whitespace-value"),
     pytest.param("Kong", "git apply --build-fake-ancestor README.md", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-ancestor-value"),
     pytest.param("Kong", "git apply", "b/$HOME/x", 2, "a name holding", id="kong-dollar-name"),
-    pytest.param("Kong", "git -c alias.zap=status -c include.path={config} zap change.diff", "include-apply", 2, "a name holding", id="kong-include-file-apply"),
-    pytest.param("Docs", "git -c alias.zap=status -c include.path={config} zap change.diff", "include-apply", 2, "a name holding", id="docs-include-file-apply"),
-    pytest.param("Kong", "git -c alias.zap=status -c include.path={config} zap", "include-log", 0, "", id="kong-include-file-log"),
+    pytest.param("Kong", "git -c alias.zap=status -c include.path={config} zap change.diff", "include-apply", 2, "include.path", id="kong-include-file-apply"),
+    pytest.param("Docs", "git -c alias.zap=status -c include.path={config} zap change.diff", "include-apply", 2, "include.path", id="docs-include-file-apply"),
     pytest.param("Kong", "git lg", "config-log", 0, "", id="kong-no-stdin-config-log"),
     pytest.param("Kong", "git apply", "/tmp/$X/y", 2, "a name holding", id="kong-absolute-dollar-name"),
     pytest.param("Kong", "git apply", "b/../$X", 2, "a name holding", id="kong-climbing-dollar-name"),
@@ -227,10 +226,9 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
     elif name and name.startswith("include-"):
         config = home / "inc/config"
         config.parent.mkdir(parents=True)
-        config.write_text("[alias]\nzap = apply\n" if name == "include-apply" else "[alias]\nlg = log\n")
+        config.write_text("[alias]\nzap = apply\n")
         command = command.format(config=shlex.quote(str(config)))
-        if name == "include-apply":
-            (outside / "change.diff").write_text("--- b/$HOME/x\n+++ b/$HOME/x\n@@ -1 +1 @@\n-old\n+new\n")
+        (outside / "change.diff").write_text("--- b/$HOME/x\n+++ b/$HOME/x\n@@ -1 +1 @@\n-old\n+new\n")
     elif name:
         diff = f"--- {name}\n+++ {name}\n@@ -1 +1 @@\n-old\n+new\n"
         if name in ("b/docs/design/SPEC.md", "b/README.md"):
