@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 
-from assert_make_with_lead import assert_make_with_lead
 from seat_role_team import seat_role_team
 
 
@@ -12,7 +11,7 @@ from seat_role_team import seat_role_team
     pytest.param(True, id="switched"),
 ])
 @pytest.mark.parametrize("jin", [0, 2], ids=["jin-0", "jin-2"])
-def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched):
+def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched, assert_make_with_lead):
     seat_role_team.m["land"]["jin"] = jin
     if switched:
         seat_role_team.m["v2"] = {"save_push": True}
@@ -65,7 +64,7 @@ def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched):
     assert_make_with_lead(lines)
 
 
-def test_zone_role_keeps_make_with_the_lead(runtime_session, seat_role_team):
+def test_zone_role_keeps_make_with_the_lead(runtime_session, seat_role_team, assert_make_with_lead):
     seat_role_team.mirror_remote = "none"
     values = runtime_session.common_values(seat_role_team)
     values.update(dict.fromkeys((
