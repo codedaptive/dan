@@ -41,6 +41,8 @@ def test_zone_moves(landing_case, capsys, session, app_status, previous, app_lin
     def git(request):
         if request.argv[1] == "rev-parse":
             return 0, Result(0)
+        if request.argv[1] == "log":
+            return 0, Result(0, b"")
         assert request.argv[1:4] == ("merge-base", "--is-ancestor", "trunk")
         at_base = request.argv[-1] == "refs/heads/zone/orc" or (
             app_status == "at base" and request.argv[-1] == "refs/heads/zone/app"
@@ -100,22 +102,30 @@ def test_move_zones_notes_across_passes(landing_case, statuses, expected_notes, 
 
 
 @pytest.mark.parametrize(
-    "rows, on_branch, mark, published, expected",
+    "rows, on_branch, mark, published, logs, squash_owed, expected",
     [
-        pytest.param([("app", "L1")], set(), False, None,
+        pytest.param([("app", "L1")], set(), False, None, {}, set(),
                      [({"zone/app"}, "zone/app"), ({"zone/web", "zone/ops"}, None)], id="row-not-moved"),
-        pytest.param([("app", "L1")], {"L1"}, False, None,
+        pytest.param([("app", "L1")], {"L1"}, False, None, {}, set(),
                      [({"zone/app", "zone/web", "zone/ops"}, None)], id="row-moved"),
-        pytest.param([("app", "L1"), ("web", "L2")], set(), False, None,
+        pytest.param([("app", "L1"), ("web", "L2")], set(), False, None, {}, set(),
                      [({"zone/app"}, "zone/app"), ({"zone/web"}, "zone/web"), ({"zone/ops"}, None)],
                      id="two-published-one-not"),
-        pytest.param([("app", "L1"), ("web", "L2")], set(), False, "web",
+        pytest.param([("app", "L1"), ("web", "L2")], set(), False, "web", {}, set(),
                      [({"zone/app"}, "zone/app"), ({"zone/web", "zone/ops"}, "zone/web")], id="publish-names-other"),
-        pytest.param([("app", "L1")], {"L1"}, True, None,
+        pytest.param([("app", "L1")], {"L1"}, True, None, {}, set(),
                      [({"zone/app", "zone/web", "zone/ops"}, None)], id="mark-branch-holds"),
+        pytest.param([("docs:r1", "D1")], set(), False, None,
+                     {"app": b"Squash app\n\nWuji-Zone: app\nWuji-Squash-Of: abc123\n\x00"}, {"app"},
+                     [({"zone/app"}, "zone/app"), ({"zone/web", "zone/ops"}, None)],
+                     id="docs-key-squash-on-origin"),
+        pytest.param([("docs:r1", "D1")], set(), False, None,
+                     {"app": b"Squash app\n\nWuji-Zone: app\nWuji-Squash-Of: abc123\n"
+                             b"Wuji-Squash-Request: rwt-r1\n\x00"}, set(),
+                     [({"zone/app", "zone/web", "zone/ops"}, None)], id="docs-key-request-squash"),
     ],
 )
-def test_move_zones_published_before_unpublished(landing_case, rows, on_branch, mark, published, expected):
+def test_move_zones_published_before_unpublished(landing_case, rows, on_branch, mark, published, logs, squash_owed, expected):
     ports, team = landing_case
     team.m = {"base": "trunk", "land": {"orchestrator": "Orc-Dan"}}
     team.zones = {"app": [], "web": [], "ops": []}
@@ -127,9 +137,14 @@ def test_move_zones_published_before_unpublished(landing_case, rows, on_branch, 
         ports.files.write_text(team.dir / MOVES_FILE, json.dumps({"app": PUBLISHED_MARK + "failed-after-publish"}))
     ports.history.squash_out = Mock(return_value=None)
     ports.history.codeteam_ccwuji = Mock(return_value={})
-    ports.proc.programs["git"] = lambda request: (
-        0, Result(0 if request.argv[1] == "rev-parse" or request.argv[-2] in on_branch else 1)
-    )
+    def git(request):
+        if request.argv[1] == "log":
+            assert request.argv[2] == "--format=%B%x00"
+            output = {f"refs/heads/zone/{zone}..trunk": log for zone, log in logs.items()}
+            return 0, Result(0, output.get(request.argv[3], b""))
+        return 0, Result(0 if request.argv[1] == "rev-parse" or request.argv[-2] in on_branch else 1)
+
+    ports.proc.programs["git"] = git
     ports.history.move_zones = Mock(side_effect=lambda repo, base, folders, **kwargs: {
         key: ZoneMove("moved", {}, None, None, None) for key in folders
     })
@@ -139,7 +154,8 @@ def test_move_zones_published_before_unpublished(landing_case, rows, on_branch, 
     calls = [(set(args[2]), kwargs["published"]) for args, kwargs in ports.history.move_zones.call_args_list
              if args[2] or kwargs["published"] is not None]
     assert calls == expected
-    unmoved = {f"zone/{zone}" for zone, landed in rows if landed not in on_branch}
+    unmoved = {f"zone/{zone}" for zone, landed in rows if zone in team.zones and landed not in on_branch}
+    unmoved |= {f"zone/{zone}" for zone in squash_owed}
     assert all(not ((folders - {named}) & unmoved) for folders, named in calls)
 
 
