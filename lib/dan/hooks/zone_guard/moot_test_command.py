@@ -1,6 +1,7 @@
 import os
 
 
+from dan.hooks.words.config import RUN_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.refuses_run import refuses_run
 from dan.hooks.zone_guard.resolve import resolve
@@ -15,4 +16,4 @@ def check_moot_test(ctx, words, cwd):
             base = str(root) if (root and not os.path.isabs(w)) else cwd
             p = resolve(ctx, w, base)
             if refuses_run(ctx, p):
-                deny(f"moot-test on `{w}`", ask=(p, "run"))
+                deny(f"{RUN_ROUTE}moot-test on `{w}`", ask=(p, "run"))

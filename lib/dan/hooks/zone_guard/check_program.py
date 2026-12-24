@@ -10,7 +10,10 @@ from dan.hooks.zone_guard.check_test_route import check_test_route
 from dan.hooks.zone_guard.jin_team import jin_team
 from dan.hooks.zone_guard.check_tool import check_tool
 from dan.hooks.zone_guard.check_workshop_command import check_workshop_command
-from dan.hooks.words.config import PACKAGE_MANAGERS
+from dan.hooks.zone_guard.read_only_agent import read_only_agent_refusal
+from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
+from dan.hooks.words.config import PACKAGE_MANAGERS, PKG_ROUTE
+from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.tests_via_jin_refusal import tests_via_jin_refusal
 
 
@@ -20,6 +23,8 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
     cmd = os.path.basename(words[0])
     check_disk_space(cmd)
     args = words[1:]
+    if why := read_only_agent_refusal(ctx, words[0], args, tool_env, guessed=shell_rewrites(words[0])):
+        deny(PKG_ROUTE + why)
     if cmd in ("cd", "pushd"):
         return cd_move(ctx, args, prefix, cwd)
     check_memory_reads(ctx, args, cwd)

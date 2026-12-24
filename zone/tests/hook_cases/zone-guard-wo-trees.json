@@ -89,7 +89,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/wo/AKit/wo1/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/wo/AKit/wo1/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",
@@ -102,7 +102,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/wo/BKit/wo1/packages/kits/AKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/wo/BKit/wo1/packages/kits/AKit/x` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",
@@ -115,7 +115,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/wo/AKitX/wo1/packages/kits/AKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/team-x/wo/AKitX/wo1/packages/kits/AKit/x (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/wo/AKitX/wo1/packages/kits/AKit/x` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/team-x/wo/AKitX/wo1/packages/kits/AKit/x (write) to team/guard-allow.toml; it takes effect on your next call.\n"
       },
       {
         "mode": "pretool",
@@ -128,7 +128,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/wo/AKit/notes.txt` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/wo/AKit/notes.txt` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",
@@ -141,7 +141,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/wo/AKit/gone/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/wo/AKit/gone/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",
@@ -180,7 +180,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",

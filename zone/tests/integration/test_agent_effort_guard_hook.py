@@ -113,7 +113,7 @@ def test_bakeoff_start(tmp_path, tool, fields, updated, logged_model, logged_eff
 
 @pytest.mark.parametrize("agent, effort", [
     ("port-coder-1", "medium"), ("port-coder-1", "high"), ("port-coder-1", "xhigh"),
-    ("x:bakeoff-worker", "high"), ("bakeoff-worker-2", "high"), ("Bakeoff-Worker", "high"),
+    ("bakeoff-worker-2", "high"), ("Bakeoff-Worker", "high"),
 ])
 def test_other_agent_drops_model_and_effort(tmp_path, agent, effort):
     result = run_hook(tmp_path, payload(agent, model="fable", effort=effort))

@@ -92,7 +92,11 @@ def scratch(built):
     pytest.param("git history reword HEAD", None, True, "--update-refs", id="history-branches"),
     pytest.param("git history reword HEAD --dry-run", None, False, None, id="history-dry-run"),
     pytest.param("git history reword HEAD --dry-run; touch {outside}", None, True, "outside", id="history-dry-run-outside"),
-    pytest.param('GIT_CONFIG_GLOBAL="$F" git fetch origin', None, True, "GIT_CONFIG_GLOBAL", id="fetch-config-global-variable"),
+    pytest.param('GIT_CONFIG_GLOBAL="$F" git fetch origin', None, True,
+                 ("GIT_CONFIG_GLOBAL", "Write the value out in full."), id="fetch-config-global-variable"),
+    pytest.param('GIT_CONFIG_GLOBAL="$F" git custom-command', None, True,
+                 ("GIT_CONFIG_GLOBAL", "Write the value out in full, or run the git command the alias stands for."),
+                 id="alias-config-global-variable"),
     pytest.param("git -c 'alias.f=-c remote.origin.fetch=+refs/heads/*:refs/heads/* fetch' f origin", None, True, "remote.origin.fetch", id="fetch-alias-config-option"),
     pytest.param("git remote add --mirror=fetch m /tmp/x", None, True, "--mirror", id="remote-add-mirror"),
     pytest.param("git send-pack .", None, True, "no ref", id="send-pack-no-ref"),
@@ -135,6 +139,7 @@ def test_git_remote_ref_moves(scratch, command, fetch_map, refused, token):
     assert result.returncode == (2 if refused else 0), result.stderr
     if refused:
         assert result.stderr.startswith("Zone guard:")
-        assert token in result.stderr
+        for expected in token if isinstance(token, tuple) else (token,):
+            assert expected in result.stderr
     else:
         assert result.stderr == ""

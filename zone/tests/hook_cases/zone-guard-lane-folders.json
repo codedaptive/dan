@@ -100,7 +100,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/AKit/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",
@@ -113,7 +113,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/AKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/BKit/packages/kits/AKit/x` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",
@@ -126,7 +126,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/AKitX/packages/kits/AKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/zoned/team-x/zwt/AKitX/packages/kits/AKit/x (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/AKitX/packages/kits/AKit/x` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/zoned/team-x/zwt/AKitX/packages/kits/AKit/x (write) to team/guard-allow.toml; it takes effect on your next call.\n"
       },
       {
         "mode": "pretool",
@@ -139,7 +139,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/notes.txt` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/zoned/team-x/zwt/notes.txt (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/zoned/team-x/zwt/notes.txt` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/zoned/team-x/zwt/notes.txt (write) to team/guard-allow.toml; it takes effect on your next call.\n"
       }
     ]
   },
@@ -231,7 +231,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/missing-zoned/team-x/zwt/AKit/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/missing-zoned/team-x/zwt/AKit/packages/kits/BKit/x` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       }
     ]
   },
@@ -323,7 +323,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make in `/home/devlop/fixture/zoned/team-x/zwt/BKit` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make in `/home/devlop/fixture/zoned/team-x/zwt/BKit` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`.\n"
       }
     ]
   },
@@ -473,7 +473,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/zone/bin/codeteam/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/zone/bin/codeteam/x` is in another lane's folder (zone lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",
@@ -486,7 +486,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/cli/zone/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/cli/zone/x` is in another lane's folder (zone lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",
@@ -499,7 +499,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x` is in another lane's folder (zone lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/walled/team-x/zwt/zoneX/zone/x (write) to team/guard-allow.toml; it takes effect on your next call.\n"
       },
       {
         "mode": "pretool",
@@ -512,7 +512,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/notes.txt` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/walled/team-x/zwt/notes.txt (write) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/zwt/notes.txt` is in another lane's folder (zone lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/walled/team-x/zwt/notes.txt (write) to team/guard-allow.toml; it takes effect on your next call.\n"
       }
     ]
   },
@@ -649,7 +649,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/missing-walled/team-x/zwt/zone/bin/codeteam/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/missing-walled/team-x/zwt/zone/bin/codeteam/x` is in another lane's folder (zone lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       }
     ]
   },
@@ -786,7 +786,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x` is in another lane's folder (zone lane). You work for the zone lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `bin/codeteam` (cli), `docs` (cli). A change one of them needs goes to Orchestrator as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/walled/team-x/wo/cli/r1/zone/x` is in another lane's folder (zone lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",

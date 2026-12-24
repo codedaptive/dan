@@ -9,6 +9,7 @@ from dan.testing.hooks import hook_inputs
 
 @pytest.mark.parametrize("command,refused", [
     pytest.param("cat /devlop/team-beta/team/ledger/decisions.md", True, id="plain-path-memory"),
+    pytest.param("cat @/devlop/team-beta/team/ledger/decisions.md", True, id="at-path-memory"),
     pytest.param("cat -xf/devlop/team-beta/team/ledger/decisions.md", True, id="clustered-option-memory"),
     pytest.param("cat -n+/devlop/team-beta/team/ledger/decisions.md", True, id="punctuated-option-memory"),
     pytest.param("cat -f/devlop/team-beta/team/ledger/decisions.md", True, id="single-option-memory"),

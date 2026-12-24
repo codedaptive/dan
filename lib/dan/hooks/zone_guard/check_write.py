@@ -1,7 +1,7 @@
 import os
 
 from dan.hooks.zone_guard.orc_package_refusal import orc_package_refusal
-from dan.hooks.words.config import PKG_ROUTE
+from dan.hooks.words.config import LANE_ROUTE, PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.generated_write import generated_write
 from dan.hooks.zone_guard.guard_allow import guard_allowed
@@ -60,4 +60,4 @@ def _check_one(ctx, path, cwd, how, destructive, link_itself):
     elif is_allow_file(ctx, p):
         deny(f"{how} `{p}`: the team's allow list (team/guard-allow.toml) is the orchestrator's to edit (Orc #14673)")
     elif refuses_write(ctx, p) and not generated_write(ctx, p) and not guard_allowed(ctx, p, "write"):
-        deny(f"{how} `{p}`", ask=(p, "write"))
+        deny(f"{LANE_ROUTE}{how} `{p}`", ask=(p, "write"))

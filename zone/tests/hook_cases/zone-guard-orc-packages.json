@@ -462,7 +462,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/README.md` is outside zone `packages/widget` (Widget lane). You work for the Widget lane, in zone `packages/widget`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/README.md` is outside zone `packages/widget` (Widget lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       }
     ]
   },

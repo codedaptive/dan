@@ -5,6 +5,7 @@ import tomllib
 
 from dan.hooks.zone_guard.brace_targets import brace_targets
 from dan.hooks.zone_guard.hand_step_folder import hand_step_folder
+from dan.hooks.zone_guard.punctuation_value import punctuation_value
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.short_option_values import short_option_values
 
@@ -29,6 +30,8 @@ def _option_values(word):
 
 def _candidates(word):
     values = set(_option_values(word))
+    if (value := punctuation_value(word)) is not None:
+        values.add(value)
     if word.startswith("-") and "=" in word:
         values.add(word.partition("=")[2])
     for candidate in tuple(values):

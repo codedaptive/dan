@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.hooks.zone_guard.make_dir_refusal import make_dir_refusal                    # the item of a relative DIR refused (D577)
 
+from dan.hooks.words.config import RUN_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.in_zone_rel import in_zone_rel
@@ -38,9 +39,9 @@ def _zone_targets(ctx):
 def _check_make_vars(ctx, vars_: dict[str, str]) -> None:
     for k in _LOCKED_VARS:
         if k in vars_:
-            deny(f"make with {k}= (it would let a zone target run other code)")
+            deny(f"make with {k}= (it would let a zone target run other code); run the target without `{k}=`")
     if "ZONE" in vars_ and vars_["ZONE"].strip().strip("/") != ctx.ZONE:
-        deny(f"make ZONE={vars_['ZONE']}")
+        deny(f"{RUN_ROUTE}make ZONE={vars_['ZONE']}")
 
 
 def _check_make_dir(ctx, vars_: dict[str, str], mdir: str | None, root: str, rel_m: str | None) -> None:
@@ -60,7 +61,7 @@ def _check_make_dir(ctx, vars_: dict[str, str], mdir: str | None, root: str, rel
     if os.path.isabs(ctx.expand(d)):
         p = resolve(ctx, d, root)
         if refuses_run(ctx, p):
-            deny(f"make DIR={d}", ask=(p, "run"))
+            deny(f"{RUN_ROUTE}make DIR={d}", ask=(p, "run"))
     else:
         _check_relative_dir(ctx, d, mdir, root, rel_m)
 
@@ -73,7 +74,7 @@ def _check_relative_dir(ctx, d: str, mdir: str, root: str, rel_m: str | None) ->
     if item is not None:
         # only a DIR that is itself a path gets the ask, never a dotted module name
         path_item = item == d and ("/" in d or ctx.ports.files.exists(os.path.join(base, d)))
-        deny(f"make DIR={item}", ask=(resolve(ctx, item, base), "run") if path_item else None)
+        deny(f"{RUN_ROUTE}make DIR={item}", ask=(resolve(ctx, item, base), "run") if path_item else None)
 
 
 def _relative_inside(ctx, root: str, rel: str) -> bool:
@@ -92,7 +93,7 @@ def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> N
     if not protected(ctx, mdir):
         return
     if not lane_copy(ctx, mdir) and not guard_allowed(ctx, mdir, "run"):   # a listed folder goes on through the checks below
-        deny(f"make in `{mdir}` (not one of this lane's worktrees)", ask=(mdir, "run"))
+        deny(f"{RUN_ROUTE}make in `{mdir}` (not one of this lane's worktrees)", ask=(mdir, "run"))
     _check_make_vars(ctx, vars_)
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)

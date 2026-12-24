@@ -77,6 +77,8 @@ def test_decide(raw, denied):
         assert hook_output["hookEventName"] == "PreToolUse"
         assert hook_output["permissionDecision"] == "deny"
         assert "Rule 6" in hook_output["permissionDecisionReason"]
+        assert "Grep" not in hook_output["permissionDecisionReason"]
+        assert "Glob" not in hook_output["permissionDecisionReason"]
     else:
         assert output == ""
 

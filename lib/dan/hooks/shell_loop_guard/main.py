@@ -8,7 +8,7 @@ anything; every other call goes on unchanged, and so does any call whose input i
 import json
 
 
-REASON = "Rule 6: one plain command per shell call; use the Grep and Glob tools for searches."
+REASON = "Rule 6: one plain command per call, or a script file in your scratchpad."
 
 
 def decide(raw):

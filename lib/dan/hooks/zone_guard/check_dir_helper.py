@@ -1,6 +1,6 @@
 import os
 
-from dan.hooks.words.config import DIR_HELPERS
+from dan.hooks.words.config import DIR_HELPERS, RUN_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.refuses_run import refuses_run
 from dan.hooks.zone_guard.resolve import resolve
@@ -17,4 +17,4 @@ def check_dir_helper(ctx, words, cwd):
         return
     p = resolve(ctx, target, cwd)
     if refuses_run(ctx, p):
-        deny(f"`{tool}` on `{target}`", ask=(p, "run"))
+        deny(f"{RUN_ROUTE}`{tool}` on `{target}`", ask=(p, "run"))

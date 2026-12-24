@@ -1,5 +1,5 @@
 from dan.hooks.zone_guard.orc_git_refusal import orc_git_refusal
-from dan.hooks.words.config import PKG_ROUTE
+from dan.hooks.words.config import LANE_ROUTE, PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.git_write_paths import git_write_paths
 from dan.hooks.zone_guard.holds_zone import holds_zone
@@ -73,7 +73,7 @@ def _lane_paths(ctx, sub, rest, gcwd):
         if not ctx.isfile(p) and holds_zone(ctx, p):
             continue
         if refuses_write(ctx, p):
-            deny(f"git {sub} on `{a}`")
+            deny(f"{LANE_ROUTE}git {sub} on `{a}`")
 
 
 def _workshop_paths(ctx, sub, rest, gcwd):

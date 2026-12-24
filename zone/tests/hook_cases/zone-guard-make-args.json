@@ -92,7 +92,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -105,7 +105,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -118,7 +118,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -131,7 +131,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -157,7 +157,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make in `/home/devlop/fixture/non-lane` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/non-lane (run) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: make in `/home/devlop/fixture/non-lane` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/non-lane (run) to team/guard-allow.toml; it takes effect on your next call.\n"
       },
       {
         "mode": "pretool",
@@ -183,7 +183,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -300,7 +300,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -313,7 +313,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -326,7 +326,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -365,7 +365,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -417,7 +417,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make with ZONE_TEST= (it would let a zone target run other code) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make with ZONE_TEST= (it would let a zone target run other code); run the target without `ZONE_TEST=`\n"
       },
       {
         "mode": "pretool",
@@ -430,7 +430,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make with ZONE_TEST= (it would let a zone target run other code) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make with ZONE_TEST= (it would let a zone target run other code); run the target without `ZONE_TEST=`\n"
       },
       {
         "mode": "pretool",
@@ -443,7 +443,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -469,7 +469,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -482,7 +482,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make with ZONE_TEST= (it would let a zone target run other code) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make with ZONE_TEST= (it would let a zone target run other code); run the target without `ZONE_TEST=`\n"
       },
       {
         "mode": "pretool",
@@ -495,7 +495,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make with ZONE_ROOT= (it would let a zone target run other code) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make with ZONE_ROOT= (it would let a zone target run other code); run the target without `ZONE_ROOT=`\n"
       },
       {
         "mode": "pretool",
@@ -508,7 +508,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make with ZONE_TOOL= (it would let a zone target run other code) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make with ZONE_TOOL= (it would let a zone target run other code); run the target without `ZONE_TOOL=`\n"
       },
       {
         "mode": "pretool",
@@ -521,7 +521,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make with ZONE_TOOL= (it would let a zone target run other code) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make with ZONE_TOOL= (it would let a zone target run other code); run the target without `ZONE_TOOL=`\n"
       },
       {
         "mode": "pretool",
@@ -534,7 +534,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make ZONE=packages/kits/BKit is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make ZONE=packages/kits/BKit is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`.\n"
       },
       {
         "mode": "pretool",
@@ -560,7 +560,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -573,7 +573,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `install` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `install` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -599,7 +599,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `install` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `install` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -612,7 +612,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make with ZONE_TOOL= (it would let a zone target run other code) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make with ZONE_TOOL= (it would let a zone target run other code); run the target without `ZONE_TOOL=`\n"
       },
       {
         "mode": "pretool",
@@ -625,7 +625,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make in `/home/devlop/fixture/non-lane` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/non-lane (run) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: make in `/home/devlop/fixture/non-lane` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/non-lane (run) to team/guard-allow.toml; it takes effect on your next call.\n"
       },
       {
         "mode": "pretool",
@@ -638,7 +638,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make in `/home/devlop/fixture/non-lane` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/non-lane (run) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: make in `/home/devlop/fixture/non-lane` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/non-lane (run) to team/guard-allow.toml; it takes effect on your next call.\n"
       },
       {
         "mode": "pretool",
@@ -651,7 +651,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make with ZONE_TOOL= (it would let a zone target run other code) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make with ZONE_TOOL= (it would let a zone target run other code); run the target without `ZONE_TOOL=`\n"
       },
       {
         "mode": "pretool",
@@ -664,7 +664,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make with ZONE_TEST= (it would let a zone target run other code) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make with ZONE_TEST= (it would let a zone target run other code); run the target without `ZONE_TEST=`\n"
       },
       {
         "mode": "pretool",
@@ -677,7 +677,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make ZONE=packages/kits/BKit is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make ZONE=packages/kits/BKit is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`.\n"
       },
       {
         "mode": "pretool",
@@ -690,7 +690,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make DIR=packages/kits/BKit is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make DIR=packages/kits/BKit is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`.\n"
       },
       {
         "mode": "pretool",
@@ -703,7 +703,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make DIR=/home/devlop/fixture/non-lane is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/non-lane (run) to team/guard-allow.toml; it takes effect on your next call.\n"
+        "stderr": "Zone guard: make DIR=/home/devlop/fixture/non-lane is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/non-lane (run) to team/guard-allow.toml; it takes effect on your next call.\n"
       },
       {
         "mode": "pretool",
@@ -716,7 +716,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -781,7 +781,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make DIR=tests.test_b is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make DIR=tests.test_b is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`.\n"
       },
       {
         "mode": "pretool",
@@ -794,7 +794,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make DIR=tests.test_b is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make DIR=tests.test_b is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`.\n"
       },
       {
         "mode": "pretool",
@@ -807,7 +807,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make DIR=tests.nothing is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make DIR=tests.nothing is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`.\n"
       }
     ]
   },
@@ -853,7 +853,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `install` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `install` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       },
       {
         "mode": "pretool",
@@ -879,7 +879,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: make target `install` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+        "stderr": "Zone guard: make target `install` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)\n"
       }
     ]
   }

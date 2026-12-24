@@ -1,17 +1,31 @@
 from dan.hooks.zone_guard.ask_orc import ask_orc
-from dan.hooks.words.config import CCWUJI_ROUTE, GIT_ROUTE, PKG_ROUTE, TEST_ROUTE
+from dan.hooks.words.config import CCWUJI_ROUTE, GIT_ROUTE, LANE_ROUTE, PKG_ROUTE, RUN_ROUTE, TEST_ROUTE
 from dan.hooks.zone_guard.decide import decide
 from dan.hooks.zone_guard.lead_beat import lead_beat
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.orc_only import orc_only
-from dan.hooks.zone_guard.rule_text import rule_text
+from dan.hooks.zone_guard.proving_route import proving_route
 from dan.hooks.zone_guard.walls import walls
+
+
+def _outside_walls(ctx, why):
+    """The refusal why of a write (LANE_ROUTE) or a run (RUN_ROUTE) outside the lane's walls, and what to do instead."""
+    where = "in another lane's folder" if walls(ctx) else f"outside zone `{ctx.ZONE}`"
+    if why.startswith(RUN_ROUTE):
+        return (f"{why.removeprefix(RUN_ROUTE)} is {where} ({ctx.LANE} lane). Build and test only inside your walls; "
+                f"run tests through `{proving_route(ctx)}`.")
+    why = why.removeprefix(LANE_ROUTE)
+    change = f"A change there goes to {ctx.ORC} as a NOTE naming the file and what it needs."
+    if orc_only(ctx):
+        return (f"{why} belongs to the orchestrator ({ctx.ORC}): the team manifest's orchestrator_owns names it "
+                f"({ctx.LANE} lane). {change}")
+    return f"{why} is {where} ({ctx.LANE} lane). {change}"
 
 
 def _refusal_text(ctx, why):
     """The text printed for the refusal why, by its route; ends with ask_orc's sentence when it has one."""
     ask = ask_orc(ctx, ctx.state.ASK)
-    tail = f" {ask}" if ask else ""   # a path outside the repository's worktrees: how to get it on the allow list
+    tail = f" {ask}" if ask else ""
     if why.startswith(TEST_ROUTE):
         return (f"Test guard ({ctx.LANE} lane): {why[len(TEST_ROUTE):]}. Never re-run a test to be sure: "
                 f"a record that matches is the answer (`make zone-test-status`).{tail}")
@@ -19,16 +33,11 @@ def _refusal_text(ctx, why):
         return f"Zone guard: {why[len(CCWUJI_ROUTE):]}{tail}"
     if why.startswith(PKG_ROUTE):
         return f"Zone guard: {why[len(PKG_ROUTE):]}{tail}"
-    if why.startswith(GIT_ROUTE):   # a zone ref move (zone_ref_move): its own text, not "outside zone"
+    if why.startswith(GIT_ROUTE):
         return f"Zone guard: {why[len(GIT_ROUTE):]}{tail}"
-    if ctx.ORC_ZONE:   # why carries orc_package_refusal's reason and the lane (D587)
-        return f"Zone guard: {why}{tail}"
-    if orc_only(ctx):
-        return (f"Zone guard: {why} belongs to the orchestrator ({ctx.ORC}): the team manifest's "
-                f"orchestrator_owns names it ({ctx.LANE} lane). A change there goes to {ctx.ORC} as a NOTE "
-                f"naming the file and what it needs.{tail}")
-    where = "in another lane's folder" if walls(ctx) else f"outside zone `{ctx.ZONE}`"
-    return f"Zone guard: {why} is {where} ({ctx.LANE} lane). " + rule_text(ctx) + tail
+    if ctx.ORC_ZONE or not why.startswith((LANE_ROUTE, RUN_ROUTE)):
+        return f"Zone guard: {why.removeprefix(LANE_ROUTE).removeprefix(RUN_ROUTE)}{tail}"
+    return f"Zone guard: {_outside_walls(ctx, why)}{tail}"
 
 
 def mode_pretool(ctx, d):

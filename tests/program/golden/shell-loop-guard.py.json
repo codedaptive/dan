@@ -6,7 +6,7 @@
   },
   "": {
     "exit": 0,
-    "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"Rule 6: one plain command per shell call; use the Grep and Glob tools for searches.\"}}\n",
+    "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"Rule 6: one plain command per call, or a script file in your scratchpad.\"}}\n",
     "stderr": ""
   }
 }

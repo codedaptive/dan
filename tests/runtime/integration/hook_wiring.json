@@ -2,7 +2,7 @@
   "zone-outside": [
     2,
     "",
-    "Zone guard: Edit of `{base}/home/devlop/team-example/workcrews/Widget/repo/outside/file` is outside zone `packages/Widget` (Widget lane). You work for the Widget lane, in zone `packages/Widget`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+    "Zone guard: Edit of `{base}/home/devlop/team-example/workcrews/Widget/repo/outside/file` is outside zone `packages/Widget` (Widget lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
   ],
   "env-keyed": [
     0,
@@ -37,7 +37,7 @@
   "process-cwd": [
     2,
     "",
-    "Zone guard: Edit of `{base}/home/devlop/team-example/workcrews/Widget/repo/outside/file` is outside zone `packages/Widget` (Widget lane). You work for the Widget lane, in zone `packages/Widget`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+    "Zone guard: Edit of `{base}/home/devlop/team-example/workcrews/Widget/repo/outside/file` is outside zone `packages/Widget` (Widget lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
   ],
   "damaged-guard": [
     0,

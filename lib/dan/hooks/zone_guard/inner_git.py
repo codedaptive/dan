@@ -1,12 +1,15 @@
 import os
 import re
 
+from dan.hooks.words.config import PKG_ROUTE
+from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.argument_commands import ESCAPE, argument_commands
 from dan.hooks.zone_guard.awk_program import awk_program
 from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.judged_part import judged_part
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.placeholder_program import placeholder_program
+from dan.hooks.zone_guard.read_only_agent import read_only_agent_refusal
 from dan.hooks.zone_guard.runner_arguments import runner_arguments
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.words.substitutions import substitutions
@@ -27,10 +30,8 @@ _NOT_RUNNERS = frozenset("""
 echo printf grep egrep fgrep ggrep cat head tail wc which type whatis apropos ls jq diff cmp column
 cut tr sort uniq nl fold test [ cp mv rm install ln ditto link stat mkdir rmdir touch truncate unlink chmod chown
 """.split())
-# Commands that take message text (`codeteam-land ... -m`, `ccwuji save "notes"`) and never run their arguments as
-# shell lines: codeteam-land's shell lines come from the manifest and team config, ccwuji's verbs are closed tables
-# (ccwuji_verbs). Their arguments are not judged, so a message naming a ccwuji verb after a `;` is not refused.
 _MESSAGE_TAKERS = frozenset(("codeteam-land", "ccwuji"))
+_SAYERS = frozenset(("codeteam", "codeteam2"))
 # The awks: awk_program reads their words as awk, whose braces, `;`, `|` and `>` are data a shell line would not be.
 _AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
 
@@ -41,16 +42,18 @@ def _judge(ctx, program, rest, cwd, envs):
     substitution), which may be git (check_git, with `envs`); else git's words by check_git, by its basename;
     any other program's words are not judged here. With no words after it, it runs no subcommand (`which git`) and
     passes; so does a rewritten word followed by options only, which name
-    no subcommand (`pytest $(git ls-files tests) -q`), and any other program (`stat $A $B`)."""
+    no subcommand (`pytest $(git ls-files tests) -q`), and any other program (`stat $A $B`). A role that runs git
+    read-only is judged first (read_only_agent_refusal, dashed git programs included)."""
     if not rest:
         return
     filled = [*(_FILLED.sub(INPUT, w) for w in rest), INPUT]
     name = os.path.basename(program)
-    if shell_rewrites(program):
-        if all(w.startswith("-") for w in rest):
-            return
-        check_git(ctx, filled, cwd, envs)
-    elif name == "git":
+    guessed = shell_rewrites(program)
+    if guessed and all(w.startswith("-") for w in rest):
+        return
+    if why := read_only_agent_refusal(ctx, program, filled, envs, guessed=guessed):
+        deny(PKG_ROUTE + why)
+    if guessed or name == "git":
         check_git(ctx, filled, cwd, envs)
 
 
@@ -84,9 +87,16 @@ def _refeed(ctx, line, raw, cwd):
         ctx.state.REFEED -= 1
 
 
+def _takes_message(cmd, words):
+    """Whether the arguments of the command `words` (its basename `cmd`) are message text: any of _MESSAGE_TAKERS, or
+    the `say` of one of _SAYERS."""
+    return cmd in _MESSAGE_TAKERS or (cmd in _SAYERS and words[1:2] == ["say"])
+
+
 def inner_git(ctx, cmd, words, cwd, envs):
     """In a lane session, judges the git commands that the command `words` (its basename `cmd`, neither git nor one
-    of _NOT_RUNNERS or _MESSAGE_TAKERS) may run with its arguments (runner_arguments: rg's --pre value only), for a
+    of _NOT_RUNNERS, nor one that takes message text, _takes_message) may run with its arguments
+    (runner_arguments: rg's --pre value only, and never the code another language's interpreter is given), for a
     runner nobody listed (`parallel git branch -D ::: zone/x`). An awk (_AWKS) is judged by awk_program, which reads
     its program as awk, and none of its arguments is judged as below. Each argument is split the way the shell
     splits it, its quotes removed for that reading (argument_commands: quotes and backslashes removed, a
@@ -114,16 +124,17 @@ def inner_git(ctx, cmd, words, cwd, envs):
     a prose argument of another command that reads as such a line (a `--body` text whose later command writes a
     file outside the zone), and another command's two words the shell rewrites (`python3 x.py $A $B`: `$B` read as
     git's subcommand). Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c,
-    perl -e, node -e, osascript, vi -c, gdb -ex), nor are the arguments of codeteam-land and ccwuji
-    (_MESSAGE_TAKERS; check_ccwuji judges ccwuji's verb and flags), nor are the contents of script files (sh do.sh,
-    source x, . x, make -f, awk's -f, --file, -E, --exec, -W file= and -W exec=). awk's literal system(),
+    perl -e, node -e, osascript -e: runner_arguments leaves it out, and judges the interpreter's other arguments), nor
+    are the arguments of codeteam-land and ccwuji (_MESSAGE_TAKERS; check_ccwuji judges ccwuji's verb and flags) and
+    of `codeteam say` and `codeteam2 say` (_SAYERS), which are message text, nor are the contents of script files
+    (sh do.sh, source x, . x, make -f, awk's -f, --file, -E, --exec, -W file= and -W exec=). awk's literal system(),
     `| getline`, and print and printf `>`, `>>`, `|` and `|&` targets are judged; one awk builds at run time, an
     option that loads code (-i, -l) and an `@` load or call are refused (awk_program). Inside an unlisted runner's
     argument, _FILLED makes a brace program INPUT before awk_program reads it (`parallel "awk '{system(...)}' f"`),
     so that program is judged as INPUT, not as awk."""
     if ctx.state.REFEED and words[0] == INPUT:
         placeholder_program(ctx, words[1:], INPUT)
-    if cmd == "git" or cmd in _NOT_RUNNERS or cmd in _MESSAGE_TAKERS or not lane_session(ctx):
+    if cmd == "git" or cmd in _NOT_RUNNERS or _takes_message(cmd, words) or not lane_session(ctx):
         return
     if cmd in _AWKS:
         awk_program(ctx, words, cwd)

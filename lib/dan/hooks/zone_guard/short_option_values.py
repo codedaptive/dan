@@ -1,7 +1,9 @@
 from collections.abc import Iterator
-from string import ascii_letters, punctuation
+from string import ascii_letters
 
-_OPTION_PREFIX = ascii_letters + "".join(c for c in punctuation if c not in "/~.")
+from dan.hooks.zone_guard.punctuation_value import PREFIX_PUNCTUATION
+
+_OPTION_PREFIX = ascii_letters + PREFIX_PUNCTUATION
 
 
 def short_option_values(word: str) -> Iterator[str]:

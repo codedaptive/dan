@@ -15,6 +15,7 @@ from dan.hooks.zone_guard.handed_prefix import handed_prefix
 from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.log import log
+from dan.hooks.zone_guard.read_only_unreadable import read_only_unreadable
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.stdin_file import stdin_file
 from dan.hooks.words.tokens import tokens
@@ -105,7 +106,7 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed):
                  "or quote it")
         judge_substitutions(ctx, cmd, [(cwd, stdin)], packages_only, envs, process)
         if packages_only:
-            if reason := unreadable_staff_line(ctx, cmd, cwd):
+            if reason := read_only_unreadable(ctx) or unreadable_staff_line(ctx, cmd, cwd):
                 deny(PKG_ROUTE + reason)
             log(ctx, "parse_fail_open", cmd[:200].replace("\n", " "))
             return

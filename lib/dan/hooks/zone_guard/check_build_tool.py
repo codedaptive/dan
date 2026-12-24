@@ -1,6 +1,7 @@
 import os
 
 
+from dan.hooks.words.config import RUN_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.refuses_run import refuses_run
 from dan.hooks.zone_guard.resolve import resolve
@@ -19,4 +20,4 @@ def check_build_tool(ctx, words, cwd):
         elif w.startswith("--manifest-path=") or w.startswith("--package-path="):
             where = resolve(ctx, w.split("=", 1)[1], cwd)
     if refuses_run(ctx, where):
-        deny(f"`{tool} {sub}` in `{where}`", ask=(where, "run"))
+        deny(f"{RUN_ROUTE}`{tool} {sub}` in `{where}`", ask=(where, "run"))

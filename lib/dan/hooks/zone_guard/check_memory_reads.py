@@ -6,6 +6,7 @@ from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.words.glob_matches import glob_matches
 from dan.hooks.zone_guard.memory_file_refusal import memory_file_refusal
+from dan.hooks.zone_guard.punctuation_value import punctuation_value
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.session_value import session_value
 from dan.hooks.zone_guard.short_option_values import short_option_values
@@ -17,6 +18,8 @@ def _candidates(word):
         if char == "=":
             yield word[i + 1:]
     yield from short_option_values(word)
+    if (value := punctuation_value(word)) is not None:
+        yield value
 
 
 def _unreadable(ctx, part):

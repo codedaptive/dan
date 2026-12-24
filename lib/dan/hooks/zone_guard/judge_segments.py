@@ -1,3 +1,4 @@
+from dan.hooks.zone_guard.case_patterns import case_patterns
 from dan.hooks.zone_guard.closer_stdins import closer_stdins
 from dan.hooks.zone_guard.function_bodies import function_bodies
 from dan.hooks.zone_guard.group_redirects import group_redirects
@@ -23,9 +24,11 @@ def judge_segments(ctx, toks, cwd, stdin, judge):
     order, through `judge(segment, cwd, stdin)`, which raises on a refusal and returns the folder the shell is in
     after the segment. Each segment is judged with its leading shell keywords stripped, except noglob, which
     strip_prefix reads as a wrapper (strip_keywords: `then rm f` is judged as `rm f`); a segment left empty is skipped,
-    and stays in the lists walked beside segments() so they stay aligned by index. The inner command of each of its
-    process substitutions (process_substitution) is judged too, from the same folder, with stdin None. Each segment
-    is judged under each of its other_readings too, and under each stdin it may have before its own redirects, which
+    and stays in the lists walked beside segments() so they stay aligned by index. A segment that is only a case header
+    or pattern list (case_patterns) runs nothing: it is judged as an empty command, which refuses nothing and leaves
+    the folder as it is, but gives `judge` the folder and stdins a `$( )` in it runs under. The inner command of each
+    of its process substitutions (process_substitution) is judged too, from the same folder, with stdin None. Each
+    segment is judged under each of its other_readings too, and under each stdin it may have before its own redirects, which
     stdin_file reads inside `judge`:
     - inside brace groups or subshells with a stdin redirect after their closing bracket (group_redirects), that
       redirect, read from the folder the shell was in when the group started; an inner group's wins over an outer's;
@@ -47,13 +50,16 @@ def judge_segments(ctx, toks, cwd, stdin, judge):
     (judge_unquoted_substitutions), from the folder it starts in."""
     extra = closer_stdins(ctx, toks, cwd)
     segs = segments(toks)
-    starts = []     # the folder each segment starts in
-    for seg, groups, piped, body in zip(segs, group_redirects(toks), piped_segments(toks), function_bodies(toks)):
+    starts = []
+    for seg, groups, piped, body, pattern in zip(segs, group_redirects(toks), piped_segments(toks),
+                                                 function_bodies(toks), case_patterns(toks)):
         starts.append(cwd)
         seg = strip_keywords(seg)
         if not seg:
             continue
-        group = None    # stays None only when no group around seg has a stdin redirect
+        if pattern:
+            seg = []
+        group = None
         for first, redirects in groups:
             group = stdin_file(ctx, redirects, starts[first], group)
         for inner in process_substitution(seg):

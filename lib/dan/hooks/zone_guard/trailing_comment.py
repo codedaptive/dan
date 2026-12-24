@@ -1,13 +1,25 @@
-import re
-
-# A `#` at the start of the text or right after a space, tab, newline, shell operator character (`; & | ( ) < >`)
-# or a backtick: every place bash starts a word, and so may start a comment.
-_COMMENT = re.compile(r"(?:^|[ \t\n;&|()<>`])#")
+from collections.abc import Iterator
 
 
 def trailing_comment(cmd: str) -> bool:
-    """True when `cmd` holds a `#` that may start a comment: at the start of the text or right after a space, tab,
-    newline, `;`, `&`, `|`, `(`, `)`, `<`, `>` or a backtick, whatever quotes, escapes, `$'...'`, `$(`, `${` or
-    here-docs stand around it. check_command asks only about a line tokens() could not read, whose quoting the guard
-    cannot trust, so a `#` that is really inside quotes counts too: that refuses more, never less."""
-    return bool(_COMMENT.search(cmd))
+    """Whether an unreadable line has an unquoted `#` at the start of a shell word."""
+    chars = iter(cmd)
+    previous = " "
+    for char in chars:
+        if char == "#" and previous in " \t\n;&|()<>`":
+            return True
+        if char == "\\":
+            next(chars, None)
+        elif char in "'\"":
+            _skip_quoted(chars, char, escapes=char == '"' or previous == "$")
+        previous = char
+    return False
+
+
+def _skip_quoted(chars: Iterator[str], quote: str, escapes: bool) -> None:
+    """Consume through the closing quote, or the rest of the line if it never closes."""
+    for char in chars:
+        if char == quote:
+            return
+        if escapes and char == "\\":
+            next(chars, None)
