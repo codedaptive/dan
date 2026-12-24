@@ -19,7 +19,7 @@ After 5 nudges in an hour for the same session it stops nudging it and sends Bob
 Log: codeteam/scratchpad/continue.log.
 State: codeteam/run/continue-state.json (per session: nudge record and any `unknown_owner`).
 """
-import os
+from dataclasses import replace
 from pathlib import Path
 
 from dan.screen import reader as screen_mod          # noqa: E402
@@ -29,13 +29,29 @@ from codeteam2.program import open_team as Team  # noqa: E402
 
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
+from dan.manifest import reader
+from dan.manifest.runtime import runtime_settings
 from dan.ports.session import ContinuePorts
 from dan.runtime import continue_tool
 
 
+def _herdr_sessions(files: LocalFiles, root: Path) -> list[str]:
+    sessions = set()
+    for path in files.glob(root / "teams", "*.toml"):
+        try:
+            m = reader.loads(files.read_text(path))
+            settings = runtime_settings(m.get("v2", {}), m.get("session_cache_ttl", "1h"))
+        except Exception:
+            continue
+        sessions.add(settings["herdr_session"])
+    return sorted(sessions)
+
+
 def continue_sessions(root: Path, argv: list[str]) -> None:
-    ports = ContinuePorts(files=LocalFiles(), clock=SystemClock(), home=root, log=root / "scratchpad/continue.log",
-                          state=root / "run/continue-state.json", session=os.environ.get("HERDR_SESSION", "codeteam"),
+    files = LocalFiles()
+    ports = ContinuePorts(files=files, clock=SystemClock(), home=root, log=root / "scratchpad/continue.log",
+                          state=root / "run/continue-state.json", session="",
                           plain=screen_mod.plain, prompt=screen_mod.PROMPT, draft=screen_mod.draft,
                           open_team=Team, open_panes=Herdr, identity_refused=identity_refused)
-    continue_tool.main(ports)
+    for session in _herdr_sessions(files, root):
+        continue_tool.main(replace(ports, session=session))
