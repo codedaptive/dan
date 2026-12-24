@@ -316,13 +316,17 @@ def test_withdraw_guard(landing_case, monkeypatch, held):
 
 @pytest.mark.parametrize("grouped", [True, False])
 @pytest.mark.parametrize("step", ["land-change", "land-verdict"])
-def test_refused_publish_resets_to_new_origin(landing_case, monkeypatch, grouped, step):
+@pytest.mark.parametrize("position,reset_commit", [("new-origin", "new-origin"), (None, "reset-commit")])
+def test_refused_publish_resets_to_new_origin(landing_case, monkeypatch, grouped, step, position, reset_commit):
+    from dan.model.publish_unmoved import PublishUnmoved
+
     ports, team = landing_case
-    refused = SimpleNamespace(position="new-origin")
+    refused = PublishUnmoved("main", "old-origin", position, "origin moved")
     monkeypatch.setattr(single.gate, "publish", lambda *a, **kw: ([], refused, None))
-    reset = Mock()
+    reset = Mock(return_value=reset_commit)
     monkeypatch.setattr(single.publication_reset, "reset_landing", reset)
     monkeypatch.setattr(single.checks_owed, "file_placeless", Mock())
+    monkeypatch.setattr(ports, "emit", Mock())
     member = dict(zone="app", change_id="A")
     rec = {"batch": [member, dict(zone="web", change_id="B")]} if grouped else member
     with pytest.raises(SystemExit) as exc:
@@ -331,7 +335,11 @@ def test_refused_publish_resets_to_new_origin(landing_case, monkeypatch, grouped
         else:
             single.publish_landing(ports, team, "A", rec, team.repo, step)
     assert exc.value.code == 3
-    reset.assert_called_once_with(ports, team, rec, team.repo, origin="new-origin", step=step)
+    reset.assert_called_once_with(ports, team, rec, team.repo, origin=position, step=step)
+    (text,), kwargs = ports.emit.call_args
+    assert kwargs["file"] is ports.stderr()
+    assert f"integration reset to {reset_commit}" in text
+    assert "reset to None" not in text
 
 
 @pytest.mark.parametrize("how", ["stamp", "sets-file", "sets-file-stamp", "head-partner"])
