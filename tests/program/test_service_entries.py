@@ -2,6 +2,7 @@
 """Background commands and hooks run in their own interpreter, including deferred imports."""
 import json
 import shlex
+import shutil
 
 import pytest
 
@@ -33,6 +34,21 @@ def test_periodic_command(tmp_path, launch, entry, output):
         assert "herdr:" in (script.parents[1] / "scratchpad/continue.log").read_text()
 
 
+@pytest.fixture(scope="module")
+def forwarder(tmp_path_factory):
+    tool = tmp_path_factory.mktemp("forwarder")
+    (tool / "bin").mkdir()
+    shutil.copy2(ROOT / "bin/codeteam-mail-forward", tool / "bin/codeteam-mail-forward")
+    shutil.copytree(ROOT / "lib/dan", tool / "lib/dan",
+                    ignore=shutil.ignore_patterns("__pycache__", "tests", "contracts"))
+    (tool / "bin/dan").symlink_to("../lib/dan")
+    (tool / "v2/bin").mkdir(parents=True)
+    note = tool / "v2/bin/codeteam2"
+    note.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$NOTES"\n')
+    note.chmod(0o755)
+    return tool / "bin/codeteam-mail-forward"
+
+
 @pytest.mark.parametrize("entry,hosts,output,exit_code,log_text,place,ssh_calls", [
     pytest.param({"to": "absent"}, {}, "", 0,
                  "no machine for sample.json (absent), left in place", "sample.json", 0, id="no-machine"),
@@ -40,10 +56,10 @@ def test_periodic_command(tmp_path, launch, entry, output):
                  "", None, 1, id="no-program"),
     pytest.param({"to": "m1", "program": "recorder", "args": ["say", "x"]},
                  {"m1": {"ssh": "host1"}}, "-> team sample (FAILED)", 1,
-                 "FORWARD FAILED on m1 sample.json (moved to refused/; the loop there retries it)",
-                 "refused/sample.json", 1, id="failed"),
+                 "FORWARD FAILED on m1 sample.json (kept; retried next run)",
+                 "sample.json", 1, id="failed"),
 ])
-def test_forwarder(tmp_path, launch, entry, hosts, output, exit_code, log_text, place, ssh_calls):
+def test_forwarder(tmp_path, launch, forwarder, entry, hosts, output, exit_code, log_text, place, ssh_calls):
     box = tmp_path / ".local/state/codeteam/mail-outbox"
     box.mkdir(parents=True)
     (box / "sample.json").write_text(json.dumps(entry))
@@ -59,8 +75,8 @@ def test_forwarder(tmp_path, launch, entry, hosts, output, exit_code, log_text, 
     recorder = tmp_path / "recorder"
     recorder.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(marker))}\n")
     recorder.chmod(0o755)
-    result = launch(ROOT / "bin/codeteam-mail-forward",
-                    env={"PATH": f"{stubs}:/usr/bin:/bin", "PYTHONPATH": ""})
+    notes = tmp_path / "notes"
+    result = launch(forwarder, env={"PATH": f"{stubs}:/usr/bin:/bin", "PYTHONPATH": "", "NOTES": str(notes)})
     assert result.returncode == 0
     log = tmp_path / ".local/state/codeteam-mail-forward/forward.log"
     logged = log.read_text() if log.exists() else ""
@@ -69,6 +85,7 @@ def test_forwarder(tmp_path, launch, entry, hosts, output, exit_code, log_text, 
     assert [p.name for p in (box / "refused").glob("*")] == (["sample.json"] if place == "refused/sample.json" else [])
     assert (calls.read_text().splitlines().count("host1") if calls.exists() else 0) == ssh_calls
     assert not marker.exists()
+    assert not notes.exists()
 
 
 def test_runtime_mail(tmp_path, launch):
