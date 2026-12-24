@@ -19,13 +19,8 @@ _FILLED = re.compile(r"\{[^{}]*\}")
 # A `{...}` the shell runs commands in: a brace group (`{` is a group only as its own word, so followed by a blank),
 # or a `{...}` holding a separator or a substitution (`{a;git ...}`, `{a $(git ...)}`). _FILLED makes each INPUT.
 _GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
-# Commands that print, search, compare, copy, describe, make or change the files their arguments name and never run
-# them: lanes search and print prose about git all the time (`echo git branch -D x`), so their arguments are not
-# judged. sed, perl and find are left out: they can run a command; so are less and more (macOS more is less: its `+`
-# and `!` commands), man (its -P pager) and rsync (its -e shell command). rg runs only its --pre value
-# (runner_arguments). awk's words are read as awk, not as shell lines (_AWKS).
 _NOT_RUNNERS = frozenset("""
-echo printf grep egrep fgrep ggrep cat head tail wc which type whatis apropos ls jq diff cmp column
+echo printf grep egrep fgrep ggrep pgrep cat head tail wc which type whatis apropos ls jq diff cmp column
 cut tr sort uniq nl fold test [ cp mv rm install ln ditto link stat mkdir rmdir touch truncate unlink chmod chown
 """.split())
 # Commands that take message text (`codeteam-land ... -m`, `ccwuji save "notes"`) and never run their arguments as
