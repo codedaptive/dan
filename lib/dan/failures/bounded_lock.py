@@ -21,6 +21,8 @@ def _holder_pid(text: str) -> int | None:
 @contextmanager
 def bounded_lock(files, clock, path: FilePath, *, log: FilePath, bound: float = LOCK_WAIT_BOUND,
                  mode: int = 0o600, follow: bool = True, truncate: bool = False) -> Iterator[int]:
+    if truncate and not follow:
+        raise ValueError("truncate requires a writable, following lock")
     token = files.lock(path, timeout=bound, mode=mode, follow=follow)
     timed_out = token is None
     if timed_out:
@@ -29,8 +31,11 @@ def bounded_lock(files, clock, path: FilePath, *, log: FilePath, bound: float = 
         except FileError:
             text = ""
         pid = _holder_pid(text)
-        append_fault(files, clock, log, tool="ccdan", version="", reason="lock-wait",
-                     folder=str(path) if pid is None else f"{path} pid {pid}", minutes_lost=bound / 60)
+        try:
+            append_fault(files, clock, log, tool="ccdan", version="", reason="lock-wait",
+                         folder=str(path) if pid is None else f"{path} pid {pid}", minutes_lost=bound / 60)
+        except OSError:
+            pass
         token = files.lock(path, mode=mode, follow=follow, truncate=truncate)
     try:
         if truncate and not timed_out:

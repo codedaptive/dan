@@ -3,7 +3,7 @@ import re
 from collections.abc import Iterable
 
 
-SUMMARY = re.compile(r"^zone-test: (?:PASS|FAIL|HUNG|BROKEN|REFUSED) \(exit .*?\); record (\S+)\s*$", re.M)
+SUMMARY = re.compile(r"^zone-test: (?:PASS|NO TESTS|FAIL|HUNG|BROKEN|REFUSED) \(exit .*?\); record (\S+)\s*$", re.M)
 
 
 def record_paths(text: str) -> list[str]:
