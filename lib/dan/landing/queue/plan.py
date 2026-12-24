@@ -92,10 +92,9 @@ def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_to
     if not scripts:
         return []
     selected = None if files is None else ports.reaching_tests(tree, folder, files, docs)
-    top = [name for name in scripts if "/" not in name]
-    reached_top = top if selected is None else [name for name in top if str(Path(folder) / name) in selected]
-    narrowed = selected is not None and (not top or reached_top != top)
-    chosen = reached_top if narrowed else scripts
+    reached = scripts if selected is None else [name for name in scripts if str(Path(folder) / name) in selected]
+    narrowed = reached != scripts
+    chosen = reached if narrowed else scripts
     if not chosen:
         return []
     commands = _repo_commands(folder, chosen, all_pytest)
