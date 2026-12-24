@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 
@@ -22,12 +23,12 @@ def test_make_tingclean_and_clean(tmp_path):
         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
     }
     assert not {"MAKEFILES", "CODETEAM_HOME", "ZONE_TOOL", "PYTHONPATH"} & env.keys()
-    checkouts = [tmp_path / name for name in ("A", "B", "C", "D", "E", "F")]
+    checkouts = [tmp_path / name for name in ("A", "B", "C", "D", "E", "F", "G", "H", "I")]
     for checkout in checkouts:
         checkout.mkdir()
         subprocess.run(["git", "init", "-q", str(checkout)], env=env, check=True, capture_output=True, timeout=20)
 
-    a, b, c, d, e, f = checkouts
+    a, b, c, d, e, f, g, h, i = checkouts
     ting_ignore = "# Ting data files — local to each machine, not for committing; `*` ignores this folder, this file included.\n*\n".encode()
     child = subprocess.Popen([sys.executable, "-c", "pass"], env=env)
     assert child.wait(timeout=20) == 0
@@ -144,3 +145,49 @@ def test_make_tingclean_and_clean(tmp_path):
     assert not (e / "target").exists()
     assert {p.name: p.read_bytes() for p in (e / ".ccting").iterdir()} == kept
     assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}"]
+
+    tables = ("_storagekit_audit", "_storagekit_blobs", "_storagekit_migrations", "edge_overrides", "edges", "files",
+              "hidden_totals", "name_segment_vocab", "nodes", "path_tombstones", "project_metadata",
+              "reference_overrides", "search_lengths", "search_terms", "synthesis_inputs", "unresolved_refs")
+    for checkout, names in ((g, ("users",)), (h, tables), (i, tables)):
+        (checkout / ".ccting").mkdir()
+        (checkout / ".ccting/.gitignore").write_bytes(ting_ignore)
+        db = sqlite3.connect(checkout / ".ccting/ccting.db")
+        for name in names:
+            db.execute(f'CREATE TABLE "{name}" (id INTEGER)')
+        db.commit()
+        db.close()
+
+    foreign_db = (g / ".ccting/ccting.db").read_bytes()
+    foreign_idle = make(g, "tingclean")
+    assert foreign_idle.returncode != 0
+    assert "not proven" in foreign_idle.stderr
+    assert (g / ".ccting/ccting.db").read_bytes() == foreign_db
+    assert (g / ".ccting/.gitignore").read_bytes() == ting_ignore
+    assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}"]
+
+    idle_size = (h / ".ccting/ccting.db").stat().st_size
+    idle = make(h, "tingclean")
+    assert idle.returncode == 0, idle.stderr
+    assert f"tingclean: {idle_size} bytes reclaimed from {h / '.ccting'}" in idle.stdout
+    assert not (h / ".ccting/ccting.db").exists()
+    assert (h / ".ccting/.gitignore").read_bytes() == ting_ignore
+    assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}"]
+
+    held_path = i / ".ccting/ccting.db"
+    held_bytes = held_path.read_bytes()
+    holder = subprocess.Popen(
+        [sys.executable, "-u", "-c", "import sys; f = open(sys.argv[1], 'rb'); print('ready'); sys.stdin.read()",
+         str(held_path)], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    try:
+        assert holder.stdout.readline().strip() == "ready"
+        held = make(i, "tingclean")
+        assert held.returncode != 0
+        assert "open" in held.stderr
+        assert held_path.read_bytes() == held_bytes
+        assert (i / ".ccting/.gitignore").read_bytes() == ting_ignore
+        assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}"]
+    finally:
+        holder.terminate()
+        holder.communicate(timeout=20)

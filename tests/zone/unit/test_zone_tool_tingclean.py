@@ -22,7 +22,11 @@ from dan.zone.cmd_tingclean import cmd_tingclean
     "unreadable-writer",
     "writer-becomes-unreadable",
     "plain-gitignore",
-    "no-writer",
+    "idle-ting",
+    "idle-foreign-schema",
+    "idle-sqlite-fails",
+    "idle-held",
+    "idle-lsof-unknown",
     "base-clone",
     "base-clone-no-index",
 ])
@@ -40,7 +44,26 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             p.files.write(index / "writer.pid", "garbage")
         return 0, Result(1, stderr=b"remove failed deliberately") if case == "remove-fails" else Result(0)
 
-    p.proc.programs["ting-stub"] = ting
+    def lsof(call):
+        calls.append(call.argv)
+        if case == "idle-held":
+            return 0, Result(0, stdout=b"4242\n")
+        if case == "idle-lsof-unknown":
+            return 0, Result(1, stderr=b"lsof could not inspect files")
+        return 0, Result(1)
+
+    def sqlite(call):
+        calls.append(call.argv)
+        if case == "idle-sqlite-fails":
+            return 0, Result(1, stderr=b"database error")
+        if case == "idle-foreign-schema":
+            return 0, Result(0, stdout=b"users\n")
+        return 0, Result(0, stdout=(b"_storagekit_audit\n_storagekit_blobs\n_storagekit_migrations\n"
+                                    b"edge_overrides\nedges\nfiles\nhidden_totals\nname_segment_vocab\nnodes\n"
+                                    b"path_tombstones\nproject_metadata\nreference_overrides\nsearch_lengths\n"
+                                    b"search_terms\nsynthesis_inputs\nunresolved_refs\n"))
+
+    p.proc.programs.update({"ting-stub": ting, "lsof": lsof, "sqlite3": sqlite})
     pid = 70888
     if case in ("live-writer", "foreign-writer"):
         p.proc.programs["writer"] = lambda call: (1000, Result(0))
@@ -64,7 +87,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             "ccting-search-extra": "extra", "ccting.db.bak": "backup", "notes": "notes",
             ".gitignore": "*" if case == "plain-gitignore" else ting_ignore,
         })
-        if case == "no-writer":
+        if case.startswith("idle-"):
             p.files.remove(index / "writer.pid")
         fake_tree(p.files, root, {"outside-file": "protected"})
         p.files.symlink(index / "ccting-search-link.db", root / "outside-file")
@@ -80,11 +103,19 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
 
     result = checkout.run(cmd_tingclean)
     no_call = ("absent-index", "foreign-writer", "symlinked-index", "unresolved-root", "base-clone",
-               "base-clone-no-index", "unreadable-writer", "plain-gitignore", "no-writer")
-    expected_calls = [] if case in no_call else [("ting-stub", "project", "remove", str(root))]
+               "base-clone-no-index", "unreadable-writer", "plain-gitignore")
+    if case.startswith("idle-"):
+        expected_calls = [("lsof", "-t", "--", str(index / "ccting.db"), str(index / "ccting.db-shm"),
+                           str(index / "ccting.db-wal"))]
+        if case not in ("idle-held", "idle-lsof-unknown"):
+            expected_calls.append(("sqlite3", f"file:{index / 'ccting.db'}?mode=ro&immutable=1",
+                                   "select name from sqlite_master where type='table'"))
+    else:
+        expected_calls = [] if case in no_call else [("ting-stub", "project", "remove", str(root))]
     assert calls == expected_calls
     if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root", "unreadable-writer", "base-clone",
-                "foreign-writer", "writer-becomes-unreadable", "plain-gitignore", "no-writer"):
+                "foreign-writer", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
+                "idle-sqlite-fails", "idle-held", "idle-lsof-unknown"):
         assert result.returncode != 0
         if case == "live-writer":
             assert str(pid) in result.stderr and "still running" in result.stderr
@@ -95,15 +126,19 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             assert str(index) in result.stderr
         elif case == "unresolved-root":
             assert "no repository" in result.stderr
-        elif case in ("unreadable-writer", "foreign-writer", "plain-gitignore", "no-writer"):
+        elif case in ("unreadable-writer", "foreign-writer", "plain-gitignore", "idle-foreign-schema", "idle-sqlite-fails"):
             assert "not proven" in result.stderr
+        elif case == "idle-held":
+            assert "open" in result.stderr
+        elif case == "idle-lsof-unknown":
+            assert "cannot tell" in result.stderr
         elif case == "writer-becomes-unreadable":
             assert str(index / "writer.pid") in result.stderr and "cannot be read" in result.stderr
         else:
             assert str(root) in result.stderr
     else:
         assert result.returncode == 0
-        expected_bytes = 0 if case in ("absent-index", "base-clone-no-index") else 521
+        expected_bytes = 0 if case in ("absent-index", "base-clone-no-index") else 9 if case == "idle-ting" else 521
         assert result.stdout.strip() == f"tingclean: {expected_bytes} bytes reclaimed from {index}"
         if case == "base-clone-no-index":
             assert result.stdout == f"tingclean: 0 bytes reclaimed from {index}\n"
@@ -123,13 +158,14 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         assert p.files.link_target(index / "ccting-search-link.db") == str(root / "outside-file")
         assert p.files.read_text(root / "outside-file") == "protected"
         kept = case in ("live-writer", "foreign-writer", "remove-fails", "unresolved-root", "unreadable-writer",
-                        "base-clone", "writer-becomes-unreadable", "plain-gitignore", "no-writer")
+                        "base-clone", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
+                        "idle-sqlite-fails", "idle-held", "idle-lsof-unknown")
         for name, content in (("ccting.db", "1234"), ("ccting.db-wal", "123"), ("ccting.db-shm", "12")):
             assert p.files.exists(index / name) is kept
             if kept:
                 assert p.files.read_text(index / name) == content
-        assert p.files.exists(index / "writer.pid") is (kept and case != "no-writer")
-        if kept and case != "no-writer":
+        assert p.files.exists(index / "writer.pid") is (kept and not case.startswith("idle-"))
+        if kept and not case.startswith("idle-"):
             expected_writer = "garbage" if case == "writer-becomes-unreadable" else writer.ljust(512)
             assert p.files.read_text(index / "writer.pid") == expected_writer
 
