@@ -1,12 +1,15 @@
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.alias_chain import alias_chain
 from dan.hooks.zone_guard.config_alias import config_alias
+from dan.hooks.zone_guard.git_am_args import git_am_args
 from dan.hooks.zone_guard.git_apply_args import git_apply_args
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.option_aliases import config_includes, option_aliases, sets_alias
 from dan.hooks.zone_guard.read_only_seat import read_only_seat
 from dan.hooks.zone_guard.unread_diff_refused import unread_diff_refused
 from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
+
+_PATCH_READERS = {"apply": git_apply_args, "am": git_am_args}
 
 
 def _unread_config_env(name: str, unknown: list[str]) -> None:
@@ -72,7 +75,8 @@ def _inspect(chain, subcommand, reading, includes, unknown, refuse_shell, staff_
         if reading and includes:
             _unread_config_env(words[0], includes)
         if words[0] in GIT_BUILTINS:
-            return git_apply_args(words[1:]) if words[0] == "apply" else None
+            reader = _PATCH_READERS.get(words[0])
+            return reader(words[1:]) if reader else None
         _check_unknown(words[0], unknown, reading, staff_envs)
         if refuse_shell and words[0].startswith("!"):
             deny(f"git `{subcommand}` runs a `!` alias the guard cannot follow: use git apply FILE")
