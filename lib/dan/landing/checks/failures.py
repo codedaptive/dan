@@ -8,7 +8,7 @@ from dan.landing.checks.bare_test_id import bare_test_id
 from dan.landing.checks.rerun_ran_ids import rerun_ran_ids
 from dan.landing.checks.tool_fault import ToolFault
 from dan.landing.folders.failed_ids import failed_ids
-from dan.landing.landing.file_tests import file_tests
+from dan.landing.landing.file_test_steps import file_test_steps
 from dan.landing.landing.roots import lane_rec
 from dan.landing.landing.steps import step_results
 from dan.landing.landing.workspace import team_env
@@ -72,7 +72,7 @@ def _test_commands(ports: LandingPorts, team: Team, name: str, command: str, tes
     by_file: dict[str, list[str]] = {}
     for test in tests:
         by_file.setdefault(bare_test_id(test).partition("::")[0], []).append(test)
-    commands = file_tests(ports, team, zone, "land", by_file)
+    commands = file_test_steps(ports, team, zone, "land", by_file)
     for ids, (_, cmd) in zip(by_file.values(), commands, strict=True):
         yield cmd, ids
 

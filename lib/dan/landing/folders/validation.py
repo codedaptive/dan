@@ -15,7 +15,7 @@ from dan.landing.folders.roots import missing_root_files
 from dan.landing.folders.selected_nothing_cause import selected_nothing_cause
 from dan.landing.folders.timings import zit_log_lines, zit_slow_tests
 from dan.landing.landing.checks import zone_tests
-from dan.landing.landing.file_tests import file_tests
+from dan.landing.landing.file_test_steps import file_test_steps
 from dan.landing.landing.refusal_notice import refusal_notice
 from dan.landing.landing.roots import lane_rec, test_folder, test_folders
 from dan.landing.landing.steps import no_check_judge, run_steps
@@ -84,7 +84,7 @@ def zit_passes(
     Orc's unowned roots exclude validation folders. Each lack (_could_not_start) fails with `base leg could not start`
     when files are supplied, otherwise `could not start`. failed receives ids only if every failed step names tests."""
     if files is not None:
-        steps = file_tests(ports, team, zone, "post", files)
+        steps = file_test_steps(ports, team, zone, "post", files)
     else:
         steps = zone_zit_steps(ports, team, folder, zone)
     if not steps:

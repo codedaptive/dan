@@ -6,7 +6,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.adapters.files import LocalFiles
 from dan.fakes.team import RequestTeam
 from dan.model.errors import JjError, WujiRefused
@@ -14,6 +13,7 @@ from dan.model.release_result import ReleaseResult
 from dan.landing.folders.set_command import cmd_set
 from dan.landing.folders.sets import end_set
 from dan.landing.land_files import SETS_FILE
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize("concurrent", [False, True])

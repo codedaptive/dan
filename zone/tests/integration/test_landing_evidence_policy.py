@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.testing.landing_folders import finished  # noqa: F401
 from dan.landing.queue import units
 from dan.landing.recheck import runner
 from dan.landing.review import orders
@@ -14,6 +13,7 @@ from dan.model.process import Result
 from dan.paths.env_name import env_name
 from dan.testing.landing_review import review_case
 from dan.testing.validation import validation_inputs
+from tests.unit.landing_cases import finished  # noqa: F401
 
 
 @pytest.mark.parametrize("enabled", [True, False])

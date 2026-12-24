@@ -5,12 +5,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.landing.approval.storage import approved_commit, save_approval
 from dan.landing.approval.verify import standing_approval
 from dan.landing.documents.squash import cmd_docs_land
 from dan.landing.landing import documentation, membership
 from dan.landing.landing.integration import zone_squash_commit
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 KEY = "docs:docs-follow-107"
 SQUASH = ["squash", "orc", "--only", "rwt-docs-follow-107", "--message=docs: land docs-follow-107"]

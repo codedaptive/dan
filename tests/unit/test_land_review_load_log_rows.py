@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import dan.landing.validation.log as subject
 import pytest
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 def test_missing_log_has_no_rows(ports, tmp_path):

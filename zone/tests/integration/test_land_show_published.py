@@ -8,7 +8,7 @@ from dan.landing.approval.inspect import cmd_show
 from dan.landing.records.lines import append_row
 from dan.model.errors import JjError
 from dan.paths.landing import PUBLISHED_FILE
-from dan.testing.landing_folders import landing_case  # noqa: F401
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize("case", [

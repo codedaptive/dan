@@ -18,8 +18,8 @@ from dan.landing.landing import verdict
 from dan.landing.landing.membership import landing_members
 from dan.landing.review.findings import all_findings
 from dan.model.process import Result
-from dan.testing.base_red_case import base_red_case  # noqa: F401
-from dan.testing.landing_folders import landing_case  # noqa: F401
+from tests.unit.landing_cases import base_red_case  # noqa: F401
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize("case,rerun_result,expected_count", [

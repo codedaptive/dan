@@ -8,7 +8,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.landing.findings.store import change_finding
 from dan.landing.land_files import LANDING_FILE, OWED_FILE
 from dan.landing.positions import guard
@@ -24,6 +23,7 @@ from dan.landing.review import conflicts
 from dan.landing.validation import checkout, promotion, services
 from dan.landing.validation import runner as validation
 from dan.testing.validation import validation_inputs
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.fixture

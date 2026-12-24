@@ -9,7 +9,7 @@ import dan.landing.validation.reruns as subject
 import pytest
 from dan.landing.validation import log as validation_log
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 @pytest.mark.parametrize("v55", [False, True])

@@ -5,13 +5,13 @@ import json
 
 import pytest
 
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.landing.land_files import FIXES_FILE
 from dan.landing.publication import followups
 from dan.landing.review.closure import close_fixes
 from dan.paths.landing import PUBLISHED_FILE
 from dan.testing.wujiflow import fake_workflow
 from dan.wujiflow.api import Workflow
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.fixture

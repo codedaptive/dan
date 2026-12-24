@@ -8,10 +8,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.landing.approval import accept, fold, inspect, preview, returns, send_back, squash, storage, withdraw
 from dan.landing.landing import integration
 from dan.model.errors import JjError
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize(

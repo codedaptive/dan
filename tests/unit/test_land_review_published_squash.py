@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import dan.landing.review.publications as subject
 import pytest
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 @pytest.mark.parametrize("rows, change, expected, named", [

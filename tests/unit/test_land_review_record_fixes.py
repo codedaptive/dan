@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import dan.landing.review.fixes as subject
 import pytest
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 @pytest.fixture
