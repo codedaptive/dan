@@ -103,7 +103,7 @@ def test_make_tingclean_guards(tingclean, guard_checkouts):
     replacement_bytes = (tmp_path / "foreign.db").read_bytes()
     replaced = make(o, "tingclean")
     assert replaced.returncode != 0
-    assert "changed" in replaced.stderr or "replaced" in replaced.stderr
+    assert "changed" in replaced.stderr
     assert "no longer registered" in replaced.stderr and "register it again" in replaced.stderr
     assert (o / ".ccting/ccting.db").read_bytes() == replacement_bytes
     assert (o / ".ccting/.gitignore").read_bytes() == replacement_before[".gitignore"]

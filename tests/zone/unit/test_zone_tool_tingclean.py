@@ -184,10 +184,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
                     expected_calls.append(lsof_argv if idle else (*lsof_argv, str(index / "writer.pid")))
                     if case != "reopen-held":
                         expected_calls.append(schema_argv)
-    if case in ("replace-during-remove", "new-file-during-remove", "changed-during-remove"):
-        assert calls in (expected_calls, expected_calls[:-1])
-    else:
-        assert calls == expected_calls
+    assert calls == expected_calls
     if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root", "unreadable-writer", "base-clone",
                 "foreign-writer", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
                 "idle-sqlite-fails", "idle-held", "idle-lsof-unknown", "idle-remove-fails", "writer-no-db",
