@@ -34,7 +34,7 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. A line marked HELD O
         "a request the join moved 3 or more times; ask its lane why it keeps moving and whether to land it now. "
         "OLD LEAD: a lead started over 4 h ago; ask its lane whether it is stuck and whether to split its request. "
         "BRANCHES: find whose they are; finished work's branches go (here and on GitHub); live work's are copied "
-        "hourly to refs/backup/* on GitHub, never pushed to its branches. Lines: ")
+        "hourly to refs/backup/* on the backup mirror, never pushed to its branches. Lines: ")
 
 WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
          "TEAM IDLE WITH WORK", "SQUASH HELD",
