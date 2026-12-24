@@ -13,7 +13,7 @@ from dan.zone.cmd_tingclean import cmd_tingclean
     "absent-index",
     "dead-writer",
     "live-writer",
-    "foreign-writer",
+    "foreign-writer", "foreign-dead-writer",
     "second-run",
     "remove-fails",
     "git-root",
@@ -83,7 +83,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
 
     def lsof(call):
         calls.append(call.argv)
-        if case in ("idle-held", "reopen-held"):
+        if case == "idle-held" or (case == "reopen-held" and ("ting-stub", "project", "remove", str(root)) in calls):
             return 0, Result(0, stdout=b"4242\n")
         if case == "idle-lsof-unknown":
             return 0, Result(1, stderr=b"lsof could not inspect files")
@@ -113,7 +113,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         fake_tree(p.files, root / "external", {"ccting.db": "protected"})
         p.files.symlink(index, root / "external")
     elif case not in ("absent-index", "base-clone-no-index"):
-        writer_root = root / "other" if case == "foreign-writer" else root
+        writer_root = root / "other" if case in ("foreign-writer", "foreign-dead-writer") else root
         writer = json.dumps({"pid": pid, "mode": "builder", "root": str(writer_root), "stateDir": "state"})
         if case == "unreadable-writer":
             writer = "garbage"
@@ -159,41 +159,38 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         p.git.add_worktree(str(root), str(root.parent / (root.name + "-linked")), "HEAD", detached=True)
 
     result = checkout.run(cmd_tingclean)
-    no_call = ("absent-index", "foreign-writer", "symlinked-index", "unresolved-root", "base-clone",
-               "base-clone-no-index", "unreadable-writer", "plain-gitignore", "writer-no-db", "db-symlink",
-               "dirty", "active-job", "active-job-alias")
+    no_call = ("absent-index", "live-writer", "foreign-writer", "foreign-dead-writer", "symlinked-index",
+               "unresolved-root", "base-clone-no-index", "unreadable-writer", "plain-gitignore", "writer-no-db", "db-symlink")
     idle = case.startswith("idle-") or case == "reopen-writer"
     expected_calls = []
     lsof_argv = ("lsof", "-t", "--", str(index / "ccting.db"), str(index / "ccting.db-shm"),
                  str(index / "ccting.db-wal"))
-    if idle:
-        expected_calls.append(lsof_argv)
-        if case not in ("idle-held", "idle-lsof-unknown"):
-            expected_calls.append(("sqlite3", f"file:{index / 'ccting.db'}?mode=ro&immutable=1",
-                                   "select name from sqlite_master where type='table'"))
     schema_argv = ("sqlite3", f"file:{index / 'ccting.db'}?mode=ro&immutable=1",
                    "select name from sqlite_master where type='table'")
-    if case not in no_call + ("idle-held", "idle-lsof-unknown", "idle-foreign-schema", "idle-sqlite-fails"):
-        if not idle:
+    if case not in no_call:
+        before_lsof = lsof_argv[:-1] if case == "new-file-during-remove" else lsof_argv
+        expected_calls.append(before_lsof if idle else (*before_lsof, str(index / "writer.pid")))
+        if case not in ("idle-held", "idle-lsof-unknown"):
             expected_calls.append(schema_argv)
-        if case != "writer-foreign-schema":
+        if case not in ("idle-held", "idle-lsof-unknown", "idle-foreign-schema", "idle-sqlite-fails", "writer-foreign-schema",
+                        "base-clone", "dirty", "active-job", "active-job-alias"):
             expected_calls.append(("ting-stub", "project", "list", "--json"))
             if case not in ("unregistered", "near-match", "parent-only", "list-fails", "list-malformed"):
                 expected_calls.append(("ting-stub", "project", "remove", str(root)))
-                if case not in ("remove-fails", "idle-remove-fails", "live-writer", "writer-becomes-unreadable", "reopen-writer"):
+                if case not in ("remove-fails", "idle-remove-fails", "writer-becomes-unreadable", "reopen-writer"):
                     expected_calls.append(lsof_argv if idle else (*lsof_argv, str(index / "writer.pid")))
                     if case != "reopen-held":
                         expected_calls.append(schema_argv)
     assert calls == expected_calls
     if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root", "unreadable-writer", "base-clone",
-                "foreign-writer", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
+                "foreign-writer", "foreign-dead-writer", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
                 "idle-sqlite-fails", "idle-held", "idle-lsof-unknown", "idle-remove-fails", "writer-no-db",
                 "db-symlink", "dirty", "active-job", "active-job-alias", "unregistered", "near-match", "parent-only", "list-fails",
                 "list-malformed", "reopen-writer", "reopen-held", "writer-foreign-schema", "replace-during-remove",
                 "new-file-during-remove", "schema-after-remove", "changed-during-remove"):
         assert result.returncode != 0
-        if case == "live-writer":
-            assert str(pid) in result.stderr and "still running" in result.stderr
+        if case in ("live-writer", "foreign-writer"):
+            assert "live writer" in result.stderr and "no longer registered" not in result.stderr
             assert p.proc.pid_alive(pid)
         elif case in ("remove-fails", "idle-remove-fails"):
             assert "remove failed deliberately" in result.stderr
@@ -201,7 +198,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             assert str(index) in result.stderr
         elif case == "unresolved-root":
             assert "no repository" in result.stderr
-        elif case in ("unreadable-writer", "foreign-writer", "plain-gitignore", "idle-foreign-schema", "idle-sqlite-fails",
+        elif case in ("unreadable-writer", "foreign-dead-writer", "plain-gitignore", "idle-foreign-schema", "idle-sqlite-fails",
                       "writer-no-db", "db-symlink", "writer-foreign-schema"):
             assert "not proven" in result.stderr
         elif case in ("dirty", "active-job", "active-job-alias"):
@@ -223,10 +220,10 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         elif case == "idle-lsof-unknown":
             assert "cannot tell" in result.stderr
         elif case == "writer-becomes-unreadable":
-            assert str(index / "writer.pid") in result.stderr and "cannot be read" in result.stderr
+            assert str(index / "writer.pid") in result.stderr and "cannot tell" in result.stderr
         else:
             assert str(root) in result.stderr
-        if case in ("live-writer", "writer-becomes-unreadable", "reopen-writer", "reopen-held", "replace-during-remove",
+        if case in ("writer-becomes-unreadable", "reopen-writer", "reopen-held", "replace-during-remove",
                     "new-file-during-remove", "schema-after-remove", "changed-during-remove"):
             assert "no longer registered" in result.stderr
             assert "register it again with the kind and base it had" in result.stderr
@@ -251,7 +248,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         assert p.files.is_link(index / "ccting-search-link.db")
         assert p.files.link_target(index / "ccting-search-link.db") == str(root / "outside-file")
         assert p.files.read_text(root / "outside-file") == "protected"
-        kept = case in ("live-writer", "foreign-writer", "remove-fails", "unresolved-root", "unreadable-writer",
+        kept = case in ("live-writer", "foreign-writer", "foreign-dead-writer", "remove-fails", "unresolved-root", "unreadable-writer",
                         "base-clone", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
                         "idle-sqlite-fails", "idle-held", "idle-lsof-unknown", "idle-remove-fails", "writer-no-db",
                         "db-symlink", "dirty", "active-job", "active-job-alias", "unregistered", "near-match", "parent-only", "list-fails",

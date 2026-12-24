@@ -1,6 +1,9 @@
 # codechi:test zit
 """Make cleans build products and checkout indexes independently."""
+import json
 import os
+import subprocess
+import sys
 
 
 def test_make_tingclean_and_clean(tingclean, core_checkouts):
@@ -84,3 +87,29 @@ def test_make_tingclean_and_clean(tingclean, core_checkouts):
     assert not (e / "target").exists()
     assert {p.name: p.read_bytes() for p in (e / ".ccting").iterdir()} == kept
     assert log.read_text().splitlines() == ["project list --json", f"project remove {a}", "project list --json", f"project remove {e}"]
+
+    q, = tingclean.checkouts("Q")
+    (q / ".ccting").mkdir()
+    tingclean.database(q / ".ccting/ccting.db", tingclean.tables)
+    (q / ".ccting/.gitignore").write_bytes(ting_ignore)
+    tingclean.register(a, e, q)
+    registration = (tmp_path / "projects.json").read_bytes()
+    holder = subprocess.Popen(
+        [sys.executable, "-u", "-c", "import sys; print('ready'); sys.stdin.read()"], env=tingclean.env,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    try:
+        assert holder.stdout.readline().strip() == "ready"
+        (q / ".ccting/writer.pid").write_text(json.dumps({"pid": holder.pid, "root": str(q)}), encoding="utf-8")
+        before = {path.name: path.read_bytes() for path in (q / ".ccting").iterdir()}
+        log_before = log.read_bytes()
+        live = make(q, "tingclean")
+        assert live.returncode != 0
+        assert "live writer" in live.stderr
+        assert "no longer registered" not in live.stderr
+        assert log.read_bytes() == log_before
+        assert (tmp_path / "projects.json").read_bytes() == registration
+        assert {path.name: path.read_bytes() for path in (q / ".ccting").iterdir()} == before
+    finally:
+        holder.terminate()
+        holder.communicate(timeout=20)
