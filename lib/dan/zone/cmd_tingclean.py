@@ -2,7 +2,6 @@
 import errno
 import json
 import sys
-from fnmatch import fnmatchcase
 from pathlib import Path
 
 from dan.model.errors import GitError, ProcessError
@@ -11,8 +10,8 @@ from dan.zone.storage import children, is_dir
 
 WAIT_SECONDS = 10
 POLL_SECONDS = 0.2
-DISPOSABLE = ("ccting.db", "ccting.db-shm", "ccting.db-wal",
-              "ccting-search*.db", "ccting-search*.db-shm", "ccting-search*.db-wal", "writer.pid")
+DISPOSABLE = ("ccting.db", "ccting.db-shm", "ccting.db-wal", "writer.pid")
+IGNORE_HEADER = "# Ting data files"
 UNREADABLE = (None, None)
 
 
@@ -23,10 +22,10 @@ def cmd_tingclean(args, *, ports) -> int:
         index = root / ".ccting"
         if ports.files.is_link(index):
             return _fail(f"{index} is a symlink; nothing removed")
-        if _foreign_writer(root, index, ports) or not _disposable(index, ports):
+        if not _disposable(index, ports):
             print(f"tingclean: 0 bytes reclaimed from {index}")
             return 0
-        refusal = _base_clone(root, ports)
+        refusal = _unproven(root, index, ports) or _base_clone(root, ports)
     except GitError as error:
         return _fail(str(error).strip())
     if refusal:
@@ -47,6 +46,31 @@ def _fail(message):
     return 1
 
 
+def _unproven(root, index, ports):
+    """Why the index is not shown to be Ting's for this root, or None."""
+    record = _writer_record(index, ports) if _is_regular(index / "writer.pid", ports) else None
+    if not _has_ting_ignore(index, ports):
+        reason = ".gitignore is not Ting's"
+    elif record in (None, UNREADABLE):
+        reason = "writer.pid is missing or cannot be read"
+    elif ports.files.resolve(record[1]) != ports.files.resolve(root):
+        reason = f"writer.pid names {record[1]}"
+    else:
+        return None
+    return f"{index} is not proven Ting's index for {root} ({reason}); nothing removed"
+
+
+def _has_ting_ignore(index, ports):
+    path = index / ".gitignore"
+    if not _is_regular(path, ports):
+        return False
+    try:
+        lines = ports.files.read_text(path).splitlines()
+    except (OSError, ValueError):
+        return False
+    return "*" in lines and lines[0].startswith(IGNORE_HEADER)
+
+
 def _base_clone(root, ports):
     """Why a main checkout's index must stay while worktrees overlay it, or None."""
     count = len(ports.git.worktrees(str(root)))
@@ -57,8 +81,8 @@ def _base_clone(root, ports):
     return None
 
 
-def _live_writer(index, ports):
-    """The writer's pid and root folder, UNREADABLE for a record that cannot be trusted, None once it is gone."""
+def _writer_record(index, ports):
+    """The recorded pid and root folder, UNREADABLE for a record that cannot be trusted, None with no record."""
     try:
         record = json.loads(ports.files.read_text(index / "writer.pid"))
         pid, root = record["pid"], Path(record["root"])
@@ -66,14 +90,7 @@ def _live_writer(index, ports):
         return None if error.errno == errno.ENOENT else UNREADABLE
     except (ValueError, TypeError, KeyError):
         return UNREADABLE
-    if type(pid) is not int:
-        return UNREADABLE
-    return (pid, root) if ports.proc.pid_alive(pid) else None
-
-
-def _foreign_writer(root, index, ports):
-    writer = _live_writer(index, ports)
-    return writer not in (None, UNREADABLE) and ports.files.resolve(writer[1]) != ports.files.resolve(root)
+    return (pid, root) if type(pid) is int else UNREADABLE
 
 
 def _project_remove(root, ports):
@@ -91,19 +108,26 @@ def _project_remove(root, ports):
 def _wait_for_writer(root, index, ports):
     """Why the writer still counts as live at the deadline, or None once it has stopped."""
     deadline = ports.clock.monotonic() + WAIT_SECONDS
-    while writer := _live_writer(index, ports):
+    while record := _writer_record(index, ports):
+        if record != UNREADABLE and not ports.proc.pid_alive(record[0]):
+            return None
         if ports.clock.monotonic() >= deadline:
-            if writer == UNREADABLE:
+            if record == UNREADABLE:
                 return f"{index / 'writer.pid'} cannot be read after {WAIT_SECONDS} s; nothing removed"
-            return (f"Ting's writer (pid {writer[0]}) for {root} is still running after {WAIT_SECONDS} s; "
+            return (f"Ting's writer (pid {record[0]}) for {root} is still running after {WAIT_SECONDS} s; "
                     "nothing removed")
         ports.clock.sleep(POLL_SECONDS)
     return None
 
 
+def _is_regular(path, ports):
+    try:
+        return ports.files.info(path, follow=False).is_file
+    except OSError:
+        return False
+
+
 def _disposable(index, ports):
     if not is_dir(index, ports=ports):
         return []
-    return [path for path in children(index, ports=ports)
-            if any(fnmatchcase(path.name, pattern) for pattern in DISPOSABLE)
-            and ports.files.info(path, follow=False).is_file]
+    return [path for path in children(index, ports=ports) if path.name in DISPOSABLE and _is_regular(path, ports)]
