@@ -54,6 +54,18 @@ from dan.model.errors import ToolNotFound
         (("/scratch/home/.cargo/bin/cargo", "cargo binary"),),
         (), "/scratch/home/.cargo/bin/cargo", id="cargo-from-home-cargo",
     ),
+    pytest.param("cctao", {"PATH": "/usr/bin"},
+                 (("/scratch/home/.local/bin/cctao", "cctao binary"),), (),
+                 "/scratch/home/.local/bin/cctao", id="cctao-home-local"),
+    pytest.param("cctao", {"PATH": "/tools"},
+                 (("/tools/cctao", "path binary"), ("/scratch/home/.local/bin/cctao", "home binary")), (),
+                 "/tools/cctao", id="cctao-path-first"),
+    pytest.param("cctao", {"PATH": "/usr/bin"},
+                 (("/scratch/home/.local/bin/cctao", "exec codeteam-slot cctao"),), (),
+                 ToolNotFound, id="cctao-home-wrapper"),
+    pytest.param("cargo", {"PATH": "/usr/bin"},
+                 (("/scratch/home/.local/bin/cargo", "cargo binary"),), (),
+                 ToolNotFound, id="cargo-not-home-local"),
 ])
 def test_real_tool(ports, name, env, binaries, links, expected):
     ports.home = Path("/scratch/home")
@@ -67,4 +79,8 @@ def test_real_tool(ports, name, env, binaries, links, expected):
         with pytest.raises(ToolNotFound):
             real_tool(ports, name, env)
     else:
-        assert real_tool(ports, name, env) == expected
+        try:
+            found = real_tool(ports, name, env)
+        except ToolNotFound:
+            found = None
+        assert found == expected

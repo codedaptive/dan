@@ -15,13 +15,14 @@ GATED = {
     "ccjin": {"prove"},
     "swift": {"build", "test", "run"},
     "cargo": {"build", "b", "test", "t", "run", "r", "bench", "check", "c", "clippy"},
+    "cctao": {"check"},
 }
 
 
 XCODEBUILD_INFO = {"-list", "-version", "-showsdks", "-showBuildSettings", "-showdestinations", "-showTestPlans",
                    "-resolvePackageDependencies", "-help", "-usage", "-license", "-checkFirstLaunchStatus",
                    "-runFirstLaunch", "-find-executable", "-find-library", "-showBuildTimingSummary"}
-CARGO_INFO = {"--version", "-V", "--help"}
+INFO_FLAGS = {"--version", "-V", "--help"}
 CCJIN_PROVE_INFO = {"--help", "-h", "--plan"}
 
 
@@ -33,7 +34,7 @@ def gated(name, args, levels=None):
     if name == "xcodebuild":
         return not any(a in XCODEBUILD_INFO for a in args)
     flags = _flags(args)
-    if name == "cargo" and any(a in CARGO_INFO for a in flags):
+    if name in ("cargo", "cctao") and any(a in INFO_FLAGS for a in flags):
         return False
     if name == "ccjin" and subcommand(name, args) == "prove":
         if any(a in CCJIN_PROVE_INFO for a in flags):
@@ -86,6 +87,7 @@ def with_jobs(ports, name, args):
     """The tool's own parallelism flag, added when the caller gave none."""
     if name == "cargo":
         ports.env.setdefault("CARGO_BUILD_JOBS", str(jobs_per_slot(ports.env)))
+        ports.env.setdefault("RUST_TEST_THREADS", str(jobs_per_slot(ports.env)))
         return args
     if name == "swift" and args and args[0] in GATED["swift"] and not any(a == "-j" or a.startswith("-j") or a == "--jobs" for a in args):
         return [args[0], "-j", str(jobs_per_slot(ports.env)), *args[1:]]

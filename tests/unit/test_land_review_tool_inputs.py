@@ -54,31 +54,41 @@ def test_integration_uses_first_waiting_change(ports, team, text, expected):
     assert tool_check_key(ports, team, folder, None) == (expected or folder.name)
 
 
-@pytest.mark.parametrize("tool", ["/tools/cctao", "/home/user/.local/bin/cctao"])
+@pytest.mark.parametrize("tool", ["/tools/codeteam-slot", "/home/user/.local/bin/codeteam-slot"])
 @pytest.mark.parametrize("paths", [[], ["sub/a.py", "b.py"]])
 @pytest.mark.parametrize("added_lines", [False, True], ids=["compare", "added-lines"])
 def test_tao_receives_relative_paths_and_preserves_failure(ports, team, paths, tool, added_lines):
-    ports.find_tool = lambda name: (tool, [])
-    ports.proc.programs[tool] = lambda job: (0, Result(4, b"report", b"error"))
+    ports.find_tool = lambda name: (tool, []) if name == "codeteam-slot" else ("/tools/cctao", [])
+    for program in (tool, "/tools/cctao"):
+        ports.proc.programs[program] = lambda job: (0, Result(4, b"report", b"error"))
     repo = team.root / "repo"
     options = {"added_lines": True} if added_lines else {}
     result = cctao_check_run(ports, repo, [str(repo / path) for path in paths], "rules", "tip", **options)
-    assert result.args == [tool, "check", "--json", "--rules", "rules", "--base", "tip",
+    assert result.args == [tool, "cctao", "check", "--json", "--rules", "rules", "--base", "tip",
                            *(["--added-lines"] if added_lines else []), *paths]
     assert (result.returncode, result.stdout, result.stderr) == (4, "report", "error")
     process, = ports.proc.processes.values()
     assert process.invocation.cwd == str(repo)
 
 
-def test_missing_and_unstartable_tools(ports, team):
-    ports.find_tool = lambda name: (None, ["PATH", "~/.local/bin (not searched: no home known)"])
-    with pytest.raises(RuntimeError, match="not on PATH nor in .*no home known"):
-        cctao_check_run(ports, team.root, [], "rules", "tip")
-    ports.find_tool = lambda name: ("/missing", [])
-    with pytest.raises(RuntimeError, match="cctao check did not finish"):
-        cctao_check_run(ports, team.root, [], "rules", "tip")
-    with pytest.raises(RuntimeError, match="check_command did not finish"):
-        check_command_run(ports, team.root, ["missing"], "tip")
+@pytest.mark.parametrize("case", ["missing-slot", "unstartable", "check-command"])
+def test_missing_and_unstartable_tools(ports, team, case):
+    if case == "missing-slot":
+        ports.find_tool = lambda name: (("/tools/cctao", []) if name == "cctao" else
+                                        (None, ["PATH", "~/.local/bin (not searched: no home known)"]))
+    else:
+        ports.find_tool = lambda name: ("/missing", [])
+    with pytest.raises(RuntimeError) as error:
+        if case == "check-command":
+            check_command_run(ports, team.root, ["missing"], "tip")
+        else:
+            cctao_check_run(ports, team.root, [], "rules", "tip")
+    if case == "missing-slot":
+        assert str(error.value) == "codeteam-slot is not on PATH nor in ~/.local/bin (not searched: no home known) (tool fault)"
+    elif case == "unstartable":
+        assert "cctao check did not finish" in str(error.value)
+    else:
+        assert "check_command did not finish" in str(error.value)
     assert not ports.proc.processes
 
 

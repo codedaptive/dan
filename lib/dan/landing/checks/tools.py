@@ -13,21 +13,21 @@ from dan.ports.landing_review import TextResult
 def cctao_check_run(
     ports: LandingPorts, top: Path, paths: list[str], rules: str, base: str, added_lines: bool = False
 ) -> TextResult:
-    """Compare with base or use --added-lines to check only lines added since base. Return the finished process
-    whatever its exit code. Paths are passed relative to top; no paths checks the whole tree.
+    """Run `codeteam-slot cctao check ...` at top, comparing with base or, with added_lines, checking only lines added
+    since base; return the finished process (cctao's own stdout, stderr and exit) whatever its exit code. Paths are
+    passed relative to top; no paths checks the whole tree.
 
-    cctao is found by share's find_tool: on PATH, then in ~/.local/bin, where the tools live (a step printed for a
-    person to run by hand may run under a PATH without it), which is searched only when a home is known.
-
-    Raises RuntimeError when cctao is in neither place (nothing is run; the message names both places), or when the
-    run cannot be started (OSError)."""
-    cctao, places = ports.find_tool("cctao")
-    if cctao is None:
-        raise RuntimeError(f"cctao is not on {places[0]} nor in {places[1]}")
+    codeteam-slot is found by share's find_tool: on PATH, then in ~/.local/bin. Raises RuntimeError naming both places
+    and ending "(tool fault)" when it is in neither (nothing is run; bare cctao is never run instead), or when the run
+    cannot be started (OSError)."""
+    slot, places = ports.find_tool("codeteam-slot")
+    if slot is None:
+        raise RuntimeError(f"codeteam-slot is not on {places[0]} nor in {places[1]} (tool fault)")
     rel = [posixpath.relpath(ports.files.resolve(Path(p)), ports.files.resolve(top)) for p in paths]
     try:
         return ports.run_tool(
-            [cctao, "check", "--json", "--rules", rules, "--base", base, *(["--added-lines"] if added_lines else []), *rel],
+            [slot, "cctao", "check", "--json", "--rules", rules, "--base", base,
+             *(["--added-lines"] if added_lines else []), *rel],
             cwd=top,
         )
     except OSError as e:

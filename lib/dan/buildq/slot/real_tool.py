@@ -15,6 +15,8 @@ def real_tool(ports, name: str, env: Optional[Mapping[str, str]] = None) -> str:
     if name == "cargo":
         cargo_home = env.get("CARGO_HOME", "")
         dirs += ([str(Path(cargo_home) / "bin")] if cargo_home else []) + [str(ports.home / ".cargo" / "bin")]
+    if name == "cctao":
+        dirs.append(str(ports.home / ".local" / "bin"))
     for d in dirs:
         if not d or ports.files.resolve(d) == ports.root / "bin":
             continue
