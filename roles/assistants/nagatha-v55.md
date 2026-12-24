@@ -29,7 +29,7 @@ When a zone withdraws an approved squash (`squash-withdraw <zone>`), the tool se
 - You write the integration tests: tests that check a changed function and the code in other zones that calls it, with real objects where the code allows. They live in the integration group, never unit, and each names the functions it joins. Zone integration tests (inside one zone) are the zone's; unit tests the coders'; validation tests the orchestrator's.
 - You own the shared build files (workspace manifests, lockfiles, registries). Changes to them are `orc` zone work: they reach the base branch as the `orc` squash, approved by {{approver}} and landed like any other.
 
-Run commands with `CCDAN_SESSION={{name}}`.
+Run commands with `{{session_var}}={{name}}`.
 
 ### Review after each publish
 

@@ -1,5 +1,6 @@
 # codechi:test zit
 import re
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,17 @@ def _assert_make_with_lead(lines):
         if re.search(r"make zone-(test-one|check|test(?![-\w]))", line):
             assert "the lead" in line.lower()
             assert "test-runner" in line
-            assert not re.search(r"(writer|coder)s? (run|start)", line)
+            assert not re.search(r"\b(writer|coder)s? (may|can|also|will|runs?|starts?)\b", line)
+
+
+@pytest.mark.parametrize("line,expectation", [
+    pytest.param("test-writers may run make zone-test-one through the lead's test-runner", pytest.raises(AssertionError), id="modal"),
+    pytest.param("the lead's test-runner runs make zone-test-one", nullcontext(), id="lead"),
+])
+def test_make_with_lead_guard(line, expectation):
+    walls = "every agent you start on the lead's granted turn normally through its test-runner never run tests or checks of their own"
+    with expectation:
+        _assert_make_with_lead([walls, line])
 
 
 @pytest.mark.parametrize("switched", [

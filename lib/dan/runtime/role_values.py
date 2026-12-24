@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.manifest.landing import landing, landing_branch
 from dan.manifest.seats import seat_name
+from dan.paths.env_name import env_name
 from dan.paths.program_name import program_name
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.director_line import director_line
@@ -70,6 +71,7 @@ class RoleValues(Resources):
             "integration": t.integration,
             "general": t.general,
             "channels": t.root / "workcrews",
+            "session_var": env_name("CODETEAM_SESSION"),
             "say": t.cmd("say"),
             "types": ", ".join(self.MESSAGE_TYPES),
             "repo": t.repo,
@@ -83,7 +85,6 @@ class RoleValues(Resources):
             "squash": t.cmd("squash"),
             "ready": t.cmd("ready"),
             "integrate": t.cmd("integrate"),
-            "promote": t.cmd("promote"),
             "discard": t.cmd("discard"),
             "approve": t.cmd("approve"),
             "retire": t.cmd("retire"),

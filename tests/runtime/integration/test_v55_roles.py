@@ -139,3 +139,38 @@ def test_common_values_without_mirror_remote(runtime_session, seat_role_team):
     del seat_role_team.mirror_remote
     values = runtime_session.common_values(seat_role_team)
     assert values["backup_note"] == "This team keeps its branches local."
+
+
+@pytest.mark.parametrize("name,role,landing,approval,session,interface", [
+    pytest.param("Kong", "kong", True, "kong", "CODETEAM_SESSION=Kong", True, id="kong-v55"),
+    pytest.param("Kong", "kong", True, "scripted", "CODETEAM_SESSION=Kong", False, id="kong-v55-scripted"),
+    pytest.param("Nagatha", "nagatha", True, "kong", "CODETEAM_SESSION=Nagatha", False, id="nagatha-v55"),
+    pytest.param("Perkins", "perkins", True, "kong", "CODETEAM_SESSION=Perkins", False, id="perkins-land"),
+    pytest.param("Kong", "kong", False, "kong", None, True, id="kong-v1"),
+    pytest.param("Nagatha", "nagatha", False, "kong", None, False, id="nagatha-v1"),
+])
+def test_render_assistant_roles(runtime_session, seat_role_team, shared_files, name, role, landing, approval, session, interface):
+    root = Path(__file__).resolve().parents[3] / "roles"
+    shared_files.ensure_folder(runtime_session.ROLES_DIR / "assistants")
+    shared_files.write_text(runtime_session.ROLES_DIR / "orchestrator.md", (root / "orchestrator.md").read_text())
+    for template in (root / "assistants").glob("*.md"):
+        shared_files.write_text(runtime_session.ROLES_DIR / "assistants" / template.name, template.read_text())
+    seat_role_team.m["land"].update(enabled=landing, approval=approval)
+    seat_role_team.mirror_remote = "none"
+    seat_role_team.assistants = {name: {"role": role}}
+    seat_role_team.staff = lambda: ["orc", name]
+    runtime_session.render_roles(seat_role_team, {"lanes": {}})
+    text = shared_files.read_text(seat_role_team.home / "roles" / f"{name}.md")
+    if interface:
+        line = next(line for line in text.splitlines() if "Interface sync:" in line)
+        assert "the squash still lands" in line
+        assert "is filed as a boundary finding" in line
+    if session:
+        assert session in text
+        assert "CCDAN_SESSION" not in text
+    if not landing and role == "kong":
+        assert "the same for `promote`" not in text
+    if not landing and role == "nagatha":
+        assert "promote <feature>" not in text
+        assert "{{promote}}" not in text
+    assert "{{" not in text
