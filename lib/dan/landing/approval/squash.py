@@ -9,7 +9,7 @@ import dan.landing.moves.paused as moves_paused
 from dan.landing.approval.refuse_rework_on_integration import refuse_rework_on_integration
 from dan.landing.checks.refuse_squash_layout import refuse_squash_layout
 from dan.landing.docs_pass.versions import DOC_LEVEL, LEVELS
-from dan.landing.folders.guards import jj_failures
+from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.zones import existing_zone_folder, widen_zone_folder
 from dan.landing.queue.followups import load_slow_tests, slow_tests_path
 from dan.landing.review.findings import find_finding
@@ -44,6 +44,7 @@ def cmd_squash(ports: LandingPorts, team, a):
     and releases it before waiting out a held ccwuji lock. After the lock, the landing tool approves a docs-seat
     squash itself (docs_seat_squash, from the member subjects read under the lock); otherwise a rework carries the
     approval read under the lock before it (carry_squash_approval)."""
+    require_landing(ports, "squash", team)
     fixes = _open_fixes(ports, team, a)
     folder = existing_zone_folder(ports, team, "squash", a.zone)
     key = f"zone/{a.zone}"

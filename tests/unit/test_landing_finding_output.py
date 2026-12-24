@@ -134,3 +134,14 @@ def test_enabled_landing_ignores_v55_false(command, capsys):
         cmd_findings(team, SimpleNamespace(feature="full", open=False, zone=None, json=True), ports=ports)
         assert json.loads(capsys.readouterr().out) == {
             "findings": [{"id": "fullchangeid123#1"}], "sent_back": []}
+
+
+def test_show_refuses_a_manifest_without_enabled(capsys):
+    ports = memory()
+    home = ports.files.home
+    ports.files.ensure_folder(home)
+    ports.files.write_text(home / "m.toml", 'repo = "~/repo"\nworktree_root = "~/worktrees"\n[land]\nv55 = true\n')
+    with pytest.raises(SystemExit) as refused:
+        cmd_show(ports, team_type(ports)("~/m.toml"), SimpleNamespace(change="full", since_approval=False))
+    assert refused.value.code == 5
+    assert capsys.readouterr() == ("", "show needs [land] enabled = true\n")

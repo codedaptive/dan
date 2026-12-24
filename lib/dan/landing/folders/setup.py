@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dan.landing.folders.guards import require_landing
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.roots import root_file_paths
 from dan.manifest.reader import runs_ccjin
@@ -48,6 +49,7 @@ def ensure_ccwuji_repo(ports: LandingPorts, team: Team) -> bool:
 
 
 def cmd_ensure_ccwuji(ports: LandingPorts, team, a):
+    require_landing(ports, "ensure-ccwuji", team)
     if ensure_ccwuji_repo(ports, team):
         print(f"ensure-ccwuji: set up {team.repo}")
     else:

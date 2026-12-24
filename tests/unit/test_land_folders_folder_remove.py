@@ -20,6 +20,7 @@ class FolderRemoveTests(unittest.TestCase):
         self.ports = folder_case(now=lambda: "fixed-time",
                                  security_findings=lambda tree: [])
         self.team = RequestTeam(self.ports)
+        self.team.m["land"] = {"enabled": True}
         self.team.save_wo({"wo": "wo-b", "zone": "app", "tree": str(self.team.root / "gone"),
                            "workspace": "workspace-b"})
         self.live = self.team.wo_file("wo-b")

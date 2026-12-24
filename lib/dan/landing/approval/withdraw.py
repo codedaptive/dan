@@ -6,7 +6,7 @@ from functools import partial
 import dan.landing.approval.accept as approval_accept
 import dan.landing.approval.storage as approval_storage
 import dan.landing.moves.locks as moves_locks
-from dan.landing.folders.guards import jj_failures
+from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.zones import existing_zone_folder
 from dan.landing.review.fixes import drop_fixes
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
@@ -22,6 +22,7 @@ def cmd_squash_withdraw(ports: LandingPorts, team, a):
     the change ID was retired or while it could not be read whether it was (then the withdrawal stays recorded), 2 a
     blank --reason, 3 the zone's ZIT lock held, 5 no squash out, it waits on integration for its verdict, or it was published to base while the withdraw
     waited for G8's approvals window."""
+    require_landing(ports, "squash-withdraw", team)
     if not a.reason.strip():
         die(ports, f"squash-withdraw {a.zone}: --reason must give the reason", CONFLICT)
     folder = existing_zone_folder(ports, team, "squash-withdraw", a.zone)

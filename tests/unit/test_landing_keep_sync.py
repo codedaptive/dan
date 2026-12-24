@@ -13,7 +13,7 @@ NEW = "2222222222222222222222222222222222222222"
 @pytest.fixture
 def unit(monkeypatch, tmp_path, ports):
     state = SimpleNamespace(invalid=False, symbolic=False, diverged=False, checked_out=False, missing=False, same=False, fetch_fails=False, events=[])
-    team = SimpleNamespace(repo=tmp_path / "repo", dir=tmp_path,
+    team = SimpleNamespace(repo=tmp_path / "repo", dir=tmp_path, cfg={"enabled": True},
                            m={"base": "develop", "branch_keep": ["release", "integration"]},
                            landing="landing", integration="integration", lab=False,
                            c=lambda key, default: default)

@@ -55,7 +55,8 @@ def test_reland_notice_names_the_original_work_and_recipient(shared_files, monke
     ports.zone_coordinator.assert_called_once_with(team, zone)
     [notice] = team.notify.call_args_list
     assert notice.args[:2] == (recipient, "NOTE")
-    assert all(part in notice.args[2] for part in (ORIG[:10], "/tree", "Finish it there", f"codeteam-land land {wo}"))
+    assert all(part in notice.args[2] for part in (ORIG[:10], "/tree", "Finish it there",
+                                                f"it lands with its zone's squash (codeteam-land squash {zone})."))
 
 
 def test_reland_message_uses_the_work_order_name(shared_files, monkeypatch):

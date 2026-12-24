@@ -3,7 +3,7 @@ from __future__ import annotations
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.folders.membership as folders_membership
 import dan.landing.landing.integration as landing_integration
-from dan.landing.folders.guards import jj_failures
+from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.shared.commands import CONFLICT
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -15,6 +15,7 @@ def cmd_would_merge(ports: LandingPorts, team, a):
     When that commit is the squash out of a landing set member's zone, the merge also takes each other member zone's
     squash out, in set order, since the members land together (§17 step 5, `ccwuji would-merge <squash> --with
     <partner squash>...`); a member zone with none is named on a line and left out. Exit 0 clean, 2 conflicted."""
+    require_landing(ports, "would-merge", team)
     with jj_failures(ports, f"would-merge {a.change}"):
         commit = ports.history.resolve_revision(team.repo, a.change)[1]
         check = ports.history.would_merge(

@@ -18,6 +18,7 @@ from dan.testing.landing_jobs import isolate
 def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     ports = folder_case(now=lambda: "now", zone_set=lambda team, zone: None)
     team = RequestTeam(ports)
+    team.m["land"] = {"enabled": True}
     team.zones = {"z": []}
     team.log = Mock()
     folder = Path("zone-folder")
@@ -139,9 +140,9 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
     members = [{"zone": zone} for zone in ("web", "app", "db")]
     ports = folder_case(zone_set=lambda *_: dict(members=members))
     team = RequestTeam(ports)
+    team.m["land"] = {"enabled": True}
     deadline = 60 if result == "restore-ends-at-set-deadline" else 1800
     if result == "restore-ends-at-set-deadline":
-        team.m["land"] = {}
         team.cfg["lock_wait_deadline_s"] = deadline
     fault_log = fault_log_path(ports.files.expanduser("~", strict=True))
     events = []
@@ -203,7 +204,7 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
             events.append("test")
             return {"exit": 0, "tests": []}
 
-        team.m = {"land": {"jin": 2}, "env": {"TMPDIR": str(tmp_path)}}
+        team.m = {"land": {"enabled": True, "jin": 2}, "env": {"TMPDIR": str(tmp_path)}}
         ports.here = tmp_path / "bin"
         ports.jin = SimpleNamespace(prove=prove)
     else:

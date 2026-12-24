@@ -5,6 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.failures.integration import step_failed
+from dan.landing.folders.guards import require_landing
 from dan.landing.land_files import (
     INTEGRATION_FOLDER,
     LANDING_FILE,
@@ -27,6 +28,7 @@ PASSED, FAILED = 0, 3
 
 
 def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
+    require_landing(ports, "g7-run", team)
     rec = _landing(ports, team)
     if jin2(team.m):
         ok = prove_landing(ports, team, team.root / INTEGRATION_FOLDER, rec)

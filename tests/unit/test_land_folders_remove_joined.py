@@ -47,6 +47,7 @@ class TestJoinRemoval:
         ports.files.ensure_folder("/repo/zone")
         ports.files.write_text("/repo/zone/zone.mk", "CLEAN_DIRS ?= cargo-target target .build DerivedData\n")
         team = RequestTeam(ports)
+        team.m["land"] = {"enabled": True}
         tree = team.root / "wo" / "app" / name
         ports.files.ensure_folder(tree)
         for entry in entries:

@@ -84,4 +84,4 @@ def test_rekind_finding(ports, tmp_path, monkeypatch, old_kind, new_kind):
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, subject, 'FindingsLock', 'agree_finding', 'finding_receipt', 'load_findings', 'now', 'save_findings')
+    isolate(monkeypatch, subject, 'FindingsLock', 'agree_finding', 'finding_receipt', 'load_findings', 'now', 'require_landing', 'save_findings')

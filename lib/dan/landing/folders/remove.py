@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
 from dan.landing.folders.completion_clean import completion_clean
+from dan.landing.folders.guards import require_landing
 from dan.landing.folders.retirement import (
     gone_workspace,
     mark_removed,
@@ -31,6 +32,7 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
     """
     if a.drop and a.reason is None:
         die(ports, "folder-remove --drop needs a --reason")
+    require_landing(ports, "folder-remove", team)
     rec, retired = retired_folder_record(ports, team, a.wo)
     tree = Path(rec["tree"])
     if gone_workspace(ports, tree):

@@ -3,6 +3,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.landing.folders.cut import wo_cut_folder
+from dan.landing.folders.guards import require_landing
 from dan.landing.folders.membership import warn_missing_partners
 from dan.landing.landing.workspace import prepare
 from dan.landing.shared.commands import die, git, now, out
@@ -60,6 +61,7 @@ def cut_zone(ports: LandingPorts, team: Team, zone: str, wo: str, staff_as_orc: 
 def cmd_wo_cut(ports: LandingPorts, team, a):
     """A ccwuji request folder (§3) whose record keeps the request's goal and done (§4 step 1: cut_task, which refuses a cut without them before anything is made; a staff session's
     cut needs neither and keeps those given). Prints the path, its only stdout."""
+    require_landing(ports, "wo-cut", team)
     staff_as_orc = getattr(a, "staff_as_orc", False)
     partners = getattr(a, "with_", None)
     goal, done, recut = getattr(a, "goal", None), getattr(a, "done", None), False

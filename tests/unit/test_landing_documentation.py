@@ -233,6 +233,7 @@ def test_review_job(landing_case, verdict):
 @pytest.mark.parametrize("note_fails", [False, True], ids=["noted-before-approval", "note-fails"])
 def test_cmd_docs_land_notes_job(landing_case, monkeypatch, note_fails):
     ports, team = landing_case
+    team.m["land"] = {"enabled": True}
     team.save_wo({"wo": "docs-follow-107", "zone": "orc"})
     ports.workflow = SimpleNamespace(
         zit_lock=Mock(return_value=nullcontext()),

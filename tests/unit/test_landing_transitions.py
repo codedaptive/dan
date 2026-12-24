@@ -227,6 +227,7 @@ def test_drop_latest_round_only(landing_case):
     from dan.landing.approval import returns
 
     ports, team = landing_case
+    team.m["land"] = {"enabled": True}
     path = team.dir / "sent-back/A.json"
     ports.files.ensure_folder(path.parent)
     first = dict(zone="app", commit_id="old", findings=[])

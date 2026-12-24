@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from dan.landing.folders.guards import require_landing
 from dan.landing.records.notices import finding_receipt
 from dan.landing.review.findings import (
     FindingsLock,
@@ -94,6 +95,7 @@ def rekind_finding(ports: LandingPorts, team: Team, a) -> None:
     when given), log the change in its "rekinds" list, take its id out of every fix-forward record that batched it
     under the old kind, then send it on by route_finding as the rekinder. stdout is "<id>: <old> -> <new>". A finding
     not filed on a published change (no change_id: validation, recheck, tool and rule rows) is refused, nothing saved."""
+    require_landing(ports, "finding-rekind", team)
     me = ports.session or die(ports, "set CODETEAM_SESSION to your session name")
     if a.zone and a.zone not in team.zones and a.zone != "orc":
         die(ports, f"unknown zone {a.zone}")

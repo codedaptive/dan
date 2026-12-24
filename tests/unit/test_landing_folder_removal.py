@@ -18,6 +18,7 @@ def case():
     ports = folder_case()
     ports.proc.programs["make"] = lambda _: (0, Result(0))
     team = RequestTeam(ports)
+    team.m["land"] = {"enabled": True}
     tree = team.root / "wo/app/work"
     ports.files.ensure_folder(tree)
     ports.files.write_text(tree / ".git", "worktree")

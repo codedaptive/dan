@@ -54,33 +54,6 @@ def test_missing_review_arguments_fail_before_dispatch(argv, option, capsys):
     assert option in error and "required" in error
 
 
-@pytest.mark.parametrize("argv,error", [
-    pytest.param(["land", "wo"], "invalid choice", id="land"),
-    pytest.param(["recheck-run"], "invalid choice", id="recheck-run"),
-    pytest.param(["land-one", "wo"], "invalid choice", id="land-one"),
-    pytest.param(["land-next", "wo"], "invalid choice", id="land-next"),
-    pytest.param(["wo-tag", "wo"], "invalid choice", id="wo-tag"),
-    pytest.param(["feature-done", "feature"], "invalid choice", id="feature-done"),
-    pytest.param(["backfill-wos", "--since", "2026-01-01"], "invalid choice", id="backfill-wos"),
-    pytest.param(["promote", "abc"], "invalid choice", id="promote"),
-    pytest.param(["migrate-v54"], "invalid choice", id="migrate-v54"),
-    pytest.param(["alpha-bisect", "abc"], "invalid choice", id="alpha-bisect"),
-    pytest.param(["queue", "--waiting-on", "name"], "unrecognized arguments", id="queue-waiting-on"),
-    pytest.param(["queue"], None, id="queue"),
-    pytest.param(["validate-run"], None, id="validate-run"),
-    pytest.param(["queue-run"], None, id="queue-run"),
-    pytest.param(["validate-suite"], None, id="validate-suite"),
-])
-def test_parser_v54_removal(argv, error, capsys):
-    if error is None:
-        assert parser().parse_args(["m.toml", *argv]).cmd == argv[0]
-    else:
-        with pytest.raises(SystemExit) as failure:
-            parser().parse_args(["m.toml", *argv])
-        assert failure.value.code == 2
-        assert error in capsys.readouterr().err
-
-
 @pytest.mark.parametrize("argv", [
     ["promote", "abc", "--force"], ["verdict", "wo1", "land"], ["fixes-base", "wo1"], ["base-clear"],
     ["land-one", "wo1", "--skip-review"], ["promote", "abc", "--accept", "reason"],

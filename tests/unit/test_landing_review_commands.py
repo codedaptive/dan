@@ -58,6 +58,7 @@ def test_publication_guard(landing_case, monkeypatch, status, expected):
 @pytest.mark.parametrize("ledger", [None, "/guards/ledger.json"])
 def test_fix_folder(landing_case, monkeypatch, ledger, capsys):
     ports, team = landing_case
+    team.m["land"] = {"enabled": True}
     ports.history.current_commit = Mock(return_value=("change", "tip"))
     parent = team.root / "exchange/Kong" if not ledger else team.root.parent / "guards"
     ports.history.fix_folder = Mock(return_value=("change", "tip", parent / "fix", "fix"))
@@ -93,6 +94,7 @@ def test_preview_set_in_order(landing_case, monkeypatch, capsys):
 @pytest.mark.parametrize("existing,message", [(False, None), (True, None), (True, "replacement")])
 def test_squash_message(landing_case, monkeypatch, existing, message):
     ports, team = landing_case
+    team.m["land"] = {"enabled": True}
     ports.git_history = Args(tree=lambda repo, revision, **kw: {})
     flow = ports.history
     flow.zit_lock = Mock(return_value=nullcontext())
@@ -205,6 +207,7 @@ def test_open_rounds(landing_case, previous, dropped, expected):
 
 def test_withdraw_requires_reason(landing_case):
     ports, team = landing_case
+    team.m["land"] = {"enabled": True}
     with pytest.raises(SystemExit) as exc:
         withdraw.cmd_squash_withdraw(ports, team, Args(zone="app", reason="  "))
     assert exc.value.code == 2

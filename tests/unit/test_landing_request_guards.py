@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.fakes.team import RequestTeam
-from dan.landing.folders import remove
+from dan.landing.folders import remove, zit
 from dan.landing.shared import findings
 from dan.landing.wo_trees import cut
 from dan.model.process import Result
@@ -137,7 +137,7 @@ def test_join_protects_sparse_changes_and_jin_records(request_case, monkeypatch,
     from dan.landing.folders import join
 
     team, ports = request_case
-    team.m["land"] = {"root_files": ["jin.toml"] if jin else []}
+    team.m["land"] = {"enabled": True, "root_files": ["jin.toml"] if jin else []}
     rec = dict(wo="w", zone="app", tree="/tree")
     if workspace:
         rec["workspace"] = "rwt-w"
@@ -153,6 +153,17 @@ def test_join_protects_sparse_changes_and_jin_records(request_case, monkeypatch,
     else:
         observer.assert_not_called()
         assert "not a request folder" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["join", "zit"])
+def test_landing_off_refuses_folder_commands_before_reading_request(request_case, capsys, command):
+    from dan.landing.folders import join
+
+    team, ports = request_case
+    with pytest.raises(SystemExit) as refused:
+        (join.cmd_join if command == "join" else zit.cmd_zit)(ports, team, SimpleNamespace())
+    assert refused.value.code == 5 and not ports.proc.processes
+    assert capsys.readouterr() == ("", f"{command} needs [land] enabled = true\n")
 
 
 def test_partner_conflict_names_path_and_leaves_no_request(request_case, monkeypatch, capsys):

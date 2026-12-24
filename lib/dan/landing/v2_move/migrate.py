@@ -253,7 +253,8 @@ def cmd_migrate(ports: LandingPorts, team, a):
             wo = reland_name(ports, team, zone, orig)
             if wo is None:
                 continue
-            wo_cut_git(ports, team, zone if zone in team.zones else "orc", wo, staff_as_orc=True)
+            owner = zone if zone in team.zones else "orc"
+            wo_cut_git(ports, team, owner, wo, staff_as_orc=True)
             rec = team.wo(wo)
             rec["migrated"] = "v2 reland"
             rec["reland_of"] = orig
@@ -284,11 +285,11 @@ def cmd_migrate(ports: LandingPorts, team, a):
                 )
                 n += 1
             team.notify(
-                ports.zone_coordinator(team, zone if zone in team.zones else "orc"),
+                ports.zone_coordinator(team, owner),
                 "NOTE",
                 f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
-                f"is back in a work order tree, {rec['tree']}, unfinished as it was. Finish it there and land it "
-                f"(codeteam-land land {wo}).",
+                f"is back in a work order tree, {rec['tree']}, unfinished as it was. Finish it there; it lands "
+                f"with its zone's squash (codeteam-land squash {owner}).",
             )
         ports.emit(f"{n} reverted item(s) back as work orders in progress")
         for b in bad:

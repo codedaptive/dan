@@ -7,6 +7,7 @@ from dan.landing.land_files import (
     POSITIONS_FILE,
     STOPPED_FILE,
 )
+from dan.landing.folders.guards import require_landing
 from dan.landing.positions.accept import accepted_publications
 from dan.landing.shared.commands import git, now
 from dan.landing.shared.records import save_record
@@ -99,6 +100,7 @@ def cmd_accept_positions(ports: LandingPorts, team, a):
     findings closed (accepted_publications); then the stop record is removed and each ref is printed with its sha."""
     from dan.landing.landing.workspace import Lock
 
+    require_landing(ports, "accept-positions", team)
     with Lock(ports, team):
         current = current_positions(ports, team)
         accepted_publications(ports, team, recorded_positions(ports, team.dir / POSITIONS_FILE), current)

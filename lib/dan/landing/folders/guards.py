@@ -19,6 +19,17 @@ def refuse_request_folder(ports: LandingPorts, rec: dict, what: str) -> None:
         die(ports, f"{rec['wo']} is a v5.5 request folder: {what}")
 
 
+def landing_on(team: Team) -> bool:
+    """The team's landing is on: `[land] enabled = true`, the TOML boolean."""
+    return team.cfg.get("enabled") is True
+
+
+def require_landing(ports: LandingPorts, command: str, team: Team) -> None:
+    """Refuse command (exit 5) unless the team's landing is on (landing_on)."""
+    if not landing_on(team):
+        die(ports, f"{command} needs [land] enabled = true")
+
+
 def integration_builder(team: Team) -> str | None:
     """The integrator's session name: the name of the manifest's [[assistants]] entry whose agent is
     integration-builder, else None."""

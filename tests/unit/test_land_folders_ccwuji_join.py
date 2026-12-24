@@ -39,6 +39,7 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
                          expected_exit, expected_locks, expected_with):
     ports = folder_case(now=lambda: "now")
     team = RequestTeam(ports, tmp_path)
+    team.m["land"] = {"enabled": True}
     team.save_wo({"wo": "wo1", "zone": zone, "tree": str(tmp_path / "tree"),
                   "workspace": "wo1", "bookmark": f"zone/{zone}", "partners": partners})
     sets_file = team.dir / "sets.json"
