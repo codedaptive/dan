@@ -5,6 +5,7 @@ import shlex
 from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.words.long_option import long_option
 from dan.hooks.words.runner_line import runner_line
+from dan.hooks.words.shell_lines import SHELL_LINES
 from dan.hooks.words.skip_wrapper_options import skip_wrapper_options
 from dan.hooks.words.xargs_feeds_children import xargs_feeds_children
 
@@ -80,12 +81,8 @@ def _su_command(base, words, i, envs):
         return i, ["sudoedit", "--", *words[i:]]
     if not shell:
         return i, None
-    # sudo -s/-i and doas -s run the words after the options as one shell -c line, which goes under " split" as
-    # env -S's does. sudo escapes each word first, so shlex.join is the line it runs. The raw join, each word read as
-    # shell text, goes under " shell" when it differs and is checked too: `sudo -i 'npm i -g x'` runs a command named
-    # `npm i -g x`, which the raw line refuses as npm: a deliberate over-refusal. Either line refusing refuses the
-    # command.
     envs[" split"] = shlex.join(words[i:])
+    envs[" reparsed"] = "1"
     if " ".join(words[i:]) != envs[" split"]:
         envs[" shell"] = " ".join(words[i:])
     return i, []
@@ -134,6 +131,8 @@ def strip_prefix(words):
             envs[" split"] = line
             if base == "xargs" and not xargs_feeds_children(words[i + 1:]):
                 envs[" unfed"] = ""
+            if base in SHELL_LINES:
+                envs[" reparsed"] = "1"
             return envs, []
         break
     return envs, words[i:]

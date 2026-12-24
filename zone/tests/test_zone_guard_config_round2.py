@@ -23,6 +23,19 @@ from test_zone_guard_config_every_seat import REMOTE, check_config_write, config
         for seat in ("orc", "kong")
     ],
     *[
+        pytest.param(seat, command, refused, id=f"{seat}-sh-c-export-{name}")
+        for seat in ("kong", "zoned")
+        for name, command, refused in (
+            ("order", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; sh -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
+            ("bash", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; bash -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
+            ("timeout", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; timeout 5 sh -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
+            ("xargs", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; echo a | xargs sh -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
+            ("env-s", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; env -S "sh -c \'echo $X; git status\'"', "GIT_CONFIG_GLOBAL"),
+            ("find-exec", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; find . -exec sh -c "echo $X; git status" \\;', "GIT_CONFIG_GLOBAL"),
+            ("control", 'sh -c "echo hi; git status"', False),
+        )
+    ],
+    *[
         pytest.param("zoned", f"echo 'git config --global x.y z' | {form}", REMOTE,
                      id=f"zoned-round2-runner-{name}")
         for name, form in (

@@ -98,7 +98,7 @@ def _arithmetic(toks: list[str], result: dict[str, str]) -> None:
 def _texts(prefix: dict, words: list[str]):
     for key in (" split", " shell"):
         if prefix.get(key):
-            yield prefix[key], False
+            yield prefix[key], bool(prefix.get(" reparsed"))
     if not words:
         return
     command = basename(words[0])
