@@ -67,6 +67,7 @@ def test_branch_step(case, candidate, main, remote, init_git_team, capsys):
         assert updated.encode() == before
     if case == "no-record":
         assert any("ccdan install" in line and "not" in line.lower() for line in output.splitlines())
+        assert "  mirror_remote = private mirror" in output.splitlines()
     parsed = tomllib.loads(t.manifest.read_text())
     assert parsed["branches"] == {"candidate": candidate, "main": main}
     assert parsed.get("mirror_remote") == remote
