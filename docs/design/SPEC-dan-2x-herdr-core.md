@@ -457,6 +457,10 @@ Bob approved these defaults as the starting configuration (creator #3864). Each 
 - **`central`:** the same records in `central`, set to `none` or `read-write`;
 - **`handoff`:** `none`, `own` (the seat's own handoff), or `team` (its own, and another seat's of its own team).
 
+**Questions follow `repo`** (runtime #4230). Questions live only in the repository's file (§10.8.1), so they have
+no setting of their own. `codeteam-question list` and `check` need `read`, and `ask`, `answered` and `withdraw`
+need `read-write`. The status bar's count is not a verb and is never gated (§10.5).
+
 | Role key | `repo` | `central` | `handoff` |
 |---|---|---|---|
 | `repo-orchestrator`, `repo-designer`, `director` | read-write | read-write | team |
@@ -507,10 +511,21 @@ Bob approved these defaults as the starting configuration (creator #3864). Each 
 
 - **The verbs.** Each verb finds its caller (`CODETEAM_SESSION`, through `session_key`) and checks the table before it
   touches a store. A refusal exits non-zero, names the rule, and reads and writes nothing.
+  - **A caller with no seat is refused** (§10.8.2: a caller whose key cannot be found has none). That covers a
+    shell with no `CODETEAM_SESSION`. Otherwise any agent could clear the variable and pass.
+  - **Program code that acts for a seat** passes that seat's key, as idle clear does for the seat it clears, and is
+    checked as that seat. Program code that reads no store through a verb, such as the status bar's count, is not
+    gated.
+  - **A subagent that runs a verb** is checked twice. The verb sees only its seat, because a running command cannot
+    see the agent type, so it checks the seat's access. The zone guard sees the subagent's agent type on the
+    command that runs the verb, and refuses it when the subagent's own row (§10.8.2) does not allow that verb.
 - **Direct MOOT tools.** A seat's MOOT tools are set up as two named servers, one for `repo` and one for `central`, at
-  the two configured addresses. The zone guard refuses a call to a server the agent's access does not allow, as it
-  refuses a write outside the walls. An agent with no access gets no MOOT tool. The seats' tool setup is the
-  harness's, which creator owns.
+  the two configured addresses. The repository server is named `moot_repo` and the central server `moot_central`, so
+  their tools reach the zone guard as `mcp__moot_repo__<tool>` and `mcp__moot_central__<tool>`, and the guard reads
+  the scope from that prefix alone. Until the seats' tool setup gives them those two servers, the plugin's
+  `mcp__plugin_mootx01_memory__<tool>` counts as `repo`, since it reaches the team's `repo_url`. The zone guard
+  refuses a call to a server the agent's access does not allow, as it refuses a write outside the walls. An agent
+  with no access gets no MOOT tool. The seats' tool setup is the harness's, which creator owns.
 - **Direct file access.** The zone guard refuses a read or write of another seat's handoff file, of another team's
   ledger, and of the central folder, unless the table allows it to the agent.
 - **Idle clear** reads only the seat's own handoff, in `repo`. Today's idle clear stays until the scoped verbs and
