@@ -39,3 +39,18 @@ change a path, but not whether the path should exist. A lane could fill its own 
   Staff requests still pass the same gate before the join, so nothing outside the layout enters.
 - **What a user sees:** a notebook created outside the layout is refused. The orchestrator is refused a write to
   `layout.toml`.
+
+## Amendment 2 (2026-12-24): SPEC v5.5 names the layout refusal as its one exception
+
+- **Who decided:** the designer, on HoHoHo orc F2 (Director-Dan2x #6398 ranked it must-resolve). It rests on Bob's own
+  order (creator #2354, 2026-12-23): "anything not listed is refused", checked "at save, join and land". That order
+  came after METHOD-no-false-stops (2026-12-18).
+- **What changed in the spec (SPEC v5.5):**
+  - The tool-check passage that says a rule finding never refuses now names the declared layout as its one
+    exception. A file outside the layout, or any file under an `output` glob, fails tool-check, and the join refuses it.
+  - The fix-forward squash passage lists the layout among what stops a squash.
+  - §12 G6 says what happens to a refused squash: it goes back to its zone as a merge conflict does, the coordinator
+    gets one REQUEST naming the paths and the allowed places, and the batch goes on as after a conflict. That is what land's
+    `refuse_landing_layout` already does.
+- **Why:** the two specs disagreed. SPEC v5.5 said only a failing test or build stops work, and never mentioned the
+  layout. Bob ordered the layout refused, so his later and more specific order governs, and v5.5 now says so.

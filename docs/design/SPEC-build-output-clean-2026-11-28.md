@@ -4,8 +4,13 @@ Designer-CodeteamJJ, 2026-11-28 (Bob, through creator). Disk is the tools' job. 
 cleans a team's build output, and what removing a request folder takes with it.
 
 ## 1. Who cleans
-1. The landing tool cleans. A lane, a coordinator or a lead never runs a clean target for disk's sake. The one
-   exception is the command a refusal under SPEC-branch-flow-v5.5 §28 step 3 names for a dirty folder.
+1. The landing tool cleans. A lane, a coordinator or a lead never runs a clean target for disk's sake, with two
+   exceptions: the command a refusal under SPEC-branch-flow-v5.5 §28 step 3 names for a dirty folder, and `make
+   clean` in a finished folder before that seat disposes of it (Bob, 2026-12-24, via creator #6198 and #6200).
+2. **Which clean runs.** The completion clean, at join, landing and retirement, is SPEC-branch-flow-v5.5 §28 steps 1
+   and 2 (ADR 2037): `make clean`, which is the repository's own `clean` when it has a root Makefile and Dan's
+   `zone-clean` removal otherwise. The idle clean (section 4) and the zone folders' clean (§28 step 5) stay
+   `make zone-clean`.
 
 ## 2. After each publish
 1. A publish cleans nothing (Bob, 2026-12-01, creator hotfix 5). Zone folders keep their build output across a

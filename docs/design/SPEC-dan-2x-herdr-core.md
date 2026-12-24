@@ -328,6 +328,15 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 | The milestone status | `<team home>/ledger/milestone-status.md`, replaced whole. | A fact with the subject `<team>` and the predicate `milestone status <team>`, the status text as its object, which is Dan 1.x's shape (`codeteam milestone`). The old fact is retired. |
 | A seat's handoff | `<team home>/ledger/handoffs/<seat>.md`, replaced whole. | A memory at `seat/<product>/<seat key>/handoff`; idle clear passes only the seat key to the port. |
 
+- **Who sees a handoff in moot** (Bob, 2026-12-24, via creator #5799; ADR 2031). A handoff memory sits in the
+  repository's MOOT beside the decisions, so any role that can read that MOOT can find it with direct MOOT tools
+  (§10.8.3, "What a direct MOOT tool sees"). Per-seat handoff privacy is deferred, and this does not hold team memory
+  back from going live.
+- **A decision line stays readable** (Director #6044, Orc #6048). A decision is refused, before any store is
+  touched, when any field holds a line break, or its subject, date or who holds ` | `. The refusal names the field.
+  The check lives in the decision type itself (`dan.model`), so both adapters refuse alike and the contract suite holds
+  one behaviour. A store that already holds a bad line is repaired by hand, never rewritten by code. The line format and the records already
+  written are unchanged.
 - **One milestone shape for both versions** (creator #4121, Orc #4125). Dan 1.x's `codeteam milestone` already
   files the milestone status as above, so 2.x writes and reads that same fact. A reader that lists a team's records
   for a report (the Director's, the designer's) reads the milestone status through `milestone-status`, beside
@@ -352,8 +361,13 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 - **A handoff carries when it was written, to the second** (creator #3027, for idle clear through the port).
   `Handoff(seat, written_at, text)` carries the time as `YYYY-MM-DDTHH:MM:SSZ`; its `date` property gives the date.
   - The moot adapter takes the time from the memory's `filed_at`; the fake retains the caller's time.
-  - The files adapter stamps its own clock and writes the handoff file's first line as UTC time. A first line
-    that holds only a date, as files written before this do, reads as 00:00:00 that day.
+  - The files adapter stamps its own clock and writes the handoff file's first line as UTC time. It reads only that
+    form. A file whose first line is anything else, a bare date included, is a malformed handoff: the read fails and
+    names the file, and no time is guessed. The seat's next handoff replaces the file whole.
+  - **A fact's time is the full UTC `event_time` MOOT gives it.** When the moot adapter picks the next time on a date
+    for `decide` or a milestone status (`next_fact_time`), it reads only that form. A fact on that date whose
+    `event_time` has no time of day fails the write, naming the fact's subject, and no time is guessed. A store
+    holding such a fact is repaired by hand, never by code.
   - Idle clear counts a seat's handoff as read back when the port returns one written at or after the moment the
     clear began. A handoff stamped in the same second as a clear that began partway through that second does not
     count. It reads only through the port, and never the transcript or a moot memory id.
@@ -367,10 +381,9 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
     files under both adapters (§10.4), so it counts the same store, and its count never waits on moot.
   - The status bar takes the team home folder as its one argument, and the launch script passes it. The launch script
     and the status bar ship together, so a seat started by this Dan always passes the folder.
-- **A handoff written before the switch is kept.** When `codeteam2 handoff --read` finds no handoff for a seat
-  through the port, and the seat's own `ledger/reports/handoff.md` exists, it files that text through the port as the
-  seat's handoff, once, and prints it. A seat that compacts just after the switch does not start cold. The old file
-  is left where it is.
+- **No import of old handoffs** (Bob, 2026-12-24, via creator #5737: no backward compatibility; ADR 2029).
+  `codeteam2 handoff --read` reads only through the port. A seat's old `ledger/reports/handoff.md` is not read,
+  imported or deleted: it stays where it is, and the zone guard still protects it (§10.8.3).
 - The handoff readers read and write through it: `lib/dan/hooks/zone_guard/mode_start.py`,
   `lib/dan/team/team_write_launch_script.py`, `lib/dan/runtime/scripts.py` and idle clear
   (`lib/dan/scheduler/runtime_idle_clear.py`).
@@ -425,7 +438,10 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 3. The readers named in §10.5 go through the port. No Dan code outside the two adapters names the files or the moot
    subjects, with one exception: the handoff file layout has one pure home, `dan.model.handoff_path`.
    `handoff_path(ledger, seat)` gives `<ledger>/handoffs/<seat>.md` and refuses an empty seat, `..`, or a seat
-   that holds `/`. The old file's name (`ledger/reports/handoff.md`, §10.5's import source) lives beside it. The files
+   that holds `/`. `dan.model.handoffs_dir` gives the folder under the team home, `HANDOFFS_DIR`
+   (`ledger/handoffs`), for the zone guard's check of the folder itself, and `handoff_path` builds on it (Kong via
+   Orc #6087). The old file's name (`ledger/reports/handoff.md`, which the zone guard protects, §10.8.3) lives
+   beside it. The files
    adapter and the zone guard's handoff check (§10.8.3) both call it, and neither writes the layout out itself. The
    status bar's use of the files adapter for its count (§10.5) is the one place a program picks an
    adapter other than from the manifest.
@@ -457,8 +473,9 @@ as part of this. The team's records stay where they are until a separate switch,
   so many teams share the central MOOT without clashing. That holds only if a team name reads one way inside a
   subject, so a central team name must be nonempty, with no whitespace. Any other name is refused before the store
   is touched, naming the team.
-- **Handoffs are private, and only in `repo`.** A seat's handoff is its own working state, never a system record, so
-  the central scope refuses `handoff`.
+- **Handoffs stay in the team, and only in `repo`.** A seat's handoff is its own working state, never a system
+  record, so the central scope refuses `handoff`. Who in the team can read one is §10.8.2's `handoff` setting for the
+  verb and the files, and §10.8.3 for direct MOOT tools.
 - **Questions are only in `repo`.** They live in the repository's file (§10.4), and `codeteam-question` names no
   scope. The central store's questions hold nothing: an ask or a close there is refused, naming the central scope
   and the repository's `questions.md`, and its question reads are empty.
@@ -517,8 +534,9 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   it refuses an unknown target or an action other than `read` or `read-write`.
 - **Aliases are never read for access.** A seat's display name (`[seats]`, SPEC v5.5 §24 item 3), a team's private
   persona names (the team's crew table), and the shipped names (`agents-bundle/mapping.toml`, SPEC v5.5 §24 item 2) are
-  for people and mail only. Authorization never looks one up. Renaming a seat leaves its access unchanged, and two
-  seats that share a display name each keep their own row.
+  for people and mail only. Authorization never looks one up. Renaming a seat leaves its access unchanged. Two seats
+  that share a display name each keep their own role's access, looked up by seat key. A verb that names its target by
+  a display name two seats share is refused (§10.8.3, "A named target is one seat").
 - **The manifest may narrow, never widen.** The narrowing is per seat, never per role. A seat's `[[assistants]]`
   entry may hold a `memory-access` table with any of `repo`, `central` and `handoff`, each set lower than its role's
   value, so two seats of one role, two zones' coordinators for example, can differ. A key it leaves out keeps the
@@ -529,9 +547,7 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
 - **Writes are the caller's own.** A seat writes only its own handoff (§10.2). `team` lets a seat read another
   seat's handoff but never write it.
 - **Named reads stay in the team.** `handoff --read <seat>` for another seat is allowed only to a role whose
-  `handoff` is `team`, and only for a seat of the caller's own team. The one-time import of a seat's
-  `ledger/reports/handoff.md` (§10.5) runs only inside a read that is allowed. It reads only that seat's own home in
-  this team, and writes only to `repo`.
+  `handoff` is `team`, and only for a seat of the caller's own team.
 
 #### 10.8.3 Where it is enforced
 
@@ -542,6 +558,21 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   A refusal exits non-zero, names the rule, and reads and writes nothing.
   - **A caller with no seat is refused** (§10.8.2: a caller whose key cannot be found has none). That covers a
     shell with no `CODETEAM_SESSION`. Otherwise any agent could clear the variable and pass.
+  - **A caller of another team is refused** (Coord-shared #6021). A seat key alone does not name a team, since two
+    teams can share one (`orc`).
+    - At launch, runtime sets `CODETEAM_TEAM` to the team name of the manifest the seat was started from, and a
+      subagent inherits it.
+    - `verb_access` refuses when that differs from the team of the manifest the verb was handed, and when it is
+      unset or empty. The refusal names both teams, or the missing variable.
+    - Program code that acts for a seat passes its own manifest's team.
+    - The verbs read `CODETEAM_SESSION` and `CODETEAM_TEAM` from the environment as given. A command-line prefix that
+      sets either one to another seat or team is a deliberate act, not an accident. The guard's scope is accidents
+      (SPEC v5.5 §8; ADR 2033), so the zone guard does not refuse such a prefix. §10.8.7's preflight relies on it:
+      it runs `CODETEAM_SESSION=<seat> codeteam2 decisions`. What the check stops is the ordinary mistake: a seat
+      running a verb against another team's manifest (Orc #6304; ADR 2034).
+  - **A named target is one seat.** `handoff --read <seat>` names its target by seat key, or by a display name only
+    one seat of the team has. A display name two seats share is refused, naming their seat keys. Access is then
+    checked on the seat key, never on the name (§10.8.2, "Aliases are never read for access").
   - **Program code that acts for a seat** passes that seat's key, as idle clear does for the seat it clears, and is
     checked as that seat. Program code that reads no store through a verb, such as the status bar's count, is not
     gated.
@@ -553,12 +584,28 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   their tools reach the zone guard as `mcp__moot_repo__<tool>` and `mcp__moot_central__<tool>`, and the guard reads
   the scope from that prefix alone. Until the seats' tool setup gives them those two servers, the plugin's
   `mcp__plugin_mootx01_memory__<tool>` counts as `repo`, since it reaches the team's `repo_url`. The zone guard
-  refuses a call to a server the agent's access does not allow, as it refuses a write outside the walls. An agent
+  takes the action from the tool: a tool that only reads asks for `read`, and every other tool asks for `read-write`.
+  It refuses the call when the agent's access to that server does not allow that action, as it refuses a write
+  outside the walls, so a `read` role gets no MOOT write. The guard checks the server and the action, never the
+  record a call names. An agent
   with no access gets no MOOT tool. The seats' tool setup is the harness's, which creator owns.
+- **What a direct MOOT tool sees** (Bob, 2026-12-24, via creator #5799, on question handoff-moot-read-gap: per-seat
+  handoff privacy is deferred; ADR 2031). On a team whose backend is moot, handoffs are records in the repository's
+  MOOT, and the guard judges a MOOT call by its server alone. So every role allowed the repository server (`repo`
+  `read` or `read-write`) can read every handoff of its team through its direct MOOT tools, whatever its `handoff`
+  setting. The `handoff` setting binds only the `handoff` verb and the handoff files. No go-between, guarded file or
+  other access layer is added for this, and it does not hold team memory back from going live. The same holds for
+  writes: a role with `repo` `read-write` can file a record under any seat's handoff key through its direct tools.
+  No separate handoff store, narrower grant or refusal by key is added; per-seat handoff privacy as a whole waits
+  on Bob's later decision.
 - **Direct file access.** The zone guard refuses a read or write of another seat's handoff file and of another team's
   ledger, unless the table allows it to the agent. A seat's handoff files are both `<team home>/ledger/handoffs/<seat>.md`
-  and its old `<seat home>/ledger/reports/handoff.md` (§10.5's import source), since both hold the same handoff and a
-  read of the old one would get around `handoff`'s `own` and `team` settings. A seat's own files stay its own.
+  and its old `<seat home>/ledger/reports/handoff.md`, which nothing imports (§10.5) but which still holds an earlier
+  handoff, so a read of it would get around `handoff`'s `own` and `team` settings. A seat's own files stay its own.
+  - **Which tools read.** `Read`, and a `Grep` whose path is a handoff file or a seat's `ledger/handoffs` folder,
+    read that file and are judged by this rule. A `Grep` over a wider folder is not refused for the handoff files
+    it passes through: the guard stops accidents (ADR 2033), and refusing every wide search would stop ordinary
+    work. `Glob` lists names and reads nothing, so it is not judged.
   - **Whose file it is.** An old `ledger/reports/handoff.md` belongs to the seat whose home is the folder above
     `ledger/`. One in a folder that is no seat's home is refused, so the guard fails closed. The folder is matched
     against each seat's home without regard to case, on every volume: on macOS the resolved path keeps the case
@@ -568,7 +615,8 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
     included. A `team` role reads their handoffs as it reads any other seat's.
     - The seat lists are two. `staff` is the orc plus the managed assistants, and launch, teardown and init use
       it, so an external seat is never started or stopped. `seats` is the orc plus every assistant in manifest
-      order, external ones included, and handoff and the hook's team read it. `dan.model.team.SeatData` carries
+      order, external ones included. Handoff, the `decide` and `milestone-status` verbs (to find the caller's seat)
+      and the hook's team read it. `dan.model.team.SeatData` carries
       both, and runtime's `Team.seats()` gives the second (ADR 2026).
     - An external seat sends no `codeteam2 say` under its own session. The sender check knows only the managed
       sessions, so a `CODETEAM_SESSION` naming an external seat is refused, as today. Mail to an external seat
@@ -589,14 +637,19 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
 
 These are in the one contract suite, run on the fake, the files store and two scratch MOOT servers, one for each
 scope. The files store stands in for `repo` only.
+- **Store legs only where a store is touched** (Orc #5986; house design rules 5 and 6). Items 1, 2, 4 and 7 read or
+  write a store, so they run on every leg. Items 5, 6, 8, 9 and 10 decide access before any store is reached, so they
+  run as pure-table rows and on the fake. A store leg there would prove nothing the fake does not.
+- Items 3 and 11 each add one leg per store, which shows the store byte for byte unchanged after the refusal: the
+  scratch files store, and the scratch MOOT for each scope.
 1. **Scope:** a record written in `repo` is not seen in `central`, and the other way round, for each kind.
 2. **Repository and team:** two `repo` instances write the same subject and seat key, and each reads back only its
    own. A caller of team A is refused the decisions, the milestone status and the handoffs of team B.
 3. **No-access roles:** a role with none on a row is refused every verb on that row. Both stores are byte for byte
    unchanged afterwards.
-4. **Named reads and the import:** a role whose `handoff` is not `team` is refused `--read` for another seat, and the
-   import does not run. An allowed read imports only into `repo`, and only from that seat's own home. A `team` role is
-   refused a write to another seat's handoff.
+4. **Named reads:** a role whose `handoff` is not `team` is refused `--read` for another seat. A `team` role is
+   refused a write to another seat's handoff. A read finds no handoff for a seat whose only handoff is its old
+   `ledger/reports/handoff.md`, and that file is byte for byte unchanged afterwards.
 5. **Helpers:** a subagent or helper of a `repo`-only seat is refused `central`, and one of a no-access seat is refused
    everything.
 6. **Direct tools and files:** the zone guard refuses a MOOT call to a server the agent may not use, and a read or
@@ -610,7 +663,9 @@ scope. The files store stands in for `repo` only.
    - Renaming a seat in `[seats]`, or changing its persona or shipped name, leaves its access unchanged.
    - Two seats given the same display name each keep their own role's access, so a shared alias cannot carry one
      seat's access to another.
-   - No access answer changes when the persona and shipped-name tables are removed.
+   - No access answer reads a persona or shipped-name table. The code holds no such table today, so the two rows
+     above, run as pure-table rows and on the fake, prove it.
+   - `handoff --read` with a display name two seats share is refused, naming their seat keys.
 10. **Distinct roles:** `spec-guard-check` is refused every verb while `spec-guard` is allowed `repo`. A
    `security-reviewer` subagent has no handoff, and as a session it has only its own.
 11. **Machine configuration (§10.8.6):** a missing or broken `machine.toml`, a missing `[memory.central]` or

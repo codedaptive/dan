@@ -44,8 +44,9 @@ The record of why is ADR 2011.
    at most one fallback model, both checked. A settings file, a Codex profile or config, or an agent override that
    would pick the model later is resolved into the line first, or checked where it lies and the seat refused.
    - **Checked where it lies** (runtime #3144). The launch reads each settings file the seat will load: the seat
-     folder's `.claude/settings.json` and `.claude/settings.local.json`, and `~/.claude/settings.json` unless the seat
-     runs isolated. Every model one names, in a model key or in the environment it sets, goes through the family table
+     folder's `.claude/settings.json` and `.claude/settings.local.json`, and `settings.json` in the Claude config folder
+     unless the seat runs isolated. The Claude config folder is `CLAUDE_CONFIG_DIR` when the seat's environment sets
+     it, else `~/.claude`, as Claude Code itself reads it (hooks #6151). Every model one names, in a model key or in the environment it sets, goes through the family table
      and the team's list. One that fails refuses the seat. A file that passes is left as it is: it is not written into
      the line.
    - **The seat's own `--agent` front matter is not a launch source.** The line's `--model` outranks it for the seat.
@@ -86,12 +87,29 @@ The record of why is ADR 2011.
 
 - **At launch:** the runtime checks each seat's resolved launch line, environment and settings just before it starts
   the seat. A refusal names the seat, the model, the source that set it and the harnesses that family allows.
-  - The check has one home, the pure `dan.model.check_launch(seat, argv, env, settings, *, model, routing, role,
-    settings_files)`. It raises `ModelRefused` carrying the text, the model and the source. Settings files come in
+  - The check has one home, the pure `dan.model.check_launch(seat, argv, env, settings, *, routing, role,
+    settings_files)`. It takes no model parameter: the model comes from the sources it walks. It raises `ModelRefused` carrying the text, the model and the source. Settings files come in
     already read, so the function reads no file itself.
   - The source is the place that set the model: an environment key, `--model`, `--settings` with its key, or a
-    settings file as `<path> (<key>)`. This holds also for a seat with no model of its own: the refusal names the
-    environment key or file the walk found. It says `--model` with no value only when nothing sets a model anywhere.
+    settings file as `<path> (<key>)`. This holds also for a seat with no model of its own: when the walk finds a
+    refused model, the refusal names the environment key or file that set it. A launch line with no `--model` reads
+    `refused --model: one explicit model required` (rule 3), even when the environment or a settings file sets an
+    allowed model. The refusal always names the model the source set, never the seat's own configured model when the
+    two differ.
+  - A refusal that is not about the model names the flag or key that caused it: an unresolved override such as
+    `--agents`, an ambiguous launch flag such as codex `-c`, or a settings key whose structure is refused, such as
+    an unrecognized model list. When another flag or key caused the refusal, it never reads `refused --model`.
+  - A line that breaks rule 3's count with a second `--model` names that second flag as the source:
+    `refused --model (second): one explicit model required`, or `missing model` when the second `--model` has no
+    value. A line with no `--model` at all keeps `refused --model: one explicit model required`. A lone `--model`
+    with no value reads `refused --model: missing model`, and so does `--model ""`: an empty value is no value.
+    A line with more than one fault is refused at the first one in line order, and the reason names that one:
+    `--model "" --model claude-opus-5-5` reads `refused --model: missing model`.
+  - **Which source is named** when two set a model: the line's model flags win over the environment keys, and the
+    environment keys win over inline `--settings`. Runtime exports `CODETEAM_MODEL` as a copy of `--model`, so a
+    refused `--model` reads `--model`.
+  - An empty or blank value in an environment key or a settings key sets no model and is skipped. Runtime exports
+    `CODETEAM_MODEL` empty for a seat with no model.
 - **At a subagent start:** the hook that already sees each `Agent` or `Task` call checks every model source the
   child has, as rule 2 says ("each one"), and not only the one that wins:
   - the model the call gives;
@@ -102,13 +120,17 @@ The record of why is ADR 2011.
   The refusal names the source that failed.
   - **A plugin agent** (a name with `:`, `<plugin>:<agent>`) is checked the same way. Its agent file is
     `<installPath>/agents/<agent>.md`, where `<installPath>` is the plugin's entry in
-    `~/.claude/plugins/installed_plugins.json` (the file `team_memory` already reads for the memory plugin). A
+    `plugins/installed_plugins.json` in the Claude config folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`; the file
+    `team_memory` already reads for the memory plugin). A
     plugin agent whose file cannot be found or read is refused, naming the plugin.
   - **A bake-off is checked too** (hooks #3158). A `bakeoff-worker` keeps the model it is given, instead of having it
     dropped, because a bake-off compares models. That model is still routed. One the harness does not allow, or that
     the team's list leaves out, refuses the start. This holds when `CLAUDE_CODE_SUBAGENT_MODEL` is also set: both
-    are checked. A bake-off whose given model the override replaces also compares the wrong model, so the refusal
-    catches that too. This replaces the zone spec's earlier line that a bake-off is never
+    are checked, and the start is refused when either fails. It is also refused when the override names a different
+    model from the one given, even when both pass, because the bake-off would then run the override and compare the
+    wrong model. The refusal names both. The two are compared as written: an alias such as `opus` and a full name
+    such as `claude-opus-5-5` are different models here, since a bake-off compares exact models and Dan holds no
+    table of what an alias resolves to. This replaces the zone spec's earlier line that a bake-off is never
     refused for its model.
   - **`fable` is a Claude alias.** Claude Code's `Agent` tool accepts it beside `opus`, `sonnet` and `haiku`, so the
     Claude row names it (rule 1).

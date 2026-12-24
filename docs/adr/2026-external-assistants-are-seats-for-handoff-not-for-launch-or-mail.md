@@ -10,8 +10,8 @@
 
 herdr-core §10.8.3, under "Every seat counts":
 - there are two seat lists. `staff` is the orc plus the managed assistants, and launch, teardown and init use it.
-  `seats` is the orc plus every assistant in manifest order, external ones included, and handoff and the hook's team
-  read it. `dan.model.team.SeatData` carries both, and runtime's `Team.seats()` gives `seats`;
+  `seats` is the orc plus every assistant in manifest order, external ones included. Handoff, the `decide` and
+  `milestone-status` verbs (to find the caller's seat) and the hook's team read it (loop #5488). `dan.model.team.SeatData` carries both, and runtime's `Team.seats()` gives `seats`;
 - an external seat sends no `codeteam2 say` under its own session: a `CODETEAM_SESSION` naming one is refused,
   as it was before. Mail to an external seat is delivered as before.
 
