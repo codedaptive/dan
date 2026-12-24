@@ -7,6 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 from dan.fakes.team import RequestTeam
+from dan.failures.parse_fault_line import parse_fault_line
+from dan.paths.fault_log import fault_log_path
 from dan.testing.landing_folders import folder_case
 from dan.landing.landing import workspace
 from dan.landing.shared.cache import clean_dirs
@@ -106,21 +108,38 @@ def test_exclusive_lock_covers_mark_check_run_and_write(setup, monkeypatch):
     ports.files.unlock(token)
 
 
-@pytest.mark.parametrize("raises", [False, True], ids=["normal", "exception"])
-def test_lock_closes(raises):
+@pytest.mark.parametrize("case", ["normal", "exception", "held-past-deadline"])
+def test_lock_closes(case):
     ports = memory()
-    team = SimpleNamespace(dir=TREE)
-    lock = workspace.Lock(ports, team)
+    ports.home = Path("/home")
+    ports.pid = 101
+    team = SimpleNamespace(dir=TREE, c={"lock_wait_deadline_s": 5}.get)
+    log = fault_log_path(ports.home)
+    if case == "held-past-deadline":
+        holder_ports = SimpleNamespace(**(vars(ports) | {"pid": 4242}))
+        holder = workspace.Lock(holder_ports, team)
+        holder.__enter__()
+        ports.clock.call_later(6, lambda: holder.__exit__(None, None, None))
     try:
-        with lock as held:
+        with workspace.Lock(ports, team):
             assert ports.files.lock(TREE / "lock", timeout=0) is None
-            if raises:
+            if case == "exception":
                 raise RuntimeError("boom")
+            if case == "held-past-deadline":
+                assert ports.files.exists(log)
+                lines = ports.files.read_text(log).splitlines()
+                assert len(lines) == 1
+                record = parse_fault_line(lines[0])
+                assert record is not None
+                assert (record.tool, record.reason, record.folder) == (
+                    "ccdan", "lock-wait", f"{TREE / 'lock'} pid 4242"
+                )
     except RuntimeError as exc:
-        assert raises and str(exc) == "boom"
+        assert case == "exception" and str(exc) == "boom"
     else:
-        assert not raises
-    assert held.token is None
+        assert case != "exception"
+    if case != "held-past-deadline":
+        assert not ports.files.exists(log)
     token = ports.files.lock(TREE / "lock", timeout=0)
     assert token is not None
     ports.files.unlock(token)
