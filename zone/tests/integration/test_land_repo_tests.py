@@ -27,21 +27,28 @@ def make_team(config=None):
 @pytest.mark.parametrize("folder_name,files,cls,tool,env,expected", [
     pytest.param("missing", None, "land", "/zt", {}, [], id="missing"),
     pytest.param("suite", ["conftest.py", "__init__.py", "notes.txt", "sub/test_nested.py"], "land", "/zt", {}, [], id="nothing-runnable"),
-    pytest.param("suite", ["z.sh", "a.py", "conftest.py", "__init__.py"], "full", "/zt", {}, [
-        ("unit tests (suite)", "/zt job submit --class full --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; /opt/homebrew/bin/python3 suite/a.py || rc=1; sh suite/z.sh || rc=1; exit $rc'")
+    pytest.param("tests/unit", {"z.sh": "", "a.py": "if __name__ == '__main__':\n    pass\n", "conftest.py": "", "__init__.py": ""}, "full", "/zt", {}, [
+        ("unit tests (tests/unit)", "/zt job submit --class full --wait 0 --key 'repo tests/unit test-group=unit' -- sh -c 'rc=0; /opt/homebrew/bin/python3 tests/unit/a.py || rc=1; sh tests/unit/z.sh || rc=1; exit $rc'")
     ], id="scripts"),
     pytest.param("suite", ["test_one.py", "other_test.py", "conftest.py", "__init__.py"], "land", "/zt", {}, [
         ("unit tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; /opt/homebrew/bin/python3 -m pytest -q suite || rc=1; exit $rc'")
     ], id="pytest"),
-    pytest.param("suite", ["test_one.py", "run.sh", "a.py", "conftest.py", "sub/x.py"], "land", "/zt", {}, [
-        ("unit tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; /opt/homebrew/bin/python3 -m pytest -q suite || rc=1; /opt/homebrew/bin/python3 suite/a.py || rc=1; sh suite/run.sh || rc=1; exit $rc'")
+    pytest.param("tests/unit", {"test_one.py": "", "run.sh": "", "a.py": "if __name__ == '__main__':\n    pass\n", "conftest.py": "", "sub/x.py": ""}, "land", "/zt", {}, [
+        ("unit tests (tests/unit)", "/zt job submit --class land --wait 0 --key 'repo tests/unit test-group=unit' -- sh -c 'rc=0; /opt/homebrew/bin/python3 -m pytest -q tests/unit || rc=1; /opt/homebrew/bin/python3 tests/unit/a.py || rc=1; sh tests/unit/run.sh || rc=1; exit $rc'")
     ], id="mixed"),
     pytest.param("my suite", ["test_one.py", "run me.sh"], "full", "/zone tool", {}, [
         ("unit tests (my suite)", """'/zone tool' job submit --class full --wait 0 --key 'repo my suite test-group=unit' -- sh -c 'rc=0; /opt/homebrew/bin/python3 -m pytest -q '"'"'my suite'"'"' || rc=1; sh '"'"'my suite/run me.sh'"'"' || rc=1; exit $rc'""")
     ], id="shell-quoted"),
-    pytest.param("suite", ["test_one.py", "a.py"], "land", "/zt", {"ZONE_PYTHON": "/opt/lab py/bin/python3"}, [
-        ("unit tests (suite)", """/zt job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; '"'"'/opt/lab py/bin/python3'"'"' -m pytest -q suite || rc=1; '"'"'/opt/lab py/bin/python3'"'"' suite/a.py || rc=1; exit $rc'""")
+    pytest.param("tests/unit", {"test_one.py": "", "a.py": "if __name__ == '__main__':\n    pass\n"}, "land", "/zt", {"ZONE_PYTHON": "/opt/lab py/bin/python3"}, [
+        ("unit tests (tests/unit)", """/zt job submit --class land --wait 0 --key 'repo tests/unit test-group=unit' -- sh -c 'rc=0; '"'"'/opt/lab py/bin/python3'"'"' -m pytest -q tests/unit || rc=1; '"'"'/opt/lab py/bin/python3'"'"' tests/unit/a.py || rc=1; exit $rc'""")
     ], id="python-path-with-space"),
+    pytest.param("tests/unit", {"helper.py": "X = 1\n"}, "land", "/zt", {}, [], id="helper-only"),
+    pytest.param("tests/unit", {"test_one.py": "def test_a():\n    assert True\n", "helper.py": "X = 1\n"}, "land", "/zt", {}, [
+        ("unit tests (tests/unit)", "/zt job submit --class land --wait 0 --key 'repo tests/unit test-group=unit' -- sh -c 'rc=0; /opt/homebrew/bin/python3 -m pytest -q tests/unit || rc=1; exit $rc'")
+    ], id="helper-beside-test"),
+    pytest.param("tests/unit", {"check_one.py": "def test_a():\n    assert True\n"}, "land", "/zt", {}, [
+        ("unit tests (tests/unit)", "/zt job submit --class land --wait 0 --key 'repo tests/unit test-group=unit' -- sh -c 'rc=0; /opt/homebrew/bin/python3 -m pytest -q tests/unit/check_one.py || rc=1; exit $rc'")
+    ], id="test-functions-not-named"),
 ])
 def test_repo_test_steps(folder_name, files, cls, tool, env, expected):
     tmp_path = Path("/tree")
@@ -53,23 +60,23 @@ def test_repo_test_steps(folder_name, files, cls, tool, env, expected):
         for name in files:
             path = folder / name
             ports.files.ensure_folder(path.parent)
-            ports.files.write_text(path, "")
+            ports.files.write_text(path, files[name] if isinstance(files, dict) else "")
     ports.reaching_tests = Mock(side_effect=AssertionError)
     assert repo_test_steps(tmp_path, folder_name, 'unit', cls, tool, ports=ports) == expected
 
 
-@pytest.mark.parametrize("name,env,inner", [
-    pytest.param("run.sh", {}, "sh suite/run.sh", id="shell"),
-    pytest.param("a.py", {}, "/opt/homebrew/bin/python3 suite/a.py", id="python-default"),
-    pytest.param("a.py", {"ZONE_PYTHON": "/opt/lab py/bin/python3"}, """'"'"'/opt/lab py/bin/python3'"'"' suite/a.py""",
+@pytest.mark.parametrize("folder,name,content,env,inner", [
+    pytest.param("suite", "run.sh", "", {}, "sh suite/run.sh", id="shell"),
+    pytest.param("tests/integration", "a.py", "if __name__ == '__main__':\n    pass\n", {}, "/opt/homebrew/bin/python3 tests/integration/a.py", id="python-default"),
+    pytest.param("tests/integration", "a.py", "if __name__ == '__main__':\n    pass\n", {"ZONE_PYTHON": "/opt/lab py/bin/python3"}, """'"'"'/opt/lab py/bin/python3'"'"' tests/integration/a.py""",
                  id="python-path-with-space"),
 ])
-def test_b_integration_name_and_key(name, env, inner):
+def test_b_integration_name_and_key(folder, name, content, env, inner):
     tree = Path("/tree")
-    ports = queue_ports(tree / "suite")
+    ports = queue_ports(tree / folder)
     ports.environment = lambda: env
-    ports.files.write_text(tree / "suite" / name, "")
-    assert repo_integration_steps(tree, 'suite', 'land', '/zt', ports=ports) == [('integration tests (suite)', f"/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; {inner} || rc=1; exit $rc'")]
+    ports.files.write_text(tree / folder / name, content)
+    assert repo_integration_steps(tree, folder, 'land', '/zt', ports=ports) == [(f'integration tests ({folder})', f"/zt job submit --class land --wait 0 --key 'repo {folder} test-group=integration' -- sh -c 'rc=0; {inner} || rc=1; exit $rc'")]
 
 
 @pytest.fixture
