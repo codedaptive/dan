@@ -12,8 +12,6 @@ from landing_cases import memory
 
 
 @pytest.mark.parametrize("argv, cmd, attr, expected", [
-    (["m", "land", "a", "--with", "b", "c"], "land", "with_", ["b", "c"]),
-    (["m", "land", "a", "--with", "b", "--with", "c"], "land", "with_", ["b", "c"]),
     (["m", "fix-folder", "X"], "fix-folder", "change", "X"),
     (["m", "fold", "app", "--fix", "fix-123456789abc"], "fold", "fix", "fix-123456789abc"),
     (["m", "send-back", "X", "C", "--finding", "a.py:3", "2", "boom", "--finding", "b.py:4-6", "1", "x y"],
@@ -21,8 +19,6 @@ from landing_cases import memory
     (["m", "layers", "--change", "X"], "layers", "change", "X"),
     (["m", "finding", "X", "--zone", "z", "--kind", "convention"], "finding", "kind", "convention"),
     (["m", "squash", "z", "--fixes", "a", "--fixes", "b", "-m", "m"], "squash", "fixes", ["a", "b"]),
-    (["m", "recheck-run"], "recheck-run", "once", False),
-    (["m", "recheck-run", "--once"], "recheck-run", "once", True),
     pytest.param(["m", "docs-land", "WO", "--job", "7"], "docs-land", "job", 7, id="docs-land-job"),
     pytest.param(["m", "docs-land", "WO"], "docs-land", "job", None, id="docs-land-no-job"),
     (["<manifest>", "wo-cut", "tooling", "X", "--paths", "tools", "--paths", "tools/AGENTS.md",
@@ -58,6 +54,33 @@ def test_missing_review_arguments_fail_before_dispatch(argv, option, capsys):
     assert failure.value.code == 2
     error = capsys.readouterr().err
     assert option in error and "required" in error
+
+
+@pytest.mark.parametrize("argv,error", [
+    pytest.param(["land", "wo"], "invalid choice", id="land"),
+    pytest.param(["queue-run"], "invalid choice", id="queue-run"),
+    pytest.param(["recheck-run"], "invalid choice", id="recheck-run"),
+    pytest.param(["land-one", "wo"], "invalid choice", id="land-one"),
+    pytest.param(["land-next", "wo"], "invalid choice", id="land-next"),
+    pytest.param(["wo-tag", "wo"], "invalid choice", id="wo-tag"),
+    pytest.param(["feature-done", "feature"], "invalid choice", id="feature-done"),
+    pytest.param(["backfill-wos", "--since", "2026-01-01"], "invalid choice", id="backfill-wos"),
+    pytest.param(["promote", "abc"], "invalid choice", id="promote"),
+    pytest.param(["migrate-v54"], "invalid choice", id="migrate-v54"),
+    pytest.param(["alpha-bisect", "abc"], "invalid choice", id="alpha-bisect"),
+    pytest.param(["validate-suite"], "invalid choice", id="validate-suite"),
+    pytest.param(["queue", "--waiting-on", "name"], "unrecognized arguments", id="queue-waiting-on"),
+    pytest.param(["queue"], None, id="queue"),
+    pytest.param(["validate-run"], None, id="validate-run"),
+])
+def test_parser_v54_removal(argv, error, capsys):
+    if error is None:
+        assert parser().parse_args(["m.toml", *argv]).cmd == argv[0]
+    else:
+        with pytest.raises(SystemExit) as failure:
+            parser().parse_args(["m.toml", *argv])
+        assert failure.value.code == 2
+        assert error in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("argv", [

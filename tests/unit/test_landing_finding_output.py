@@ -4,9 +4,13 @@ import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
+from dan.landing.approval.inspect import cmd_show
 from dan.landing.findings import listing
 from dan.landing.review.findings import cmd_findings
+from dan.landing.shared.records import team_type
+from dan.paths.landing import PUBLISHED_FILE
 from land_review_cases import review_ports  # noqa: F401
+from landing_cases import memory
 
 
 @pytest.fixture
@@ -129,3 +133,30 @@ def test_v55_output_includes_sent_back_rows_and_limits_text(team, capsys, ordina
             line = "feature#1  open  sev 2 bug  zone app  wos wo1  by reviewer+peer  old.py:1: old problem\n"
             held_line = "sent-back alpha at 1234567890ab  sev 1  zone app  new.py:2: " + "x" * 100 + "\n"
             assert text == (line * ordinary + held_line * held_count or "no findings\n")
+
+
+@pytest.mark.parametrize("command", ["show", "findings"])
+def test_enabled_landing_ignores_v55_false(command, capsys):
+    ports = memory()
+    home = ports.files.home
+    ports.files.ensure_folder(home)
+    ports.files.write_text(home / "m.toml", 'repo = "~/repo"\nworktree_root = "~/worktrees"\n[land]\nenabled = true\nv55 = false\n')
+    team = team_type(ports)("~/m.toml")
+    if command == "show":
+        ports.history = SimpleNamespace(resolve_revision=Mock(return_value=("fullchangeid123", "commit")),
+                                        show=Mock(return_value="diff\n"))
+        code = None
+        try:
+            cmd_show(ports, team, SimpleNamespace(change="full", since_approval=False))
+        except SystemExit as exc:
+            code = exc.code
+        assert code is None
+        assert capsys.readouterr().out == "diff\n"
+    else:
+        ports.files.ensure_folder(team.dir / "findings")
+        ports.files.write_text(team.dir / PUBLISHED_FILE, '{"change_id": "fullchangeid123"}\n')
+        ports.files.write_text(team.dir / "findings/full.json", "[]")
+        ports.files.write_text(team.dir / "findings/fullchangeid123.json", '[{"id": "fullchangeid123#1"}]')
+        cmd_findings(team, SimpleNamespace(feature="full", open=False, zone=None, json=True), ports=ports)
+        assert json.loads(capsys.readouterr().out) == {
+            "findings": [{"id": "fullchangeid123#1"}], "sent_back": []}
