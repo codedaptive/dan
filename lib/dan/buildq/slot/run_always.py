@@ -4,19 +4,20 @@ import math
 from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
+from dan.buildq.process_table import process_table
 from dan.buildq.queue import Queue
 from dan.buildq.slot.admission import wait_for_turn
 from dan.buildq.slot.client import real_tool
 from dan.buildq.slot.forward_signals import ForwardSignals
-from dan.buildq.slot.held_ticket import held_ticket
 from dan.buildq.slot.is_slot_wrapper import is_slot_wrapper
 from dan.buildq.slot.record_exit import record_exit
 from dan.buildq.slot.run_tool import run_tool
 from dan.buildq.slot.slot_always import SlotAlways
 from dan.buildq.slot.slot_fault import SlotFault
-from dan.buildq.slot.ticket_env import TicketEnv
 from dan.model.errors import ToolNotFound
+from dan.paths.held_ticket import held_ticket
 from dan.paths.queue import queue_path
+from dan.paths.ticket_env import TicketEnv
 
 
 def _parse(args: list[str]) -> tuple[float | None, list[str]]:
@@ -62,7 +63,7 @@ def run_always(ports: SlotPorts, signals: ForwardSignals, args: list[str]) -> in
         deadline, argv = _parse(args)
         tool = _resolve(ports, argv[0])
         q = queue_path(ports.env, ports.expand, lambda: ports.root)
-        job = held_ticket(ports.env, q, ports.files, ports.proc, ports.pid)
+        job = held_ticket(ports.env, q, ports.files, ports.proc, ports.pid, lambda: process_table(ports.proc))
         if job and not job.get("fallback"):
             ticket = ports.env.get(TicketEnv.TICKET) or ports.env[TicketEnv.RUNNER_TICKET]
             ports.env[TicketEnv.TICKET] = ticket

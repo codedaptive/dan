@@ -2,14 +2,15 @@
 import os
 from pathlib import Path
 
+from dan.buildq.process_table import process_table
 from dan.buildq.slot.is_slot_wrapper import is_slot_wrapper
-from dan.buildq.slot.held_ticket import held_ticket
 from dan.buildq.slot.real_tool_on_path import real_tool_on_path
 from dan.buildq.slot.slot_always import SlotAlways
-from dan.buildq.slot.ticket_env import TicketEnv
 from dan.buildq.slot.worktree import build_worktree
-from dan.paths.queue import queue_path
 from dan.model.errors import ToolNotFound
+from dan.paths.held_ticket import held_ticket
+from dan.paths.queue import queue_path
+from dan.paths.ticket_env import TicketEnv
 
 
 def jobs_per_slot(env):
@@ -94,14 +95,16 @@ def with_jobs(ports, name, args):
 
 
 def _admitted_proof(ports, q):
-    job = held_ticket(ports.env, q, ports.files, ports.proc, ports.pid)
+    job = held_ticket(ports.env, q, ports.files, ports.proc, ports.pid, lambda: process_table(ports.proc))
     if job and job.get(SlotAlways.JOB_FLAG) is True:
         return True
     runner = ports.env.get(TicketEnv.RUNNER_TICKET)
     if not runner:
         return False
     if ports.env.get(TicketEnv.TICKET, runner) != runner:
-        job = held_ticket({TicketEnv.RUNNER_TICKET: runner}, q, ports.files, ports.proc, ports.pid)
+        job = held_ticket(
+            {TicketEnv.RUNNER_TICKET: runner}, q, ports.files, ports.proc, ports.pid, lambda: process_table(ports.proc)
+        )
     return bool(job and job.get("jin2") is True)
 
 
@@ -111,7 +114,7 @@ def _inherited(ports, name):
     q = queue_path(ports.env, ports.expand, lambda: ports.root)
     if name == "ccjin":
         return _admitted_proof(ports, q)
-    return held_ticket(ports.env, q, ports.files, ports.proc, ports.pid) is not None
+    return held_ticket(ports.env, q, ports.files, ports.proc, ports.pid, lambda: process_table(ports.proc)) is not None
 
 
 def _tool(ports, name):

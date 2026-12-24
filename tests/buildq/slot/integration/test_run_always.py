@@ -7,8 +7,8 @@ from dan.buildq.runner.runner_reconcile import SLOT_GONE
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.run_always import run_always
 from dan.buildq.slot.slot_always import SlotAlways
-from dan.buildq.slot.ticket_env import TicketEnv
 from dan.model.process import Result
+from dan.paths.ticket_env import TicketEnv
 from dan.testing.buildq import child, process_listing
 
 

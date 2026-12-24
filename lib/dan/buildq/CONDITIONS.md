@@ -3,7 +3,7 @@
 - A writer with no deadline keeps the heartbeat moving until the lock is free — tests/buildq/runner/test_main_queue.py::test_unbounded_writer_keeps_beating
 - The queue directory honors the explicit override and home expansion — tests/buildq/runner/test_slot_class.py::test_queue_dir
 - Settlement clears the environment in both the returned and published record — tests/buildq/runner/test_buildq_settled_env.py::test_queue_update_returns_and_writes_empty_settled_env
-- Process identity uses the job’s earliest applicable start time — tests/buildq/runner/test_buildq_pid_started.py::test_pid_started
+- A failed, missing or malformed ps output reads as an empty process table — tests/buildq/scenarios/test_process_table.py::test_process_table
 - Retirement stops at the first old label still loaded — tests/buildq/watchdog/test_retire_old_jobs.py::test_retire_old_jobs
 - A started job reports position, output and completion after its submitter exits; a queued job whose submitter is gone before it starts settles broken, never runs; a slot job that exits 4 waits for Ting at the front holding no slot, runs once more and settles with that run's exit, or done with exit 4 when the queue fails meanwhile — tests/buildq/scenarios/test_zone_clients.py::test_wait_and_orphaned_submit, tests/buildq/runner/test_buildq_job_exit.py::test_tick_queued_run_submitter, tests/buildq/slot/test_run_slot_job.py::test_run_slot_job, tests/buildq/slot/test_run_slot_job.py::test_run_slot_job_retry_failure
 - A cached submission prints the direct result without creating a ticket — tests/buildq/scenarios/test_zone_clients.py::test_cached_submit_matches_direct

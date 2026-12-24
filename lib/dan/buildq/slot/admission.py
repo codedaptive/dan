@@ -5,7 +5,6 @@ from contextlib import suppress
 from pathlib import Path
 
 from dan.buildq.launch import start_runner
-from dan.buildq.pid_started import pid_started
 from dan.buildq.queue import queue_lock, store_job
 from dan.buildq.slot.admission_fault import admission_fault
 from dan.buildq.slot.deadline_wait import deadline_wait
@@ -15,6 +14,7 @@ from dan.buildq.slot.slot_always import SlotAlways
 from dan.buildq.slot.withdraw_grant import withdraw_grant
 from dan.buildq.slot.worktree import build_worktree
 from dan.model.errors import QueueUnavailable
+from dan.paths.pid_started import pid_started
 from dan.paths.queue import queue_path
 from dan.paths.worktree import worktree_team
 from dan.timefmt.env_seconds import env_seconds
