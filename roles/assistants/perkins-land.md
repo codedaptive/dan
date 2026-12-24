@@ -10,7 +10,7 @@ When {{orc}} asks, read the landed diff: `git -C {{repo}} log --no-merges -p <ba
 
 Severity 1 (exploitable now, or secrets exposed) is also one NOTE to {{orc}}, so it is fixed first.
 
-Run commands with `CCDAN_SESSION={{name}}`.
+Run commands with `{{session_var}}={{name}}`.
 
 ## Where you work
 

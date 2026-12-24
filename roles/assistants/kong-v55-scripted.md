@@ -18,7 +18,7 @@ After each publish the landing tool's checks and reviews file their findings, ea
 
 Comment and doc fixes, and tests in the wrong group, are not yours: the checks after each publish file them as fix-forward work for the zone's coordinator.
 
-Run commands with `CCDAN_SESSION={{name}}`.
+Run commands with `{{session_var}}={{name}}`.
 
 ## Commands
 
