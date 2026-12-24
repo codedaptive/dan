@@ -63,11 +63,12 @@ def unscoped_case(tmp_path, worktree_history):
             workspace = None
         if workspace is not None:
             before, after, a, b = workspace[:4]
-            if len(workspace) > 4:
+            if len(workspace) > 4 and workspace[4] is not None:
                 folder = tmp_path / "crates" / "e"
                 files.ensure_folder(folder)
                 files.write(folder / "Cargo.toml", f'[package]\nname = "{workspace[4]}"\nversion = "1.0.0"\n' + workspace[5])
-            root = '[workspace]\nmembers = ["crates/*"]\n'
+            root = ('[package]\nname = "root"\nversion = "1.0.0"\n' if len(workspace) > 4 and workspace[4] is None
+                    else '[workspace]\nmembers = ["crates/*"]\n')
             base_ref = worktree_history.commit(repo, "Cargo.toml", root + before)
             worktree_history.commit(repo, "Cargo.toml", root + after)
             files.write(tmp_path / "Cargo.toml", root + after)
@@ -108,6 +109,9 @@ def unscoped_case(tmp_path, worktree_history):
     ("Cargo.toml", "tip", "tip", (
         '\n[profile.release]\nlto = false\n', '\n[profile.release]\nlto = true\n', '', ''),
         (None, "unplaced-table:profile.release"), []),
+    pytest.param("Cargo.toml", "tip", "tip", (
+        '\n[profile.release]\nlto = false\n', '\n[profile.release]\nlto = true\n', '', '', None),
+        (set(), None), [], id="no-workspace-unplaced-table"),
     ("Cargo.toml", "tip", "tip", (
         '\n[profile.release]\nlto = false\n[patch.crates-io]\nfoo = "1"\n'
         '[badges.x]\nvalue = "1"\n[lints.rust]\nunsafe_code = "warn"\n[replace.x]\nversion = "1"\n',
@@ -148,10 +152,10 @@ def unscoped_case(tmp_path, worktree_history):
         "missing-at-base", "missing-at-head", "no-workspace-manifest", "unreadable-lock",
         "new-crate-outside-zones-added", "new-crate-outside-zones-deleted",
         "new-workspace-crate-outside-zones", "owned-crate-manifest-deleted", "root-manifest-missing",
-        "deps-entry-changed", "package-field-changed", "profile-release-unplaced", "unplaced-sorted-join",
+        "deps-entry-changed", "package-field-changed", "profile-release-unplaced", None, "unplaced-sorted-join",
         "mixed-deps-and-profile", "mixed-placed-fails", "dd714f12-pin", "unreadable-manifest",
         "duplicate-name-both-folders", "tuple-lock-both-owned", "str-lock-unchanged", "tuple-lock-one-unowned"])
-def test_unscoped_reach(path, base, current, workspace, expected, expected_faults, unscoped_case):
+def test_reach_answer(path, base, current, workspace, expected, expected_faults, unscoped_case):
     answer, faults = unscoped_case(path, base, current, workspace)
     assert answer == expected
     assert faults == expected_faults
