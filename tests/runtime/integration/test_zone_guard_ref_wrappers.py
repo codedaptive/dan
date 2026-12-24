@@ -2,7 +2,7 @@
 """Wrapper and dynamic-command checks through the real pretool hook."""
 import pytest
 
-from zone_guard_scratch_fixtures import guard, scratch
+from test_zone_guard_scratch import guard, scratch
 
 
 PRIOR = "The prior line is frozen"

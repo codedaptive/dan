@@ -14,7 +14,7 @@ def lane_copy(ctx, p):
     if ctx.LANE and ctx.TEAM_ROOT:
         top = tree_top(Path(p), ctx.TEAM_ROOT)
         if top is not None:
-            return top.relative_to(ctx.TEAM_ROOT).parts[1] == ctx.LANE
+            return top == Path(ctx.SWT) or top.relative_to(ctx.TEAM_ROOT).parts[1] == ctx.LANE
     lane = str(ctx.LANE_DIR)
     if p == lane or p.startswith(lane + "/"):
         return True
