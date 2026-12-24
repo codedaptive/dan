@@ -33,7 +33,7 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
     ],
     *[
         pytest.param(seat, command, False, id=f"{seat}-round2-data-{name}")
-        for seat in ("orc", "kong", "zoned")
+        for seat in ("orc", "kong", "docs", "zoned")
         for name, command in (
             ("parallel", 'echo x | parallel echo ::: "$SHELL" -s'),
             ("python", "echo x | python3 t.py $F -v"),
@@ -64,7 +64,7 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
     *[
         pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
                      id=f"{seat}-target-first-{name}")
-        for seat in ("orc", "kong", "zoned")
+        for seat in ("orc", "kong", "docs", "zoned")
         for name, form in (
             ("docker", 'docker exec ctr "$SHELL" -s'),
             ("docker-i", 'docker exec -i ctr "$SHELL" -s'),
@@ -79,6 +79,35 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
             ("docker-compose", 'docker compose exec svc "$SHELL" -s'),
             ("podman-container", 'podman container exec ctr "$SHELL" -s'),
             ("unlisted-double-dash", 'frob -- host "$SHELL" -s'),
+        )
+    ],
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
+                     id=f"{seat}-runner-list-{name}")
+        for seat in ("kong", "docs", "zoned")
+        for name, form in (
+            ("parallel-shell-operand", 'parallel sh "$SHELL" -s ::: a'),
+            ("parallel-program", 'parallel "$SHELL" -s ::: a'),
+            ("docker-run", 'docker run img "$SHELL" -s'),
+            ("docker-shell-operand", 'docker exec ctr sh "$SHELL" -s'),
+            ("docker-sh-c", "docker exec ctr sh -c '$SHELL -s'"),
+            ("docker-env", 'docker exec ctr env "$SHELL" -s'),
+        )
+    ],
+    *[
+        pytest.param(seat, f"echo x | {form}", False, id=f"{seat}-runner-list-{name}")
+        for seat in ("kong", "docs", "zoned")
+        for name, form in (
+            ("docker-two-args", 'docker exec ctr a b "$SHELL" -s'),
+            ("python-argv", 'python3 t.py "$SHELL" -s'),
+            ("docker-a", 'docker exec ctr a "$SHELL" -s'),
+            ("docker-echo", 'docker exec ctr echo "$SHELL" -s'),
+            ("docker-run-echo", 'docker run img echo "$SHELL" -s'),
+            ("kubectl-echo", 'kubectl exec pod -- echo "$SHELL" -s'),
+            ("podman-a", 'podman exec ctr a "$SHELL" -s'),
+            ("kubectl-a", 'kubectl exec pod -- a "$SHELL" -s'),
+            ("parallel-double-dash", 'parallel -- echo "$SHELL" -s ::: a'),
+            ("python-container", 'python3 container "$SHELL" -s'),
         )
     ],
     *[
