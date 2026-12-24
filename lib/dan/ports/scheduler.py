@@ -9,6 +9,7 @@ from .mailstore import MailStore
 from .net import Net
 from .panes import Panes
 from .patrol import PatrolPorts
+from .proc import Proc
 
 
 class SessionGit(GitHistory, GitRefs, GitWorktrees, GitRemotes, Protocol):
@@ -43,6 +44,7 @@ class DocsQueue(Protocol):
 @dataclass(frozen=True)
 class SchedulerPorts(PatrolPorts):
     session_git: SessionGit
+    proc: Proc
     panes: Panes
     store: MailStore
     transport: Transport
