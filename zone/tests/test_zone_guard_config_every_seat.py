@@ -186,7 +186,7 @@ def check_config_write(setup, command, refused):
             ("pipe", "echo x | rbash", REMOTE),
             ("file", "rbash -s < script.sh", REMOTE),
             *((f"pipe-{shell}", f"echo 'git config --global x.y z' | {shell} -s", REMOTE)
-              for shell in ("rzsh", "yash", "posh", "rksh")),
+              for shell in ("rzsh", "yash", "posh", "rksh", "oksh", "loksh", "pdksh", "lksh")),
             ("version", "rbash --version", False),
         )
     ],

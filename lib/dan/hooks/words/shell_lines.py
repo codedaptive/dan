@@ -92,6 +92,6 @@ def _su(words):
     return SHELL_STDIN if operands < 2 else ""
 
 
-SHELL_LINES = {**dict.fromkeys(("bash", "rbash", "sh", "zsh", "rzsh", "dash", "ash", "ksh", "rksh", "mksh", "csh",
-                                "tcsh", "yash", "posh"), _posix),
+SHELL_LINES = {**dict.fromkeys(("bash", "rbash", "sh", "zsh", "rzsh", "dash", "ash", "ksh", "rksh", "mksh", "oksh",
+                                "loksh", "pdksh", "lksh", "csh", "tcsh", "yash", "posh"), _posix),
                "fish": _fish, "su": _su}
