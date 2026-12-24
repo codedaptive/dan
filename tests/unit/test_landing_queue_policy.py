@@ -36,6 +36,7 @@ def test_every_stage_field_required(key):
 
 @pytest.mark.parametrize("broken_notice", [False, True])
 def test_prune_keeps_current_groups_unchecked_and_discards_landed(team, broken_notice):
+    team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
     ports = queue_ports(team.dir / "wo", team.dir / "queue")
     if broken_notice:
         team.notify.side_effect = OSError("offline")
@@ -50,6 +51,7 @@ def test_prune_keeps_current_groups_unchecked_and_discards_landed(team, broken_n
     assert entries.entries(team, ports=ports) == [team.dir / "queue/ready.json"]
     assert sorted(p.stem for p in ports.files.glob(team.dir / "queue-stale", "*.json")) == ["a", "b"]
     team.notify.assert_called_once()
+    assert team.notify.call_args.args[:2] == ("Orc-Dan2x", "NOTE")
     assert "a, b" in team.notify.call_args.args[-1]
 
 
@@ -149,17 +151,29 @@ def test_check_slot_precedence_before_gates(team, check, slot, expected, monkeyp
     assert default.called == (check is None and slot is None)
 
 
-def test_narrowed_scripts_have_distinct_record_key():
-    folder = Path("/tree/tests/integration")
-    ports = queue_ports(folder)
-    for name in ("test_a.py", "test_b.py"):
-        ports.files.write_text(folder / name, "")
-    ports.reaching_tests = lambda *_: ["tests/integration/test_a.py"]
-    selected = plan.repo_integration_steps("/tree", "tests/integration", "land", "zone-tool",
-                                           files=["src/a.py"], ports=ports)
-    assert len(selected) == 1
-    key, command = selected[0]
-    assert key == "integration tests (tests/integration)" and "only=test_a.py" in command and "tests/integration/test_a.py" in command and "test_b.py" not in command
+@pytest.mark.parametrize("folder,names,reached,group,expected", [
+    pytest.param("tests/integration", ["test_a.py", "test_b.py"], ["tests/integration/test_a.py"], "integration", [
+        ("integration tests (tests/integration)", "zone-tool job submit --class land --wait 0 --key 'repo tests/integration test-group=integration only=test_a.py' -- sh -c 'rc=0; python3 -m pytest -q tests/integration/test_a.py || rc=1; exit $rc'")
+    ], id="narrowed-key"),
+    pytest.param("suite", ["test_a.py", "test_c.py", "sub/test_b.py"], ["suite/test_a.py", "suite/test_c.py"], "unit", [
+        ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; exit $rc'")
+    ], id="all-reached-keeps-nested"),
+    pytest.param("suite", ["test_a.py", "test_c.py", "sub/test_b.py"], ["suite/test_a.py"], "unit", [
+        ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit only=test_a.py' -- sh -c 'rc=0; python3 -m pytest -q suite/test_a.py || rc=1; exit $rc'")
+    ], id="narrowed-top-level"),
+    pytest.param("tests/integration", ["test_a.py", "test_b.py"], ["tests/integration/test_a.py"], "unit", [], id="narrowed-other-group"),
+    pytest.param("suite", ["test_a.py", "integration/test_i.py"], ["suite/test_a.py"], "unit", [
+        ("unit tests (suite)", "zone-tool job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite/test_a.py || rc=1; exit $rc'")
+    ], id="all-reached-group-drops-nested"),
+    pytest.param("suite", ["sub/test_b.py"], [], "unit", [], id="nested-only-reached-nothing"),
+])
+def test_narrowed_scripts_have_distinct_record_key(folder, names, reached, group, expected):
+    ports = queue_ports(Path("/tree") / folder)
+    for name in names:
+        ports.files.ensure_folder((Path("/tree") / folder / name).parent)
+        ports.files.write_text(Path("/tree") / folder / name, "")
+    ports.reaching_tests = lambda *_: reached
+    assert plan.repo_test_steps("/tree", folder, group, "land", "zone-tool", files=["src/a.py"], ports=ports) == expected
 
 
 @pytest.mark.parametrize("selector,files,second", [
@@ -274,12 +288,13 @@ def test_checkout_notice_names_the_set_and_only_legacy_stage_waits(team, v55):
 
     ports = queue_ports(team.dir)
     team.v55 = v55
+    team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
     row = {"wo": "first", "overlapping": ["second"], "M": "1234567890abcdef"}
     ports.files.write_text(team.dir / "recheck.jsonl", json.dumps(row) + "\n")
     result = {"time": "now", "set": ["first", "second"], "error": "checkout failed"}
     assert recheck_checkout_notice(team, row, result, ports=ports)
     recipient, kind, text = team.notify.call_args.args
-    assert (recipient, kind) == ("orc", "NOTE") and "first, second" in text
+    assert (recipient, kind) == ("Orc-Dan2x", "NOTE") and "first, second" in text
     assert ("Stage 6 waits for it" in text) == (not v55)
 
 

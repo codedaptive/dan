@@ -5,11 +5,14 @@ import pytest
 from dan.landing.checks import g7
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.publication import gate
+from dan.testing.landing_folders import g7_marker
 from landing_cases import case  # noqa: F401
 
 
 def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
     ports, team = case
+    marker = g7_marker(ports, "live")
+    ports.pid = marker["g7_pid"]
     tip = "tip"
     monkeypatch.setattr(gate, "integration_tip", lambda *_: tip)
     path = team.dir / LANDING_FILE
@@ -19,8 +22,34 @@ def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
     assert stop.value.code == 0
     assert [call[:4] for call in ports.jin.calls] == [("prove", team.root / INTEGRATION_FOLDER, "rit", "origin")]
     row = json.loads(ports.files.read_text(path))
-    assert set(row) == {"time", "base", "position", "g7_started", "g7_tested", "result_ids"}
+    assert set(row) == {"time", "base", "position", "g7_started", "g7_pid", "g7_birth", "g7_tested", "result_ids"}
+    assert row["g7_pid"] == ports.pid and row["g7_birth"] == marker["g7_birth"]
     assert row["g7_tested"] == tip and row["result_ids"]
+
+
+@pytest.mark.parametrize("state", ["live", "dead"])
+def test_g7_run_respects_existing_marker(case, monkeypatch, capsys, state: str) -> None:
+    ports, team = case
+    ports.pid = g7_marker(ports, "live")["g7_pid"]
+    monkeypatch.setattr(gate, "integration_tip", lambda *_: "tip")
+    path = team.dir / LANDING_FILE
+    rec = {"time": "t", "base": "origin", "position": "tip", **g7_marker(ports, state)}
+    team.save_record(path, rec)
+    with pytest.raises(SystemExit) as stop:
+        g7.cmd_g7_run(ports, team, None)
+    saved = json.loads(ports.files.read_text(path))
+    if state == "live":
+        assert stop.value.code == 5
+        assert (
+            f"combined integration tests started at then (combined-tests run pid {rec['g7_pid']}) still run"
+            in capsys.readouterr().err
+        )
+        assert saved == rec
+        assert not ports.jin.calls
+        return
+    assert stop.value.code == 0
+    assert [call[:4] for call in ports.jin.calls] == [("prove", team.root / INTEGRATION_FOLDER, "rit", "origin")]
+    assert saved["g7_pid"] == ports.pid != rec["g7_pid"]
 
 
 @pytest.mark.parametrize("comments", [True, False])

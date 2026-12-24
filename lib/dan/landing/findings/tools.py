@@ -15,7 +15,7 @@ BY = "cctao"
 # On the 1|2|3 scale 1 is a reviewer's "exploitable now, or secrets exposed" (roles/assistants/perkins-land.md:11),
 # which a rule hit cannot judge, so every recorded tool finding gets 2.
 SEVERITY = 2
-REFUSED = "refused by the check slot; sent back to the lead"
+WARNED = "a rule finding: it warns and is counted, never refuses"
 TEXT_FIELDS = ("rule", "kind", "path", "what")
 
 
@@ -35,8 +35,7 @@ def record_tool_findings(ports: LandingPorts, team: Team, report: str, wo: str, 
     what and the same path (_row_path: the row's where without its recorded :<line>, or the where itself when its line
     is null), so the same hit on another line is recorded once.
     A security finding is recorded open and, after the findings lock is released, raised with security_fix_forward;
-    an error finding of any other kind is recorded refused and closed at once, its reason that the check slot sent
-    it back.
+    an error finding of any other kind is recorded as "warned" and closed at once.
     The findings file is written only when a row is new.
 
     Raises ValueError, before taking the lock, so nothing is written or sent, when the report is not JSON, is not an
@@ -146,9 +145,9 @@ def _row(ports: LandingPorts, team: Team, f: dict, wo: str, fid: str, time: str,
         "what": what,
         "belongs": None,
         "fixed_by": None,
-        "state": "open" if security else "refused",
+        "state": "open" if security else "warned",
         "closed": None if security else time,
-        "reason": None if security else REFUSED,
+        "reason": None if security else WARNED,
     }
 
 

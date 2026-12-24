@@ -17,6 +17,7 @@ from dan.landing.review.records import read_landing_rows, set_inner_commits
 from dan.landing.shared.commands import NOT_MOVED, die, git, now, out
 from dan.landing.shared.migration import move_tip, stage_rows, v54_unmoved
 from dan.landing.shared.records import open_records, save_record
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -45,7 +46,10 @@ def promotion_stamp(ports: LandingPorts, team: Team, h: str, base: str) -> None:
         why = str(ex) if isinstance(ex, StampFailed) else f"{type(ex).__name__}: {ex} (the reason is in validate-run.log)"
         message = f"Document stamp failed for {h}: {why}\nPromoted without a stamp; its documents stay owed to the next one."
         ports.diagnostic(message)
-        team.notify(team.c("orchestrator", "orc"), "NOTE", " | ".join(x.strip() for x in message.splitlines() if x.strip()))
+        team.notify(
+            seat_recipient(team.m, "orc"), "NOTE",
+            " | ".join(x.strip() for x in message.splitlines() if x.strip()),
+        )
         return
     if stamp:
         ports.diagnostic(f"Document stamp {stamp} queued for landing; it reaches base with a later promotion.")
@@ -194,7 +198,7 @@ def promoted_notices(ports: LandingPorts, team: Team, old: str, new: str) -> Non
         team.notify(to, "NOTE", f"Promoted {new} ({', '.join(wos) or 'no recorded work orders'}) to base and integration; "
                     f"changes your zones: {', '.join(zones)}; merge integration at your next stopping point.")
     msg = f"{team.m.get('base', 'main')} promoted to {new[:10]} (Stage 6 passed at {new[:10]})."
-    team.notify(team.c("orchestrator", "orc"), "PUSHED", msg)
+    team.notify(seat_recipient(team.m, "orc"), "PUSHED", msg)
     for assistant in team.m.get("assistants") or []:
         if (assistant.get("role") or assistant.get("name") or "").lower() == "backporter":
             team.notify(assistant.get("name"), "PUSHED", msg + " Ship it: your EE checks on the new tip, then push it to GitHub.")

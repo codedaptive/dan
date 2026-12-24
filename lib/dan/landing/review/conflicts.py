@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from dan.landing.shared.commands import CONFLICT, git, now, out
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 
 from .records import read_landing_rows
@@ -61,7 +62,7 @@ def landing_conflict(team, p: Path, recs: list[dict], files: list[str], conflict
             text = (f"{rec['wo']} did not land: the set was sent back because {conflicting_wo} conflicted. "
                     f"Once {conflicting_wo} is resolved, run land again with the set.")
             ports.files.write_text(bounce, text + "\n")
-        team.notify(team.c("orchestrator", "orc") if rec["zone"] == "orc" else f"Coord-{rec['zone']}", "NOTE", text)
+        team.notify(seat_recipient(team.m, rec["zone"]), "NOTE", text)
     team.log({"time": now(ports), "wos": [rec["wo"] for rec in recs], "result": "conflict",
               "reason": f"conflict in {', '.join(files)}"})
     print(f"{', '.join(rec['wo'] for rec in recs)}: conflict in " + ", ".join(files))

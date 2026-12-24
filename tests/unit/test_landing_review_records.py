@@ -96,6 +96,7 @@ def test_doc_refusal_discards_scratch_index(shared_files, monkeypatch):
 
 def test_non_git_tree_is_reported_once(shared_files):
     team, ports = review_case(shared_files)
+    team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
     tree = team.root / "trees/r37-test-kinds"
     shared_files.ensure_folder(tree / ".codegraph")
     rec = {"wo": "r37-test-kinds", "tree": str(tree)}
@@ -107,7 +108,7 @@ def test_non_git_tree_is_reported_once(shared_files):
     idle.clean_idle(team, ports=ports)
     team.notify.assert_called_once()
     to, kind, text = team.notify.call_args.args
-    assert (to, kind) == ("orc", "NOTE")
+    assert (to, kind) == ("Orc-Dan2x", "NOTE")
     assert "r37-test-kinds" in text and "not a git work tree" in text and "not a git repository" in text
     team.save_wo.assert_called_once_with(dict(rec, not_a_git_tree="T1"))
     assert all(call.args[1:3] == ("log", "-1") for call in ports.git.call_args_list)

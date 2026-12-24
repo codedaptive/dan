@@ -1,36 +1,43 @@
 # codechi:test zit
 import json
 from contextlib import nullcontext
+from types import SimpleNamespace
 from dan.fakes.team import RequestTeam
 
 import pytest
 from dan.landing.checks import command
 from dan.landing.checks import record as results
+from dan.landing.folders import checks as gate
 from dan.model.process import Result
 from dan.testing.landing_jobs import isolate
 from land_review_cases import review_ports  # noqa: F401
 
 
 @pytest.mark.parametrize(
-    "check_exit,kind,paths,dirty,expected,recorded",
+    "check_exit,kind,rule,path,extra_code,paths,dirty,expected,recorded",
     [
-        pytest.param(0, None, [], "", 0, True, id="clean"),
-        pytest.param(4, "security", [], "", 0, True, id="security-only"),
-        pytest.param(1, "quality", [], "", 1, True, id="quality"),
-        pytest.param(3, None, [], "", 2, True, id="could-not-run"),
-        pytest.param(0, None, ["app/f"], "", 0, False, id="paths-given"),
-        pytest.param(0, None, [], " M app/f\n", 0, False, id="dirty"),
+        pytest.param(0, None, "r", "app/f", False, [], "", 0, True, id="clean"),
+        pytest.param(4, "security", "r", "app/f", False, [], "", 0, True, id="security-only"),
+        pytest.param(1, "quality", "r", "app/f", False, [], "", 0, True, id="quality"),
+        pytest.param(1, "quality", "tm-change-adds-comment-python", "app/f", False, [], "", 0, True, id="form-only"),
+        pytest.param(1, "quality", "programs-run-only-in-procio", "tests/conftest.py", False, [], "", 0, True, id="test-code-rule"),
+        pytest.param(1, "quality", "tm-change-adds-comment-python", "app/f", True, [], "", 0, True, id="form-plus-code"),
+        pytest.param(3, None, "r", "app/f", False, [], "", 2, True, id="could-not-run"),
+        pytest.param(0, None, "r", "app/f", False, ["app/f"], "", 0, False, id="paths-given"),
+        pytest.param(0, None, "r", "app/f", False, [], " M app/f\n", 0, False, id="dirty"),
     ],
 )
-def test_tool_check(ports, tmp_path, monkeypatch, check_exit, kind, paths, dirty, expected, recorded):
+def test_tool_check(ports, tmp_path, monkeypatch, check_exit, kind, rule, path, extra_code, paths, dirty, expected, recorded):
     team = RequestTeam(ports, tmp_path)
     team.m = {"land": {"check_command": ["check"]}}
     ports.files.write_text(team.wo_file("w"), json.dumps({"wo": "w", "tree": str(tmp_path), "paths": ["app"]}))
     findings = (
         []
         if kind is None
-        else [{"severity": "error", "kind": kind, "path": "app/f", "line": 1, "rule": "r", "what": "bad"}]
+        else [{"severity": "error", "kind": kind, "path": path, "line": 1, "rule": rule, "what": "bad"}]
     )
+    if extra_code:
+        findings.append({"severity": "error", "kind": "quality", "path": "app/g", "line": 2, "rule": "r", "what": "bad"})
     report = json.dumps({"exit": check_exit, "findings": findings})
     ports.proc.programs["check"] = lambda request: (0, Result(check_exit, report.encode()))
     for module in (command, results):
@@ -61,6 +68,14 @@ def test_tool_check(ports, tmp_path, monkeypatch, check_exit, kind, paths, dirty
                 "time": "2026-12-10T00:00:00Z",
             }
         ]
+        monkeypatch.setattr(gate, "git", lambda deps, tree, *args: SimpleNamespace(stdout="T1\n"))
+        rec = {"wo": "w", "tree": str(tmp_path)}
+        if expected == 0:
+            assert gate.require_tool_check(ports, team, rec)["exit"] == 0
+        else:
+            with pytest.raises(SystemExit) as refused:
+                gate.require_tool_check(ports, team, rec)
+            assert refused.value.code == 3
     else:
         assert not ports.files.exists(record)
 

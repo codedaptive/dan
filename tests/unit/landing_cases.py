@@ -92,3 +92,58 @@ def case():
     ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
     ports.jin.files["src"] = "ok"
     return ports, team
+
+
+LAYOUT = (b'top = ["app", "scratch", "README.md", "layout.toml"]\n'
+          b'root = [{path="app", sources=["*.py"]}, {path=".", output=["scratch/**"]}]')
+
+
+class ReachedEffect(Exception):
+    pass
+
+
+@pytest.fixture
+def layout_case(landing_case):
+    ports, team = landing_case
+    git, repo = ports.git_history, str(team.repo)
+    git.init(repo)
+    ports.output = print
+    team.m = {"base": "base", "land": {"v55": True}}
+    team.save_wo({"wo": "w", "tree": repo, "paths": ["."]})
+
+    def make(kind, path):
+        files = git.working(repo).files
+        files["README.md"] = b"base"
+        if kind != "no-layout":
+            files["layout.toml"] = {
+                "uncovered": b'top = ["app", "docs", "layout.toml"]\nroot = [{path="app", sources=["*.py"]}]',
+                "invalid": b'top = [',
+            }.get(kind, LAYOUT)
+        if kind == "edit":
+            files[path] = b"old"
+        if kind == "move":
+            files["app/old.py"] = b"moved"
+        git.stage(repo)
+        base = git.commit(repo, "base")
+        if kind == "own-layout":
+            files["layout.toml"] = b'top = ["scratch", "README.md", "layout.toml"]\nroot = [{path=".", output=["scratch/**"]}]'
+        files[path] = files.pop("app/old.py") if kind == "move" else b"new"
+        git.stage(repo)
+        head = git.commit(repo, "change")
+        if kind == "advanced":
+            git.reset(repo, base)
+            git.working(repo).files.update({"origin/only.txt": b"origin", path: b"independent"})
+            git.stage(repo)
+            base = git.commit(repo, "origin advanced")
+        git.update_ref(repo, "refs/heads/base", base)
+        git.update_ref(repo, "refs/heads/integration", base)
+        git.update_ref(repo, "refs/heads/zone/app", head)
+        return base, head
+
+    return ports, team, make
+
+
+def assert_refusal(output, path, tokens):
+    line = next(line for line in output.splitlines() if path in line)
+    for token in tokens:
+        assert token in line

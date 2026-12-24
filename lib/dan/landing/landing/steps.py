@@ -12,6 +12,7 @@ from dan.landing.landing.outcomes import (
     step_outcome,
     stopped_by,
 )
+from dan.landing.landing.step_verdict import step_verdict
 from dan.landing.shared.commands import strict_text
 from dan.model.errors import ProcessError
 from dan.ports.landing import LandingPorts
@@ -60,6 +61,8 @@ def step_results(
             "end": round(ended, 1),
             "tail": text.splitlines()[-30:],
         } | ({"group": group} if group is not None else {})
+        if (verdict := step_verdict(ports, outcome, text)) != outcome:
+            result["verdict"] = verdict
         if paths := record_paths(text):
             result["records"] = paths
         if (waited := queued_seconds(text)) is not None:

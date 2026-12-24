@@ -1,14 +1,22 @@
 # codechi:test zit
 import json
+import os
+import shutil
+import subprocess
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
+from dan.landing.checks.record import record_tool_check
 from dan.landing.folders import cleanup
 from dan.landing.folders import join as joining
 from dan.model.errors import JjError
+from dan.program.landing import open_landing
+from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
@@ -189,3 +197,93 @@ def test_partner_move_preserves_pass_only_outside_zone(monkeypatch, zone_moved, 
         ports.git.assert_called_once_with("tree", "diff", "--name-only", "old", "new")
     else:
         ports.git.assert_not_called()
+
+
+@pytest.mark.parametrize("scenario", ["on-tip", "old-base", "old-base-conflict"])
+def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, scenario):
+    binary = shutil.which("ccwuji")
+    if binary is None:
+        pytest.fail("This test needs the real ccwuji on PATH")
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Test")
+    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")
+    monkeypatch.setenv("GIT_COMMITTER_NAME", "Test")
+    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "test@example.invalid")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(cwd, *args):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    git(repo, "init", "-b", "main")
+    git(repo, "config", "user.name", "Test")
+    git(repo, "config", "user.email", "test@example.invalid")
+    (repo / "app").mkdir()
+    (repo / "app/own.txt").write_text("before\n")
+    (repo / "app/zone.txt").write_text("before\n")
+    git(repo, "add", "app")
+    git(repo, "commit", "-m", "base")
+    old = git(repo, "rev-parse", "HEAD")
+    remote = tmp_path / "origin.git"
+    git(tmp_path, "init", "--bare", str(remote))
+    git(repo, "remote", "add", "origin", str(remote))
+    git(repo, "push", "origin", "main")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
+                        '[land]\nenabled = true\nv55 = true\njin = 2\n'
+                        '[[lanes]]\nname = "app"\npath = "app"\n')
+    ports = open_landing(Path(__file__).resolve().parents[2] / "bin")
+    ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
+    ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
+    team = ports.team(manifest)
+    ports.history.wuji.initialize(repo, "main", "integration", {"app": ["app"]})
+    ports.history.wuji.zone_folder(repo, "app", tmp_path / "zwt/app")
+    request = tmp_path / "wo/app/rwt-R"
+    ports.history.wuji.request_folder(repo, "app", "rwt-R", request, ("app",))
+    (request / "app/own.txt").write_text("request change\n")
+    ports.history.wuji.save(request, ("app/own.txt",), "request change")
+    team.save_wo({"wo": "R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
+                  "tree": str(request), "zone_boundary": old, "paths": ["app"]})
+    record_tool_check(ports, team, request, "R", [], 0)
+    checks = team.dir / "checks/R.jsonl"
+    original = json.loads(checks.read_text().splitlines()[0])
+    tip = old
+    if scenario != "on-tip":
+        changed = "app/own.txt" if scenario == "old-base-conflict" else "app/zone.txt"
+        (repo / changed).write_text("zone change\n")
+        git(repo, "add", changed)
+        git(repo, "commit", "-m", "zone change")
+        tip = git(repo, "rev-parse", "HEAD")
+        git(repo, "update-ref", "refs/heads/zone/app", tip, old)
+
+    exit_code = None
+    try:
+        joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
+    except SystemExit as error:
+        exit_code = error.code
+
+    assert exit_code == (2 if scenario == "old-base-conflict" else None)
+    saved = (team.wo("R") if scenario == "old-base-conflict" else
+             json.loads(team.wo_file("R").with_suffix(".retired.json").read_text()))
+    assert saved["zone_boundary"] == (old if scenario == "old-base-conflict" else tip)
+    assert saved.get("rebases", 0) == (0 if scenario == "on-tip" else 1)
+    joined = git(repo, "rev-parse", "zone/app")
+    if scenario == "old-base-conflict":
+        assert joined == tip
+        assert not ports.jin.calls
+        return
+    assert git(repo, "rev-parse", joined + "^") == tip
+    assert git(repo, "show", joined + ":app/own.txt") == "request change"
+    assert [call[3] for call in ports.jin.calls] == [tip]
+    rows = [json.loads(line) for line in checks.read_text().splitlines()]
+    if scenario == "old-base":
+        assert len(rows) == 2
+        assert rows[1]["own_diff"] == original["own_diff"]
+        assert rows[1]["carried_from"] == original["tree"]
+        assert rows[1]["tree"] == git(repo, "rev-parse", joined + "^{tree}")
+    assert not list((team.dir / "findings").glob("*.json*"))

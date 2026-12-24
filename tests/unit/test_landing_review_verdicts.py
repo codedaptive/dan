@@ -20,7 +20,7 @@ def finding(fid, kind, wo="W1"):
 def setup(monkeypatch, shared_files):
     team, ports = review_case(shared_files)
     team.manifest = "team.toml"
-    team.cfg["orchestrator"] = "Skippy"
+    team.m["seats"] = {"orchestrator": "Skippy"}
     row = {"wo": "W1", "zone": "app", "feature": "feat", "tip": "tip", "seen": {},
            "reviewers": {"Kong": "pending"}, "requested": "2026-01-01", "state": "pending"}
     mocks = SimpleNamespace(**{name: Mock() for name in ("send_review_back", "partner_review_back",
@@ -110,4 +110,4 @@ def test_security_request_goes_directly_to_orchestrator(setup):
     to, kind, text = notice.args
     assert (to, kind) == ("Skippy", "REQUEST")
     assert text.startswith("FIX-FORWARD feat#1 | zone app | work orders W1 | sev 2 security")
-    assert "holds nothing" in text and "Route to Coord-app as a fix-forward work order" in text
+    assert "holds nothing" in text and "Route to Coordinator-app as a fix-forward work order" in text

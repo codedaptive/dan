@@ -13,6 +13,7 @@ from dan.landing.review.findings import (
     update_finding,
 )
 from dan.landing.review.publications import published_zone
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -66,7 +67,7 @@ def open_validation_finding(ports: LandingPorts, team: Team, C: str, test: dict,
         zone, what = blame.get("zone") or validation_zone(ports, team, test["name"]), what + blame["note"]
         items[-1].update(zone=zone, what=what, bisect=blame["bisect"])
     save_findings(team, "validation", items, ports=ports)
-    team.notify(team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}", "REQUEST",
+    team.notify(seat_recipient(team.m, zone), "REQUEST",
                 f"FIX-FORWARD {fid} | zone {zone} | test {test['name']} | C {C[:10]} | {what}. "
                 + (f"Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land "
                    f"{team.manifest} squash {zone} --fixes {fid}." if team.v55 else

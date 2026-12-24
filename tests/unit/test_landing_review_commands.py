@@ -93,6 +93,7 @@ def test_preview_set_in_order(landing_case, monkeypatch, capsys):
 @pytest.mark.parametrize("existing,message", [(False, None), (True, None), (True, "replacement")])
 def test_squash_message(landing_case, monkeypatch, existing, message):
     ports, team = landing_case
+    ports.git_history = Args(tree=lambda repo, revision, **kw: {})
     flow = ports.history
     flow.zit_lock = Mock(return_value=nullcontext())
     flow.squash_out = Mock(return_value="A" if existing else None)

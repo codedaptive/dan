@@ -15,6 +15,10 @@ from dan.testing.landing_review import review_case
         "time": "2026-11-21T12:41:00-06:00", "wos": ["w"], "result": "cancelled",
         "reason": "superseded by w2", "by": "Coord-land",
     }, id="cancel-with-reason"),
+    pytest.param("cancel-orc", {
+        "time": "2026-11-21T12:41:00-06:00", "wos": ["w"], "result": "cancelled",
+        "reason": "no reason given", "by": "Coord-land",
+    }, id="cancel-orc"),
     pytest.param("cancel-none", {
         "time": "2026-11-21T12:41:00-06:00", "wos": ["w"], "result": "cancelled",
         "reason": "no reason given", "by": "Coord-land",
@@ -42,10 +46,12 @@ from dan.testing.landing_review import review_case
 ])
 def test_removed_queue_entry_is_logged(shared_files, monkeypatch, removal, expected):
     team, ports = review_case(shared_files)
+    if removal in ("stale", "missing", "unreadable"):
+        team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
     ports.actor = "Coord-land"
     for module in (commands, entries, conflicts, verdicts):
         monkeypatch.setattr(module, "now", lambda p: "2026-11-21T12:41:00-06:00")
-    rec = {"wo": "w", "zone": "land", "queued": True}
+    rec = {"wo": "w", "zone": "orc" if removal == "cancel-orc" else "land", "queued": True}
     if removal != "missing":
         team.save_wo(rec)
     entry = team.dir / "queue/2026-w.json"
@@ -54,6 +60,8 @@ def test_removed_queue_entry_is_logged(shared_files, monkeypatch, removal, expec
     if removal.startswith("cancel"):
         reason = "superseded by w2" if removal == "cancel-reason" else None
         commands.cmd_land_cancel(team, SimpleNamespace(wo="w", reason=reason), ports=ports)
+        if removal == "cancel-orc":
+            assert team.notify.call_args.args[:2] == ("Orchestrator", "NOTE")
         assert "taken out of the landing queue" in team.notify.call_args.args[2]
         assert "queued" not in team.wo("w")
     elif removal == "conflict":
@@ -63,6 +71,7 @@ def test_removed_queue_entry_is_logged(shared_files, monkeypatch, removal, expec
                                   "Kong", ports=ports)
     else:
         entries.prune_queue(team, ports=ports)
+        assert team.notify.call_args.args[:2] == ("Orc-Dan2x", "NOTE")
     assert not shared_files.exists(entry)
     team.log.assert_called_once_with(expected)
 

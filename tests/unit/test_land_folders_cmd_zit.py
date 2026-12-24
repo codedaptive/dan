@@ -1,5 +1,6 @@
 # codechi:test zit
 """Unit tests for the zone integration test command."""
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
@@ -120,8 +121,14 @@ def isolate_jobs(monkeypatch):
     isolate(monkeypatch, zit, 'now')
 
 
-@pytest.mark.parametrize("result", ["pass", "fail", "error", "restore-refused"])
-def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, capsys):
+@pytest.mark.parametrize("result,jin", [
+    ("pass", False), ("fail", False), ("error", False),
+    ("restore-refused", False), ("restore-waits", False),
+    ("fail-restore-refused", False), ("error-restore-refused", False),
+    pytest.param("restore-refused", True, id="jin-restore-refused"),
+    pytest.param("restore-waits", True, id="jin-restore-waits"),
+])
+def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys, tmp_path):
     from contextlib import contextmanager
 
     folder = Path("zone-folder")
@@ -146,33 +153,68 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, capsys):
             events.append("merge")
             return "merge-tip", (("web", "w"), ("db", "d"))
         events.append("restore")
-        if result == "restore-refused":
+        if result in ("restore-refused", "fail-restore-refused", "error-restore-refused"):
             raise JjError("cannot restore")
+        if result == "restore-waits" and events.count("restore") == 1:
+            error = JjError("ccwuji folder busy")
+            error.answer = {"verb": "folder", "ok": False, "outcome": "busy", "exit": 4,
+                            "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
+            raise error
 
     def run(bundle, owner, path, zone, merge):
         assert (bundle, owner, path, zone, merge) == (ports, team, folder, "app", "merge-tip")
         events.append("test")
-        if result == "error":
+        if result in ("error", "error-restore-refused"):
             raise ValueError("suite error")
-        return result != "fail"
+        return result not in ("fail", "fail-restore-refused")
 
     ports.history.zit_lock = lock
     ports.history.refresh_with = refresh
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
-    monkeypatch.setattr(zit, "plain_zit_run", run)
+    if jin:
+        def prove(path, *, level, base, env):
+            assert (path, level, base) == (folder, "zit", None)
+            events.append("test")
+            return {"exit": 0, "tests": []}
+
+        team.m = {"land": {"jin": 2}, "env": {"TMPDIR": str(tmp_path)}}
+        ports.here = tmp_path / "bin"
+        ports.jin = SimpleNamespace(prove=prove)
+    else:
+        monkeypatch.setattr(zit, "plain_zit_run", run)
     args = SimpleNamespace(zone="app", fresh=False)
     if result == "pass":
         zit.cmd_zit(ports, team, args)
         assert "zit app: PASS" in capsys.readouterr().out
-    elif result == "error":
+    elif result in ("error", "error-restore-refused"):
         with pytest.raises(SystemExit) as failure:
             zit.cmd_zit(ports, team, args)
         assert failure.value.code == 1
-        assert "zit app: suite error" in capsys.readouterr().err
+        out, err = capsys.readouterr()
+        assert "zit app: suite error" in err
+        if result == "error-restore-refused":
+            assert "zit app: zone folder not brought back to its zone: cannot restore" in err
+    elif result == "restore-waits":
+        exit_code = None
+        try:
+            zit.cmd_zit(ports, team, args)
+        except SystemExit as exc:
+            exit_code = exc.code
+        assert exit_code is None
+        assert capsys.readouterr().out == "zit app: PASS\n"
     else:
         with pytest.raises(SystemExit) as failure:
             zit.cmd_zit(ports, team, args)
-        assert failure.value.code == 3
+        assert failure.value.code == (5 if result == "restore-refused" else 3)
         if result == "restore-refused":
-            assert "run zit again" in capsys.readouterr().err
-    assert events == ["lock", "merge", "test", "restore", "unlock"]
+            assert capsys.readouterr().out == "zit app: REFUSED: zone folder not brought back to its zone: cannot restore\n"
+        elif result == "fail-restore-refused":
+            out, err = capsys.readouterr()
+            assert out == "zit app: FAIL\n"
+            assert "zit app: zone folder not brought back to its zone: cannot restore" in err
+    assert events == (["lock", "merge", "test", "restore", "unlock", "lock", "restore", "unlock"]
+                      if result == "restore-waits" else ["lock", "merge", "test", "restore", "unlock"])
+    if jin:
+        rows = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
+        assert len(rows) == 1
+        assert (rows[0]["zit"], rows[0]["commit"]) == ("zone/app", "merge-tip")

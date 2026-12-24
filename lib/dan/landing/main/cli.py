@@ -108,6 +108,7 @@ def parser():
     p = sp.add_parser("tool-check")
     p.add_argument("paths", nargs="*")
     p.add_argument("--wo", help="the work order or change the findings are recorded under")
+    sp.add_parser("layout").add_argument("--all", action="store_true", help="include untracked files in zone folders")
     p = sp.add_parser("g7-check")
     p.add_argument("folders", nargs="+", metavar="ZONE=FOLDER")
     p = sp.add_parser("finding-drop")
@@ -294,7 +295,7 @@ def main(open_ports, argv):
             a.manifest,
             create=not (
                 (a.cmd == "migrate" and a.step == "plan")
-                or a.cmd in ("findings-count", "docs-review-count", "folder-widen", DRAIN_CHECK)
+                or a.cmd in ("findings-count", "docs-review-count", "folder-widen", "layout", DRAIN_CHECK)
             ),
         )
         commands[a.cmd](team, a)

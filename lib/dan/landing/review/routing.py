@@ -6,6 +6,7 @@ import posixpath
 from types import SimpleNamespace
 
 from dan.landing.review.batches import daily_fix_forward, docs_fix_forward
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -72,7 +73,7 @@ def security_fix_forward(ports: LandingPorts, team: Team, finding: dict, about: 
     the orchestrator that it is recorded open. `about` names what the finding is on (work orders or a change); the
     finding's own record is left as it is."""
     coord = ports.zone_coordinator(team, finding["zone"])
-    orc = team.c("orchestrator", "orc")
+    orc = seat_recipient(team.m, "orc")
     fid, zone, by = finding["id"], finding["zone"], finding["by"]
     place = f"{finding['where']}: {finding['what']}"
     m = f"codeteam-land {team.manifest}"

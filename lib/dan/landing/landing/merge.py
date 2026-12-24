@@ -10,6 +10,7 @@ import dan.landing.landing.prepare as landing_prepare
 import dan.landing.moves.locks as moves_locks
 import dan.landing.publication.reset as publication_reset
 from dan.buildq.read_json import read_json
+from dan.landing.checks.refuse_landing_layout import refuse_landing_layout
 from dan.landing.land_files import (
     LANDING_FILE,
     POSITIONS_FILE,
@@ -27,7 +28,8 @@ from dan.ports.team import LandingTeam as Team
 def land_under_zit_lock(
     ports: LandingPorts, team: Team, change: str, change_id: str, zone: str
 ) -> tuple[Path, str, Landing]:
-    """G6 for one squash, holding no ZIT lock and never waiting for the zone's squash command (SPEC v5.5 §8 step 1):
+    """Land one squash, returning layout violations to the zone before recording evidence (exit 2).
+    Without waiting for the zone's squash command (SPEC v5.5 §8 step 1),
     the zone's squash change ID is read and resolved to its commit (zone_squash_commit), then the change ID is read
     again and must still be change_id (zone_squash; a withdraw and a new squash since the zone was found, or between
     the two reads, refuse, exit 5), its approval holds at that commit ID (recorded on it as evidence "approval",
@@ -55,6 +57,7 @@ def land_under_zit_lock(
     if current is None or landing_integration.zone_squash(ports, team, zone) != change_id:
         die(ports, f"land-change {change}: no zone's squash record holds {change_id}")
     approval_verify.check_landing_approval(ports, team, change, change_id, zone, current)
+    refuse_landing_layout(ports, team, change_id, zone, current)
     add_evidence(ports, team, "approval", current)
     now = landing_integration.zone_squash_commit(ports, team, zone)
     if now != current:

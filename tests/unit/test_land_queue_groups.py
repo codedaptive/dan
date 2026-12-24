@@ -52,7 +52,9 @@ RAN = [{"name": "job", "outcome": "PASS", "seconds": 20.0, "queued": 12, "ran": 
     ([{"name": "compile A", "outcome": "PASS", "seconds": 1.24, "tail": ["noise"]},
       {"name": "tests A", "outcome": "HUNG", "seconds": 2.36, "tail": []}], {},
      [{"step": "compile A", "result": "pass", "seconds": 1.2}, {"step": "tests A", "result": "hung", "seconds": 2.4}]),
-], ids=["unit", "compile", "timing-records", "zero-timestamps", "queued", "ran", "hung-no-tail"])
+    ([{"name": "tests land (x)", "outcome": "PASS", "verdict": "NO TESTS", "seconds": 2.0}], {},
+     [{"step": "tests land (x)", "result": "pass", "verdict": "NO TESTS", "seconds": 2.0}]),
+], ids=["unit", "compile", "timing-records", "zero-timestamps", "queued", "ran", "hung-no-tail", "no-tests"])
 def test_stage2_record(results, kwargs, expected):
     assert stage2_record(results, **kwargs) == expected
 
@@ -117,7 +119,9 @@ def test_stale_lock_row_uses_batch_kind():
     ([{"name": "skip", "outcome": "SKIPPED", "seconds": 1, "tail": ["noise"],
        "log": "logfile", "failing": ["test_x"]}],
      [{"name": "skip", "result": "skipped", "seconds": 1}]),
-], ids=["groups", "timing", "queued", "ran", "skipped-no-failure-details"])
+    ([{"name": "tests land (x)", "outcome": "PASS", "verdict": "NO TESTS", "seconds": 2.0}],
+     [{"name": "tests land (x)", "result": "pass", "verdict": "NO TESTS", "seconds": 2.0}]),
+], ids=["groups", "timing", "queued", "ran", "skipped-no-failure-details", "no-tests"])
 def test_integration_result(results, expected):
     row = {"M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
     assert integration_result(row, results, "now")["tests"] == expected

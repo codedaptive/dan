@@ -8,9 +8,9 @@ from dan.landing.queue.timing import SLOW_TESTS_LIMIT_S, ZONE_TEST_PREFIXES, slo
 from dan.landing.reach.paths import in_zone, zone_of_file
 from dan.landing.shared.commands import now
 from dan.landing.shared.records import save_record
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 from dan.review.findings import REPEAT_HOURS, reported_repeat
-from dan.manifest.seat_display import seat_display
 
 
 def slow_tests_path(team) -> Path:
@@ -27,14 +27,14 @@ def load_slow_tests(team, *, ports: LandingPorts) -> list[dict]:
 
 
 def zone_session(team, zone: str) -> str:
-    """The session that takes a zone's work: the orchestrator for "orc", else the zone's coordinator (R-26)."""
-    return team.c("orchestrator", "orc") if zone == "orc" else seat_display(team.m, zone, (zone,))
+    """Return the orchestrator for orc, the docs seat for docs: requests or the zone coordinator."""
+    return seat_recipient(team.m, zone)
 
 
 def designer_session(team) -> str:
     """The team's first designer, who reviews a follow-up's report; the orchestrator when there is none (R-35)."""
     return next((a["name"] for a in team.m.get("assistants") or [] if a.get("role") == "designer"),
-                team.c("orchestrator", "orc"))
+                seat_recipient(team.m, "orc"))
 
 
 def step_owner(team, name: str, *, ports: LandingPorts) -> str:
@@ -141,7 +141,7 @@ def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, sour
         else:
             followup = (f"same slowest step as {entry['id']}, whose report landed in {entry['closed_by']}: no new "
                         f"follow-up within {REPEAT_HOURS} h of it, recorded on {entry['id']}")
-        team.notify(team.c("orchestrator", "orc"), "NOTE", slow_tests_note(head, stage_label, flag, followup))
+        team.notify(seat_recipient(team.m, "orc"), "NOTE", slow_tests_note(head, stage_label, flag, followup))
     except Exception as ex:
         team.log({"time": now(ports), "slow_tests_error": f"{type(ex).__name__}: {ex}"})
 

@@ -40,7 +40,7 @@ def test_seen_sites_carry_from_survey_to_survey():
 
 
 class FakeTeam:
-    m = {}
+    m = {"seats": {"orchestrator": "Orc-Dan2x"}}
     def __init__(self):
         self.ports = validation_inputs(now=lambda: "now", zone_of_file=lambda *_: "ConvergenceKit")
         self.dir = self.repo = self.ports.root
@@ -51,7 +51,7 @@ class FakeTeam:
         return default
 
     def notify(self, to, kind, text):
-        self.sent.append(text)
+        self.sent.append((to, kind, text))
 
 
 def survey(team, lines, changed):
@@ -71,8 +71,9 @@ def test_the_first_survey_after_the_old_format_names_nothing_already_listed():
     assert team.sent == [], team.sent
     saved = json.loads(team.ports.files.read_text(team.dir / "slow-compile.json"))
     assert saved["commit"] == "c" * 40 and len(saved["rows"]) == 2
-    survey(team, [HPKE, EXPR], changed=[])            # EXPR over twice running, never reported: new once
-    assert len(team.sent) == 1 and "x.swift:7 expression 150ms" in team.sent[0], team.sent
+    survey(team, [HPKE, EXPR], changed=[])
+    assert len(team.sent) == 1 and team.sent[0][:2] == ("Orc-Dan2x", "NOTE")
+    assert "x.swift:7 expression 150ms" in team.sent[0][2]
     assert "## New to the code (1)" in team.ports.files.read_text(team.dir / "slow-compile.md")
     survey(team, [HPKE, EXPR], changed=[])
     assert len(team.sent) == 1, team.sent

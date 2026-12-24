@@ -2,11 +2,13 @@
 """Queue and Stage 5 state on the shared files and clock fakes."""
 import json
 from functools import partial
+from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.failures.parse_fault_line import parse_fault_line
 from dan.integration.itest_lock import itest_lock
 from dan.integration.recheck_at import recheck_at
 from dan.landing.queue.commands import cmd_land_next
@@ -16,7 +18,11 @@ from dan.landing.recheck.journal import (
     read_recheck,
 )
 from dan.landing.recheck.results import CheckoutFailed
-from dan.landing.recheck.runner import cmd_recheck_run, recheck_one
+from dan.landing.recheck.runner import cmd_recheck_run, recheck_one, run_recheck_tick
+from dan.landing.review.findings import all_findings, save_findings
+from dan.model.process import Result
+from dan.paths.fault_log import fault_log_path
+from landing_cases import ScriptedJin
 from dan.landing.queue import commands as queue_commands
 from dan.landing.queue import entries as queue_entries
 from dan.landing.recheck import runner as recheck_runner
@@ -174,6 +180,67 @@ def test_finding_error_keeps_only_move_pending(team, ports, monkeypatch, move):
     assert json.loads(ports.files.read_text(ROOT / "integration-results.jsonl")) == result
     assert complete.called != move
     assert team.log.call_args.args[0]["recheck_findings_error"] == "OSError: full"
+
+
+@pytest.mark.parametrize("exit_code,remaining,tests", [
+    pytest.param(3, 0, [], id="jin-refused"),
+    pytest.param(1, 1, [{"test": "suite", "result_id": "r1", "outcome": "fail",
+                         "answered": False, "disputed": False}], id="jin-incomplete-failure"),
+])
+def test_run_recheck_tick_unproven_stays_pending(team, ports, exit_code, remaining, tests):
+    team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp"}}
+    team.root = Path("/team")
+    team.repo = Path("/repo")
+    team.manifest = team.root / "team.toml"
+    team.zones = {}
+    ports.here = Path("/bin")
+    ports.itest_lock = partial(itest_lock, files=ports.files)
+    ports.recheck_at = recheck_at
+    ports.buildq_dir = lambda: ROOT / "queue"
+    ports.pid = 42
+    ports.stage_sequence = count()
+    ports.files.ensure_folder(ROOT / "itest")
+    ports.files.ensure_folder(ROOT / "findings")
+    ports.proc.programs["git"] = lambda invocation: (0, Result(0))
+    proof = {"exit": exit_code, "inventory": len(tests), "answered": 0, "ran": len(tests),
+             "remaining": remaining, "tests": tests, "refusal": None, "findings": [], "feedback": []}
+    ports.jin = ScriptedJin(ports.clock, [proof, proof])
+    prove = ports.jin.prove
+
+    def delayed_prove(*args, **kwargs):
+        ports.clock.sleep(120)
+        return prove(*args, **kwargs)
+
+    ports.jin.prove = delayed_prove
+    finding = {"id": "existing#1", "state": "open", "by": "recheck", "kind": "test",
+               "test": "compile batch (tool unavailable)", "Ms": ["old"]}
+    save_findings(team, "existing", [finding], ports=ports)
+    rows = [ROW, ROW | {"wo": "four"}]
+    journal = ROOT / "recheck.jsonl"
+    ports.files.write_text(journal, "".join(json.dumps(row) + "\n" for row in rows))
+
+    answers = [run_recheck_tick(team, read_recheck(team, ports=ports), ports=ports) for _ in range(2)]
+    assert answers == [None, None]
+    assert read_recheck(team, ports=ports) == [row | {"unproven": 2} for row in rows]
+    assert len(ports.jin.calls) == 2
+    assert recheck_runner.recheck_ready(team, ports=ports) is None
+    assert len(ports.jin.calls) == 2
+    newer = ROW | {"wo": "five", "M": "dddddddddddd"}
+    ports.files.append(journal, json.dumps(newer) + "\n")
+    ready = recheck_runner.recheck_ready(team, ports=ports)
+    assert ready is not None and newer in ready
+    assert len(ports.jin.calls) == 2
+    assert list(all_findings(team, ports=ports)) == [finding]
+    assert not ports.files.exists(ROOT / "integration-results.jsonl")
+    notes = [call.args for call in team.notify.call_args_list if call.args[:2] == ("creator", "NOTE")]
+    assert len(notes) == 1
+    path = fault_log_path(ports.files.expanduser("~", strict=True))
+    assert ports.files.exists(path)
+    lines = ports.files.read_text(path).splitlines()
+    assert len(lines) == 1
+    fault = parse_fault_line(lines[0])
+    assert fault is not None and fault.tool == "ccjin"
+    assert fault.minutes_lost == 2.0
 
 
 @pytest.mark.parametrize("halted", [True, False])

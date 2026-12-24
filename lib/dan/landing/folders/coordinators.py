@@ -3,9 +3,9 @@ from __future__ import annotations
 import dan.landing.landing.integration as landing_integration
 from dan.landing.folders.guards import integration_builder
 from dan.landing.shared.commands import die
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.manifest.seat_display import seat_display
 
 
 def v55_zones(team: Team) -> list[str]:
@@ -24,10 +24,8 @@ def zone_for_squash(ports: LandingPorts, team: Team, change_id: str, what: str) 
 
 
 def zone_coordinator(team: Team, zone: str) -> str:
-    """Route orc and docs requests to the orchestrator and every other zone to its coordinator."""
-    if zone == "orc" or zone.startswith("docs:"):
-        return team.c("orchestrator", "orc")
-    return seat_display(team.m, zone, (zone,))
+    """Route orc to the orchestrator, docs: requests to docs and other zones to their coordinators."""
+    return seat_recipient(team.m, zone)
 
 
 def v54_orc_refusal(ports: LandingPorts, team: Team, wos: list[str]) -> str | None:

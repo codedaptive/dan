@@ -15,6 +15,7 @@ from dan.landing.findings.store import append_findings
 from dan.landing.owners.paths import fix_forward_owner, specific_owner
 from dan.landing.review.findings import all_findings
 from dan.landing.shared.commands import now
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -44,7 +45,7 @@ def fail_batch(ports: LandingPorts, team: Team, rec: dict, folder: Path, failure
     failing, unowned = failing_members(ports, team, folder, rec, placed) if placed else ({}, [])
     if not failing and jin2(team.m):
         team.notify(
-            team.c("orchestrator", "orc"), "NOTE", f"G7 failed; batch held for attribution: {rec.get('result_ids', [])}"
+            seat_recipient(team.m, "orc"), "NOTE", f"G7 failed; batch held for attribution: {rec.get('result_ids', [])}"
         )
         return
     if not failing:

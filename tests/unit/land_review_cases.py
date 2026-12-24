@@ -10,6 +10,7 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.index_backup import MemoryBackup
 from dan.fakes.proc import FakeProc
 from dan.fakes.tool_command import FakeToolCommand
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.model.errors import JjError
 from dan.paths.patterns import path_matches
 from dan.paths.sparse import uncovered_paths
@@ -41,6 +42,7 @@ def review_ports(shared_files):
         emit=print, stderr=lambda: sys.stderr, environment=dict, files=shared_files,
         clock=clock,
         proc=proc,
+        git_history=SimpleNamespace(tree=lambda repo, revision, **kw: {}),
         run_tool=FakeToolCommand(proc),
         backup=MemoryBackup(shared_files),
         workflow=workflow,
@@ -50,7 +52,7 @@ def review_ports(shared_files):
         jj_failures=_failures,
         CCTING_DB="tessera.db",
         in_scope=lambda path, entry: entry in (".", "") or path_matches(path, entry),
-        zone_coordinator=lambda team, zone: team.c("orchestrator", "orc") if zone == "orc" else "Coord-" + zone,
+        zone_coordinator=lambda team, zone: seat_recipient(team.m, "orc") if zone == "orc" else "Coord-" + zone,
         slow_tests_path=lambda team: team.dir / "slow-tests.json",
         runs_ccjin=lambda team: False,
         finding_receipt=lambda team, args: {},

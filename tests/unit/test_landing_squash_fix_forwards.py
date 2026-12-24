@@ -5,6 +5,7 @@ import json
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.findings.squash import file_squash_fix_forwards
+from dan.landing.folders.coordinators import zone_coordinator
 from dan.testing.landing_folders import folder_case
 
 LINES = [
@@ -16,7 +17,7 @@ LINES = [
 @pytest.fixture
 def publication():
     messages = {"s1": ["subject", "", *["FIX-FORWARD: " + line for line in LINES]], "s2": ["next"]}
-    ports = folder_case(zone_coordinator=lambda team, zone: f"Coord-{zone}")
+    ports = folder_case(zone_coordinator=zone_coordinator)
     team = RequestTeam(ports)
     team.zones = {"a": ["a"], "b": ["b"]}
     ports.files.ensure_folder(team.dir / "findings")
@@ -47,7 +48,7 @@ def test_resume_files_once_on_published_commit(publication, capsys):
     assert all(r["by"] == "squash-fix-forward" and r["feature"] == r["change_id"] == "first"
                and r["commit"] == "main1" and r["zone"] == "a" and r["state"] == "open" for r in rows)
     assert [(to, kind, text.split(" | ")[0]) for to, kind, text in team.notifications] == [
-        ("Coord-a", "REQUEST", "FIX-FORWARD first#1"), ("Coord-a", "REQUEST", "FIX-FORWARD first#2")]
+        ("Coordinator-a", "REQUEST", "FIX-FORWARD first#1"), ("Coordinator-a", "REQUEST", "FIX-FORWARD first#2")]
     assert not team.files.exists(pending)
     assert not capsys.readouterr().err
 
@@ -84,7 +85,7 @@ def test_partial_filing_preserves_existing_rows_and_retries_only_missing(publica
     prior, second, third = json.loads(team.files.read_text(findings))
     assert prior == old and second["line"] == LINES[1]
     assert (third["id"], third["zone"]) == ("first#3", "b")
-    assert len(team.notifications) == 2 and team.notifications[-1][0] == "Coord-b"
+    assert len(team.notifications) == 2 and team.notifications[-1][0] == "Coordinator-b"
     assert not team.files.exists(pending)
 
 
@@ -95,7 +96,7 @@ def test_unreadable_squash_does_not_block_other_changes(publication, capsys):
     assert "pending for first" in capsys.readouterr().err
     messages["s2"] = ["FIX-FORWARD: b/file:1 sev 2 (orc): review"]
     publish("second", "b", "s2", "main2")
-    assert team.notifications[0][0] == "Coord-orc"
+    assert team.notifications[0][0] == "Orchestrator"
     assert list(json.loads(team.files.read_text(pending))) == ["first"]
     messages["s1"] = lines
     publish()

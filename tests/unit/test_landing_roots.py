@@ -3,6 +3,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
+
 from dan.landing.landing import checks, roots
 from dan.landing.landing.checks import zone_tests
 from dan.landing.reach.dependencies import reach
@@ -139,6 +141,24 @@ def test_test_folders_dependency_document_reaches_no_dependent_root():
         assert roots.test_folders(ports, the_team, "/tree", "owner", "unit", ["scripts/README.md"]) == ["app"]
 
 
+@pytest.mark.parametrize(
+    ("group", "owned", "expected"),
+    [
+        ("integration", ["tests/x/tests/unit", "tests/x/tests/integration"], ["tests/x/tests/integration"]),
+        ("unit", ["apps/kit"], ["apps/kit"]),
+        ("integration", ["apps/kit"], ["apps/kit"]),
+    ],
+)
+def test_test_folders_respects_root_kind(group, owned, expected):
+    ports = memory()
+    tree = Path("/tree")
+    for folder in ("tests/x/tests/unit", "tests/x/tests/integration", "apps/kit"):
+        ports.files.ensure_folder(tree / folder)
+    ports.files.write_text(tree / "apps/kit/pyproject.toml", "")
+    team = TeamStub(tree, [{"name": "owner", "path": "."}], {"owner": owned}, {})
+    assert roots.test_folders(ports, team, tree, "owner", group) == expected
+
+
 def test_test_folders_empty_files_unchanged():
     ports = reach_ports()
     the_team = scope_team()
@@ -159,6 +179,23 @@ def test_zone_tests_roots_in_order_without_consulting_test_folders(monkeypatch):
         ("tests orc (crates/a)", "run crates/a zone=orc class=post"),
     ]
     folders.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("group", "test_roots", "expected"),
+    [
+        (
+            "integration",
+            ["tests/x/tests/unit", "tests/x/tests/integration", "crates/a"],
+            ["tests orc (tests/x/tests/integration)", "tests orc (crates/a)"],
+        ),
+    ],
+)
+def test_zone_tests_explicit_roots_respect_kind(group, test_roots, expected):
+    ports = memory()
+    team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} zone={zone} class={cls}")
+    steps = checks.zone_tests(ports, team, Path("/tree"), "orc", "post", group=group, roots=test_roots)
+    assert [name for name, _ in steps] == expected
 
 
 def test_zone_tests_none_roots_retains_test_folders(monkeypatch):
@@ -210,26 +247,6 @@ def test_owned_folders_select_outer_packages_and_honor_unit_skips():
     assert roots.test_folders(ports, team, tree, "tooling", "integration", files) == [
         "tools/packager", "tools/guardian", "scripts/setup"]
     assert roots.test_folders(ports, team, tree, "tooling", "unit", ["scripts/plain.sh"]) == []
-
-
-def test_kit_discovers_each_direct_rust_sibling_in_order():
-    ports = memory()
-    tree = Path("/tree")
-    for file in ["kit/Package.swift", "kit/rust-providers/Cargo.toml", "kit/rust/Cargo.toml",
-                 "kit/other/Package.swift", "kit/other/Cargo.toml", "kit/nested/inner/Cargo.toml"]:
-        ports.files.ensure_folder((tree / file).parent)
-        ports.files.write_text(tree / file, "")
-    assert roots._kit_crates(ports, tree, "kit") == ["kit/rust", "kit/rust-providers"]
-
-
-def test_kit_integration_selects_swift_and_rust():
-    ports = memory()
-    tree = Path("/kit-tree")
-    for file in ("kit/Package.swift", "kit/rust/Cargo.toml"):
-        ports.files.ensure_folder((tree / file).parent)
-        ports.files.write_text(tree / file, "")
-    team = TeamStub(tree, [{"name": "Kit", "path": "kit"}], {"Kit": ["kit"]}, {})
-    assert roots.test_folders(ports, team, tree, "Kit", "integration") == ["kit", "kit/rust"]
 
 
 def test_whole_tree_lane_uses_only_requested_command():

@@ -6,6 +6,7 @@ from contextlib import nullcontext
 import dan.landing.approval.storage as approval_storage
 import dan.landing.landing.membership as landing_membership
 import dan.landing.moves.paused as moves_paused
+from dan.landing.checks.refuse_squash_layout import refuse_squash_layout
 from dan.landing.docs_pass.versions import DOC_LEVEL, LEVELS
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.zones import existing_zone_folder, widen_zone_folder
@@ -24,7 +25,7 @@ def cmd_squash(ports: LandingPorts, team, a):
     description. Exit 2 when ccwuji refuses the squash or rework for a conflict, naming the conflicted files (no
     conflicted squash is made), or because the zone stays paused (exit_on_paused: after-publish left its replay onto
     origin conflicted, and a pause on receipt files only was not settled), naming its folder (and files, as status
-    reads them); exit 1 for any other ccwuji refusal.
+    reads them); exit 1 for a layout violation or any other ccwuji refusal.
     A zone a landing set holds squashes its own changes as any zone does (SPEC v5.5 §17 step 5). The message a first
     squash writes carries the Doc-Level lines of
     the commits it replaces (origin..zone/<zone>, read once under the lock), one per document at its highest level
@@ -46,6 +47,7 @@ def cmd_squash(ports: LandingPorts, team, a):
     key = f"zone/{a.zone}"
     origin = team.m.get("base", "main")
     with jj_failures(ports, f"squash {a.zone}"), ports.history.zit_lock(team.repo, key):
+        refuse_squash_layout(ports, team, a.zone, origin, key)
         members = member_descriptions(ports, team, origin, key)
         subjects = landing_membership.squash_member_subjects(ports, team, origin, key)
         approved = None

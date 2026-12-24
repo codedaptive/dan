@@ -36,6 +36,7 @@ def test_unfinished_run_retries_once_and_keeps_final_verdict(team, ports, monkey
 
 @pytest.mark.parametrize("result", ["broken", "unproven", "toolchain", "error"])
 def test_repeated_incomplete_results_recorded_without_duplicate_notices(team, ports, monkeypatch, result):
+    team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
     row = {"time": "now", "commit": "C", "result": result, "detail": "why", "tests": []}
     monkeypatch.setattr(validate, "_validate_one_row", Mock(return_value=row))
     monkeypatch.setattr(validate, "tell_bob", Mock())
@@ -44,6 +45,8 @@ def test_repeated_incomplete_results_recorded_without_duplicate_notices(team, po
     for _ in range(2):
         validate.validate_one(ports, team, {}, "C")
     assert team.notify.call_count == 1
+    if result in ("error", "toolchain"):
+        assert team.notify.call_args.args[:2] == ("Orc-Dan2x", "NOTE")
     path = team.dir / "validation-results.jsonl"
     assert [json.loads(line) for line in ports.files.read_text(path).splitlines()] == [row, row]
     assert history.last_validated([{"commit": "previous", "result": "pass"}, row]) == "previous"

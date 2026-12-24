@@ -41,7 +41,7 @@ def test_repeat_window_uses_landed_report_and_slowest_step(case, age, opened):
         assert row["seen_again"] == [dict(when=later, total_s=1080, **{"from": source})]
 
 
-@pytest.mark.parametrize("zone,recipient", [("cli", "Coordinator-cli"), ("orc", "orc")])
+@pytest.mark.parametrize("zone,recipient", [("cli", "Coordinator-cli"), ("orc", "Orchestrator")])
 def test_first_report_requests_once_and_each_observation_notifies(case, zone, recipient):
     team, ports, source, flag = case
     source["zone"] = zone
@@ -50,7 +50,9 @@ def test_first_report_requests_once_and_each_observation_notifies(case, zone, re
     for _ in range(2):
         followups.report_slow_tests(team, flag, "one", "Stage 2", source, ports=ports)
     messages = [call.args for call in team.notify.call_args_list]
-    assert [(to, kind) for to, kind, _ in messages] == [(recipient, "REQUEST"), ("orc", "NOTE"), ("orc", "NOTE")]
+    assert [(to, kind) for to, kind, _ in messages] == [
+        (recipient, "REQUEST"), ("Orchestrator", "NOTE"), ("Orchestrator", "NOTE")
+    ]
     assert "already open" in messages[-1][2]
     assert all("omit" not in text and "slow#1" in text for _, _, text in messages)
 

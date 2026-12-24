@@ -120,15 +120,17 @@ def recheck_result(team, tree: Path, row: dict, *, ports: LandingPorts) -> dict:
     """A recheck's result at its landing commit: the compile batch, then the integration tests only when every
     compile step passed or was skipped; its logs kept; R-26's slow-tests flag on it when its test steps ran over the
     limit. An integration step that selected no check for a zone holding a test file at M fails (no_check_judge); the
-    tree is a git checkout of M, so its files are git's. On a team that runs ccjin, its step's exit stands as the
-    tests' result and no step is judged."""
+    tree is a git checkout of M, so its files are git's. With ccjin, a tool fault or incomplete failure leaves
+    the recheck unproven with no test rows."""
     if jin2(team.m):
         answer = gate(ports, team, tree, level="rit")
         result = integration_result(row, [], now(ports))
         result["result_ids"] = result_ids(answer)
         names = failures(answer)
-        if answer["exit"] and not names:
-            result["tests"] = [{"name": "Jin", "result": "fail"}]
+        if answer["exit"] not in (0, 1) or (answer["exit"] and (answer["remaining"] or not names)):
+            result["result"] = "unproven"
+            result["detail"] = f"Jin exit {answer['exit']}, {answer['remaining']} remaining"
+            result["tests"] = []
         else:
             result["tests"] = live_tests(answer, names)
         return result

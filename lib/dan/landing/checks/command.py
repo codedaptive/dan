@@ -6,7 +6,10 @@ import json
 from pathlib import Path
 
 from dan.landing.checks.context import tool_check_base, tool_check_key
+from dan.landing.checks.holds_rule_error import holds_rule_error
 from dan.landing.checks.record import record_tool_check
+from dan.landing.checks.report_layout_failure import report_layout_failure
+from dan.landing.checks.request_layout import request_layout_refusals
 from dan.landing.checks.tools import (
     cctao_check_run,
     check_command_run,
@@ -15,6 +18,7 @@ from dan.landing.checks.tools import (
 )
 from dan.landing.findings.tools import record_tool_findings
 from dan.landing.folders.roots import missing_root_files
+from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.landing_review import TextResult
 from dan.ports.team import LandingTeam as Team
@@ -62,8 +66,8 @@ class _CouldNotRun(Exception):
 
 def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str]) -> int:
     """Run cctao check at top on paths (cctao_check_run), with [land] check_rules (RULES_FILE by default) as the rule
-    file and tool_check_base's commit as the base, and return the exit: 0 when cctao exits 0, 4 or 6, 1 when it exits
-    1, 5 when it exits 5, 2 when the check could not run for any other cause. Everything goes to stdout. When [land]
+    file and tool_check_base's commit as the base, and return the exit: 0 for a valid run with exit 0, 1, 4 or 6,
+    5 when cctao exits 5, 2 when the check could not run for any other cause. Everything goes to stdout. When [land]
     check_command is set, its argv with {base} replaced by that commit runs at the top in place of cctao
     (check_command_run), with no paths; its exit codes, report and stderr are read as cctao's below ("cctao" then means
     whichever ran), and check_rules is still the rule file named.
@@ -75,11 +79,12 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
     `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
     covers_nothing entry as `<rule file> Reason: <rule> covers nothing (rule-file)`; then a last line naming the IDs:
     "tool-check: passes with security findings only" on 4, "tool-check: passes with rules that cover nothing" on 6,
-    "tool-check: REFUSED" on 1. The check could not run when tool_check_base, cctao_check_run or check_command_run
-    raises RuntimeError (check_command is not a non-empty list of str, or it could not start), cctao exits with any
-    other code, its stdout is not a JSON object whose int (not bool) "exit" equals its exit code, an exit 6 report has
-    no non-empty covers_nothing list or holds a severity-"error" finding whose kind is not "security", or the key or
-    the recorder raises an Exception: then, after the last 12 lines of cctao's stdout and then of its stderr when cctao
+    "tool-check: passes; rule findings warn" on 1. The check could not run when tool_check_base, cctao_check_run or
+    check_command_run raises RuntimeError, cctao exits with any other code, its stdout is not a JSON object whose
+    int (not bool) "exit" equals its exit code, an exit 0 report holds any severity-"error" finding, an exit 4 or 6
+    report holds a severity-"error" finding whose kind is not "security", an exit 1 report holds no such finding,
+    an exit 6 report lacks a non-empty covers_nothing list, or the key or the recorder raises an Exception:
+    then, after the last 12 lines of cctao's stdout and then of its stderr when cctao
     ran, the last line is "tool-check: REFUSED: the check could not run: <why>", and the exit is 5 when cctao exited 5,
     else 2. No findings are recorded when cctao's exit code or report is wrong.
 
@@ -98,35 +103,27 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
 
 
 def _check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str]) -> int:
-    """The check itself; raises _CouldNotRun when it could not run."""
+    """Refuse new files outside the layout before running the configured check."""
     rules = ports.files.expanduser(team.c("check_rules", RULES_FILE))
     command = team.c("check_command", None)
     lacks = missing_root_files(ports, team, top)
     if lacks:
         ports.output(f"tool-check: {top} lacks {', '.join(lacks)} that the repo has")
-    if command is None and not ports.files.exists((top / rules)):
-        raise _CouldNotRun(f"{rules} missing at the repository top")
     try:
         base = tool_check_base(ports, team, top)
+        if lines := request_layout_refusals(ports, team, top, wo, base):
+            report_layout_failure(ports.output, "tool-check", lines)
+            return REFUSE
+        if command is None and not ports.files.exists(top / rules):
+            raise _CouldNotRun(f"{rules} missing at the repository top")
         r = (
             cctao_check_run(ports, top, paths, rules, base)
             if command is None
             else check_command_run(ports, top, command, base)
         )
-    except RuntimeError as e:
+    except (RuntimeError, GitError) as e:
         raise _CouldNotRun(str(e)) from e
-    if r.returncode not in (CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING):
-        raise _CouldNotRun(
-            f"cctao exited {r.returncode}",
-            r.stderr,
-            r.stdout,
-            ENGINE_FAILED if r.returncode == ENGINE_FAILED else COULD_NOT_RUN,
-        )
-    report = _report(r.stdout)
-    if report is None or not _exit_matches(report.get("exit"), r.returncode):
-        raise _CouldNotRun(f"cctao's report is not a JSON object with exit {r.returncode}", r.stderr, r.stdout)
-    if r.returncode == COVERS_NOTHING:
-        _check_covers_nothing(report, r)
+    report = _report(r)
     if r.returncode == CLEAN:
         ports.output("tool-check: clean")
         return PASS
@@ -134,54 +131,59 @@ def _check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: li
     return _record(ports, team, top, wo, r, report, stdout, rules)
 
 
-def _check_covers_nothing(report: dict, r: TextResult) -> None:
-    """Raise _CouldNotRun when an exit 6 report lists no rule in covers_nothing or holds a quality error."""
-    covers_nothing = report.get("covers_nothing")
-    if not (isinstance(covers_nothing, list) and covers_nothing):
-        raise _CouldNotRun("cctao exited 6 but its report lists no rule in covers_nothing", r.stderr, r.stdout)
-    # 1 ranks above 6, so an exit 6 report holding a quality error contradicts itself, and passing it would let the
-    # error through. A security error on a 6 is recorded and passes, as on 4: rule 12, a security finding never stops
-    # work.
-    findings = report.get("findings")
-    if isinstance(findings, list) and any(
-        isinstance(f, dict) and f.get("severity") == "error" and f.get("kind") != "security" for f in findings
-    ):
-        raise _CouldNotRun("cctao exited 6 but its report holds a quality error", r.stderr, r.stdout)
+def _check_findings(report: dict, r: TextResult) -> None:
+    """Raise _CouldNotRun when the findings contradict cctao's exit."""
+    if r.returncode == CLEAN:
+        findings = report.get("findings")
+        if isinstance(findings, list) and any(isinstance(f, dict) and f.get("severity") == "error" for f in findings):
+            raise _CouldNotRun("cctao exited 0 but its report holds an error finding", r.stderr, r.stdout)
+        return
+    if r.returncode == COVERS_NOTHING:
+        covers_nothing = report.get("covers_nothing")
+        if not (isinstance(covers_nothing, list) and covers_nothing):
+            raise _CouldNotRun("cctao exited 6 but its report lists no rule in covers_nothing", r.stderr, r.stdout)
+    quality_error = holds_rule_error(report)
+    if r.returncode == QUALITY and not quality_error:
+        raise _CouldNotRun("cctao exited 1 but its report holds no quality error", r.stderr, r.stdout)
+    if r.returncode in (SECURITY_ONLY, COVERS_NOTHING) and quality_error:
+        raise _CouldNotRun(f"cctao exited {r.returncode} but its report holds a quality error", r.stderr, r.stdout)
 
 
 def _record(
     ports: LandingPorts, team: Team, top: Path, wo: str | None, r: TextResult, report: dict, stdout: str, rules: str
 ) -> int:
-    """Record the findings of a run that exited 1, 4 or 6 (report, and stdout its JSON, with paths relative to the
-    repository top), print the error ones, the rules that cover nothing (in rule file rules) and the last line, and
-    return the exit."""
-    # cctao's exit 1 wins over 4, so a run with a quality error and a security error exits 1: the recorder runs on both,
-    # so the security finding is recorded open either way (fact eff0e06b).
+    """Return PASS after recording and printing findings for cctao exits 1, 4 and 6."""
     try:
         ids = record_tool_findings(ports, team, stdout, tool_check_key(ports, team, top, wo), rules=rules)
-    except Exception as e:  # findings that are not recorded are not counted, so the run is never clean
+    except Exception as e:
         raise _CouldNotRun(f"recording the findings failed: {e}", r.stderr, r.stdout) from e
     print_tool_findings(ports, report, rules)
     recorded = ", ".join(ids) or "none new"
     if r.returncode == SECURITY_ONLY:
-        # Rule 12: a security finding never refuses; it is recorded open and fixed forward.
         ports.output(f"tool-check: passes with security findings only (recorded: {recorded})")
-        return PASS
-    if r.returncode == COVERS_NOTHING:
-        # A rule that covers nothing is a fault in the rule file, not in the work order's code, so it passes like 4.
+    elif r.returncode == COVERS_NOTHING:
         ports.output(f"tool-check: passes with rules that cover nothing (recorded: {recorded})")
-        return PASS
-    ports.output(f"tool-check: REFUSED: cctao found a quality error (recorded: {recorded})")
-    return REFUSE
+    else:
+        ports.output(f"tool-check: passes; rule findings warn (recorded: {recorded})")
+    return PASS
 
 
-def _report(stdout: str) -> dict | None:
-    """stdout as a JSON object, or None."""
+def _report(r: TextResult) -> dict:
+    if r.returncode not in (CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING):
+        raise _CouldNotRun(
+            f"cctao exited {r.returncode}",
+            r.stderr,
+            r.stdout,
+            ENGINE_FAILED if r.returncode == ENGINE_FAILED else COULD_NOT_RUN,
+        )
     try:
-        data = json.loads(stdout)
+        report = json.loads(r.stdout)
     except ValueError:
-        return None
-    return data if isinstance(data, dict) else None
+        report = None
+    if not isinstance(report, dict) or not _exit_matches(report.get("exit"), r.returncode):
+        raise _CouldNotRun(f"cctao's report is not a JSON object with exit {r.returncode}", r.stderr, r.stdout)
+    _check_findings(report, r)
+    return report
 
 
 def _exit_matches(value: object, code: int) -> bool:

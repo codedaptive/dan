@@ -15,7 +15,7 @@ from land_review_cases import review_ports  # noqa: F401
 @pytest.mark.parametrize("zone,recipient", [("app", "Coord-app"), ("orc", "Skippy")])
 def test_third_failure_requests_once_and_fourth_does_not(ports, tmp_path, v55, zone, recipient):
     team = SimpleNamespace(
-        dir=tmp_path, v55=v55, notify=Mock(), c=lambda key, default: "Skippy" if key == "orchestrator" else default
+        dir=tmp_path, v55=v55, notify=Mock(), m={"seats": {"orchestrator": "Skippy"}}
     )
     log = tmp_path / "load-failures.jsonl"
     with patch.object(ports, "validation_zone", return_value=zone):

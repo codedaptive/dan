@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dan.landing.runners.jobs import plist_path
 from dan.landing.shared.commands import now
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.model import jobs as runner_labels
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -16,7 +17,7 @@ from .restarts import write_request
 def promote_note(ports: LandingPorts, team: Team, msg: str) -> None:
     """A failure after the base has moved: on stderr (the runner's log) and as a NOTE to team's orchestrator."""
     ports.diagnostic(msg)
-    team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+    team.notify(seat_recipient(team.m, "orc"), "NOTE", msg)
 
 
 def manifest_team(ports: LandingPorts, team: Team, manifest: Path, tip: str) -> Team | None:

@@ -29,7 +29,28 @@ def test_first_matching_work_order(ports, team, explicit, expected):
         ports.files.write_text(team.dir / f"wo/{index}.json", row if isinstance(row, str) else json.dumps(row))
     assert tool_check_key(ports, team, tree, explicit) == expected
     assert tool_check_key(ports, team, tree / "subfolder", None) == "subfolder"
-    assert tool_check_base(ports, team, tree) == "base"
+
+
+@pytest.mark.parametrize(
+    "stored,expected",
+    [({"zone": "app", "zone_boundary": "stale"}, "fork"),
+     ({"zone": "app"}, "fork"),
+     ({"zone_boundary": "stale"}, "wrong")],
+    ids=["stale-boundary", "no-boundary", "no-zone"],
+)
+def test_work_order_check_base(ports, team, stored, expected):
+    from unittest.mock import Mock
+
+    tree = team.root / "checkout"
+    ports.files.write_text(team.dir / "wo/0.json", json.dumps({"tree": str(tree), **stored}))
+    team.v55, team.integration, team.m = True, "integration", {"base": "main"}
+    ports.run_tool = Mock(side_effect=lambda argv, cwd: SimpleNamespace(
+        returncode=0, stdout="fork\n" if argv[-1] == "zone/app" else "wrong\n", stderr=""))
+    assert tool_check_base(ports, team, tree) == expected
+    if "zone" in stored:
+        ports.run_tool.assert_called_once_with(["git", "merge-base", "HEAD", "zone/app"], cwd=tree)
+    else:
+        ports.run_tool.assert_called_once_with(["git", "merge-base", "HEAD", "main"], cwd=tree)
 
 
 @pytest.mark.parametrize("text,expected", [

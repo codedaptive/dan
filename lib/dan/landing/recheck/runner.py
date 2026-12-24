@@ -9,6 +9,7 @@ from dan.landing.recheck.journal import (
     read_recheck,
     recheck_checkout_notice,
 )
+from dan.landing.recheck.mark_unproven import mark_unproven
 from dan.landing.recheck.results import (
     CheckoutFailed,
     integration_result,
@@ -22,6 +23,7 @@ from dan.landing.shared.migration import runner_unmoved
 from dan.landing.validation.findings import validation_zone
 from dan.landing.validation.services import runner_restart
 from dan.landing.validation.stages import stage_admit
+from dan.landing.validation.tool_fault_notice import tool_fault_notice
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.review.attribution import recheck_owner, step_zone
@@ -45,10 +47,16 @@ def recheck_one(team, rows: list[dict], *, ports: LandingPorts) -> dict:
     (compile_step_owner). Every row completes with the result's time.
     """
     row = rows[0] if rows[0].get("move") else batch_row(rows)
+    started = ports.clock.now()
     result = ports.recheck_at(ports.itest_lock(team.dir), lambda: itest_checkout(team, row["M"], ports=ports),
                         lambda tree: recheck_result(team, tree, row, ports=ports), CheckoutFailed,
                         lambda ex: integration_result(row, [], now(ports)) | {"checkout": "failed", "error": ex.error,
                                                                          "set": row.get("set") or [row["wo"]]})
+    if result.get("result") == "unproven":
+        tool_fault_notice(ports, team, row["M"], result["detail"], tool="Jin", program="ccjin",
+                          folder=str(team.dir / "itest"), minutes_lost=(ports.clock.now() - started) / 60)
+        mark_unproven(team, rows, ports=ports)
+        return result
     failed = result.get("checkout") == "failed"
     if not failed or recheck_checkout_notice(team, rows[-1], result, ports=ports):
         stored = {k: result[k] for k in ("time", "M", "wo", "result_ids") if k in result} if jin2(team.m) else result
@@ -78,8 +86,8 @@ def run_recheck_tick(team, rows: list[dict], *, ports: LandingPorts) -> tuple | 
     with stage_admit(ports, "Stage 5", f"recheck of {name}"):
         started = ports.clock.now()
         result = recheck_one(team, rows, ports=ports)
-    if result.get("checkout") == "failed":
-        return None                     # pending: the runner sleeps a poll before it tries again (D371)
+    if result.get("checkout") == "failed" or result.get("result") == "unproven":
+        return None
     if rows[0].get("move") and any(row.get("move") and "done" not in row for row in read_recheck(team, ports=ports)):
         return None
     return started, lambda: f"Stage 5 recheck of {name}"
@@ -95,7 +103,9 @@ def recheck_ready(team, *, ports: LandingPorts) -> list[dict] | None:
         return None
     batch = recheck_batch(rows, lambda newest, M: git(ports, team.repo, "merge-base", "--is-ancestor", M, newest,
                                                       check=False).returncode == 0)
-    return [rows[i] for i in batch] or None
+    if all(rows[i].get("unproven", 0) >= 2 for i in batch):
+        return None
+    return [rows[i] for i in batch]
 
 
 def cmd_recheck_run(team, a, *, ports: LandingPorts) -> None:

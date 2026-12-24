@@ -6,6 +6,7 @@ from contextlib import contextmanager
 
 from dan.landing.land_files import LANDING_FILE
 from dan.landing.shared.commands import die
+from dan.landing.shared.without_dead_g7 import without_dead_g7
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -34,7 +35,7 @@ def require_seat(ports: LandingPorts, team: Team, what: str, *, batch: bool = Fa
     """Refuse `what` (exit 5, one line naming the integrator) unless the session running it may land. A run with no
     CODETEAM_SESSION (the landing runners, tests) and the integrator's session (integration_builder) may run every
     gated command. The orchestrator (zone_coordinator's for orc) may run land-change's batch form (batch) while a
-    landing waits in LANDING_FILE and its G7 has not started (SPEC v5.5 §8 "Adding to a landed batch"). Every other
+    landing waits in LANDING_FILE with no live g7-run marker (SPEC v5.5 §8 "Adding to a landed batch"). Every other
     session is refused. A command another seat may run gets its grant here, beside the orchestrator's."""
     me = ports.env.get("CODETEAM_SESSION")
     if not me:
@@ -45,8 +46,10 @@ def require_seat(ports: LandingPorts, team: Team, what: str, *, batch: bool = Fa
     hint = ""
     if what == "land-change" and me == ports.zone_coordinator(team, "orc"):
         waiting = team.dir / LANDING_FILE
-        if batch and is_file(waiting, ports=ports) and not json.loads(ports.files.read_text(waiting)).get("g7_started"):
-            return
+        if batch and is_file(waiting, ports=ports):
+            rec = without_dead_g7(ports, json.loads(ports.files.read_text(waiting)))
+            if "g7_started" not in rec:
+                return
         hint = "; the orchestrator may only add to a waiting landing with land-change --all before its G7 starts"
     name = "the integrator" if integrator is None else f"the integrator ({integrator})"
     die(ports, f"{what}: only {name} lands and gives verdicts; {me} may not{hint}")

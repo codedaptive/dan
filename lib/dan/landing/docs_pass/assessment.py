@@ -13,6 +13,7 @@ from dan.landing.landing.roots import lane_rec
 from dan.landing.reach.dependencies import reach
 from dan.landing.shared.commands import git, now, out
 from dan.landing.shared.records import open_records
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.ports import local_time
@@ -137,7 +138,6 @@ def docs_pass(ports: LandingPorts, team, row, rec):
     cfg = team.cfg.get("docs") or {}
     if not cfg.get("enabled"):
         return None
-    # broken file references it added to Markdown, not those already on a line it edited (file only, no line numbers)
     tracked = out(ports, team.repo, "ls-tree", "-r", "--name-only", landed).splitlines()
     names = {}
     for t_ in tracked:
@@ -148,7 +148,7 @@ def docs_pass(ports: LandingPorts, team, row, rec):
     broken = missing_file_refs(added, tracked, names, removed)
     if broken:
         team.notify(
-            f"Coord-{rec['zone']}",
+            seat_recipient(team.m, rec["zone"]),
             "NOTE",
             f"{rec['wo']} landed with Markdown naming files that do not exist: "
             f"{', '.join(sorted(set(broken))[:12])}. A file name or path is enough; fix them in your next work order. A name "

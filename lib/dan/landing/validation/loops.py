@@ -4,6 +4,7 @@ import re
 import signal
 from pathlib import Path
 
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.model.errors import ProcessError
 from dan.model.files import record_text
 from dan.ports.landing import LandingPorts
@@ -64,16 +65,16 @@ def restart_loops(ports: LandingPorts, teams: list[Team], tip: str, processes: d
         if not wait_loop_exit(ports, target):
             msg = f"Could not restart codeteam2 loop for {target.manifest.stem} at {tip[:10]}: run.lock still held after 30 s."
             ports.diagnostic(msg)
-            target.notify(target.c("orchestrator", "orc"), "NOTE", msg)
+            target.notify(seat_recipient(target.m, "orc"), "NOTE", msg)
             continue
         try:
             checked(ports.proc, [str(program), "ensure-loop", str(target.manifest)], capture="inherit")
         except (ProcessError, OSError) as ex:
             msg = f"Could not restart codeteam2 loop for {target.manifest.stem} at {tip[:10]}: ensure-loop failed: {ex}"
             ports.diagnostic(msg)
-            target.notify(target.c("orchestrator", "orc"), "NOTE", msg)
+            target.notify(seat_recipient(target.m, "orc"), "NOTE", msg)
             continue
-        target.notify(target.c("orchestrator", "orc"), "NOTE",
+        target.notify(seat_recipient(target.m, "orc"), "NOTE",
                       f"Restarted codeteam2 loop for {target.manifest.stem} at {tip[:10]}; no session ended.")
 
 

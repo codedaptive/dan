@@ -7,6 +7,7 @@ from dan.landing.bisect.search import bisect_blame
 from dan.landing.checks.proof import failures, live_tests, prove_commit, result_ids
 from dan.landing.review.reports import tell_bob
 from dan.landing.shared.commands import now
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.landing.validation.reruns import sort_failures
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
@@ -37,10 +38,9 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
         row = {"time": now(ports), "commit": C, "result_ids": result_ids(answer), "exit": answer["exit"]}
         if not team.lab:
             row["v54"] = True
-        if answer["exit"] not in (0, 1):   # a refusal proved nothing, so it is no validation row (Wuji #15530)
+        if answer["exit"] not in (0, 1):
             return row | {"result": "unproven", "tests": []}
         ports.files.append(team.dir / "validation-results.jsonl", json.dumps(row) + "\n")
-        # Only live, complete answers can close findings or admit a promotion.
         if answer["exit"] and (answer["remaining"] or not names):
             return row | {"result": "unproven", "tests": []}
         tests = live_tests(answer, names)
@@ -65,7 +65,7 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     elif row["result"] in ("error", "toolchain"):
         if not repeat:
             msg = f"validation could not run on {C[:10]}: {row.get('detail', row['result'])}"
-            team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+            team.notify(seat_recipient(team.m, "orc"), "NOTE", msg)
             tell_bob(team, f"codeteam {team.manifest.stem}: validation check not run", msg, ports=ports)
     else:
         apply_validation_findings(ports, team, C, [test for test in row["tests"] if test["result"] != "load"], row["time"],

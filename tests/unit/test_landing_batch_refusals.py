@@ -18,7 +18,6 @@ BATCH = f"compile batch ({CAUSE})"
 ])
 def test_recheck_refusals(shared_files, modes, existing, expected):
     team, ports = review_case(shared_files)
-    team.cfg["orchestrator"] = "Orchestrator"
     row = {"M": "0123456789abc", "wo": "a", "overlapping": ["b"]}
     if existing:
         save_findings(team, "existing", [dict(id="existing#1", state="open", by="recheck", kind="test",

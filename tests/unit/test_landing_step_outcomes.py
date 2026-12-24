@@ -1,9 +1,15 @@
 # codechi:test zut
 """Classify the outer verdict and distinguish infrastructure stops from test failures."""
+import json
+from pathlib import Path
 from unittest.mock import patch
+
+import pytest
+
 from dan.landing.landing import outcomes
 from landing_cases import memory
 from dan.landing.landing.outcomes import stopped_by
+from dan.landing.landing.step_verdict import step_verdict
 
 
 def test_stopped_by():
@@ -68,3 +74,30 @@ def test_step_outcome():
     for row_id, code, output, records_pass, expected in cases:
         with patch.object(outcomes, "records_pass", return_value=records_pass):
             assert outcomes.step_outcome(ports, code, output) == expected, row_id
+
+
+@pytest.mark.parametrize("outcome,text,records,expected", [
+    ("PASS", "zone-test: NO TESTS (exit 0); record /r.json", {"/r.json": "NO TESTS"}, "NO TESTS"),
+    ("PASS", "zone-test: NO TESTS (exit 0); answered from record /r.json", {"/r.json": "NO TESTS"}, "NO TESTS"),
+    ("PASS", "zone-test: PASS (exit 0); record /r.json", {"/r.json": "PASS"}, "PASS"),
+    ("PASS", "zone-test: NO TESTS (exit 0); record /r.json\nzone-test: PASS (exit 0); record /s.json",
+     {"/r.json": "NO TESTS", "/s.json": "PASS"}, "PASS"),
+    ("FAIL", "zone-test: NO TESTS (exit 0); record /r.json", {"/r.json": "NO TESTS"}, "FAIL"),
+    ("PASS", "no record line", {}, "PASS"),
+    ("PASS", "zone-test: NO TESTS (exit 0); record /r.json", {"/r.json": "PASS"}, "PASS"),
+], ids=["no-tests", "answered-from-record", "pass", "mixed", "failed-step", "no-record", "record-mismatch"])
+def test_step_verdict(outcome, text, records, expected):
+    ports = memory()
+    for path, result in records.items():
+        ports.files.write_text(Path(path), json.dumps({"result": result}))
+    assert step_verdict(ports, outcome, text) == expected
+
+
+@pytest.mark.parametrize("result,expected", [
+    ({"outcome": "PASS", "verdict": "NO TESTS", "name": "tests land (x)", "seconds": 3.0, "tail": ["a"]},
+     ["NO TESTS tests land (x) (3 s)"]),
+    ({"outcome": "PASS", "name": "tests land (x)", "seconds": 3.0, "tail": ["a"]},
+     ["PASS tests land (x) (3 s)"]),
+], ids=["verdict", "outcome"])
+def test_step_lines(result, expected):
+    assert outcomes.step_lines(result) == expected

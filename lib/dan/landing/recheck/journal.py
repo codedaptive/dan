@@ -4,6 +4,7 @@ from dan.landing.landing.workspace import Lock
 from dan.landing.review.features import after_landing
 from dan.landing.review.records import landed_rec
 from dan.landing.shared.commands import now
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 
 
@@ -28,10 +29,10 @@ def _mark_recheck_done_unlocked(team, index: int, when: str, *, ports: LandingPo
     rows[index]["done"] = when
     if result_ids is not None:
         rows[index]["result_ids"] = result_ids
-    _write_rows(team, rows, ports=ports)
+    write_recheck_rows(team, rows, ports=ports)
 
 
-def _write_rows(team, rows, *, ports: LandingPorts):
+def write_recheck_rows(team, rows, *, ports: LandingPorts):
     """Publish the locked journal in one rename, retaining the runner's temporary name."""
     path = team.dir / "recheck.jsonl"
     tmp = path.with_name(f".{path.name}.tmp")
@@ -55,8 +56,8 @@ def recheck_checkout_notice(team, row: dict, result: dict, *, ports: LandingPort
         if "checkout_failed" in current:
             return False
         current["checkout_failed"] = result["time"]
-        _write_rows(team, rows, ports=ports)
-    team.notify(team.c("orchestrator", "orc"), "NOTE",
+        write_recheck_rows(team, rows, ports=ports)
+    team.notify(seat_recipient(team.m, "orc"), "NOTE",
                 f"Recheck checkout failed at M {row['M'][:10]} for work orders "
                 f"{', '.join(result['set'])}: {' '.join(result['error'].splitlines())}; "
                 "the recheck stays pending and is tried again each poll until the checkout works (git's error above "

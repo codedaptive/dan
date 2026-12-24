@@ -90,9 +90,9 @@ def test_full_record_shape_and_severity_mapping(recorder):
             "what": "Reason: style bad",
             "belongs": None,
             "fixed_by": None,
-            "state": "refused",
+            "state": "warned",
             "closed": "2026-11-17T10:00:00Z",
-            "reason": "refused by the check slot; sent back to the lead",
+            "reason": "a rule finding: it warns and is counted, never refuses",
         },
         {
             "id": "W1#2",

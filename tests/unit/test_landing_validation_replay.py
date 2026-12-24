@@ -284,7 +284,7 @@ def test_only_unchanged_lfs_files_can_move_with_checkout(team, monkeypatch, stat
 @pytest.mark.parametrize("old,dirty", [(None, ""), ("old", " M app/asset.bin"), ("old", " M app/x\n?? new-file")])
 def test_move_precedes_restart_and_dirty_checkout_stays_put(team, monkeypatch, old, dirty):
     ports = validation_inputs(buildq_dir=lambda: team.dir / "buildq")
-    team.m = {}
+    team.m = {"seats": {"orchestrator": "Orc-Dan2x"}}
     events = Mock()
     events.move.return_value = ""
     monkeypatch.setattr(checkout, "uncommitted", Mock(return_value=dirty))
@@ -298,7 +298,7 @@ def test_move_precedes_restart_and_dirty_checkout_stays_put(team, monkeypatch, o
     if "new-file" in dirty:
         assert not events.mock_calls
         [notice] = team.notify.call_args_list
-        assert notice.args[:2] == ("orc", "NOTE")
+        assert notice.args[:2] == ("Orc-Dan2x", "NOTE")
         assert all(name in notice.args[2] for name in ("app/x", "new-file", "checkout --detach main"))
     else:
         assert [c[0] for c in events.mock_calls] == ["move", "loops", "runners", "buildq"]

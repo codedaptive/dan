@@ -169,7 +169,7 @@ def test_ended_join_probes_before_check_and_only_joins_a_pass(shared_files, reas
     team.save_wo(rec)
     ports.try_exclusive = Mock()
     ports.zit_lock = Mock(return_value=nullcontext(), side_effect=BlockingIOError if reason == "locked" else None)
-    ports.tool_check = Mock(return_value=1 if reason == "failed" else 0)
+    ports.tool_check = Mock(return_value=2 if reason == "failed" else 0)
     ports.cmd_join = Mock(side_effect=SystemExit(2) if reason == "conflict" else None)
     ended._finish_ended_folders_join(team, rec, ports=ports)
     ports.zit_lock.assert_called_once_with(team.repo, "zone/app", lock=ports.try_exclusive)
@@ -178,7 +178,7 @@ def test_ended_join_probes_before_check_and_only_joins_a_pass(shared_files, reas
     assert ports.cmd_join.called == (reason in ("conflict", "pass"))
     output = capsys.readouterr().out
     if reason == "failed":
-        assert "kept w: tool-check exit 1" in output
+        assert "kept w: tool-check exit 2" in output
     elif reason == "conflict":
         assert "kept w: join exit 2" in output
     else:

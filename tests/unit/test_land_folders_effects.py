@@ -10,7 +10,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import changes, cut, guards, reviews
 from dan.model.process import Result
-from dan.testing.landing_folders import folder_case
+from dan.testing.landing_folders import folder_case, g7_marker
 from dan.testing.landing_jobs import isolate
 
 
@@ -84,16 +84,23 @@ def test_cwd_ignores_self_and_sibling_prefix():
     assert changes.live_cwd_pid(ports, Path("/work")) == 13
 
 
-def test_orchestrator_batch_requires_pending_g7():
+@pytest.mark.parametrize(
+    "state,exit_code", [("none", None), ("live", 5), ("dead", None), ("reused", None), ("legacy", None)]
+)
+def test_orchestrator_batch_requires_pending_g7(state, exit_code):
     ports = folder_case(zone_coordinator=lambda team, zone: "orc")
     team = RequestTeam(ports)
     ports.env["CODETEAM_SESSION"] = "orc"
-    ports.files.write(team.dir / guards.LANDING_FILE, "{}")
-    guards.require_seat(ports, team, "land-change", batch=True)
-    ports.files.write(team.dir / guards.LANDING_FILE, '{"g7_started":"now"}')
-    with pytest.raises(SystemExit) as exc:
+    marker = {} if state == "none" else g7_marker(ports, "live" if state == "reused" else state)
+    if state == "reused":
+        marker["g7_birth"] = "other-birth"
+    ports.files.write(team.dir / guards.LANDING_FILE, json.dumps(marker))
+    code = None
+    try:
         guards.require_seat(ports, team, "land-change", batch=True)
-    assert exc.value.code == 5
+    except SystemExit as exc:
+        code = exc.code
+    assert code == exit_code
 
 
 @pytest.fixture(autouse=True)

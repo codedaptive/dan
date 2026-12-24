@@ -51,11 +51,12 @@ def test_already_promoted_has_no_side_effects(ports, team, monkeypatch, base):
 
 @pytest.mark.parametrize("error", [SystemExit(5), promotion.StampFailed("stamp refused")])
 def test_stamp_failure_leaves_documents_owed(ports, team, monkeypatch, error):
+    team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
     ports.diagnostic = Mock()
     monkeypatch.setattr(promotion, "stamp_docs", Mock(side_effect=error))
     promotion.promotion_stamp(ports, team, "C", "previous")
     assert "Promoted without a stamp" in ports.diagnostic.call_args.args[0]
-    assert team.notify.call_args.args[:2] == ("orc", "NOTE")
+    assert team.notify.call_args.args[:2] == ("Orc-Dan2x", "NOTE")
     assert "documents stay owed" in team.notify.call_args.args[-1]
 
 

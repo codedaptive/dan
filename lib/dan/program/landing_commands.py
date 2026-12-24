@@ -11,6 +11,7 @@ from dan.landing.approval.squash import cmd_squash
 from dan.landing.approval.withdraw import cmd_squash_withdraw
 from dan.landing.checks.command import cmd_tool_check
 from dan.landing.checks.g7 import cmd_g7_run
+from dan.landing.checks.layout_drift import cmd_layout
 from dan.landing.checks.slots import cmd_g7_check
 from dan.landing.documents.queue import (
     cmd_docs_done,
@@ -96,6 +97,7 @@ def commands(ports):
         "findings-count": partial(cmd_findings_count, ports),
         "backfill-wos": partial(cmd_backfill_wos, ports),
         "tool-check": partial(cmd_tool_check, ports),
+        "layout": partial(cmd_layout, ports),
         "g7-check": partial(cmd_g7_check, ports),
         "finding-drop": partial(cmd_finding_drop, ports=ports),
         "finding-rekind": partial(rekind_finding, ports),

@@ -15,6 +15,7 @@ from dan.landing.land_files import (
 from dan.landing.review.publications import published_rows
 from dan.landing.shared.commands import git
 from dan.landing.shared.records import save_record
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -150,7 +151,7 @@ def send_move_note(team: Team, notes: dict[str, list[str]]) -> None:
     outcome with its count and names, in the order they were found; send nothing when notes is empty."""
     if notes:
         team.notify(
-            team.c("orchestrator", "orc"),
+            seat_recipient(team.m, "orc"),
             "NOTE",
             "zone moves: "
             + "; ".join(f"{outcome} ({len(names)}): {', '.join(names)}" for outcome, names in notes.items()),

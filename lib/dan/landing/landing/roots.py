@@ -3,6 +3,7 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
+from dan.landing.landing.roots_of_group import roots_of_group
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.testsel.scope import doc_entries, reached_roots
@@ -79,25 +80,34 @@ def _owned_roots(ports: LandingPorts, team, tree, zone, skip, files):
     return roots
 
 
+_MANIFESTS = ("Package.swift", "Cargo.toml", "pyproject.toml")
+
+
 def _kit_crates(ports: LandingPorts, tree, root):
-    """The crates of root when it is a two-port kit (a Package.swift): each direct child folder holding a Cargo.toml
-    and no Package.swift, in name order; the first part of the rule of zone-tool's _rust_ports, which also leaves
-    out a crate that a Swift source or test names. Empty for any other root."""
-    kit = Path(tree) / root
-    if not is_file(kit / "Package.swift", ports=ports):
+    """The child packages of root when root is a package (a Package.swift, Cargo.toml or pyproject.toml): each direct
+    child folder holding a git-tracked Package.swift, Cargo.toml or pyproject.toml, once each, in name order. Git is
+    asked only when a direct child holds one on disk. Empty for any other root."""
+    kit, top = Path(tree) / root, root.strip("/")
+    if not any(is_file(kit / m, ports=ports) for m in _MANIFESTS):
         return []
-    return [
-        f"{root.strip('/')}/{c.name}"
-        for c in sorted(children(kit, ports=ports))
-        if ports.files.is_dir(c)
-        and is_file(c / "Cargo.toml", ports=ports)
-        and not ports.files.exists(c / "Package.swift")
+    on_disk = [
+        c.name
+        for c in children(kit, ports=ports)
+        if ports.files.is_dir(c) and any(is_file(c / m, ports=ports) for m in _MANIFESTS)
     ]
+    if not on_disk:
+        return []
+    tracked = {
+        parts[0]
+        for f in ports.git_index.files(str(tree), paths=(top,))
+        if len(parts := f[len(top) + 1 :].split("/")) == 2 and parts[1] in _MANIFESTS
+    }
+    return [f"{top}/{name}" for name in sorted(on_disk) if name in tracked]
 
 
 def _with_rust(ports: LandingPorts, tree, roots, skip):
-    """Each root followed by every crate of its two-port kit (_kit_crates), leaving out a crate already listed or
-    skipped."""
+    """Each root followed by every child package of its package root (_kit_crates), leaving out one already listed
+    or skipped."""
     with_rust = []
     for d in roots:
         extra = [
@@ -137,12 +147,13 @@ def test_folders(
     tools/, scripts/, distribution/), the packages that hold a file the landing changed (files; changed_roots, D527).
     Creator for Bob, #4276, Q-tooling-roots (c), 2026-11-14: moot tooling's packages ran at no landing stage, and Bob's
     rule is to test the changed kit at landing; a landing that touches no such root runs none of them. Each root is
-    followed by every crate of its two-port kit (_kit_crates). With files, only the roots whose dependency scope
+    followed by every child package of its package root (_kit_crates). With files, only the roots whose dependency scope
     (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
     #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder or a
     folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With no files
     (G4's zone_tests, unit_folders' loose-test check), every root."""
-    skip = team.c("skip_tests", []) if group == "unit" else []  # integration folders participate in Stage 2
+    skip = team.c("skip_tests", []) if group == "unit" else []
     files = list(files)
     roots = _with_rust(ports, tree, _owned_roots(ports, team, tree, zone, skip, files), skip)
+    roots = roots_of_group(roots, group)
     return _reached(ports, team, tree, roots, files) if files else roots

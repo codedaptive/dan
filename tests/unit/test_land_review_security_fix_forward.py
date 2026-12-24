@@ -11,7 +11,7 @@ from land_review_cases import review_ports  # noqa: F401
 
 def team():
     return SimpleNamespace(
-        manifest="team.toml", c=lambda key, default: "Skippy" if key == "orchestrator" else default, notify=Mock()
+        manifest="team.toml", m={"seats": {"orchestrator": "Skippy"}}, notify=Mock()
     )
 
 

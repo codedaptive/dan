@@ -12,13 +12,21 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.publication.reset as publication_reset
+from dan.landing.checks.tool_fault import ToolFault
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
 def _rerun(ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: list[dict]) -> list[dict]:
-    run = checks_failures.rerun_g7_steps(ports, team, folder, rec, entries)
-    return checks_failures.failing_entries(entries, run)
+    run, skipped = checks_failures.rerun_g7_steps(ports, team, folder, rec, entries)
+    failed = checks_failures.failing_entries(entries, run)
+    unresolved = []
+    for entry in entries:
+        if entry in unresolved:
+            continue
+        if entry in failed or any((entry["step"], test) in skipped for test in entry["tests"]):
+            unresolved.append(entry)
+    return unresolved
 
 
 def base_run(ports: LandingPorts, team: Team, rec: dict, folder: Path) -> tuple[list[dict], bool]:
@@ -87,7 +95,6 @@ def _one_out(
     for group in groups:
         out = [member["change_id"] for member in group]
         rest = [member for member in members if member["change_id"] not in out]
-        # G6 checks for a dirty integration folder before it will merge even the first member.
         where, landed = landing_assemble.land_batch(
             ports, team, [m["change_id"] for m in rest], zones={m["change_id"]: m["zone"] for m in rest}
         )
@@ -96,7 +103,11 @@ def _one_out(
                 publication_reset.reset_landing(ports, team, landed, where)
             runs.append(f"without {', '.join(out)}: nothing landed")
             continue
-        again = _rerun(ports, team, where, rec, passing)
+        try:
+            again = _rerun(ports, team, where, rec, passing)
+        except ToolFault:
+            publication_reset.reset_landing(ports, team, landed, where)
+            raise
         if not again:
             _send_back(ports, team, group, passing)
             landing_waiting.wait_for_verdict(
@@ -104,7 +115,7 @@ def _one_out(
             )
             return None
         publication_reset.reset_landing(ports, team, landed, where)
-        runs.append(f"without {', '.join(out)}: {_named(again)} still fail")
+        runs.append(f"without {', '.join(out)}: {_named(again)} still fail or were skipped")
     return runs
 
 

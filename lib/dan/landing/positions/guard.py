@@ -10,6 +10,7 @@ from dan.landing.land_files import (
 from dan.landing.positions.accept import accepted_publications
 from dan.landing.shared.commands import die, git, now
 from dan.landing.shared.records import save_record
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -75,7 +76,6 @@ def positions_hold(ports: LandingPorts, team: Team) -> bool:
     if not ports.files.exists(path):
         save_record(ports, path, {"refs": current, "time": now(ports), "by": "queue-run first run"})
         return False
-    # Unreadable or wrongly shaped: a mismatch, so the queue stops and accept-positions rewrites it.
     recorded = recorded_positions(ports, path) or {}
     if all(sha == recorded.get(ref) for ref, sha in current.items()):
         ports.files.remove(stopped, missing_ok=True)
@@ -86,7 +86,7 @@ def positions_hold(ports: LandingPorts, team: Team) -> bool:
         f"{ref} is at {sha or 'nothing'}, recorded {recorded.get(ref) or 'nothing'}" for ref, sha in current.items()
     )
     team.notify(
-        team.c("orchestrator", "orc"),
+        seat_recipient(team.m, "orc"),
         "REQUEST",
         f"v55 guard: {moves}. A ref moved outside codeteam-land, so the landing queue is stopped and lands "
         f"nothing until the refs are back at their recorded positions or the orchestrator runs "

@@ -86,7 +86,7 @@ def test_buildq_consumes_request_once_and_only_for_matching_queue(ports, exit_co
     assert json.loads(ports.files.read_text(marker)) == dict(requested="now", requested_ts=ports.clock.now(),
                                                              tip="1234567890abcd", files=changed)
     assert not ports.files.exists(marker.with_suffix(".tmp"))
-    team = SimpleNamespace(c=lambda key, default: default, m={}, notify=Mock())
+    team = SimpleNamespace(m={"seats": {"orchestrator": "Orc-Dan2x"}}, notify=Mock())
     ports.proc.programs["launchctl"] = lambda request: (0, Result(exit_code))
     assert buildq_restart_step(ports, team)
     assert not ports.files.exists(marker)
@@ -95,7 +95,7 @@ def test_buildq_consumes_request_once_and_only_for_matching_queue(ports, exit_co
     assert [child.invocation.argv for child in ports.proc.processes.values()] == [tuple(argv)]
     message = (f"Could not restart ours at 1234567890: Command {argv!r} returned non-zero exit status 2.; "
                "restart it by hand") if exit_code else "Restarted ours for main 1234567890"
-    team.notify.assert_called_once_with("orc", "NOTE", message)
+    team.notify.assert_called_once_with("Orc-Dan2x", "NOTE", message)
 
 
 def test_runner_loses_nonblocking_lock_without_starting_a_job(ports, capsys):

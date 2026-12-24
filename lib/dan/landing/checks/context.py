@@ -34,32 +34,29 @@ def tool_check_key(ports: LandingPorts, team: Team, top: Path, wo: str | None) -
 
 
 def tool_check_base(ports: LandingPorts, team: Team, top: Path) -> str:
-    """The commit the tree at top was cut from or last moved onto: the "zone_boundary" of the first work order record
-    (land/wo/*.json, in sorted name order) whose "tree" resolves to top and whose zone_boundary is a non-empty str, a
-    record that does not parse skipped (a request folder); else, when top is the team's integration folder and the
-    waiting landing record is a JSON object with a str "base", that base (G7, the base g7_commands reaches from); else
-    (a zone folder, or the integration folder with no waiting landing record) `git merge-base HEAD <ref>` run in top.
-    On a v5.5 team ref is the manifest's base branch: G7 judges from the base branch, and the integration branch can
-    sit inside a zone's history above lines G7 still counts, so the check counts every line the zone holds above the
-    base, as G7 does. On a v5.4 team ref is team.integration.
-
-    Raises RuntimeError naming the ref and why when git merge-base exits non-zero or cannot be started."""
     here = ports.files.resolve(top)
-    for path in sorted(ports.files.glob((team.dir / "wo"), "*.json")):
-        rec = read_json(ports.files, path)
-        if (
-            isinstance(rec, dict)
-            and "tree" in rec
-            and isinstance(rec.get("zone_boundary"), str)
-            and rec["zone_boundary"]
-            and ports.files.resolve(Path(rec["tree"])) == here
-        ):
-            return rec["zone_boundary"]
+    base = _work_order_base(ports, team, top, here)
+    if base is not None:
+        return base
     if here == ports.files.resolve((team.root / INTEGRATION_FOLDER)):
         rec = read_json(ports.files, team.dir / LANDING_FILE)
         if isinstance(rec, dict) and isinstance(rec.get("base"), str):
             return rec["base"]
-    ref = team.m.get("base", "main") if team.v55 is True else team.integration
+    return _merge_base(ports, top, team.m.get("base", "main") if team.v55 is True else team.integration)
+
+
+def _work_order_base(ports: LandingPorts, team: Team, top: Path, here: Path) -> str | None:
+    for path in sorted(ports.files.glob(team.dir / "wo", "*.json")):
+        rec = read_json(ports.files, path)
+        if not isinstance(rec, dict) or "tree" not in rec or ports.files.resolve(Path(rec["tree"])) != here:
+            continue
+        zone = rec.get("zone")
+        if isinstance(zone, str) and zone:
+            return _merge_base(ports, top, f"zone/{zone}")
+    return None
+
+
+def _merge_base(ports: LandingPorts, top: Path, ref: str) -> str:
     try:
         git = ports.run_tool(["git", "merge-base", "HEAD", ref], cwd=top)
     except OSError as e:

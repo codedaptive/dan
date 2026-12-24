@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dan.buildq.launch import buildq_labels
 from dan.landing.shared.commands import now
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.model.errors import ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -41,7 +42,10 @@ def buildq_restart_step(ports: LandingPorts, team: Team, qdir: Path | None = Non
             return False
         tip = json.loads(ports.files.read_text(path))["tip"][:10]
         try:
-            team.notify(team.c("orchestrator", "orc"), "NOTE", _kickstart_labels(ports, team, qdir, agents, kickstart, tip))
+            team.notify(
+                seat_recipient(team.m, "orc"), "NOTE",
+                _kickstart_labels(ports, team, qdir, agents, kickstart, tip),
+            )
         finally:
             ports.files.remove(path)
         return True

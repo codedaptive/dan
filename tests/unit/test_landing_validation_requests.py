@@ -12,14 +12,14 @@ from dan.testing.validation import validation_inputs
 
 @pytest.fixture
 def team():
-    return SimpleNamespace(v55=True, manifest="<manifest>", zones={"app": ["app"]}, notify=Mock())
+    return SimpleNamespace(v55=True, m={}, manifest="<manifest>", zones={"app": ["app"]}, notify=Mock())
 
 
 @pytest.mark.parametrize("v55, blame, recipient, command", [
-    pytest.param(True, None, "Coord-app", "codeteam-land <manifest> squash app --fixes validation#1", id="v55"),
+    pytest.param(True, None, "Coordinator-app", "codeteam-land <manifest> squash app --fixes validation#1", id="v55"),
     pytest.param(True, {"zone": "web", "note": "; bisect points to web", "bisect": {"change": "abc"}},
-                 "Coord-web", "codeteam-land <manifest> squash web --fixes validation#1", id="blamed-zone"),
-    pytest.param(False, None, "Coord-app", "codeteam-land <manifest> land <wo> --fixes validation#1", id="v54"),
+                 "Coordinator-web", "codeteam-land <manifest> squash web --fixes validation#1", id="blamed-zone"),
+    pytest.param(False, None, "Coordinator-app", "codeteam-land <manifest> land <wo> --fixes validation#1", id="v54"),
 ])
 def test_validation_request_tokens(team, v55, blame, recipient, command, monkeypatch):
     team.v55 = v55

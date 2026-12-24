@@ -5,8 +5,9 @@ from pathlib import Path
 
 from dan.landing.landing.workspace import default_check
 from dan.landing.shared.commands import run
+from dan.paths.moves import folder_kind
 from dan.ports.landing import LandingPorts
-from dan.zone.plan import REPO_TEST_NOT_SCRIPTS
+from dan.zone.plan import REPO_TEST_NOT_SCRIPTS, TEST_ONE_SKIP_DIRS
 from dan.zone.storage import is_file
 
 
@@ -52,29 +53,50 @@ def compile_steps(team, tree: str | Path, zones: Iterable[str], *, ports: Landin
     return steps
 
 
+def _repo_pytest_files(path: Path, ports: LandingPorts) -> Iterable[str]:
+    for p in ports.files.walk_files(path):
+        if not (fnmatch.fnmatch(p.name, "test_*.py") or fnmatch.fnmatch(p.name, "*_test.py")):
+            continue
+        rel = p.relative_to(path)
+        if not any(part.startswith(".") or part in TEST_ONE_SKIP_DIRS for part in rel.parent.parts):
+            yield rel.as_posix()
+
+
+def _repo_candidates(path: Path, ports: LandingPorts) -> tuple[set[str], set[str]]:
+    scripts = {p.name for p in [*ports.files.glob(path, "*.py"), *ports.files.glob(path, "*.sh")]
+               if is_file(p, ports=ports) and p.name not in REPO_TEST_NOT_SCRIPTS}
+    pytest_files = set(_repo_pytest_files(path, ports))
+    return scripts | pytest_files, pytest_files
+
+
+def _repo_commands(folder: str, chosen: list[str], all_pytest: set[str]) -> list[str]:
+    pytest_files = [name for name in chosen if name in all_pytest]
+    commands = []
+    if pytest_files:
+        args = shlex.quote(folder) if len(pytest_files) == len(all_pytest) else shlex.join(
+            str(Path(folder) / name) for name in pytest_files)
+        commands.append(f"python3 -m pytest -q {args}")
+    commands.extend(f"{'python3' if name.endswith('.py') else 'sh'} {shlex.quote(str(Path(folder) / name))}"
+                    for name in chosen if name not in all_pytest)
+    return commands
+
+
 def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_tool: str, files: list[str] | None=None, docs: tuple[str, ...]=('.md',), *, ports: LandingPorts) -> list[tuple[str, str]]:
-    """One queued step that runs the folder's top-level .py and .sh scripts (the pytest ones through pytest). files,
-    what the landing changed, keeps only the scripts that reach a changed file (reaching_tests; D491): a narrowed set
-    names its pytest files instead of the folder, and its record key ends ` only=<names>`; no script reaching one, no
-    step. None, or a selection of every script, runs the whole folder."""
     path = Path(tree) / folder
     if not ports.files.is_dir(path):
         return []
-    scripts = sorted(p.name for p in [*ports.files.glob(path, "*.py"), *ports.files.glob(path, "*.sh")]
-                     if is_file(p, ports=ports) and p.name not in REPO_TEST_NOT_SCRIPTS)
-    selected = None if files is None else ports.reaching_tests(tree, folder, files, docs)
-    chosen = scripts if selected is None else [name for name in scripts if str(Path(folder) / name) in selected]
-    narrowed = chosen != scripts
-    pytest_files = [name for name in chosen
-                    if fnmatch.fnmatch(name, "test_*.py") or fnmatch.fnmatch(name, "*_test.py")]
-    pytest_args = " ".join(shlex.quote(str(Path(folder) / name)) for name in pytest_files) if narrowed \
-        else shlex.quote(folder)
-    commands = [f"python3 -m pytest -q {pytest_args}"] if pytest_files else []
-    commands.extend(f"{'python3' if name.endswith('.py') else 'sh'} {shlex.quote(str(Path(folder) / name))}"
-                    for name in chosen if name not in pytest_files)
-    if not commands:
+    candidates, all_pytest = _repo_candidates(path, ports)
+    scripts = sorted(name for name in candidates if (folder_kind(str(Path(folder) / name)) or "unit") == group)
+    if not scripts:
         return []
-    # Keep running after a failure so one folder's record covers every runnable test.
+    selected = None if files is None else ports.reaching_tests(tree, folder, files, docs)
+    top = [name for name in scripts if "/" not in name]
+    reached_top = top if selected is None else [name for name in top if str(Path(folder) / name) in selected]
+    narrowed = selected is not None and (not top or reached_top != top)
+    chosen = reached_top if narrowed else scripts
+    if not chosen:
+        return []
+    commands = _repo_commands(folder, chosen, all_pytest)
     inner = "rc=0; " + "; ".join(f"{command} || rc=1" for command in commands) + "; exit $rc"
     key = f"repo {folder} test-group={group}" + (f" only={','.join(chosen)}" if narrowed else "")
     return [(f"{group} tests ({folder})", f"{shlex.quote(zone_tool)} job submit --class {cls} --wait 0 --key "

@@ -72,8 +72,9 @@ def test_loop_processes_groups_mixed_listing():
 
 def loop(ports, name):
     root = ports.root / name
-    team = SimpleNamespace(root=root, manifest=root / f"{name}.toml", m={"worktree_root": str(root)},
-                           notify=Mock(), c=lambda *_: "Skippy")
+    team = SimpleNamespace(root=root, manifest=root / f"{name}.toml",
+                           m={"worktree_root": str(root), "seats": {"orchestrator": "Skippy"}},
+                           notify=Mock())
     ports.proc.programs["loop"] = lambda invocation: (60, Result(0))
     pid = ports.proc.spawn_detached(["loop", name])
     return team, pid

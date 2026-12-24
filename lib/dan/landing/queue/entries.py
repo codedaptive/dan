@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dan.landing.review.findings import all_findings
 from dan.landing.shared.commands import now
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 from dan.review.batches import entry_priority
 from dan.zone.storage import children
@@ -87,7 +88,7 @@ def prune_entry(team, p: Path, *, ports: LandingPorts) -> list[str]:
         told = "cannot be read" if wos == ["(unreadable entry)"] else \
             f"named work orders with no record ({', '.join(map(str, wos))})"
         try:
-            team.notify(team.c("orchestrator", "orc"), "NOTE",
+            team.notify(seat_recipient(team.m, "orc"), "NOTE",
                         f"A landing queue entry {told}; it is moved "
                         f"to {team.dir / 'queue-stale' / p.name} and the queue goes on. Queue the work order again with land if it is real.")
         except OSError:
@@ -107,7 +108,7 @@ def prune_queue(team, *, ports: LandingPorts):
         unchecked.extend(prune_entry(team, p, ports=ports))
     if unchecked:
         try:
-            team.notify(team.c("orchestrator", "orc"), "NOTE",
+            team.notify(seat_recipient(team.m, "orc"), "NOTE",
                         f"Work orders {', '.join(map(str, unchecked))} must each run `land` again because Stage 2 or Stage 3 "
                         f"has no current record for their entries. The entries were moved to {team.dir / 'queue-stale'}.")
         except Exception:

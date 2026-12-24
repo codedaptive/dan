@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dan.landing.bisect.probes import bisect_probe
 from dan.landing.shared.commands import die, out
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -60,7 +61,7 @@ def cmd_alpha_bisect(ports: LandingPorts, team: Team, args) -> None:
         parent = hashes[index - 1] if index > 0 else out(ports, team.repo, "rev-parse", f"{h}^")
         docs = tuple(team.c("docs_only_suffixes", [".md"]))
         files = out(ports, team.repo, "diff", "--name-only", f"{h}^", h).split()
-        orc = team.c("orchestrator", "orc")
+        orc = seat_recipient(team.m, "orc")
         if files and all(f.endswith(docs) for f in files):
             team.notify(orc, "NOTE", f"validation bisect stopped at {wo} ({h[:10]}), a docs-only landing: not "
                                      "blamed and not reverted. The failure is older or flaky; the next landing's run "
@@ -78,6 +79,6 @@ def cmd_alpha_bisect(ports: LandingPorts, team: Team, args) -> None:
                 return
         team.notify(orc, "NOTE", f"validation bisect: {wo} (landed at {h[:10]}, zone {zone}) broke the validation "
                                  "suite.")
-        team.notify(f"Coord-{zone}", "NOTE", f"validation bisect: {wo} (landed at {h[:10]}) broke landing's "
-                                             "validation suite.")
+        team.notify(seat_recipient(team.m, zone), "NOTE",
+                    f"validation bisect: {wo} (landed at {h[:10]}) broke landing's validation suite.")
         ports.stdout(f"culprit: {wo} at {h[:10]} (zone {zone})")

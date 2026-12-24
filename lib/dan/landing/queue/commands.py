@@ -7,6 +7,7 @@ from dan.landing.queue.entries import entry_path
 from dan.landing.shared.commands import die, git, now, out
 from dan.landing.shared.findings import raise_security_findings, security_findings
 from dan.landing.shared.records import save_record
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 
 
@@ -56,7 +57,7 @@ def cmd_land_cancel(team, a, *, ports: LandingPorts):
         rec = team.wo(w)
         rec.pop("queued", None)
         team.save_wo(rec)
-        team.notify(f"Coord-{rec['zone']}", "NOTE", f"{w} was taken out of the landing queue"
+        team.notify(seat_recipient(team.m, rec["zone"]), "NOTE", f"{w} was taken out of the landing queue"
                     + (f": {a.reason}" if a.reason else "") + ". Its tree is as it was; queue it again with land.")
     print(f"cancelled: {', '.join(e['wos'])}")
 

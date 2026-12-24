@@ -6,6 +6,7 @@ from pathlib import Path
 from dan.landing.queue.entries import entry_path
 from dan.landing.shared.commands import now
 from dan.landing.shared.records import save_record
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 from dan.review.findings import finding_holds
 
@@ -42,7 +43,7 @@ def send_review_back(team, row: dict, findings: list[dict], reviewer: str, via: 
         rec = team.wo(wo)
         rec.pop("queued", None)
         team.save_wo(rec)
-    to = team.c("orchestrator", "orc") if row["zone"] == "orc" else f"Coord-{row['zone']}"
+    to = seat_recipient(team.m, row["zone"])
     text = "; ".join(f"{f['id']} {f['where']}: {f['what']}" for f in findings)
     team.notify(to, "REQUEST", f"{row['wo']}: Stage 3 findings by {reviewer}: {text}. "
                 + (f"Its --with set went back at the verdict on {via}. " if via else "")

@@ -214,7 +214,7 @@ def test_single_publish_routes_to_publisher_before_test_owner(shared_files, monk
     findings.open_validation_finding(ports, team, "commit123456", dict(name="web/test.py", result="fail"), "now")
     row, = json.loads(shared_files.read_text(team.dir / "findings/validation.json"))
     assert row["zone"] == "app"
-    team.notify.assert_called_once_with("Coord-app", "REQUEST", "FIX-FORWARD validation#1 | zone app | "
+    team.notify.assert_called_once_with("Coordinator-app", "REQUEST", "FIX-FORWARD validation#1 | zone app | "
         "test web/test.py | C commit1234 | web/test.py fails in validation at C commit1234. "
         "Route as a request for a lead; the fix goes up in the zone's next squash: "
         f"codeteam-land {team.manifest} squash app --fixes validation#1.")

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.landing.folders.coordinators import zone_coordinator
 from dan.landing.review import filing, findings, routing
 from dan.testing.landing_review import review_case
 
@@ -13,7 +14,7 @@ from dan.testing.landing_review import review_case
 @pytest.fixture
 def case(shared_files):
     team, ports = review_case(shared_files)
-    ports.zone_coordinator = lambda team, zone: f"Coord-{zone}"
+    ports.zone_coordinator = zone_coordinator
     ports.error = Mock()
     ports.actor = "Kong"
     ports.bin_dir = team.root / "bin"
@@ -21,7 +22,7 @@ def case(shared_files):
 
 
 @pytest.mark.parametrize("kind,by,recipient", [
-    ("comment", "Kong", None), ("comment", "Nagatha", "Kong"), ("spec", "Kong", "Coord-app"),
+    ("comment", "Kong", None), ("comment", "Nagatha", "Kong"), ("spec", "Kong", "Coordinator-app"),
 ])
 @pytest.mark.parametrize("backlog", [True, False])
 def test_batch_starts_once_and_names_both_findings(case, kind, by, recipient, backlog):
@@ -70,8 +71,7 @@ def test_individual_fix_names_the_order_and_never_batches(case, where, kind, sev
     else:
         routing.route_finding(ports, team, row, "Kong")
     [notice] = team.notify.call_args_list
-    expected = "Coordinator-app" if backlog else ports.zone_coordinator(team, "app")
-    assert notice.args[:2] == (expected, "REQUEST")
+    assert notice.args[:2] == ("Coordinator-app", "REQUEST")
     text = notice.args[2]
     assert text.startswith("FIX-FORWARD feat#1")
     assert ("land <wo> --fixes feat#1" if backlog else "squash app --fixes feat#1") in text

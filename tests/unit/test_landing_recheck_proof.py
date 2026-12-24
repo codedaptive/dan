@@ -16,16 +16,40 @@ def test_validation_suite_uses_folder_proof(case):
     assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "rit")]
 
 
-def test_recheck_routes_live_failures_without_a_run_log(case):
+@pytest.mark.parametrize("exit_code,remaining,outcomes,expected_result,expected_tests", [
+    pytest.param(3, 0, [], "unproven", [], id="refused"),
+    pytest.param(5, 1, [], "unproven", [], id="remaining-exit-5"),
+    pytest.param(1, 1, [("bad", "fail"), ("good", "pass")], "unproven", [], id="remaining-exit-1"),
+    pytest.param(1, 0, [], "unproven", [], id="failure-without-rows"),
+    pytest.param(1, 0, [("bad", "fail"), ("good", "pass")], None,
+                 [{"name": "bad", "result": "fail", "result_id": "r1"},
+                  {"name": "good", "result": "pass", "result_id": "r2"}], id="complete-failure"),
+    pytest.param(0, 0, [("bad", "pass"), ("good", "pass")], None,
+                 [{"name": "bad", "result": "pass", "result_id": "r1"},
+                  {"name": "good", "result": "pass", "result_id": "r2"}], id="complete-pass"),
+])
+def test_recheck_routes_live_failures_without_a_run_log(case, exit_code, remaining, outcomes, expected_result, expected_tests):
     from dan.landing.recheck.results import recheck_result
+    from landing_cases import ScriptedJin
 
     ports, team = case
-    ports.jin.files["src"] = "bad"
+    proof = {"exit": exit_code, "inventory": len(outcomes), "answered": 0, "ran": len(outcomes),
+             "remaining": remaining, "refusal": None, "findings": [], "feedback": [],
+             "tests": [{"test": name, "outcome": outcome, "result_id": f"r{i}", "disputed": False,
+                        "answered": False} for i, (name, outcome) in enumerate(outcomes, 1)]}
+    ports.jin = ScriptedJin(ports.clock, [proof, proof])
     row = {"M": "tip", "wo": "w", "zones": ["app"], "overlapping": False}
     result = recheck_result(team, team.repo, row, ports=ports)
-    assert result["tests"] == [{"name": "suite", "result": "fail", "result_id": result["result_ids"][0]}]
+    if expected_result is not None:
+        assert result.get("result") == expected_result
+    assert result["tests"] == expected_tests
+    if exit_code == 3:
+        assert "exit 3" in result.get("detail", "")
     assert not ports.files.exists(team.dir / "recheck-logs")
-    assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "rit")]
+    if exit_code == 5:
+        assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "rit"), ("prove", team.repo, "rit")]
+    else:
+        assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "rit")]
 
 
 @pytest.mark.parametrize("passed", [True, False])

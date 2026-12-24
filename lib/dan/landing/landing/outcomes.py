@@ -5,9 +5,8 @@ from pathlib import Path
 from dan.failures.integration import step_failed
 from dan.ports.landing import LandingPorts
 
-# A group with no tests records NO TESTS and fails nothing, as zone-tool's test-status already counts it, so it passes
-# like PASS.
 _PASSING = ("PASS", "NO TESTS")
+ZONE_TEST_SUMMARY = re.compile(r"zone-test: ([A-Z]+(?: [A-Z]+)*) \(exit [^)\n]*\); (?:answered from )?record (\S+)")
 
 
 def records_pass(ports: LandingPorts, text):
@@ -17,10 +16,9 @@ def records_pass(ports: LandingPorts, text):
     record <path>`, or `...); answered from record <path>` for a run answered from its record. A line of any
     verdict counts (uppercase words such as TIMEOUT), so one that is neither PASS nor NO TESTS fails the step (#1981:
     codegraph's gate marked three zones FAIL whose zone-test runs each ended PASS)."""
-    recs = list(re.finditer(r"zone-test: ([A-Z]+(?: [A-Z]+)*) \(exit [^)\n]*\); (?:answered from )?record (\S+)", text))
+    recs = list(ZONE_TEST_SUMMARY.finditer(text))
     if not recs or any(m.group(1) not in _PASSING for m in recs):
         return False
-    # Nothing may have failed after the last record (Kong F-1: an `A && B` step whose B died before its record).
     if text[recs[-1].end() :].strip():
         return False
     for m in recs:
@@ -100,7 +98,7 @@ def step_outcome(ports: LandingPorts, rc: int, text: str) -> str:
 
 
 def step_lines(result: dict) -> list[str]:
-    lines = [f"{result['outcome']} {result['name']} ({result['seconds']:.0f} s)"]
+    lines = [f"{result.get('verdict', result['outcome'])} {result['name']} ({result['seconds']:.0f} s)"]
     if step_failed(result["outcome"]):
         lines.extend(f"  | {line}" for line in result["tail"])
     return lines

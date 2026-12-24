@@ -4,19 +4,17 @@ import datetime as dt
 import json
 
 import dan.landing.checks.timing as checks_timing
-import dan.landing.landing.failure as landing_failure
 import dan.landing.landing.integration as landing_integration
 import dan.landing.landing.membership as landing_membership
 import dan.landing.moves.publish as moves_publish
 import dan.landing.publication.batch as publication_batch
 import dan.landing.publication.single as publication_single
 from dan.landing.folders.guards import jj_failures, require_seat, require_v55
-from dan.landing.land_files import (
-    LANDING_FILE,
-)
+from dan.landing.land_files import LANDING_FILE
+from dan.landing.landing.fail_tool_fault import fail_tool_fault
 from dan.landing.landing.workspace import Lock
 from dan.landing.records.evidence import wuji_published
-from dan.landing.shared.commands import CONFLICT, die
+from dan.landing.shared.commands import CONFLICT, REFUSED, die
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -35,11 +33,13 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
     Exit 0 done, 2 a fail without failures, or a fail on a record whose "g7_failures" is missing or empty, refused
     before anything moves (SPEC v5.5 §11 "A fail that names no failure"), 3 publish refused (base moved, or a member
     sent back, withdrawn or reworked after it landed) or the finish of a published landing refused (above), 5
-    refused: among them a pass on a record marked "g7_check_again" unless g7-run ran its steps and none failed
+    refused: a pass with a G7 tool fault, a pass marked "g7_check_again" unless g7-run ran its steps and none failed
     ("g7_failed" == []), and a pass on a record marked "added" (land-change --all added squashes to the batch) unless
     a g7-run started at or after the add ran its steps ("g7_started" not before "added", and "g7_failed" saved) or
     the batch has no G7 step; each
-    publishes nothing and leaves the record waiting (_check_rerun, _check_added).
+    publishes nothing and leaves the record waiting (_check_rerun, _check_added); and a fail with a recorded G7
+    or rerun tool fault, which tells creator, assigns and sends back nothing and leaves the landing waiting on
+    its position (fail_tool_fault).
 
     The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
     verdict is on whatever waits. On a batch (SPEC v5.5 §8) the verdict covers every member: the slow-tests flag is
@@ -62,7 +62,8 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
         path = team.dir / LANDING_FILE
         if not is_file(path, ports=ports):
             die(ports, f"{what}: no landing waits for a verdict")
-        rec = json.loads(ports.files.read_text(path))
+        text = ports.files.read_text(path)
+        rec = json.loads(text)
         if a.verdict == "fail" and not a.failure:
             die(ports, f'{what} fail: give the failures with --failure "<file:line what>"', CONFLICT)
         if a.verdict == "fail" and jin2(team.m) and (not rec.get("result_ids") or "g7_tested" in rec):
@@ -96,14 +97,10 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
                 return
             if not jin2(team.m):
                 checks_timing.g7_slow_tests(ports, team, folder, rec)
-            if "batch" in rec:
-                if a.verdict == "fail":
-                    landing_failure.fail_batch(ports, team, rec, folder, a.failure)
-                else:
-                    publication_batch.publish_batch(ports, team, rec, folder, g7_passed=True)
-                return
             if a.verdict == "fail":
-                landing_failure.fail_landing(ports, team, rec, folder, a.failure)
+                fail_tool_fault(ports, team, what, text, rec, folder, a.failure)
+            elif "batch" in rec:
+                publication_batch.publish_batch(ports, team, rec, folder, g7_passed=True)
             else:
                 publication_single.publish_landing(
                     ports, team, rec["change_id"] if a.change is None else a.change, rec, folder, g7_passed=True
@@ -123,8 +120,10 @@ def _check_waits(ports: LandingPorts, team: Team, what: str, change: str, rec: d
 
 
 def _check_rerun(ports: LandingPorts, what: str, rec: dict) -> None:
-    """Refuse a pass on a record whose failed compile steps wait to run once more (SPEC v5.5 §8 step 3), unless g7-run
-    ran them and none failed."""
+    """Refuse a pass while a G7 tool fault or a failed compile step awaits a rerun."""
+    for entry in rec.get("g7_failures") or []:
+        if "fault" in entry:
+            die(ports, f"{what} pass: G7 tool fault in {entry['step']}; the landing still waits for a verdict", REFUSED)
     if rec.get("g7_check_again") and rec.get("g7_failed") != []:
         die(
             ports,

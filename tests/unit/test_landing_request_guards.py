@@ -18,6 +18,7 @@ from dan.testing.landing_folders import folder_case
 def request_case():
     ports = folder_case()
     team = RequestTeam(ports)
+    team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
     team.zones = {"app": ["app"]}
     ports.files.ensure_folder(team.dir / "queue")
     return team, ports
@@ -103,7 +104,7 @@ def test_removal_holds_joined_findings_and_rolls_back_on_failure(request_case, m
         row = json.loads(ports.files.read_text(held))
         assert row == FINDING | {"time": row["time"]}
     (to, kind, note), = team.notifications
-    assert (to, kind) == ("orc", "NOTE")
+    assert (to, kind) == ("Orc-Dan2x", "NOTE")
     assert all(part in note for part in ("sev 2", "bin/x.py:12", "owner land", "work order w"))
 
 
@@ -116,7 +117,7 @@ def test_retire_raises_security_finding_without_holding_it(request_case, monkeyp
     monkeypatch.setattr(commands, "git", Mock(return_value=SimpleNamespace(stdout="")))
     commands.cmd_wo_retire(team, SimpleNamespace(wo="w", force=True, reason=None), ports=ports)
     assert not ports.files.exists(tree) and not ports.files.exists(team.dir / "security-held/land.jsonl")
-    assert team.notifications[0][:2] == ("orc", "NOTE") and "owner land" in team.notifications[0][2]
+    assert team.notifications[0][:2] == ("Orc-Dan2x", "NOTE") and "owner land" in team.notifications[0][2]
 
 
 def test_publication_claims_each_held_finding_once(request_case, monkeypatch):

@@ -15,7 +15,13 @@ def test_join_proves_each_moved_tree_before_join(case, monkeypatch):
     ports.join_base = lambda base: {}
     ports.not_joined = lambda *_: False
     monkeypatch.setattr(join, "_join_view", lambda *_: ([], ["app"], None))
-    monkeypatch.setattr(join, "git", lambda p, tree, op, ref: SimpleNamespace(stdout=tips[ref]))
+
+    def git(p, tree, op, *args, **kwargs):
+        if op == "merge-base":
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        return SimpleNamespace(returncode=0, stdout=tips[args[0]])
+
+    monkeypatch.setattr(join, "git", git)
     monkeypatch.setattr(join, "carry_tool_check", lambda *_: True)
 
     def move(*args, **kwargs):

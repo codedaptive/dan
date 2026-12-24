@@ -50,6 +50,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              (a git or ccwuji failure, a bad config or an OS error; on stderr as
                                              `folder-widen <WO>: <error>`), 5 a refusal while reading the target
   codeteam-land MANIFEST drain-check [--json]   [land] v55: name what still holds the team from its quiet point (SPEC v5.5 §11 step 2); read only; exit 0 nothing open, 3 something open
+  codeteam-land MANIFEST layout [--all]         report layout drift on the base; --all includes untracked files in zone folders
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
                                              paused, or the request or its zone is in a landing set;
@@ -166,8 +167,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST tool-check [PATH ...] [--wo WO]   the check slot's cctao check, or [land] check_command, at the
                                              git top, its findings recorded under WO (default: the work order whose
                                              tree it is; in the integration folder, the first squash waiting for a
-                                             verdict; else the folder's name) (exit 0: clean or security findings
-                                             only; 1: a quality error; 2: the check could not run). Run with no PATH
+                                             verdict; else the folder's name) (exit 0: clean, or findings that only
+                                             warn: rule, security or covers-nothing; 2: the check could not run; 5:
+                                             cctao's engine failed). Run with no PATH
                                              in a request folder with nothing uncommitted, it records its exit and
                                              the folder's tree in checks/WO.jsonl; join needs a passing record on
                                              the request's last commit's tree (else exit 3)

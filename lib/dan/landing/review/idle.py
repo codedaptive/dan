@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dan.landing.shared.cache import clean_dirs
 from dan.landing.shared.commands import git, now
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 
 from .records import tree_record
@@ -69,7 +70,7 @@ def _clean_idle_note_not_git(team, rec, f, tree, failure, *, ports: LandingPorts
         return
     rec["not_a_git_tree"] = now(ports)
     team.save_wo(rec)
-    team.notify(team.c("orchestrator", "orc"), "NOTE",
+    team.notify(seat_recipient(team.m, "orc"), "NOTE",
                 f"Work order {rec.get('wo', f.stem)}: its tree {tree} is not a git work tree ({failure}), so the "
                 "landing runner's idle clean skips it. Move the folder aside, or retire the work order.")
 

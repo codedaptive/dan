@@ -73,14 +73,15 @@ def validate_finding(team, a, in_feature: set[str], *, backlog: bool = False, po
 
 def notify_finding(team, a, fid: str, me: str) -> None:
     guard = guard_name(team)
-    to = team.c("orchestrator", "orc")
-    route = f"Route to Coord-{a.zone} as a work order"
+    to = zone_coordinator(team, "orc")
+    recipient = zone_coordinator(team, a.zone)
+    route = f"Route to {recipient} as a work order"
     if me == guard and a.kind != "security":
-        to = zone_coordinator(team, a.zone)
+        to = recipient
         route = "Route as a work order"
     if a.kind == "security":
-        route = (f"It holds nothing (rule 12): the work it was found in lands and promotes as normal. Route to "
-                 f"Coord-{a.zone} as a fix-forward work order")
+        route = ("It holds nothing (rule 12): the work it was found in lands and promotes as normal. Route to "
+                 f"{recipient} as a fix-forward work order")
     team.notify(to, "REQUEST",
                 f"FIX-FORWARD {fid} | zone {a.zone} | work orders {', '.join(a.wo)} | sev {a.severity} {a.kind} | "
                 f"{a.where}: {a.what}" + (f" | belongs: {a.belongs}" if a.belongs else "") +

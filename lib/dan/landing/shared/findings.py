@@ -5,6 +5,7 @@ from dan.landing.findings.store import append_findings
 from dan.landing.review.findings import FindingsLock
 from dan.landing.review.routing import security_fix_forward
 from dan.landing.shared.commands import SECURITY_HELD_DIR, now
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 
 
@@ -80,7 +81,7 @@ def raise_security_findings(team, rec, findings, states=None):
     unheld = f"Held nothing: {rec['tree']} was removed without a join, so no publish files it; it is raised only."
     for finding, state in zip(findings, states or [unheld] * len(findings)):
         team.notify(
-            team.c("orchestrator", "orc"),
+            seat_recipient(team.m, "orc"),
             "NOTE",
             f"SECURITY | zone {zone} | work order {finding.get('wo') or rec['wo']} | "
             f"sev {finding.get('severity')} | {finding.get('where')}: {finding.get('text')} | "

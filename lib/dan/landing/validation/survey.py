@@ -5,6 +5,7 @@ import re
 
 from dan.landing.reach.paths import zone_of_file
 from dan.landing.shared.commands import git, now
+from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 
 from .history import validation_rows
@@ -104,7 +105,7 @@ def slow_report(ports: LandingPorts, team, a, h):
     ports.files.write_text(team.dir / "slow-compile.md", "\n".join(lines + table(rows)) + "\n")
     if new:
         top = "; ".join(f"{p}:{l} {w} {m}ms" for p, l, w, m in new[:5])
-        team.notify(team.c("orchestrator", "orc"), "NOTE",
+        team.notify(seat_recipient(team.m, "orc"), "NOTE",
                     f"Slow-compile survey (alphallm validation {h[:10]}): {len(new)} Swift site(s) new to the code "
                     f"over {a.get('slow_ms')} ms to type-check (in a file changed since the last survey, or over in "
                     f"two surveys running), {len(rows)} in all. Worst new: {top}. Report: "

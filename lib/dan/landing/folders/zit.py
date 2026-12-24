@@ -8,9 +8,10 @@ from pathlib import Path
 from dan.landing.checks.proof import gate, result_ids
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.paths import zone_folder_paths
+from dan.landing.folders.restore_zone_folder import restore_zone_folder
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
 from dan.landing.folders.zones import ccwuji_folder_retry, existing_zone_folder
-from dan.landing.shared.commands import GATE, now
+from dan.landing.shared.commands import GATE, REFUSED, now
 from dan.manifest.landing import jin2
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
@@ -22,19 +23,24 @@ def cmd_zit(ports: LandingPorts, team, a):
     folder = existing_zone_folder(ports, team, "zit", a.zone)
     record = ports.zone_set(team, a.zone)
     partners = [member["zone"] for member in record["members"] if member["zone"] != a.zone] if record else []
-    owed = {_refresh_back: None} if partners else {}
+    owed: dict[Callable[[LandingPorts, Path], None], JjError | None] = {_refresh_back: None} if partners else {}
     passed = False
+    fault = None
     try:
         with jj_failures(ports, f"zit {a.zone}"):
             lock, merged = _folder_lock(ports, team, folder, a.zone, partners)
             with lock:
                 passed = _gate(ports, team, folder, a.zone, merged, owed)
     finally:
-        for step, refused in owed.items():
-            _after_lock(ports, team, folder, a.zone, step, refused)
+        fault = restore_zone_folder(ports, team, folder, a.zone, owed)
+        if fault is not None and not passed:
+            print(f"zit {a.zone}: {fault}", file=sys.stderr)
     if not passed:
         print(f"zit {a.zone}: FAIL")
         sys.exit(GATE)
+    if fault is not None:
+        print(f"zit {a.zone}: REFUSED: {fault}")
+        sys.exit(REFUSED)
     print(f"zit {a.zone}: PASS")
 
 
@@ -69,9 +75,6 @@ def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tupl
             passed = plain_zit_run(ports, team, folder, zone, merge)
     finally:
         _settle(ports, owed, _refresh_back, folder)
-    if _refresh_back in owed:
-        print(f"zit {zone}: zone folder not brought back to its zone; run zit again", file=sys.stderr)
-        return False
     return passed
 
 
@@ -85,28 +88,5 @@ def _settle(ports: LandingPorts, owed: dict, step: Callable[[LandingPorts, Path]
         owed[step] = e
 
 
-def _after_lock(ports: LandingPorts, team: Team, folder: Path, zone: str, step: Callable[[LandingPorts, Path], object], refused: Exception | None) -> None:
-    """Do step on the folder after the run's ZIT lock is released: refused is its answer under that lock (None when
-    the refresh failed and it was not tried). ccwuji_folder_retry judges it first, so a busy refusal on ccwuji's
-    folders or op-log lock waits with the ZIT lock released and each further try takes the ZIT lock for its own step
-    (SPEC v5.5 §4 step 1, §11 step 1). Best effort: any other failure is one stderr line and the run's result stands,
-    since the next zit's refresh resets the folder's paths and tree anyway."""
-    pending = [refused] if refused else []
-
-    def attempt() -> None:
-        if pending:
-            raise pending.pop()
-        with ports.history.zit_lock(team.repo, f"zone/{zone}"):
-            step(ports, folder)
-
-    try:
-        ccwuji_folder_retry(ports, attempt, f"zit {zone}")
-    except JjError as e:
-        print(f"zit {zone}: {_NOT_DONE[step]}: {e}", file=sys.stderr)
-
-
 def _refresh_back(ports: LandingPorts, folder: Path) -> None:
     ports.history.refresh_with(folder, (), wait=False)
-
-
-_NOT_DONE = {_refresh_back: "zone folder not brought back to its zone"}
