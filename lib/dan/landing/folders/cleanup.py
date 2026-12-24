@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dan.landing.findings.fix_forward import fix_forward
 from dan.landing.folders.keep_joined_tip import keep_joined_tip
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.request_worktree import request_worktree
@@ -39,4 +40,9 @@ def finish_joined_folder(ports: LandingPorts, team: Team, rec: dict) -> bool:
         return True
     wo = rec["wo"]
     ports.emit(f"kept {wo}: {reason}{hint}", file=ports.stderr())
+    fix_forward(
+        ports, team, by="kept-folder", key=wo, commit=rec.get("base"), owner=rec["zone"], where=str(tree),
+        what=f"kept {wo}: {reason}", kind="other",
+        why=f"{wo} joined but its folder {tree} was kept: {reason}{hint}; finding-drop the finding once it is gone",
+    )
     return False
