@@ -143,7 +143,7 @@ def fix_folder(self, repo, parent, revision, paths, *, lock=None) -> tuple[str, 
 
 
 def remove_folder(self, cwd, name: str | None = None, *, folder: str | Path | None = None, zone: str | None = None,
-                  request: str | None = None) -> str | None:
+                  request: str | None = None) -> str:
     if name is not None:
         if folder is not None or zone is not None or request is not None:
             raise ValueError("provide either a name or folder, or both zone and request")
@@ -165,7 +165,7 @@ def remove_folder(self, cwd, name: str | None = None, *, folder: str | Path | No
     return found
 
 
-def _remove_named(self, cwd, name: str) -> str | None:
+def _remove_named(self, cwd, name: str) -> str:
     if not name:
         raise ValueError("a folder name is required")
     found = [tree.path for tree in self.git.worktrees(cwd) if tree.branch
@@ -173,6 +173,6 @@ def _remove_named(self, cwd, name: str) -> str | None:
     if len(found) > 1:
         raise JjError(f"request folder {name} is held by more than one zone: {', '.join(found)}")
     if not found:
-        return None
+        raise JjError(f"expected one worktree for request folder {name}; found none")
     self.wuji.remove(cwd, Path(found[0]))
     return found[0]
