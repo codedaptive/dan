@@ -254,6 +254,9 @@ team's folder, and the manifest picks one.
 - **The port:** `lib/dan/ports/team_memory.py`, with the reads and writes behind the five verbs. It takes and returns
   plain records (a question, a handoff, a decision, a milestone status), whose types live in `lib/dan/model/`.
 - **Two adapters:** `lib/dan/adapters/team_memory_files.py` and `lib/dan/adapters/team_memory_moot.py`.
+- **Questions have a port of their own:** `lib/dan/ports/team_questions.py`, `TeamQuestions` (`ask`, `close`,
+  `open_questions`, `used`, `stray_lines`). The moot adapter takes its questions through it. For the central scope
+  it is `lib/dan/adapters/central_questions.py`, which holds nothing (§10.8.1).
 - **A fake:** `lib/dan/fakes/team_memory.py`.
 - **One contract suite:** `lib/dan/contracts/test_team_memory.py`. It runs against the fake and both adapters, with
   one line per contract in `CONDITIONS.md`.
@@ -420,7 +423,11 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 2. The five verbs work on a team on each adapter. A team with no `[memory]` key keeps its first pick after the
    memory plugin is installed or removed.
 3. The readers named in §10.5 go through the port. No Dan code outside the two adapters names the files or the moot
-   subjects. The status bar's use of the files adapter for its count (§10.5) is the one place a program picks an
+   subjects, with one exception: the handoff file layout has one pure home, `dan.model.handoff_path`.
+   `handoff_path(ledger, seat)` gives `<ledger>/handoffs/<seat>.md` and refuses an empty seat, `..`, or a seat
+   that holds `/`. The old file's name (`ledger/reports/handoff.md`, §10.5's import source) lives beside it. The files
+   adapter and the zone guard's handoff check (§10.8.3) both call it, and neither writes the layout out itself. The
+   status bar's use of the files adapter for its count (§10.5) is the one place a program picks an
    adapter other than from the manifest.
 4. Both scopes of §10.8 pass the contract suite on the fake, the files store and a scratch MOOT.
 5. The isolation tests of §10.8.5 pass on the fake, the files store and a scratch MOOT.
@@ -452,7 +459,9 @@ as part of this. The team's records stay where they are until a separate switch,
   is touched, naming the team.
 - **Handoffs are private, and only in `repo`.** A seat's handoff is its own working state, never a system record, so
   the central scope refuses `handoff`.
-- **Questions stay in the repository's file** (§10.4), whatever the scope.
+- **Questions are only in `repo`.** They live in the repository's file (§10.4), and `codeteam-question` names no
+  scope. The central store's questions hold nothing: an ask or a close there is refused, naming the central scope
+  and the repository's `questions.md`, and its question reads are empty.
 - **`repo` is the default.** A verb uses `central` only when the caller names it (`--scope central`). Nothing picks
   `central` on its own.
 - **The backend pick.** The repository's pick is as §10.4 has it (ADR 2007). The central store is always a MOOT. Its
@@ -499,6 +508,9 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
     the fix is plain.
 - The pure `dan.model.memory_access` function takes role policy tables; `dan.seat.seat_memory_access` resolves the
   seat and reads the policy through the catalog and seat-role ports.
+- The pure `dan.model.agent_role(agent, table)` gives the row an agent key names: the key itself when the table has
+  it, else its base when the key ends in `-<number>` and the table has that base, else `None`. `verb_access` and
+  `seat_memory_access` both use it.
 - **One check for every verb.** Each verb asks the program's one call, `verb_access`, through the `memory_check`
   port, and no verb reads the policy or the manifest for access itself. `verb_access` returns `None` when allowed,
   otherwise a refusal string. It takes the manifest path for lookup errors, and optional target seat and agent keys;
@@ -548,9 +560,19 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   and its old `<seat home>/ledger/reports/handoff.md` (§10.5's import source), since both hold the same handoff and a
   read of the old one would get around `handoff`'s `own` and `team` settings. A seat's own files stay its own.
   - **Whose file it is.** An old `ledger/reports/handoff.md` belongs to the seat whose home is the folder above
-    `ledger/`. One in a folder that is no seat's home is refused, so the guard fails closed.
+    `ledger/`. One in a folder that is no seat's home is refused, so the guard fails closed. The folder is matched
+    against each seat's home without regard to case, on every volume: on macOS the resolved path keeps the case
+    that was typed. On a case-sensitive volume, a folder that differs from a seat's home only in case counts as
+    that seat's. That lets the seat itself in and keeps every other seat out, so no seat reads another's handoff.
   - **Every seat counts.** Each `[[assistants]]` seat of the manifest is a seat of its team, external assistants
     included. A `team` role reads their handoffs as it reads any other seat's.
+    - The seat lists are two. `staff` is the orc plus the managed assistants, and launch, teardown and init use
+      it, so an external seat is never started or stopped. `seats` is the orc plus every assistant in manifest
+      order, external ones included, and handoff and the hook's team read it. `dan.model.team.SeatData` carries
+      both, and runtime's `Team.seats()` gives the second (ADR 2026).
+    - An external seat sends no `codeteam2 say` under its own session. The sender check knows only the managed
+      sessions, so a `CODETEAM_SESSION` naming an external seat is refused, as today. Mail to an external seat
+      is delivered as before.
 - **Idle clear** reads only the seat's own handoff, in `repo`, through the memory port.
 
 #### 10.8.4 What does not change

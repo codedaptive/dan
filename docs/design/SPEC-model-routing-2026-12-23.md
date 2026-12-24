@@ -86,6 +86,12 @@ The record of why is ADR 2011.
 
 - **At launch:** the runtime checks each seat's resolved launch line, environment and settings just before it starts
   the seat. A refusal names the seat, the model, the source that set it and the harnesses that family allows.
+  - The check has one home, the pure `dan.model.check_launch(seat, argv, env, settings, *, model, routing, role,
+    settings_files)`. It raises `ModelRefused` carrying the text, the model and the source. Settings files come in
+    already read, so the function reads no file itself.
+  - The source is the place that set the model: an environment key, `--model`, `--settings` with its key, or a
+    settings file as `<path> (<key>)`. This holds also for a seat with no model of its own: the refusal names the
+    environment key or file the walk found. It says `--model` with no value only when nothing sets a model anywhere.
 - **At a subagent start:** the hook that already sees each `Agent` or `Task` call checks every model source the
   child has, as rule 2 says ("each one"), and not only the one that wins:
   - the model the call gives;
