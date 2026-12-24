@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test zut
 """Contract for the hook's team session lookup."""
 import pytest
 

@@ -1,4 +1,5 @@
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
@@ -14,11 +15,13 @@ from dan.model.question_line import QuestionLine
 from dan.model.question_record import QuestionRecord
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.files import Files
+from dan.timefmt.stamp import Stamp, stamp
 
 
 class TeamMemoryFiles:
-    def __init__(self, files: Files, team: Path) -> None:
+    def __init__(self, files: Files, team: Path, *, now: Callable[[], float] = time.time) -> None:
         self._files = files
+        self._now = now
         self._open = team / "questions.md"
         self._closed = team / "questions-closed.md"
         ledger = team / "ledger"
@@ -124,14 +127,14 @@ class TeamMemoryFiles:
     def write_handoff(self, handoff: Handoff) -> None:
         path = self._handoff_path(handoff.seat)
         with self._locked(path):
-            self._files.write_atomic(path, f"{handoff.date}\n{handoff.text}")
+            self._files.write_atomic(path, f"{stamp(self._now(), Stamp.UTC)}\n{handoff.text}")
 
     def handoff(self, seat: str) -> Handoff | None:
         data = self._read(self._handoff_path(seat))
         if data is None:
             return None
-        date, _, text = data.partition("\n")
-        return Handoff(seat, date, text)
+        written_at, _, text = data.partition("\n")
+        return Handoff(seat, written_at, text)
 
     def set_milestone_status(self, status: MilestoneStatus) -> None:
         with self._locked(self._status):

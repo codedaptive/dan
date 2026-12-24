@@ -6,6 +6,7 @@ from dan.adapters.moot.moot_error import MootError
 from dan.adapters.moot.moot_headers import MOOT_HEADERS
 from dan.adapters.moot.moot_url import MOOT_URL
 from dan.adapters.moot.read_answer import read_answer
+from dan.adapters.moot.reply_items import reply_items
 from dan.model.decision import Decision
 from dan.model.errors import NetworkError
 from dan.model.handoff import Handoff
@@ -13,8 +14,11 @@ from dan.model.milestone_status import MilestoneStatus
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.net import Net
 from dan.ports.team_memory import TeamMemory
+from dan.timefmt.stamp import Stamp, stamp
+from dan.timefmt.utc import utc_epoch
 
 _TIMEOUT = 10
+_FACT_FIELDS = ("subject", "state", "event_time", "fact_id", "predicate", "object")
 
 
 def _fields(fact: dict) -> tuple[str, str, str]:
@@ -27,7 +31,7 @@ def _next_time(date: str, facts: list[dict]) -> str:
     for fact in facts:
         stamp = fact["event_time"]
         if stamp.startswith(date):
-            hour, minute, second = map(int, stamp[11:19].split(":"))
+            hour, minute, second = map(int, (stamp[11:19] or "00:00:00").split(":"))
             n = max(n, hour * 3600 + minute * 60 + second + 1)
     return f"{date}T{n // 3600:02d}:{n // 60 % 60:02d}:{n % 60:02d}Z"
 
@@ -50,8 +54,10 @@ class MootTeamMemory:
         try:
             raw = self._net.post(self._url, call_body(tool, arguments), timeout=_TIMEOUT, headers=MOOT_HEADERS)
             data = read_answer(raw).get("data")
-        except (NetworkError, MootError) as exc:
+        except NetworkError as exc:
             raise TeamMemoryError(str(exc)) from exc
+        except MootError as exc:
+            raise TeamMemoryError(f"{tool}: {exc}") from exc
         if not isinstance(data, dict):
             raise TeamMemoryError(f"{tool}: missing or invalid data object")
         return data
@@ -64,21 +70,28 @@ class MootTeamMemory:
             self._estate_id = estate_id
         return self._post(tool, dict(arguments, estate_id=self._estate_id))
 
+    def _items(self, tool: str, key: str | None, fields: tuple[str, ...], *,
+               readable: dict | None = None, **arguments: object) -> list[dict]:
+        return reply_items(tool, self._call(tool, **arguments), key, fields, readable=readable)
+
     def _timeline(self, subject: str) -> list[dict]:
-        return sorted(self._call("moot_fact_timeline", subject=subject)["facts"], key=itemgetter("event_time"))
+        return sorted(
+            self._items("moot_fact_timeline", "facts", ("event_time", "state", "predicate", "object"), subject=subject),
+            key=itemgetter("event_time"),
+        )
 
     def _decision_facts(self) -> list[dict]:
-        return self._call("moot_fact_search", query=self._decision, limit=500)["facts"]
+        return self._items("moot_fact_search", "facts", _FACT_FIELDS, query=self._decision, limit=500)
 
     def _active(self, subject: str) -> list[dict]:
-        return [f for f in self._call("moot_fact_search", subject=subject, limit=500)["facts"]
+        return [f for f in self._items("moot_fact_search", "facts", _FACT_FIELDS, subject=subject, limit=500)
                 if f["subject"] == subject and f["state"] == "active"]
 
     def _replace(self, subject: str, record: Decision | MilestoneStatus) -> None:
         old = self._active(subject)
         facts = old + self._decision_facts() if isinstance(record, Decision) else old
-        new = self._call("moot_file_fact", subject=subject, predicate=f"by {record.who}",
-                         object=record.text, event_time=_next_time(record.date, facts))
+        new, = self._items("moot_file_fact", None, ("fact_id",), subject=subject, predicate=f"by {record.who}",
+                           object=record.text, event_time=_next_time(record.date, facts))
         for fact in old:
             self._call("moot_retire_fact", fact_id=fact["fact_id"], reason=f"Replaced by fact {new['fact_id']}.")
 
@@ -115,16 +128,19 @@ class MootTeamMemory:
     def write_handoff(self, handoff: Handoff) -> None:
         key = self._key(handoff.seat)
         self._call("moot_file_memory", content=handoff.text, subject=key, location=key,
-                   event_time=f"{handoff.date}T00:00:00Z")
+                   event_time=handoff.written_at)
 
     def handoff(self, seat: str) -> Handoff | None:
         key = self._key(seat)
-        hits = self._call("moot_memory_search", query=key, limit=100)["results"]
+        hits = self._items("moot_memory_search", "results", ("memory_id", "subject"), query=key, limit=100)
         positions = {hit["memory_id"]: i for i, hit in enumerate(hits) if hit["subject"] == key}
         if not positions:
             return None
-        memories = self._call("moot_memory_get", memory_ids=list(positions))["memories"]
+        memories = self._items("moot_memory_get", "memories", ("memory_id", "filed_at", "event_time", "content"),
+                               readable={"filed_at": utc_epoch}, memory_ids=list(positions))
         if not memories:
             return None
+        if any(m["memory_id"] not in positions for m in memories):
+            raise TeamMemoryError("moot_memory_get: unrequested memory_id in memories")
         last = max(memories, key=lambda m: (m["filed_at"], positions[m["memory_id"]]))
-        return Handoff(seat, last["event_time"][:10], last["content"])
+        return Handoff(seat, stamp(utc_epoch(last["filed_at"]), Stamp.UTC), last["content"])

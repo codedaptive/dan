@@ -42,7 +42,6 @@ class DocsQueue(Protocol):
 
 @dataclass(frozen=True)
 class SchedulerPorts(PatrolPorts):
-    git: SessionGit
     session_git: SessionGit
     panes: Panes
     store: MailStore

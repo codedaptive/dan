@@ -9,6 +9,7 @@ from dan.model.decision import Decision
 from dan.contracts.program.git_seed import git_seed
 from dan.contracts.program.test_ccjin import project, scripted_jin, unrecorded_project
 from dan.contracts.program.test_clock import clock
+from dan.contracts.program.test_fault_log import fault_log
 from dan.contracts.program.test_files import (
     files,
     folder_link,
@@ -49,8 +50,7 @@ from dan.contracts.program.test_patrol import evidence
 from dan.contracts.program.test_proc import mac_births, priority_processes, processes
 from dan.contracts.program.test_session import command, owned
 from dan.contracts.program.test_team import sessions
-from dan.contracts.program.moot_url import moot_url
-from dan.contracts.program.test_team_memory import stray_memory, team_memory
+from dan.contracts.program.test_team_memory import dated_handoff_memory, other_memory, stray_memory, team_memory
 from dan.contracts.program.hc_terminals import hc_core, hc_floor, hc_live, hc_lost, hc_memory, hc_spawn
 from dan.contracts.program.test_tool_command import tool_command
 from dan.contracts.program.test_transport import seat_transport

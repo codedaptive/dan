@@ -1,4 +1,5 @@
 # codechi:test zit
+import time
 from collections.abc import Callable
 
 import pytest
@@ -9,6 +10,7 @@ from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_record import QuestionRecord
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.team_memory import TeamMemory
+from dan.timefmt.stamp import Stamp, stamp
 
 
 @pytest.mark.parametrize("outcome", ["answered", "withdrawn"])
@@ -39,6 +41,27 @@ def test_questions(team_memory: TeamMemory, outcome: str):
     assert team_memory.stray_lines() == []
 
 
+def test_stores_apart(team_memory: TeamMemory, other_memory: TeamMemory) -> None:
+    team_memory.ask(QuestionRecord("q1", "2026-01-01", "A", "First?"))
+    before = stamp(time.time(), Stamp.UTC)
+    team_memory.write_handoff(Handoff("A", stamp(time.time(), Stamp.UTC), "First"))
+    after = stamp(time.time(), Stamp.UTC)
+    team_memory.decide(Decision("Release Plan", "2026-01-01", "A", "Proceed"))
+    team_memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started"))
+
+    assert other_memory.open_questions() == []
+    assert other_memory.used("q1") is False
+    assert other_memory.handoff("A") is None
+    assert other_memory.decisions() == []
+    assert other_memory.milestone_status() is None
+
+    other_memory.write_handoff(Handoff("A", stamp(time.time(), Stamp.UTC), "Second"))
+    handoff = team_memory.handoff("A")
+    assert handoff is not None
+    assert (handoff.seat, handoff.text) == ("A", "First")
+    assert before <= handoff.written_at <= after
+
+
 def test_stray_lines(stray_memory: TeamMemory) -> None:
     question = QuestionRecord("q1", "2026-01-01", "A", "First?")
     stray_memory.ask(question)
@@ -48,13 +71,28 @@ def test_stray_lines(stray_memory: TeamMemory) -> None:
 
 def test_handoff(team_memory: TeamMemory):
     assert team_memory.handoff("missing") is None
-    team_memory.write_handoff(Handoff("A", "2026-01-01", "First"))
-    team_memory.write_handoff(Handoff("B", "2026-01-02", "Other"))
-    assert team_memory.handoff("A") == Handoff("A", "2026-01-01", "First")
-    assert team_memory.handoff("B") == Handoff("B", "2026-01-02", "Other")
-    team_memory.write_handoff(Handoff("A", "2026-01-03", "Replacement"))
-    assert team_memory.handoff("A") == Handoff("A", "2026-01-03", "Replacement")
-    assert team_memory.handoff("B") == Handoff("B", "2026-01-02", "Other")
+    before = stamp(time.time(), Stamp.UTC)
+    team_memory.write_handoff(Handoff("A", stamp(time.time(), Stamp.UTC), "First"))
+    team_memory.write_handoff(Handoff("B", stamp(time.time(), Stamp.UTC), "Other"))
+    after = stamp(time.time(), Stamp.UTC)
+    for seat, text in (("A", "First"), ("B", "Other")):
+        handoff = team_memory.handoff(seat)
+        assert handoff is not None
+        assert (handoff.seat, handoff.text) == (seat, text)
+        assert before <= handoff.written_at <= after
+    other = team_memory.handoff("B")
+    team_memory.write_handoff(Handoff("A", stamp(time.time(), Stamp.UTC), "Replacement"))
+    after = stamp(time.time(), Stamp.UTC)
+    for seat, text in (("A", "Replacement"), ("B", "Other")):
+        handoff = team_memory.handoff(seat)
+        assert handoff is not None
+        assert (handoff.seat, handoff.text) == (seat, text)
+        assert before <= handoff.written_at <= after
+    assert team_memory.handoff("B") == other
+
+
+def test_handoff_date_only(dated_handoff_memory: TeamMemory):
+    assert dated_handoff_memory.handoff("A") == Handoff("A", "2026-01-01T00:00:00Z", "Old")
 
 
 @pytest.mark.parametrize(

@@ -15,8 +15,9 @@ from dan.ports.net import Net
 
 
 class MootStandIn(Net):
-    def __init__(self, failure=None):
+    def __init__(self, failure=None, malformed=None):
         self.failure = failure
+        self.malformed = malformed if malformed is not None else {}
         self.calls = []
         self.facts = []
         self.memories = []
@@ -64,6 +65,8 @@ class MootStandIn(Net):
             data = {"memories": [m.copy() for m in self.memories if m["memory_id"] in args["memory_ids"]]}
         else:
             raise AssertionError(tool)
+        if tool in self.malformed:
+            data = self.malformed[tool](data)
         return json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"structuredContent": {"data": data}}}).encode()
 
 
@@ -118,12 +121,18 @@ def test_decisions(words, replaced, expected):
                for request in net.requests)
 
 
-def test_decisions_interim():
+@pytest.mark.parametrize(("stamp", "next_stamp"), [
+    ("2025-12-01T10:00:00Z", "2025-12-01T10:00:01Z"),
+    ("2025-12-01", "2025-12-01T00:00:01Z"),
+])
+def test_decisions_interim(stamp, next_stamp):
     net = MootStandIn()
     net.facts.append({"fact_id": "f1", "subject": "decision dan-2x Old Rule", "predicate": "is",
-                      "object": "Kept", "event_time": "2025-12-01T10:00:00Z", "state": "active"})
+                      "object": "Kept", "event_time": stamp, "state": "active"})
     memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
     assert memory.decisions() == [Decision("Old Rule", "2025-12-01", "", "Kept")]
+    memory.decide(Decision("Old Rule", "2025-12-01", "B", "New"))
+    assert net.facts[1]["event_time"] == next_stamp
 
 
 def test_milestone_status():
@@ -143,17 +152,19 @@ def test_handoff():
     net = MootStandIn()
     memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
     assert memory.handoff("missing") is None
-    memory.write_handoff(Handoff("A", "2026-01-01", "First"))
+    memory.write_handoff(Handoff("A", "2026-01-05T10:20:30Z", "First"))
     memory.write_handoff(Handoff("B", "2026-01-02", "Other"))
-    assert memory.handoff("A") == Handoff("A", "2026-01-01", "First")
-    assert memory.handoff("B") == Handoff("B", "2026-01-02", "Other")
+    assert net.memories[0]["event_time"] == "2026-01-05T10:20:30Z"
+    assert net.memories[1]["event_time"] == "2026-01-02T00:00:00Z"
+    assert memory.handoff("A") == Handoff("A", "2026-01-01T00:00:00Z", "First")
+    assert memory.handoff("B") == Handoff("B", "2026-01-01T00:00:01Z", "Other")
     memory.write_handoff(Handoff("A", "2026-01-03", "Replacement"))
-    assert memory.handoff("A") == Handoff("A", "2026-01-03", "Replacement")
-    assert memory.handoff("B") == Handoff("B", "2026-01-02", "Other")
+    assert memory.handoff("A") == Handoff("A", "2026-01-01T00:00:02Z", "Replacement")
+    assert memory.handoff("B") == Handoff("B", "2026-01-01T00:00:01Z", "Other")
     memory.write_handoff(Handoff("A", "2025-12-31", "Filed later but older"))
-    assert memory.handoff("A") == Handoff("A", "2025-12-31", "Filed later but older")
+    assert memory.handoff("A") == Handoff("A", "2026-01-01T00:00:03Z", "Filed later but older")
     memory.write_handoff(Handoff("A", "2026-01-03", "Later filing"))
-    assert memory.handoff("A") == Handoff("A", "2026-01-03", "Later filing")
+    assert memory.handoff("A") == Handoff("A", "2026-01-01T00:00:04Z", "Later filing")
     assert net.memories[0]["location"] == "seat/dan/A/handoff"
     assert ("moot_memory_search", {"query": "seat/dan/A/handoff", "limit": 100,
                                    "estate_id": "estate-123"}) in net.calls
@@ -172,6 +183,63 @@ def test_moot_failure(method, args, failure, reason):
     memory = MootTeamMemory(MootStandIn(failure), "dan-2x", "dan", FakeTeamMemory())
     with pytest.raises(TeamMemoryError, match=reason):
         getattr(memory, method)(*args)
+
+
+@pytest.mark.parametrize(("method", "tool", "key", "field", "value"), [
+    pytest.param("handoff", "moot_memory_search", "results", None, None, id="handoff-results-missing"),
+    pytest.param("handoff", "moot_memory_search", "results", None, 42, id="handoff-results-not-list"),
+    pytest.param("handoff", "moot_memory_search", "results", "item", 42, id="handoff-result-not-dict"),
+    pytest.param("handoff", "moot_memory_search", "results", "subject", 42, id="handoff-subject-not-string"),
+    pytest.param("handoff", "moot_memory_get", "memories", None, None, id="handoff-memories-missing"),
+    pytest.param("handoff", "moot_memory_get", "memories", "filed_at", 42, id="handoff-filed-at-not-string"),
+    pytest.param("handoff", "moot_memory_get", "memories", "filed_at", "2026-13-01T00:00:00Z",
+                 id="handoff-filed-at-unreadable"),
+    pytest.param("handoff", "moot_memory_get", "memories", "event_time", "2026-01", id="handoff-event-time-short"),
+    pytest.param("decisions", "moot_fact_search", "facts", None, None, id="decisions-facts-missing"),
+    pytest.param("decisions", "moot_fact_search", "facts", "item", 42, id="decisions-fact-not-dict"),
+    pytest.param("decisions", "moot_fact_search", "facts", "subject", 42, id="decisions-subject-not-string"),
+    pytest.param("decisions", "moot_fact_search", "facts", "event_time", "", id="decisions-event-time-empty"),
+    pytest.param("replaced", "moot_fact_timeline", "facts", None, 42, id="decisions-timeline-facts-not-list"),
+    pytest.param("milestone_status", "moot_fact_search", "facts", "state", 42, id="milestone-state-not-string"),
+    pytest.param("milestone_status", "moot_fact_search", "facts", "event_time", "2026-01", id="milestone-event-time-short"),
+    pytest.param("decide", "moot_file_fact", None, "fact_id", None, id="decide-file-fact-id-missing"),
+    pytest.param("set_milestone_status", "moot_file_fact", None, "fact_id", 42, id="set-milestone-file-fact-id-not-string"),
+])
+def test_malformed_moot_reply(method, tool, key, field, value):
+    net = MootStandIn()
+    memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
+    memory.write_handoff(Handoff("A", "2026-01-01", "First"))
+    memory.decide(Decision("Plan", "2026-01-01", "A", "Old"))
+    memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started"))
+
+    def malformed(data):
+        if field is None:
+            if value is None:
+                del data[key]
+            else:
+                data[key] = value
+        elif field == "item":
+            data[key][0] = value
+        else:
+            item = data[key][0] if key is not None else data
+            if value is None:
+                del item[field]
+            else:
+                item[field] = value
+        return data
+
+    net.malformed[tool] = malformed
+    calls = {
+        "handoff": lambda: memory.handoff("A"),
+        "decisions": lambda: memory.decisions(),
+        "replaced": lambda: memory.decisions(replaced=True),
+        "milestone_status": lambda: memory.milestone_status(),
+        "decide": lambda: memory.decide(Decision("Plan", "2026-01-02", "B", "New")),
+        "set_milestone_status": lambda: memory.set_milestone_status(MilestoneStatus("2026-01-02", "B", "Done")),
+    }
+    what = key if field is None or field == "item" else field
+    with pytest.raises(TeamMemoryError, match=f"{tool}: .*{what}"):
+        calls[method]()
 
 
 def test_estate_id():

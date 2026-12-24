@@ -38,9 +38,9 @@ def test_decide_writes_decision_files(tmp_path):
 
 
 def test_write_handoff_writes_file(tmp_path):
-    memory = TeamMemoryFiles(LocalFiles(), tmp_path)
-    memory.write_handoff(Handoff("A", "2026-01-01", "First"))
-    assert (tmp_path / "ledger" / "handoffs" / "A.md").read_bytes() == b"2026-01-01\nFirst"
+    memory = TeamMemoryFiles(LocalFiles(), tmp_path, now=lambda: 1767270030.0)
+    memory.write_handoff(Handoff("A", "2020-01-01", "First"))
+    assert (tmp_path / "ledger" / "handoffs" / "A.md").read_bytes() == b"2026-01-01T12:20:30Z\nFirst"
 
 
 def test_set_milestone_status_writes_file(tmp_path):

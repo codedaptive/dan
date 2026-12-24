@@ -19,7 +19,7 @@ from dan.program.team_memory import team_memory
         ("absent", TeamMemoryFiles, b"files\n"),
         ("directory", TeamMemoryFiles, b"files\n"),
     ],
-    ids=["plugin-removed", "plugin-installed", "unreadable-record"],
+    ids=["plugin-installed", "plugin-removed", "unreadable-record"],
 )
 def test_integration_team_memory_first_pick_persists(tmp_path, record, expected_type, expected_bytes):
     team_home = tmp_path / "team"

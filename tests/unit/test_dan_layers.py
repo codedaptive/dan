@@ -50,10 +50,10 @@ def test_layer_batches_keep_import_targets_and_stale_exceptions():
 
 def test_runtime_module_names(pytestconfig):
     """Dan and pytest must both treat modules outside test folders as production code."""
-    # Contracts are test suites. Their fixture plugins must match the suite basename
-    # exactly (checked by violations), and neither belongs to the runtime.
     contracts = DAN / "contracts"
     suites = set(contracts.glob("test_*.py"))
+    suites.update(contracts.glob("integration/test_*.py"))
+    suites.update(contracts.glob("validation/test_*.py"))
     fixtures = {contracts / "program" / p.name for p in suites}
     assert fixtures == set((contracts / "program").glob("test_*.py"))
     test_modules = suites | fixtures
