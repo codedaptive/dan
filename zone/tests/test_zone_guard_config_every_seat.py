@@ -247,6 +247,30 @@ def _check_config_write(setup, command, refused):
         for name, form in (("bare", "$SHELL -s"), ("quoted", '"$SHELL" -s'), ("single", "'$SHELL -s'"))
     ],
     *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
+                     id=f"target-first-{seat}-{name}")
+        for seat in ("kong", "docs", "zoned")
+        for name, form in (
+            ("frob-rewritten", 'frob host "$SHELL" -s'),
+            ("make-rewritten", 'make target "$SHELL" -s'),
+            ("frob-sh", "frob host sh -s"),
+        )
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"target-first-{seat}-{name}")
+        for seat in ("kong", "docs", "zoned")
+        for name, command in (
+            ("ssh-status", "ssh host git status"),
+            ("ssh-cat", 'echo x | ssh host "cat"'),
+            ("xargs-echo", "echo x | xargs -0 -n1 echo"),
+            ("env-status", "echo x | env FOO=1 git status"),
+            ("frob-status", "echo x | frob host status"),
+            ("frob-make", "echo x | frob host make test"),
+            ("grep-sh", "echo x | grep -e sh file"),
+            ("sort", "echo x | sort -r"),
+        )
+    ],
+    *[
         pytest.param(seat, command, False, id=f"{seat}-rewritten-control-{name}")
         for seat in ("orc", "kong")
         for name, command in (("python", "echo x | python3 t.py $F"),

@@ -6,7 +6,7 @@ from dan.hooks.zone_guard.target_first_runners import TARGET_FIRST_RUNNERS
 
 
 def runner_positions(cmd: str, arguments: list[tuple[str, list[str]]]) -> Iterator[tuple[str, list[str], bool]]:
-    all_programs = cmd in ("rg", "ssh")
+    all_programs = cmd not in TARGET_FIRST_RUNNERS
     leading = TARGET_FIRST_RUNNERS.get(cmd, 0)
     follows_option = False
     for word, after in arguments:
