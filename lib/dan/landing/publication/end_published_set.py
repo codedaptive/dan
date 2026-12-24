@@ -11,7 +11,8 @@ from dan.ports.team import LandingTeam as Team
 def end_published_set(ports: LandingPorts, team: Team, zone: str) -> None:
     """Release other members' open requests, including held ones, once zone publishes all its named orders.
     Keep the set until every member publishes, then release all members' open requests and end the set.
-    A conflicting release prints a line and keeps that request's partners without stopping publication."""
+    If a partner of a request to release has not joined, print it, release nothing and keep the set.
+    A conflicting release prints a line and keeps that request's partners. Neither stops publication."""
     sets = read_record(ports.files, team.dir / SETS_FILE, {})
     for name, landing_set in sets.items():
         members = landing_set["members"]
