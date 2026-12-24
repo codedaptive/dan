@@ -330,7 +330,9 @@ def test_remove_folder(wire, tmp_path, monkeypatch, scenario):
         assert events == git + [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"],
                                  str(tmp_path))]
     elif scenario == "positional-no-match":
-        assert history.remove_folder(tmp_path, "missing") is None
+        with pytest.raises(JjError) as caught:
+            history.remove_folder(tmp_path, "missing")
+        assert "missing" in str(caught.value) and "none" in str(caught.value)
         assert events == git
     elif scenario == "positional-multiple-matches":
         with pytest.raises(JjError) as caught:
