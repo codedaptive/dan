@@ -166,6 +166,7 @@ def test_move_zones(wire, ccwuji_case, scenario):
     ("receipt-carried", ["moved", "moved"], 1, 1, 1),
     ("receipt-after", ["moved", "moved"], 1, 0, 0),
     ("glued-trailers", ["moved", "moved"], 1, 1, 1),
+    ("mixed-commit", ["moved", "moved"], 1, 0, 0),
 ])
 def test_move_zones_retry(wire, ccwuji_case, monkeypatch, scenario, statuses, after_count, squash_count, rereview_count):
     repo, calls, answers, run = ccwuji_case
@@ -196,13 +197,16 @@ def test_move_zones_retry(wire, ccwuji_case, monkeypatch, scenario, statuses, af
                       "after-oplog": [oplog("after-publish")],
                       "vanished-once": [failed, moved], "vanished-twice": [failed, failed],
                       "rereview-next-pass": [current]}.get(scenario, [moved])}
-    if squash_count or rereview_count or scenario == "receipt-after":
+    if squash_count or rereview_count or scenario in ("receipt-after", "mixed-commit"):
         counts = "--format=%(trailers:key=Wuji-Request,valueonly)%x00"
         answers[("log", "-1", "--format=%(trailers:key=Wuji-Squash-Of,valueonly)", "c0ffee")] = (0, "source\n")
         answers[("log", counts, "c0ffee^1..source")] = (0, "r2\n\0\n")
         answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r2\n\0\n")
         if scenario == "held-back":
             answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r3\n\0\nr2\n\0\n")
+            squash = ("squash", "b", "--message=review b", "--without", "r3", "--json", "--actor", "codeteam-land")
+        if scenario == "mixed-commit":
+            answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r3\nr2\n\0\n")
             squash = ("squash", "b", "--message=review b", "--without", "r3", "--json", "--actor", "codeteam-land")
         if scenario == "receipt-carried":
             answers[("log", counts, "c0ffee^1..source")] = (0, "\n\0\nr2\n\0\n")
@@ -257,3 +261,6 @@ def test_move_zones_retry(wire, ccwuji_case, monkeypatch, scenario, statuses, af
     if scenario == "receipt-after":
         assert (result["zone/b"].squash, result["zone/b"].squash_commit) == ("pending", "c0ffee")
         assert "no Wuji-Request" in result["zone/b"].error
+    if scenario == "mixed-commit":
+        assert (result["zone/b"].squash, result["zone/b"].squash_commit) == ("pending", "c0ffee")
+        assert "r2, r3" in result["zone/b"].error

@@ -62,6 +62,15 @@ from dan.wujiflow.message import caller_text, request_lines
         "FIX-FORWARD: second\nFIX-FORWARD: third",
         ["- r1: a"], id="fix-forward-order",
     ),
+    pytest.param(
+        "subject\n\n- r1: a\n\n"
+        "Wuji-Change-Id: k\nWuji-Zone: folders\nWuji-Squash-Of: abc\nCo-Authored-By: A <a@example.com>\n",
+        "subject", ["- r1: a"], id="hook-trailer-after",
+    ),
+    pytest.param(
+        "subject\n\nFIX-FORWARD: x\n- r1: a\nWuji-Change-Id: k\nWuji-Zone: folders\nSigned-off-by: A\n",
+        "subject\n\nFIX-FORWARD: x", ["- r1: a"], id="hook-trailer-glued",
+    ),
     pytest.param("subject\n\n- r1: a\n", "subject\n\n- r1: a", [], id="no-trailers"),
 ])
 def test_squash_message(message, expected_caller, expected_requests):
