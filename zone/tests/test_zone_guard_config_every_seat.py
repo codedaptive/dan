@@ -1,12 +1,15 @@
 # codechi:test zit
 from dan.paths.env_name import env_name
 import json
+import shlex
 from pathlib import Path
 
 import pytest
 
+from dan.adapters.files import LocalFiles
 from dan.hooks.session import Session
 from dan.hooks.zone_guard.check_command import check_command
+from dan.hooks.zone_guard.decide import decide
 from dan.model.errors import Denied
 from dan.testing.hooks import hook_inputs
 
@@ -14,7 +17,7 @@ from dan.testing.hooks import hook_inputs
 REMOTE = "ssh host sh -s < script.sh"
 
 
-def _seat(tmp_path, seat):
+def _seat(tmp_path, seat, real_files=False):
     swt = tmp_path / "team-x" / "workcrews" / "Widget" / "repo"
     manifest = tmp_path / "team.toml"
     lanes = {"zoned", "walled", "orc-only", "packages-lane"}
@@ -24,6 +27,8 @@ def _seat(tmp_path, seat):
         env.update(**{env_name('CODETEAM_SWT'): str(swt)}, **{env_name('CODETEAM_ZONE'): "hooks" if seat == "zoned" else "."})
     cwd = swt if seat in lanes else tmp_path
     ctx = Session(**hook_inputs(env, cwd=str(cwd)))
+    if real_files:
+        ctx.ports.files = LocalFiles()
     files = ctx.ports.files
     files.ensure_folder(cwd)
     text = 'orchestrator_owns = ["teams"]\n' if seat == "orc-only" else ""
@@ -61,6 +66,10 @@ def _check_config_write(setup, command, refused):
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("zoned", "git -C /etc apply up.diff", "git-route", id="route-apply-unreadable"),
+    pytest.param("zoned", 'sometool "git apply up.diff"', "git-route", id="route-unlisted-runner"),
+    pytest.param("zoned", 'echo x | sometool "git apply up.diff"', "git-route", id="route-piped-runner"),
+    pytest.param("zoned", "git apply {patch}", "lane-route", id="route-readable-outside-zone"),
     *[
         pytest.param(seat, command, "`!` alias", id=f"r4-1-{seat}-{form}")
         for seat in ("kong", "docs")
@@ -484,4 +493,16 @@ def _check_config_write(setup, command, refused):
                  id="kong-runner-no-stdin-expansion-include"),
 ])
 def test_config_write_every_seat(tmp_path, seat, command, refused):
-    _check_config_write(_seat(tmp_path, seat), command, refused)
+    if refused in ("git-route", "lane-route"):
+        ctx, cwd, _ = _seat(tmp_path, seat, real_files=True)
+        if refused == "lane-route":
+            patch = tmp_path / "up.diff"
+            patch.write_text("diff --git a/other/out.txt b/other/out.txt\n"
+                             "--- a/other/out.txt\n+++ b/other/out.txt\n"
+                             "@@ -1 +1 @@\n-old\n+new\n")
+            command = command.format(patch=shlex.quote(str(patch)))
+        reason = decide(ctx, "Bash", {"command": command}, cwd)
+        assert reason is not None
+        assert reason.startswith("GIT:") == (refused == "git-route")
+    else:
+        _check_config_write(_seat(tmp_path, seat), command, refused)
