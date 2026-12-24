@@ -206,10 +206,10 @@ def test_ccwuji_home(home, present, expected):
 
 
 @pytest.mark.parametrize("output,expected,error", [
-    pytest.param('{"verb":"version","ok":true,"version":"0.9.4"}', (0, 9, 4), None, id="minimum"),
-    pytest.param('{"verb":"version","ok":true,"version":"0.9.3"}', None, r"need 0\.9\.4 or later", id="old-0.9.3"),
-    pytest.param('{"verb":"version","ok":true,"version":"0.9.2"}', None, r"need 0\.9\.4 or later", id="old-0.9.2"),
-    pytest.param('{"verb":"version","ok":true,"version":"0.8.0"}', None, r"need 0\.9\.4 or later", id="old-0.8"),
+    pytest.param('{"verb":"version","ok":true,"version":"0.9.5"}', (0, 9, 5), None, id="minimum"),
+    pytest.param('{"verb":"version","ok":true,"version":"0.9.4"}', None, r"need 0\.9\.5 or later", id="old-0.9.4"),
+    pytest.param('{"verb":"version","ok":true,"version":"0.9.2"}', None, r"need 0\.9\.5 or later", id="old-0.9.2"),
+    pytest.param('{"verb":"version","ok":true,"version":"0.8.0"}', None, r"need 0\.9\.5 or later", id="old-0.8"),
     pytest.param('unreadable', None, "ccwuji", id="unreadable"),
 ])
 def test_ccwuji_require_version(wire, tmp_path, output, expected, error):
@@ -225,7 +225,7 @@ def test_ccwuji_require_version(wire, tmp_path, output, expected, error):
             wire(run).wuji.require_version(tmp_path)
     else:
         assert wire(run).wuji.require_version(tmp_path) == expected
-        assert MIN_VERSION == (0, 9, 4)
+        assert MIN_VERSION == (0, 9, 5)
     assert calls == [[wire.binary, "--version", "--json"]]
 
 
@@ -256,7 +256,7 @@ def test_setup_repo(wire, tmp_path, monkeypatch, history, outcome, options, expe
                 return SimpleNamespace(returncode=0 if chain else 1, stdout=chain or "", stderr="")
             return SimpleNamespace(returncode=0, stdout=str(exclude) + "\n", stderr="")
         if argv[1] == "--version":
-            response = {"verb": "version", "ok": True, "version": "0.9.4"}
+            response = {"verb": "version", "ok": True, "version": "0.9.5"}
         elif argv[1] == "guard":
             response = ({"verb": "guard install", "ok": False, "outcome": "refused", "lines": ["foreign pre-commit hook"], "exit": 3}
                         if outcome == "guard-refused" else {"verb": "guard install", "ok": True, "outcome": "written"})
@@ -309,7 +309,7 @@ def test_add_request_folder(wire, tmp_path, monkeypatch, history, zone):
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
-        output = ('{"verb":"version","ok":true,"version":"0.9.4"}' if "--version" in argv
+        output = ('{"verb":"version","ok":true,"version":"0.9.5"}' if "--version" in argv
                   else '{"verb":"folder","ok":true,"outcome":"made"}')
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
