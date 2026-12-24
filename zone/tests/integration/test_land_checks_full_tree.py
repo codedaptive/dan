@@ -26,6 +26,8 @@ from dan.program.landing import open_landing
     pytest.param("check-fails", ("/docs/",), 5, 5, id="sparse-check-fails"),
     pytest.param("rules-missing", ("/docs/",), 0, 2, id="sparse-rules-missing"),
     pytest.param("cleanup-fails", ("/docs/",), 0, 0, id="sparse-cleanup-fails"),
+    pytest.param("not-registered", ("/docs/",), 0, 0, id="sparse-tree-not-registered"),
+    pytest.param("failed-clone", ("/docs/",), 0, 2, id="sparse-failed-clone"),
 ])
 def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check_exit, expected):
     for key in tuple(os.environ):
@@ -89,6 +91,7 @@ def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check
         "change = pathlib.Path('docs/change.txt')\n"
         f"pathlib.Path({str(observed)!r}).write_text(json.dumps({{"
         "'folder': os.getcwd(), 'crate': crate, "
+        f"'worktrees': subprocess.check_output(['git', '-C', {str(repo)!r}, 'worktree', 'list', '--porcelain'], text=True), "
         "'head': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), "
         "'zone_tip': pathlib.Path('zone-tip-only.txt').exists(), "
         "'makefile': pathlib.Path('Makefile').is_file(), "
@@ -114,20 +117,25 @@ def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     ports.home = tmp_path / "home"
     if case == "cleanup-fails":
-        remove_worktree = ports.git_history.remove_worktree
+        discard = ports.files.discard_folder
         failures = []
 
-        def fail_removal_once(*args, **kwargs):
-            if not failures:
-                failures.append(True)
-                raise GitError("worktree removal failed")
-            return remove_worktree(*args, **kwargs)
+        def fail_discard_once(path):
+            discard(path)
+            if Path(path).name.startswith("dan-tool-check-") and not failures:
+                failures.append(Path(path))
+                raise OSError("scratch discard failed")
 
-        monkeypatch.setattr(ports.git_history, "remove_worktree", fail_removal_once)
+        monkeypatch.setattr(ports.files, "discard_folder", fail_discard_once)
+    if case == "failed-clone":
+        def fail_clone(*args):
+            raise GitError("clone failed")
+        monkeypatch.setattr(ports.git_history, "clone_for_checks", fail_clone)
     if case in ("cctao", "rules-missing"):
         monkeypatch.setattr(ports, "find_tool", lambda name: (str(script), ("PATH", "home")))
     team = ports.team(manifest)
     team.save_wo({"wo": "R", "tree": str(top), "zone_boundary": base})
+    before = subprocess.check_output(["git", "-C", str(repo), "worktree", "list", "--porcelain"], text=True)
 
     result = tool_check(ports, team, top, None if case == "no-request" else "R", [])
     assert result == expected
@@ -143,8 +151,9 @@ def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check
         starts = [event["argv"] for event in events if event["event"] == "start"]
         assert starts
         assert not any("worktree" in argv and "add" in argv for argv in starts)
-    worktrees = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=repo,
-                               check=True, capture_output=True, text=True).stdout.splitlines()
+    after = subprocess.check_output(["git", "-C", str(repo), "worktree", "list", "--porcelain"], text=True)
+    assert after == before
+    worktrees = after.splitlines()
     assert {Path(line.removeprefix("worktree ")).resolve() for line in worktrees
             if line.startswith("worktree ")} == {repo.resolve(), top.resolve()}
     assert not list(scratch.glob("dan-tool-check-*"))
@@ -158,10 +167,13 @@ def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check
             assert row["root_files"] == ["Makefile"]
         else:
             assert "root_files" not in row
-    if case in ("rules-missing", "local-changes"):
+    if case in ("rules-missing", "local-changes", "failed-clone"):
         assert not observed.exists()
         return
     seen = json.loads(observed.read_text())
+    if case == "not-registered":
+        assert not any(line.startswith("worktree ") and "dan-tool-check-" in line
+                       for line in seen["worktrees"].splitlines())
     if case == "no-request":
         assert Path(seen["folder"]).resolve() == top.resolve()
         assert seen["crate"] is False
@@ -171,7 +183,8 @@ def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check
         faults = [json.loads(line) for line in fault_log_path(ports.home).read_text().splitlines()]
         assert len(faults) == 1
         assert faults[0]["reason"].startswith("full-tree-cleanup")
-        assert faults[0]["folder"] == str(folder)
+        assert failures == [folder.parent]
+        assert faults[0]["folder"] == str(folder.parent)
     if sparse:
         assert folder.resolve().is_relative_to(scratch.resolve())
         assert not folder.exists()
