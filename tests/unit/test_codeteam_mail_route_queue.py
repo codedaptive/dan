@@ -7,7 +7,7 @@ import pytest
 
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
-from dan.team.mail_route import HOSTS, OUTBOX, MailRoute, queued_for, remote_command
+from dan.team.mail_route import MailRoute, queued_for, remote_command
 
 
 @pytest.mark.parametrize('entry, expected', [
@@ -59,22 +59,22 @@ def _mail_route():
     return route, files, home / '.local/state/codeteam/mail-outbox', manifest, args
 
 
-@pytest.mark.parametrize('actual, expected', [
-    (OUTBOX, '.local/state/codeteam/mail-outbox'),
-    (HOSTS, '.local/state/codeteam/hosts.json'),
+@pytest.mark.parametrize('env, old_hosts, expected', [
+    pytest.param({'CODETEAM_MAIL_FORWARDED': '1'}, False, None, id='forwarded'),
+    pytest.param({'CCDAN_MAIL_FORWARDED': '1'}, False, 'omega', id='ccdan-key-ignored'),
+    pytest.param({}, True, None, id='old-hosts-file-unread'),
 ])
-def test_mail_paths(actual, expected):
-    assert actual == expected
-
-
-@pytest.mark.parametrize('env, expected', [
-    pytest.param({'CODETEAM_MAIL_FORWARDED': '1'}, None, id='forwarded'),
-    pytest.param({'CCDAN_MAIL_FORWARDED': '1'}, 'omega', id='ccdan-key-ignored'),
-])
-def test_destination(env, expected):
-    route, _, _, manifest, _ = _mail_route()
+def test_destination(env, old_hosts, expected):
+    route, files, _, manifest, _ = _mail_route()
     route.env = env
+    hosts = Path('/Users/x/.local/state/codeteam/hosts.json')
+    old = Path('/Users/x/devlop/.codeteam-hosts.json')
+    if old_hosts:
+        files.ensure_folder(old.parent)
+        files.write(old, files.read_text(hosts))
+        files.remove(hosts)
     assert route.destination(manifest) == expected
+    assert files.exists(old) == old_hosts
 
 
 _LINK_CASES = [
@@ -93,9 +93,17 @@ def utc_timezone(monkeypatch):
     time.tzset()
 
 
-@pytest.mark.parametrize('link', _LINK_CASES)
-def test_queue(link, utc_timezone):
+@pytest.mark.parametrize('link, old_entry', [
+    pytest.param(*_LINK_CASES[0].values, None, id='with-link'),
+    pytest.param(None, None, id='without-link'),
+    pytest.param(None, '1-1.json', id='old-outbox-unread'),
+])
+def test_queue(link, old_entry, utc_timezone):
     route, files, outbox, _, args = _mail_route()
+    old = Path('/Users/x/devlop/.codeteam-mail-outbox')
+    if old_entry:
+        files.ensure_folder(old)
+        files.write(old / old_entry, '{}')
     program = '/Users/x/devlop/team-ccdan/design/ccdan/v2/bin/codeteam2'
     if link is None:
         route.queue('omega', program, args)
@@ -115,6 +123,8 @@ def test_queue(link, utc_timezone):
         expected['link'] = {'channel': 'general', 'sender': 'Orc-Moot', 'kind': 'NOTE',
                             'to': 'creator', 'text': 'hi'}
     assert entry == expected
+    if old_entry:
+        assert files.list_folder(old) == [old_entry]
 
 
 @pytest.mark.parametrize('program, cwd', [
