@@ -38,7 +38,8 @@ FORGET = [LIST, ["ccting", "project", "remove", "{f}"]]
          ("linked-index-db", {"index": "linked-db", "root": "folder"}, [LIST]),
          ("indexed-ancestor", {"index": "ancestor", "root": "parent", "log": True}, [LIST]),
          ("stale-exact", {"index": "none", "root": "folder", "log": True}, [LIST]),
-     ]])
+     ]] + [pytest.param("forget-no-ccting", ting_index.forget_folder, None, False, None, [], [], 0,
+                        {"index": "own", "root": "folder"}, id="forget-no-ccting")])
 def test_ting_is_told(tmp_path, capsys, name, call, common, base_index, ccting, ran, spawned, register_exit,
                       case):
     ports = folder_case()
