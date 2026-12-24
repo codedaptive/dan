@@ -8,14 +8,17 @@ from dan.ports.landing import LandingPorts
 
 
 def tool_version(ports: LandingPorts, team, tree: Path) -> str | None:
-    """One string naming ccwuji's version, cctao's version and [land] check_command when set; None when either
-    version cannot be read."""
+    """One string naming ccwuji's version and what the check runs: [land] check_command when set, else cctao's
+    version; None when a version cannot be read."""
     try:
         wuji = ports.history.wuji.require_version(tree, wait=False)
     except JjError:
         return None
-    cctao = check_key(ports, tree, check_rules(ports, team))["cctao_version"]
-    if cctao is None:
-        return None
     command = team.c("check_command", None)
-    return f"ccwuji {'.'.join(map(str, wuji))}, {cctao}" + ("" if command is None else f", check_command {command}")
+    if command is None:
+        check = check_key(ports, tree, check_rules(ports, team))["cctao_version"]
+        if check is None:
+            return None
+    else:
+        check = f"check_command {command}"
+    return f"ccwuji {'.'.join(map(str, wuji))}, {check}"
