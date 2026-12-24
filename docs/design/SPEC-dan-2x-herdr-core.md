@@ -380,7 +380,8 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
     `FakeHookTeam` uses this rule on its seeded sessions and returns the first match, or `None`.
     `dan.team.team_hook.team_hook(files, manifest)` builds a lightweight `HookTeam` by reading the manifest and
     `<team root>/team/team.json` through `Files`, without opening the full runtime team or writing files. Its sessions
-    comprise the orc, non-external assistants and the lanes in `team.json`; it returns the first matching session.
+    comprise the orc, every `[[assistants]]` seat (external ones included) and the lanes in `team.json`; it returns
+    the first matching session. An external seat with no `home` or `worktree` has no seat home.
     The orc's working directory is the expanded manifest `repo` when present, otherwise the team root; assistants
     and lanes use the team root. A `team.json` that is not an object with `lanes` is refused.
   - `dan.model.session_key.session_key(environ)` returns the nonempty `CODETEAM_SESSION` value, or `None` when it
@@ -598,7 +599,9 @@ address, a folder or a path for itself.
 - **Nothing is inferred.** Every address and path is named where the table says, and there is no default:
   - `repo_url` never falls back to the central address or to any built-in one, and a team on `moot` with no
     `repo_url` is refused;
-  - the central scope never reads the manifest, and the repository scope never reads `machine.toml`.
+  - the central store is set only from `machine.toml`, and the repository store only from the manifest. The
+    program compares the two addresses for one check: it refuses a `[memory.central]` whose `url` is the team's
+    `repo_url` (§10.8.4). The comparison sets neither store.
 - **A team keeps its records by naming their store.** A team whose records live in today's MOOT (§10.8.4) sets
   `repo_url` to that MOOT's address, which creator does as team setup. The records stay where they are, and the
   address is written down rather than assumed.
