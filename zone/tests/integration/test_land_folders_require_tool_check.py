@@ -229,7 +229,7 @@ def test_tool_check_from_anywhere(tmp_path, monkeypatch, cwd, wo, paths, exit_co
 @pytest.mark.parametrize("tao_exit", [0, 4], ids=["clean", "security-only"])
 def test_tool_check_uses_own_diff_paths(tmp_path, monkeypatch, changed, tao_exit):
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     for key, value in {
         "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",

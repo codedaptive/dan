@@ -12,6 +12,7 @@ from dan.landing.folders import zit, zones
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
 from dan.landing.shared.commands import git
 from dan.model.errors import JjError
+from dan.paths.env_prefix import env_prefix
 from dan.paths.fault_log import fault_log_path
 from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
@@ -78,7 +79,7 @@ def test_restore_zone_folder_real_ccwuji(tmp_path, monkeypatch, capsys, deadline
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     repo = tmp_path / "repo"

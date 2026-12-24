@@ -12,6 +12,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.folders import cut
 from dan.model.errors import JjError
 from dan.model.git import Worktree
+from dan.paths.env_prefix import env_prefix
 from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
 from dan.testing.landing_folders import folder_case
@@ -154,7 +155,7 @@ def test_cut_registers_workspace_with_ccwuji(tmp_path: Path, monkeypatch: pytest
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     repo = tmp_path / "repo"
