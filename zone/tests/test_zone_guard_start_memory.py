@@ -5,6 +5,7 @@ import pytest
 
 from dan.hooks.session import Session
 from dan.hooks.zone_guard.mode_start import mode_start
+from dan.hooks.zone_guard.seat_key import seat_key
 from dan.model.decision import Decision
 from dan.model.errors import JjError
 from dan.model.handoff import Handoff
@@ -22,6 +23,13 @@ class _UnbuiltTeamPorts(SimpleNamespace):
 class _UnreadableTeam:
     def session(self, name):
         raise OSError("unreadable")
+
+
+@pytest.mark.parametrize("env", [{}, {"CODETEAM_SESSION": ""}], ids=["unset", "empty"])
+def test_seat_key(env):
+    ctx = Session(**hook_inputs(env))
+    ctx.ports.team = SimpleNamespace(session=lambda name: SimpleNamespace(key="other"))
+    assert seat_key(ctx) == ctx.LANE == ""
 
 
 @pytest.mark.parametrize("case", [

@@ -1045,7 +1045,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing).\n"
+        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing). A rule-2 hand step lifts this for one folder: the orchestrator writes <team home>/team/hand-steps/<name>.toml with folder, tool, reason, by, written, expires (at most 4 hours after written).\n"
       }
     ]
   },
@@ -1165,7 +1165,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing).\n"
+        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing). A rule-2 hand step lifts this for one folder: the orchestrator writes <team home>/team/hand-steps/<name>.toml with folder, tool, reason, by, written, expires (at most 4 hours after written).\n"
       }
     ]
   },
@@ -1285,7 +1285,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing).\n"
+        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing). A rule-2 hand step lifts this for one folder: the orchestrator writes <team home>/team/hand-steps/<name>.toml with folder, tool, reason, by, written, expires (at most 4 hours after written).\n"
       }
     ]
   },
@@ -1405,7 +1405,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing).\n"
+        "stderr": "Zone guard: Run tests only through ccjin prove --level <level> (zut in a request, zit in a zone, rit at landing). A rule-2 hand step lifts this for one folder: the orchestrator writes <team home>/team/hand-steps/<name>.toml with folder, tool, reason, by, written, expires (at most 4 hours after written).\n"
       }
     ]
   }

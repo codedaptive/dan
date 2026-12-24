@@ -1,4 +1,3 @@
-from functools import partial
 import os
 import shlex
 
@@ -96,43 +95,32 @@ _RUNNERS = {
 }
 
 
-_outer = []
-
-
-def _refuse(ctx, label, cmd, outer):
-    refuse_direct_run(ctx)
-    use = "make zone-test-one DIR=<package>"
-    deny(f"{PKG_ROUTE}`{label}` runs tests outside ccjin; run `{use}`")
+def _refuse(ctx, label, cwd, words):
+    if not refuse_direct_run(ctx, cwd, words):
+        deny(f"{PKG_ROUTE}`{label}` runs tests outside ccjin; run `make zone-test-one DIR=<package>`")
 
 
 def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str, str],
                           packages_only: bool = True) -> None:
     check_command = ctx.check_command
-    outer = _outer[0] if _outer else words
     cmd = os.path.basename(words[0])
     if ((cmd == "ccjin" and _first_is(words[1:], "run"))
             or (cmd == "cargo" and _first_is(words[1:], "bench", _CARGO_VALUED))):
-        refuse_direct_run(ctx)
+        refuse_direct_run(ctx, cwd, words)
+        return None
     if cmd == "parallel":
         lines = parallel_command(words[1:], packages_only)
         if lines is None:
-            _refuse(ctx, "parallel", cmd, outer)
+            _refuse(ctx, "parallel", None, words)
+            return None
         for line in lines:
-            _within(outer, partial(check_command, ctx), line, cwd, True, envs)
+            check_command(ctx, line, cwd, True, envs)
         return None
     launched = launcher_command(cmd, words[1:])
     if isinstance(launched, list):
-        return _within(outer, partial(check_command, ctx), shlex.join(launched), cwd, packages_only, envs) if launched else None
+        return check_command(ctx, shlex.join(launched), cwd, packages_only, envs) if launched else None
     runner = _RUNNERS.get(cmd) or (_python if cmd.startswith("python") else None)
     label = launched or (runner(cmd, words[1:]) if runner else None)
     if label:
-        _refuse(ctx, label, cmd, outer)
+        _refuse(ctx, label, cwd, words)
     return None
-
-
-def _within(outer, judge, *args):
-    _outer.append(outer)
-    try:
-        judge(*args)
-    finally:
-        _outer.pop()

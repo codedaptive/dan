@@ -1,13 +1,12 @@
 from dan.hooks.zone_guard.check_command import check_command
 from dan.hooks.words.config import CCWUJI_ROUTE, PKG_ROUTE
 from dan.model.errors import Denied
-from dan.hooks.zone_guard.docs_files_refusal import docs_files_refusal
 from dan.hooks.zone_guard.jin_write import jin_write
 from dan.hooks.zone_guard.lead_beat import lead_beat
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.unreadable_input import unreadable_input
-from dan.hooks.zone_guard.workshop_refusal import workshop_refusal
+from dan.hooks.zone_guard.staff_refusal import staff_refusal
 
 
 def _why(ctx, name, inp, cwd):
@@ -18,7 +17,7 @@ def _why(ctx, name, inp, cwd):
         if jin or not path:
             return jin
         p = resolve(ctx, path, cwd)
-        why = workshop_refusal(ctx, p) or docs_files_refusal(ctx, p)
+        why = staff_refusal(ctx, p)
         return f"{how} {why}" if why else None
     if name != "Bash":
         return None

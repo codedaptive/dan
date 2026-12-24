@@ -1,8 +1,9 @@
 from dan.hooks.session import Session
+from dan.model.session_key import session_key
 
 
 def seat_key(ctx: Session) -> str:
-    key = ctx.env.get("CODETEAM_SESSION")
+    key = session_key(ctx.env)
     try:
         session = ctx.ports.team.session(key) if key else None
     except (Exception, SystemExit):

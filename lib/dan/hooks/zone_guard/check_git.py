@@ -1,7 +1,6 @@
 from dan.hooks.zone_guard.orc_git_refusal import orc_git_refusal
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
-from dan.hooks.zone_guard.docs_files_refusal import docs_files_refusal
 from dan.hooks.zone_guard.git_write_paths import git_write_paths
 from dan.hooks.zone_guard.holds_zone import holds_zone
 from dan.hooks.zone_guard.in_lane_scratch import in_lane_scratch
@@ -14,7 +13,7 @@ from dan.hooks.zone_guard.refuses_write import refuses_write
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.scratch_folders import scratch_folders
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
-from dan.hooks.zone_guard.workshop_refusal import workshop_refusal
+from dan.hooks.zone_guard.staff_refusal import staff_refusal
 from dan.hooks.zone_guard.zone_ref_move import zone_ref_move
 
 
@@ -79,6 +78,6 @@ def _lane_paths(ctx, sub, rest, gcwd):
 
 def _workshop_paths(ctx, sub, rest, gcwd):
     for _, p, destructive in git_write_paths(ctx, sub, rest, gcwd, workshop=True):
-        why = workshop_refusal(ctx, p, destructive) or docs_files_refusal(ctx, p, destructive)
+        why = staff_refusal(ctx, p, destructive)
         if why:
             deny(f"{PKG_ROUTE}git {sub} on {why}")

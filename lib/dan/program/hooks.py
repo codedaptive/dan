@@ -8,8 +8,8 @@ from dan.hooks.team_place import TeamPlace
 from dan.program.local_git import LocalGit
 
 if TYPE_CHECKING:
+    from dan.ports.hook_team import HookTeam
     from dan.ports.team_memory import TeamMemory
-    from dan.team.team import Team
 
 
 class LocalPorts(LocalGit):
@@ -21,9 +21,9 @@ class LocalPorts(LocalGit):
         return TeamPlace.of(self.env, self.files)
 
     @cached_property
-    def team(self) -> "Team":
-        from codeteam2.program import open_team
-        return open_team(self.place.manifest)
+    def team(self) -> "HookTeam":
+        from dan.team.team_hook import team_hook
+        return team_hook(self.files, self.place.manifest)
 
     @cached_property
     def team_memory(self) -> "TeamMemory":
