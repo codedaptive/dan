@@ -228,6 +228,14 @@ class ProcAdapter:
                 restore.callback(signal.signal, signum, previous)
             yield
 
+    @contextmanager
+    def held_signals(self, signums: tuple[int, ...]):
+        previous = signal.pthread_sigmask(signal.SIG_BLOCK, signums)
+        try:
+            yield
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
     def pump_lines(self, pid, receive):
         def pump():
             while line := self.read_line(pid):

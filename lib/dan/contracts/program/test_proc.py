@@ -38,6 +38,7 @@ def processes(request, tmp_path):
         case.proc = ProcAdapter(cpu_reader=rusage_cpu)
         case.terminate = lambda signum: signal.raise_signal(signum)
         case.handler = lambda signum: signal.getsignal(signum)
+        case.blocked = lambda: signal.pthread_sigmask(signal.SIG_BLOCK, [])
         path = Path(case.echo)
         path.write_text('#!/bin/sh\nprintf "%s\\n" "$PWD" "$KEY" "$1"\nif [ "$2" != 9 ]; then /bin/cat; fi\n'
                         'echo diagnostic >&2\nexit "$2"\n')
@@ -50,6 +51,7 @@ def processes(request, tmp_path):
         case.proc = FakeProc(case.clock, cwd=case.folder, files=files)
         case.terminate = case.proc.terminate_self
         case.handler = lambda signum: case.proc.interrupting
+        case.blocked = lambda: case.proc.blocked
         case.proc.programs.update({case.echo: echo, case.sleep: nap})
         case.read_log = lambda: files.read_bytes(case.log)
         case.read_file = files.read_bytes
