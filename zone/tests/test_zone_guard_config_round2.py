@@ -32,7 +32,12 @@ from test_zone_guard_config_every_seat import REMOTE, check_config_write, config
             ("xargs", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; echo a | xargs sh -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("env-s", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; env -S "sh -c \'echo $X; git status\'"', "GIT_CONFIG_GLOBAL"),
             ("find-exec", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; find . -exec sh -c "echo $X; git status" \\;', "GIT_CONFIG_GLOBAL"),
+            ("flock", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; flock /tmp/l -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
+            ("script", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; script -qc "echo $X; git status" /dev/null', "GIT_CONFIG_GLOBAL"),
+            ("watch", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; watch "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("control", 'sh -c "echo hi; git status"', False),
+            ("flock-words-control", 'flock /tmp/l echo "$X"; git status', False),
+            ("watch-exec-control", 'watch -x echo "$X"; git status', False),
         )
     ],
     *[

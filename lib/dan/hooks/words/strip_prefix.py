@@ -27,6 +27,13 @@ _SUDO_LONG_ALL = (*_SUDO_LONG, "--askpass", "--background", "--bell", "--help", 
                   "--non-interactive", "--preserve-env", "--preserve-groups", "--remove-timestamp",
                   "--reset-timestamp", "--set-home", "--stdin", "--validate", "--version")
 _SHELL = {"sudo": "si", "doas": "s"}
+_TEXT_RUNNERS = ("flock", "script", "watch")
+
+
+def _reparsed(base, words, line):
+    if base in SHELL_LINES:
+        return True
+    return base in _TEXT_RUNNERS and line not in {shlex.join(words[k:]) for k in range(len(words) + 1)}
 
 
 def _sudo_long(name):
@@ -131,7 +138,7 @@ def strip_prefix(words):
             envs[" split"] = line
             if base == "xargs" and not xargs_feeds_children(words[i + 1:]):
                 envs[" unfed"] = ""
-            if base in SHELL_LINES:
+            if _reparsed(base, words[i:], line):
                 envs[" reparsed"] = "1"
             return envs, []
         break
