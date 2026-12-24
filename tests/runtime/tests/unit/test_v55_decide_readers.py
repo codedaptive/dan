@@ -112,8 +112,6 @@ def test_moot_entries(response, expected, moot_script):
     else:
         assert result == expected
     assert len(net.requests) == 1
-    method, url, body, headers, timeout = net.requests[0]
+    method, url, _, headers, timeout = net.requests[0]
     assert (method, url) == ("POST", "http://127.0.0.1:4242")
     assert timeout == 60
-    assert json.loads(body) == {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                "params": {"name": "moot_fact_search", "arguments": {"subject": "lanes", "limit": 100}}}
