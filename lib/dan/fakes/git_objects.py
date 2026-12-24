@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
+from dan.fakes.long_pathspec import long_pathspec
 from dan.model.errors import GitError
 from dan.model.git import Commit, Entry
 
@@ -20,6 +21,7 @@ def selected(path, specs):
         spec = spec.removeprefix(":(glob)").rstrip("/")
         return (spec == "." or path.startswith(spec + "/") or fnmatch.fnmatchcase(path, spec)
                 or (spec.startswith("**/") and fnmatch.fnmatchcase(path, spec[3:])))
+    specs = [long_pathspec(s) for s in specs]
     included = [s for s in specs if not s.startswith(":(exclude)")]
     return (not included or any(map(match, included))) and not any(
         match(s.removeprefix(":(exclude)")) for s in specs if s.startswith(":(exclude)"))
