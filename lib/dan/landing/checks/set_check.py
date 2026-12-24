@@ -60,12 +60,14 @@ def _check_set(ports: LandingPorts, team: Team, name: str) -> int:
         composed = git_stdout(ports, checkout, "rev-parse", "HEAD^{tree}")
         code, mode, key, report = _run(ports, team, checkout, sources, rules)
         found = [source_findings(ports, checkout, report, source) if code != CLEAN else [] for source in sources]
-    composition = composition_id(pins, composed)
+    patches = sorted(f"{source['zone']}:{source['wo']}@{source['row']['own_patch']}" for source in sources)
+    composition = composition_id(patches, composed)
     ids = [_record_findings(ports, team, source["wo"], findings, report if i == 0 else {}, rules)
            for i, (source, findings) in enumerate(zip(sources, found))]
     for source, findings, recorded in zip(sources, found, ids):
         append_tool_check(ports, team, source["wo"], {
-            "set": name, "composition": composition, "pins": pins, "composed_tree": composed, **source["row"],
+            "set": name, "composition": composition, "patches": patches, "pins": pins,
+            "composed_tree": composed, **source["row"],
             "exit": 0, "mode": mode, **key, "findings": recorded, "time": now(ports)})
         verdict = f"passes; rule findings warn (recorded: {', '.join(recorded) or 'none new'})" if findings else "clean"
         ports.output(f"tool-check --set {name}: {source['zone']}:{source['wo']}: {verdict}")
