@@ -7,11 +7,13 @@ from dan.zone.new_job import new_job
 from dan.zone.run_here import _settle, run_here
 
 
-@pytest.mark.parametrize("ccjin", [
-    pytest.param(True, id="ccjin-no-record"),
-    pytest.param(False, id="other-record"),
+@pytest.mark.parametrize("ccjin,wait,submitter", [
+    pytest.param(True, None, None, id="ccjin-no-record-no-wait"),
+    pytest.param(False, None, None, id="other-record-no-wait"),
+    pytest.param(True, 0, 42, id="ccjin-wait-unlimited"),
+    pytest.param(False, 5, 42, id="other-wait-bounded"),
 ])
-def test_new_job(zone_ports, tmp_path, ccjin):
+def test_new_job(zone_ports, tmp_path, ccjin, wait, submitter):
     manifest = tmp_path / "team.toml"
     zone_ports.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
     if ccjin:
@@ -19,8 +21,9 @@ def test_new_job(zone_ports, tmp_path, ccjin):
     else:
         zone_ports.env.pop("CODETEAM_MANIFEST", None)
     zone_ports.env["CODETEAM_WARMING"] = "1"
-    job = new_job(tmp_path, {"class": "dev", "key": "", "cmd": ["test"], "flags": []}, ports=zone_ports)
+    job = new_job(tmp_path, {"class": "dev", "key": "", "cmd": ["test"], "flags": [], "wait": wait}, ports=zone_ports)
     assert job["record"] == (None if ccjin else str(tmp_path / ".test-record.json"))
+    assert job["submitter"] == submitter
 
 
 @pytest.mark.parametrize("ccjin,rc,state,result,exit_reason", [

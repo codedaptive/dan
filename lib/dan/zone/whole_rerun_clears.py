@@ -44,8 +44,8 @@ def _other_kind(root: Path, p: str, group: str, kinds: bool, *, ports) -> bool:
 def whole_rerun_clears(root: Path, key: str, d: str, rec: dict, *, ports) -> list[str]:
     """[] when a whole rerun of key (DIR d) may follow its FAIL record rec; else one clearing command per existing
     path under d that the failure names, sorted, and when one of those paths is of another folder kind than the
-    key's group (_other_kind, pytest paths only), one more: a PYTEST_ARGS=-x run of d, last. In kinds mode an
-    other-kind path gets no command of its own. The failure lines of the run's whole log and its last lines name
+    key's group (_other_kind, pytest paths only), one more: a PYTEST_ARGS=-x run of d, last. Of other-kind
+    paths, only files with kinds off get their own command. The failure lines of the run's whole log and its last lines name
     the paths (_failed_test_files), with its failing_files; when neither holds a failure line, every word of the last
     lines and failing_files that is a path counts. A FAIL that names no existing path under d does not lock, since no
     exact clearing command can be printed for it. The commands carry the key's group words only, no ZONE_TEST_ONE_CMD
@@ -68,13 +68,8 @@ def whole_rerun_clears(root: Path, key: str, d: str, rec: dict, *, ports) -> lis
     group = _key_group(key)
     kinds = "env:CODETEAM_KINDS_BY_NAME=1" in key.split()
     other = {p for p in named if _other_kind(root, p, group, kinds, ports=ports)}
-    # In kinds mode a named other-kind pytest path run alone cannot clear this key's guard: `make zone-test-one` runs
-    # such a file in its own kind under another key (zone.mk's own test-one), and a folder ends NO TESTS (the kinds plugin deselects
-    # its items); an unnamed one ends NO TESTS unless its markers keep it. So neither gets a narrower command; the -x
-    # line below stands in.
-    lines = [f"{_key_env(key)}make zone-test-one DIR={p}" for p in named if not (kinds and p in other)]
-    # A filtered run of the same DIR in the same group clears the guard too (lane_whole_unlocked accepts a filtered
-    # PASS of d). It runs d's pytest legs in this group: in kinds mode _kind_runs leaves a named other-kind file out
-    # (--ignore), so the legs do not hold it, and this is the only line printed for an other-kind path; with kinds
-    # off the run collects the file, and the repo's own gates decide whether its tests run.
+    lines = [
+        f"{_key_env(key)}make zone-test-one DIR={p}" for p in named
+        if not (p in other and (kinds or is_dir(root / p, ports=ports)))
+    ]
     return lines + [f"{_key_env(key)}make zone-test-one DIR={d} PYTEST_ARGS=-x"] if other else lines

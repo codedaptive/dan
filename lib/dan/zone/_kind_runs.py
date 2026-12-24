@@ -1,4 +1,4 @@
-"""The test-one runs of a kinds-by-name run, with pytest kept from collecting files of another kind."""
+"""Keep pytest from collecting other groups in test-one folder runs that name no kind."""
 import os
 from pathlib import Path
 
@@ -30,49 +30,39 @@ def _under(path: str, folder: str) -> bool:
     return path.startswith(folder + "/")
 
 
-def _folder_legs(root: Path, rel: str, group: str, *, ports) -> tuple[list[tuple[str, str]], list[str]]:
-    """The legs and pytest words for one folder run whose own kind is None."""
+def _folder_legs(root: Path, rel: str, group: str, *, ports) \
+        -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[str]]:
+    """The legs, skipped files and pytest words for one folder run whose own kind is None."""
     roots, files = _owners(root, os.path.normpath(rel), ports=ports)
     own = [r for r, k in roots.items() if k == group]
-    other = [r for r, k in roots.items() if k != group]
+    other = {r: k for r, k in roots.items() if k not in (None, group)}
+    skipped = [(f, k) for r, k in other.items() for f in files.get(r, [])]
     legs = sorted(r for r in own if files.get(r))
     if group != "unit" and files.get(None) and legs:
-        return [("py", rel)] + [("py", g) for g in legs], [f"--ignore={d}" for d in sorted(other + own)]
+        return [("py", rel)] + [("py", g) for g in legs], skipped, [f"--ignore={d}" for d in sorted(roots)]
     kept = any(not any(_under(f, d) for d in other) for found in files.values() for f in found)
     nested = [("py", g) for g in legs if any(_under(g, d) for d in other)]
-    return ([("py", rel)] if kept else []) + nested, [f"--ignore={d}" for d in sorted(other)]
+    return ([("py", rel)] if kept else []) + nested, skipped, [f"--ignore={d}" for d in sorted(other)]
 
 
-def _kind_runs(runs: list[tuple[str, str]], root: Path, group: str, *, ports) \
+def _kind_runs(runs: list[tuple[str, str]], root: Path, group: str, *, skip_files: bool, ports) \
         -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[str]]:
-    """The runs of a kinds-by-name run (CODETEAM_KINDS_BY_NAME=1), or of owned paths in any run, the paths it skips
-    as (rel, kind) and the words every pytest leg gets, so pytest never imports a test file of another kind.
-
-    A pytest file whose folder names a kind other than `group` is skipped with that kind; zone.mk's
-    own `make zone-test-one` of such a file alone makes its kind the group, so there it is kept. For a pytest folder under
-    no named folder, a region root is a folder below it whose kind differs from its parent's. Every region root of
-    another kind is ignored (--ignore). In an integration or validation run of a folder that holds unnamed test files
-    and some `group` region root holding tests, the folder is split: the folder itself, then each `group` region root
-    holding tests as a leg of its own, sorted, with the `group` region roots ignored too. Only the folder's leg holds
-    unnamed items, so with kinds by name only it runs the kinds plugin's unit probe, which re-collects with the same
-    --ignore words; without the plugin the split changes only the process count, the folder's leg running its unnamed
-    tests as pytest collects them.
-    Otherwise the folder is kept when a test file lies outside every ignored root, followed by each `group` region
-    root holding tests that lies under an ignored root, sorted. The words are shared by every pytest leg of the run:
-    pytest never ignores a process's own path argument, and a folder is always a process of its own. Every other run
-    is kept as it is, in order."""
-    kept, skipped = [], []
+    """Return runs, skipped (file, kind) pairs and shared pytest words.
+    Filter unnamed pytest folders by group and individually named files only with skip_files."""
+    out, skipped, words = [], [], []
     for kind, rel in runs:
-        file_kind = ports.rules.folder_kind(os.path.normpath(rel))
-        if kind == "py" and rel.endswith(".py") and is_file(root / rel, ports=ports) and file_kind not in (None, group):
-            skipped.append((rel, file_kind))
-        else:
-            kept.append((kind, rel))
-    out, words = [], []
-    for kind, rel in kept:
-        if kind == "py" and is_dir(root / rel, ports=ports) and _kind(os.path.normpath(rel), ports=ports) is None:
-            legs, more = _folder_legs(root, rel, group, ports=ports)
+        if kind != "py":
+            out.append((kind, rel))
+            continue
+        if skip_files and rel.endswith(".py") and is_file(root / rel, ports=ports):
+            file_kind = ports.rules.folder_kind(os.path.normpath(rel))
+            if file_kind not in (None, group):
+                skipped.append((rel, file_kind))
+                continue
+        if is_dir(root / rel, ports=ports) and _kind(os.path.normpath(rel), ports=ports) is None:
+            legs, ignored, more = _folder_legs(root, rel, group, ports=ports)
             out += legs
+            skipped += ignored
             words += more
         else:
             out.append((kind, rel))

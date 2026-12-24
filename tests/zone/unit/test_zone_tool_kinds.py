@@ -114,3 +114,48 @@ def test_cmd_test_records_only_enabled_kind(zone_ports, tmp_path, patch_zt, swit
         assert 'kinds' not in record
     else:
         assert record.get('kinds') == expected
+
+
+@pytest.mark.parametrize("group,owns,target,targets,ignored,skipped", [
+    pytest.param("unit", None, "pkg", ["pkg"], ["pkg/tests/integration", "pkg/tests/validation"], [
+        "skipped 1 test file(s) in pkg/tests/integration: the integration group's",
+        "skipped 1 test file(s) in pkg/tests/validation: the validation group's",
+    ], id="folder-kinds-unset"),
+    pytest.param("unit", None, "pkg/tests/validation/test_v.py", ["pkg/tests/validation/test_v.py"], [], [],
+                 id="file-kinds-unset"),
+    pytest.param("integration", None, "pkg", ["pkg"], ["pkg/tests/unit", "pkg/tests/validation"], [
+        "skipped 1 test file(s) in pkg/tests/unit: the unit group's",
+        "skipped 1 test file(s) in pkg/tests/validation: the validation group's",
+    ], id="integration-folder-kinds-unset"),
+    pytest.param("unit", "pkg", ".", ["pkg"], ["pkg/tests/integration", "pkg/tests/validation"], [
+        "skipped 1 test file(s) in pkg/tests/integration: the integration group's",
+        "skipped 1 test file(s) in pkg/tests/validation: the validation group's",
+    ], id="owned-folder-kinds-unset"),
+])
+def test_folder_run_leaves_out_other_kinds(checkout, group, owns, target, targets, ignored, skipped):
+    from dan.model.process import Result
+    from dan.zone.cmd_test_one import cmd_test_one
+
+    for kind, name in (("unit", "u"), ("integration", "i"), ("validation", "v")):
+        checkout.write(f"pkg/tests/{kind}/test_{name}.py", "def test_x(): pass\n")
+    p = checkout.ports
+    for name in ("CODETEAM_KINDS_BY_NAME", "PYTEST_ARGS", "CODETEAM_OWNS"):
+        p.env.pop(name, None)
+    p.env.update(ZONE_PYTHON="py3", GROUP=group)
+    if owns is not None:
+        p.env["CODETEAM_OWNS"] = owns
+    calls = []
+
+    def collect(call):
+        calls.append((call.argv[-1], sorted(a[9:] for a in call.argv if a.startswith("--ignore="))))
+        return 0, Result(0, b"1 passed in 0.01s\n")
+
+    p.proc.programs["py3"] = collect
+    result = checkout.run(cmd_test_one, target)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [call[0] for call in calls] == targets
+    assert [call[1] for call in calls] == [ignored for _ in targets]
+    lines = [line for line in result.stdout.splitlines() if line.startswith("skipped ")]
+    assert len(lines) == len(skipped)
+    for expected in skipped:
+        assert any(expected in line for line in lines)

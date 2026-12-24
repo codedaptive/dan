@@ -63,22 +63,17 @@ def cmd_test_one(args, *, ports):
 
 
 def _planned(paths, root, group, kinds, *, ports):
-    """The planned runs of DIR's paths for `group`, after printing the skipped lines, and the --ignore words
-    _kind_runs gives. _kind_runs applies with kinds by name, and to owned paths without it too, so an owned folder
-    that names no kind never collects a named folder of another kind (pkg's tests/integration in a unit run)."""
+    """Plan DIR's runs and --ignore words, reporting skips for every unnamed folder run.
+    Only kinds by name or owned paths enable skipping individually named pytest files by group."""
     runs, skipped = [], []
     for rel, owned in paths:
         r, s = plan_tests(root / rel, rel, owned, group, kinds, ports=ports)
         runs += r
         skipped += s
-    # An owns list may name a folder and files in it (tests/unit and tests/unit/land-*.py): each runs once.
-    runs, skipped = list(dict.fromkeys(runs)), list(dict.fromkeys(skipped))
-    kind_words = []
-    if kinds or any(owned for _, owned in paths):
-        runs, kind_skipped, kind_words = _kind_runs(runs, root, group, ports=ports)
-        skipped += kind_skipped
+    runs, kind_skipped, kind_words = _kind_runs(
+        list(dict.fromkeys(runs)), root, group, skip_files=kinds or any(owned for _, owned in paths), ports=ports)
     other_group = {}
-    for s, why in skipped:
+    for s, why in dict.fromkeys(skipped + kind_skipped):
         if why == "run.sh":
             print(f"skipped {s}: run.sh is a manual runner")
         else:

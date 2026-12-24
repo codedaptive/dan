@@ -27,6 +27,7 @@ def test_ticket_fields(runner):
     assert runner.starts == 1 and job["kind"] == "run" and job["class"] == "dev"
     assert job["key"] == "one pkg" and job["command"] == ["true"] and job["test_flags"] == flags
     assert job["state"] == "queued" and job["session"] == "S1" and job["team"] == "team-x"
+    assert job["submitter"] is None
     assert p.files.info(p.queue / (ticket + ".json")).mode == 0o600
     assert job["worktree"] == str(p.cwd) and job["tool"] == str(p.root / "bin/zone-tool")
     assert job["env"]["CODETEAM_SESSION"] == "S1" and "PATH" in job["env"]
@@ -78,6 +79,8 @@ def test_queue_wait(runner, mode):
             runner.beat(1000)
         result = runner.repo.run(cmd_job_wait, ticket, "--max", "1")
     assert result.returncode == 4 and runner.jobs()[ticket]["state"] == "queued"
+    if mode == "submit":
+        assert runner.jobs()[ticket]["submitter"] is None
     assert result.stdout.splitlines()[-1] == f"WAITING: zone-tool job wait {ticket}"
     if mode == "stale":
         assert "WAITING: the runner is not responding (last beat 1000 s ago)" in result.stdout.splitlines()

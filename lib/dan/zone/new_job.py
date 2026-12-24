@@ -14,6 +14,7 @@ def new_job(root, o, *, ports):
         "kind": "run", "class": o["class"], "key": o["key"], "command": o["cmd"],
         "worktree": str(root), "env": dict(ports.env),
         "team": worktree_team(root),
+        "submitter": ports.pid if o["wait"] is not None else None,
         "session": ports.env.get("CODETEAM_SESSION") or None,
         "submitted": ports.clock.now(), "started": None, "finished": None, "pid": None, "state": "queued",
         "record": None if jin_team(ports.env, ports=ports) else str(record_path(root, o["key"])), "cost": None,

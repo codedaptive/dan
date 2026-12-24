@@ -15,12 +15,14 @@ from dan.zone.guard_run import guard_run
 from dan.zone.jin_team import jin_team
 from dan.zone.new_job import new_job
 from dan.zone.parse_submit import parse_submit
+from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
 from dan.zone.record_hit import record_hit
 from dan.zone.record_path import record_path
 from dan.zone.run_fallback import run_fallback
 from dan.zone.snapshot import snapshot
 from dan.zone.submit_exit import submit_exit
+from dan.zone.update_job import update_job
 from dan.zone.wait_job import wait_job
 from dan.zone.whole_set_refused import whole_set_refused
 from dan.zone.widen_request import widen_request
@@ -51,15 +53,31 @@ def cmd_job_submit(args, *, ports):
         return cmd_test(test_args, ports=ports)
     if whole_set_refused(root, o["scope"] or _zone_dir(ports=ports), ports=ports):
         return REFUSED
-    # The folder goes to widen_request before the record and the run read the tree;
-    # widen_request's own rules decide whether anything changes.
     widen_request(root, ports.env, ports=ports)
     use_jin = jin_team(ports.env, ports=ports)
     if use_jin and ports.which("ccjin", path=ports.env.get("PATH", "")) is None:
         print("zone-tool: ccjin is not on PATH, so the runner cannot start ccjin prove", file=sys.stderr)
         return 2
+    answer = _before_enqueue(root, o, use_jin, ports=ports)
+    if answer is not None:
+        return answer
+    q = ports.queue
+    record = str(record_path(root, o["key"]))
+    ticket = why = None
+    try:
+        ticket, written = enqueue(q, new_job(root, o, ports=ports), o["single"], ports=ports)
+        why = ensure_runner(q, deadline=deadline, ports=ports) if written else None
+    except Exception as e:
+        why = f"the queue failed: {type(e).__name__}: {e}"
+    code = _submit_result(ticket, why, record, test_args, o["wait"], use_jin, deadline, ports=ports)
+    if code == 4 and ticket is not None:
+        _clear_submitter(q, ticket, ports=ports)
+    return code
+
+
+def _before_enqueue(root, o, use_jin, *, ports):
     if use_jin:
-        tree_hash = None                # guard_run runs no type check on a ccjin team, so it reads no tree hash
+        tree_hash = None
     elif o["cached"] or o["single"]:
         hit, _, before, _, _ = record_hit(root, o["key"], o["salt"], o["scope"], " ".join(o["cmd"]), ports=ports)
         if hit:
@@ -75,25 +93,29 @@ def cmd_job_submit(args, *, ports):
     if refusal:
         print(refusal, flush=True)
         return COULD_NOT_RUN if isinstance(refusal, CouldNotRunRefusal) else REFUSED
-    record = str(record_path(root, o["key"]))
-    ticket = why = None
-    try:
-        ticket, written = enqueue(q, new_job(root, o, ports=ports), o["single"], ports=ports)
-        why = ensure_runner(q, deadline=deadline, ports=ports) if written else None
-    except Exception as e:
-        why = f"the queue failed: {type(e).__name__}: {e}"
+    return None
+
+
+def _clear_submitter(q, ticket, *, ports):
+    job = read_job(q, ticket, ports=ports)
+    if job is not None and job["state"] == "queued" and job.get("submitter") == ports.pid:
+        update_job(q, ticket, when="queued", submitter=None, ports=ports)
+
+
+def _submit_result(ticket, why, record, test_args, wait, use_jin, deadline, *, ports):
+    q = ports.queue
     if why and (not use_jin or ticket is None):
-        here = run_fallback(q, ticket, why, record, test_args, o["wait"], deadline=deadline, ports=ports)
+        here = run_fallback(q, ticket, why, record, test_args, wait, deadline=deadline, ports=ports)
         if here is not None:
             return here
-    if o["wait"] is None:
+    if wait is None:
         print(ticket)
         return 0
     while True:
-        code, job = wait_job(q, ticket, o["wait"], runs_here=not use_jin, deadline=deadline, ports=ports)
+        code, job = wait_job(q, ticket, wait, runs_here=not use_jin, deadline=deadline, ports=ports)
         if code is not None:
             return submit_exit(code, job, ports.env, ports=ports)
-        here = run_fallback(q, ticket, "the runner is not responding", record, test_args, o["wait"],
+        here = run_fallback(q, ticket, "the runner is not responding", record, test_args, wait,
                             deadline=deadline, ports=ports)
         if here is not None:
             return here
