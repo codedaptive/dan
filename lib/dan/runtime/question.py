@@ -1,16 +1,29 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 
 from dan.model.question_record import QuestionRecord
 
 from .resources import Resources
 
 LIMITS = {"problem": 400, "option": 200, "pick": 200}
+_ACCESS = {
+    "list": "read",
+    "check": "read",
+    "ask": "read-write",
+    "answered": "read-write",
+    "withdraw": "read-write",
+}
 
 
 class Question(Resources):
     LIMITS = LIMITS
+
+    def require_access(self, verb: str, check: Callable[..., str | None]) -> None:
+        refusal = check("repo", "questions", _ACCESS[verb])
+        if refusal is not None:
+            self.die(f"{verb} refused: {refusal}")
 
     def ask_line(self, a, today: str, me: str) -> QuestionRecord:
         text = self.one_line(a.problem, "problem")
@@ -24,7 +37,7 @@ class Question(Resources):
             text += f" | Recommend: {self.one_line(a.pick, 'pick')}"
         if a.detail:
             text += f" | Detail: {' '.join(a.detail.split())}"
-        return QuestionRecord(a.id, today, me or "Bob", text)
+        return QuestionRecord(a.id, today, me, text)
 
     def die(self, msg):
         print(f"codeteam-question: {msg}", file=self.ports.stderr())

@@ -3,6 +3,7 @@ import pytest
 
 from dan.model.process import Result
 from dan.paths.walls import Walls
+from dan.runtime.doors.push_lane import PushLane
 
 
 @pytest.mark.parametrize("case,error,called", [
@@ -40,7 +41,7 @@ def test_push_checks(runtime_session, case, error, called):
         if case == "record-refused":
             raise SystemExit("record refused")
     team = {"lanes": lanes, "features": {"f1": {"state": "integration" if case in ("moved", "lab") else "lanes"}}}
-    args = (ports, "/tree", "develop", "cli", "f1", team, "/team.json", "/team.toml", "Orc",
+    args = (ports, PushLane("/tree", "develop", "cli", "f1"), team, "/team.json", "/team.toml", "Orc",
             case == "lab", None if case == "no-record" else record)
     if error:
         with pytest.raises(SystemExit) as exc:
@@ -79,7 +80,7 @@ def test_push_squash(runtime_session, untested, sha):
     def onto(message):
         messages.append(message)
         return sha
-    args = (runtime_session.ports, "/tree", "develop", "cli", "f1", "Ship", untested, onto, "codeteam pull-down")
+    args = (runtime_session.ports, PushLane("/tree", "develop", "cli", "f1"), "Ship", untested, onto, "codeteam pull-down")
     if sha is None:
         with pytest.raises(SystemExit) as exc:
             push_squash(*args)

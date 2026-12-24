@@ -7,6 +7,7 @@ from dan.manifest import reader
 from dan.manifest.launch import expand_value
 from dan.runtime.git import flat, short
 from dan.manifest.seat_display import seat_display
+from dan.manifest.seat_home import seat_home
 
 
 class _TeamPaths:
@@ -201,14 +202,7 @@ class _TeamTiers:
 
     def session_dir(self, name):
         """The folder holding a session's ledger/ and scratchpad/."""
-        tier = self.tier_of(name)
-        if tier:
-            return self.tier_dir(tier) / self.display(name)
-        if name in self.assistants and self.managed(name):
-            return self.tier_dir("design") / self.display(name)  # own home: records beside the leaders'
-        if name in self.assistants:
-            return self.assistant_home(name)
-        return self.lane_dir(name)
+        return seat_home(self.m, self.root, name, self.session.expand)
 
 
 class Team(_TeamSessions, _TeamTiers, _TeamPaths):

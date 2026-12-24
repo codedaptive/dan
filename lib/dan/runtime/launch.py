@@ -5,7 +5,7 @@ import sys
 from dan.manifest.seat_display import seat_display
 
 from .resources import Resources
-from .launch_check import LaunchRefused
+from .launch_refused import LaunchRefused
 from .team import Team
 
 

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from dan.runtime import launch_check
+from dan.runtime.launch_refused import LaunchRefused
 
 
 ROUTING = {
@@ -61,9 +61,7 @@ def test_write_launch_script_checks_route(runtime_session, team, shared_files, s
         assert runtime_session.write_launch_script(*args) == script
         assert shared_files.exists(script)
         return
-    refused = getattr(launch_check, "LaunchRefused", None)
-    assert refused is not None and issubclass(refused, Exception)
-    with pytest.raises(refused) as error:
+    with pytest.raises(LaunchRefused) as error:
         runtime_session.write_launch_script(*args)
     assert not shared_files.exists(script)
     text = str(error.value)
@@ -90,7 +88,7 @@ def test_write_launch_script_checks_route(runtime_session, team, shared_files, s
 def test_write_launch_script_checks_inline_settings(runtime_session, team, shared_files, monkeypatch):
     monkeypatch.setattr(runtime_session, "launch_settings", lambda *args: {"model": "gemini-helium-high"})
     args = (team, "seat", team.root, "Display-Seat", "", team.root / "role.md", "", "claude-opus-5-5", "sid", False)
-    with pytest.raises(launch_check.LaunchRefused) as error:
+    with pytest.raises(LaunchRefused) as error:
         runtime_session.write_launch_script(*args)
     text = str(error.value)
     for token in ("Display-Seat", "gemini-helium-high", "--settings (model)", "agy"):

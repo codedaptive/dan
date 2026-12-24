@@ -8,10 +8,7 @@ from dan.model.model_families import MODEL_FAMILIES
 from dan.model.route import route
 from dan.model.validate_launch import validate_launch
 from dan.model.validate_settings import validate_settings
-
-
-class LaunchRefused(Exception):
-    pass
+from dan.runtime.launch_refused import LaunchRefused
 
 
 def check_launch(files, home, *, argv, env, settings, cwd, isolate, routing, name, display, model) -> None:
@@ -56,7 +53,6 @@ def _launch_source(argv, name, model, env, settings, routing, error):
             validate_launch("claude", argv, {}, role=name, routing=routing)
         except ValueError as missing:
             return "--model", None, missing
-        return "--model", None, error
     try:
         route("claude", model, role=name, routing=routing)
     except ValueError:

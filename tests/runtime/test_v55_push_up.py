@@ -7,6 +7,7 @@ import pytest
 from dan.model.process import Result
 from dan.paths.walls import Walls
 from dan.runtime.doors.push import cmd_push_up
+from dan.runtime.doors.push_lane import PushLane
 
 from dan.runtime.doors.post_pushed import post_pushed
 
@@ -195,17 +196,17 @@ def test_cmd_push_up_sequence(runtime_session, team, monkeypatch, needs_record, 
                                        "version", "version", "record", "save", "post"]
     checks, squash, record, post = (next(e[1] for e in events if e[0] == name)
                                     for name in ("checks", "squash", "record", "post"))
-    assert checks[:10] == (runtime_session.ports, "/tree", "develop", "cli", "f1", data,
-                           team.team_file, team.manifest, "Orc", False)
+    assert checks[:7] == (runtime_session.ports, PushLane("/tree", "develop", "cli", "f1"), data,
+                          team.team_file, team.manifest, "Orc", False)
     if has_record:
-        checks[10]()
+        checks[7]()
         assert events[-1] == ("require", (runtime_session.ports, team, "/tree", "cli"), {})
     else:
-        assert checks[10] is None
-    assert squash[:7] == (runtime_session.ports, "/tree", "develop", "cli", "f1", "Ship", untested)
-    squash[7]("msg")
+        assert checks[7] is None
+    assert squash[:4] == (runtime_session.ports, PushLane("/tree", "develop", "cli", "f1"), "Ship", untested)
+    squash[4]("msg")
     assert events[-1] == ("onto", (runtime_session.ports, team, "/tree", "develop", "msg"), {})
-    assert squash[8] == "codeteam pull-down"
+    assert squash[5] == "codeteam pull-down"
     assert record == (data, "f1", "cli", "abc123456789", {"python3": "v", "git": "v"}, None)
     assert post[:8] == (runtime_session, team, data, "cli", "f1", "develop", "abc1234567", "Ship")
     post[8]()
