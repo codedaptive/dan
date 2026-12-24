@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from .decide_entry import DecideEntry
 from .decide_store_for import decide_store_for
+from .exit_unless_filed import exit_unless_filed
 
 if TYPE_CHECKING:
     from ..session import Session
@@ -27,6 +28,5 @@ def cmd_decide(session: Session, t: Team, a: Namespace) -> None:
     text = " ".join(a.text)
     kind = "decision needed" if text.endswith("?") else "decided"
     entry = DecideEntry.from_timestamp(session.ports.clock.now(), kind, t.product, a.subject, text)
-    if not decide_store_for(session, t).file(entry):
-        sys.exit("codeteam decide: the decision was not filed (moot did not answer)")
+    exit_unless_filed("decide", "decision", decide_store_for(session, t).file(entry))
     print(f"{kind}: {a.subject}", file=session.ports.stdout())
