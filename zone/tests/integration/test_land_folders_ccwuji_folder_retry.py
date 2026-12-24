@@ -41,7 +41,7 @@ def test_restore_zone_folder_real_ccwuji(tmp_path, monkeypatch, capsys, deadline
         subprocess.run(["git", *args], cwd=repo, check=True)
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        f'[land]\nenabled = true\nv55 = true\nlock_wait_deadline_s = {deadline}\n'
+                        f'[land]\nenabled = true\nlock_wait_deadline_s = {deadline}\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     team = ports.team(manifest)

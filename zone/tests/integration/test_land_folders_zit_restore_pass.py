@@ -40,7 +40,7 @@ def test_zit_restore_waits_then_passes_or_refuses_after_green_tests(tmp_path, mo
         subprocess.run(["git", *args], cwd=repo, check=True)
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        '[land]\nenabled = true\nv55 = true\n'
+                        '[land]\nenabled = true\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n'
                         '[[lanes]]\nname = "web"\npath = "web"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
