@@ -14,6 +14,8 @@ _DECLARATIONS = ("export", "declare", "typeset", "local", "readonly")
 _GLOBAL = "GIT_CONFIG_GLOBAL"
 _SETTERS = ("read", "mapfile", "readarray", "getopts", "let")
 _READ_VALUES = ("-p", "-d", "-t", "-n", "-N", "-u", "-i")
+_NAME_SETTERS = ("vared", "integer", "float")
+_ARITH = ("=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "|=", "^=")
 
 
 def _dynamic(text: str) -> bool:
@@ -51,22 +53,44 @@ def _env_unsets(raw: list[str]) -> bool:
 
 def _sets_names(raw: list[str], words: list[str]) -> bool:
     command = basename(words[0]) if words else ""
-    if command in (*_DECLARATIONS, *_SETTERS, "for", "select", "unset"):
+    if command in (*_DECLARATIONS, *_SETTERS, *_NAME_SETTERS, "for", "select", "unset"):
         return True
-    return command == "printf" and "-v" in words[1:] or _env_unsets(raw)
+    if command == "wait":
+        return "-p" in words[1:]
+    return command == "printf" and any(word.startswith("-v") for word in words[1:]) or _env_unsets(raw)
+
+
+def _unstep(word: str) -> str:
+    for op in ("++", "--"):
+        if word.startswith(op):
+            return word[2:]
+        if word.endswith(op):
+            return word[:-2]
+    return ""
+
+
+def _arith_target(raw: list[str], i: int) -> bool:
+    return (i == 0 or raw[i - 1].endswith(",")) and i + 1 < len(raw) and raw[i + 1] in _ARITH
+
+
+def _parts(word: str, printf: bool) -> tuple[str, str, str, bool, bool]:
+    stepped = _unstep(word)
+    name, eq, value = (stepped or word).partition("=")
+    if printf:
+        name = name.removeprefix("-v")
+    return name.removesuffix("+").partition("[")[0], eq, value, name.endswith("+"), bool(stepped)
 
 
 def _settings(raw: list[str], words: list[str], result: dict[str, str]) -> None:
     if _unknown_command(words):
         result[_GLOBAL] = "$"
     bare = _sets_names(raw, words)
-    for word in raw:
-        name, eq, value = word.partition("=")
-        appended = name.endswith("+")
-        name = name.removesuffix("+")
+    printf = bool(words) and basename(words[0]) == "printf"
+    for i, word in enumerate(raw):
+        name, eq, value, appended, stepped = _parts(word, printf)
         if name not in _CONFIG and not name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
             continue
-        if not eq and not bare:
+        if not eq and not (bare or stepped or _arith_target(raw, i)):
             continue
         if not _dynamic(result.get(name, "")):
             result[name] = "$" + name + value if appended or not eq else value
