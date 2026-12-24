@@ -191,7 +191,8 @@ def owner_team(tmp_path_factory):
                  id="land-git-mv-orchestrator"),
     pytest.param("land", "Edit", "tests/integration/test_land_x.py",
                  ("is owned by the orchestrator (the team manifest's orchestrator_owns names it)",
-                  "`tests/integration`", "`tests/integration/test_land_*.py`"),
+                  ": its entry `tests/integration` wins over the land lane's owns entry "
+                  "`tests/integration/test_land_*.py`, since orchestrator_owns comes before a lane's owns"),
                  id="land-edit-orchestrator"),
     pytest.param("hooks", "Bash", "git add lib/land/x.py", "is in the land lane's folder",
                  id="hooks-git-add-land"),
@@ -202,7 +203,8 @@ def owner_team(tmp_path_factory):
                  "is owned by the orchestrator (the team manifest's orchestrator_owns names it)",
                  id="hooks-edit-orchestrator-in-land-worktree"),
     pytest.param("hooks", "Edit", "tests/unit/test_land_x.py",
-                 ("is in the land lane's folder", "`tests/unit/test_land_*.py`", "`tests/unit`"),
+                 ("is in the land lane's folder",
+                  ": its entry `tests/unit/test_land_*.py` wins over the hooks lane's owns entry `tests/unit`"),
                  id="hooks-edit-land-longer-entry"),
 ])
 def test_pretool_walled_refusal_names_owner(run_hook, owner_team, lane, tool, value, expected):
