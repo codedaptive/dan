@@ -8,7 +8,6 @@ import re
 import shlex
 from dataclasses import dataclass
 from collections.abc import Callable, Mapping
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.paths.mail_hosts import mail_hosts
@@ -18,9 +17,6 @@ from dan.paths.manifest_stem import manifest_stem
 if TYPE_CHECKING:
     from dan.ports.clock import Clock
     from dan.ports.files import Files
-
-HOSTS = str(mail_hosts(""))
-OUTBOX = str(mail_outbox(""))
 
 
 @dataclass
@@ -66,20 +62,9 @@ class MailRoute:
                 return name
         return None
 
-    def _claim(self, source: Path, target: Path) -> None:
-        try:
-            self.files.move_atomic(source, target)
-        except OSError:
-            pass
-
     def load_hosts(self):
-        old = Path(self.home) / "devlop/.codeteam-hosts.json"
-        new = mail_hosts(self.home)
         try:
-            if not self.files.exists(new) and self.files.exists(old):
-                self.files.ensure_folder(new.parent)
-                self._claim(old, new)
-            return json.loads(self.files.read_text(new))
+            return json.loads(self.files.read_text(mail_hosts(self.home)))
         except (OSError, ValueError):
             return None
 
@@ -99,35 +84,11 @@ class MailRoute:
             return None
         return there
 
-    def _move_entries(self, source: Path, target: Path, *, refused: bool = False) -> None:
-        names = [name for name in self.files.list_folder(source)
-                 if not name.startswith(".") and (refused or name != "refused")]
-        if refused and names:
-            self.files.ensure_folder(target)
-        for name in names:
-            self._claim(source / name, target / name)
-
-    def adopt_old_outbox(self) -> str:
-        old = Path(self.home) / "devlop/.codeteam-mail-outbox"
-        new = mail_outbox(self.home)
-        if not self.files.is_dir(old):
-            return str(new)
-        self.files.ensure_folder(new)
-        self._move_entries(old, new)
-        refused = old / "refused"
-        if self.files.is_dir(refused):
-            self._move_entries(refused, new / "refused", refused=True)
-            if self.files.list_folder(refused):
-                return str(new)
-        if self.files.list_folder(old) in ([], ["refused"]):
-            self.files.remove_tree(old)
-        return str(new)
-
     def queue(self, machine, program, args, *, link=None) -> str:
         home_program = None if program is None or not os.path.isabs(program) else self.home_relative(program)
         if not home_program:
             raise SystemExit(f"mail for {machine} not queued: program {program!r} is not a path under {self.home}")
-        box = self.adopt_old_outbox()
+        box = str(mail_outbox(self.home))
         self.files.ensure_folder(box)
         rel_args = list(args)
         if len(args) > 1 and args[1].startswith("/") and (r := self.home_relative(args[1])) is not None:
