@@ -127,6 +127,7 @@ def test_tool_check_set_pins_compose_once(set_case):
     a, b = rows["A"][0], rows["B"][0]
     pins = [f"a:A@{heads['A']}", f"b:B@{heads['B']}"]
     assert a["pins"] == b["pins"] == pins
+    assert a["patches"] == b["patches"] == sorted([f"a:A@{a['own_patch']}", f"b:B@{b['own_patch']}"])
     assert a["composition"] == b["composition"]
     assert a["pin"] == pins[0] and b["pin"] == pins[1]
     assert a["findings"] == [] and b["findings"] == ["B#1"]

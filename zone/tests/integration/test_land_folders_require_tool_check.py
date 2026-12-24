@@ -1,5 +1,4 @@
 # codechi:test zit
-import hashlib
 import json
 import os
 import shutil
@@ -11,6 +10,9 @@ from types import SimpleNamespace
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.checks.command import cmd_tool_check
+from dan.landing.checks.composition_id import composition_id
+from dan.landing.checks.context import tool_check_base
+from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.folders import checks, join as joining
 from dan.paths.env_prefix import env_prefix
 from dan.paths.wuji import ccwuji_binary
@@ -60,10 +62,10 @@ def test_require_tool_check(tmp_path, monkeypatch, capsys, rows, ccjin, expected
 
 @pytest.fixture
 def set_check_row():
-    def plant(team, app, commit, tree, pins, composed_tree, exit_code):
+    def plant(team, app, commit, tree, pins, patches, own_patch, composed_tree, exit_code):
         row = {
-            "set": "pair", "pins": sorted(pins), "composed_tree": composed_tree,
-            "composition": hashlib.sha256(("\n".join(sorted(pins)) + "\n" + composed_tree).encode()).hexdigest(),
+            "set": "pair", "pins": sorted(pins), "patches": sorted(patches), "own_patch": own_patch,
+            "composed_tree": composed_tree, "composition": composition_id(patches, composed_tree),
             "pin": f"app:APP@{commit}", "commit": commit, "tree": tree,
             "folder": str(app), "exit": exit_code, "mode": "set", "findings": [],
         }
@@ -75,11 +77,12 @@ def set_check_row():
 
 @pytest.mark.parametrize("case,output", [
     pytest.param("set-row-current", (), id="set-row-current"),
-    pytest.param("head-past-pin", ("moved past its pin", "tool-check --set", "pair"), id="head-past-pin"),
-    pytest.param("old-composition", ("composition", "tool-check --set"), id="old-composition"),
+    pytest.param("member-tree-changed", ("app:APP", "own patch", "tool-check --set", "pair"), id="member-tree-changed"),
+    pytest.param("base-tree-changed", ("composed tree", "tool-check --set", "pair"), id="base-tree-changed"),
+    pytest.param("no-tree-key", ("patches", "tool-check --set", "pair"), id="no-tree-key"),
     pytest.param("own-folder-row-only", ("tool-check --set",), id="own-folder-row-only"),
     pytest.param("failing-set-row", ("exit 2",), id="failing-set-row"),
-    pytest.param("joined-partner-replayed", ("composition", "tool-check --set"), id="joined-partner-replayed"),
+    pytest.param("partner-hash-moved-trees-same", (), id="partner-hash-moved-trees-same"),
     pytest.param("joined-partner-plain", (), id="joined-partner-plain"),
 ])
 def test_require_tool_check_set_source(tmp_path, monkeypatch, capsys, set_check_row, case, output):
@@ -107,12 +110,11 @@ def test_require_tool_check_set_source(tmp_path, monkeypatch, capsys, set_check_
         (folder / name).write_text(name + " work\n")
         git(folder, "add", name)
         git(folder, "commit", "-m", name)
+    web_commit = git(web, "rev-parse", "HEAD")
+    git(app, "merge", "--no-ff", "--no-edit", web_commit)
     app_commit = git(app, "rev-parse", "HEAD")
     app_tree = git(app, "rev-parse", "HEAD^{tree}")
-    web_commit = git(web, "rev-parse", "HEAD")
-    git(repo, "merge", "--no-ff", "--no-edit", app_commit)
-    git(repo, "merge", "--no-ff", "--no-edit", web_commit)
-    composed_tree = git(repo, "rev-parse", "HEAD^{tree}")
+    composed_tree = app_tree
     git(repo, "branch", "zone/web", web_commit)
 
     manifest = tmp_path / "team.toml"
@@ -125,19 +127,34 @@ def test_require_tool_check_set_source(tmp_path, monkeypatch, capsys, set_check_
     partner = {"wo": "WEB", "zone": "web", "workspace": "rwt-WEB", "tree": str(web)}
     team.save_wo(rec)
     team.save_wo(partner)
+    monkeypatch.setattr(ports, "request_partners", lambda team, zone, wo: ["partner"])
+    monkeypatch.setattr(ports, "wuji_base", lambda tree: base)
+    app_patch = own_patch_hash(ports, team, app, tool_check_base(ports, team, app))
+    web_patch = own_patch_hash(ports, team, web, tool_check_base(ports, team, web))
     row = set_check_row(team, app, app_commit, app_tree,
                         [f"app:APP@{app_commit}", f"web:WEB@{web_commit}"],
+                        [f"app:APP@{app_patch}", f"web:WEB@{web_patch}"], app_patch,
                         composed_tree, 2 if case == "failing-set-row" else 0)
     if case == "own-folder-row-only":
         (team.dir / "checks/APP.jsonl").write_text(json.dumps({"tree": app_tree, "exit": 0}) + "\n")
-    if case == "head-past-pin":
-        git(app, "commit", "--allow-empty", "-m", "app moved")
-    if case == "old-composition":
-        git(web, "commit", "--allow-empty", "-m", "web moved")
-    if case in ("joined-partner-replayed", "joined-partner-plain"):
+    if case == "no-tree-key":
+        del row["patches"]
+        (team.dir / "checks/APP.jsonl").write_text(json.dumps(row) + "\n")
+    if case == "member-tree-changed":
+        (app / "app").write_text("changed app work\n")
+        git(app, "add", "app")
+        git(app, "commit", "-m", "app moved")
+    if case == "base-tree-changed":
+        (repo / "base-file").write_text("new base content\n")
+        git(repo, "add", "base-file")
+        git(repo, "commit", "-m", "base moved")
+        base = git(repo, "rev-parse", "HEAD")
+        git(app, "merge", "--no-ff", "--no-edit", base)
+        assert own_patch_hash(ports, team, app, tool_check_base(ports, team, app)) == app_patch
+    if case in ("partner-hash-moved-trees-same", "joined-partner-plain"):
         partner["joined"] = "today"
         team.save_wo(partner)
-        if case == "joined-partner-replayed":
+        if case == "partner-hash-moved-trees-same":
             moved = git(repo, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "zone moved")
             replay = git(repo, "commit-tree", f"{web_commit}^{{tree}}", "-p", moved, "-m", "web replayed")
             git(repo, "update-ref", "refs/heads/zone/web", replay)
