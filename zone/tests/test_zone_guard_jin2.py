@@ -34,15 +34,21 @@ def judge(ctx, command, staff=False):
 @pytest.mark.parametrize("staff", [False, True])
 @pytest.mark.parametrize("command", [
     "ccjin run old", "/bin/ccjin --verbose run --level unit", "ccjin run -- echo ok", "ccjin run",
-    "python3 -m pytest", "cargo test", "go test ./...", "swift test", "npm test", "gmake test-one",
+    pytest.param("python3 -m pytest", id="direct-pytest-hand-steps-control"),
+    "cargo test", "go test ./...", "swift test", "npm test", "gmake test-one",
     "parallel pytest ::: x", "uv run pytest", "cargo bench", "swift-test-xcode", "python3 moot-test-xcode.py",
-    "moot-test", "make zone-test", "cargo --manifest-path pkg/Cargo.toml bench",
+    "moot-test", pytest.param("make zone-test", id="whole-zone-no-hand-steps"),
+    "cargo --manifest-path pkg/Cargo.toml bench",
 ])
 def test_prove_only(session, command, staff):
     session.state.AGENT_ID = "subagent"
     with pytest.raises(Denied) as denied:
         judge(session, command, staff)
     assert str(denied.value) .startswith("PKG:Run tests only through ccjin prove --level")
+    if command == "make zone-test":
+        assert "hand-steps" not in str(denied.value)
+    elif command == "python3 -m pytest":
+        assert "hand-steps" in str(denied.value)
 
 
 @pytest.mark.parametrize("command", [
