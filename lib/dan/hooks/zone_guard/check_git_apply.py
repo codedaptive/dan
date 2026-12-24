@@ -11,6 +11,7 @@ from dan.hooks.words.git_globals import git_globals
 from dan.hooks.words.git_options import git_options
 from dan.hooks.zone_guard.git_diff_names import git_diff_names
 from dan.hooks.zone_guard.glued_tilde import glued_tilde
+from dan.hooks.zone_guard.patch_readings import patch_readings
 from dan.hooks.zone_guard.refuse_nul_names import refuse_nul_names
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.stdin_file import PIPED
@@ -96,7 +97,7 @@ def _writes(ctx, files, folder, stdin, root, strip, strict, guarded):
     if strict or guarded:
         refuse_nul_names("git apply", sources, found)
     unread = any(names is None and (s is not None or not paths) for s, names in zip(sources, found))
-    writes = [as_file(os.path.join(root, n)) for names in found if names for n in names]
+    writes = [as_file(os.path.join(root, glued_tilde(n))) for names in found if names for n in names]
     if unread:
         if guarded:
             deny(UNREAD_DIFF)
@@ -114,7 +115,11 @@ def _targets(writes, folder, strict, guarded):
 
 def check_git_apply(ctx, args, cwd, stdin=None, process=False, *, judge=None, strict: bool = True,
                     envs=None) -> None:
-    envs = envs or {}
+    for reading in patch_readings(ctx, args):
+        _judge_git(ctx, reading, cwd, stdin, process, judge, strict, envs or {})
+
+
+def _judge_git(ctx, args, cwd, stdin, process, judge, strict, envs):
     folder, i, hidden_c, trees, work = _git_folder(ctx, args, cwd, envs)
     parsed = apply_alias(ctx, args, i, envs, folder, reads_stdin=stdin is not None)
     if parsed is None:

@@ -49,19 +49,29 @@ def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
         assert decision is None
 
 
-@pytest.mark.parametrize("variable", [
-    pytest.param("GIT_WORK_TREE", id="lane-env-work-tree-tilde"),
+@pytest.mark.parametrize("template,name,expected", [
+    pytest.param("env GIT_WORK_TREE=~/x git apply {}", "x", "BKit", id="lane-env-work-tree-tilde"),
+    pytest.param('git -C "~/x" apply {}', "x", "BKit", id="lane-c-double-quoted-tilde"),
+    pytest.param("git -C '~/x' apply {}", "x", "BKit", id="lane-c-single-quoted-tilde"),
+    pytest.param('git --work-tree "~/x" apply {}', "x", "BKit", id="lane-work-tree-quoted-tilde"),
+    pytest.param('git apply --directory "~/x" {}', "x", "BKit", id="lane-directory-quoted-tilde"),
+    pytest.param("git apply {}", "~/x/y", "BKit", id="lane-diff-name-tilde"),
+    pytest.param('git apply --directory="~/x" {}', "x", "BKit", id="lane-directory-attached-tilde"),
+    pytest.param("git -C ~/x apply {}", "x", None, id="lane-c-unquoted-tilde"),
 ])
-def test_lane_git_apply_env_tilde(guard, variable):
+def test_lane_git_apply_tilde(guard, template, name, expected):
     (guard.home / "x").symlink_to(guard.a, target_is_directory=True)
     (guard.a / "~").mkdir()
     (guard.a / "~/x").symlink_to(guard.b, target_is_directory=True)
     diff = guard.home / "change.diff"
-    diff.write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
-    command = f"env {variable}=~/x git apply {shlex.quote(str(diff))}"
+    diff.write_text(f"--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-old\n+new\n")
+    command = template.format(shlex.quote(str(diff)))
     decision = guard.decide("Bash", {"command": command}, str(guard.a))
-    assert decision is not None
-    assert "BKit" in decision
+    if expected:
+        assert decision is not None
+        assert expected in decision
+    else:
+        assert decision is None
 
 
 @pytest.mark.parametrize("session,command,name,expected,token", [
