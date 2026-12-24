@@ -10,6 +10,7 @@ import pytest
 
 from branch_cases import branch_team  # noqa: E402
 from picks import picks  # noqa: E402
+from dan.model.env_prefix import env_prefix
 from dan.paths.env_name import env_name
 from dan.testing.hooks import INHERITED_PREFIXES
 
@@ -32,7 +33,7 @@ def init_git_team(tmp_path, monkeypatch):
     from dan.program.session import open_session, runtime_ports
 
     for key in list(os.environ):
-        if key.startswith((*INHERITED_PREFIXES, "GIT_", "JJ_")):
+        if key.startswith((*INHERITED_PREFIXES, env_prefix(), "GIT_", "JJ_")):
             monkeypatch.delenv(key)
     home = tmp_path / "home"
     home.mkdir()
@@ -166,7 +167,7 @@ def guard(monkeypatch, tmp_path):
     home/devlop/codeteam with an empty .git folder and returns it."""
     home = tmp_path.resolve()
     for key in list(os.environ):
-        if key.startswith((*INHERITED_PREFIXES, "GIT_")):
+        if key.startswith((*INHERITED_PREFIXES, env_prefix(), "GIT_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("HOME", str(home))
     team = home / "devlop/team-x"
