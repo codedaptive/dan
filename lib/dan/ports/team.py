@@ -25,6 +25,8 @@ class LandingTeam(Protocol):
     zones: dict[str, list[str]]
     integration: str
     v55: bool
+    heads_remote: str | None
+    local_only: bool
 
     def c(self, key, default): ...
     def wo_file(self, wo: str) -> Path: ...
