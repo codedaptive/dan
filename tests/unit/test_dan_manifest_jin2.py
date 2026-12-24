@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.manifest.landing import jin2
+from dan.manifest.landing import jin2, jin_explicitly_off
 from dan.manifest.reader import runs_ccjin, uses_jin
 
 
@@ -48,3 +48,19 @@ def test_runs_ccjin(land, roots, expected):
 ])
 def test_uses_jin(land, expected):
     assert uses_jin({"land": land}) is expected
+
+
+@pytest.mark.parametrize("team,expected", [
+    pytest.param({"land": {"jin": 0}}, True, id="jin-zero"),
+    pytest.param({"land": {"jin": 0, "root_files": ["jin.toml"]}}, True, id="jin-zero-with-jin-toml"),
+    pytest.param({"land": {"jin": 2}}, False, id="jin-two"),
+    pytest.param({"land": {}}, False, id="no-jin-key"),
+    pytest.param({}, False, id="no-land"),
+    pytest.param({"land": {"jin": False}}, False, id="jin-false"),
+    pytest.param({"land": {"jin": "0"}}, False, id="jin-string-zero"),
+    pytest.param({"land": {"jin": 0.0}}, False, id="jin-float-zero"),
+    pytest.param({"land": 0}, False, id="land-not-table"),
+    pytest.param({"land": {"root_files": ["jin.toml"]}}, False, id="jin-absent-with-jin-toml"),
+])
+def test_jin_explicitly_off(team, expected):
+    assert jin_explicitly_off(team) is expected

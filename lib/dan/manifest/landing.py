@@ -26,3 +26,11 @@ def land_v55(t) -> bool:
 
 def uses_v55(manifest):
     return (manifest.get("land") or {}).get("v55") is True
+
+
+def jin_explicitly_off(team) -> bool:
+    land = team.get("land")
+    if not isinstance(land, dict):
+        return False
+    jin = land.get("jin")
+    return type(jin) is int and jin == 0

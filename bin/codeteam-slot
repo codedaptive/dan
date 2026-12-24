@@ -8,6 +8,8 @@ Then it sets CODETEAM_SLOT_HELD and CODETEAM_SLOT_TICKET and execs buildq/slot/r
 this process's pid (the one the job file names and the deck reads), runs the real tool as its child (a gated
 xcodebuild under the silence watch, which ends it when it is silent and idle too long), records the tool's exit
 in the job file and ends the way the tool did.
+On a team whose manifest (CODETEAM_MANIFEST) sets [land] jin = 0, a ccjin prove, run or tests-for is refused
+before anything else, held ticket or not: exit 2 with one `ccdan slot: ` line, no job file, no ticket.
 A command that is not gated or that already holds a turn execs the real tool at once and writes nothing.
 For ccjin, CODETEAM_BUILDQ_TICKET or CODETEAM_SLOT_TICKET must name a running queue job whose process is this
 one or one of its ancestors. For other tools, CODETEAM_SLOT_HELD or CODETEAM_BUILDQ_TICKET is enough.

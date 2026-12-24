@@ -77,3 +77,48 @@ def test_with_jobs_rust_test_threads(ports, env, expected):
     ports.env = dict(env)
     assert with_jobs(ports, "cargo", ["test"]) == ["test"]
     assert ports.env["RUST_TEST_THREADS"] == expected
+
+
+@pytest.mark.parametrize("name,args,land,location,refused", [
+    pytest.param("ccjin", ["prove"], "jin = 0", "team", True, id="prove"),
+    pytest.param("ccjin", ["run"], "jin = 0", "team", True, id="run"),
+    pytest.param("ccjin", ["tests-for"], "jin = 0", "team", True, id="tests-for"),
+    pytest.param("ccjin", ["prove", "--plan"], "jin = 0", "team", False, id="prove-plan"),
+    pytest.param("ccjin", ["prove", "--help"], "jin = 0", "team", False, id="prove-help"),
+    pytest.param("ccjin", ["prove", "-h"], "jin = 0", "team", False, id="prove-short-help"),
+    pytest.param("ccjin", ["tests-for", "--help"], "jin = 0", "team", False, id="tests-for-help"),
+    pytest.param("ccjin", ["run", "-h"], "jin = 0", "team", False, id="run-short-help"),
+    pytest.param("ccjin", ["prove", "--", "--plan"], "jin = 0", "team", True, id="plan-after-separator"),
+    pytest.param("ccjin", ["--version"], "jin = 0", "team", False, id="version"),
+    pytest.param("ccjin", ["-V"], "jin = 0", "team", False, id="short-version"),
+    pytest.param("ccjin", ["--help"], "jin = 0", "team", False, id="bare-help"),
+    pytest.param("ccjin", ["show"], "jin = 0", "team", False, id="show"),
+    pytest.param("ccjin", ["status"], "jin = 0", "team", False, id="status"),
+    pytest.param("ccjin", ["checks"], "jin = 0", "team", False, id="checks"),
+    pytest.param("ccjin", ["proven"], "jin = 0", "team", False, id="proven"),
+    pytest.param("ccjin", ["prove"], "jin = 2", "team", False, id="jin-two"),
+    pytest.param("ccjin", ["prove"], "", "team", False, id="jin-missing"),
+    pytest.param("ccjin", ["prove"], 'jin = "0"', "team", False, id="jin-string"),
+    pytest.param("ccjin", ["prove"], "jin = false", "team", False, id="jin-false"),
+    pytest.param("ccjin", ["prove"], None, "team", False, id="land-not-table"),
+    pytest.param("ccjin", ["prove"], "jin = 0", "unset", False, id="manifest-unset"),
+    pytest.param("ccjin", ["prove"], "jin = 0", "missing", False, id="manifest-missing"),
+    pytest.param("ccjin", ["prove"], "jin = [", "team", False, id="bad-toml"),
+    pytest.param("cargo", ["test"], "jin = 0", "team", False, id="other-tool"),
+])
+def test_jin_off(ports, name, args, land, location, refused):
+    from dan.buildq.slot.jin_off import jin_off
+
+    manifest = ports.home / "example.toml"
+    if location != "unset":
+        ports.env["CODETEAM_MANIFEST"] = str(manifest)
+    if location != "missing":
+        ports.files.write_text(manifest, "land = 1\n" if land is None else f"[land]\n{land}\n")
+    result = jin_off(ports, name, args)
+    if refused:
+        assert isinstance(result, str)
+        assert result.startswith("ccdan slot: ") and "jin = 0" in result
+        assert f"ccjin {args[0]} refused: [land] jin = 0" in result and str(manifest) in result
+        assert "\n" not in result and "\r" not in result
+    else:
+        assert result is None

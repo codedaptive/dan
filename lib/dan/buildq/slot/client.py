@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 
 from dan.buildq.slot.declared_levels import declared_levels
+from dan.buildq.slot.jin_off import jin_off
+from dan.buildq.slot.served import Served
 from dan.buildq.slot.worktree import build_worktree
 from dan.buildq.slot.real_tool import real_tool
 
@@ -113,6 +115,10 @@ def _estimate(ports, name: str, tool: str, args: list[str]) -> float | None:
 
 
 def command(ports, name, args):
+    line = jin_off(ports, name, args)
+    if line:
+        ports.report(line)
+        raise Served(2)
     tool = real_tool(ports, name)
     levels = None
     if name == "ccjin" and subcommand(name, args) == "prove":
