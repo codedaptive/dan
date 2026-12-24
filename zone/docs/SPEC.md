@@ -51,6 +51,30 @@ contract used by landing: `VERB` is `--always`, `DEADLINE_FLAG` is `--deadline`,
 `ccdan slot:`. The invocation and exit behavior are described under
 `bin/codeteam-slot` below.
 
+### Shared path and model helpers
+
+- `dan.paths.nested_test_file.is_nested_test(path, skip_dirs=frozenset())`
+  accepts a slash-separated path only when it has a folder, its filename matches
+  `test_*.py` or `*_test.py` case-sensitively, and no folder begins with `.`
+  or belongs to `skip_dirs`.
+- `dan.paths.held_ticket.held_ticket(env, q, files, proc, pid, read_table)`
+  returns the named running job only when its ticket is a bare name, its holder
+  is the caller or an ancestor, and the holder is alive with the recorded start
+  bound; otherwise it returns `None`. It reads `CODETEAM_SLOT_TICKET` before
+  `CODETEAM_BUILDQ_TICKET`; `CODETEAM_SLOT_HELD` alone grants no turn.
+  `dan.paths.pid_started.pid_started` uses a slot's submitted time, or a
+  non-fallback run's started time plus `RUN_STAMP_SLACK` (one second); a
+  fallback run or a missing or nonnumeric stamp gives `None`.
+  `dan.paths.runs_under.runs_under` follows the supplied process table and
+  refuses an invalid ancestor before reading it. `dan.paths.ticket_env.TicketEnv`
+  names these environment variables. Zone test child environments retain
+  `CODETEAM_SLOT_TICKET` as well as `CODETEAM_BUILDQ_TICKET`.
+- `dan.model.plugin_install_path.plugin_install_path(record_text, plugin)`
+  reads the installed-plugins record and returns the first non-empty string
+  `installPath` in an entry under a key whose part before `@` equals the
+  plugin name. It skips non-list values and non-object entries; malformed or
+  missing records and no matching path return `None`.
+
 ### Lane edit rules in `dan.paths.walls`
 
 The one rule for "what may this lane edit", with one exception, SPEC v5.5 §18 item 2: a generated file the lane's v5.5
