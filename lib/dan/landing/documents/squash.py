@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from dan.landing.approval.storage import drop_approval
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.shared.commands import REFUSED, die
 from dan.ports.landing import LandingPorts
@@ -58,6 +57,8 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
     approval (drop_approval) when the rule refuses it; exit 5
     with nothing approved or withdrawn when the request's squash moved before its approval; exit 1 for a ccwuji
     refusal."""
+    from dan.landing.approval.storage import drop_approval
+
     require_v55(ports, "docs-land", team)
     rec = team.wo(a.wo)
     if rec.get("zone") != "orc" or rec.get("goal") or rec.get("done"):
