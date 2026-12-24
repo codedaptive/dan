@@ -11,7 +11,8 @@ zone/docs/SPEC.md, "Kinds in zit and G9": `test_folders` lists each zone root ho
 `Cargo.toml` or `pyproject.toml`, followed by every direct child folder holding a git-tracked one, in name order,
 once each. Deeper folders, untracked build files and `skip_tests` children stay out. This replaces "each zone root of
 a two-port kit followed by its `rust/` crate". The name `nested_crate_root` is removed, since no code defines it.
-Land's squash carries the rewrite of zone/docs/SPEC.md:2352-2354.
+The docs seat rewrites zone/docs/SPEC.md:2352-2354 after land's squash publishes (SPEC v5.5 §26), from land's
+handed-back wording.
 
 ## Why
 
