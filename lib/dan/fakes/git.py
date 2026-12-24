@@ -336,7 +336,10 @@ class FakeGit:
         return [p for p in w.files if p not in w.index and selected(p, paths)
                 and (include_ignored or not self.ignored(repo, p))]
 
-    def files(self, repo, *, untracked=False, paths=()):
+    def files(self, repo, *, untracked=False, paths=(), literal=False):
+        if literal:
+            return [p for p in self.files(repo, untracked=untracked)
+                    if not paths or any(p == s or p.startswith(s.rstrip("/") + "/") for s in paths)]
         if untracked:
             return sorted(self._untracked(repo, paths))
         return sorted(p for p in self.working(repo).index if selected(p, paths))
