@@ -2,6 +2,7 @@
 """Exact decisions and both output streams of the pre-move shell cases at 2c57c60e3."""
 import json
 import time
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,34 @@ def test_zone_decision(setup, row):
         assert "error_fail_open" not in files.read_text(ctx.LOG)
 
 
+@pytest.mark.parametrize("pattern,paths,expected", [
+    pytest.param(
+        "/home/devlop/team-y/**/*.md",
+        ["/home/devlop/team-y/team/ledger/a.md", "/home/devlop/team-y/team/ledger/b.md"],
+        (2, "", "Zone guard: reading `/home/devlop/team-y/**/*.md`: matches more than 1 files\n"),
+        id="team-tree-no-word",
+    ),
+])
+def test_memory_read_glob_cap(monkeypatch, pattern, paths, expected):
+    monkeypatch.setattr(import_module("dan.hooks.words.glob_matches"), "GLOB_CAP", 1)
+    manifest = "/home/devlop/team-x/team/manifest.toml"
+    event = {"tool_name": "Bash", "tool_input": {"command": f"cat {pattern}"}, "cwd": "/home"}
+    ctx = Session(**hook_inputs({
+        "HOME": "/home", "CODETEAM_HOME": "/dan", "CODETEAM_MANIFEST": manifest,
+        "CODETEAM_SESSION": "skippy", "CLAUDE_CODE_TMPDIR": "/home/devlop/team-x/design/Skippy/scratchpad",
+    }, json.dumps(event)))
+    populate(ctx.ports.files, [], {
+        manifest: 'product = "x"\nworktree_root = "/home/devlop/team-x"\n',
+        **{path: "content\n" for path in paths},
+    }, {})
+    status = 0
+    try:
+        main(ctx, "pretool")
+    except SystemExit as error:
+        status = error.code
+    assert (status, ctx.stdout.getvalue(), ctx.stderr.getvalue()) == expected
+
+
 @pytest.mark.parametrize("lane", [False, True], ids=["packages", "lane"])
 @pytest.mark.parametrize("failure", [RuntimeError("store down"), TeamMemoryError("store down")],
                          ids=["runtime-error", "team-memory-error"])
@@ -79,7 +108,31 @@ def test_memory_tool_check_raises(lane, failure):
     )
 
 
-def test_old_handoff_lookup_raises():
+@pytest.mark.parametrize("seats,lookup_raises,expected", [
+    pytest.param(
+        [{"key": "hooks", "display": "Hooks", "home": "/home/devlop/team-x/workcrews/hooks"}], True,
+        "`/home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md` is an old handoff file, "
+        "and no seat of this team has `hooks` as its home, so the zone guard refuses it (herdr-core §10.8.3)",
+        id="lookup-raises",
+    ),
+    pytest.param(
+        [], False,
+        "`/home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md` is an old handoff file, "
+        "and no seat of this team has `hooks` as its home, so the zone guard refuses it (herdr-core §10.8.3)",
+        id="no-seat",
+    ),
+    pytest.param(
+        [{"key": "hooks", "display": "Hooks", "home": None}], False,
+        "`/home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md` is an old handoff file, "
+        "and no seat of this team has `hooks` as its home, so the zone guard refuses it (herdr-core §10.8.3)",
+        id="no-home",
+    ),
+    pytest.param(
+        [{"key": "hooks", "display": "Hooks", "home": "/home/devlop/team-X/WorkCrews/Hooks"}], False, None,
+        id="home-different-case",
+    ),
+])
+def test_old_handoff_seat(seats, lookup_raises, expected):
     class UnavailableTeam:
         def session(self, name: str):
             raise RuntimeError("team lookup failed")
@@ -91,12 +144,9 @@ def test_old_handoff_lookup_raises():
         "CODETEAM_MANIFEST": manifest,
         "CODETEAM_SESSION": "skippy",
         "CLAUDE_CODE_TMPDIR": "/home/devlop/team-x/design/Skippy/scratchpad",
-    }, memory_grants=["repo handoff read target=hooks"],
-        seats=[{"key": "hooks", "display": "Hooks", "home": "/home/devlop/team-x/workcrews/hooks"}]))
+    }, memory_grants=["repo handoff read target=hooks"], seats=seats))
     populate(ctx.ports.files, [], {manifest: 'product = "x"\nworktree_root = "/home/devlop/team-x"\n'}, {})
-    ctx.ports.team = UnavailableTeam()
+    if lookup_raises:
+        ctx.ports.team = UnavailableTeam()
     path = "/home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md"
-    assert memory_file_refusal(ctx, path, "read") == (
-        f"`{path}` is an old handoff file, and no seat of this team has `hooks` as its home, "
-        "so the zone guard refuses it (herdr-core §10.8.3)"
-    )
+    assert memory_file_refusal(ctx, path, "read") == expected

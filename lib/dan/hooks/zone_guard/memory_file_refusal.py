@@ -17,8 +17,10 @@ def _old_handoff(ctx: Session, path: str, name: str) -> tuple[str, str]:
     unknown = ("old-handoff", name)
     try:
         session = ctx.ports.team.session(name)
-        home = getattr(session, "home", None)
-        if session is None or home is None:
+        if session is None:
+            return unknown
+        home = session.home
+        if home is None:
             return unknown
         if str(ctx.resolved(home)).casefold() != str(ctx.resolved(Path(path).parents[2])).casefold():
             return unknown

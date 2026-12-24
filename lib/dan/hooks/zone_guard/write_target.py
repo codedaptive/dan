@@ -1,8 +1,7 @@
 import os
 
-from dan.hooks.words.brace_words import brace_words
-
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.brace_targets import brace_targets
 from dan.hooks.zone_guard.expand_target import expand_target
 from dan.hooks.words.glob_matches import glob_matches
 from dan.hooks.zone_guard.glob_names_allow_list import glob_names_allow_list
@@ -28,20 +27,22 @@ def write_target(ctx, path, cwd, how):
     if not path or path.startswith("-") or path in _STREAMS:
         return []
     if ctx.ORC_ZONE:
-        if "\0" in path:   # a word left out below never reaches resolve(), whose ValueError refuses the rest
-            raise ValueError(f"{how} {path!r}: a path holding a NUL byte")
-        # The shell runs a substitution to find the file; segments split an unquoted `$(` at the `(`, leaving a bare `$`.
-        if "$(" in path or "`" in path or path.endswith("$"):
-            deny(f"{how} `{path}`: the guard cannot read a path a command substitution gives; {_UNREAD}")
-        words = [known for word in brace_words(path) or [path] if (known := expand_target(ctx, word)) is not None]
-        return words + literal_paths(ctx, path, cwd)
-    words = brace_words(path)
-    if words is None:
+        return _orc_paths(ctx, path, how) + literal_paths(ctx, path, cwd)
+    targets = brace_targets(ctx, path)
+    if targets is None:
         deny(f"{how} `{path}`: braces that expand to too many words to judge, any of which could be the list; {_LIST}")
-    return [p for word in words for p in _lane_paths(ctx, word, cwd, how)] + literal_paths(ctx, path, cwd)
+    return [p for word, known in targets for p in _lane_paths(ctx, word, known, cwd, how)] + literal_paths(ctx, path, cwd)
 
 
-def _lane_paths(ctx, word, cwd, how):
+def _orc_paths(ctx, path, how):
+    if "\0" in path:
+        raise ValueError(f"{how} {path!r}: a path holding a NUL byte")
+    if "$(" in path or "`" in path or path.endswith("$"):
+        deny(f"{how} `{path}`: the guard cannot read a path a command substitution gives; {_UNREAD}")
+    return [known for _, known in brace_targets(ctx, path) or [(path, expand_target(ctx, path))] if known is not None]
+
+
+def _lane_paths(ctx, word, known, cwd, how):
     """The paths a lane's brace-free write word `word` names, or a refusal, the first of: `$` or a backtick in a word
     whose last part is named as the list (guard-allow.toml, case-folded), whether or not it expands, since an
     expanded HOME may not be the one the shell sees (Orc #14963); a backtick, or a `$` still there after
@@ -53,7 +54,6 @@ def _lane_paths(ctx, word, cwd, how):
     with cwd unknown comes back as written, and check_write refuses it (Orc #15525)."""
     if ("$" in word or "`" in word) and os.path.basename(word.rstrip("/")).casefold() == "guard-allow.toml":
         deny(f"{how} `{word}`: a path holding `$` or a backtick named as the team's allow list may be the list; {_LIST}")
-    known = expand_target(ctx, word)
     if known is None or "`" in known:
         deny(f"{how} `{word}`: the guard cannot read this word (a variable it does not know, or a command it would "
              f"have to run); {_UNREAD}")

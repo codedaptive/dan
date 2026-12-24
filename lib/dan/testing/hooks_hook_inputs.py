@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,17 +8,7 @@ from dan.fakes.git import FakeGit
 from dan.fakes.hook_team import FakeHookTeam
 from dan.fakes.proc import FakeProc
 from dan.fakes.team_memory import FakeTeamMemory
-
-
-@dataclass(frozen=True)
-class _Seat:
-    key: str
-    display: str
-    home: Path | None
-    agent: str = ""
-
-    def answers(self, name: str) -> bool:
-        return name in (self.key, self.display, self.agent) or name.lower() == self.display.lower()
+from dan.model.team import Session
 
 
 def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None, memory_grants=(), seats=()):
@@ -40,7 +29,8 @@ def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None, memory_gr
     git = FakeGit(clock)
     env = {"HOME": "/home", **(env or {})}
     team = FakeHookTeam(
-        _Seat(seat["key"], seat["display"], Path(seat["home"]) if seat["home"] is not None else None)
+        Session(seat["key"], seat["display"], "lane", "", Path(root),
+                home=Path(seat["home"]) if seat["home"] is not None else None)
         for seat in seats
     )
     ports = SimpleNamespace(clock=clock, files=files, proc=FakeProc(clock, cwd=cwd, env=env), git=git, guarded=git,

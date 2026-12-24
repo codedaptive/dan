@@ -95,8 +95,8 @@ _RUNNERS = {
 }
 
 
-def _refuse(ctx, label, cwd, words):
-    if not refuse_direct_run(ctx, cwd, words):
+def _refuse(ctx, label, cwd, words, envs):
+    if not refuse_direct_run(ctx, cwd, words, envs.values()):
         deny(f"{PKG_ROUTE}`{label}` runs tests outside ccjin; run `make zone-test-one DIR=<package>`")
 
 
@@ -106,12 +106,12 @@ def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str
     cmd = os.path.basename(words[0])
     if ((cmd == "ccjin" and _first_is(words[1:], "run"))
             or (cmd == "cargo" and _first_is(words[1:], "bench", _CARGO_VALUED))):
-        refuse_direct_run(ctx, cwd, words)
+        refuse_direct_run(ctx, cwd, words, envs.values())
         return None
     if cmd == "parallel":
         lines = parallel_command(words[1:], packages_only)
         if lines is None:
-            _refuse(ctx, "parallel", None, words)
+            _refuse(ctx, "parallel", None, words, envs)
             return None
         for line in lines:
             check_command(ctx, line, cwd, True, envs)
@@ -122,5 +122,5 @@ def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str
     runner = _RUNNERS.get(cmd) or (_python if cmd.startswith("python") else None)
     label = launched or (runner(cmd, words[1:]) if runner else None)
     if label:
-        _refuse(ctx, label, cwd, words)
+        _refuse(ctx, label, cwd, words, envs)
     return None

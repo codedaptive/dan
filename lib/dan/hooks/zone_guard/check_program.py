@@ -28,7 +28,7 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
     if ctx.LANE:
         tests_via_jin_refusal(ctx, words, cwd, shell_vars, packages_only)
     if (active(ctx) and not packages_only) or (ctx.LANE and jin_team(ctx)):
-        check_test_route(ctx, words, cwd)
+        check_test_route(ctx, words, cwd, shell_vars)
     if cmd in PACKAGE_MANAGERS:
         check_package_manager(ctx, words, cwd, envs)
     elif cmd == "eval":

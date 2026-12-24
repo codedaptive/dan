@@ -87,6 +87,15 @@ def test_notice(session, moot):
     pytest.param("live", "cargo test -C{other}/../work", False, True, "allowed", id="short-cargo-inside"),
     pytest.param("live", "python3 -m pytest -c../work/x.ini", False, True, "allowed", id="short-pytest-relative-inside"),
     pytest.param("live", "python3 -m pytest tests/x.py", False, True, "allowed", id="review-pytest-relative-inside"),
+    pytest.param("live", "cargo test link/x", False, True, "denied", id="cargo-relative-symlink-outside"),
+    pytest.param("live", "cargo test sub/x", False, True, "allowed", id="cargo-relative-inside"),
+    pytest.param("live", "python3 -m pytest -c+{other}/x.ini", False, True, "denied", id="pytest-plus-option-outside"),
+    pytest.param("live", "cargo test -/", False, True, "denied", id="short-slash-root"),
+    pytest.param("live", "python3 -m pytest -c+../work/x.ini", False, True, "allowed", id="pytest-plus-option-inside"),
+    pytest.param("live", "cargo test -W-L{other}", False, True, "denied", id="cargo-chained-option-outside"),
+    pytest.param("live", "cargo test -W-L../work", False, True, "allowed", id="cargo-chained-option-inside"),
+    pytest.param("live", "VAR={other} cargo test", False, True, "denied", id="cargo-env-outside"),
+    pytest.param("live", "FOO=1 cargo test", False, True, "allowed", id="cargo-env-scalar"),
     pytest.param("live", "parallel ::: 'echo hi'", False, True, "refused", id="review-parallel-unreadable"),
     pytest.param("live", "make zone-test", False, True, "coordinator", id="review-zone-test-subagent"),
     pytest.param("other", "cargo test", False, True, "denied", id="R3-other-folder"),
@@ -102,6 +111,8 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
     session.ports.clock.wall_ns = int(datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp() * 1_000_000_000)
     session.ports.files.ensure_folder(records)
     session.ports.files.ensure_folder(folder / "sub")
+    session.ports.files.ensure_folder(tmp_path / "other")
+    session.ports.files.symlink(folder / "link", tmp_path / "other")
     session.cwd = str(folder / "sub" if subfolder else folder)
     if expected == "coordinator":
         session.state.AGENT_ID = "subagent"
@@ -113,7 +124,11 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
         session.ports.files.write_text(records / "x.toml", f'folder = "{target}"\ntool = "ccjin"\n'
                                       f'reason = "blocked"\nby = "orc"\nwritten = {written}\nexpires = {expires}\n')
     try:
-        judge(session, command.format(other=shlex.quote(str(tmp_path / "other"))))
+        formatted = command.format(other=shlex.quote(str(tmp_path / "other")))
+        if "=" in command.split()[0]:
+            session.check_command(session, formatted, session.cwd)
+        else:
+            judge(session, formatted)
         refusal = None
     except Denied as error:
         refusal = str(error)

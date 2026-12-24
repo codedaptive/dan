@@ -1,33 +1,30 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from string import ascii_letters
 import re
 import tomllib
 
-from dan.hooks.words.brace_words import brace_words
-from dan.hooks.zone_guard.expand_target import expand_target
+from dan.hooks.zone_guard.brace_targets import brace_targets
 from dan.hooks.zone_guard.hand_step_folder import hand_step_folder
 from dan.hooks.zone_guard.resolve import resolve
+from dan.hooks.zone_guard.short_option_values import short_option_values
 
 
 def _run_words(ctx, words):
     for word in words:
-        variants = brace_words(word)
-        if variants is None:
+        targets = brace_targets(ctx, word)
+        if targets is None:
             raise ValueError("too many brace expansions")
-        for variant in variants:
-            expanded = expand_target(ctx, variant)
+        for _, expanded in targets:
             if expanded is None or "`" in expanded:
                 raise ValueError("unknown run argument")
             yield expanded
-        if word not in variants or "$" in word:
+        if "$" in word or all(part != word for part, _ in targets):
             yield word
 
 
 def _option_values(word):
     yield word
-    if word.startswith("-") and not word.startswith("--"):
-        yield word[1:].lstrip(ascii_letters)
+    yield from short_option_values(word)
 
 
 def _candidates(word):
@@ -44,8 +41,7 @@ def _run_paths(ctx, cwd, words):
     paths = [Path(resolve(ctx, cwd, ctx.cwd))]
     for word in _run_words(ctx, words):
         for value in _candidates(word):
-            if value.startswith(("/", "~")) or ".." in value:
-                paths.append(Path(resolve(ctx, value, cwd)))
+            paths.append(Path(resolve(ctx, value, cwd)))
     return paths
 
 

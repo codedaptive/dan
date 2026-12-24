@@ -67,7 +67,7 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only, judge writes against workshop and request docs protections instead of lane rules.
     envs is the VAR=value environment `cmd` inherits from the segment that runs
-    it: it reaches the package-manager check, under each segment's own prefix (which wins). handed is the prefix that
+    it, under each segment's own prefix (which wins). handed is the prefix that
     segment hands `cmd`'s commands (handed_prefix: the VAR= and unknown wrapper option of an env -C or sudo -D, a line
     it runs through env -S, sudo/doas -s, sudo -i, a shell's -c or a runner, or an eval): every other check sees it
     under each segment's own prefix (which wins). stdin and process are what patch and git apply read from the segment

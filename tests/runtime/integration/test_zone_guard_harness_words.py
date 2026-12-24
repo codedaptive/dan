@@ -6,6 +6,7 @@ import shlex
 
 import pytest
 
+from dan.adapters.files import LocalFiles
 from test_zone_guard_run_hook import run_hook
 
 
@@ -133,3 +134,25 @@ def test_harness_literal_brace_directory(harness, command, link, expected):
     else:
         literal.mkdir()
     assert guard_decision(harness, command) == expected
+
+
+@pytest.mark.parametrize("protected,expected", [
+    pytest.param(True, "deny", id="link-parent-harness"),
+    pytest.param(False, "allow", id="link-parent-outside"),
+])
+def test_harness_symlink_parent_write(harness, protected, expected):
+    paths, env = harness
+    target = (paths["R"] if protected else paths["O"]) / "deep"
+    target.mkdir()
+    link = paths["O"] / "a"
+    link.symlink_to(target, target_is_directory=True)
+    try:
+        result = run_hook(HOOK, input=json.dumps({
+            "tool_name": "Bash", "tool_input": {"command": "touch a/../x"}, "cwd": str(paths["O"]),
+        }), env=env, configure=lambda ctx: setattr(ctx.ports, "files", LocalFiles()))
+        assert result.returncode == 0
+        output = json.loads(result.stdout) if result.stdout.strip() else {}
+        assert output.get("hookSpecificOutput", {}).get("permissionDecision", "allow") == expected
+    finally:
+        link.unlink()
+        target.rmdir()

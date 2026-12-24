@@ -1,4 +1,6 @@
 """Jin settings for one hook event."""
+from collections.abc import Iterable
+
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.hand_step_folder import hand_step_folder
@@ -14,10 +16,10 @@ def jin_team(ctx) -> bool:
     return uses_jin(cached_manifest(ctx), strict=True)
 
 
-def refuse_direct_run(ctx, cwd: str | None, words: list[str]) -> bool:
+def refuse_direct_run(ctx, cwd: str | None, words: list[str], env_values: Iterable[str] = ()) -> bool:
     if not jin_team(ctx):
         return False
-    if hand_step_live(ctx, cwd, words):
+    if hand_step_live(ctx, cwd, [*words, *env_values]):
         return True
     folder = hand_step_folder(ctx) or "<team home>/team/hand-steps"
     deny(PKG_ROUTE + f"Run tests only through {PROVE}. A rule-2 hand step lifts this for one folder: "

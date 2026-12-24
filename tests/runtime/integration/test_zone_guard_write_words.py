@@ -7,8 +7,10 @@ import shlex
 
 import pytest
 
+from dan.adapters.files import LocalFiles
 from dan.hooks.session import Session
 from dan.hooks.words.glob_matches import glob_matches
+from dan.hooks.zone_guard.decide import decide
 from dan.testing.hooks import hook_inputs
 from test_zone_guard_run_hook import run_hook
 
@@ -251,6 +253,34 @@ def test_decide_literal_brace_write_words(guard, folder_kind, command, allowed):
         (cwd / "{a,b}").mkdir()
 
     result = decide("Bash", {"command": command}, str(cwd))
+    if allowed:
+        assert result is None
+    else:
+        assert isinstance(result, str) and str(other) in result
+
+
+@pytest.mark.parametrize("command,allowed", [
+    pytest.param("echo x > a/dir-link/../x", False, id="redirect-outside"),
+    pytest.param("echo x > a/dir-link/../x", True, id="redirect-inside"),
+    pytest.param("tee a/dir-link/../x", False, id="tee-outside"),
+    pytest.param("tee a/dir-link/../x", True, id="tee-inside"),
+    pytest.param("cp source.txt a/dir-link/../x", False, id="copy-outside"),
+    pytest.param("cp source.txt a/dir-link/../x", True, id="copy-inside"),
+    pytest.param("touch a/dir-link/../x", False, id="touch-outside"),
+    pytest.param("touch a/dir-link/../x", True, id="touch-inside"),
+])
+def test_decide_symlink_parent_write_words(guard, command, allowed):
+    cwd, other = guard.a, guard.b
+    guard.allow_file.write_text('[AKit]\nwrite = []\n')
+    (cwd / "a").mkdir()
+    (cwd / "source.txt").write_text("x")
+    target = (cwd if allowed else other) / "deep"
+    target.mkdir()
+    (cwd / "a/dir-link").symlink_to(target, target_is_directory=True)
+
+    inputs = hook_inputs(dict(os.environ), cwd=str(cwd))
+    inputs["ports"].files = LocalFiles()
+    result = decide(Session(**inputs), "Bash", {"command": command}, str(cwd))
     if allowed:
         assert result is None
     else:

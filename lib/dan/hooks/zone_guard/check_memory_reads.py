@@ -8,6 +8,7 @@ from dan.hooks.words.glob_matches import glob_matches
 from dan.hooks.zone_guard.memory_file_refusal import memory_file_refusal
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.session_value import session_value
+from dan.hooks.zone_guard.short_option_values import short_option_values
 
 
 def _candidates(word):
@@ -15,8 +16,7 @@ def _candidates(word):
     for i, char in enumerate(word):
         if char == "=":
             yield word[i + 1:]
-    if word.startswith("-") and not word.startswith("--") and len(word) > 2:
-        yield word[2:]
+    yield from short_option_values(word)
 
 
 def _unreadable(ctx, part):

@@ -7,7 +7,7 @@ from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_seat import docs_seat
-from dan.hooks.zone_guard.expand_target import expand_target
+from dan.hooks.zone_guard.brace_targets import brace_targets
 from dan.hooks.zone_guard.manifest_table import manifest_table
 from dan.hooks.zone_guard.repo_layout import LAYOUT_FILE
 from dan.hooks.zone_guard.resolve import resolve
@@ -29,15 +29,19 @@ def _read(ctx, known, cwd, git):
     return [resolve(ctx, path, cwd) for path in matches]
 
 
+def _session_targets(ctx, word, line):
+    parts = brace_words(word)
+    return None if parts is None else [(part, session_value(ctx, part, line)) for part in parts]
+
+
 def workshop_word_paths(ctx, word: str, cwd: str | None, *, git: bool, destructive: bool,
                         line: str | None = None) -> list[str]:
-    parts = brace_words(word)
-    if parts is None:
+    targets = brace_targets(ctx, word) if line is None else _session_targets(ctx, word, line)
+    if targets is None:
         _refuse_unresolved(ctx, word, cwd)
         return []
     paths = []
-    for part in parts:
-        known = expand_target(ctx, part) if line is None else session_value(ctx, part, line)
+    for part, known in targets:
         result = _read(ctx, known, cwd, git)
         if isinstance(result, list):
             paths.extend(result)

@@ -1,6 +1,7 @@
 import os
 
 from dan.hooks.words.brace_words import brace_words
+from dan.hooks.zone_guard.brace_targets import brace_targets
 from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.zone_guard.copy_destination import copy_destination
 from dan.hooks.zone_guard.expand_target import expand_target
@@ -27,8 +28,7 @@ def _spread(ctx, words, cwd):
     pattern, so check_write judges it at every file it matches, whichever of them the shell makes the destination."""
     spread = []
     for i, word in enumerate(words):
-        for w in brace_words(word) or [word]:
-            known = expand_target(ctx, w)
+        for w, known in brace_targets(ctx, word) or [(word, expand_target(ctx, word))]:
             matches = None if i == len(words) - 1 or known is None else glob_matches(ctx, known, cwd)
             spread += matches if isinstance(matches, list) and matches else [w]
     return spread
