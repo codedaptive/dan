@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -290,6 +291,36 @@ def test_background_output(processes):
     assert processes.proc.wait(pid) == 9
     join(5)
     assert lines == [processes.folder.encode() + b"\n", b"x\n", b"line\n", b"diagnostic\n"]
+
+
+@pytest.mark.parametrize("processes,mode", [
+    pytest.param("adapter", "normal", id="adapter-normal"),
+    pytest.param("adapter", "exception", id="adapter-exception"),
+    pytest.param("fake", "normal", id="fake-normal"),
+    pytest.param("fake", "exception", id="fake-exception"),
+], indirect=["processes"])
+def test_held_signals(processes, mode):
+    signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGUSR1)
+    original = signal.pthread_sigmask(signal.SIG_UNBLOCK, signals) if processes.real else None
+    try:
+        previous = set(processes.blocked())
+        with processes.proc.held_signals((signal.SIGUSR1,)):
+            outer = previous | {signal.SIGUSR1}
+            assert set(processes.blocked()) == outer
+            with pytest.raises(RuntimeError) if mode == "exception" else nullcontext():
+                with processes.proc.held_signals((signal.SIGTERM, signal.SIGHUP)):
+                    held = outer | {signal.SIGTERM, signal.SIGHUP}
+                    assert set(processes.blocked()) == held
+                    with processes.proc.held_signals((signal.SIGINT,)):
+                        assert set(processes.blocked()) == held | {signal.SIGINT}
+                    assert set(processes.blocked()) == held
+                    if mode == "exception":
+                        raise RuntimeError("inside scope")
+            assert set(processes.blocked()) == outer
+        assert set(processes.blocked()) == previous
+    finally:
+        if processes.real:
+            signal.pthread_sigmask(signal.SIG_SETMASK, original)
 
 
 @pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP, signal.SIGINT], ids=["term", "hup", "int"])
