@@ -4,13 +4,14 @@ import shlex
 from collections.abc import Mapping
 from pathlib import Path
 from dan.paths.env_name import env_name
+from dan.paths.env_prefix import env_prefix
 from dan.paths.moves import folder_kind
 from dan.testsel.kinds import KIND_OPTION
 
 
-_TEST_GROUP = "CODETEAM_TEST_GROUP"
-_OWNS = "CODETEAM_OWNS"
-_PREFIX = env_name("CODETEAM_")
+_TEST_GROUP = env_name("CODETEAM_TEST_GROUP")
+_OWNS = env_name("CODETEAM_OWNS")
+_STRIP = (env_prefix(), env_name("CODETEAM_"), "HERDR_")
 GROUP_EXPANSION = re.compile(r"\$\{?(?:" + re.escape(_TEST_GROUP) + r"|GROUP)\b")
 
 
@@ -52,7 +53,7 @@ DROP = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR", "PYTEST_ADDO
 
 def child_environment(environ: Mapping[str, str]) -> dict[str, str]:
     return {k: v for k, v in environ.items()
-            if k not in DROP and (k in KEEP or not k.startswith((_PREFIX, "HERDR_")))}
+            if k not in DROP and (k in KEEP or not k.startswith(_STRIP))}
 
 
 def child_command(environ: Mapping[str, str], py: str, group: str, kinds: bool, *, kind_runner, emit) -> tuple[list[str], dict[str, str]]:
