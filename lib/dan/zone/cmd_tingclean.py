@@ -5,15 +5,16 @@ from pathlib import Path
 from dan.model.errors import GitError, ProcessError
 from dan.model.process import Result
 from dan.zone.check_idle_ting_store import check_idle_ting_store
+from dan.zone.check_index_files import check_index_files
 from dan.zone.check_quiesced import check_quiesced
 from dan.zone.check_reopened import check_reopened
 from dan.zone.check_ting_registered import check_ting_registered
+from dan.zone.check_ting_schema import check_ting_schema
+from dan.zone.check_unchanged import check_unchanged
 from dan.zone.check_writer_record import UNREADABLE, check_writer_record
-from dan.zone.storage import children, is_dir
 
 WAIT_SECONDS = 10
 POLL_SECONDS = 0.2
-DISPOSABLE = ("ccting.db", "ccting.db-shm", "ccting.db-wal", "writer.pid")
 IGNORE_HEADER = "# Ting data files"
 
 
@@ -25,26 +26,28 @@ def cmd_tingclean(args, *, ports) -> int:
         index = root / ".ccting"
         if ports.files.is_link(index):
             return _fail(f"{index} is a symlink; nothing removed")
-        files = _disposable(index, ports)
-        if not files:
+        snapshot = check_index_files(index, ports)
+        if not snapshot:
             print(f"tingclean: 0 bytes reclaimed from {index}")
             return 0
         recorded = "writer.pid" in ports.files.list_folder(index)
-        refusal = (_unproven(root, index, files, recorded, ports) or _base_clone(root, ports)
-                   or check_quiesced(root, ports) or check_ting_registered(root, ccting, ports)
-                   or _project_remove(root, ccting, ports))
+        refusal = (_unproven(root, index, snapshot, recorded, ports) or _base_clone(root, ports)
+                   or check_quiesced(root, ports) or (recorded and check_ting_schema(root, index, ports))
+                   or check_ting_registered(root, ccting, ports) or _project_remove(root, ccting, ports))
     except GitError as error:
         return _fail(str(error).strip())
     if refusal:
         return _fail(refusal)
-    files = _disposable(index, ports)
-    refusal = (recorded and _wait_for_writer(root, index, ports)) or check_reopened(index, files, ports)
+    refusal = ((recorded and _wait_for_writer(root, index, ports))
+               or check_reopened(index, check_index_files(index, ports), ports)
+               or check_unchanged(root, index, snapshot, ports))
     if refusal:
         return _fail(f"{refusal}; {root} is no longer registered with Ting: register it again with the kind and "
                      "base it had before trying again")
-    size = sum(ports.files.info(path, follow=False).size for path in files)
-    for path in files:
+    unchanged = dict(check_index_files(index, ports).items() & snapshot.items())
+    for path in unchanged:
         ports.files.remove(path)
+    size = sum(size for _, size, _ in unchanged.values())
     print(f"tingclean: {size} bytes reclaimed from {index}")
     return 0
 
@@ -128,9 +131,3 @@ def _is_regular(path, ports):
         return ports.files.info(path, follow=False).is_file
     except OSError:
         return False
-
-
-def _disposable(index, ports):
-    if not is_dir(index, ports=ports):
-        return []
-    return [path for path in children(index, ports=ports) if path.name in DISPOSABLE and _is_regular(path, ports)]
