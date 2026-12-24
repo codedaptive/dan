@@ -26,13 +26,14 @@ def test_backup_remote(team_values, create, repo_exists, shared_files):
     assert not ports.proc.processes
 
 
-@pytest.mark.parametrize("mirror_remote, expected", [
-    pytest.param("", "/Volumes/ColdStorage/backups/ting-backup.git", id="blank"),
+@pytest.mark.parametrize("mirror_remote, host, expected", [
+    pytest.param("", b"omega.local\n", "/Volumes/ColdStorage/backups/ting-backup.git", id="blank"),
+    pytest.param("", b"alpha\n", "omega:/Volumes/ColdStorage/backups/ting-backup.git", id="ssh"),
 ])
-def test_backup_remote_default(mirror_remote, expected, shared_files):
+def test_backup_remote_default(mirror_remote, host, expected, shared_files):
     ports = runtime_ports(shared_files)
     ports.proc.programs["git"] = lambda request: (0, Result(0, b"git@github.com:o/ting.git\n"))
-    ports.proc.programs["hostname"] = lambda request: (0, Result(0, b"omega.local\n"))
+    ports.proc.programs["hostname"] = lambda request: (0, Result(0, host))
     ports.files.ensure_folder(Path("/repo"))
     ports.files.ensure_folder(Path("/Volumes/ColdStorage/backups/ting-backup.git"))
     team = SimpleNamespace(repo=Path("/repo"), mirror_remote=mirror_remote)
