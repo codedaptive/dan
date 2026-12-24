@@ -107,25 +107,28 @@ def test_refresh_with(wire, ccwuji_case, partners, answer, expected):
     assert calls == [([wire.binary, *args], folder)]
 
 
-@pytest.mark.parametrize("outcome,extra,expected", [
-    ("released", {"base": "a1b2c3", "from": "d4e5f6", "to": "789abc"},
-     ReleaseResult("released", "a1b2c3", "d4e5f6", "789abc")),
-    ("not-on-partners", {}, ReleaseResult("not-on-partners", None, None, None)),
-    ("refused", {}, None),
+@pytest.mark.parametrize("case", [
+    pytest.param({"outcome": "released", "extra": {"base": "a1b2c3", "from": "d4e5f6", "to": "789abc"},
+                  "expected": ReleaseResult("released", "a1b2c3", "d4e5f6", "789abc")}, id="released"),
+    pytest.param({"outcome": "not-on-partners", "extra": {},
+                  "expected": ReleaseResult("not-on-partners", None, None, None)}, id="not-on-partners"),
+    pytest.param({"outcome": "refused", "extra": {}}, id="refused"),
 ])
-def test_release_folder(wire, ccwuji_case, outcome, extra, expected):
+def test_release_folder(wire, ccwuji_case, case):
     repo, calls, answers, run = ccwuji_case
     folder = repo / "request"
     wire.files.ensure_folder(folder)
     args = ("folder", "release", str(folder), "--json", "--actor", "codeteam-land")
-    answer = {"verb": "folder", "ok": outcome != "refused", "outcome": outcome, "files": ["a/file"], **extra}
+    outcome = case["outcome"]
+    answer = {"verb": "folder", "ok": outcome != "refused", "outcome": outcome,
+              "files": ["a/file"], **case["extra"]}
     answers[args] = (3 if outcome == "refused" else 0, json.dumps(answer))
     if outcome == "refused":
         with pytest.raises(JjError) as caught:
             wire(run).release_folder(folder)
-        assert caught.value.answer == answer
+        assert caught.value.answer == {"verb": "folder", "ok": False, "outcome": "refused", "files": ["a/file"]}
     else:
-        assert wire(run).release_folder(folder) == expected
+        assert wire(run).release_folder(folder) == case["expected"]
     assert calls == [([wire.binary, "folder", "release", str(folder), "--json", "--actor", "codeteam-land"], folder)]
 
 
