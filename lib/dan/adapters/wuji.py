@@ -197,8 +197,8 @@ class Wuji:
     def narrow(self, folder, *, wait=True):
         return self.command(["folder", "narrow", str(folder)], folder, wait=wait)
 
-    def need(self, folder, path, *, wait=True):
-        return self.command(["need", path], folder, actor=None, wait=wait)
+    def need(self, folder, paths, *, wait=True):
+        return self.command(["need", *paths], folder, actor=None, wait=wait)
 
     def status(self, folder, *, wait=True):
         return self.command(["status"], folder, actor=None, wait=wait)
