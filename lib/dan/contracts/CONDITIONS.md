@@ -53,7 +53,8 @@
 
 ## Hook team
 
-- The HookTeam contract runs against the program, fake and loop's lightweight `team_hook` — lib/dan/contracts/test_hook_team.py
+- The HookTeam contract runs against the program, fake and loop's lightweight `team_hook` — lib/dan/contracts/program/test_hook_team.py
+- `commands()` defaults `memory_check` to `MemoryCheckTable`, which returns `None` when allowed and a rule text when refused. A test needing a refusal supplies its own seat, seats and access — lib/dan/testing/commands.py
 
 ## Fault log
 

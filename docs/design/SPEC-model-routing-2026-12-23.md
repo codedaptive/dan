@@ -121,8 +121,10 @@ The record of why is ADR 2011.
   for resume. It checks the resolved line, exported environment, inline settings and applicable settings files;
   `settings.local.json` is omitted when the script removes it, and the home settings file is omitted for an isolated
   team. A refused seat keeps its session ID, other selected seats can still launch, and `codeteam launch` exits
-  non-zero. The agy launcher and the other call sites in this section are separate work; in particular, seats started
-  by the loop do not yet receive this runtime launch check.
+  non-zero. The loop checks each seat's fresh or resumed launch line, environment and settings before its start
+  claim. A refused seat is not started and its mail stays queued; the orchestrator is notified once of a refusal
+  other than its own. At a `/model` switch the loop currently checks the transcript model against the Claude harness;
+  background work holds the stop, which the loop retries. The agy launcher and other call sites remain separate work.
 - **The policy is pure code:** the family table and the route check (Appendix A: the route, settings
   and launch checks) go in one pure package, in shared's walls, called by the runtime, the hooks
   and the loop. The agy launcher is an adapter behind the processes port. Appendix B's cases become its unit

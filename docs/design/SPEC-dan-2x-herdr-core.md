@@ -238,7 +238,7 @@ team's folder, and the manifest picks one.
 | `codeteam2 handoff <manifest>` | Writes the calling seat's handoff from standard input. `--read [<seat>]` prints a seat's handoff. | Writing `ledger/reports/handoff.md` by hand, and the handoff entry in moot's journal. |
 | `codeteam2 decide <manifest> <subject> <text> [--by <who>]` | Records the decision on a subject. It replaces the decision already on that subject, which is kept as replaced. | The interim moot fact `decision <team> <subject>`. |
 | `codeteam2 decisions <manifest> [<words>] [--replaced]` | Lists the decisions whose subject holds the words, newest first. `--replaced` adds the replaced ones. | Searching moot's facts. |
-| `codeteam2 milestone-status <manifest> [<text>]` | With text, sets the team's milestone status, replacing it. Without text, prints it. | The interim moot fact on the team's milestone status, in the shape of §10.4. |
+| `codeteam2 milestone-status <manifest> [<text>]` | With text, sets the team's milestone status, replacing it. Without text, prints the date, then ` | ` and who set it when the store keeps who, then the status text on the next line. A MOOT status has no who, so it prints the date alone. | The interim moot fact on the team's milestone status, in the shape of §10.4. |
 
 - Each verb records who called it, from `CODETEAM_SESSION` read through `session_key` (§10.5), as `say` does. A seat writes only its own handoff.
 - `decide` is the name of 1.x's interim verb. If 1.x's verb ships first, 2.x keeps its arguments. It also keeps 1.x's
@@ -290,8 +290,6 @@ team's folder, and the manifest picks one.
 - **Moot's wire:** building a moot `tools/call` request and reading its answer is pure code, in
   `lib/dan/adapters/moot/` (kind `pure`), as hc's decoders are in `lib/dan/adapters/hc/`. Moot's address and headers
   live there too. The post itself stays with each caller, through the `Net` port.
-  - The scheduler's `moot_call` (`lib/dan/scheduler/moot_call.py`) uses it until idle clear goes through the port
-    (§10.5), when that file is deleted.
   - The moot adapter uses it for its own calls. Malformed replies raise `TeamMemoryError` naming the tool and the
     invalid key or field; malformed JSON-RPC envelopes also name the tool.
   - Neither copies it, and it does not go in `lib/dan/ports/`, which holds only interfaces.
@@ -325,7 +323,7 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 | Questions | `<team home>/questions.md` and `questions-closed.md`, as today. The moot adapter uses the same files. | The same files. |
 | A decision | One line in `<team home>/ledger/decisions.md`: `- <subject> \| <date> \| <who> \| <text>`. A replaced line moves to `decisions-replaced.md`, with the date it was replaced. | A fact with the subject `decision <team> <subject>`. A replaced fact is retired, naming what replaced it. |
 | The milestone status | `<team home>/ledger/milestone-status.md`, replaced whole. | A fact with the subject `<team>` and the predicate `milestone status <team>`, the status text as its object, which is Dan 1.x's shape (`codeteam milestone`). The old fact is retired. |
-| A seat's handoff | `<team home>/ledger/handoffs/<seat>.md`, replaced whole. | A memory at `seat/<product>/<seat key>/handoff`, the key that idle clear already uses. |
+| A seat's handoff | `<team home>/ledger/handoffs/<seat>.md`, replaced whole. | A memory at `seat/<product>/<seat key>/handoff`; idle clear passes only the seat key to the port. |
 
 - **One milestone shape for both versions** (creator #4121, Orc #4125). Dan 1.x's `codeteam milestone` already
   files the milestone status as above, so 2.x writes and reads that same fact. A reader that lists a team's records
@@ -354,7 +352,8 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   - The files adapter stamps its own clock and writes the handoff file's first line as UTC time. A first line
     that holds only a date, as files written before this do, reads as 00:00:00 that day.
   - Idle clear counts a seat's handoff as read back when the port returns one written at or after the moment the
-    clear began. It reads only through the port, and never the transcript or a moot memory id.
+    clear began. A handoff stamped in the same second as a clear that began partway through that second does not
+    count. It reads only through the port, and never the transcript or a moot memory id.
 
 ### 10.5 What moves behind the port
 
@@ -387,7 +386,9 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
     `dan.team.team_hook.team_hook(files, manifest)` builds a lightweight `HookTeam` by reading the manifest and
     `<team root>/team/team.json` through `Files`, without opening the full runtime team or writing files. Its sessions
     comprise the orc, every `[[assistants]]` seat (external ones included) and the lanes in `team.json`; it returns
-    the first matching session. An external seat with no `home` or `worktree` has no seat home.
+    the first matching session. Each session's `home` is the seat's home folder, using the same rule as runtime's
+    `session_dir` (staff under `<tier>/<seat>`, lanes under `workcrews/<lane>`); `cwd` is unchanged. An external seat
+    with no `home` or `worktree` has no seat home.
     The orc's working directory is the expanded manifest `repo` when present, otherwise the team root; assistants
     and lanes use the team root. A `team.json` that is not an object with `lanes` is refused.
   - `dan.model.session_key.session_key(environ)` returns the nonempty `CODETEAM_SESSION` value, or `None` when it
@@ -523,7 +524,10 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
 #### 10.8.3 Where it is enforced
 
 - **The verbs.** Each verb finds its caller (`CODETEAM_SESSION`, through `session_key`) and checks the table before it
-  touches a store. A refusal exits non-zero, names the rule, and reads and writes nothing.
+  touches a store. `handoff`, `decide`, `decisions` and `milestone-status` use `CommandPorts.memory_check` with the
+  scope, kind and action; the program binds it to `verb_access` with `~/.codeteam/machine.toml` and the manifest path.
+  Reads need `read` and writes need `read-write`; a read of another seat's handoff passes that seat as `target`.
+  A refusal exits non-zero, names the rule, and reads and writes nothing.
   - **A caller with no seat is refused** (§10.8.2: a caller whose key cannot be found has none). That covers a
     shell with no `CODETEAM_SESSION`. Otherwise any agent could clear the variable and pass.
   - **Program code that acts for a seat** passes that seat's key, as idle clear does for the seat it clears, and is
@@ -547,8 +551,7 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
     `ledger/`. One in a folder that is no seat's home is refused, so the guard fails closed.
   - **Every seat counts.** Each `[[assistants]]` seat of the manifest is a seat of its team, external assistants
     included. A `team` role reads their handoffs as it reads any other seat's.
-- **Idle clear** reads only the seat's own handoff, in `repo`. Today's idle clear stays until the scoped verbs and
-  these tests are verified (creator #3052).
+- **Idle clear** reads only the seat's own handoff, in `repo`, through the memory port.
 
 #### 10.8.4 What does not change
 

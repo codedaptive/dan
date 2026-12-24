@@ -1,3 +1,7 @@
+## Launch routing
+
+The v2 loop checks fresh and resumed seat launches against model routing before starting them; a seat with no model is refused. The v1 launch path is not checked by this loop.
+
 ## Replaces
 
 The remaining callers are listed below. W3b moved patrol, agent checks, helper transcripts, resume locks and launch waits to the shared ports. W3c moved loop time, transcripts, state, branch reads and detached jobs to those ports. W3d moved CLI, deck and plugin access to the clock, files, processes, panes and mail to ports. The loop receives Panes and MailStore from the program. Paths and line numbers refer to the workers’ W1a base 8b1f63273. Process sites include launches underneath Git and other ports. Commas separate lines in the same file.

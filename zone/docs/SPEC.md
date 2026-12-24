@@ -281,13 +281,12 @@ Runtime code, hooks and zone tests import `seat_name` from `dan.manifest.seats`.
 
 - `seat_name(manifest: Mapping, seat: str, zone: str | None = None) -> str` returns the configured value
   from `manifest["seats"]`. An empty value or missing key uses the default below; `seat_is_set` answers no.
-- The eight keys and their defaults are `orchestrator` (Orchestrator), `designer` (Designer), `reviewer` (Reviewer),
-  `lander` (Lander), `publisher` (Publisher), `security_reviewer` (Security reviewer), `coordinator` (Coordinator)
-  and `docs` (Docs).
+- The nine keys and their defaults are `orchestrator` (Orchestrator), `designer` (Designer), `reviewer` (Reviewer),
+  `lander` (Lander), `publisher` (Publisher), `security_reviewer` (Security reviewer), `coordinator` (Coordinator),
+  `docs` (Docs) and `docs_review` (docs-review).
 - A coordinator with a zone gets the suffix `-<zone>`. Other seats ignore the zone.
 - An unknown key raises `ValueError`. The lookup ignores `orc_name` and `guard`.
-- The loop uses `loop_seat_name` to treat blank names as missing. Its separate `docs_review_seat_name`
-  lookup defaults to `docs-review`.
+- Loop seat-name callers use `seat_name`, which treats blank names as missing. `loop_seat_name` remains defined; the model-switch checker imports it.
 
 ### Crossing receipt paths in `dan.jin.crossing`
 
