@@ -10,8 +10,9 @@ from dan.landing.folders.join import cmd_join
 from dan.landing.folders.join_conflict import JoinConflict
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.retirement import retire_request
+from dan.landing.folders.save_push_checkpoint import NOT_PUSHED
 from dan.landing.landing.refusal_fault import refusal_fault
-from dan.landing.shared.commands import CONFLICT, GATE, git, now
+from dan.landing.shared.commands import CONFLICT, GATE, REFUSED, git, now
 from dan.model.errors import JjError, ProcessError
 from dan.ports.landing import LandingPorts
 
@@ -20,6 +21,7 @@ from .ended_disqualified import ended_disqualified
 from .idle import git_last_activity
 from .known_failure import known_failure
 from .records import tree_record
+from .tool_version import tool_version
 
 
 def finish_ended_folders(team, *, ports: LandingPorts) -> None:
@@ -97,50 +99,52 @@ def _finish_ended_folders_own(rec, *, ports: LandingPorts):
     return git(ports, rec["tree"], "rev-list", "HEAD", "--not", rec["bookmark"], *rec.get("merge_parents", [])).stdout.strip()
 
 
-def _join_inputs(ports, rec):
-    return (git(ports, rec["tree"], "rev-parse", "HEAD").stdout.strip(),
-            git(ports, rec["tree"], "rev-parse", rec["bookmark"]).stdout.strip())
+def _head(ports, rec):
+    return git(ports, rec["tree"], "rev-parse", "HEAD").stdout.strip()
 
 
 def _finish_ended_folders_join(team, rec, *, ports: LandingPorts):
-    """Probe the ZIT lock before checking and joining; retry tool faults next pass."""
-    if rec.get("known_failure") and known_failure(rec, *_join_inputs(ports, rec)):
-        return
+    """Check and join unless a known failure's inputs are unchanged or the ZIT lock is held; retry tool faults."""
     try:
-        with ports.zit_lock(team.repo, rec["bookmark"], lock=ports.try_exclusive):
-            pass
-    except BlockingIOError:
-        return
-    try:
-        code = tool_check(ports, team, Path(rec["tree"]), rec["wo"], [])
-        if code:
-            print(f"kept {rec['wo']}: tool-check exit {code}; its coordinator runs it")
+        inputs = {"head": _head(ports, rec),
+                  "zone_tip": git(ports, rec["tree"], "rev-parse", rec["bookmark"]).stdout.strip(),
+                  "tool": tool_version(ports, team, Path(rec["tree"]))}
+        if rec.get("known_failure") and known_failure(rec, **inputs):
             return
-        before, zone_tip = _join_inputs(ports, rec)
+        try:
+            with ports.zit_lock(team.repo, rec["bookmark"], lock=ports.try_exclusive):
+                pass
+        except BlockingIOError:
+            return
+        if code := tool_check(ports, team, Path(rec["tree"]), rec["wo"], []):
+            print(f"kept {rec['wo']}: tool-check exit {code}; its coordinator runs it")
+            _remember(team, rec["wo"], "tool-check", code, inputs)
+            return
+        before = _head(ports, rec)
         try:
             cmd_join(ports, team, SimpleNamespace(wo=rec["wo"]))
         except SystemExit as ex:
-            _join_exit(ports, team, rec, ex, before, zone_tip)
+            _join_exit(ports, team, rec, ex, before, inputs)
     except (JjError, ProcessError) as ex:
         reason = f"{type(ex).__name__}: {ex}"
         print(f"kept {rec['wo']}: tool fault: {reason}")
         refusal_fault(ports, rec["tree"], reason, 0)
 
 
-def _join_exit(ports, team, rec, ex, before, zone_tip):
-    code = ex.code
-    text = f"kept {rec['wo']}: join exit {code}"
-    if code == GATE and git(ports, rec["tree"], "rev-parse", "HEAD").stdout.strip() == before:
+def _join_exit(ports, team, rec, ex, before, inputs):
+    code, wo = ex.code, rec["wo"]
+    text = f"kept {wo}: join exit {code}"
+    if code == GATE and _head(ports, rec) == before:
         print(f"{text}: tool fault")
         return
     conflict = isinstance(ex, JoinConflict)
-    print(f"{text}: not a conflict; retried when its HEAD or zone tip moves" if code == CONFLICT and not conflict
-          else text)
-    if code not in (1, CONFLICT, GATE):
-        return
-    live = team.wo(rec["wo"])
+    paused = code == CONFLICT and not conflict
+    print(f"{text}: not a conflict; retried when its HEAD, zone tip or tools change" if paused else text)
     if code == GATE or conflict:
-        live["finish_moved"] = now(ports)
-    else:
-        live["known_failure"] = {"exit": code, "head": before, "zone_tip": zone_tip}
-    team.save_wo(live)
+        team.save_wo(team.wo(wo) | {"finish_moved": now(ports)})
+    elif code in (1, CONFLICT, REFUSED, NOT_PUSHED):
+        _remember(team, wo, "join", code, inputs)
+
+
+def _remember(team, wo, step, code, inputs):
+    team.save_wo(team.wo(wo) | {"known_failure": {"exit": code, "step": step, **inputs}})
