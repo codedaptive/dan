@@ -44,8 +44,8 @@ def dir_paths(target: str, root: Path, environ: Mapping[str, str], *, matches, c
     return [(m, True) for e in owns for m in sorted(matches(root, e))]
 
 
-KEEP = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODETEAM_LANDING",
-        "CODETEAM_TEST_GROUP", "CODETEAM_RIT_SELECTOR")
+KEEP = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODETEAM_SLOT_TICKET",
+        "CODETEAM_LANDING", "CODETEAM_TEST_GROUP", "CODETEAM_RIT_SELECTOR")
 DROP = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR", "PYTEST_ADDOPTS")
 
 

@@ -9,9 +9,9 @@ test file nothing names (dan.paths.testfile_rules.is_test_file) reaches no scrip
 """
 import re
 from collections import defaultdict
-from fnmatch import fnmatch
 from pathlib import Path
 
+from dan.paths.nested_test_file import is_nested_test
 from dan.paths.testfile_rules import is_test_file
 from dan.zone.plan import TEST_ONE_SKIP_DIRS
 from dan.zone.storage import is_file
@@ -54,19 +54,13 @@ def _named(text: str, trie: dict, odd: list[str], by_base: dict, by_stem: dict) 
     return found
 
 
-def _nested_test(rel: Path) -> bool:
-    if not rel.parent.parts or not (fnmatch(rel.name, "test_*.py") or fnmatch(rel.name, "*_test.py")):
-        return False
-    return not any(part.startswith(".") or part in TEST_ONE_SKIP_DIRS for part in rel.parent.parts)
-
-
 def _scripts(ports, root: Path, folder: str, prefix: str) -> list[str]:
     path = root / folder
     scripts = {f"{prefix}{p.name}" for pattern in ("*.py", "*.sh") for p in ports.files.glob(path, pattern)
                if is_file(p, ports=ports) and p.name not in ("conftest.py", "__init__.py")}
     for p in ports.files.walk_files(path):
         rel = p.relative_to(path)
-        if _nested_test(rel):
+        if is_nested_test(rel.as_posix(), TEST_ONE_SKIP_DIRS):
             scripts.add(f"{prefix}{rel.as_posix()}")
     return sorted(scripts)
 

@@ -52,11 +52,16 @@ def test_runtime_module_names(pytestconfig):
     """Dan and pytest must both treat modules outside test folders as production code."""
     contracts = DAN / "contracts"
     suites = set(contracts.glob("test_*.py"))
-    suites.update(contracts.glob("integration/test_*.py"))
-    suites.update(contracts.glob("validation/test_*.py"))
     fixtures = {contracts / "program" / p.name for p in suites}
     assert fixtures == set((contracts / "program").glob("test_*.py"))
     test_modules = suites | fixtures
+    for folder in (contracts / "integration", contracts / "validation"):
+        suites = set(folder.glob("test_*.py"))
+        own = set((folder / "program").glob("test_*.py"))
+        assert {p.name for p in own} <= {p.name for p in suites}
+        assert all(folder / "program" / p.name in own or contracts / "program" / p.name in fixtures
+                   for p in suites)
+        test_modules.update(suites, own)
     modules = (p.relative_to(DAN).as_posix() for p in DAN.rglob("*.py") if p not in test_modules)
     offenders = misplaced_test_modules(modules, pytestconfig.getini("python_files"))
     assert not offenders, f"Rename these modules or move them into a test folder: {offenders}"
@@ -181,16 +186,34 @@ def test_contract_dependencies(target):
     assert bool(example(f"import {target}", source="contracts")) == (target != "pytest")
 
 
-@pytest.mark.parametrize("plugins,allowed", [
-    ('["dan.contracts.program.git"]', True), ('("dan.contracts.program.git",)', True),
-    ('["dan.contracts.program.clock"]', False), ('["dan.adapters.git"]', False),
-    ('["dan.contracts.program.git", "elsewhere"]', False), ("computed()", False),
-    ('["dan.contracts.program.git"]\npytest_plugins.append("other")', False),
+@pytest.mark.parametrize("group,plugins,allowed", [
+    ("", '["dan.contracts.program.git"]', True), ("", '("dan.contracts.program.git",)', True),
+    ("", '["dan.contracts.program.clock"]', False), ("", '["dan.adapters.git"]', False),
+    ("", '["dan.contracts.program.git", "elsewhere"]', False), ("", "computed()", False),
+    ("", '["dan.contracts.program.git"]\npytest_plugins.append("other")', False),
+    ("/integration", '["dan.contracts.integration.program.git"]', True),
+    ("/integration", '["dan.contracts.program.git"]', False),
 ])
-def test_contract_plugin(plugins, allowed):
+def test_contract_plugin(group, plugins, allowed):
     files = {"__init__.py": 'KIND = "root"', "contracts/__init__.py": 'KIND = "contracts"',
              "contracts/program/__init__.py": 'KIND = "program"', "contracts/program/git.py": "",
-             "contracts/program/clock.py": "", "contracts/git.py": f"pytest_plugins = {plugins}"}
+             "contracts/program/clock.py": "", f"contracts{group}/__init__.py": 'KIND = "contracts"',
+             f"contracts{group}/program/__init__.py": 'KIND = "program"',
+             f"contracts{group}/program/git.py": "", f"contracts{group}/git.py": f"pytest_plugins = {plugins}"}
+    assert (not violations(files)) == allowed
+
+
+@pytest.mark.parametrize("group,module,target,allowed", [
+    ("integration", "conftest", "dan.contracts.integration.program.git", True),
+    ("integration", "conftest", "dan.contracts.program.git", False),
+    ("integration", "git", "dan.contracts.integration.program.git", False),
+])
+def test_contract_group_import(group, module, target, allowed):
+    files = {"__init__.py": 'KIND = "root"', "contracts/__init__.py": 'KIND = "contracts"',
+             "contracts/program/__init__.py": 'KIND = "program"', "contracts/program/git.py": "",
+             f"contracts/{group}/__init__.py": 'KIND = "contracts"',
+             f"contracts/{group}/program/__init__.py": 'KIND = "program"',
+             f"contracts/{group}/program/git.py": "", f"contracts/{group}/{module}.py": f"import {target}"}
     assert (not violations(files)) == allowed
 
 

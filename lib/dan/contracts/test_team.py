@@ -22,6 +22,7 @@ def test_session_inputs(sessions, tmp_path):
     assert seats.inbox("alpha") == root / "workcrews/alpha/ledger/inbox"
     assert seats.inbox("Other") == root / "team/inboxes/Other"
     assert seats.data.staff == ("orc", "Helper")
+    assert seats.data.seats == ("orc", "Helper", "Other")
     assert set(seats.data.assistants) == {"Helper", "Other"}
     assert team["lanes"]["alpha"]["path"] == "pkg/alpha"
     orc = seats.launch_target(team, "orc", "previous")

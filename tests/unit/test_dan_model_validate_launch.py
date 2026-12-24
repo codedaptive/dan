@@ -4,43 +4,56 @@ from contextlib import nullcontext
 
 import pytest
 
+from dan.model.model_refused import ModelRefused
 from dan.model.validate_launch import validate_launch
-from test_dan_model_route import AIMODEL, BAD_MODELS, GPT_ERROR, HARNESSES
+from test_dan_model_route import AIMODEL, BAD_MODEL_HARNESSES, BAD_MODELS, GPT_ERROR, HARNESSES
 
 
 @pytest.mark.parametrize(
-    "harness,argv,env,options,reason",
+    "harness,argv,env,options,reason,fields",
     [
-        pytest.param(h, [flag, "gpt-6.3-astra"], {}, {"routing": AIMODEL}, None, id=f"{h}-good")
+        pytest.param(h, [flag, "gpt-6.3-astra"], {}, {"routing": AIMODEL}, None, None, id=f"{h}-good")
         for h, flag in HARNESSES
     ] + [
-        pytest.param(h, [flag, m], {}, {"routing": AIMODEL}, GPT_ERROR, id=f"{h}-launch-{m}")
+        pytest.param(h, [flag, m], {}, {"routing": AIMODEL}, GPT_ERROR, (m, flag, BAD_MODEL_HARNESSES[m]), id=f"{h}-launch-{m}")
         for h, flag in HARNESSES for m in BAD_MODELS
     ] + [
-        pytest.param(h, [flag, "gpt-6.3-astra", f"--fallback-model={m}"], {}, {"routing": AIMODEL}, GPT_ERROR, id=f"{h}-fallback-{m}")
+        pytest.param(h, [flag, "gpt-6.3-astra", f"--fallback-model={m}"], {}, {"routing": AIMODEL}, GPT_ERROR, (m, "--fallback-model", BAD_MODEL_HARNESSES[m]), id=f"{h}-fallback-{m}")
         for h, flag in HARNESSES for m in BAD_MODELS
     ] + [
-        pytest.param(h, [flag, "gpt-6.3-astra"], {"CLAUDE_CODE_SUBAGENT_MODEL": m}, {"routing": AIMODEL}, GPT_ERROR, id=f"{h}-env-{m}")
+        pytest.param(h, [flag, "gpt-6.3-astra"], {"CLAUDE_CODE_SUBAGENT_MODEL": m}, {"routing": AIMODEL}, GPT_ERROR, (m, "CLAUDE_CODE_SUBAGENT_MODEL", BAD_MODEL_HARNESSES[m]), id=f"{h}-env-{m}")
         for h, flag in HARNESSES for m in BAD_MODELS
     ] + [
-        pytest.param(h, [flag, "gpt-6.3-astra"], {}, {"parent": "agy", "routing": AIMODEL}, "cross-harness child", id=f"{h}-cross-harness")
+        pytest.param(h, [flag, "gpt-6.3-astra"], {}, {"parent": "agy", "routing": AIMODEL}, "cross-harness child", None, id=f"{h}-cross-harness")
         for h, flag in HARNESSES
     ] + [
-        pytest.param(h, [flag, "gpt-6.3-astra"], {}, {"role": "security-reviewer", "routing": AIMODEL}, "this role requires agy ([routing] agy_roles)", id=f"{h}-agy-role")
+        pytest.param(h, [flag, "gpt-6.3-astra"], {}, {"role": "security-reviewer", "routing": AIMODEL}, "this role requires agy ([routing] agy_roles)", ("gpt-6.3-astra", flag, ("claude", "codex")), id=f"{h}-agy-role")
         for h, flag in HARNESSES
     ] + [
-        pytest.param(h, [], {}, {"routing": AIMODEL}, "one explicit model required", id=f"{h}-no-model")
+        pytest.param(h, [], {}, {"routing": AIMODEL}, "one explicit model required", (None, "--model", ()), id=f"{h}-no-model")
         for h, _ in HARNESSES
     ] + [
-        pytest.param(h, [flag, "gpt-6.3-astra", flag, "gpt-6.3-astra"], {}, {"routing": AIMODEL}, "one explicit model required", id=f"{h}-two-models")
+        pytest.param(h, [flag, "gpt-6.3-astra", flag, "gpt-6.3-astra"], {}, {"routing": AIMODEL}, "one explicit model required", (None, f"{flag} (second)", ()), id=f"{h}-two-models")
         for h, flag in HARNESSES
     ] + [
-        pytest.param("codex", ["-m", "gpt-6.3-astra", "-c", 'model="gemini-helium-high"'], {}, {"routing": AIMODEL}, "resolve Codex configuration before dispatch", id="codex-config"),
-        pytest.param("claude", ["--model", "gpt-6.3-astra", "--settings", '{"model":"gemini-helium-high"}'], {}, {"routing": AIMODEL}, GPT_ERROR, id="claude-settings"),
-        pytest.param("claude", ["--model", "claude-opus-5-5"], {}, {}, None, id="claude-launch-opus"),
-        pytest.param("claude", ["--model", "gpt-6.3-astra", "--settings", '{"model":"gpt-6.3-astra"}'], {}, {"routing": AIMODEL}, None, id="claude-valid-settings"),
+        pytest.param("claude", ["--model", "gpt-6.3-astra", "--fallback-model", "claude-haiku-5-5"], {}, {"routing": {"families": ["gpt", "claude"], "fallback_families": ["gpt"]}}, "invalid fallback ([routing] fallback_families)", ("claude-haiku-5-5", "--fallback-model", ("claude",)), id="fallback-family-refused"),
+        pytest.param("codex", ["-m", "gpt-6.3-astra", "-c", 'model="gemini-helium-high"'], {}, {"routing": AIMODEL}, "resolve Codex configuration before dispatch", (None, "-c", ()), id="codex-config"),
+        pytest.param("claude", ["--model", "gemini-helium-high"], {"CODETEAM_MODEL": "unknown"}, {}, "model not allowed in this harness", ("gemini-helium-high", "--model", ("agy",)), id="claude-flag-before-env"),
+        pytest.param("claude", [], {"CODETEAM_MODEL": ""}, {}, "one explicit model required", (None, "--model", ()), id="claude-no-model-empty-env"),
+        pytest.param("claude", ["--model", ""], {}, {}, "missing model", (None, "--model", ()), id="claude-blank-model"),
+        pytest.param("claude", ["--model", "claude-opus-5-5", "--agents", "x"], {}, {}, "unresolved override", (None, "--agents", ()), id="agents-override"),
+        pytest.param("claude", ["--model", "claude-opus-5-5", "-c", 'model="x"'], {}, {}, "ambiguous launch flag", (None, "-c", ()), id="ambiguous-c"),
+        pytest.param("claude", ["--model", "claude-opus-5-5", "--fallback-model", "claude-opus-5-5", "--fallback-model", "claude-opus-5-5"], {}, {}, "at most one fallback model allowed", (None, "--fallback-model", ()), id="two-fallbacks"),
+        pytest.param("claude", ["--model", "claude-opus-5-5", "--settings", "settings.json"], {}, {}, "resolve settings files before dispatch", (None, "--settings", ()), id="settings-file"),
+        pytest.param("claude", ["--model", "gpt-6.3-astra", "--settings", '{"model":"gemini-helium-high"}'], {}, {"routing": AIMODEL}, GPT_ERROR, ("gemini-helium-high", "--settings (model)", ("agy",)), id="claude-settings"),
+        pytest.param("claude", ["--model", "claude-opus-5-5", "--model"], {}, {}, "missing model", (None, "--model (second)", ()), id="claude-second-bare"),
+        pytest.param("claude", ["--model", "claude-opus-5-5"], {}, {}, None, None, id="claude-launch-opus"),
+        pytest.param("claude", ["--model", "gpt-6.3-astra", "--settings", '{"model":"gpt-6.3-astra"}'], {}, {"routing": AIMODEL}, None, None, id="claude-valid-settings"),
     ],
 )
-def test_validate_launch(harness, argv, env, options, reason):
-    with nullcontext() if reason is None else pytest.raises(ValueError, match=re.escape(reason)):
+def test_validate_launch(harness, argv, env, options, reason, fields):
+    with nullcontext() if reason is None else pytest.raises(ValueError, match=re.escape(reason)) as caught:
         assert validate_launch(harness, argv, env, **options) is None
+    if fields is not None:
+        assert isinstance(caught.value, ModelRefused)
+        assert (caught.value.model, caught.value.source, caught.value.harnesses) == fields

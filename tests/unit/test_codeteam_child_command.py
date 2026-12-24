@@ -10,7 +10,8 @@ import dan.zone.selection as module
 ROOT = Path(__file__).resolve().parents[2]
 
 KEPT = {"CODETEAM_HOME": "/ct", "CODETEAM_BUILD_JOBS": "4", "CODETEAM_BUILDQ_TICKET": "t1", "CODETEAM_LANDING": "1",
-        "CODETEAM_TEST_GROUP": "integration", "CODETEAM_RIT_SELECTOR": "rit_", "HOME": "/h", "PATH": "/bin"}
+        "CODETEAM_SLOT_TICKET": "t1", "CODETEAM_TEST_GROUP": "integration", "CODETEAM_RIT_SELECTOR": "rit_",
+        "HOME": "/h", "PATH": "/bin"}
 DROPPED = {"CODETEAM_MANIFEST": "/live/team.toml", "CODETEAM_OWNS": "a", "HERDR_PANE": "p", "MAKEFLAGS": "-j",
            "MFLAGS": "-s", "MAKELEVEL": "1", "MAKEOVERRIDES": "DIR=x", "DIR": "x"}
 PLAIN = ["py3", "-m", "pytest", "-q", "-p", "no:cacheprovider"]

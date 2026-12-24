@@ -47,3 +47,18 @@ def test_seat_home(manifest, key, external, expected):
 
     expand = (lambda value: value.replace("~", "/h")) if external else unexpected_expand
     assert seat_home(manifest, Path("/t"), key, expand) == expected
+
+
+@pytest.mark.parametrize(
+    "assistant",
+    [
+        pytest.param({"name": "expert", "external": True}, id="missing-folders"),
+        pytest.param({"name": "expert", "external": True, "home": "", "worktree": ""}, id="empty-folders"),
+    ],
+)
+def test_seat_home_refuses_external_without_folder(assistant):
+    def unexpected_expand(value):
+        raise AssertionError(f"unexpected expansion: {value}")
+
+    with pytest.raises(ValueError, match="expert"):
+        seat_home({"assistants": [assistant]}, Path("/t"), "expert", unexpected_expand)

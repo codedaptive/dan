@@ -67,7 +67,7 @@
 
 ## hook team
 
-- A lane's key, display name in any case or agent name, and a staff key name their session; an unknown name gives `None` — lib/dan/contracts/test_hook_team.py::test_session
+- A lane's key, display name in any case or agent name, and a staff key name their session; an unknown name gives `None` — lib/dan/contracts/integration/test_hook_team.py::test_session
 
 ## patrol
 

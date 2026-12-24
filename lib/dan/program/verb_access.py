@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from dan.manifest.manifest_seat_roles import ManifestSeatRoles
+from dan.model.agent_role import agent_role
 from dan.model.allows import allows
 from dan.model.session_key import session_key
 from dan.model.team_memory_error import TeamMemoryError
@@ -31,7 +32,8 @@ def verb_access(
         fault = catalog.fault()
         if fault is not None:
             return fault
-        roles = ManifestSeatRoles(manifest, catalog.memory_access())
+        table = catalog.memory_access()
+        roles = ManifestSeatRoles(manifest, table)
     except TeamMemoryError as exc:
         return str(exc)
     role = roles.role(seat)
@@ -41,6 +43,9 @@ def verb_access(
         return f"unknown action {action} for {kind} in {scope}: use read or read-write"
     if target is not None and roles.role(target) is None:
         return f"{target} is not a seat in {_seat_lookup(manifest_path, target)}"
+    if agent is not None and agent_role(agent, table) is None:
+        return (f"{_caller(seat, role, agent)}: agent {agent} has no role in {manifest_path}: "
+                f"looked for [memory-access.{agent}] in {catalog.path}")
     granted = seat_memory_access(roles, catalog, environ, kind, scope, target=target, agent=agent)
     if not allows(granted, action):
         return (f"{_caller(seat, role, agent)} cannot use {action} for {kind} in {scope}: "

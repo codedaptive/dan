@@ -6,6 +6,8 @@
 - A lane area strips slashes and omits whole-tree roots — tests/unit/test_lane_path_matches.py::test_lane_area
 - The single owner is the first most specific match, or None — tests/unit/test_dan_owning_zone.py::test_owning_zone
 - All zones tied at the longest matching entry are owners — tests/unit/test_dan_owning_zone.py::test_longest_owners
+- `is_nested_test(path, skip_dirs=frozenset())` in `dan.paths.nested_test_file` is true only for a POSIX path with at least one folder and a filename matching `test_*.py` or `*_test.py` case-sensitively. No folder may start with `.` or belong to the caller's `skip_dirs`. A top-level file is never a nested test — tests/unit/test_dan_paths_is_nested_test.py::test_is_nested_test
+- `PACKAGE_MARKERS` in `dan.paths.package_markers` is the one package marker tuple — lib/dan/paths/package_markers.py
 - Test files are recognized by folder, name or configured glob — tests/unit/test_dan_is_test_file.py::test_is_test_file
 - The module check rejects test names and pytest globs only outside test folders — tests/unit/test_dan_is_test_file.py::test_misplaced_test_modules
 - Test moves ignore test folders but keep full-path globs — tests/unit/test_dan_is_test_file.py::test_moves_ignore_folder_names
@@ -17,6 +19,10 @@
 - Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/test_landing_entry_options.py::test_build_queue_expands_home, tests/buildq/runner/test_slot_class.py::test_queue_dir
 - The longest matching lane area wins and ties exclude foreign edits — tests/unit/test_lane_walls_in_area.py::test_in_area
 - The current account expands against the supplied home even when the host account differs — lib/dan/contracts/test_files.py::test_hook_records
+- `pid_started` bounds a job's PID start by a slot's `submitted` or a non-fallback run's `started` plus one second of slack. It returns `None` for a fallback run or a missing or nonnumeric stamp — tests/unit/test_dan_paths_pid_started.py::test_pid_started
+- `runs_under` accepts the process itself or an ancestor in the process table. A non-positive or non-integer ancestor gives `False` without reading the table — tests/unit/test_dan_paths_runs_under.py::test_runs_under
+- `held_ticket` returns the running job named by the slot or runner ticket variable only when its live holder is the caller or an ancestor. It returns `None` otherwise, including when `pid_started` is `None` — tests/unit/test_dan_paths_held_ticket.py::test_held_ticket
+- `TicketEnv` names `CODETEAM_SLOT_TICKET`, `CODETEAM_BUILDQ_TICKET` and `CODETEAM_SLOT_HELD` — tests/unit/test_dan_paths_held_ticket.py::test_ticket_env
 - A job may name its team explicitly or by its worktree — tests/unit/test_codeteam_job_team.py::test_job_team
 - Test moves use the source and destination groups — tests/unit/test_codeteam_test_moves.py::test_test_moves
 - A changed input may carry its generated output across the walls — zone/tests/test_codeteam_generated_crossing.py::test_generated_crossing

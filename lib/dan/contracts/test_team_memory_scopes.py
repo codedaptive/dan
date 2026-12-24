@@ -4,6 +4,7 @@ import pytest
 from dan.model.decision import Decision
 from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
+from dan.model.question_record import QuestionRecord
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.team_memory import TeamMemory
 
@@ -44,6 +45,28 @@ def test_central_refuses_handoff(repo_memory: TeamMemory, central_memory: TeamMe
     assert handoff is not None
     assert handoff.seat == "A"
     assert handoff.text == "Private"
+
+
+@pytest.mark.parametrize("operation", ["ask", "close", "open_questions", "used", "stray_lines"])
+def test_central_refuses_questions(repo_memory: TeamMemory, central_memory: TeamMemory, operation: str) -> None:
+    question = QuestionRecord("q1", "2026-12-24", "A", "What next?")
+    repo_memory.ask(question)
+    assert repo_memory.open_questions() == [question]
+    if operation in ("ask", "close"):
+        with pytest.raises(TeamMemoryError) as error:
+            if operation == "ask":
+                central_memory.ask(question)
+            else:
+                central_memory.close(question.id, "answered", "Done", "2026-12-24", "A")
+        assert "central" in str(error.value)
+        assert "questions.md" in str(error.value)
+    elif operation == "open_questions":
+        assert central_memory.open_questions() == []
+    elif operation == "used":
+        assert central_memory.used(question.id) is False
+    else:
+        assert central_memory.stray_lines() == []
+    assert repo_memory.open_questions() == [question]
 
 
 def test_repo_teams_apart(repo_memory: TeamMemory, other_team_repo: TeamMemory) -> None:

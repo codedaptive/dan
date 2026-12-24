@@ -20,7 +20,6 @@ from dan.contracts.program.test_files import (
     wait_clock,
 )
 from dan.contracts.program.test_git import committed_seed, empty_repository, history_calls, repository
-from dan.contracts.program.test_hook_team import hook_team
 from dan.contracts.program.test_index_backup import database
 from dan.contracts.program.test_launchd import (
     delayed_job,

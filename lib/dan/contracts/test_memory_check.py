@@ -16,6 +16,8 @@ import pytest
     pytest.param("lead", "read", "peer", "repo-designer", False, (), id="agent-wider"),
     pytest.param("lead", "read", None, "repo-designer", True, (), id="agent-wider-self"),
     pytest.param("orc", "read", None, "request-lead", True, (), id="agent-narrower-self"),
+    pytest.param("lead", "read", None, "request-lead-2", True, (), id="numbered-agent-self"),
+    pytest.param("lead", "read", None, "ghost-agent", False, ("ghost-agent", "/scratch/team.toml", "[memory-access.ghost-agent]"), id="unknown-agent"),
 ])
 def test_memory_check(memory_check, seat, action, target, agent, allowed, tokens):
     result = memory_check(seat)("repo", "handoff", action, target=target, agent=agent)

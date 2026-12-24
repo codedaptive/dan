@@ -1,6 +1,5 @@
-import json
-
 from dan.model.errors import JjError
+from dan.model.installed_plugins import installed_plugins
 from dan.model.team import Team
 
 
@@ -26,16 +25,7 @@ class MemoryBackend:
 
     @staticmethod
     def plugin_present(text: str | None) -> bool:
-        if text is None:
-            return False
-        try:
-            record = json.loads(text)
-        except (ValueError, RecursionError):
-            return False
-        if not isinstance(record, dict):
-            return False
-        plugins = record.get("plugins")
-        return isinstance(plugins, dict) and any(name.partition("@")[0] == "mootx01" for name in plugins)
+        return any(name.partition("@")[0] == "mootx01" for name in installed_plugins(text) or {})
 
     @staticmethod
     def choose(key: str | None, word: str | None, present: bool) -> str:

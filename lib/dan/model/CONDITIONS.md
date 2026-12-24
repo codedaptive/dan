@@ -78,11 +78,22 @@
 - A session's `home` defaults to `None` — tests/unit/test_dan_model_session_home.py
 - A team view supplies report settings and seat list IDs — v2/tests/test_list_reports.py::test_reports
 - Launch configuration groups flags, settings, exports and paths — lib/dan/contracts/test_team.py::test_session_inputs
-- Seat data separates managed staff and live launch targets — lib/dan/contracts/test_team.py::test_session_inputs
+- `SeatData.seats` includes `orc` and every `[[assistants]]` name, externals included. `staff` stays `orc` plus managed assistants. Live launch targets are separate — lib/dan/contracts/test_team.py::test_session_inputs
 - Team settings capture the opening machine values — lib/dan/contracts/test_team.py::test_session_machine
 - Patrol instructions and wake tokens agree on which lead findings wake the orchestrator — v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens
 - Waiting stages apply equally to landing and nonlanding teams — v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
+
+## Handoffs
+
+- `handoff_path(ledger, seat)` returns `<ledger>/handoffs/<seat>.md` without I/O and raises `TeamMemoryError` for `''`, `.`, `..` or any seat containing `/`. `OLD_HANDOFF_PATH` in the same module names `ledger/reports/handoff.md` — tests/unit/test_dan_model_handoff_path.py
+
+## Model routing
+
+- `plugin_install_path(record_text, plugin)` takes the caller's `installed_plugins.json` text, matches the name before `@` and returns the first non-empty string `installPath` as written. Missing or malformed text, a missing plugin or no usable path gives `None` — tests/unit/test_dan_model_plugin_install_path.py
+- `model_family(model)` is the one lookup from a model string to its family name or `None`. `ModelRefused` is a `ValueError` carrying `model`, `source` and `harnesses`. The source is `primary` or `fallback` for routing, the flag or environment name for launch validation, or the settings key as written for settings validation. The harnesses are those the family allows regardless of team routing, empty when no family matches — tests/unit/test_dan_model_route.py, tests/unit/test_dan_model_validate_launch.py, tests/unit/test_dan_model_validate_settings.py
+- `dan.model.check_launch` is the single launch check. It takes the display name, argv, environment and settings, with `routing`, `role` and optional `settings_files`. The caller supplies each file as a path paired with its parsed value or the caught `OSError` or `ValueError`; `dan.model` reads no files. When more than one source sets a model, the line's model flags are named before the env keys, and the env keys before the inline --settings values. An empty or blank model value in an env key or a settings key sets no model and is skipped. — tests/unit/test_dan_model_check_launch.py
+- `check_launch` raises `ModelRefused` with `refused model` and the allowed harnesses or `no family matches the model` for a refused model. Other refusals read `refused <source>: <reason>`, naming the flag, environment key, `--settings (key)` or `path (key)`. A second `--model` gives `refused --model (second): one explicit model required` or, if bare, `refused --model (second): missing model`. An empty or blank argv model value is no value, refused as `refused <flag>: missing model` (or `<flag> (second)` for a second model flag). — tests/unit/test_dan_model_check_launch.py
 
 ## Scheduler
 

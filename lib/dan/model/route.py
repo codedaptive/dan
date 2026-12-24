@@ -1,22 +1,18 @@
-import re
-
 from .model_families import MODEL_FAMILIES
+from .model_family import model_family
+from .model_refused import ModelRefused
 
 
 def _family(harness, model):
-    if not isinstance(model, str):
-        return None
-    for name, row in MODEL_FAMILIES.items():
-        if row["pattern"] is not None and re.fullmatch(row["pattern"], model):
-            return name if harness in row["harnesses"] else None
-    return None
+    name = model_family(model)
+    return name if name is not None and harness in MODEL_FAMILIES[name]["harnesses"] else None
 
 
 def _check_inputs(harness, model, routing):
     if not any(harness in row["harnesses"] for row in MODEL_FAMILIES.values()):
         raise ValueError("unrecognized harness")
     if not isinstance(model, str):
-        raise ValueError("missing model")
+        raise ModelRefused("missing model", model=model, source="primary")
     for key in ("families", "fallback_families"):
         for name in routing.get(key, ()):
             if name not in MODEL_FAMILIES:
@@ -30,23 +26,26 @@ def _check_primary(harness, model, agy_role, routing):
     if family not in allowed:
         if allowed == {"gpt"}:
             reason = "only an explicit approved GPT model is allowed"
-            raise ValueError(reason if family is None else reason + " ([routing] families)")
+            if family is not None:
+                reason += " ([routing] families)"
+            raise ModelRefused(reason, model=model, source="primary")
         if family is not None:
-            raise ValueError("model not allowed by [routing] families")
+            raise ModelRefused("model not allowed by [routing] families", model=model, source="primary")
         if harness == "agy":
-            raise ValueError("unknown agy model")
-        raise ValueError("model not allowed in this harness")
+            raise ModelRefused("unknown agy model", model=model, source="primary")
+        raise ModelRefused("model not allowed in this harness", model=model, source="primary")
     if agy_role and model != routing.get("agy_role_model", model):
-        raise ValueError("unexpected primary for Neon seat ([routing] agy_role_model)")
+        raise ModelRefused("unexpected primary for Neon seat ([routing] agy_role_model)",
+                           model=model, source="primary")
 
 
 def _check_fallback(harness, fallback, routing):
     family = _family(harness, fallback)
     if family is None:
-        raise ValueError("invalid fallback")
+        raise ModelRefused("invalid fallback", model=fallback, source="fallback")
     key = "fallback_families" if "fallback_families" in routing else "families"
     if family not in routing.get(key, MODEL_FAMILIES):
-        raise ValueError(f"invalid fallback ([routing] {key})")
+        raise ModelRefused(f"invalid fallback ([routing] {key})", model=fallback, source="fallback")
 
 
 def route(harness: str, model: object, *, role: str | None = None, fallback: object = None,
@@ -57,7 +56,7 @@ def route(harness: str, model: object, *, role: str | None = None, fallback: obj
         raise ValueError("cross-harness child")
     agy_role = role in routing.get("agy_roles", ())
     if agy_role and harness != "agy":
-        raise ValueError("this role requires agy ([routing] agy_roles)")
+        raise ModelRefused("this role requires agy ([routing] agy_roles)", model=model, source="primary")
     if harness == "agy" and fallback is not None:
         raise ValueError("agy cannot fall back")
     _check_primary(harness, model, agy_role, routing)

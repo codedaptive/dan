@@ -15,7 +15,7 @@ from dan.model.milestone_status import MilestoneStatus
 from dan.model.require_repo_handoff import require_repo_handoff
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.net import Net
-from dan.ports.team_memory import TeamMemory
+from dan.ports.team_questions import TeamQuestions
 from dan.timefmt.stamp import Stamp, stamp
 from dan.timefmt.utc import utc_epoch
 
@@ -29,7 +29,7 @@ def _fields(fact: dict) -> tuple[str, str, str]:
 
 
 class MootTeamMemory:
-    def __init__(self, net: Net, team: str, product: str, questions: TeamMemory, *,
+    def __init__(self, net: Net, team: str, product: str, questions: TeamQuestions, *,
                  url: str = MOOT_URL, central: bool = False) -> None:
         self._central = central
         self._net = net

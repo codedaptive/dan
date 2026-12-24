@@ -36,11 +36,9 @@ def permitted(module, target, owners, kinds):
                 or (target == "pytest" and (kind == "contracts" or source == "dan.tests")))
     owner = owners.get(target)
     other = kinds.get(owner)
-    # Two adapter modules may share the same __init__.py. Check before the same-package shortcut.
     if kind == other == "adapters":
         return False
-    # Only pytest's fixture discovery file may import the contract wiring.
-    if module == "dan.contracts.conftest" and owner == "dan.contracts.program":
+    if kind == "contracts" and module == source + ".conftest" and owner == source + ".program":
         return other == "program"
     if source == owner:
         return True
@@ -116,7 +114,7 @@ def violations(files, allowlist=(), *, index=None):
         if module != "dan":
             assert module.rpartition(".")[0] in kinds, f"{path}: missing parent package"
         if kinds[source] == "contracts":
-            expected = f"dan.contracts.program.{module.rsplit('.', 1)[-1]}"
+            expected = f"{source}.program.{module.rsplit('.', 1)[-1]}"
             for line in invalid_plugins(tree, expected, kinds.get(owners.get(expected)) == "program"):
                 errors.append(f"{path}:{line}: pytest_plugins must name only {expected}")
         for line, target, dynamic in imports(tree, source, owners):

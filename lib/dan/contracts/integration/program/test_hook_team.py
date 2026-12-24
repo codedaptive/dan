@@ -15,6 +15,8 @@ def hook_team(request, tmp_path, monkeypatch):
         return FakeHookTeam([
             Session(key="alpha", display="Coord-alpha", kind="lane", agent="fixture-alpha", cwd=tmp_path / "base"),
             Session(key="orc", display="Orc-Fixture", kind="staff", agent="fixture-orc", cwd=tmp_path / "repo"),
+            Session(key="Helper", display="Helper", kind="staff", agent="fixture-helper", cwd=tmp_path / "repo"),
+            Session(key="Other", display="Other", kind="staff", agent="fixture-other", cwd=tmp_path / "base"),
         ])
 
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -27,6 +29,15 @@ repo = "{tmp_path}/repo"
 repo_name = "fixture"
 worktree_root = "{tmp_path}/base"
 base = "main"
+
+[[assistants]]
+name = "Helper"
+tier = "design"
+
+[[assistants]]
+name = "Other"
+home = "~/other"
+external = true
 
 [seats]
 coordinator = "Coord"

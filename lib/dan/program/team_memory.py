@@ -1,6 +1,7 @@
 import tomllib
 from pathlib import Path
 
+from dan.adapters.central_questions import CentralQuestions
 from dan.adapters.files import LocalFiles
 from dan.adapters.memory_catalog_toml import TomlMemoryCatalog
 from dan.adapters.net import HttpNet
@@ -103,7 +104,7 @@ def central_memory(team: str, team_home: Path, machine_toml: Path, *,
     url = _url(central.get("url"), "[memory.central] url", machine_toml)
     if repo_url is not None and repo_url.strip().removesuffix("/") == url.strip().removesuffix("/"):
         raise TeamMemoryError(f"[memory.central] url in {machine_toml} must differ from [memory] repo_url")
-    return MootTeamMemory(HttpNet() if net is None else net, team, "", TeamMemoryFiles(files, team_home),
+    return MootTeamMemory(HttpNet() if net is None else net, team, "", CentralQuestions(),
                           url=url, central=True)
 
 

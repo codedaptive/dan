@@ -98,6 +98,7 @@ class SeatData:
     home: Path
     workcrews: Path
     staff: tuple[str, ...]
+    seats: tuple[str, ...]
     assistants: dict[str, dict]
     general: Path
     assistant_channels: dict[str, Path]

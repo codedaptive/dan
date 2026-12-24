@@ -10,6 +10,9 @@ def seat_home(m: Mapping[str, object], root: Path, key: str, expand: Callable[[s
     a = {x["name"]: x for x in m.get("assistants", ())}.get(key)
     if a is not None:
         if a.get("external"):
-            return Path(expand(a.get("home") or a.get("worktree", "")))
+            folder = a.get("home") or a.get("worktree")
+            if not folder:
+                raise ValueError(f"external seat {key!r} has neither home nor worktree")
+            return Path(expand(folder))
         return root / (a.get("tier") or "design") / seat_display(m, key, ())
     return root / "workcrews" / key

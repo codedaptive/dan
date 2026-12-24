@@ -23,13 +23,15 @@
 
 ## Staff
 
-- `dan.manifest.staff.staff(manifest)` returns `orc` followed by non-external assistants, deduplicated in first-name order; the last entry for a repeated assistant decides whether it is external — tests/unit/test_dan_manifest_staff.py
+- `dan.manifest.staff.staff(manifest)` returns managed staff only: `orc` followed by non-external assistants, deduplicated in first-name order; the last entry for a repeated assistant decides whether it is external — tests/unit/test_dan_manifest_staff.py
 
 ## Seat names
 
 - Seat names retain defaults and coordinator suffixes — zone/tests/test_codeteam_seat_name.py::test_seat_name
 - Loop lookups treat blank names as absent — v2/tests/test_team_seat_name.py::test_seat_name
 - `seat_home(m, root, key, expand)` is the seat's home folder, the one holding its ledger/ and scratchpad/: orc is `root/design/<orc display>`; a managed assistant is `root/<tier or design>/<display>`; an external assistant is `expand(home or worktree)`; any other key is `root/workcrews/<key>`. It is pure; `expand` is the caller's `~` expander and is called only for an external seat. The last entry for a repeated assistant name decides its home — tests/unit/test_dan_manifest_seat_home.py
+- For an external seat with neither `home` nor `worktree`, `seat_home` raises `ValueError` naming the seat — tests/unit/test_dan_manifest_seat_home.py::test_seat_home_refuses_external_without_folder
+- `seat_recipient(m, zone)` is the one recipient rule: a `docs:` zone goes to the docs seat, `orc` to the orchestrator seat and any other zone to `<coordinator>-<zone>` — tests/unit/test_dan_manifest_seat_recipient.py
 
 ## Launch
 

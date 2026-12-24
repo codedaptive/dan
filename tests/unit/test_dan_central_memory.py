@@ -7,6 +7,8 @@ import pytest
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.net import FakeNet
+from dan.model.question_line import QuestionLine
+from dan.model.question_record import QuestionRecord
 from dan.model.team_memory_error import TeamMemoryError
 from dan.program.team_memory import central_memory, memory_policy
 
@@ -72,6 +74,38 @@ def test_central_memory_moot_url():
         ("POST", "http://central.invalid:8242"), ("POST", "http://central.invalid:8242")]
     assert [json.loads(body)["params"]["name"] for _, _, body, _, _ in net.requests] == [
         "moot_estate_status", "moot_fact_search"]
+
+
+@pytest.mark.parametrize("operation", ["ask", "close", "open_questions", "used", "stray_lines"])
+def test_central_memory_questions(operation):
+    files = FakeFiles("/scratch", "/home/user", clock=FakeClock())
+    machine = Path("/scratch/machine.toml")
+    team = Path("/scratch/team")
+    files.write_text(machine, '[memory.central]\nbackend = "moot"\nurl = "http://central.invalid:8242"\n')
+    net = FakeNet(FakeClock())
+    memory = central_memory("team-a", team, machine, repo_url=None, files=files, net=net)
+    question = QuestionRecord("q1", "2026-12-24", "A", "What next?")
+    if operation not in ("ask", "close"):
+        files.ensure_folder(team)
+        files.write_text(team / "questions.md", QuestionLine.format(question) + "\n- malformed\n")
+    before = {path: files.read_bytes(path) for path in files.walk_files("/")}
+    if operation in ("ask", "close"):
+        with pytest.raises(TeamMemoryError) as error:
+            if operation == "ask":
+                memory.ask(question)
+            else:
+                memory.close(question.id, "answered", "Done", "2026-12-24", "A")
+        assert "central" in str(error.value)
+        assert "questions.md" in str(error.value)
+        assert not files.exists(team / "questions.md")
+    elif operation == "open_questions":
+        assert memory.open_questions() == []
+    elif operation == "used":
+        assert memory.used(question.id) is False
+    else:
+        assert memory.stray_lines() == []
+    assert {path: files.read_bytes(path) for path in files.walk_files("/")} == before
+    assert net.requests == []
 
 
 @pytest.mark.parametrize("team,refused_name", [

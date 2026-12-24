@@ -15,7 +15,7 @@
 - Only runtime Python changes under lib/dan restart loops, landing runners and buildq — tests/unit/test_landing_validation_split.py::test_restart_targets
 - Wave notes grant no import exceptions — tests/unit/test_dan_layers.py::test_wave_notes_cannot_allow_an_import
 - Contract tests use pytest and receive implementations from the test entry point — tests/unit/test_dan_layers.py::test_contract_dependencies
-- Only the matching program module supplies a contract’s pytest fixtures — tests/unit/test_dan_layers.py::test_contract_plugin
+- Only the matching program module supplies a contract’s pytest fixtures, including when the pair sits under `integration` or `validation` — tests/unit/test_dan_layers.py::test_contract_plugin
 - The codeteam2 CLI module remains executable — tests/program/test_child_entries.py::test_cli_module
 - Sessions open the loop’s panes, team and plugin writer through the program ports — tests/program/test_loop_modules.py::test_land_loop_modules
 - Patrol receives its session through the ledger port — lib/dan/contracts/test_patrol.py::test_lane_evidence

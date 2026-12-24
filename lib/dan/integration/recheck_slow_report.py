@@ -8,7 +8,7 @@ orders changed (D548's routing). Otherwise no follow-up opens and the orchestrat
 covered work order's Stage 2 figure.
 """
 
-from dan.manifest.seats import seat_name
+from dan.manifest.seat_recipient import seat_recipient
 from dan.review.recheck import recheck_slow_source
 
 
@@ -29,7 +29,7 @@ def _load(team, land, flag: dict, row: dict, recs: dict) -> None:
         figures = ", ".join(_figure(wo, rec.get("stage2_tests_s")) for wo, rec in recs.items())
         load = (f"load, not a follow-up: no work order it covers had Stage 2 tests over "
                 f"{land.SLOW_TESTS_LIMIT_S // 60} min ({figures})")
-        team.notify(seat_name(team.m, "orchestrator"), "NOTE", land.slow_tests_note(head, "Stage 5", flag, load))
+        team.notify(seat_recipient(team.m, "orc"), "NOTE", land.slow_tests_note(head, "Stage 5", flag, load))
     except Exception as ex:
         team.log({"time": land.now(), "slow_tests_error": f"{type(ex).__name__}: {ex}"})
 

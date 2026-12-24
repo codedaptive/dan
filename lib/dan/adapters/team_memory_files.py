@@ -10,6 +10,7 @@ from dan.model.decision_line import DecisionLine
 from dan.model.decision_rules import decision_rules
 from dan.model.errors import TextError
 from dan.model.handoff import Handoff
+from dan.model.handoff_path import handoff_path
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_line import QuestionLine
 from dan.model.question_record import QuestionRecord
@@ -29,7 +30,7 @@ class TeamMemoryFiles:
         self._current = ledger / "decisions.md"
         self._replaced = ledger / "decisions-replaced.md"
         self._status = ledger / "milestone-status.md"
-        self._handoffs = ledger / "handoffs"
+        self._ledger = ledger
 
     @contextmanager
     def _locked(self, path: Path) -> Iterator[None]:
@@ -112,18 +113,13 @@ class TeamMemoryFiles:
         records.extend(self._decision_lines.records(self._lines(self._current)))
         return decision_rules(records, words, replaced)
 
-    def _handoff_path(self, seat: str) -> Path:
-        if Path(seat).name != seat:
-            raise TeamMemoryError(f"invalid seat {seat}")
-        return self._handoffs / f"{seat}.md"
-
     def write_handoff(self, handoff: Handoff) -> None:
-        path = self._handoff_path(handoff.seat)
+        path = handoff_path(self._ledger, handoff.seat)
         with self._locked(path):
             self._files.write_atomic(path, f"{stamp(self._now(), Stamp.UTC)}\n{handoff.text}")
 
     def handoff(self, seat: str) -> Handoff | None:
-        data = self._read(self._handoff_path(seat))
+        data = self._read(handoff_path(self._ledger, seat))
         if data is None:
             return None
         written_at, _, text = data.partition("\n")

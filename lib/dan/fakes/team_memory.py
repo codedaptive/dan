@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 from typing import Literal
 
+from dan.model.central_questions_error import CENTRAL_QUESTIONS_ERROR
 from dan.model.decision import Decision
 from dan.model.decision_rules import decision_rules
 from dan.model.handoff import Handoff
@@ -13,7 +14,7 @@ from dan.model.team_memory_error import TeamMemoryError
 class FakeTeamMemory:
     def __init__(self, *, stray_lines: Iterable[str] = (), central: bool = False) -> None:
         self._central = central
-        self._stray_lines = list(stray_lines)
+        self._stray_lines = [] if central else list(stray_lines)
         self._open: dict[str, QuestionRecord] = {}
         self._closed: dict[str, tuple[QuestionRecord, str, str, str, str]] = {}
         self._handoffs: dict[str, Handoff] = {}
@@ -21,12 +22,16 @@ class FakeTeamMemory:
         self._status: MilestoneStatus | None = None
 
     def ask(self, question: QuestionRecord) -> None:
+        if self._central:
+            raise TeamMemoryError(CENTRAL_QUESTIONS_ERROR)
         if self.used(question.id):
             raise TeamMemoryError(f"question id {question.id} already used")
         self._open[question.id] = question
 
     def close(self, id: str, outcome: Literal["answered", "withdrawn"], text: str,
               date: str, who: str) -> None:
+        if self._central:
+            raise TeamMemoryError(CENTRAL_QUESTIONS_ERROR)
         if id not in self._open:
             raise TeamMemoryError(f"question {id} is not open")
         self._closed[id] = (self._open.pop(id), outcome, text, date, who)

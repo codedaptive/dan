@@ -37,7 +37,7 @@
 - Seat reads follow team.json changes and retain pre-v5.5 JJ_CONFIG — lib/dan/contracts/test_team.py::test_pre_v55_and_live_lanes
 - A missing team.json gives the initialization diagnostic — lib/dan/contracts/test_team.py::test_missing_team_json
 - Model overrides select the context window and blank flags are omitted — lib/dan/contracts/test_team.py::test_model_override_and_empty_flags
-- The seat source supplies managed staff, launch targets, transcripts and lane paths — lib/dan/contracts/test_team.py::test_session_inputs
+- The seat source supplies all seats separately from managed staff, launch targets, transcripts and lane paths — lib/dan/contracts/test_team.py::test_session_inputs
 - Team settings retain their opening limit, trust path and installer result — lib/dan/contracts/test_team.py::test_session_machine
 - Rendering writes the orchestrator role under the team home — lib/dan/contracts/test_team.py::test_session_roles
 - Each session warning is delivered once with its text intact — lib/dan/contracts/test_team.py::test_session_warning
@@ -49,11 +49,12 @@
 - Before serving, the scratch MOOT proves its `db list` and `db create` children: their environment holds the home keys under `<root>/home` and no `MOOT*`, `*ESTATE*` or other `XDG_*` key; their output names only paths starting with `<root>/` and HTTP(S) URLs; the estate folder and another new path appear under the root. Their opens outside the root are not observed — lib/dan/contracts/validation/scratch_moot.py
 - A returned handoff retains its seat and text and its `written_at` falls within the write window on each leg — lib/dan/contracts/test_team_memory.py::test_handoff
 - A date-only handoff reads as midnight UTC on the fake and files legs — lib/dan/contracts/test_team_memory.py::test_handoff_date_only
+- Central memory refuses `ask` and `close`, naming the central scope and the repository's `questions.md`; question reads are empty — lib/dan/contracts/test_team_memory_scopes.py::test_central_refuses_questions
 - Separate stores do not expose one another's records — lib/dan/contracts/test_team_memory.py::test_stores_apart
 
 ## Hook team
 
-- The HookTeam contract runs against the program, fake and loop's lightweight `team_hook` — lib/dan/contracts/program/test_hook_team.py
+- The HookTeam contract runs against the program, fake and loop's lightweight `team_hook` — lib/dan/contracts/integration/test_hook_team.py::test_session, fixture lib/dan/contracts/integration/program/test_hook_team.py::hook_team
 - `commands()` defaults `memory_check` to `MemoryCheckTable`, which returns `None` when allowed and a rule text when refused. A test needing a refusal supplies its own seat, seats and access — lib/dan/testing/commands.py
 
 ## Fault log

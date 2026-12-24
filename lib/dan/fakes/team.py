@@ -29,7 +29,8 @@ class FakeSeats:
         staff = ("orc", *(key for key, a in assistants.items() if not a.get("external")))
         channels = {key: root / a["tier"] / key / "ledger/channel.log"
                     if a.get("tier") and key in staff else home / f"{key}.log" for key, a in assistants.items()}
-        self.data = SeatData(manifest, root, home, root / "workcrews", staff, assistants, home / "general.log", channels)
+        self.data = SeatData(manifest, root, home, root / "workcrews", staff, ("orc", *assistants),
+                             assistants, home / "general.log", channels)
         files.ensure_folder(home)
         lanes = {row["name"]: {k: v for k, v in row.items() if k != "name"} for row in manifest.get("lanes", [])}
         files.write_text(home / "team.json", json.dumps({"lanes": lanes}))
