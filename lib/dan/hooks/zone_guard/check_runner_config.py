@@ -33,8 +33,8 @@ def _check_program(ctx, words, cwd, envs, stdin, named=False, *, remote=False):
         check_git(ctx, words[1:], cwd, envs, config_only=True, stdin=None if unread else stdin)
 
 
-def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, ssh=False):
-    if not remote and stdin_shell_argument(line, after, fed=stdin is not None, ssh=ssh):
+def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lone=False):
+    if not remote and stdin_shell_argument(line, after, fed=stdin is not None, lone=lone):
         deny(STDIN_SHELL_REFUSAL)
     readable = judged_part(line.replace("\n", " ; "), "")
     if readable is None:
@@ -58,5 +58,5 @@ def check_runner_config(ctx, cmd: str, words: list[str], cwd: str | None, envs: 
         awk_program(ctx, words, cwd, config_judge=partial(_judge_config, envs=envs, stdin=stdin))
         return
     remote = ssh_file_fed(ctx, cmd, stdin)
-    for word, after, program in runner_positions(cmd, runner_arguments(cmd, words)):
-        _judge_config(ctx, word, cwd, envs, after, remote=remote, stdin=stdin if program else None, ssh=cmd == "ssh")
+    for word, after, program, lone in runner_positions(cmd, runner_arguments(cmd, words)):
+        _judge_config(ctx, word, cwd, envs, after, remote=remote, stdin=stdin if program else None, lone=lone)

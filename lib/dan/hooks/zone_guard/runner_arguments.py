@@ -8,12 +8,8 @@ def _closing(words, k):
 
 def runner_arguments(cmd: str, words: list[str]) -> list[tuple[str, list[str]]]:
     """The (argument, words after it) pairs inner_git judges. rg runs only its --pre value (`--pre X` or
-    `--pre=X`); --pre-glob's value names files. Other runners keep all arguments for git checks, joining a
-    backtick span the tokenizer split across words (`` `which git` ``). For rewritten stdin checks,
-    runner_positions marks every ssh argument and rg --pre value. Target-first runners count the subcommand
-    and target before the remote command. Except for ssh and rg, marking stops after the command word or before
-    an input marker, unless a replacement string in program position makes all later words programs.
-    An option and the word directly after it do not count as the command word."""
+    `--pre=X`); --pre-glob's value names files. Other runners keep all arguments, joining a backtick span
+    the tokenizer split across words (`` `which git` ``)."""
     if cmd == "rg":
         pairs = [(words[k + 1], words[k + 2:]) for k in range(len(words) - 1) if words[k] == "--pre"]
         return pairs + [(w.removeprefix("--pre="), words[k + 1:]) for k, w in enumerate(words) if w.startswith("--pre=")]

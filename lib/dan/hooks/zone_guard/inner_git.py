@@ -33,8 +33,8 @@ def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, w
 
     With stdin fed, both paths check runner arguments for shells that read commands from stdin, except when
     ssh feeds a remote command a file. For rewritten words, only positions marked by runner_positions inherit
-    stdin, including the remote command after a target. Fed ssh is refused if its options or home config can run
-    a local command or include other config.
+    stdin, including the remote command after a target; a lone one in a runner's program slot is a shell. Fed ssh
+    is refused if its options or home config can run a local command or include other config.
     On the config-only path, check_runner_config also checks the program itself for rewritten stdin, judges
     literal and rewritten git commands (config writes, includes, aliases and stdin-fed patches), and refuses
     unreadable awk commands, but skips awk file redirects, code loads and indirect calls."""
@@ -60,8 +60,8 @@ def _check_stdin(ctx, cmd, words, stdin, arguments):
         deny(STDIN_SHELL_REFUSAL)
     if ssh_file_fed(ctx, cmd, stdin):
         return
-    for word, after, program in runner_positions(cmd, arguments):
-        if stdin_shell_argument(word, after, fed=program, ssh=cmd == "ssh"):
+    for word, after, program, lone in runner_positions(cmd, arguments):
+        if stdin_shell_argument(word, after, fed=program, lone=lone):
             deny(STDIN_SHELL_REFUSAL)
 
 
