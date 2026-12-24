@@ -5,6 +5,7 @@ import shlex
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone.cmd_commit_record import cmd_commit_record
 from dan.zone.cmd_covered import cmd_covered
 from dan.zone.cmd_test_run import cmd_test
@@ -39,6 +40,9 @@ def output_repo(checkout):
 
 
 @pytest.mark.parametrize("files,scope,command,result,code,message", [
+    pytest.param({}, None, ["sh", "-c", 'echo "REFUSED: x"; exit 5'], "REFUSED", 5, "", id="refused-exit-5"),
+    pytest.param({}, None, ["sh", "-c", 'echo "REFUSED: x"; exit 2'], "REFUSED", 2, "", id="refused-exit-2"),
+    pytest.param({}, None, ["sh", "-c", 'exit 5'], "FAIL", 5, "", id="exit-5-without-refusal"),
     pytest.param({}, None, ["sh", "-c", 'echo "test result: ok. 2 passed; 0 failed"'], "PASS", 0, "", id="cargo-nonzero-count"),
     pytest.param({}, None, ["sh", "-c", f'echo "test-one: x: no tests"; {NOISE}'], "NO TESTS", 0, "",
                  id="empty-detection-reads-full-log-not-tail"),
@@ -71,6 +75,10 @@ def test_record_result(output_repo, files, scope, command, result, code, message
     assert message in run.stdout
     record = json.loads(output_repo.files.read_text(record_path(repo, "k")))
     assert (record["result"], record["exit"]) == (result, code)
+    if command[-1] in ('echo "REFUSED: x"; exit 5', 'echo "REFUSED: x"; exit 2'):
+        assert record["reason"] == "REFUSED: x"
+    if command[-1] == 'exit 5':
+        assert record["reason"] is None
     if "ran no test" in " ".join(command):
         if code == 1:
             assert record["reason"] == "ran no test: tests/test_a.py"
@@ -82,7 +90,7 @@ def test_record_result(output_repo, files, scope, command, result, code, message
 @pytest.mark.parametrize("variables,output,result,code", [
     pytest.param({}, "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s",
                  "FAIL", 1, id="filtered-unselected"),
-    pytest.param({"CODETEAM_RIT_SELECTOR": "rit_"},
+    pytest.param({env_name("CODETEAM_RIT_SELECTOR"): "rit_"},
                  "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s",
                  "NO TESTS", 0, id="filtered-rit"),
     pytest.param({}, "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
@@ -122,7 +130,7 @@ XCTEST_ZERO = "Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000)
 ])
 def test_swift_integration_record_result(output_repo, package, scope, integration_target, group, output, result, code):
     repo, env = output_repo.root, output_repo.ports.env
-    env["CODETEAM_TEST_GROUP"] = group
+    env[env_name("CODETEAM_TEST_GROUP")] = group
     env["GROUP"] = group
     output_repo.files.ensure_folder(repo / package)
     output_repo.files.ensure_folder(repo / scope)

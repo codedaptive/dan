@@ -17,12 +17,11 @@ def _read_record(path: str | Path | None, *, ports) -> dict:
 
 def print_done(q, job, *, ports):
     """A done job's log, then how long it waited in the queue and ran (a job that ran), then its summary line; for a
-    job whose test was answered from an existing record (it ran nothing), the summary says so. codeteam-land records
-    the wait apart from the step's seconds (D433); the summary stays last, which records_pass needs.
+    job whose test was answered from an existing record (it ran nothing), the summary says so. The landing tool records
+    the wait apart from the step's seconds; the summary stays last, which records_pass needs.
 
-    A job that ran and whose record holds a numeric build_seconds gets `, build B s` inside the parentheses (R-26,
-    D585); a record that is missing, unreadable or without the number leaves the line as it was. The build part sits
-    inside the parentheses because JOB_RAN (dan.timefmt.ran) and QUEUED (bin/codeteam-land) read
+    A job that ran and whose record holds a numeric build_seconds gets `, build B s` inside the parentheses; a record that is missing, unreadable or without the number leaves the line as it was. The build part sits
+    inside the parentheses because JOB_RAN (dan.timefmt.ran) and QUEUED read
     `[^)\\n]+` after "job ", so both still parse the line. A non-null exit_reason follows the exit code inside the
     parentheses, `(exit -9, killed by SIGKILL)`, where the SUMMARY pattern (dan.testsel.records) reads it.
 

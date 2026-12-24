@@ -45,7 +45,7 @@ def _folder_legs(root: Path, rel: str, group: str, *, ports) -> tuple[list[tuple
 
 def _kind_runs(runs: list[tuple[str, str]], root: Path, group: str, *, ports) \
         -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[str]]:
-    """The runs of a kinds-by-name run (CODETEAM_KINDS_BY_NAME=1), or of owned paths in any run, the paths it skips
+    """The runs of a kinds-by-name run (CCDAN_KINDS_BY_NAME=1), or of owned paths in any run, the paths it skips
     as (rel, kind) and the words every pytest leg gets, so pytest never imports a test file of another kind.
 
     A pytest file whose folder names a kind other than `group` is skipped with that kind; zone.mk's

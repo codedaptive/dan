@@ -3,6 +3,7 @@ files, as planned files run (INTERFACE.md)."""
 import sys
 from pathlib import Path
 
+from dan.paths.env_name import env_name
 from dan.zone.storage import is_file
 
 
@@ -44,7 +45,7 @@ def _refuse_other_groups(paths: list[str], group: str, *, ports) -> None:
             other.setdefault(kind, []).append(path)
     if not other:
         return
-    named = "; ".join(f"{' '.join(files)} (the {kind} group's), run them with CODETEAM_TEST_GROUP={kind}"
+    named = "; ".join(f"{' '.join(files)} (the {kind} group's), run them with {env_name('CODETEAM_TEST_GROUP')}={kind}"
                       for kind, files in other.items())
     print(f"zone-tool test-one: PYTEST_ARGS names test files of another group than this run's ({group}): {named}",
           file=sys.stderr)

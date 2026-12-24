@@ -23,6 +23,8 @@ from dan.zone.proof import prove
 from dan.zone.record_hit import record_hit
 from dan.zone.record_path import record_path
 from dan.zone.run_group import test_group
+from dan.zone.run_proof import run_proof
+from dan.zone.run_stop_tree import stop_tree
 from dan.zone.run_stopped import run_stopped
 from dan.zone.wait_for_lock import wait_for_lock
 from dan.zone.whole_set_refused import whole_set_refused
@@ -39,12 +41,8 @@ PACKAGE_FAULT_RE = _re.compile(_re.escape("could not resolve package dependencie
 # And xcodebuild's refusal when another build holds the same build database: nothing was built or tested (moot #3870,
 # 2026-11-11: nine recheck builds fell back to running at once in land/itest and one was cached as FAIL).
 BUILD_DB_RE = _re.compile(_re.escape("two concurrent builds running in the same filesystem location"), _re.I)
-# The exit code of a run that is refused rather than run: a request folder's non-unit run of a folder
-# (whole_set_refused) here and in job submit, and in job submit also the test guards' refusals, except a check that
-# could not run (COULD_NOT_RUN, below; guard_run.py says what they are).
-# The exit of zone-tool check, and of a job submit refused, when the check could not run (the check command exited 5):
-# not a failure of the code.
 from dan.zone.constants import REFUSED
+from dan.zone.refused_reason import refused_reason
 
 FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAULT_RE), ("build database in use", BUILD_DB_RE))
 
@@ -61,6 +59,9 @@ def cmd_test(args, *, ports):
     if jin_team(ports.env, ports=ports):
         if ccjin_unselected(root, scope_arg, ports=ports):
             return REFUSED
+        stopped = run_stopped(ports)
+        if stopped is not None:
+            return run_proof(root, stopped, ports=ports)
         return prove(root, ports=ports)
     lock = None
     if single:
@@ -87,20 +88,13 @@ def _run(root, key, salt, scope_arg, cmd, cached, single, *, ports):
     commit, clean = commit_state(root, ports=ports)
     group = test_group(ports.env)
     start = local_time(ports.clock)
-    # CPU seconds of the run (all its child processes) and the machine's load across it (at the start, at each
-    # hang-watch poll, at the end), so test time can be compared fairly whatever else the machine is doing (Bob,
-    # 2026-10-29). CPU time barely moves with load; wall does.
     ru0 = ports.usage(); load = LoadSpan(ports.load)
-    # 2026-10-29 (Bob: evidence is a tool, not ceremony): keep the run's output with its record, so a reviewer can
-    # read the assertion failures of a red run (or the counts of a green one) without anyone saving logs by hand.
     import collections
     log_path = record_path(root, key).with_suffix(".log")
     tail = collections.deque(maxlen=80)
     window, cpu_pct = ports.rules.hang_settings(ports.env)
     watch = ports.rules.hang_watch(window, cpu_pct, ports.clock.monotonic())
     poll = min(10, max(0.05, window / 20))
-    # A build is not test run time (R-26, D585): the clock reads build seconds from the output, timed from just
-    # before the command starts, and the record keeps them as build_seconds (0.0 for a run that builds nothing).
     clock = ports.rules.build_clock()
     t0 = ports.clock.monotonic()
     ident = {"hash": before, "commit": commit, "clean": clean, "group": group, "scope": scope, "scope_hash": sbefore,
@@ -132,13 +126,10 @@ def _run(root, key, salt, scope_arg, cmd, cached, single, *, ports):
             for label, pattern in FAULTS:
                 m = pattern.search(stripped)
                 if m:
-                    # Shift the capped excerpt to keep the phrase, not just the line's prefix.
                     lo = max(0, min(m.start(), len(stripped) - 200))
                     out_of_space = (label, stripped[lo:lo + 200])
                     break
         ports.files.append(log_path, line)
-        # pytest's durations block (test-one asks for every test's) goes to the log only, for file_seconds: it
-        # follows the failures, and in the tail it would push them out.
         if not (DURATION_LINE.match(line) or DURATIONS_HEADER.match(line.rstrip("\n"))):
             out.write(line); out.flush(); tail.append(line.rstrip("\n"))
 
@@ -148,6 +139,8 @@ def _run(root, key, salt, scope_arg, cmd, cached, single, *, ports):
             print(f"zone-test: BROKEN ({label}): {excerpt}", flush=True)
             return rc, "BROKEN", f"{label}: {excerpt}"
         lines = ports.files.read_text(log_path, errors="replace").splitlines()
+        if rc != 0 and (refusal := refused_reason(lines)):
+            return rc, "REFUSED", refusal
         if rc != 0 and (no_test := ran_no_test(lines)):
             print(f"zone-test: FAIL: {no_test}", flush=True)
             return 1, "FAIL", no_test
@@ -166,11 +159,7 @@ def _run(root, key, salt, scope_arg, cmd, cached, single, *, ports):
         rc, reason = hang_wait(pid, watch, ports.clock.monotonic, lambda: hang_sample(pid, load, ports=ports),
                                poll, ports=ports, stopped=run_stopped(ports))
         if rc is None:
-            ports.proc.kill_tree(pid, signal.SIGTERM)
-            rc = ports.proc.wait(pid, timeout=10 if reason is None else 15)
-            if rc is None:
-                ports.proc.kill_tree(pid, signal.SIGKILL)
-                rc = ports.proc.wait(pid)
+            rc = stop_tree(pid, 10 if reason is None else 15, ports=ports)
             if reason is None:
                 result, reason = "BROKEN", "fallback job stopped"
             else:

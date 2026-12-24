@@ -3,6 +3,9 @@ from functools import partial
 from pathlib import Path
 
 import pytest
+from dan.model.process import Result
+from dan.paths.env_name import env_name
+from dan.zone.cmd_test_run import cmd_test
 from dan.testing.zone import fake_ports, fake_tree, sample_checkout
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,7 +47,7 @@ def kinds_tree(tmp_path, zone_ports):
     """A package's shell tests (one reads its group itself) beside the repo's unit and integration scripts."""
     return fake_tree(zone_ports.files, tmp_path, {
         "pkg/tests/plain.sh": "echo ok\n",
-        "pkg/tests/gated.sh": '[ "${CODETEAM_TEST_GROUP:-unit}" = validation ] || exit 0\n',
+        "pkg/tests/gated.sh": f'[ "${{{env_name("CODETEAM_TEST_GROUP")}:-unit}}" = validation ] || exit 0\n',
         "pkg/tests/run.sh": "echo manual\n", "pkg/tests/test_a.py": "def test_a(): pass\n",
         "tests/unit/land-a.py": 'if __name__ == "__main__":\n    pass\n',
         "tests/integration/land-b.py": 'if __name__ == "__main__":\n    pass\n'})
@@ -57,8 +60,41 @@ def zone_ports(tmp_path):
     from dan.zone.ports import Ports
     ports = fake_ports(tmp_path, {"HOME": str(tmp_path)}, ZoneRules, Ports)
     ports.request_changes = partial(LocalZone.request_changes, ports)
+    ports.request_base = partial(LocalZone.request_base, ports)
     ports.job_pid_alive = partial(LocalZone.job_pid_alive, ports)
+    ports.held_ticket = partial(LocalZone.held_ticket, ports)
     return ports
+
+
+@pytest.fixture
+def cached_project(zone_ports):
+    p = zone_ports
+    root = p.cwd
+    repo = str(root)
+    p.env = {}
+    p.files.ensure_folder(root / ".git")
+    p.proc.programs["mark"] = lambda call: (0, Result(0))
+
+    def edit(name, data):
+        p.files.ensure_folder((root / name).parent)
+        p.files.write_atomic(root / name, data)
+        p.git.working(repo).files[name] = data.encode()
+
+    def run(scope, ran):
+        calls = len(p.proc.processes)
+        args = ["--cached", "--key", "k " + (scope or "whole")]
+        if scope:
+            args.extend(["--scope", scope])
+        assert cmd_test([*args, "--", "mark"], ports=p) == 0
+        assert len(p.proc.processes) == calls + int(ran)
+
+    edit("pk/A/Package.swift", 'let p = Package(dependencies: [.package(name: "B", path: "../B")], targets: [.target(name: "A", path: "Sources/A")])')
+    edit("pk/A/rust/Cargo.toml", '[lib]\npath = "src/lib.rs"\n[dependencies]\nd = { path = "../../D" }\n')
+    for name in ["pk/A/a.swift", "pk/B/b.swift", "pk/C/c.swift", "pk/D/d.rs", "docs/x.md", "README.md", "scripts/run", "Makefile"]:
+        edit(name, name)
+    p.git.stage(repo)
+    p.git.commit(repo, "init")
+    return edit, run
 
 
 @pytest.fixture
@@ -90,8 +126,15 @@ def runner(zone_ports):
     p = zone_ports
     p.cwd = Path("/work/team-x/repo")
     p.git.init(str(p.cwd))
-    p.env = dict(CODETEAM_SESSION="S1", PATH="/bin", ZONE_CHECK="0", CODETEAM_BUILDQ_LAUNCH="kick",
-                 CODETEAM_BUILDQ_TICK="0.2", CODETEAM_BUILDQ_START_WAIT="1", CODETEAM_BUILDQ_STALE="60")
+    p.env = {
+        env_name("CODETEAM_SESSION"): "S1",
+        "PATH": "/bin",
+        "ZONE_CHECK": "0",
+        env_name("CODETEAM_BUILDQ_LAUNCH"): "kick",
+        env_name("CODETEAM_BUILDQ_TICK"): "0.2",
+        env_name("CODETEAM_BUILDQ_START_WAIT"): "1",
+        env_name("CODETEAM_BUILDQ_STALE"): "60",
+    }
     tokens = itertools.count()
     p.nonce = lambda size: f"{next(tokens):0{2 * size}x}"
     p.proc.programs["true"] = lambda call: (0, Result(0))

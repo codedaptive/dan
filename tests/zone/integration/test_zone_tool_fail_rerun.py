@@ -4,6 +4,7 @@ import hashlib
 import json
 
 import pytest
+from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.record_path import record_path
 
@@ -45,6 +46,19 @@ def test_cached_record_answers_or_runs(checkout, key, result, has_failure, unloc
     if answers:
         assert f"zone-test: {result} at 10:00 already recorded" in answer.stdout
     assert ("command-ran" in answer.stdout.splitlines()) != answers
+
+
+def test_refused_whole_record_does_not_lock_job_submit(runner):
+    checkout = runner.repo
+    checkout.write("pkg/test_a.py", "test\n")
+    key = "one pkg"
+    checkout.files.write_atomic(record_path(checkout.root, key), json.dumps({
+        "key": key, "result": "REFUSED", "exit": 5,
+        "time": "2026-11-06T10:00:00+00:00", "tail": ["FAIL pkg/test_a.py (exit 1)"],
+    }))
+    submitted = checkout.run(cmd_job_submit, "--key", key, "--scope", "pkg", "--", "true")
+    assert submitted.returncode == 0, submitted.stdout + submitted.stderr
+    assert len(runner.jobs()) == 1
 
 
 @pytest.mark.parametrize("group,same_code,expected", [

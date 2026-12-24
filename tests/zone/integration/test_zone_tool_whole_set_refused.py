@@ -1,5 +1,6 @@
 # codechi:test zit
 import pytest
+from dan.paths.env_name import env_name
 from dan.zone.whole_set_refused import whole_set_refused
 
 
@@ -31,12 +32,12 @@ def test_whole_set_refused(zone_ports, tmp_path, capsys, folder, landing, group,
         zone_ports.files.write_atomic(gitdir / "wuji-folder.json", f'{{"kind": "{kind}", "zone": "zonetool"}}')
     if folder == "git-directory":
         zone_ports.files.ensure_folder(root / ".git")
-    zone_ports.env.pop("CODETEAM_LANDING", None)
+    zone_ports.env.pop(env_name("CODETEAM_LANDING"), None)
     zone_ports.env.pop("GROUP", None)
-    zone_ports.env["CODETEAM_TEST_GROUP"] = group
+    zone_ports.env[env_name("CODETEAM_TEST_GROUP")] = group
     zone_ports.env["HOME"] = str(tmp_path)
     if landing:
-        zone_ports.env["CODETEAM_LANDING"] = "1"
+        zone_ports.env[env_name("CODETEAM_LANDING")] = "1"
 
     assert whole_set_refused(root, target, ports=zone_ports) is expected
     stderr = capsys.readouterr().err

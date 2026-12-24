@@ -7,6 +7,7 @@ from dan.jin.argv import proof_level
 from dan.ports.files import is_file
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.is_repo_root import is_repo_root
+from dan.zone.refused_text import refused_text
 
 
 def ccjin_unselected(root: Path, target: str | None, *, ports) -> bool:
@@ -23,8 +24,8 @@ def ccjin_unselected(root: Path, target: str | None, *, ports) -> bool:
             level = "zit"
         else:
             level = proof_level(root, ports.env)
-    print(f"zone-tool: ccjin prove selects no single file or folder, so it would not run {target}; "
-          f"run ccjin prove --level {level}", file=sys.stderr)
+    print(refused_text(f"ccjin prove selects no single file or folder, so it would not run {target}; "
+                       f"run ccjin prove --level {level}"), file=sys.stderr)
     return True
 
 

@@ -1,5 +1,6 @@
 """Start the runner when nobody holds its lock, then wait for one that is alive."""
 
+from dan.paths.env_name import env_name
 from dan.timefmt.env_seconds import env_seconds
 from dan.zone.beat_age import beat_age
 from dan.zone.pause_until import pause_until
@@ -9,12 +10,12 @@ from dan.zone.runner_held import runner_held
 
 def ensure_runner(q, deadline=None, *, ports):
     """Start the runner when nobody holds its lock, then wait for one that holds the lock and has beaten within
-    CODETEAM_BUILDQ_STALE seconds, up to CODETEAM_BUILDQ_START_WAIT or, when the caller gives one, its deadline
+    CCDAN_BUILDQ_STALE seconds, up to CCDAN_BUILDQ_START_WAIT or, when the caller gives one, its deadline
     (epoch seconds), whichever comes first. None when one is up, else why not."""
     if not runner_held(q, ports=ports) and (why := ports.rules.start_runner(ports, q)):
         return why
-    stale = env_seconds("CODETEAM_BUILDQ_STALE", 60, env=ports.env)
-    until = ports.clock.now() + env_seconds("CODETEAM_BUILDQ_START_WAIT", 10, env=ports.env)
+    stale = env_seconds(env_name("CODETEAM_BUILDQ_STALE"), 60, env=ports.env)
+    until = ports.clock.now() + env_seconds(env_name("CODETEAM_BUILDQ_START_WAIT"), 10, env=ports.env)
     if deadline is not None:
         until = min(until, deadline)
     while True:

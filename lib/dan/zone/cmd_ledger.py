@@ -4,13 +4,13 @@ import sys
 
 from dan.zone.exclude_ledger import LEDGER_CLOSED
 from dan.zone.ledger_root import ledger_root
-from dan.zone.read_ledger import read_ledger
+from dan.zone.read_ledger_lines import read_ledger_lines
 from dan.zone.write_ledger import write_ledger
 
 
 def cmd_ledger(args, *, ports):
     root = ledger_root(ports=ports)
-    rows = read_ledger(root, ports=ports)
+    rows, others = read_ledger_lines(root, ports=ports)
     if not args:
         for r in rows:
             print(" · ".join(r))
@@ -46,5 +46,5 @@ def cmd_ledger(args, *, ports):
         rows.sort(key=lambda r: r[0] != rest[0])
     else:
         sys.exit("usage: zone-tool ledger [add <name> | stage <name> <stage> [worktree] | close <name> | first <name>]")
-    write_ledger(root, rows, ports=ports)
+    write_ledger(root, rows, others, ports=ports)
     return 0

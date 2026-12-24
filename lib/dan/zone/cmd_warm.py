@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 from dan.model.errors import ProcessError
+from dan.paths.env_name import env_name
 from dan.zone.storage import children, is_dir
 
 
@@ -25,12 +26,9 @@ def cmd_warm(args, *, ports):
         print(f"warm: {dest} already present")
         return 0
     if not is_dir(source / "debug", ports=ports):
-        # The lane's worktree often holds no build (its leads build in their own trees), and a cold start compiles
-        # everything a build script makes: vendored OpenSSL took an hour for a moot lead on 2026-11-06 at load 170.
-        # Take the freshest build among this lane's other worktrees, then exchange's (Bob, 2026-11-06).
         cands = [p_ / dst_rel for p_ in children(root.parent, ports=ports) if is_dir(p_, ports=ports) and p_ != root]
-        if ports.env.get("CODETEAM_EXCHANGE"):
-            cands.append(Path(ports.expand(ports.env["CODETEAM_EXCHANGE"])) / dst_rel)
+        if ports.env.get(env_name("CODETEAM_EXCHANGE")):
+            cands.append(Path(ports.expand(ports.env[env_name("CODETEAM_EXCHANGE")])) / dst_rel)
         built = [c for c in cands if is_dir(c / "debug", ports=ports)]
         if not built:
             print(f"warm: nothing to clone at {source}, nor in this lane's other worktrees or exchange")
@@ -43,7 +41,6 @@ def cmd_warm(args, *, ports):
     if result.returncode:
         raise ProcessError(f"cp exited {result.returncode}")
     if ports.system == "Darwin":
-        # Build output is rebuildable; keep it out of Time Machine.
         ports.proc.run(["tmutil", "addexclusion", str(dest)], env=ports.env)
     print(f"warm: cloned {source} -> {dest}")
     return 0

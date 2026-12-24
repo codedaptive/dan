@@ -8,6 +8,7 @@ import pytest
 from dan.model.errors import ProcessError
 from dan.model.process import Result
 from dan.paths.argv import argv_batches
+from dan.paths.env_name import env_name
 from dan.testing.zone import fake_tree
 from dan.zone.widen_request import widen_request, widen_state
 
@@ -30,7 +31,7 @@ def request_tree(zone_ports, tmp_path):
         "m/team.toml": '[land]\nhistory = "ccwuji"\n',
     })
     p.files.ensure_folder(tmp_path / "gitdirs/request-42")
-    p.env = {"CODETEAM_MANIFEST": str(tmp_path / "m/team.toml"), "HOME": str(tmp_path)}
+    p.env = {env_name("CODETEAM_MANIFEST"): str(tmp_path / "m/team.toml"), "HOME": str(tmp_path)}
     p.expand = lambda path: str(tmp_path / path[2:]) if path.startswith("~/") else path
     p.git.init(str(root))
     return root, tmp_path / "m/team.toml"
@@ -64,12 +65,10 @@ def observe_land(p, root, manifest, *, check=1, result=Result(0)):
 
 @pytest.mark.parametrize("root, environ", [
     (FOLDER, {}),
-    (FOLDER, {"CODETEAM_MANIFEST": ""}),
-    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "1"}),
-    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": "ticket"}),
-    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": ""}),
-    (Path("/virtual/other"), {"CODETEAM_MANIFEST": MANIFEST}),
-], ids=["missing-manifest", "empty-manifest", "landing", "build-ticket", "empty-build-ticket", "non-jj-folder"])
+    (FOLDER, {env_name("CODETEAM_MANIFEST"): ""}),
+    (FOLDER, {env_name("CODETEAM_MANIFEST"): MANIFEST, env_name("CODETEAM_LANDING"): "1"}),
+    (Path("/virtual/other"), {env_name("CODETEAM_MANIFEST"): MANIFEST}),
+], ids=["missing-manifest", "empty-manifest", "landing", "non-jj-folder"])
 def test_skipped_roots_and_environments_do_not_run(root, environ, zone_ports):
     fake_tree(zone_ports.files, Path("/virtual"), {"team.toml": "", "request-42/.git": ""})
     zone_ports.proc.run = pytest.fail
@@ -79,7 +78,7 @@ def test_skipped_roots_and_environments_do_not_run(root, environ, zone_ports):
 
 @pytest.mark.parametrize("extra, stdout, home_call", [
     pytest.param({"EXAMPLE": "value"}, "", None, id="copied-environment"),
-    pytest.param({"CODETEAM_LANDING": "0"}, "folder widened\n", None, id="landing-zero-stdout-printed"),
+    pytest.param({env_name("CODETEAM_LANDING"): "0"}, "folder widened\n", None, id="landing-zero-stdout-printed"),
     pytest.param({}, "", 0, id="home-manifest-check"),
     pytest.param({}, "", 1, id="home-manifest-widen"),
 ])
@@ -87,7 +86,7 @@ def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, extra,
     root, manifest = request_tree
     zone_ports.env.update(extra)
     if home_call is not None:
-        zone_ports.env["CODETEAM_MANIFEST"] = "~/m/team.toml"
+        zone_ports.env[env_name("CODETEAM_MANIFEST")] = "~/m/team.toml"
     calls = observe_land(zone_ports, root, manifest, result=Result(0, stdout.encode()))
     assert widen_request(root, zone_ports.env, ports=zone_ports) is None
     assert calls == ["check", "widen"]
@@ -119,6 +118,27 @@ def test_default_runner_is_proc(request_tree, zone_ports):
     assert len(zone_ports.proc.processes) == 2
 
 
+@pytest.mark.parametrize("ticket, verified, expected_calls", [
+    pytest.param("20990101-000000-abcdef", False, ["check", "widen"], id="bare"),
+    pytest.param("", False, ["check", "widen"], id="empty"),
+    pytest.param("20990101-000000-abcdef", True, [], id="verified"),
+])
+def test_build_ticket_widens_unless_verified(request_tree, zone_ports, live_zone_pid, ticket, verified, expected_calls):
+    root, manifest = request_tree
+    zone_ports.env[env_name("CODETEAM_BUILDQ_TICKET")] = ticket
+    if verified:
+        zone_ports.files.ensure_folder(zone_ports.queue)
+        zone_ports.files.write_atomic(zone_ports.queue / f"{ticket}.json", json.dumps({
+            "ticket": ticket, "kind": "test", "state": "running", "pid": 42, "fallback": True,
+            "pid_stamp": zone_ports.clock.now(),
+        }))
+    calls = observe_land(zone_ports, root, manifest)
+    processes = set(zone_ports.proc.processes)
+    assert widen_request(root, zone_ports.env, ports=zone_ports) is None
+    assert calls == expected_calls
+    assert len(set(zone_ports.proc.processes) - processes) == len(expected_calls)
+
+
 @pytest.mark.parametrize("git_kind", ["touch", "mkdir"])
 def test_git_request_folder_history(tmp_path, zone_ports, git_kind, monkeypatch):
     root = tmp_path / "request-42"
@@ -129,7 +149,7 @@ def test_git_request_folder_history(tmp_path, zone_ports, git_kind, monkeypatch)
     else:
         zone_ports.files.ensure_folder(root / ".git")
     zone_ports.files.write_atomic(manifest, '[land]\nhistory = "ccwuji"\n')
-    zone_ports.env = {"CODETEAM_MANIFEST": str(manifest)}
+    zone_ports.env = {env_name("CODETEAM_MANIFEST"): str(manifest)}
     monkeypatch.setattr("dan.zone.widen_request.widen_needed", pytest.fail)
     calls = observe_land(zone_ports, root, manifest)
     widen_request(root, zone_ports.env, ports=zone_ports)
@@ -224,7 +244,7 @@ def test_unreadable_manifest_skips_history_and_widen(zone_ports, monkeypatch):
     zone_ports.files.read_manifest = read
     monkeypatch.setattr("dan.zone.widen_request.team_history", pytest.fail)
     zone_ports.proc.run = pytest.fail
-    widen_request(FOLDER, {"CODETEAM_MANIFEST": MANIFEST}, ports=zone_ports)
+    widen_request(FOLDER, {env_name("CODETEAM_MANIFEST"): MANIFEST}, ports=zone_ports)
     read.assert_called_once_with(MANIFEST)
 
 

@@ -3,6 +3,7 @@ import json
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone.cmd_job_cancel import cmd_job_cancel
 from dan.zone.job_line import job_line
 
@@ -29,7 +30,10 @@ def test_job_line(zone_ports, extra, expected):
      {"state": "running", "stopped": 42.0, "reason": "cancelled"}, None),
     ("running", "run", {"started": 1600000000}, "T: stopping (SIGTERM sent; the runner settles it)\n",
      {"state": "running", "stopped": 42.0, "reason": "cancelled"}, 15),
-    ("running", "run", {"fallback": True, "started": 1600000000},
+    ("running", "run", {"fallback": True, "pid_stamp": 1600000000},
+     "T: stopping (stop written, no signal sent; the fallback run settles it)\n",
+     {"state": "running", "stopped": 42.0, "reason": "cancelled"}, None),
+    ("running", "run", {"fallback": True},
      "T: stopping (stop written, no signal sent; the fallback run settles it)\n",
      {"state": "running", "stopped": 42.0, "reason": "cancelled"}, None),
     ("running", "run", {"started": 1599999000}, "T: stopping (stop written, no signal sent; the runner settles it)\n",
@@ -47,7 +51,7 @@ def test_job_cancel(zone_ports, tmp_path, capsys, state, kind, extra, line, writ
     zone_ports.proc.programs["build"] = lambda call: (3600, Result(0))
     pid = zone_ports.proc.spawn_detached(["build"])
     zone_ports.clock.sleep(42)
-    zone_ports.env["CODETEAM_QUEUE_DIR"] = str(tmp_path)
+    zone_ports.env[env_name("CODETEAM_QUEUE_DIR")] = str(tmp_path)
     zone_ports.rules.store_job(zone_ports, tmp_path, "T", {
         "ticket": "T", "kind": kind, "class": "dev", "state": state, "submitted": 1, "key": "k", "command": [],
         "worktree": "/scratch", "test_flags": [], "record": None, "env": {}, "pid": pid, **extra})

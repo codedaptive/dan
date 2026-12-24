@@ -40,6 +40,8 @@ def _stop_running(q, t, ports):
     job = update_job(q, t, when="running", stopped=ports.clock.monotonic(), reason="cancelled", ports=ports)
     if job is None:
         return _NOT_HERE
+    if job.get("fallback"):
+        return "stopping (stop written, no signal sent; the fallback run settles it)"
     pid = job.get("pid")
     try:
         if type(pid) is int and pid > 0 and ports.job_pid_alive is not None and ports.job_pid_alive(job):
@@ -47,4 +49,4 @@ def _stop_running(q, t, ports):
             return "stopping (SIGTERM sent; the runner settles it)"
     except ProcessError:
         pass
-    return f"stopping (stop written, no signal sent; the {'fallback run' if job.get('fallback') else 'runner'} settles it)"
+    return "stopping (stop written, no signal sent; the runner settles it)"

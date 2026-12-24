@@ -4,6 +4,7 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
+from dan.paths.env_name import env_name
 from dan.zone.group_ran_none import tests_ran
 from dan.zone.narrowed_no_run import narrowed_no_run
 from dan.zone.run_planned import stream_leg
@@ -68,7 +69,7 @@ def run_swift(runs: list[SwiftRun], root: Path, target: str, *, ports) -> int:
     env = child_environment(ports.env)
     ran, failed = [], False
     for run in runs:
-        child = {**env, "GROUP": run.group, "CODETEAM_TEST_GROUP": run.group}
+        child = {**env, "GROUP": run.group, env_name("CODETEAM_TEST_GROUP"): run.group}
         print(f"test-one: run GROUP={run.group} {shlex.join(run.argv)}", flush=True)
         rc, lines = stream_leg(list(run.argv), root, child, ports=ports)
         failed |= rc != 0

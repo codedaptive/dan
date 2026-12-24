@@ -5,6 +5,7 @@ import json
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.zone import fake_tree
 from dan.zone._key_groups import _key_groups
 from dan.zone._key_parts import _key_parts
@@ -41,7 +42,7 @@ def test_guards(request_ports, landing, capsys):
     p = request_ports
     root = p.cwd
     if landing:
-        p.env.update(CODETEAM_LANDING="1", ZONE_CHECK="0")
+        p.env.update({env_name("CODETEAM_LANDING"): "1", "ZONE_CHECK": "0"})
         assert guard_run(root, "one pk/A", "broken", False, ports=p) is None
         p.env.clear()
 
@@ -117,17 +118,21 @@ def test_group_records(request_ports):
         p.files.remove(record_path(root, narrow))
     manifest = root.parent / "ccjin.toml"
     p.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
-    p.env["CODETEAM_MANIFEST"] = str(manifest)
+    p.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
     save(p, "one pkg/test_x.py owns= test-group=integration", "PASS", "2026-01-02T00:00:00", tail=[])
     assert guard_run(root, unit, "test-hash", False, ports=p) is None
 
 
 def test_group_env(request_ports):
     p = request_ports
-    p.env.update(CODETEAM_TEST_GROUP="integration", CODETEAM_MANIFEST="secret", HERDR_SESSION="secret")
+    p.env.update({
+        env_name("CODETEAM_TEST_GROUP"): "integration",
+        env_name("CODETEAM_MANIFEST"): "secret",
+        "HERDR_SESSION": "secret",
+    })
     _, env = p.rules.child_command(p.env, "python3", "integration", False)
-    assert env["CODETEAM_TEST_GROUP"] == "integration"
-    assert "CODETEAM_MANIFEST" not in env and "HERDR_SESSION" not in env
+    assert env[env_name("CODETEAM_TEST_GROUP")] == "integration"
+    assert env_name("CODETEAM_MANIFEST") not in env and "HERDR_SESSION" not in env
 
 
 def test_corrected_command(request_ports, capsys):
@@ -180,7 +185,7 @@ def test_check_scopes(request_ports, capsys):
         calls.clear()
         if clear:
             p.files.remove(root / ".git" / GUARD_FILE, missing_ok=True)
-        p.env.update(CODETEAM_OWNS=owns, ZONE_CHECK_CMD=command)
+        p.env.update({env_name("CODETEAM_OWNS"): owns, "ZONE_CHECK_CMD": command})
         assert cmd_check([directory], ports=p) == code
         assert calls == ([] if log is None else [log])
         output = capsys.readouterr().out

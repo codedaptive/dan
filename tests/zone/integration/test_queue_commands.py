@@ -5,6 +5,7 @@ import re
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone.cmd_job_status import cmd_job_status
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_job_wait import cmd_job_wait
@@ -29,7 +30,7 @@ def test_ticket_fields(runner):
     assert job["state"] == "queued" and job["session"] == "S1" and job["team"] == "team-x"
     assert p.files.info(p.queue / (ticket + ".json")).mode == 0o600
     assert job["worktree"] == str(p.cwd) and job["tool"] == str(p.root / "bin/zone-tool")
-    assert job["env"]["CODETEAM_SESSION"] == "S1" and "PATH" in job["env"]
+    assert job["env"][env_name("CODETEAM_SESSION")] == "S1" and "PATH" in job["env"]
     key = hashlib.sha256(b"one pkg").hexdigest()[:12]
     assert job["record"] == str(p.cwd / f".test-record-{key}.json")
     assert job["warm_lock"] == str(p.cwd / ".git/codeteam-warm.lock")

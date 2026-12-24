@@ -1,5 +1,8 @@
 # codechi:test zit
+import json
+
 import pytest
+from dan.paths.env_name import env_name
 from dan.zone.cmd_check import cmd_check
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.constants import REFUSED
@@ -7,7 +10,7 @@ from dan.zone.constants import REFUSED
 
 @pytest.fixture
 def calls(zone_ports, patch_zt, tmp_path):
-    zone_ports.env = {"CODETEAM_MANIFEST": "/virtual/team.toml"}
+    zone_ports.env = {env_name("CODETEAM_MANIFEST"): "/virtual/team.toml"}
     events = []
     patch_zt("widen_request", lambda root, env: events.append(("widen", root, env)))
     patch_zt("snapshot", lambda root: events.append(("snapshot", root)) or "snapshot")
@@ -41,8 +44,11 @@ def test_job_submit_widens_before_snapshot_or_record_hit(zone_ports, calls, patc
     assert calls[0][2] is zone_ports.env
 
 
-def test_running_job_goes_directly_to_cmd_test_without_widening(zone_ports, calls, patch_zt):
-    zone_ports.env["CODETEAM_BUILDQ_TICKET"] = "ticket"
+def test_running_job_goes_directly_to_cmd_test_without_widening(zone_ports, live_zone_pid, calls, patch_zt):
+    zone_ports.files.ensure_folder(zone_ports.queue)
+    zone_ports.files.write_atomic(zone_ports.queue / "ticket.json", json.dumps(
+        {"ticket": "ticket", "state": "running", "pid": 42, "fallback": True, "pid_stamp": zone_ports.clock.now()}))
+    zone_ports.env[env_name("CODETEAM_BUILDQ_TICKET")] = "ticket"
     forwarded = []
     patch_zt("cmd_test", lambda args: forwarded.append(args) or 17)
     assert cmd_job_submit(["--", "test-command"], ports=zone_ports) == 17

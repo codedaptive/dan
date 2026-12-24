@@ -1,5 +1,6 @@
 """zone-tool grant: one more whole run of a counted key in a request worktree, logged in its guard file."""
 
+from dan.paths.env_name import env_name
 from dan.zone.ports import local_time
 from dan.zone._guards_load_strict import _guards_load_strict
 from dan.zone.grant_key import grant_key
@@ -38,7 +39,7 @@ def cmd_grant(args, *, ports):
         _unmatched(g, words, wt, matches)
     g["grants"][key] = int(g["grants"].get(key, 0)) + 1
     g["log"].append({"time": local_time(ports.clock).isoformat(timespec="seconds"), "key": key, "reason": reason,
-                     "by": ports.env.get("CODETEAM_SESSION") or "?"})
+                     "by": ports.env.get(env_name("CODETEAM_SESSION")) or "?"})
     guards_write_back(wt, g, ports=ports)
     shown = f"whole run of {key_short(key)}" if key.startswith("one ") else key
     print(f"granted one more {shown} in {wt}: {reason}")

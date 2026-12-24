@@ -3,6 +3,7 @@ import os
 import sys
 from pathlib import Path
 
+from dan.paths.env_name import env_name
 from dan.zone._kind_runs import _kind_runs
 from dan.zone._pytest_args import _pytest_args
 from dan.zone._pytest_files import _pytest_files
@@ -74,7 +75,7 @@ def _run_paths(root: Path, target: str, *, ports) -> int:
         runs, words = narrowed
         kind_words = []
     py = zone_python(ports.env)
-    pytest, env = ports.rules.child_command({**environ, "CODETEAM_TEST_GROUP": group}, py, group, kinds)
+    pytest, env = ports.rules.child_command({**environ, env_name("CODETEAM_TEST_GROUP"): group}, py, group, kinds)
     with lane_run_tmpdir(env, ports=ports) as run_env:
         return run_planned(runs, pytest[:6] + DURATIONS + pytest[6:] + kind_words + words, py, root, run_env, target, ports=ports)
 
@@ -100,5 +101,5 @@ def _planned(paths, root, group, kinds, *, rust_root, ports):
             other_group.setdefault((os.path.dirname(os.path.normpath(s)), why), []).append(s)
     for (folder, why), files in other_group.items():
         print(f"skipped {len(files)} test file(s) in {folder}: the {why} group's, and this run is {group}; "
-              f"run them with CODETEAM_TEST_GROUP={why}")
+              f"run them with {env_name('CODETEAM_TEST_GROUP')}={why}")
     return runs, kind_words

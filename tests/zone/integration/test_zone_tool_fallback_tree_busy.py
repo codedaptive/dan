@@ -7,6 +7,7 @@ from dataclasses import replace
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.timefmt.ran import JOB_RAN
 from dan.zone.cmd_job_submit import cmd_job_submit
 
@@ -28,17 +29,23 @@ from dan.zone.cmd_job_submit import cmd_job_submit
     pytest.param(False, None, False, None, 0, False, True, None, None, "0.2", False, id="no-wait"),
     pytest.param(False, None, False, 3, 0, True, True, None, None, "0.2", False, id="nested"),
 ])
-def test_submit_fallback_waits_for_tree(checkout, tmp_path, fresh, pid, ends, wait, exit_code,
+def test_submit_fallback_waits_for_tree(checkout, live_zone_pid, tmp_path, fresh, pid, ends, wait, exit_code,
                                         nested, fake_clock, beat_at, start_wait, tick, joined):
     p = checkout.ports
     queue, env, files = p.queue, p.env, p.files
     files.ensure_folder(queue)
     p.proc.programs["/usr/bin/true"] = lambda call: (0, Result(0))
-    env.update(CODETEAM_BUILDQ_TICK=tick, CODETEAM_BUILDQ_START_WAIT="0.5", CODETEAM_BUILDQ_STALE="1",
-               CODETEAM_BUILDQ_LAUNCH="/usr/bin/true", PYTHONUNBUFFERED="1", ZONE_CHECK="0")
+    env.update({
+        env_name("CODETEAM_BUILDQ_TICK"): tick,
+        env_name("CODETEAM_BUILDQ_START_WAIT"): "0.5",
+        env_name("CODETEAM_BUILDQ_STALE"): "1",
+        env_name("CODETEAM_BUILDQ_LAUNCH"): "/usr/bin/true",
+        "PYTHONUNBUFFERED": "1",
+        "ZONE_CHECK": "0",
+    })
     if beat_at is not None:
-        env.update(CODETEAM_BUILDQ_START_WAIT="5", CODETEAM_BUILDQ_STALE="100")
-    env["CODETEAM_BUILDQ_START_WAIT"] = start_wait or env["CODETEAM_BUILDQ_START_WAIT"]
+        env.update({env_name("CODETEAM_BUILDQ_START_WAIT"): "5", env_name("CODETEAM_BUILDQ_STALE"): "100"})
+    env[env_name("CODETEAM_BUILDQ_START_WAIT")] = start_wait or env[env_name("CODETEAM_BUILDQ_START_WAIT")]
     if pid == "dead":
         pid = p.proc.start_job(["/usr/bin/true"], stream=False)
         p.proc.wait(pid)
@@ -82,7 +89,7 @@ def test_submit_fallback_waits_for_tree(checkout, tmp_path, fresh, pid, ends, wa
         return 0, Result(0)
 
     def submit(call):
-        assert call.env["CODETEAM_BUILDQ_TICKET"]
+        assert call.env[env_name("CODETEAM_BUILDQ_TICKET")]
         code = cmd_job_submit(shlex.split(call.argv[-1])[3:], ports=replace(p, env=call.env))
         return 0, Result(code)
 
@@ -120,9 +127,6 @@ def test_submit_fallback_waits_for_tree(checkout, tmp_path, fresh, pid, ends, wa
             assert len(submitted) == 1
             assert submitted[0]["state"] == "queued"
             assert f"WAITING: zone-tool job wait {submitted[0]['ticket']}" in stdout.splitlines()
-    # The fake clock's elapsed time is the tree wait only on a row that waits for the busy tree; a row whose busy job
-    # has a pid that is not live, a nested run and a run without --wait wait only for the runner's start, so their
-    # elapsed time proves nothing here.
     if fake_clock and pid is None and not nested and wait is not None:
         if wait == 0:
             assert p.clock.monotonic() > 100
@@ -133,7 +137,7 @@ def test_submit_fallback_waits_for_tree(checkout, tmp_path, fresh, pid, ends, wa
 def test_submit_fallback_logs_and_reports_run(checkout):
     p = checkout.ports
     queue = p.queue
-    p.env.update(ZONE_CHECK="0", CODETEAM_BUILDQ_LAUNCH="/nonexistent")
+    p.env.update({"ZONE_CHECK": "0", env_name("CODETEAM_BUILDQ_LAUNCH"): "/nonexistent"})
 
     def report(call):
         echo, delay = call.argv[-1].split("; sleep ")

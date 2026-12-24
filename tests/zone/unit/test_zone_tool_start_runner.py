@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.zone.cmd_warm_zone import cmd_warm_zone
 
 
@@ -20,7 +21,7 @@ def test_start_runner_launch_path(zone_ports, tmp_path, monkeypatch, launch, exp
         return Result(0)
 
     zone_ports.env["HOME"] = str(tmp_path)
-    zone_ports.env["CODETEAM_BUILDQ_LAUNCH"] = launch
+    zone_ports.env[env_name("CODETEAM_BUILDQ_LAUNCH")] = launch
     monkeypatch.setattr(zone_ports.proc, "run", run)
     result = zone_ports.rules.start_runner(zone_ports, tmp_path / "queue", agents=tmp_path / "agents")
     assert len(calls) == 1
@@ -43,15 +44,18 @@ def test_start_runner_launch_path(zone_ports, tmp_path, monkeypatch, launch, exp
 def test_cmd_warm_zone(checkout, zone_ports, tmp_path, manifest, override, locked, spawned, caller_env, output):
     zone_ports.env["HOME"] = str(tmp_path)
     if caller_env == "unset":
-        zone_ports.env.pop("CODETEAM_ZONE", None)
+        zone_ports.env.pop(env_name("CODETEAM_ZONE"), None)
     else:
-        zone_ports.env["CODETEAM_ZONE"] = "default"
+        zone_ports.env[env_name("CODETEAM_ZONE")] = "default"
     if caller_env == "hostile":
         zone_ports.files.write_atomic(tmp_path / "team.toml", '[env]\nWARM_PROBE = "~/probe"\nCARGO_TARGET_DIR = "/manifest/target"\n'
-                                     'CODETEAM_CARGO_TARGET = "0"\nMOOT_SWIFT_XCODE = "0"\n')
-        zone_ports.env.update(CODETEAM_MANIFEST=str(tmp_path / "team.toml"),
-                              CARGO_TARGET_DIR="/elsewhere/target", CODETEAM_CARGO_TARGET="0",
-                              MOOT_SWIFT_XCODE="0")
+                                     f'{env_name("CODETEAM_CARGO_TARGET")} = "0"\nMOOT_SWIFT_XCODE = "0"\n')
+        zone_ports.env.update({
+            env_name("CODETEAM_MANIFEST"): str(tmp_path / "team.toml"),
+            "CARGO_TARGET_DIR": "/elsewhere/target",
+            env_name("CODETEAM_CARGO_TARGET"): "0",
+            "MOOT_SWIFT_XCODE": "0",
+        })
     zone = "chosen" if override else "default"
     if manifest:
         checkout.write(f"{zone}/{manifest}", "")
@@ -95,11 +99,11 @@ def test_cmd_warm_zone(checkout, zone_ports, tmp_path, manifest, override, locke
     assert "make" in call.argv
     assert "warm-build" in call.argv
     assert call.cwd == str(checkout.root)
-    assert call.env["CODETEAM_ZONE"] == zone
-    assert call.env["CODETEAM_WARMING"] == "1"
-    assert call.env["CODETEAM_SLOT_CLASS"] == "dev"
+    assert call.env[env_name("CODETEAM_ZONE")] == zone
+    assert call.env[env_name("CODETEAM_WARMING")] == "1"
+    assert call.env[env_name("CODETEAM_SLOT_CLASS")] == "dev"
     assert call.env["CARGO_TARGET_DIR"] == str(checkout.root / "cargo-target")
-    assert call.env["CODETEAM_CARGO_TARGET"] == "1"
+    assert call.env[env_name("CODETEAM_CARGO_TARGET")] == "1"
     assert call.env["MOOT_SWIFT_XCODE"] == "1"
     if caller_env == "hostile":
         assert call.env["WARM_PROBE"] == str(tmp_path / "probe")

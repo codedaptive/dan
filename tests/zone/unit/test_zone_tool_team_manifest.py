@@ -1,4 +1,5 @@
 # codechi:test zut
+from dan.paths.env_name import env_name
 from dan.zone import configured_manifest as module
 
 import pytest
@@ -22,7 +23,7 @@ def test_team_manifest(monkeypatch, zone_ports, tmp_path, capsys, filename, cont
     path = tmp_path / filename if filename else None
     if contents is not None:
         zone_ports.files.write_atomic(path, contents)
-    environ = {} if filename is None else {"CODETEAM_MANIFEST": str(path) if path else ""}
+    environ = {} if filename is None else {env_name("CODETEAM_MANIFEST"): str(path) if path else ""}
 
     assert module.configured_manifest(environ, ports=zone_ports) == expected
     lines = capsys.readouterr().err.splitlines()
@@ -30,7 +31,7 @@ def test_team_manifest(monkeypatch, zone_ports, tmp_path, capsys, filename, cont
     if error:
         assert str(path) in lines[0]
         assert error in lines[0]
-        environ = {"CODETEAM_MANIFEST": str(tmp_path / "other-missing.toml")}
+        environ = {env_name("CODETEAM_MANIFEST"): str(tmp_path / "other-missing.toml")}
     assert module.configured_manifest(environ, ports=zone_ports) == expected
     assert capsys.readouterr().err == ""
 
@@ -51,8 +52,13 @@ def test_jin_team_target(zone_ports, capsys, command, args, code, level):
     p = zone_ports
     path = p.cwd / "team.toml"
     p.files.write_text(path, "[land]\njin = 2\n")
-    p.env.update(CODETEAM_MANIFEST=str(path), CODETEAM_ZONE="pkg", PATH="/job/tools",
-                 CODETEAM_BUILDQ_LAUNCH="absent", CODETEAM_WARMING="1")
+    p.env.update({
+        env_name("CODETEAM_MANIFEST"): str(path),
+        env_name("CODETEAM_ZONE"): "pkg",
+        "PATH": "/job/tools",
+        env_name("CODETEAM_BUILDQ_LAUNCH"): "absent",
+        env_name("CODETEAM_WARMING"): "1",
+    })
     p.which = lambda name, path: path + "/" + name if path == "/job/tools" and name == "ccjin" else None
     p.jin.tests["case"] = Check(("pkg",), lambda files: files["pkg/x"] == "ok")
     p.jin.files["pkg/x"] = "ok"
@@ -86,8 +92,13 @@ def test_jin_submit_joins_proof(zone_ports, capsys, case, joins, wait):
     p = zone_ports
     path = p.cwd / "team.toml"
     p.files.write_text(path, "[land]\njin = 2\n")
-    p.env.update(CODETEAM_MANIFEST=str(path), CODETEAM_ZONE="pkg", PATH="/job/tools",
-                 CODETEAM_BUILDQ_LAUNCH="absent", CODETEAM_WARMING="1")
+    p.env.update({
+        env_name("CODETEAM_MANIFEST"): str(path),
+        env_name("CODETEAM_ZONE"): "pkg",
+        "PATH": "/job/tools",
+        env_name("CODETEAM_BUILDQ_LAUNCH"): "absent",
+        env_name("CODETEAM_WARMING"): "1",
+    })
     p.which = lambda name, path: path + "/" + name if path == "/job/tools" and name == "ccjin" else None
     ticket = "20200101-000000-123456"
     options = {"class": "dev", "key": "different", "cmd": ["other"], "flags": []}
@@ -100,7 +111,7 @@ def test_jin_submit_joins_proof(zone_ports, capsys, case, joins, wait):
     if case == "landing":
         assert not {"wo", "requests", "zwt", "zone", "zones"}.intersection(p.cwd.parts)
         assert p.cwd.name != "jj-integration"
-        job["env"]["CODETEAM_LANDING"] = "1"
+        job["env"][env_name("CODETEAM_LANDING")] = "1"
     if case == "other-class":
         job["class"] = "land"
     if case == "stopped":

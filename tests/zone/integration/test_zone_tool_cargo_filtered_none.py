@@ -2,6 +2,7 @@
 """Tests for cargo's filtered-out run judgment."""
 
 import pytest
+from dan.paths.env_name import env_name
 from dan.zone.cargo_filtered_none import cargo_filtered_none
 
 TEST = "#[test] fn a() {}\n"
@@ -15,74 +16,74 @@ RAN = ["running 1 test", "test result: ok. 1 passed; 0 failed; 0 ignored; 0 meas
     "environ,crate,files,scope,lines,expected",
     [
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, "crates/c", {"src/lib.rs": PLAIN}, "crates/c", FILTERED,
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, "crates/c", {"src/lib.rs": PLAIN}, "crates/c", FILTERED,
             None, id="integration-empty-host-lock",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, "crates/c", {"tests/integration/flow.rs": TEST},
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, "crates/c", {"tests/integration/flow.rs": TEST},
             "crates/c", FILTERED,
             "cargo ran no test: 3 filtered out; crates/c has integration tests (tests/integration/flow.rs)",
             id="integration-target-filtered",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, "crates/c",
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, "crates/c",
             {"src/lib.rs": "mod integration;\n", "src/integration/mod.rs": TEST}, "crates/c", FILTERED,
             None, id="integration-library-module-filtered",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, "crates/c", {"tests/integration/support.rs": PLAIN},
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, "crates/c", {"tests/integration/support.rs": PLAIN},
             "crates/c", FILTERED,
             "cargo ran no test: 3 filtered out; crates/c has integration tests (tests/integration/support.rs)",
             id="integration-helper",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, "crates/c", {"tests/integration/flow.rs": TEST},
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, "crates/c", {"tests/integration/flow.rs": TEST},
             "crates/c", ["collected 0 items", "no tests ran in 0.01s"], None, id="pytest-log",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, "crates/c",
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, "crates/c",
             {"cargo-target/debug/tests/integration/x.rs": TEST, "target/debug/tests/integration/y.rs": TEST},
             "crates/c", FILTERED, None, id="cargo-target-skipped",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration", "CODETEAM_MANIFEST": "team.toml"}, "crates/c",
+            {env_name("CODETEAM_TEST_GROUP"): "integration", env_name("CODETEAM_MANIFEST"): "team.toml"}, "crates/c",
             {"team.toml": '[land]\ntest_globs = ["*/src/integration/*.rs"]\n',
              "src/integration/flows.rs": PLAIN}, "crates/c", FILTERED,
             "cargo ran no test: 3 filtered out; crates/c has integration tests (src/integration/flows.rs)",
             id="integration-team-glob",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "validation"}, "crates/c", {"tests/validation/main.rs": TEST},
+            {env_name("CODETEAM_TEST_GROUP"): "validation"}, "crates/c", {"tests/validation/main.rs": TEST},
             "crates/c", FILTERED,
             "cargo ran no test: 3 filtered out; crates/c has validation tests (tests/validation/main.rs)",
             id="validation-target-filtered",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "validation"}, "crates/c", {"tests/integration/validation/v.rs": TEST},
+            {env_name("CODETEAM_TEST_GROUP"): "validation"}, "crates/c", {"tests/integration/validation/v.rs": TEST},
             "crates/c", FILTERED,
             "cargo ran no test: 3 filtered out; crates/c has validation tests (tests/integration/validation/v.rs)",
             id="validation-deepest-folder",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "validation"}, "crates/c", {"tests/integration/flow.rs": TEST},
+            {env_name("CODETEAM_TEST_GROUP"): "validation"}, "crates/c", {"tests/integration/flow.rs": TEST},
             "crates/c", FILTERED, None, id="validation-integration-only",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, "crates/c", {"tests/flow.rs": TEST}, "crates/c", FILTERED,
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, "crates/c", {"tests/flow.rs": TEST}, "crates/c", FILTERED,
             None, id="integration-bare-target-unnamed",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, ".", {"tests/integration/flow.rs": TEST}, None, FILTERED,
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, ".", {"tests/integration/flow.rs": TEST}, None, FILTERED,
             "cargo ran no test: 3 filtered out; . has integration tests (tests/integration/flow.rs)",
             id="integration-no-scope",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, ".", {"tests/integration/flow.rs": TEST}, "tests", FILTERED,
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, ".", {"tests/integration/flow.rs": TEST}, "tests", FILTERED,
             "cargo ran no test: 3 filtered out; . has integration tests (tests/integration/flow.rs)",
             id="integration-root-crate",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, "crates/c", {"tests/integration/flow.rs": TEST},
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, "crates/c", {"tests/integration/flow.rs": TEST},
             "crates/c", ZERO,
             "cargo ran no test: 0 filtered out; crates/c has integration tests (tests/integration/flow.rs)",
             id="integration-zero-filtered",
@@ -96,11 +97,11 @@ RAN = ["running 1 test", "test result: ok. 1 passed; 0 failed; 0 ignored; 0 meas
             None, id="unit-zero-filtered",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration", "CODETEAM_RIT_SELECTOR": "rit_"}, "crates/c",
+            {env_name("CODETEAM_TEST_GROUP"): "integration", env_name("CODETEAM_RIT_SELECTOR"): "rit_"}, "crates/c",
             {"tests/integration/flow.rs": TEST}, "crates/c", FILTERED, None, id="integration-rit-selector",
         ),
         pytest.param(
-            {"CODETEAM_TEST_GROUP": "integration"}, "crates/c", {"tests/integration/flow.rs": TEST},
+            {env_name("CODETEAM_TEST_GROUP"): "integration"}, "crates/c", {"tests/integration/flow.rs": TEST},
             "crates/c", RAN, None, id="integration-test-ran",
         ),
         pytest.param(
@@ -118,7 +119,7 @@ def test_cargo_filtered_none(zone_ports, tmp_path, environ, crate, files, scope,
         path = crate_dir / name
         zone_ports.files.ensure_folder(path.parent)
         zone_ports.files.write_atomic(path, contents)
-    if "CODETEAM_MANIFEST" in environ:
-        environ = {**environ, "CODETEAM_MANIFEST": str(crate_dir / environ["CODETEAM_MANIFEST"])}
+    if env_name("CODETEAM_MANIFEST") in environ:
+        environ = {**environ, env_name("CODETEAM_MANIFEST"): str(crate_dir / environ[env_name("CODETEAM_MANIFEST")])}
 
     assert cargo_filtered_none(lines, environ, tmp_path, scope, ports=zone_ports) == expected

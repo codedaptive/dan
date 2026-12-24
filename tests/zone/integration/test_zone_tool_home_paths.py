@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.zone import fake_tree
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_test_run import cmd_test
@@ -17,7 +18,7 @@ def test_manifest_from_home(checkout, tmp_path):
     home = tmp_path / "home"
     fake_tree(repo.files, home, {"team.toml": '[land]\njin = 2\nroot_files = ["jin.toml"]\n'})
     p = repo.ports
-    p.env.update(HOME=str(home), CODETEAM_MANIFEST="~/team.toml", CODETEAM_ZONE="pkg")
+    p.env.update({"HOME": str(home), env_name("CODETEAM_MANIFEST"): "~/team.toml", env_name("CODETEAM_ZONE"): "pkg"})
     result = repo.run(cmd_test, "--key", "one pkg", "--scope", "pkg", "--", "true")
     assert "ccjin prove --level zut" in result.stdout, result.stderr
     assert result.returncode == 0
@@ -28,7 +29,12 @@ def test_queue_from_home(checkout, tmp_path):
     p = checkout.ports
     home = tmp_path / "home"
     p.files.ensure_folder(home)
-    p.env.update(HOME=str(home), CODETEAM_QUEUE_DIR="~/q", CODETEAM_BUILDQ_LAUNCH="/nonexistent", ZONE_CHECK="0")
+    p.env.update({
+        "HOME": str(home),
+        env_name("CODETEAM_QUEUE_DIR"): "~/q",
+        env_name("CODETEAM_BUILDQ_LAUNCH"): "/nonexistent",
+        "ZONE_CHECK": "0",
+    })
     p.proc.programs["true"] = lambda call: (0, Result(0))
     result = checkout.run(cmd_job_submit, "--class", "dev", "--", "true")
     assert any(name.endswith(".json") for name in p.files.list_folder(home / "q")), result.stdout + result.stderr
@@ -39,7 +45,7 @@ def test_warm_from_exchange_home(checkout, tmp_path):
     p = checkout.ports
     home = tmp_path / "home"
     fake_tree(p.files, home, {"ex/target/debug/artifact": "exchange build\n"})
-    p.env.update(HOME=str(home), CODETEAM_EXCHANGE="~/ex")
+    p.env.update({"HOME": str(home), env_name("CODETEAM_EXCHANGE"): "~/ex"})
 
     def clone(call):
         assert call.argv[1:3] == ("-c", "-R")
@@ -77,15 +83,15 @@ def test_record_hash_tracks_home_pin(checkout, tmp_path):
 
 
 @pytest.mark.parametrize("name,relative", [
-    ("CODETEAM_MANIFEST", "team.toml"),
-    ("CODETEAM_QUEUE_DIR", "q"),
-    ("CODETEAM_EXCHANGE", "ex"),
+    (env_name("CODETEAM_MANIFEST"), "team.toml"),
+    (env_name("CODETEAM_QUEUE_DIR"), "q"),
+    (env_name("CODETEAM_EXCHANGE"), "ex"),
 ])
 def test_job_environment_expands_home(checkout, tmp_path, name, relative):
     p = checkout.ports
     home = tmp_path / "home"
     p.files.ensure_folder(home)
-    p.env.update(HOME=str(home), CODETEAM_BUILDQ_LAUNCH="/nonexistent", ZONE_CHECK="0")
+    p.env.update({"HOME": str(home), env_name("CODETEAM_BUILDQ_LAUNCH"): "/nonexistent", "ZONE_CHECK": "0"})
     p.env[name] = f"~/{relative}"
     p.env = zone_environment(p.env, p.expand)
     p.proc.programs["printenv"] = lambda call: (0, Result(0, (call.env[call.argv[1]] + "\n").encode()))
@@ -98,11 +104,11 @@ def test_child_paths(checkout):
     from dan.zone.check_command import check_command
 
     p = checkout.ports
-    names = ("CODETEAM_MANIFEST", "CODETEAM_QUEUE_DIR", "CODETEAM_EXCHANGE")
+    names = (env_name("CODETEAM_MANIFEST"), env_name("CODETEAM_QUEUE_DIR"), env_name("CODETEAM_EXCHANGE"))
     p.env["HOME"] = str(p.home)
     p.proc.env.update({name: "~/" + name for name in names})
     p.env = zone_environment(p.proc.env, p.expand)
-    p.files.ensure_folder(p.home / "CODETEAM_EXCHANGE/target/debug")
+    p.files.ensure_folder(p.home / f"{env_name('CODETEAM_EXCHANGE')}/target/debug")
     calls = []
 
     def child(call):
@@ -114,5 +120,5 @@ def test_child_paths(checkout):
         p.proc.programs[binary] = child
     for target in (None, "aarch64-apple-darwin"):
         check_command(p.cwd, ".", ".", target, None, ports=p)
-    assert cmd_warm(["--from", str(p.home / "CODETEAM_EXCHANGE")], ports=p) == 0
+    assert cmd_warm(["--from", str(p.home / env_name("CODETEAM_EXCHANGE"))], ports=p) == 0
     assert calls == ["make", "rustc", "cp", "tmutil"]
