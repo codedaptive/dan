@@ -47,6 +47,7 @@ class FakeProc:
         self._streams: dict[int, io.TextIOWrapper] = {}
         self.line_interval: dict[str, float] = {}
         self.interrupting = False
+        self.blocked: set[int] = set()
         self._watched = {}
         self.forwarded = []
         self.denied = set()
@@ -164,6 +165,15 @@ class FakeProc:
             yield
         finally:
             self.interrupting = previous
+
+    @contextmanager
+    def held_signals(self, signums: tuple[int, ...]):
+        previous = self.blocked.copy()
+        self.blocked.update(signums)
+        try:
+            yield
+        finally:
+            self.blocked = previous
 
     def terminate_self(self, signum):
         if self.interrupting:
