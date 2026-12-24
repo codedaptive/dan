@@ -1,10 +1,8 @@
 # codechi:test zit
-"""A failed merge names its cause, and a step that selected no check fails only for integration tests."""
-from types import SimpleNamespace
+"""A step that selected no check fails only for integration tests."""
 from unittest.mock import Mock
 
 import pytest
-from dan.landing.queue import merge
 from dan.testing.landing_review import review_case
 
 
@@ -13,14 +11,6 @@ def case(shared_files):
     team, ports = review_case(shared_files)
     ports.session = "Nagatha"
     return team, ports
-
-
-@pytest.mark.parametrize("files,detail", [("", "local changes"), ("src/a", "conflicts in:\nsrc/a")])
-def test_merge_failure_names_conflict_or_git_refusal(case, monkeypatch, files, detail):
-    _, ports = case
-    monkeypatch.setattr(merge, "out", Mock(return_value=files))
-    result = SimpleNamespace(stderr="local changes", stdout="")
-    assert detail in merge.merge_failure("tree", result, ports=ports)
 
 
 @pytest.mark.parametrize("code,text", [(8, ""), (2, "zone-test: SKIPPED (no check at this level)")])

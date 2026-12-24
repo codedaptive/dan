@@ -50,7 +50,6 @@ from dan.landing.validation.install import cmd_alpha_install
 from dan.landing.validation.reservations import cmd_host_release, cmd_host_reserve
 from dan.landing.validation.runner import cmd_validate_run
 from dan.landing.wo_trees.cut import cmd_wo_cut
-from dan.landing.wo_trees.pull import cmd_wo_pull
 from dan.model.errors import FileError, ProcessError, TextError
 
 
@@ -67,7 +66,6 @@ def native_errors(errors, job, ports, *args, **kwargs):
 def commands(ports):
     return {
         "wo-cut": partial(cmd_wo_cut, ports),
-        "wo-pull": partial(cmd_wo_pull, ports),
         "queue": partial(cmd_queue, ports=ports),
         "queue-run": partial(cmd_queue_run, ports=ports),
         "land-hold": partial(cmd_land_hold, ports=ports),

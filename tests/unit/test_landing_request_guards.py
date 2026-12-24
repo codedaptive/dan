@@ -186,15 +186,3 @@ def test_partner_conflict_names_path_and_leaves_no_request(request_case, monkeyp
     create.assert_not_called()
     assert not ports.files.exists(team.wo_file("A"))
     assert not ports.files.exists(team.root / "wo/app/A")
-
-
-def test_pull_refuses_a_workspace_before_work(request_case, capsys):
-    from dan.landing.wo_trees import pull
-
-    team, ports = request_case
-    rec = dict(wo="w", zone="app", workspace="rwt-w", tree="/missing")
-    team.save_wo(rec)
-    with pytest.raises(SystemExit) as refusal:
-        pull.wo_pull(ports, team, rec)
-    assert refusal.value.code == 5 and team.wo("w") == rec and not ports.proc.processes
-    assert "w is a v5.5 request folder" in capsys.readouterr().err

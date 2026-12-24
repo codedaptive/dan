@@ -113,8 +113,6 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              each --hold squash as land-hold does, after the reset; approvals stand
                                              (exit 5, nothing moved: no landing in flight, its G7 has started, or a
                                              --hold is unknown or no zone's squash out)
-  codeteam-land MANIFEST wo-pull WO [--landing]  merge integration (or landing, with --landing) into the work
-                                             order tree (exit 2: conflict)
   codeteam-land MANIFEST queue                   the held squashes, or `queue empty`
   codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  hold a work order on purpose: patrol's
                                              STALLED WORK ORDER skips it

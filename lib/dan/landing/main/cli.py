@@ -39,9 +39,6 @@ def parser():
         "(required unless --staff-as-orc or its live record, or with none its retired "
         "one, holds both goal and done)",
     )
-    p = sp.add_parser("wo-pull")
-    p.add_argument("wo")
-    p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
     sp.add_parser("queue")
     p = sp.add_parser("queue-run")
     p.add_argument("--once", action="store_true")
