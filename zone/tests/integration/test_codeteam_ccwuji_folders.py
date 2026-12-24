@@ -200,6 +200,8 @@ def test_add_zone_folder_wait(wire, tmp_path, monkeypatch, refused, waits):
 @pytest.mark.parametrize("has_jj,sparse,listing,paths,added,record", [
     pytest.param(True, True, "src\n", ["src", "lib"], ("lib",), None, id="ccwuji-jj-entry-ignored"),
     pytest.param(False, True, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), None, id="ccwuji-missing-in-order"),
+    pytest.param(False, True, "src/\n", ["src", "lib", "docs", "bin"], ("lib", "docs", "bin"), None,
+                 id="three-missing-one-need"),
     pytest.param(False, True, "src/\nlib\n", ["src", "lib"], (), None, id="ccwuji-nothing-missing"),
     pytest.param(False, False, "", ["src", "lib"], (), None, id="ccwuji-whole-tree"),
     pytest.param(False, True, "a\ntools\n", ["Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"],
@@ -234,7 +236,7 @@ def test_widen_folder(wire, tmp_path, monkeypatch, has_jj, sparse, listing, path
     assert events == [([GIT, "branch", "--show-current"], str(tmp_path)),
                       ([GIT, "config", "--get", "core.sparseCheckout"], str(tmp_path)),
                       *([([GIT, "sparse-checkout", "list"], str(tmp_path))] if sparse else []),
-                      *[([CCWUJI, "need", path, "--json"], str(tmp_path)) for path in added]]
+                      *([([CCWUJI, "need", *added, "--json"], str(tmp_path))] if added else [])]
 
 
 @pytest.mark.parametrize("branch,waits", [
