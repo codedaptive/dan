@@ -21,7 +21,8 @@ def _seat(tmp_path, seat, real_files=False, home=None):
     swt = tmp_path / "team-x" / "workcrews" / "Widget" / "repo"
     manifest = tmp_path / "team.toml"
     lanes = {"zoned", "walled", "orc-only", "packages-lane"}
-    names = {"orc": "orc", "kong": "Kong-X", "designer": "Designer-X", "docs": "Docs-X"}
+    names = {"orc": "orc", "kong": "Kong-X", "designer": "Designer-X", "docs": "Docs-X",
+             "docs-review": "DocsReview-X", "nagatha": "Nagatha-X"}
     env = {env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): names.get(seat, "Widget")}
     if home is not None:
         env["HOME"] = str(home)
@@ -38,6 +39,8 @@ def _seat(tmp_path, seat, real_files=False, home=None):
     text += '[[assistants]]\nname = "Kong-X"\nagent = "spec-guard"\n'
     text += '[[assistants]]\nname = "Designer-X"\nrole = "designer"\n'
     text += '[[assistants]]\nname = "Docs-X"\nagent = "docs"\n'
+    text += '[[assistants]]\nname = "DocsReview-X"\nagent = "docs-review"\n'
+    text += '[[assistants]]\nname = "Nagatha-X"\nagent = "integration-builder"\n'
     files.write_text(manifest, text)
     if seat in lanes:
         team_json = tmp_path / "team-x" / "team" / "team.json"
@@ -46,7 +49,7 @@ def _seat(tmp_path, seat, real_files=False, home=None):
         if seat == "walled":
             lane_data["Other"] = {"path": "other"}
         files.write_text(team_json, json.dumps({"lanes": lane_data}))
-    return ctx, str(cwd), seat in {"packages-lane", "kong", "designer", "docs"}
+    return ctx, str(cwd), seat in {"packages-lane", "kong", "designer", "docs", "docs-review", "nagatha"}
 
 
 def _check_config_write(setup, command, refused):
@@ -386,9 +389,11 @@ def _check_config_write(setup, command, refused):
         )
     ],
     pytest.param("designer", "G=git; $G -c include.path=f status", False, id="designer-rewritten-include"),
+    pytest.param("docs-review", "git -c include.path=f status", "include.path", id="docs-review-include"),
+    pytest.param("nagatha", "git -c include.path=f status", False, id="nagatha-include"),
     *[
         pytest.param(seat, command, token, id=f"{seat}-environment-include-{form}")
-        for seat in ("kong", "docs")
+        for seat in ("kong", "docs", "docs-review")
         for form, command, token in (
             ("count", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status", "include.path"),
             ("parameters", 'GIT_CONFIG_PARAMETERS="\'include.path\'=\'f\'" git status', "include.path"),
