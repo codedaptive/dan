@@ -23,6 +23,7 @@ from dan.zone.cmd_tingclean import cmd_tingclean
     "writer-becomes-unreadable",
     "plain-gitignore",
     "idle-ting",
+    "idle-remove-fails",
     "idle-foreign-schema",
     "idle-sqlite-fails",
     "idle-held",
@@ -42,7 +43,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         calls.append(call.argv)
         if case == "writer-becomes-unreadable":
             p.files.write(index / "writer.pid", "garbage")
-        return 0, Result(1, stderr=b"remove failed deliberately") if case == "remove-fails" else Result(0)
+        return 0, Result(1, stderr=b"remove failed deliberately") if case in ("remove-fails", "idle-remove-fails") else Result(0)
 
     def lsof(call):
         calls.append(call.argv)
@@ -110,17 +111,19 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         if case not in ("idle-held", "idle-lsof-unknown"):
             expected_calls.append(("sqlite3", f"file:{index / 'ccting.db'}?mode=ro&immutable=1",
                                    "select name from sqlite_master where type='table'"))
+        if case in ("idle-ting", "idle-remove-fails"):
+            expected_calls.append(("ting-stub", "project", "remove", str(root)))
     else:
         expected_calls = [] if case in no_call else [("ting-stub", "project", "remove", str(root))]
     assert calls == expected_calls
     if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root", "unreadable-writer", "base-clone",
                 "foreign-writer", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
-                "idle-sqlite-fails", "idle-held", "idle-lsof-unknown"):
+                "idle-sqlite-fails", "idle-held", "idle-lsof-unknown", "idle-remove-fails"):
         assert result.returncode != 0
         if case == "live-writer":
             assert str(pid) in result.stderr and "still running" in result.stderr
             assert p.proc.pid_alive(pid)
-        elif case == "remove-fails":
+        elif case in ("remove-fails", "idle-remove-fails"):
             assert "remove failed deliberately" in result.stderr
         elif case == "symlinked-index":
             assert str(index) in result.stderr
@@ -159,7 +162,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         assert p.files.read_text(root / "outside-file") == "protected"
         kept = case in ("live-writer", "foreign-writer", "remove-fails", "unresolved-root", "unreadable-writer",
                         "base-clone", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
-                        "idle-sqlite-fails", "idle-held", "idle-lsof-unknown")
+                        "idle-sqlite-fails", "idle-held", "idle-lsof-unknown", "idle-remove-fails")
         for name, content in (("ccting.db", "1234"), ("ccting.db-wal", "123"), ("ccting.db-shm", "12")):
             assert p.files.exists(index / name) is kept
             if kept:

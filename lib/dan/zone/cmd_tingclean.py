@@ -35,7 +35,7 @@ def cmd_tingclean(args, *, ports) -> int:
         refusal = _project_remove(root, ports) or _wait_for_writer(root, index, ports)
         files = _disposable(index, ports)
     elif not refusal:
-        refusal = check_idle_ting_store(root, index, files, ports)
+        refusal = check_idle_ting_store(root, index, files, ports) or _project_remove(root, ports)
     if refusal:
         return _fail(refusal)
     size = sum(ports.files.info(path, follow=False).size for path in files)

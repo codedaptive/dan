@@ -172,7 +172,7 @@ def test_make_tingclean_and_clean(tmp_path):
     assert f"tingclean: {idle_size} bytes reclaimed from {h / '.ccting'}" in idle.stdout
     assert not (h / ".ccting/ccting.db").exists()
     assert (h / ".ccting/.gitignore").read_bytes() == ting_ignore
-    assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}"]
+    assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}", f"project remove {h}"]
 
     held_path = i / ".ccting/ccting.db"
     held_bytes = held_path.read_bytes()
@@ -187,7 +187,7 @@ def test_make_tingclean_and_clean(tmp_path):
         assert "open" in held.stderr
         assert held_path.read_bytes() == held_bytes
         assert (i / ".ccting/.gitignore").read_bytes() == ting_ignore
-        assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}"]
+        assert log.read_text().splitlines() == [f"project remove {a}", f"project remove {e}", f"project remove {h}"]
     finally:
         holder.terminate()
         holder.communicate(timeout=20)
