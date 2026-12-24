@@ -98,7 +98,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         elif case in ("unreadable-writer", "foreign-writer", "plain-gitignore", "no-writer"):
             assert "not proven" in result.stderr
         elif case == "writer-becomes-unreadable":
-            assert result.stderr
+            assert str(index / "writer.pid") in result.stderr and "cannot be read" in result.stderr
         else:
             assert str(root) in result.stderr
     else:
