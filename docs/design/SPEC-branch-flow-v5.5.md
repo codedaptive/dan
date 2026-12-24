@@ -1620,6 +1620,7 @@ at promote or publish (step 5).
        change has no squash ref to diff against.
 2. **The docs seat.** One seat per repository, named by the key `docs` in the manifest's `[seats]` (§24.3), takes jobs
    first come, first served. The loop starts the seat for each job that waits, one job at a time.
+   The loop does not close a job when the seat's turn ends: it keeps the job in flight until the queue shows the seat has closed it with `docs-done` (step 3). A queue or store read error is logged and leaves the job in flight for a later tick.
    - **Coalescing.** Consecutive jobs whose squashes touch the same files are taken as one job.
    - **What a job does.** It reads the squash's diff and its request orders, and makes the docs match what landed:
      the whole docs set: the SPEC files, the README, the examples, the ADR status lines (step 4), `llms.txt`,
