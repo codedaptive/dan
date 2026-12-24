@@ -414,6 +414,13 @@ def _check_config_write(setup, command, refused):
                               ("jump", "ssh -o ProxyJump=bastion host true"))
     ],
     *[
+        pytest.param(seat, command, refused, id=f"{seat}-ssh-unfed-parallel-{name}")
+        for seat in ("zoned", "orc", "kong", "docs")
+        for name, command, refused in (("bare", "parallel ssh -F cfg host true ::: a", True),
+                                       ("quoted", 'parallel "ssh -F cfg host true" ::: a', True),
+                                       ("control", "parallel ssh host true ::: a", False))
+    ],
+    *[
         pytest.param(seat, "echo 'git config --global x.y z' | parallel --pipe $(which sh) -s ::: a", token,
                      id=f"{seat}-substitution-stdin-pin")
         for seat, token in (("zoned", "is rewritten by the shell"), ("orc", True))
