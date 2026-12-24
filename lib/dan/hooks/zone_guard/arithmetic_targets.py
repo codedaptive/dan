@@ -4,7 +4,7 @@ _PUNCTUATION = ";&|<>()"
 _TARGET = r"(\$\{[^}]*\}|\$\w+|`[^`]*`|(?<![\w$])[A-Za-z_]\w*(?:\[[^\]]*\])?)"
 _SET = re.compile(_TARGET + r"\s*(?:=(?!=)|(?:\*\*|[-+*/%^])=|(?:<<|>>|&&|\|\||[&|])\s*=|\+\+|--)")
 _STEPPED = re.compile(r"(?:\+\+|--)\s*" + _TARGET)
-_BARE = re.compile(r"\(\s*([A-Za-z_]\w*)\s*\)")
+_BARE = re.compile(r"\(\s*([A-Za-z_]\w*)\s*\)(?:\s*(?=\[))?")
 _OLD = re.compile(r"\$\[((?:[^\[\]]|\[[^\]]*\])*)\]")
 
 
@@ -38,15 +38,19 @@ def _texts(toks: list[str]) -> list[str]:
     while i < len(toks):
         end = _close(toks, i + 1) if toks[i] == "((" else None
         if end is not None:
-            texts.append(" ".join(tok for tok in toks[i + 1:end] if tok != ";"))
+            texts.append(_joined(toks[i + 1:end]))
             i = end + 2
             continue
         j = i + 1
         while "$[" in toks[i] and j < len(toks) and _opened(" ".join(toks[i:j])):
             j += 1
-        texts += _word_texts(" ".join(toks[i:j]))
-        i = j
+        texts += _word_texts(_joined(toks[i:j]))
+        i += 1
     return texts
+
+
+def _joined(items: list[str]) -> str:
+    return " ".join(item for item in items if item != ";")
 
 
 def _opened(text: str) -> bool:
