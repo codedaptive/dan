@@ -420,35 +420,35 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 ### 10.8 Two scopes: the repository's and the central
 
 Bob confirms that Dan 2.x includes MOOT memory: one central system MOOT, plus a separate one for each repository
-(creator #3033, #3147). The MOOT store and the files store are designed and built together, with the same operations,
-the same records and one contract suite. ADR 2015 records the calls. No team's records move as part of this. The
-team's records stay where they are until a separate switch, and no test writes to a live store.
+(creator #3033, #3147). The central scope is a MOOT only, never a files store, and never the repository's MOOT
+(Bob, creator #4315, #4316). The repository scope has both stores, MOOT and files, built together with the same
+operations, the same records and one contract suite. ADR 2015 and ADR 2020 record the calls. No team's records move
+as part of this. The team's records stay where they are until a separate switch, and no test writes to a live store.
 
 #### 10.8.1 The scopes
 
 | Scope | What it holds | MOOT | Files |
 |---|---|---|---|
 | `repo` | The team's own memory: its decisions, its milestone status, its seats' handoffs and its questions. | The repository's own MOOT, at the address in the manifest's `[memory] repo_url` (§10.8.6). | `<team home>/ledger/`, as §10.4 has it. |
-| `central` | The system's decisions and milestone statuses, shared by every team. It holds no handoffs and no questions. | The machine's central MOOT, at the `url` in `machine.toml`'s `[memory.central]` (§10.8.6). | The machine's central memory folder, at the `folder` in `[memory.central]`, never in HOME, by §10.8.6's three refusals. |
+| `central` | The system's decisions and milestone statuses, shared by every team. It holds no handoffs and no questions. | The machine's central MOOT, at the `url` in `machine.toml`'s `[memory.central]` (§10.8.6). | None: the central scope has no files store. |
 
 - **One port, one store per instance.** The program builds one `TeamMemory` for each scope a caller may use. Each
-  instance is bound to one store, either one MOOT address with its `estate_id` or one root folder, and cannot reach
-  another. The two scopes have separate configured addresses and folders, and no code works one out from the other.
-- **The same operations and records in both scopes,** on both stores. The records already name the team (a
-  decision's subject `decision <team> <subject>`, a milestone status's subject `<team>` and predicate
-  `milestone status <team>`, §10.4), so many teams share the central store without clashing. In
-  the central folder, `decisions.md` lines carry the team, and each team's milestone status is
-  `milestone-status/<team>.md`. Central decision lines have the form
-  `- <team> | <subject> | <date> | <who> | <text>`; replacement records go in `decisions-replaced.md`.
-  A central team name must be a nonempty single path part other than `.` or `..`, with no `|` or newline.
+  instance is bound to one store, either one MOOT address with its `estate_id` or, for `repo` only, one root folder,
+  and cannot reach another. The two scopes have separate configured addresses, and no code works one out from the
+  other.
+- **The same operations and records in both scopes.** The records already name the team (a decision's subject
+  `decision <team> <subject>`, a milestone status's subject `<team>` and predicate `milestone status <team>`, §10.4),
+  so many teams share the central MOOT without clashing. That holds only if a team name reads one way inside a
+  subject, so a central team name must be nonempty, with no whitespace. Any other name is refused before the store
+  is touched, naming the team.
 - **Handoffs are private, and only in `repo`.** A seat's handoff is its own working state, never a system record, so
   the central scope refuses `handoff`.
 - **Questions stay in the repository's file** (§10.4), whatever the scope.
 - **`repo` is the default.** A verb uses `central` only when the caller names it (`--scope central`). Nothing picks
   `central` on its own.
-- **The backend pick.** The repository's pick is as §10.4 has it (ADR 2007). The central store's backend and address
-  are set once for the machine, as setup, and no team picks them, because one team's pick would split a store that
-  every team shares.
+- **The backend pick.** The repository's pick is as §10.4 has it (ADR 2007). The central store is always a MOOT. Its
+  address is set once for the machine, as setup, and no team picks it, because one team's pick would split a store
+  that every team shares.
 
 #### 10.8.2 Access
 
@@ -486,9 +486,12 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   - **A subagent:** its agent key is the agent type the harness reports to the zone guard's hook. Its access is
     the narrower of its own row and its seat's, on each setting.
   - The orchestrator resolves through `orc_agent`, and a lane seat through its `agent` or `lane_agent`.
-  - A caller whose key cannot be found has none.
+  - A caller whose key cannot be found has none. Its refusal names the manifest file and the key it looked for, so
+    the fix is plain.
 - The pure `dan.model.memory_access` function takes role policy tables; `dan.seat.seat_memory_access` resolves the
   seat and reads the policy through the catalog and seat-role ports.
+- **One check for every verb.** Each verb asks the program's one call, `verb_access`, through the `memory_check`
+  port, and no verb reads the policy or the manifest for access itself.
 - **Aliases are never read for access.** A seat's display name (`[seats]`, SPEC v5.5 §24 item 3), a team's private
   persona names (the team's crew table), and the shipped names (`agents-bundle/mapping.toml`, SPEC v5.5 §24 item 2) are
   for people and mail only. Authorization never looks one up. Renaming a seat leaves its access unchanged, and two
@@ -526,8 +529,8 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   `mcp__plugin_mootx01_memory__<tool>` counts as `repo`, since it reaches the team's `repo_url`. The zone guard
   refuses a call to a server the agent's access does not allow, as it refuses a write outside the walls. An agent
   with no access gets no MOOT tool. The seats' tool setup is the harness's, which creator owns.
-- **Direct file access.** The zone guard refuses a read or write of another seat's handoff file, of another team's
-  ledger, and of the central folder, unless the table allows it to the agent.
+- **Direct file access.** The zone guard refuses a read or write of another seat's handoff file and of another team's
+  ledger, unless the table allows it to the agent.
 - **Idle clear** reads only the seat's own handoff, in `repo`. Today's idle clear stays until the scoped verbs and
   these tests are verified (creator #3052).
 
@@ -536,14 +539,15 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
 - No team's records move. dan-2x's records stay in the MOOT at `127.0.0.1:4242`, which its manifest names as its
   `repo_url` (§10.8.6), and are read as they are. For dan-2x, that MOOT is its repository's store. Moving them to a
   MOOT of the repository's own is a separate switch, decided when it is made.
-- The central store is a different one. The central and repository scopes never share an address or a folder, and a
-  `[memory.central]` that names a team's `repo_url` is refused for that team. Which store is central is machine setup,
+- The central store is a different MOOT. The central and repository scopes never share an address, and a
+  `[memory.central]` that names a team's `repo_url` is refused for that team. Which MOOT is central is machine setup,
   creator's, decided before anyone writes `machine.toml`.
 - The status bar counts the repository's question file under every setting.
 
 #### 10.8.5 Isolation tests
 
-These are in the one contract suite, run on the fake, the files store and two scratch MOOT servers.
+These are in the one contract suite, run on the fake, the files store and two scratch MOOT servers, one for each
+scope. The files store stands in for `repo` only.
 1. **Scope:** a record written in `repo` is not seen in `central`, and the other way round, for each kind.
 2. **Repository and team:** two `repo` instances write the same subject and seat key, and each reads back only its
    own. A caller of team A is refused the decisions, the milestone status and the handoffs of team B.
@@ -555,7 +559,7 @@ These are in the one contract suite, run on the fake, the files store and two sc
 5. **Helpers:** a subagent or helper of a `repo`-only seat is refused `central`, and one of a no-access seat is refused
    everything.
 6. **Direct tools and files:** the zone guard refuses a MOOT call to a server the agent may not use, and a read or
-   write of a handoff file, ledger or central folder the table does not allow.
+   write of a handoff file or ledger the table does not allow.
 7. **Fails closed:** each MOOT run, on both scratch servers, proves its server is scratch as §10.3 says, or fails.
 8. **The policy file decides.** These tests run against a scratch policy file, never the catalog's own.
    - Changing one role's entry changes what the verbs and the zone guard allow, with no code change.
@@ -569,8 +573,8 @@ These are in the one contract suite, run on the fake, the files store and two sc
 10. **Distinct roles:** `spec-guard-check` is refused every verb while `spec-guard` is allowed `repo`. A
    `security-reviewer` subagent has no handoff, and as a session it has only its own.
 11. **Machine configuration (§10.8.6):** a missing or broken `machine.toml`, a missing `[memory.central]` or
-   `[memory.policy]`, a team on `moot` with no `repo_url`, and a central folder the HOME rule refuses each refuse
-   before any store is touched. The fixtures use a disposable `machine.toml`, catalog copy and folders under
+   `[memory.policy]`, a team on `moot` with no `repo_url`, and a `[memory.central]` whose backend is not `moot`, or
+   that has no `url` or has a `folder`, each refuse before any store is touched. The fixtures use a disposable `machine.toml`, catalog copy and folders under
    scratch, never `~/.codeteam` or the pilot catalog.
 
 #### 10.8.6 Where the configuration is found
@@ -580,7 +584,7 @@ address, a folder or a path for itself.
 
 | Setting | Where it is | Keys |
 |---|---|---|
-| The machine's memory settings | `~/.codeteam/machine.toml`, beside the installer's record `~/.codeteam/install.toml` (SPEC v5.5 §25 step 1, ADR 0138), so machine setup has one home. The folder follows SPEC v5.5 §30's rename when 2.x ports it. | `[memory.central]` holds `backend` (`files` or `moot`), plus `url` for `moot` or `folder` for `files`. `[memory.policy]` holds `catalog`, the absolute path of the agent catalog root. |
+| The machine's memory settings | `~/.codeteam/machine.toml`, beside the installer's record `~/.codeteam/install.toml` (SPEC v5.5 §25 step 1, ADR 0138), so machine setup has one home. The folder follows SPEC v5.5 §30's rename when 2.x ports it. | `[memory.central]` holds `backend = "moot"` and the central MOOT's `url`. Any other backend, or a `folder` key, is refused. `[memory.policy]` holds `catalog`, the absolute path of the agent catalog root. |
 | The access policy | `<catalog>/products/<product>/memory-access.toml`, where `<product>` is the manifest's `product` key. | §10.8.2. |
 | The repository's store | The team's manifest. | `[memory]` holds `backend` (or the one-time pick of §10.4) and, for `moot`, `repo_url`. |
 
@@ -591,8 +595,6 @@ address, a folder or a path for itself.
 - **A team keeps its records by naming their store.** A team whose records live in today's MOOT (§10.8.4) sets
   `repo_url` to that MOOT's address, which creator does as team setup. The records stay where they are, and the
   address is written down rather than assumed.
-- **The central folder is never in HOME** (creator #3057). It is an absolute path inside a team tree under
-  `~/devlop`. HOME itself, a folder directly in HOME, and anything under `~/workers` are refused.
 - **Who writes what** (creator #3975).
   - **`machine.toml`** is machine setup, and creator owns it. For a release, the installer (`codeteam install`, ADR
     0138) writes it from settings given to it explicitly: the central store's endpoint, and the catalog path, which
