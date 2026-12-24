@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from dan.model.errors import ProcessError
 from dan.paths.env_name import env_name
+from dan.paths.new_stored_names import NEW_STORED
 from dan.ports.deck import DeckPorts
 from dan.team.constants import CT_HOME
 
@@ -26,7 +27,7 @@ from .savings_teams import savings_teams
 from .team_manifests import team_manifests
 from .tool import TOOL
 
-DEFAULT_HERDR_SESSION = "codeteam"
+DEFAULT_HERDR_SESSION = NEW_STORED.session
 PS_TIMEOUT_S = 10
 PS_WAIT_S = 15
 VOLUME_WAIT_S = 15
