@@ -13,8 +13,9 @@ def overlap_words(rule: Walls, rel: str, owner: str) -> str:
                 "since orchestrator_owns comes before a lane's owns")
     if not rule.walled():
         return ""
-    winner = max((p for lane, p in rule.others()
-                  if lane == owner and path_matches(rel.casefold(), p.casefold())), key=len, default=None)
+    lane, winner = max(((n, p) for n, p in rule.others() if path_matches(rel.casefold(), p.casefold())),
+                       key=lambda e: (len(e[1]), e[0] == owner), default=(None, None))
     if winner is None or len(winner) < len(own):
         return ""
-    return f": its entry `{winner}` wins over the {rule.lane} lane's owns entry `{own}`"
+    whose = "its" if lane == owner else f"the {lane} lane's"
+    return f": {whose} entry `{winner}` wins over the {rule.lane} lane's owns entry `{own}`"
