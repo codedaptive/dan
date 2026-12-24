@@ -8,8 +8,8 @@ from pathlib import Path
 from dan.paths.patterns import path_matches
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_seat import docs_seat
+from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
 from dan.hooks.zone_guard.manifest_table import manifest_table
-from dan.hooks.zone_guard.orc_package_refusal import GLOB_CHARS
 from dan.hooks.zone_guard.repo_rel import repo_rel
 
 

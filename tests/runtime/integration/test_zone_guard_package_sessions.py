@@ -1,5 +1,7 @@
 # codechi:test rit
 """Packages-only sessions through the real zone guard hook."""
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
@@ -7,8 +9,6 @@ import shlex
 from types import SimpleNamespace
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -39,12 +39,12 @@ def project_tree(tmp_path_factory):
 
 def _env(home, manifest, session, repo):
     env = {key: val for key, val in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest),
-                "CODETEAM_SESSION": "Kong-X" if session == "kong" else "Widget"})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_MANIFEST'): str(manifest),
+                env_name('CODETEAM_SESSION'): "Kong-X" if session == "kong" else "Widget"})
     if session == "unwalled":
-        env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
+        env.update({env_name('CODETEAM_ZONE'): ".", env_name('CODETEAM_SWT'): str(repo)})
     return env
 
 
@@ -73,7 +73,7 @@ def _env(home, manifest, session, repo):
                  "inside", 2, "", id="fc2-kong-nested-substitutions"),
 ])
 @pytest.mark.usefixtures("shallow_stack")
-def test_integration_package_sessions_pretool(project_tree, session, tool, value, location, exit_code, token):
+def test_integration_package_sessions_pretool(run_hook, project_tree, session, tool, value, location, exit_code, token):
     tree = project_tree
     (tree.home / ".claude/audit/hook-events.log").unlink(missing_ok=True)
     key = "command" if tool == "Bash" else "file_path"

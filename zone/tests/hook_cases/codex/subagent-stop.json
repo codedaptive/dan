@@ -1,0 +1,14 @@
+{
+  "session_id": "01a2a4bd-5582-7ea2-a50d-8b0e32f51939",
+  "turn_id": "01a2a4bd-9259-7930-94b4-5607df098ee5",
+  "transcript_path": "/home/devlop/fixture/codex/codex-home/sessions/2026/12/23/rollout-2026-12-23T15-10-01-01a2a4bd-5582-7ea2-a50d-8b0e32f51939.jsonl",
+  "agent_transcript_path": "/home/devlop/fixture/codex/codex-home/sessions/2026/12/23/rollout-2026-12-23T15-10-16-01a2a4bd-9166-79f0-afae-cdf91181d37d.jsonl",
+  "cwd": "/home/devlop/fixture/codex/toy-repo",
+  "hook_event_name": "SubagentStop",
+  "model": "gpt-6.3-astra",
+  "permission_mode": "bypassPermissions",
+  "stop_hook_active": false,
+  "agent_id": "01a2a4bd-9166-79f0-afae-cdf91181d37d",
+  "agent_type": "toy_helper",
+  "last_assistant_message": "PLUGINAGENT"
+}

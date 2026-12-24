@@ -1,13 +1,9 @@
 # codechi:test rit
 import json
-import os
 from pathlib import Path
 import shlex
-import subprocess
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -115,32 +111,8 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", "Bash", "README.md", "patch -p1 -i $UNSET_X", "outside", "", 2, False, id="kong-outside-dollar-diff"),
     pytest.param("Kong", "Bash", "README.md", "git apply -p $UNSET_X <<'EOF'\n--- /tmp/x/README.md\n+++ /tmp/x/README.md\n@@ -1 +1 @@\n-base\n+new\nEOF", "outside", "", 2, False, id="kong-outside-git-apply-dollar-strip-heredoc"),
 ])
-def test_pretool_docs_files(tmp_path, session, tool, path, command, kind, docs, expected, workshop):
-    home = tmp_path.resolve() / "home"
-    team = home / "devlop/team-example"
-    repo = home / "devlop/main-repo"
-    folder = team / ("zwt/Widget" if kind == "zone" else "wo/Widget/request-one")
-    sandbox = team / "sandbox/s1/repo"
-    repo.mkdir(parents=True)
-    folder.parent.mkdir(parents=True)
-    sandbox.mkdir(parents=True)
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.pop("UNSET_X", None)
-    env.update(HOME=str(home), CODETEAM_HOME=str(home / "devlop/codeteam"),
-               CODETEAM_MANIFEST=str(team / "team.toml"), CODETEAM_SESSION=session,
-               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
-               GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
-    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
-    subprocess.run(["git", "-C", str(repo), "-c", "user.name=T", "-c", "user.email=t@e.invalid",
-                    "commit", "-q", "--allow-empty", "-m", "base"], env=env, check=True)
-    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "--detach", str(folder)], env=env, check=True)
-    subprocess.run(["git", "init", "-q", str(sandbox)], env=env, check=True)
-    (home / "outside").mkdir()
-    for name, target in (("fix.diff", "README.md"), ("spec.diff", "zone/docs/SPEC.md"),
-                         ("interface.diff", "zone/docs/INTERFACE.md")):
-        (home / "outside" / name).write_text(f"--- a/{target}\n+++ b/{target}\n@@ -1 +1 @@\n-base\n+new\n")
+def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop):
+    home, team, repo, folder, sandbox, env = docs_team(tmp_path, session, kind, docs, workshop)
     original_command = command
     command = command.replace("{diff}", shlex.quote(str(home / "outside/fix.diff")))
     command = command.replace("{spec_diff}", shlex.quote(str(home / "outside/spec.diff")))
@@ -150,31 +122,6 @@ def test_pretool_docs_files(tmp_path, session, tool, path, command, kind, docs, 
     command = command.replace("{main}", shlex.quote(str(repo)))
     command = command.replace("{sandbox}", shlex.quote(str(sandbox)))
     command = command.replace("{outside}", shlex.quote(str(home / "outside")))
-    if session == "Widget":
-        env.update(CODETEAM_ZONE=".", CODETEAM_SWT=str(team / "workcrews/Widget/swt"))
-    (team / "team").mkdir()
-    (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}, "Other": {"path": "other"}}}))
-    manifest = (f"worktree_root = {json.dumps(str(team))}\nrepo = {json.dumps(str(repo))}\n"
-                + ('workshop_files = ["docs/design/"]\n' if workshop else "")
-                + '[[lanes]]\nname = "Widget"\npath = "."\n[[lanes]]\nname = "Other"\npath = "other"\n'
-                + '[[assistants]]\nname = "Designer-Dan"\nrole = "designer"\nagent = "repo-designer"\n'
-                + '[[assistants]]\nname = "Kong"\nagent = "spec-guard"\n')
-    if docs in ("Docs", "Scribe", "uppercase"):
-        name = "Docs" if docs == "uppercase" else docs
-        agent = "DOCS" if docs == "uppercase" else "docs"
-        manifest += f'[[assistants]]\nname = "{name}"\nagent = "{agent}"\n'
-    elif docs == "role-only":
-        manifest += '[seats]\ndocs = "Docs"\n[[assistants]]\nname = "Docs"\nrole = "docs"\nagent = "spec-guard"\n'
-    (team / "team.toml").write_text(manifest)
-
-    for name in ("docs/reference/SPEC.md", "zone/docs/INTERFACE.md", "zone/docs/SPEC.md", "README.md", "docs/design/SPEC-x.md",
-                 "SPEC.md", "zone/docs/x.py"):
-        target = folder / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("base\n")
-    base = "a" * 40
-    git_dir = Path((folder / ".git").read_text().strip().removeprefix("gitdir: "))
-    (git_dir / "wuji-folder.json").write_text(json.dumps({"kind": "zone" if kind == "zone" else "request", "zone": "Widget", "base": base}))
     target = folder / path
     if command == "git-add":
         target.write_text("changed\n")
@@ -201,9 +148,12 @@ def test_pretool_docs_files(tmp_path, session, tool, path, command, kind, docs, 
             assert "cannot read the diff" not in result.stderr
         if any(word in original_command for word in ("{folder_glob}", " ~- ", " ~+ ", " ~1 ", "--work-tree=$UNSET_X")):
             assert "unknown folder" in result.stderr
-        elif ("<<'EOF'" in command and "$UNSET_X" not in command) or "<<<" in command or "-p $UNSET_X" in command or command.startswith("cat /tmp/nonexistent")\
-                or command == "patch -p1 -i $UNSET_X":
+        elif "git apply -p $UNSET_X" in command:
+            assert "a strip count the guard cannot know" in result.stderr
+        elif ("<<'EOF'" in command and "$UNSET_X" not in command) or "<<<" in command or command.startswith("cat /tmp/nonexistent"):
             assert "cannot read the diff" in result.stderr
+        elif command == "patch -p1 -i $UNSET_X":
+            assert "cannot judge `$UNSET_X`" in result.stderr
         unread = "cannot read the diff" in result.stderr
         assert ("only the designer is exempt from diff inspection" in result.stderr) == unread
         assert len(result.stderr.splitlines()) == 1

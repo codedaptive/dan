@@ -1,0 +1,16 @@
+{
+  "session_id": "01a2a4bd-5582-7ea2-a50d-8b0e32f51939",
+  "turn_id": "01a2a4bd-8540-7b50-9243-4fb08d26e27f",
+  "transcript_path": "/home/devlop/fixture/codex/codex-home/sessions/2026/12/23/rollout-2026-12-23T15-10-01-01a2a4bd-5582-7ea2-a50d-8b0e32f51939.jsonl",
+  "cwd": "/home/devlop/fixture/codex/toy-repo",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-6.3-astra",
+  "permission_mode": "bypassPermissions",
+  "tool_name": "collaborationspawn_agent",
+  "tool_input": {
+    "agent_type": "toy_helper",
+    "task_name": "toy",
+    "message": "gAAAAABrLDi4Oh2w1iFyFi_nU6t0cC2Cai6TUdXEEsqE34004cyneaICAN04DmZF0FkieeQifCwlwFUmVysrZ7X9GUC5jpa_v7RF1k_SlmCEJA4Z1XcOFQ0uivz8ElnXVq3IliPDxYVcUIK8uAs4a-gl9ES_tsdGBA=="
+  },
+  "tool_use_id": "call_f0bb421a569841fc90b8509fcc12b9fa"
+}

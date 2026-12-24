@@ -2,13 +2,13 @@ from functools import partial
 import os
 import re
 
+from dan.hooks.zone_guard.apply_alias import apply_alias
 from dan.hooks.zone_guard.as_file import as_file
 from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.zone_guard.diff_folder_strict import diff_folder_strict
 from dan.hooks.words.deny import deny
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.words.git_options import git_options
-from dan.hooks.zone_guard.git_apply_args import git_apply_args
 from dan.hooks.zone_guard.git_diff_names import git_diff_names
 from dan.hooks.zone_guard.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.refuse_nul_names import refuse_nul_names
@@ -17,6 +17,9 @@ from dan.hooks.zone_guard.stdin_file import PIPED
 from dan.hooks.zone_guard.unplaced_word import unplaced_word
 from dan.hooks.zone_guard.unread_diff_refused import unread_diff_refused
 
+UNREAD_DIFF = ("git apply: the guard cannot read the diff; use git apply FILE; only the designer is exempt from "
+               "diff inspection")
+
 
 def _place(ctx, path, folder):
     if unplaced_word(path) or (folder is None and not os.path.isabs(ctx.expand(path))):
@@ -24,23 +27,28 @@ def _place(ctx, path, folder):
     return resolve(ctx, path, folder)
 
 
+def _tree_paths(words, envs, trees):
+    literal = {k: glued_tilde(envs[k]) for k in ("GIT_DIR", "GIT_WORK_TREE") if envs.get(k, "").startswith("~")}
+    if literal:
+        other = git_globals(words, envs | literal)[1]
+        trees = trees + [alternate for path, alternate in zip(trees, other) if path != alternate]
+    dirs = [source["GIT_DIR"] for source in (envs, literal) if "GIT_DIR" in source]
+    dirs += [value for option, value in git_options(words)[0] if option == "--git-dir"]
+    work = list(trees)
+    for d in dirs:
+        work.remove(d)
+    return trees, work
+
+
 def _git_folder(ctx, args, cwd, envs):
-    """The folder git runs in after the global options in `args` from `cwd` under the prefix `envs` (git_globals),
-    each -C read from the one before, None once one is unplaced_word or relative to an unknown folder; the index of
-    the subcommand; the last unplaced -C value (""); the trees git works on, placed from that folder (None when
-    unknown); and those of them that are work trees, not git dirs. Glued values are read as glued_tilde does."""
-    envs = envs or {}
-    glued = [_glued(w) if w.startswith("--") else w for w in args]
-    chdirs, trees, i, discovered, blind = git_globals(["git", *glued], envs)
+    """Place git's trees after each -C, keeping work trees separate from git directories."""
+    words = ["git", *(_glued(w) if w.startswith("--") else w for w in args)]
+    chdirs, trees, i, discovered, blind = git_globals(words, envs)
     folder, hidden = cwd, ""
     for d in chdirs:
         hidden = d if unplaced_word(d) else hidden
         folder = _place(ctx, d, folder)
-    work = list(trees)
-    dirs = [envs["GIT_DIR"]] if "GIT_DIR" in envs else []
-    for d in dirs + [value for option, value in git_options(["git", *glued])[0] if option == "--git-dir"]:
-        if d in work:
-            work.remove(d)
+    trees, work = _tree_paths(words, envs, trees)
     placed = [_place(ctx, t, folder) for t in trees] + [None for _ in (*discovered, *blind)]
     return folder, i - 1, hidden, placed, [_place(ctx, t, folder) for t in work]
 
@@ -57,9 +65,7 @@ def _folders(ctx, bases, root):
 
 
 def _strip(p, strict):
-    """The strip count git apply takes from the -p value `p`, read as git's atoi does (the leading number, else 0;
-    a negative one is taken as 0); 1 with no -p. A value holding `$` or a backtick is refused: git would take a
-    number the guard cannot know, which decides every name it writes."""
+    """Read git's leading strip count, defaulting to one without -p."""
     if p is None:
         return 1
     if "$" in p or "`" in p:
@@ -87,50 +93,49 @@ def _writes(ctx, files, folder, stdin, root, strip, strict, guarded):
     paths = [f for f in files if f != "-"]
     sources = _sources(ctx, paths, folder, stdin, not paths or "-" in files, strict, guarded)
     found = [git_diff_names(ctx, s, strip) if s else None for s in sources]
-    if strict:
+    if strict or guarded:
         refuse_nul_names("git apply", sources, found)
     unread = any(names is None and (s is not None or not paths) for s, names in zip(sources, found))
     writes = [as_file(os.path.join(root, n)) for names in found if names for n in names]
     if unread:
         if guarded:
-            deny("git apply: the guard cannot read the diff; use git apply FILE; only the designer is exempt from "
-                 "diff inspection")
+            deny(UNREAD_DIFF)
         writes.append(as_file(root or "."))
     return writes
 
 
-def _targets(writes, folder, strict):
-    if not strict:
-        return [w for w in writes if _known(w, folder)]
-    hidden = next((w for w in writes if "$" in w or "`" in w), None)
-    if hidden is not None:
-        deny(f"git apply writing `{hidden}`: a name holding `$` or a backtick, which git takes as written")
-    return writes
+def _targets(writes, folder, strict, guarded):
+    if strict or guarded:
+        hidden = next((w for w in writes if "$" in w or "`" in w), None)
+        if hidden is not None:
+            deny(f"git apply writing `{hidden}`: a name holding `$` or a backtick, which git takes as written")
+    return writes if strict else [w for w in writes if _known(w, folder)]
 
 
 def check_git_apply(ctx, args, cwd, stdin=None, process=False, *, judge=None, strict: bool = True,
                     envs=None) -> None:
-    """Judge git apply targets under the folder git runs in and under each work tree."""
-    if judge is None:
-        judge = partial(check_write, ctx)
+    envs = envs or {}
     folder, i, hidden_c, trees, work = _git_folder(ctx, args, cwd, envs)
-    if i >= len(args) or args[i] != "apply":
+    parsed = apply_alias(ctx, args, i, envs, folder, reads_stdin=stdin is not None)
+    if parsed is None:
         return
-    files, p, root = git_apply_args(args[i + 1:])
+    files, p, root = parsed
     targets = _folders(ctx, [folder, *trees], root)
     guarded = unread_diff_refused(ctx)
+    if guarded and ctx.state._judging and stdin is not None and ("-" in files or all(f == "-" for f in files)):
+        deny(UNREAD_DIFF)
     strict = strict or (guarded and diff_folder_strict(ctx, targets))
     if guarded and process:
         deny("git apply with a process substitution: the guard cannot see what it reads or writes")
     if strict and None in targets:
         hidden = hidden_c or (root if unplaced_word(root) else "")
         deny("git apply in an unknown folder" + (f" `{hidden}`" if hidden else ""))
-    strip = _strip(p, strict)
-    if strip is None and not guarded:
-        return
-    writes = _writes(ctx, files, folder, stdin, root, strip or 0, strict, guarded)
+    strip = _strip(p, strict or guarded)
     if strip is None:
         return
+    writes = _writes(ctx, files, folder, stdin, root, strip, strict, guarded)
+    if judge is None:
+        judge = partial(check_write, ctx)
     for base in [folder, *(t for t in work if t is not None)]:
-        for w in _targets(writes, base, strict):
+        for w in _targets(writes, base, strict, guarded):
             judge(w, base, "git apply", literal=True)

@@ -1,11 +1,11 @@
 # codechi:test zut
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
@@ -25,20 +25,20 @@ def scratch_team(tmp_path_factory):
     manifest = team / "team.toml"
     manifest.write_text('orchestrator_owns = ["outside"]\n')
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    zone_env = dict(env, HOME=str(home), CODETEAM_HOME=str(home / "devlop/codeteam"),
-                    CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION="Widget",
-                    CODETEAM_ZONE="packages/Widget", CODETEAM_SWT=str(repo))
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    zone_env = dict(env, HOME=str(home), **{env_name('CODETEAM_HOME'): str(home / "devlop/codeteam")},
+                    **{env_name('CODETEAM_MANIFEST'): str(manifest)}, **{env_name('CODETEAM_SESSION'): "Widget"},
+                    **{env_name('CODETEAM_ZONE'): "packages/Widget"}, **{env_name('CODETEAM_SWT'): str(repo)})
     harness_home, outside, worktree = (base / name for name in ("R", "O", "W"))
     for path in (harness_home, outside, worktree):
         path.mkdir()
     harness_manifest = base / "moot.toml"
     harness_manifest.write_text(f'product = "moot"\nworktree_root = "{worktree}"\n')
-    harness_env = dict(env, HOME=str(home), CODETEAM_MANIFEST=str(harness_manifest),
-                       CODETEAM_HOME=str(harness_home))
+    harness_env = dict(env, HOME=str(home), **{env_name('CODETEAM_MANIFEST'): str(harness_manifest)},
+                       **{env_name('CODETEAM_HOME'): str(harness_home)})
     review_repo = home / "agent-review-record"
     (review_repo / ".git").mkdir(parents=True)
-    review_env = dict(env, HOME=str(home), CODETEAM_SESSION="hooks")
+    review_env = dict(env, HOME=str(home), **{env_name('CODETEAM_SESSION'): "hooks"})
     review_guard = review_repo / ".git/codeteam-test-guards.json"
     review_guard.write_bytes(b"{not json")
     return {"repo": repo, "inside": inside, "outside": outside, "harness_home": harness_home,
@@ -66,7 +66,7 @@ def scratch_team(tmp_path_factory):
     pytest.param("review-record.py", (), "Agent", "damaged-guard", "review-not-recorded",
                  id="review-damaged-guard"),
 ])
-def test_run_hook_matches_subprocess(scratch_team, monkeypatch, script, args, tool, target, expected):
+def test_run_hook_matches_subprocess(run_hook, scratch_team, monkeypatch, script, args, tool, target, expected):
     tree = scratch_team
     is_zone = script == "zone-guard.py"
     env = dict(tree["zone_env" if is_zone else "review_env" if script == "review-record.py" else "harness_env"])
@@ -75,8 +75,8 @@ def test_run_hook_matches_subprocess(scratch_team, monkeypatch, script, args, to
         team = tree["repo"].parents[2]
         payload_cwd = team / "wo/zone/request-one"
         payload_cwd.mkdir(parents=True)
-        env.update(CODETEAM_SWT=str(team / "workcrews/zone/swt"), CODETEAM_SESSION="zone",
-                   CODETEAM_ZONE="zone", CODETEAM_OWNS="zone")
+        env.update(**{env_name('CODETEAM_SWT'): str(team / "workcrews/zone/swt")}, **{env_name('CODETEAM_SESSION'): "zone"},
+                   **{env_name('CODETEAM_ZONE'): "zone"}, **{env_name('CODETEAM_OWNS'): "zone"})
         (payload_cwd / ".git").mkdir()
         payload = {"tool_name": "Bash", "tool_input": {"command": "git config alias.zz update-ref"},
                    "cwd": str(payload_cwd)}
@@ -107,7 +107,7 @@ def test_run_hook_matches_subprocess(scratch_team, monkeypatch, script, args, to
         if target == "env-keyed":
             first = run_hook(HOOKS / script, args, input=data, env=env)
             assert first.returncode == 2
-            env["CODETEAM_SESSION"] = ""
+            env[env_name('CODETEAM_SESSION')] = ""
     result = run_hook(HOOKS / script, args, input=data, env=env, cwd=payload_cwd)
     if target == "damaged-guard":
         assert result.files.read_bytes(tree["review_guard"]) == b"{not json"

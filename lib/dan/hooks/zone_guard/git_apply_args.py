@@ -1,27 +1,44 @@
+from collections.abc import Iterator, Sequence
+
+from dan.hooks.words.long_option import long_option
 from dan.hooks.zone_guard.glued_tilde import glued_tilde
 
+_TAKES_VALUE = "pC"
+_LONG_VALUE = {"--exclude", "--include", "--whitespace", "--directory", "--build-fake-ancestor"}
+_LONG_ALL = (*_LONG_VALUE, "--binary", "--index", "--ignore-space-change", "--ignore-whitespace")
 
-def git_apply_args(args):
-    """git apply's arguments `args` read: its patch files (every non-option word, every word after "--", and "-"),
-    its -p value (the last; None when there is none) and its --directory root, the option given by any prefix of
-    at least `--d`, a glued value read as glued_tilde does ("" when there is none)."""
-    files, p, root, i = [], None, "", 0
-    while i < len(args):
-        w = args[i]
-        i += 1
-        if w == "--":
-            files += args[i:]
+
+def _option(word: str, remaining: Iterator[str]) -> tuple[str | None, str | None]:
+    if word.startswith("--"):
+        name, eq, value = word.partition("=")
+        option = long_option(name, _LONG_ALL)
+        if option not in _LONG_VALUE:
+            return None, None
+        if eq:
+            return option, glued_tilde(value) if option == "--directory" else value
+        return option, next(remaining, None)
+    for i, letter in enumerate(word[1:], 1):
+        if letter in _TAKES_VALUE:
+            return letter, word[i + 1:] or next(remaining, None)
+    return None, None
+
+
+def git_apply_args(args: Sequence[str]) -> tuple[list[str], str | None, str]:
+    """Return git apply's patch files, last -p value and --directory root."""
+    files, p, root = [], None, ""
+    remaining = iter(args)
+    for word in remaining:
+        if word == "--":
+            files.extend(remaining)
             break
-        name, eq, value = w.partition("=")
-        directory = len(name) >= 3 and "--directory".startswith(name)
-        if w == "-p" and i < len(args):
-            p, i = args[i], i + 1
-        elif directory and not eq and i < len(args):
-            root, i = args[i], i + 1
-        elif w.startswith("-p") and len(w) > 2:
-            p = w[2:]
-        elif directory and eq:
-            root = glued_tilde(value)
-        elif w == "-" or not w.startswith("-"):
-            files.append(w)
+        if word == "-" or not word.startswith("-"):
+            files.append(word)
+            continue
+        option, value = _option(word, remaining)
+        if value is None:
+            continue
+        if option == "p":
+            p = value
+        elif option == "--directory":
+            root = value
     return files, p, root

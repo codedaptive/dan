@@ -3,11 +3,10 @@ import re
 from dan.hooks.zone_guard.awk_loads import awk_loads
 from dan.hooks.zone_guard.awk_scan import awk_scan
 from dan.hooks.zone_guard.check_write import check_write
+from dan.hooks.zone_guard.refuse_config_write import CONFIG_WRITE_REFUSAL
 from dan.hooks.words.deny import deny
 
-# Tokens that end a statement.
 _ENDS = frozenset((";", "\n", "}"))
-# The string escapes read: a literal holding any other (an octal or \x code, a backslash-newline) is refused.
 _ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"', "/": "/"}
 _ESCAPE = re.compile(r"\\(.)", re.S)
 
@@ -36,20 +35,19 @@ def _start(toks, i):
 
 
 def _judge(text, toks, a, b, judge, named=None, *, strict=True):
-    """Calls `judge` with the value of toks[a:b] when it is one string literal, its escapes read (_ESCAPES; a literal
-    holding any other escape is refused, naming it); else refuses the awk text of the tokens `named` (first, last;
-    default the tokens a to b - 1, or the one before a when there are none), which awk builds at run time."""
+    """Pass one readable literal to `judge`. Refuse other expressions and unread escapes, naming the awk
+    text in strict mode and using the config-write refusal otherwise."""
     if b == a + 1 and toks[a][0] == "str":
         literal = toks[a][1]
         if any(e not in _ESCAPES for e in _ESCAPE.findall(literal[1:-1])):
             if not strict:
-                return
+                deny(CONFIG_WRITE_REFUSAL)
             deny(f"awk `{literal}`: a string escape the guard does not read (an octal or \\x code, a "
                  f"backslash-newline), so it cannot judge the text awk makes of it; write the characters out")
         judge(_ESCAPE.sub(lambda m: _ESCAPES[m[1]], literal[1:-1]))
         return
     if not strict:
-        return
+        deny(CONFIG_WRITE_REFUSAL)
     first, last = named or (min(a, b - 1), b - 1)
     last = min(last, len(toks) - 1)
     deny(f"awk `{text[toks[first][2]:toks[last][3]]}`: a command or path awk builds at run time, which the guard "
@@ -82,7 +80,7 @@ def _target(ctx, text, toks, i, cwd, check_command, strict):
 
 def _calls(ctx, text, toks, cwd, check_command, strict):
     """Judges each system() call and `| getline` command of the program `text` (its tokens `toks`) as a shell line,
-    and refuses @load and @include, which load code, and an indirect call `@f(`, which may reach system(); any
+    and in strict mode refuses @load, @include and indirect calls like `@f(`, which may reach system(); any
     other `@` name (a file operand such as `node_modules/@types/x`, or @namespace) is data."""
     for i, (kind, tok, *_) in enumerate(toks):
         nxt = toks[i + 1] if i + 1 < len(toks) else ("", "")
@@ -104,17 +102,9 @@ def _at(name, after):
 
 
 def awk_program(ctx, words: list[str], cwd: str | None, *, config_judge=None) -> None:
-    """Judges the commands and writes of the awk command `words` (awk, gawk, mawk or nawk), run from `cwd`. Which
-    awk runs, and so which words are its options and which its program, is not known (macOS's awk takes an option
-    it does not know as nothing, so the word after it is the program), so every word after the command word is read
-    as awk text (awk_scan): braces, comparisons, `;`, strings and regexes are data, and a file name or a -v value
-    holds nothing judged. An option that loads or includes code is refused first (awk_loads). The command of a
-    system() call and of a `| getline` is judged as a shell line by check_command (_calls), and so are a print or
-    printf statement's `>`, `>>`, `|` and `|&` targets (_redirects). Each must be one string literal: one awk builds
-    at run time (`system($0)`, `print > $2`) is refused, naming its text. A `>` outside a print or printf statement,
-    or inside brackets within one, is a comparison. Each is judged with ctx.state.REFEED held at 0, so a runner's INPUT
-    in it is refused as a command word, as on any line. Limits: a program file (-f, --file, -E, --exec, -W file=,
-    -W exec=) is not read."""
+    """Scan every argument as awk text, without reading program files. Commands in system(), getline pipes
+    and print or printf pipes must be single readable literals. Pass them to `config_judge` when supplied,
+    otherwise to `ctx.check_command`. Only the latter mode checks file redirects, code loads and indirect calls."""
     strict = config_judge is None
     check_command = config_judge or ctx.check_command
     if strict:

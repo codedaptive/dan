@@ -1,9 +1,4 @@
-"""Whether this session is the docs seat: its CODETEAM_SESSION names an [[assistants]] entry whose agent is "docs"
-(any case) in the team manifest (ctx.manifest), as SPEC v5.5 §26 step 2 names the seat.
-Nothing else names the docs seat: neither [seats] nor an entry's role is read.
-
-LANE is the hook's own environment, so a command's `CODETEAM_SESSION=...` prefix never reaches it.
-"""
+"""Whether this session is the docs seat."""
 
 from dan.hooks.zone_guard.manifest_table import manifest_table
 

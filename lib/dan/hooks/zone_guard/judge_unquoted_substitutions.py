@@ -45,7 +45,7 @@ def _commands(toks):
     return found
 
 
-def judge_unquoted_substitutions(ctx, toks, starts):
+def judge_unquoted_substitutions(ctx, toks: list[str], starts: list[str | None], stdins: list[list[object]]) -> None:
     """Judges through inner_git each command of the line `toks` whose words hold an unquoted `$( )` span (`parallel
     $(which git) branch -D zone/x ::: a`), with the words after the span's `)` that segments() puts in a segment of
     their own: run from the folder its segment starts in (`starts`, by segment index), its keywords, redirects, VAR=
@@ -59,4 +59,6 @@ def judge_unquoted_substitutions(ctx, toks, starts):
         cwd = starts[n]
         if " cwd" in own:
             cwd = None if "$" in own[" cwd"] else resolve(ctx, own[" cwd"], cwd or ctx.SWT)
-        inner_git(ctx, os.path.basename(words[0]), words, cwd, {k: v for k, v in own.items() if not k.startswith(" ")})
+        envs = {k: v for k, v in own.items() if not k.startswith(" ")}
+        for sin in stdins[n] or [None]:
+            inner_git(ctx, os.path.basename(words[0]), words, cwd, envs, stdin=sin)

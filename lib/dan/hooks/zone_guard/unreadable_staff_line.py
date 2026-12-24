@@ -2,8 +2,8 @@ import re
 
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_seat import docs_seat
+from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
 from dan.hooks.zone_guard.manifest_table import manifest_table
-from dan.hooks.zone_guard.orc_package_refusal import GLOB_CHARS
 from dan.hooks.zone_guard.worktree_root import worktree_root
 from dan.hooks.zone_guard.wuji_kind import wuji_kind
 from dan.paths.patterns import path_matches

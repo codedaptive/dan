@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+from dan.paths.env_name import env_name
+from dan.paths.team import TEAM
 from dan.testing.hooks import hook_inputs
 
 
@@ -13,9 +15,15 @@ class Request:
         self.root = self.team / "wo/zone/request-one"
         self.work = str(self.root)
         self.manifest = self.team / "team.toml"
-        self.env = dict(HOME=str(self.home), CODETEAM_HOME="/home/devlop/codeteam",
-                        CODETEAM_SWT=str(self.team / "workcrews/zone/swt"), CODETEAM_SESSION="zone",
-                        CODETEAM_ZONE="zone", CODETEAM_OWNS="zone", CODETEAM_MANIFEST=str(self.manifest))
+        self.env = {
+            "HOME": str(self.home),
+            env_name("CODETEAM_HOME"): "/home/devlop/codeteam",
+            env_name("CODETEAM_SWT"): str(self.team / "workcrews/zone/swt"),
+            env_name("CODETEAM_SESSION"): "zone",
+            env_name("CODETEAM_ZONE"): "zone",
+            env_name("CODETEAM_OWNS"): "zone",
+            env_name("CODETEAM_MANIFEST"): str(self.manifest),
+        }
         self.ports = hook_inputs(self.env)["ports"]
         self.files = self.ports.files
         self.git = self.ports.git
@@ -26,7 +34,10 @@ class Request:
         self.base = self.commit(self.repo, "base")
         self.git.add_worktree(self.repo, self.work, "zone/zone", branch="request/request-one")
         self.record = self.link(self.root, "request")
-        self.put(self.manifest, 'product = "codeteam"\n[land]\njin = 2\nhistory = "ccwuji"\n'
+        self.zone_folder = self.team / "zwt/zone"
+        self.git.add_worktree(self.repo, str(self.zone_folder), self.base, detached=True)
+        self.link(self.zone_folder, "zone")
+        self.put(self.manifest, f'product = "{TEAM}"\n[land]\njin = 2\nhistory = "ccwuji"\n'
                  'root_files = ["jin.toml", "validation"]\n'
                  'generated = { "other/Generated.swift" = ["zone/*.json"] }\n'
                  '[[lanes]]\nname = "zone"\npath = "zone"\n')

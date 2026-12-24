@@ -1,6 +1,8 @@
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.config_words import config_words
 
+CONFIG_WRITE_REFUSAL = "git config write outside the clone: no seat may change git config outside its own clone (ruling R-1)"
+
 _EXTERNAL = {"--global", "--system", "--file", "f"}
 _PREFIX = {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG"}
 _READ = {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "--list", "l"}
@@ -22,4 +24,4 @@ def refuse_config_write(sub: str, rest: list[str], envs: dict[str, str]) -> None
     if not (opts & _EXTERNAL or _PREFIX.intersection(envs)):
         return
     if not _read(opts, names):
-        deny("git config write outside the clone: no seat may change git config outside its own clone (ruling R-1)")
+        deny(CONFIG_WRITE_REFUSAL)

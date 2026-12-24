@@ -1,8 +1,9 @@
 # codechi:test zit
 """Hooks resolve configured paths against the session's home."""
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
-import re
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
 
 def _run_hook(case, home):
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_", "CLAUDE_"))}
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_", "CLAUDE_"))}
     env["HOME"] = str(home)
     hook, args, data = "", [], {}
     if case == "zone-context":
@@ -24,14 +25,14 @@ def _run_hook(case, home):
         transcript.write_text(json.dumps({"type": "assistant", "message": {"usage": {
             "input_tokens": 10, "cache_read_input_tokens": 149990, "output_tokens": 0,
         }}}) + "\n")
-        env.update(CODETEAM_MANIFEST="~/team.toml", CODETEAM_SWT="~/devlop/team-x/workcrews/Widget/repo-Widget",
-                   CODETEAM_HOME="~/devlop/codeteam", CODETEAM_SESSION="Widget",
-                   CODETEAM_ZONE="packages/Widget", CODETEAM_CTX_WINDOW="200000")
+        env.update(**{env_name('CODETEAM_MANIFEST'): "~/team.toml"}, **{env_name('CODETEAM_SWT'): "~/devlop/team-x/workcrews/Widget/repo-Widget"},
+                   **{env_name('CODETEAM_HOME'): "~/devlop/codeteam"}, **{env_name('CODETEAM_SESSION'): "Widget"},
+                   **{env_name('CODETEAM_ZONE'): "packages/Widget"}, **{env_name('CODETEAM_CTX_WINDOW'): "200000"})
         hook, args = "zone-guard.py", ["context"]
         data = {"session_id": "test", "transcript_path": str(transcript)}
     elif case == "harness-write":
         (home / "team.toml").write_text('product = "team-x"\nworktree_root = "~/devlop/team-x"\n')
-        env["CODETEAM_MANIFEST"] = "~/team.toml"
+        env[env_name('CODETEAM_MANIFEST')] = "~/team.toml"
         hook = "harness-guard.py"
         data = {"tool_name": "Write", "tool_input": {"file_path": str(home / "devlop/team-x/team/roles/x.md")}}
     elif case.startswith("metrics-"):
@@ -40,7 +41,7 @@ def _run_hook(case, home):
             env["CLAUDE_METRICS_DIR"] = "~/metrics"
         data = {"session_id": "test", "workspace": {"current_dir": str(home / "proj")}}
     elif case == "agent-log":
-        env["CODETEAM_HOME"] = "~/ct"
+        env[env_name('CODETEAM_HOME')] = "~/ct"
         hook = "agent-effort-guard.py"
         data = {"session_id": "test", "tool_name": "Agent", "tool_input": {
             "subagent_type": "bakeoff-worker", "model": "fable", "description": "A task", "prompt": "Do it"}}
@@ -48,7 +49,7 @@ def _run_hook(case, home):
         ladders = home / ".claude/hooks/effort-ladders.json"
         ladders.parent.mkdir(parents=True)
         ladders.write_text(json.dumps({"test-role": {"fable": {"high": {"mode": "test", "text": "test"}}}}))
-        env.update(CODETEAM_EFFORT_STATE="~/state", CODETEAM_EFFORT="high", CODETEAM_MODEL="fable")
+        env.update(**{env_name('CODETEAM_EFFORT_STATE'): "~/state"}, **{env_name('CODETEAM_EFFORT'): "high"}, **{env_name('CODETEAM_MODEL'): "fable"})
         hook = "effort-mode.py"
         data = {"hook_event_name": "SessionStart", "session_id": "test", "agent_type": "test-role"}
 
@@ -77,10 +78,20 @@ def _run_hook(case, home):
                            stderr=ctx.stderr.getvalue(), files=ctx.ports.files)
 
 
-def _without_home(text, home):
-    for value in {str(home), os.path.realpath(home)}:
-        text = re.sub(re.escape(value) + r'(?=[/"\'\s]|$)', "", text)
-    return text
+@pytest.mark.parametrize("suffix,quote,climbs_out", [
+    pytest.param("../../x", "", True, id="climbs-out"),
+    pytest.param("../../x", '"', True, id="climbs-out-quoted"),
+    pytest.param("a/../b", "", False, id="stays-inside"),
+])
+def test_without_home_keeps_a_path_that_climbs_out(tmp_path, without_home, suffix, quote, climbs_out):
+    real = tmp_path / "realhome"
+    home = real / "tmp" / "h"
+    result = without_home(f"{quote}{home}/{suffix}{quote}", home)
+    if climbs_out:
+        assert str(real / "x") in result
+    else:
+        assert str(home) not in result
+        assert str(real) not in result
 
 
 @pytest.mark.parametrize("case", [
@@ -91,19 +102,19 @@ def _without_home(text, home):
     pytest.param("agent-log", id="agent-log"),
     pytest.param("effort-state", id="effort-state"),
 ])
-def test_hooks_resolve_paths_under_home(case, tmp_path):
+def test_hooks_resolve_paths_under_home(case, tmp_path, without_home):
     home = tmp_path
     result = _run_hook(case, home)
     files = result.files
     assert result.returncode == 0, result.stderr
     for forbidden in {os.environ.get("HOME", ""), "/Users/bob"} - {""}:
-        assert forbidden not in _without_home(result.stdout, home)
-        assert forbidden not in _without_home(result.stderr, home)
+        assert forbidden not in without_home(result.stdout, home)
+        assert forbidden not in without_home(result.stderr, home)
         for folder, _, names in files.walk("/"):
             for name in names:
                 path = Path(folder) / name
                 assert path.is_relative_to(home)
-                assert forbidden not in _without_home(files.read_text(path, errors="replace"), home), str(path)
+                assert forbidden not in without_home(files.read_text(path, errors="replace"), home), str(path)
     assert not files.exists(home / "~")
     if case == "zone-context":
         assert "/start-clean" in result.stdout

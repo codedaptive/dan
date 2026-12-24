@@ -1,6 +1,6 @@
 import os
 
-
+from dan.hooks.words.cargo_subcommand import cargo_subcommand
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.refuses_run import refuses_run
 from dan.hooks.zone_guard.resolve import resolve
@@ -9,7 +9,10 @@ from dan.hooks.zone_guard.resolve import resolve
 def check_build_tool(ctx, words, cwd):
     cwd = cwd or ctx.SWT
     tool = os.path.basename(words[0])
-    sub = next((w for w in words[1:] if not w.startswith("-") and not w.startswith("+")), "")
+    args = words[1:]
+    sub = cargo_subcommand(args) if tool == "cargo" else next(
+        (w for w in args if not w.startswith(("-", "+"))), ""
+    )
     if tool != "xcodebuild" and sub not in ("test", "build", "run", "bench", "nextest", "check", "clippy"):
         return
     where = cwd

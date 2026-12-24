@@ -943,7 +943,7 @@
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
       ],
       "files": {
-        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/jin.toml": "[land]\njin = 2\n",
         "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
         "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
         "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
@@ -1003,7 +1003,7 @@
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
       ],
       "files": {
-        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/jin.toml": "[land]\njin = 2\n",
         "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
         "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
         "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
@@ -1063,7 +1063,7 @@
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
       ],
       "files": {
-        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/jin.toml": "[land]\njin = 2\n",
         "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
         "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
         "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
@@ -1123,7 +1123,7 @@
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
       ],
       "files": {
-        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/jin.toml": "[land]\njin = 2\n",
         "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
         "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
         "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
@@ -1183,7 +1183,7 @@
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
       ],
       "files": {
-        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/jin.toml": "[land]\njin = 2\n",
         "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
         "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
         "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
@@ -1243,7 +1243,7 @@
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
       ],
       "files": {
-        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/jin.toml": "[land]\njin = 2\n",
         "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
         "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
         "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
@@ -1303,7 +1303,7 @@
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
       ],
       "files": {
-        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/jin.toml": "[land]\njin = 2\n",
         "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
         "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
         "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
@@ -1363,7 +1363,7 @@
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/apps/mootx01"
       ],
       "files": {
-        "/home/devlop/fixture/jin.toml": "[land]\nroot_files = [\"jin.toml\"]\n",
+        "/home/devlop/fixture/jin.toml": "[land]\njin = 2\n",
         "/home/devlop/fixture/t.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",
         "/home/devlop/fixture/s.jsonl": "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"git push origin lane/AKit\"}}]}}\n",
         "/home/devlop/fixture/t2.jsonl": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":149990,\"output_tokens\":0}}}\n",

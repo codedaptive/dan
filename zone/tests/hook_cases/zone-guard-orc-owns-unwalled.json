@@ -537,7 +537,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up) is in another lane's folder. You work for the Widget lane. You may run and build anything in the repo, but these belong to other lanes and you never edit them: `other` (Other). A change one of them needs goes to Boss-Q as a NOTE naming the file and what it needs; the lane that owns it makes it. A guard refuses edits there.\n"
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
       }
     ]
   }

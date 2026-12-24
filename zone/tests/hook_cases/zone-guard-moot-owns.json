@@ -19,7 +19,7 @@
         "mode": "subagent",
         "event": {},
         "exit": 0,
-        "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"SubagentStart\", \"additionalContext\": \"You work for the AKit lane, in zone `packages/kits/AKit`, `packages/libs/ALib`, `packages/libs/BLib`, and nowhere else. Edit only files under `packages/kits/AKit`, `packages/libs/ALib`, `packages/libs/BLib`, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. Build and test only through your zone's targets (make zone-test, make zone-test-one DIR=packages/kits/AKit[/...] or DIR=packages/libs/ALib[/...] or DIR=packages/libs/BLib[/...]). Other zones' code compiles as your dependencies; you never edit it, test it, run its tests or build it on its own. When other code needs a change or a re-test, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work, and Nagatha's integration run tests the whole product. A guard refuses edits, builds and tests outside the zone.\"}}\n",
+        "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"SubagentStart\", \"additionalContext\": \"You work for the AKit lane, in zone `packages/kits/AKit`, `packages/libs/ALib`, `packages/libs/BLib`, and nowhere else. Edit only files under `packages/kits/AKit`, `packages/libs/ALib`, `packages/libs/BLib`, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. Build and test only through your zone's targets (make zone-test, make zone-test-one DIR=packages/kits/AKit[/...] or DIR=packages/libs/ALib[/...] or DIR=packages/libs/BLib[/...]). Other zones' code compiles as your dependencies; you never edit it, test it, run its tests or build it on its own. When other code needs a change or a re-test, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work, and Nagatha's integration run tests the whole product. A guard refuses edits, builds and tests outside the zone. Write in your request folder under `/nonexistent/team-moot/wo/AKit/`; the zone folder `/nonexistent/team-moot/zwt/AKit` is the coordinator's, and the guard refuses a subagent's write there.\"}}\n",
         "stderr": ""
       }
     ]
@@ -43,7 +43,7 @@
         "mode": "subagent",
         "event": {},
         "exit": 0,
-        "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"SubagentStart\", \"additionalContext\": \"You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit only files under `packages/kits/AKit`, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. Build and test only through your zone's targets (make zone-test, make zone-test-one DIR=packages/kits/AKit[/...]). Other zones' code compiles as your dependencies; you never edit it, test it, run its tests or build it on its own. When other code needs a change or a re-test, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work, and Nagatha's integration run tests the whole product. A guard refuses edits, builds and tests outside the zone.\"}}\n",
+        "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"SubagentStart\", \"additionalContext\": \"You work for the AKit lane, in zone `packages/kits/AKit`, and nowhere else. Edit only files under `packages/kits/AKit`, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. Build and test only through your zone's targets (make zone-test, make zone-test-one DIR=packages/kits/AKit[/...]). Other zones' code compiles as your dependencies; you never edit it, test it, run its tests or build it on its own. When other code needs a change or a re-test, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work, and Nagatha's integration run tests the whole product. A guard refuses edits, builds and tests outside the zone. Write in your request folder under `/nonexistent/team-moot/wo/AKit/`; the zone folder `/nonexistent/team-moot/zwt/AKit` is the coordinator's, and the guard refuses a subagent's write there.\"}}\n",
         "stderr": ""
       }
     ]
@@ -68,7 +68,31 @@
         "mode": "subagent",
         "event": {},
         "exit": 0,
-        "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"SubagentStart\", \"additionalContext\": \"You work for the AKit lane, in zone `packages/kits/AKit`, `packages/libs/ALib`, `packages/libs/BLib`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\"}}\n",
+        "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"SubagentStart\", \"additionalContext\": \"You work for the AKit lane, in zone `packages/kits/AKit`, `packages/libs/ALib`, `packages/libs/BLib`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`. Write in your request folder under `/nonexistent/team-x/wo/AKit/`; the zone folder `/nonexistent/team-x/zwt/AKit` is the coordinator's, and the guard refuses a subagent's write there.\"}}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "packages/kits/AKit",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/nonexistent/team-moot/workcrews/AKit/repo-AKit",
+        "CODETEAM_HOME": "/nonexistent/home",
+        "CODETEAM_OWNS": "packages/libs/ALib:packages/libs/BLib"
+      },
+      "folders": [],
+      "files": {},
+      "tracked": {},
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "subagent",
+        "event": {},
+        "exit": 0,
+        "stdout": "",
         "stderr": ""
       }
     ]

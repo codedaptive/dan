@@ -1,14 +1,8 @@
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.zone_guard.option_aliases import ALIAS_KEYS, option_aliases
 
-# The prefix variables that change which config git reads (`git help config`, ENVIRONMENT; `git help git`):
-# GIT_CONFIG_COUNT/KEY_n/VALUE_n, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM, GIT_CONFIG_NOSYSTEM
-# (all under GIT_CONFIG), the global file's folders, the repository whose config is read and the common folder
-# whose config a linked worktree shares.
 _CONFIG_PREFIX = "GIT_CONFIG"
 _CONFIG_NAMES = frozenset({"HOME", "XDG_CONFIG_HOME", "GIT_DIR", "GIT_COMMON_DIR"})
-# Text the shell expands in an assignment's value before git sees it ($ and ` substitute; ~ is a home folder),
-# which the hook reads unexpanded.
 _EXPANDED = ("$", "`", "~")
 
 

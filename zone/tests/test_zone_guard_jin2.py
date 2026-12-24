@@ -1,5 +1,6 @@
 # codechi:test zit
 """A single command segment on a team's hook session."""
+from dan.paths.env_name import env_name
 import shlex
 from datetime import datetime, timezone
 
@@ -16,8 +17,8 @@ from dan.testing.hooks import hook_inputs
 
 @pytest.fixture
 def session(tmp_path):
-    env = dict(CODETEAM_MANIFEST=str(tmp_path / "team.toml"), CODETEAM_SESSION="cli",
-               CODETEAM_ZONE="cli", CODETEAM_SWT=str(tmp_path / "repo"))
+    env = dict(**{env_name('CODETEAM_MANIFEST'): str(tmp_path / "team.toml")}, **{env_name('CODETEAM_SESSION'): "cli"},
+               **{env_name('CODETEAM_ZONE'): "cli"}, **{env_name('CODETEAM_SWT'): str(tmp_path / "repo")})
     ctx = Session(**hook_inputs(env, cwd=str(tmp_path)))
     ctx.ports.files.ensure_folder(tmp_path)
     ctx.ports.files.write_text(ctx.manifest, "[land]\njin = 2\n")
@@ -53,6 +54,68 @@ def test_read_or_prove(session, command):
     judge(session, command, staff=True)
 
 
+@pytest.mark.parametrize("command,jin,root,cwd,refused", [
+    pytest.param("ccjin prove --level zut", 0, "set", "team", True, id="prove-zut"),
+    pytest.param("ccjin prove --level zit --plan", 0, "set", "team", True, id="prove-zit-plan"),
+    pytest.param("ccjin run x", 0, "set", "team", True, id="run"),
+    pytest.param("ccjin tests-for a", 0, "set", "team", True, id="tests-for"),
+    pytest.param("ccjin prove --help", 0, "set", "team", False, id="prove-help"),
+    pytest.param("ccjin prove --level zut -h", 0, "set", "team", False, id="prove-short-help"),
+    pytest.param("ccjin run --help", 0, "set", "team", False, id="run-help"),
+    pytest.param("ccjin tests-for -h", 0, "set", "team", False, id="tests-for-help"),
+    pytest.param("ccjin run pytest -h", 0, "set", "team", True, id="run-command-help"),
+    pytest.param("ccjin prove -- --help", 0, "set", "team", True, id="prove-help-after-dashes"),
+    pytest.param("bin/ccjin prove --level zut", 0, "set", "team", True, id="relative-ccjin"),
+    pytest.param("/abs/bin/ccjin prove --level zut", 0, "set", "team", True, id="absolute-ccjin"),
+    pytest.param("/Users/x/.local/bin/ccjin prove --level zut", 0, "set", "team", True, id="local-ccjin"),
+    pytest.param("cjin prove --level zut", 0, "set", "team", True, id="cjin"),
+    pytest.param("codeteam-slot ccjin prove --level zut", 0, "set", "team", True, id="codeteam-slot"),
+    pytest.param("env X=1 ccjin prove --level zut", 0, "set", "team", True, id="env"),
+    pytest.param("bash -c 'ccjin prove --level zut'", 0, "set", "team", True, id="bash"),
+    pytest.param("sh -c 'ccjin prove --level zut'", 0, "set", "team", True, id="sh"),
+    pytest.param("xargs ccjin prove", 0, "set", "team", True, id="xargs"),
+    pytest.param("parallel ccjin ::: prove", 0, "set", "team", True, id="parallel"),
+    pytest.param("uv run ccjin prove --level zut", 0, "set", "team", True, id="uv"),
+    pytest.param("ccjin show", 0, "set", "team", False, id="show"),
+    pytest.param("ccjin status", 0, "set", "team", False, id="status"),
+    pytest.param("ccjin checks", 0, "set", "team", False, id="checks"),
+    pytest.param("ccjin proven", 0, "set", "team", False, id="proven"),
+    pytest.param("ccjin --version", 0, "set", "team", False, id="version"),
+    pytest.param("ccjin -V", 0, "set", "team", False, id="short-version"),
+    pytest.param("ccjin --help", 0, "set", "team", False, id="help-option"),
+    pytest.param("ccjin help", 0, "set", "team", False, id="help-command"),
+    pytest.param("make zone-test-one DIR=zone/tests/test_x.py", 0, "set", "team", False, id="make-test-file"),
+    pytest.param("ccjin prove --level zut", 0, "set", "fixture", False, id="outside-team"),
+    pytest.param("ccjin prove --level zut", 1, "set", "team", False, id="jin-one"),
+    pytest.param("ccjin prove --level zut", None, "set", "team", False, id="no-jin-key"),
+    pytest.param("ccjin prove --level zut", 2, "set", "team", False, id="jin-two"),
+    pytest.param("codeteam-slot cargo test", 2, "set", "team", False, id="jin-two-slot-cargo"),
+    pytest.param("ccjin prove --level zut", "0\n[", "set", "team", False, id="unreadable-manifest"),
+    pytest.param("ccjin prove --level zut", 0, "absent", "default", True, id="no-root-default"),
+    pytest.param("ccjin prove --level zut", 0, "empty", "default", True, id="empty-root-default"),
+    pytest.param("ccjin prove --level zut", 0, "absent", "fixture", False, id="default-outside"),
+    pytest.param("ccjin prove --level zut", 0, "unexpandable", "default", False, id="unexpandable-root"),
+    pytest.param("ccjin prove --level zut", 0, "product", "product", False, id="product-root-not-team"),
+])
+def test_jin_off_commands(session, tmp_path, command, jin, root, cwd, refused):
+    team = tmp_path / "team"
+    session.cwd = str({"team": team / "work", "fixture": tmp_path / "fixture",
+                       "default": "/home/devlop/team-team/work", "product": "/home/devlop/dan-team/work"}[cwd])
+    session.ports.files.ensure_folder(session.cwd)
+    root_line = {"set": f'worktree_root = "{team}"\n', "absent": "", "empty": 'worktree_root = ""\n',
+                 "unexpandable": 'worktree_root = "~nosuchuser/team"\n', "product": 'product = "dan"\n'}[root]
+    session.ports.files.write_text(session.manifest, root_line + "[land]\n" +
+                                   (f"jin = {jin}\n" if jin is not None else ""))
+    session.state.AGENT_ID = "subagent"
+    result = decide(session, "Bash", {"command": command}, session.cwd)
+    if refused:
+        assert result is not None
+        assert "Jin is off" in result
+        assert "make zone-test-one DIR=" in result
+    else:
+        assert result is None
+
+
 @pytest.mark.parametrize("moot", [False, True])
 def test_notice(session, moot):
     session.MOOT = moot
@@ -60,23 +123,27 @@ def test_notice(session, moot):
     assert "ccjin prove --level" in notice and "jin run" not in notice
 
 
-@pytest.mark.parametrize("record,command,subfolder,jin,expected", [
-    pytest.param("none", "cargo test", False, True, "path", id="R1-no-record"),
-    pytest.param("live", "cargo test", False, True, "allowed", id="R2-cargo-folder"),
-    pytest.param("live", "cargo test", True, True, "allowed", id="R2-cargo-subfolder"),
-    pytest.param("live", "python3 -m pytest", False, True, "allowed", id="R2-pytest-folder"),
-    pytest.param("live", "python3 -m pytest", True, True, "allowed", id="R2-pytest-subfolder"),
-    pytest.param("live", "cargo test --manifest-path {other}/Cargo.toml", False, True, "denied", id="review-cargo-other"),
-    pytest.param("live", "python3 -m pytest {other}/tests", False, True, "denied", id="review-pytest-other"),
-    pytest.param("live", "python3 -m pytest ../other", False, True, "denied", id="review-pytest-relative-other"),
-    pytest.param("live", "python3 -m pytest tests/x.py", False, True, "allowed", id="review-pytest-relative-inside"),
-    pytest.param("live", "parallel ::: 'echo hi'", False, True, "refused", id="review-parallel-unreadable"),
-    pytest.param("other", "cargo test", False, True, "denied", id="R3-other-folder"),
-    pytest.param("expired", "cargo test", False, True, "denied", id="R4-expired"),
-    pytest.param("long", "cargo test", False, True, "denied", id="R5-over-cap"),
-    pytest.param("live", "cargo test", False, False, "non-jin", id="R6-non-jin"),
+@pytest.mark.parametrize("record,command,subfolder,jin,expected,agent", [
+    pytest.param("none", "cargo test", False, True, "path", None, id="R1-no-record"),
+    pytest.param("live", "cargo test", False, True, "allowed", None, id="R2-cargo-folder"),
+    pytest.param("live", "cargo test", True, True, "allowed", None, id="R2-cargo-subfolder"),
+    pytest.param("live", "python3 -m pytest", False, True, "allowed", None, id="R2-pytest-folder"),
+    pytest.param("live", "python3 -m pytest", True, True, "allowed", None, id="R2-pytest-subfolder"),
+    pytest.param("live", "cargo test --manifest-path {other}/Cargo.toml", False, True, "denied", None, id="review-cargo-other"),
+    pytest.param("live", "python3 -m pytest {other}/tests", False, True, "denied", None, id="review-pytest-other"),
+    pytest.param("live", "python3 -m pytest ../other", False, True, "denied", None, id="review-pytest-relative-other"),
+    pytest.param("live", "python3 -m pytest tests/x.py", False, True, "allowed", None, id="review-pytest-relative-inside"),
+    pytest.param("live", "parallel ::: 'echo hi'", False, True, "refused", None, id="review-parallel-unreadable"),
+    pytest.param("other", "cargo test", False, True, "denied", None, id="R3-other-folder"),
+    pytest.param("expired", "cargo test", False, True, "denied", None, id="R4-expired"),
+    pytest.param("long", "cargo test", False, True, "denied", None, id="R5-over-cap"),
+    pytest.param("live", "cargo test", False, False, "non-jin", None, id="R6-non-jin"),
+    pytest.param("live", "make zone-test", False, True, "coordinator", "subagent", id="live-subagent-zone-test"),
+    pytest.param("live", "make zone-test", False, True, "allowed", "", id="live-coordinator-zone-test"),
+    pytest.param("live", "make zone-test-one DIR=sub", False, True, "allowed", "subagent", id="live-subagent-zone-test-one"),
+    pytest.param("none", "make zone-test-one DIR=sub", False, True, "allowed", "subagent", id="no-record-subagent-zone-test-one"),
 ])
-def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin, expected):
+def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin, expected, agent):
     home = tmp_path / "home"
     folder = tmp_path / "work"
     records = home / "team" / "hand-steps"
@@ -85,6 +152,8 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
     session.ports.files.ensure_folder(records)
     session.ports.files.ensure_folder(folder / "sub")
     session.cwd = str(folder / "sub" if subfolder else folder)
+    if agent is not None:
+        session.state.AGENT_ID = agent
     if record != "none":
         written = "2026-12-18T09:00:00Z" if record == "long" else "2026-12-18T11:00:00Z"
         expires = "2026-12-18T12:00:00Z" if record == "expired" else (
@@ -103,6 +172,8 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
         assert refusal is not None
         if expected in ("path", "denied"):
             assert str(records) in refusal
+        if expected == "coordinator":
+            assert "is the coordinator's" in refusal
         if expected == "non-jin":
             assert "runs tests outside ccjin" in refusal
 
@@ -116,9 +187,9 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
 def test_hand_step_record_write(tmp_path, seat, tool):
     home = tmp_path / "home"
     manifest = tmp_path / "team.toml"
-    env = dict(CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION=seat)
+    env = dict(**{env_name('CODETEAM_MANIFEST'): str(manifest)}, **{env_name('CODETEAM_SESSION'): seat})
     if seat == "cli":
-        env.update(CODETEAM_ZONE="cli", CODETEAM_SWT=str(tmp_path / "repo"))
+        env.update(**{env_name('CODETEAM_ZONE'): "cli"}, **{env_name('CODETEAM_SWT'): str(tmp_path / "repo")})
     ctx = Session(**hook_inputs(env, cwd=str(tmp_path)))
     ctx.ports.files.ensure_folder(tmp_path)
     ctx.ports.files.write_text(manifest, f'worktree_root = "{home}"\n[land]\njin = 2\n')
@@ -141,7 +212,7 @@ def test_hand_step_record_write(tmp_path, seat, tool):
 def test_hand_step_staff_record_write(tmp_path, jin, variant, denied):
     home = tmp_path / "home"
     manifest = tmp_path / "team.toml"
-    env = dict(CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION="Kong-X")
+    env = dict(**{env_name('CODETEAM_MANIFEST'): str(manifest)}, **{env_name('CODETEAM_SESSION'): "Kong-X"})
     ctx = Session(**hook_inputs(env, cwd=str(tmp_path)))
     ctx.ports.files.ensure_folder(tmp_path)
     ctx.ports.files.write_text(manifest, f'worktree_root = "{home}"\n' + ("[land]\njin = 2\n" if jin else ""))
@@ -155,3 +226,35 @@ def test_hand_step_staff_record_write(tmp_path, jin, variant, denied):
         assert stopped.value.code == 2
     else:
         assert mode_packages(ctx, inp) is None
+
+
+@pytest.mark.parametrize("agent_id,agent_type,command,refused", [
+    pytest.param("subagent", "test-writer", "make zone-test-one DIR=x", True, id="writer-make-one"),
+    pytest.param("subagent", "port-coder-1", "make zone-test-one DIR=x", True, id="port-one-make-one"),
+    pytest.param("subagent", "mechanical-coder-2", "make zone-test-one DIR=x", True, id="mechanical-two-make-one"),
+    pytest.param("subagent", "port-coder-2", "make zone-check DIR=x", True, id="port-two-make-check"),
+    pytest.param("subagent", "port-coder-3", "make zone-test", True, id="port-three-make-zone"),
+    pytest.param("subagent", "mechanical-coder-1", "zone-tool test-one x", True, id="mechanical-one-tool-one"),
+    pytest.param("subagent", "mechanical-coder-2", "zone-tool test x", True, id="mechanical-two-tool-test"),
+    pytest.param("subagent", "mechanical-coder-3", "zone-tool check x", True, id="mechanical-three-tool-check"),
+    pytest.param("subagent", "port-coder-1", "zone-tool job submit --class dev --wait auto --key 'one x' "
+                 "--scope x --cached --single -- sh -c 'zone-tool test-one x'", True, id="port-one-job-submit"),
+    pytest.param("subagent", "port-coder-1", "sh -c 'make zone-test-one DIR=x'", True, id="port-one-wrapped-make"),
+    pytest.param("subagent", "test-runner", "make zone-test-one DIR=x", False, id="runner-make-one"),
+    pytest.param("subagent", "request-lead", "make zone-test-one DIR=x", False, id="lead-make-one"),
+    pytest.param("subagent", "", "make zone-test-one DIR=x", False, id="unknown-type-make-one"),
+    pytest.param("", "", "make zone-test-one DIR=x", False, id="session-make-one"),
+])
+def test_runner_only_routes(session, agent_id, agent_type, command, refused):
+    session.state.AGENT_ID = agent_id
+    session.state.AGENT_TYPE = agent_type
+    if command.startswith("sh -c "):
+        reason = decide(session, "Bash", {"command": command}, session.cwd)
+        assert reason is not None
+        assert "test-runner" in reason
+    elif refused:
+        with pytest.raises(Denied) as denied:
+            judge(session, command)
+        assert "test-runner" in str(denied.value)
+    else:
+        judge(session, command)

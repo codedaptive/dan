@@ -1,5 +1,6 @@
 # codechi:test zit
 """The manifest checker and zone guard must grant exactly the same lane access."""
+from dan.paths.env_name import env_name
 import json
 from pathlib import Path
 
@@ -34,9 +35,9 @@ def test_hook_owners():
     manifest = loads(text)
     lanes = {lane["name"]: lane for lane in manifest["lanes"]}
     for name, own, other in (("hooks", HOOKS, SHARED), ("shared", SHARED, HOOKS)):
-        ctx = Session(**hook_inputs(dict(CODETEAM_SESSION=name, CODETEAM_ZONE=".",
-                                       CODETEAM_SWT=f"/home/devlop/team-x/workcrews/{name}/repo",
-                                       CODETEAM_MANIFEST="/team.toml")))
+        ctx = Session(**hook_inputs(dict(**{env_name('CODETEAM_SESSION'): name}, **{env_name('CODETEAM_ZONE'): "."},
+                                       **{env_name('CODETEAM_SWT'): f"/home/devlop/team-x/workcrews/{name}/repo"},
+                                       **{env_name('CODETEAM_MANIFEST'): "/team.toml"})))
         files = ctx.ports.files
         files.write("/team.toml", text)
         files.ensure_folder(ctx.TEAM_ROOT / "team")

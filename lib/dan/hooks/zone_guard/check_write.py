@@ -3,6 +3,8 @@ import os
 from dan.hooks.zone_guard.orc_package_refusal import orc_package_refusal
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.crew_zone_folder import crew_zone_folder
+from dan.hooks.zone_guard.crew_zone_refusal import crew_zone_refusal
 from dan.hooks.zone_guard.generated_write import generated_write
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.is_allow_file import is_allow_file
@@ -16,7 +18,7 @@ from dan.hooks.zone_guard.write_target import write_target
 def check_write(ctx, path, cwd, how, literal=False, destructive=False):
     """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. A `literal` path (a tool's
     file_path, which no shell expands) is judged as written. For a shell word, write_target gives the paths to
-    judge: each word its braces expand to, HOME and CODETEAM_* expanded, a pattern read as the files it matches, and
+    judge: each word its braces expand to, a pattern read as the files it matches, and
     for a word whose braces expand the word read with its braces kept (literal_paths, judged as it stands, a pattern
     in it matching nothing not refused); for a lane it refuses a word it cannot read (an unknown `$`, a backtick, a pattern that matches nothing,
     a recursive pattern past glob_matches' cap, braces past brace_words' limit) and a pattern that could name the
@@ -59,5 +61,7 @@ def _check_one(ctx, path, cwd, how, destructive):
             deny(f"{how} `{p}`: {why}")
     elif is_allow_file(ctx, p):
         deny(f"{how} `{p}`: the team's allow list (team/guard-allow.toml) is the orchestrator's to edit (Orc #14673)")
+    elif crew_zone_folder(ctx, p):
+        deny(crew_zone_refusal(ctx, f"{how} `{p}`", cwd))
     elif refuses_write(ctx, p) and not generated_write(ctx, p) and not guard_allowed(ctx, p, "write"):
         deny(lane_refusal(ctx, f"{how} `{p}`", p), ask=(p, "write"))

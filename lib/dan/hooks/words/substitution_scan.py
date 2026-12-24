@@ -21,8 +21,9 @@ class SubstitutionScan:
 
     def __init__(self, cmd):
         self.cmd, self.i = cmd, 0
-        self.heredocs = []      # (index of its `<<`, delimiter, literal, dash) for each here-doc pending on this line
-        self.joins = True       # glue() joins lines; off in here-doc bodies, whose ends are counted in advance
+        self.heredocs = []
+        self.joins = True
+        self.steps: list[tuple[int, int]] = []
 
     def code(self, nested):
         """Spans in shell code from self.i: to the end of the text, or (nested) past the `)` closing a $( ) span."""
@@ -35,8 +36,7 @@ class SubstitutionScan:
                 self.i = end if end >= 0 else len(self.cmd)
                 continue
             start = c in _BREAKS
-            step = next((s for p, s in _CODE if self.cmd.startswith(p, self.i)), None)
-            got = step(self, False) if step else None
+            got = self._step(nested)
             if got is not None:
                 found += got
                 continue
@@ -47,6 +47,14 @@ class SubstitutionScan:
         if nested or self.heredocs:
             raise ValueError("a $( ) span never closes" if nested else "a here-doc's line ends inside a quote")
         return found
+
+    def _step(self, nested):
+        offset = self.i
+        step = next((s for p, s in _CODE if self.cmd.startswith(p, offset)), None)
+        got = step(self, False) if step else None
+        if got and not nested:
+            self.steps.append((offset, len(got)))
+        return got
 
     def _paren(self, c, depth, span):
         """The paren depth inside the $( ) span starting at `span` after the character c at self.i, -1 at its

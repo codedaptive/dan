@@ -63,7 +63,15 @@ def test_director_command(words, expected):
 
 @pytest.mark.parametrize("name,expected", [
     pytest.param("TaskList", None, id="tasklist"),
+    pytest.param("TaskCreate", None, id="taskcreate"),
+    pytest.param("TaskUpdate", None, id="taskupdate"),
+    pytest.param("TaskGet", None, id="taskget"),
     pytest.param("mcp__ccting__explore", None, id="ting-explore"),
+    pytest.param("mcp__ccting__search", None, id="ting-search"),
+    pytest.param("mcp__ccting__callers", None, id="ting-callers"),
+    pytest.param("mcp__ccting__impact", None, id="ting-impact"),
+    pytest.param("mcp__ccting__affected", None, id="ting-affected"),
+    pytest.param("mcp__ccting__reindex", "Director", id="ting-reindex"),
     pytest.param("WebFetch", "WebFetch", id="webfetch"),
     pytest.param("WebSearch", "WebSearch", id="websearch"),
     pytest.param("Task", "Task", id="task"),

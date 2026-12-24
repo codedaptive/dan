@@ -5,6 +5,7 @@ from dan.hooks.zone_guard.ccwuji_verbs import HELP_FLAGS, LANDING_VERBS
 from dan.hooks.words.config import CCWUJI_ROUTE
 from dan.model.errors import Denied
 from dan.hooks.zone_guard.seat_agent import seat_agent
+from dan.paths.program_name import program_name
 
 
 def check_ccwuji_landing(ctx, args: list[str]) -> None:
@@ -16,4 +17,4 @@ def check_ccwuji_landing(ctx, args: list[str]) -> None:
         return
     if seat_agent(ctx) == "integration-builder" and not ctx.state.AGENT_ID:
         return
-    raise Denied(CCWUJI_ROUTE + f"ccwuji {verb} is the integrator's step: it runs through codeteam-land")
+    raise Denied(CCWUJI_ROUTE + f"ccwuji {verb} is the integrator's step: it runs through {program_name('codeteam-land')}")

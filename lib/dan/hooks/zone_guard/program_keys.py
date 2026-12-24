@@ -1,6 +1,7 @@
 import re
 
 from dan.hooks.session import Session
+from dan.hooks.words.git_options import git_options
 from dan.hooks.zone_guard.read_config import read_config
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 
@@ -12,23 +13,13 @@ _KEYS = (r"^(core\.(hookspath|fsmonitor|editor|sshcommand|askpass|gitproxy|alter
 _ENV = {"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR",
         "GIT_TERMINAL_PROMPT", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE",
         "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE", "LANG", "TZ"}
-_VALUES = {"-C", "-c", "--config-env", "--git-dir", "--work-tree"}
 _FLAGS = {"--no-pager", "-P", "--no-optional-locks", "--literal-pathspecs"}
 
 
 def _allowed_globals(args):
-    words = iter(args)
-    for word in words:
-        if not word.startswith("-"):
-            return True
-        if word in _FLAGS:
-            continue
-        option, glued, _ = word.partition("=")
-        if option not in _VALUES:
-            return False
-        if not glued:
-            next(words, None)
-    return False
+    words = ["git", *args]
+    _, index = git_options(words, allowed_flags=_FLAGS)
+    return index < len(words) and not words[index].startswith("-")
 
 
 def _command(options, envs):

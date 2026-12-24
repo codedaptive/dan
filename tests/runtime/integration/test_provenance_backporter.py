@@ -1,12 +1,9 @@
 # codechi:test zit
 """The Backporter provenance exception and its exact session boundary."""
+from dan.paths.env_name import env_name
 import json
-from pathlib import Path
 
 import pytest
-
-
-HOOK = Path(__file__).resolve().parents[3] / "share" / "claude-hooks" / "provenance.py"
 
 
 @pytest.mark.parametrize("session, agent, command, expected", [
@@ -25,7 +22,7 @@ def test_integration_provenance_backporter(tmp_path, session, agent, command, ex
     from dan.hooks.provenance.main import main
     from dan.testing.hooks import hook_inputs
 
-    env = {"CODETEAM_SESSION": session} if session else {}
+    env = {env_name('CODETEAM_SESSION'): session} if session else {}
     payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}
     if agent is not None:
         payload["agent_type"] = agent

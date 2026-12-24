@@ -11,15 +11,12 @@ stretch of Read or Grep calls alone does not beat. Widening the matcher is a set
 """
 import json
 
+from dan.hooks.zone_guard.call_paths import call_paths
 from dan.hooks.zone_guard.request_root import request_root
-
-from dan.hooks.zone_guard.hotfix_notice import _candidates
 
 
 def _request(ctx, d):
-    # The call's own paths name the folder; the cwd is the fallback, since the harness resets a subagent's cwd to
-    # the worktree it was started in, not its request folder.
-    for path in [*_candidates({**d, "cwd": None}), d.get("cwd")]:
+    for path in [*call_paths({**d, "cwd": None}), d.get("cwd")]:
         root = isinstance(path, str) and path.startswith("/") and request_root(ctx,
             ctx.ports.files.realpath(path), str(ctx.TEAM_ROOT), ctx.LANE)
         if root:

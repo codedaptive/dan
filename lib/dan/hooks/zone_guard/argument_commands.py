@@ -1,34 +1,38 @@
-import os
 import re
 
-from dan.hooks.words.strip_prefix import strip_prefix
+from dan.hooks.zone_guard.segment_prefix import segment_prefix
+from dan.hooks.words.tokens import tokens
+from dan.hooks.zone_guard.segments import segments
 from dan.hooks.zone_guard.substitution_spans import substitution_spans
 from dan.hooks.zone_guard.zone_ref_shell import QUOTING, SEPARATORS
 
-# What may stand before a command at the start of a line a program hands to the shell: less's start-up command (`+`)
-# and the shell escape of less, vi and others, or the shell's own negation (`!`).
 ESCAPE = re.compile(r"^\s*\+?\s*!?")
 
 
-def argument_commands(word, *, after=None):
-    """The commands the argument `word` runs if a program hands it to the shell, read as the shell would: its quotes
-    and backslashes removed first (zone_ref_shell's QUOTING), each command substitution span made one word the shell
-    rewrites (substitution_spans: `$(which git) branch` is two words), then split at the shell's separators (`;`,
-    `&&`, `||`, `|`, newlines, a brace group's braces), a leading `+` or `!` dropped. Two lists of (segment, envs,
-    words), one per command: its text, and strip_prefix's VAR= and wrapper reading of its words (`env git ...` gives
-    git's words). The first holds the commands of `word` itself, the second those inside its substitution spans,
-    read the same way, nested spans included."""
-    text, inners = substitution_spans(QUOTING.sub("", word))
+def _commands(text):
+    try:
+        return segments(tokens(text))
+    except ValueError:
+        return [part.split() for part in SEPARATORS.split(QUOTING.sub("", text)) if part.strip()]
+
+
+def argument_commands(word: str, *, after: list[str] | None = None) -> tuple[list, list]:
+    """Read each quoted span and command substitution as one word. Return the outer commands
+    and those inside substitutions, with each command's text, prefix environment and words."""
+    text, inners = substitution_spans(word)
     found, inside = [], []
-    segments = SEPARATORS.split(text)
-    for segment in segments:
-        segment = ESCAPE.sub("", segment)
-        words = segment.split()
+    exported = {}
+    commands = _commands(text)
+    for index, words in enumerate(commands):
+        words[0] = ESCAPE.sub("", words[0])
+        if not words[0]:
+            words.pop(0)
         if not words:
             continue
-        if after and len(segments) == len(words) == 1 and (os.path.basename(words[0]) == "git" or "=" in words[0]):
+        segment = " ".join(words)
+        if after and index == len(commands) - 1:
             words.extend(after)
-        found.append((segment, *strip_prefix(words)))
+        found.append((segment, *segment_prefix(words, exported)))
     for inner in inners:
         outer, nested = argument_commands(inner)
         inside += outer + nested

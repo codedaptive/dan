@@ -16,7 +16,7 @@ _UNREAD = "write the path out, or make the change with the Edit tool"
 def write_target(ctx, path, cwd, how):
     """The paths check_write judges for the write target `path`, read against cwd (`how` names the write in a
     refusal): each word its braces expand to (brace_words: the shell expands `{a,b}` and `{1..3}` before the command
-    runs), HOME and CODETEAM_* expanded (expand_target); then, for a word whose braces expand, the word read with its
+    runs); then, for a word whose braces expand, the word read with its
     braces kept (literal_paths: the guard cannot tell a quoted `'{a,b}/f'` from an unquoted one). [] when there is
     nothing to judge: no path, an option word or a standard stream. The orchestrator's zone (ORC_ZONE: it edits the
     list) gets the expanded words as they are, a word still unknown (a `$VAR` it does not know) left out, then the

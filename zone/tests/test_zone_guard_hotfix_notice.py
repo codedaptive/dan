@@ -1,4 +1,5 @@
 # codechi:test zit
+from dan.paths.env_name import env_name
 import json
 import sys
 
@@ -57,9 +58,9 @@ def test_mode_context_hotfix_notice(tmp_path, capsys, monkeypatch, case):
         del d["agent_id"]
         del d["agent_type"]
 
-    env = {"CODETEAM_SESSION": "hooks"}
+    env = {env_name('CODETEAM_SESSION'): "hooks"}
     if case != "no-team-root":
-        env["CODETEAM_SWT"] = str(team / "workcrews/hooks/repo")
+        env[env_name('CODETEAM_SWT')] = str(team / "workcrews/hooks/repo")
     ctx = Session(**tree_inputs(tmp_path, env))
     ctx.stdout = sys.stdout
     files = ctx.ports.files

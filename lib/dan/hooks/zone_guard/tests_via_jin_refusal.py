@@ -4,6 +4,7 @@ import shlex
 from dan.hooks.words.cargo_subcommand import cargo_subcommand
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.jin_off_refusal import jin_off_refusal
 from dan.hooks.zone_guard.jin_team import refuse_direct_run
 from dan.hooks.zone_guard.launcher_command import launcher_command
 from dan.hooks.zone_guard.package_script import package_script
@@ -100,25 +101,28 @@ def _refuse(ctx, label, cwd, words):
         deny(f"{PKG_ROUTE}`{label}` runs tests outside ccjin; run `make zone-test-one DIR=<package>`")
 
 
+def _parallel(ctx, words, cwd, envs, packages_only):
+    lines = parallel_command(words[1:], packages_only)
+    if lines is None:
+        deny(f"{PKG_ROUTE}The guard cannot tell what `parallel` runs; run the command directly "
+             "or give `parallel` an explicit command and only options the guard recognizes.")
+    for line in lines:
+        ctx.check_command(ctx, line, cwd, packages_only, envs)
+
+
 def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str, str],
                           packages_only: bool = True) -> None:
-    check_command = ctx.check_command
+    jin_off_refusal(ctx, words, cwd)
     cmd = os.path.basename(words[0])
     if ((cmd == "ccjin" and _first_is(words[1:], "run"))
             or (cmd == "cargo" and cargo_subcommand(words[1:]) == "bench")):
         refuse_direct_run(ctx, cwd, words)
         return None
     if cmd == "parallel":
-        lines = parallel_command(words[1:], packages_only)
-        if lines is None:
-            _refuse(ctx, "parallel", None, words)
-            return None
-        for line in lines:
-            check_command(ctx, line, cwd, True, envs)
-        return None
+        return _parallel(ctx, words, cwd, envs, packages_only)
     launched = launcher_command(cmd, words[1:])
     if isinstance(launched, list):
-        return check_command(ctx, shlex.join(launched), cwd, packages_only, envs) if launched else None
+        return ctx.check_command(ctx, shlex.join(launched), cwd, packages_only, envs) if launched else None
     runner = _RUNNERS.get(cmd) or (_python if cmd.startswith("python") else None)
     label = launched or (runner(cmd, words[1:]) if runner else None)
     if label:

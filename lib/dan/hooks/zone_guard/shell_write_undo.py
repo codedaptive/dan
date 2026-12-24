@@ -2,6 +2,8 @@
 import stat
 from pathlib import Path
 
+from dan.hooks.zone_guard.owner_words import owner_words
+
 
 def _quarantine_file(ctx, root: Path, rel: str, quarantine: Path) -> str:
     """Copy the new untracked file rel to quarantine/<rel>, then remove it."""
@@ -43,7 +45,8 @@ def _undo(ctx, root: Path, base: str, rel: str, quarantine: Path) -> str:
         return f"left as it is, since git could not restore it to the request's base (see {quarantine})"
     if git.changed_paths(repo, base, "HEAD", paths=(rel,)):
         return (f"put back to the request's base {base[:12]} in the worktree and the index (what it held is in "
-                f"{quarantine}), but HEAD still holds the commit that changed it, so G1 will refuse it at landing")
+                f"{quarantine}), but HEAD still holds the commit that changed it, so the walls check will refuse it "
+                "when the request lands")
     return done
 
 
@@ -64,5 +67,5 @@ def shell_write_undo(ctx, root: Path, base: str, rel: str, changed_before: bool,
                   f"it was put in {quarantine})")
     else:
         action = _undo(ctx, root, base, rel, quarantine)
-    return (f"Zone guard: this Bash call changed `{rel}`, outside the {ctx.LANE} lane's walls; it was {action}, and the "
-            f"change belongs to another lane (send {ctx.ORC} a NOTE naming the file and what it needs).")
+    return (f"Zone guard: this Bash call changed `{rel}`, outside the {ctx.LANE} lane's walls; it was {action}, and it "
+            f"{owner_words(ctx, str(root / rel))} (send {ctx.ORC} a NOTE naming the file and what it needs).")

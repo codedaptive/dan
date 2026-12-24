@@ -3,6 +3,7 @@ holds nothing (no uncommitted files, no commits beyond its starting commit). Any
 else stays: for team worktrees, codeteam's sweep removes it once its work is accepted."""
 from pathlib import Path
 from dan.model.errors import GitError
+from dan.paths.is_agent_tree import is_agent_tree
 
 
 def remove(ctx, data):
@@ -21,6 +22,8 @@ def remove(ctx, data):
             branch = ctx.branch(value)
         except GitError:
             continue
+        if is_agent_tree(value, branch):
+            return
         try:
             ctx.ports.git.remove_worktree(common, value)
         except GitError:

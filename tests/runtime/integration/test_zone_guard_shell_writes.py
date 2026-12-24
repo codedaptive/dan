@@ -1,5 +1,6 @@
 # codechi:test zit
 """Paired Bash events use a linked Git checkout, receipt store, and clock in memory."""
+from dan.paths.env_name import env_name
 import json
 import stat
 
@@ -23,15 +24,16 @@ import pytest
     pytest.param("committed-outside", id="committed-outside"),
     pytest.param("unowned", id="unowned"),
     pytest.param("owns-inside", id="owns-inside"),
+    pytest.param("walled-other", id="walled-other"),
 ])
 def test_shell_writes(request_tree, case):
     tree = request_tree
     team, request, env = tree.team, tree.root, tree.env
     files, git = tree.files, tree.git
     if case == "unwalled":
-        env.pop("CODETEAM_SWT")
-    if case in {"unowned", "owns-inside"}:
-        env["CODETEAM_ZONE"] = "."
+        env.pop(env_name('CODETEAM_SWT'))
+    if case in {"unowned", "owns-inside", "walled-other"}:
+        env[env_name('CODETEAM_ZONE')] = "."
         files.write(tree.manifest, files.read_text(tree.manifest).replace('path = "zone"', 'path = "."\nowns = ["zone"]'))
         tree.put(team / "team/team.json", json.dumps({"lanes": {"zone": {"path": ".", "owns": ["zone"]},
                                                                 "other": {"path": "other"}}}))
@@ -103,10 +105,14 @@ def test_shell_writes(request_tree, case):
     reason = output["reason"]
     assert str(path.relative_to(request)) in reason
     assert str(quarantine) in reason
+    if case == "walled-other":
+        assert "other lane's folder" in reason
     if case == "committed-outside":
         assert "commit" in reason.lower()
         assert "HEAD" in reason
         assert "removed" not in reason.lower()
+        assert "G1" not in reason
+        assert "walls check" in reason
         assert git.blob(tree.work, "HEAD:other/new.txt") == b"call changed\n"
     elif case == "tracked-outside":
         assert "restored" in reason.lower()
@@ -146,12 +152,7 @@ def test_shell_writes_when_folder_moves(request_tree, case):
     if case == "reset-hard-published":
         tree.change("zone/work.txt", "request work\n")
         tree.commit(tree.work, "request work")
-    if case.startswith("zone-folder"):
-        folder = tree.team / "zwt/zone"
-        git.add_worktree(repo, str(folder), base, detached=True)
-        tree.link(folder, "zone")
-    else:
-        folder = tree.root
+    folder = tree.zone_folder if case.startswith("zone-folder") else tree.root
     if case == "zone-folder-other-process":
         tree.change("other/tracked.txt", "other process\n", folder)
     record_dir = tree.team / "workcrews/zone/ledger/shell-writes"
@@ -234,5 +235,7 @@ def test_missing_head_logs_skip(request_tree, monkeypatch, operation):
     assert (post.returncode, post.stdout, post.stderr) == (0, "", "")
     assert not tree.files.exists(record)
     assert tree.files.read_text(tree.root / "other/new.txt") == "keep me"
-    assert "result=skip | HEAD or the request base moved" in tree.files.read_text(
-        tree.home / ".claude/audit/hook-events.log")
+    events = tree.files.read_text(tree.home / ".claude/audit/hook-events.log")
+    assert "result=skip | HEAD or the request base moved" in events
+    assert "G1" not in events
+    assert "walls check" in events

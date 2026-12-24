@@ -1,5 +1,6 @@
 # codechi:test zit
 """Herdr's PostToolUse warning is recorded once for the main seat."""
+from dan.paths.env_name import env_name
 import json
 
 import pytest
@@ -11,10 +12,10 @@ from dan.testing.hooks import hook_inputs
 
 @pytest.mark.parametrize("lane", [True, False])
 def test_turn_end_warning(lane):
-    env = {"CODETEAM_RUNTIME": "herdr", "CODETEAM_SESSION": "a", "CODETEAM_HOME": "/tool",
-           "CODETEAM_MANIFEST": "/teams/sample.toml", "CODETEAM_CTX_WINDOW": "520000"}
+    env = {env_name('CODETEAM_RUNTIME'): "herdr", env_name('CODETEAM_SESSION'): "a", env_name('CODETEAM_HOME'): "/tool",
+           env_name('CODETEAM_MANIFEST'): "/teams/sample.toml", env_name('CODETEAM_CTX_WINDOW'): "520000"}
     if lane:
-        env["CODETEAM_SWT"] = "/crew/repo"
+        env[env_name('CODETEAM_SWT')] = "/crew/repo"
     ctx = Session(**hook_inputs(env))
     ctx.ports.clock.sleep(10)
     files = ctx.ports.files

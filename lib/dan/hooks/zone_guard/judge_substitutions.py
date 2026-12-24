@@ -3,18 +3,19 @@ from dan.hooks.zone_guard.log import log
 from dan.hooks.words.substitutions import substitutions
 from dan.hooks.words.tokens import tokens
 
-# How many substitutions' inner commands are being judged around the current call: a substitution under
-# packages_only is skipped as unreadable (ValueError) only at the top, outside every inner command.
-# How many inner commands one top-level command may judge, by whatever path its checks reach them (eval, bash -c,
-# env -C and -S, sudo -s, nested substitutions): each inner is judged under every (folder, stdin) of its line, so
-# nesting multiplies the work (`cd a; cd b; echo "$( ...nested... )"` grows about 3^depth) and a hook past Claude
-# Code's timeout lets the call run. 1024 is above the deepest single chain the guard can judge (under 200 levels)
-# and far below what a multiplying line would reach.
 _BUDGET = 1024
 
 
+def _by_pair(inners, pairs):
+    grouped = {}
+    for inner, choices in zip(inners, pairs):
+        for pair in dict.fromkeys(choices):
+            grouped.setdefault(pair, []).append(inner)
+    return grouped.items()
+
+
 def judge_substitutions(ctx, cmd, pairs, packages_only, envs, process=False):
-    """Judges the inner command of each command substitution in `cmd` under each distinct (folder, stdin) of `pairs`.
+    """Judges each substitution in `cmd` under its own distinct (folder, stdin) pairs, in first-seen pair order.
     A line whose substitutions cannot be read (substitutions raises ValueError, or RecursionError on nesting too deep
     for its reader) is refused; so is one with an inner command tokens() cannot read, outside packages_only. Under
     packages_only a line whose substitutions raise ValueError is skipped, unless it is itself the inner command of a
@@ -36,9 +37,9 @@ def judge_substitutions(ctx, cmd, pairs, packages_only, envs, process=False):
         _refuse(ctx, cmd, e)
     ctx.state._judging += 1
     try:
-        for here, sin in dict.fromkeys(pairs):
-            for inner in inners:
-                ctx.state.SUBSTITUTIONS_JUDGED += 1   # every inner command judged under any nested check_command
+        for (here, sin), bodies in _by_pair(inners, pairs):
+            for inner in bodies:
+                ctx.state.SUBSTITUTIONS_JUDGED += 1
                 if ctx.state.SUBSTITUTIONS_JUDGED > _BUDGET:
                     deny(f"the guard cannot judge this many command substitutions ({_BUDGET}, counting each under "
                          "every folder its line runs in); run them on lines of their own")

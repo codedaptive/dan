@@ -1,12 +1,12 @@
 # codechi:test rit
 """Orchestrator writes against a real manifest and package."""
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -27,9 +27,9 @@ def built(tmp_path_factory):
     manifest = root / "team.toml"
     manifest.write_text(f"worktree_root = {json.dumps(str(root))}\nrepo = {json.dumps(str(repo))}\n")
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_SESSION": "orc", "CODETEAM_MANIFEST": str(manifest)})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_SESSION'): "orc", env_name('CODETEAM_MANIFEST'): str(manifest)})
     return repo, env
 
 
@@ -83,11 +83,11 @@ def team(built):
     ("Edit", "crates/cli/src/main.rs", "Designer-X", True, False, 0, None),
     ("Edit", "crates/cli/src/main.rs", "orc", False, False, 0, None),
 ])
-def test_pretool_orc_packages(team, tool, value, session, manifest, subdir, exit_code, target):
+def test_pretool_orc_packages(run_hook, team, tool, value, session, manifest, subdir, exit_code, target):
     repo, env = team
-    env["CODETEAM_SESSION"] = session
+    env[env_name('CODETEAM_SESSION')] = session
     if not manifest:
-        del env["CODETEAM_MANIFEST"]
+        del env[env_name('CODETEAM_MANIFEST')]
     key = "command" if tool == "Bash" else "notebook_path" if tool == "NotebookEdit" else "file_path"
     payload = {"tool_name": tool, "tool_input": {key: value if tool == "Bash" else str(repo / value)},
                "cwd": str(repo / "docs" if subdir else repo)}

@@ -1,12 +1,12 @@
 # codechi:test rit
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
 import shlex
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -59,7 +59,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("orc", "Bash", "rm -rf docs/design", ["docs/*.md"], "", 2, "", id="orc-rm-design-glob-workshop"),
     pytest.param("orc", "Bash", "rm -rf docs/design", ["docs/*.txt"], "", 0, "", id="orc-rm-design-glob-no-match"),
 ])
-def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agent_id, expected, path_in_stderr):
+def test_pretool_workshop_files(run_hook, tmp_path, session, tool, command, workshop, agent_id, expected, path_in_stderr):
     home = tmp_path.resolve() / "home"
     team = home / "devlop/team-example"
     repo = team / "workcrews/Widget/repo-Widget"
@@ -83,11 +83,11 @@ def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agen
         '[[assistants]]\nname = "Nagatha"\nagent = "integration-builder"\n'
     )
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): session})
     if session == "Widget":
-        env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
+        env.update({env_name('CODETEAM_ZONE'): ".", env_name('CODETEAM_SWT'): str(repo)})
     (repo / ".git").mkdir()
     if "{team}" in command:
         lane = team / "wo/Widget"

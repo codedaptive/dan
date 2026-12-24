@@ -13,8 +13,8 @@ and whether .git exists at or above cwd.
 import os
 
 from dan.hooks.words.git_top import git_top
+from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
 
-GLOB_CHARS = "*?["
 SHORT_MAGIC = {"/": "top", "!": "exclude", "^": "exclude"}
 
 

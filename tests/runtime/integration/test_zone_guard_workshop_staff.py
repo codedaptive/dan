@@ -1,12 +1,12 @@
 # codechi:test rit
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
 from pathlib import Path
 import shlex
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -89,7 +89,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", 'echo "x > /tmp/z', ["docs/*.md"], 0, id="kong-unclosed-glob-outside"),
     pytest.param("Kong", 'echo "x > notes/a.md', ["*.md"], 2, id="kong-unclosed-glob-basename"),
 ])
-def test_pretool_workshop_staff(tmp_path, session, command, workshop, expected):
+def test_pretool_workshop_staff(run_hook, tmp_path, session, command, workshop, expected):
     home = tmp_path.resolve() / "home"
     team = home / "devlop/team-example"
     repo = team / "workcrews/Widget/repo-Widget"
@@ -112,15 +112,15 @@ def test_pretool_workshop_staff(tmp_path, session, command, workshop, expected):
         '[[assistants]]\nname = "Docs-Dan"\nagent = "docs"\n'
     )
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
     (home / "outside").mkdir()
     (home / "outside/fix.diff").write_text(
         "--- a/docs/design/x.md\n+++ b/docs/design/x.md\n@@ -1 +1 @@\n-old\n+new\n"
     )
     env.pop("UNSET_X", None)
     env.update({"HOME": str(home), "TMPDIR": str(home / "outside"),
-                "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
+                env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): session})
     (repo / ".git").mkdir()
     if "{team}" in command:
         lane = team / "wo/Widget"

@@ -1,0 +1,11 @@
+{
+  "session_id": "01a2a4bb-8563-7e91-896a-4c3be5ab12aa",
+  "turn_id": "01a2a4bb-df01-7552-b080-a456bd2d797c",
+  "transcript_path": "/home/devlop/fixture/codex/codex-home/sessions/2026/12/23/rollout-2026-12-23T15-08-25-01a2a4bb-dec4-7ab1-814c-5ab2a0807f24.jsonl",
+  "cwd": "/home/devlop/fixture/codex/toy-repo",
+  "hook_event_name": "SubagentStart",
+  "model": "gpt-6.3-astra",
+  "permission_mode": "bypassPermissions",
+  "agent_id": "01a2a4bb-dec4-7ab1-814c-5ab2a0807f24",
+  "agent_type": "default"
+}

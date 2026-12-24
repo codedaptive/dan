@@ -1,0 +1,11 @@
+{
+  "session_id": "01a2a4bb-8563-7e91-896a-4c3be5ab12aa",
+  "turn_id": "01a2a4bb-b88c-7403-a93d-ce72ff2d3c2a",
+  "transcript_path": "/home/devlop/fixture/codex/codex-home/sessions/2026/12/23/rollout-2026-12-23T15-08-02-01a2a4bb-8563-7e91-896a-4c3be5ab12aa.jsonl",
+  "cwd": "/home/devlop/fixture/codex/toy-repo",
+  "hook_event_name": "Stop",
+  "model": "gpt-6.3-astra",
+  "permission_mode": "bypassPermissions",
+  "stop_hook_active": false,
+  "last_assistant_message": "Created `probe.txt` with `patched` using apply_patch, ran `ls` once, and received `4` from the subagent.\nAvailable agent types: default only. `toy_helper` was a task name, since `agent_type` is unavailable."
+}

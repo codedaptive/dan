@@ -12,6 +12,8 @@ from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.rule_text import rule_text
 from dan.hooks.zone_guard.save_state import save_state
+from dan.paths.env_name import env_name
+from dan.paths.program_name import program_name
 
 
 def _owns_doc(ctx, rel):
@@ -41,10 +43,10 @@ def _zone_brief(ctx, source):
             if ctx.ports.files.exists(handoff) else "No handoff file yet.")
     try:
         parked = ctx.ports.files.exists(ctx.PENDING_MOOT) and ctx.ports.files.read_text(ctx.PENDING_MOOT, errors='ignore').strip()
-    except OSError:   # an unreadable park file must not break the brief
+    except OSError:
         parked = False
     product = ctx.TEAM_ROOT.name.removeprefix("team-") if ctx.TEAM_ROOT else "the product"
-    if ctx.env.get("CODETEAM_RUNTIME") == "herdr":
+    if ctx.env.get(env_name("CODETEAM_RUNTIME")) == "herdr":
         steps = "finish your step and start no new one. " + TURN_END_STEPS
     elif idle_mode(ctx) == "clear":
         steps = ("finish your step: once you are idle the loop types /refocus then /start-clean, "
@@ -59,7 +61,7 @@ def _zone_brief(ctx, source):
              f"Moot pairs are parked in `{ctx.PENDING_MOOT}`: they wait for moot. File them when moot answers, "
              "then empty the file." if parked else "",
              "Notes: keep the moot memory chain as your role file directs: a moot memory pair for every request "
-             "you close, and when codeteam prompts you at 70% of the compaction window, " + steps]
+             f"you close, and when {program_name('codeteam')} prompts you at 70% of the compaction window, " + steps]
     if source == "compact":
         parts.append("You have just compacted. Before anything else, do steps 1-3 of "
                      ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check "

@@ -1,10 +1,12 @@
 import os
 import re
 
+from dan.paths.env_name import env_name
+
 
 def agent_model(ctx, agent, project):
     if not agent:
-        return ctx.env.get("CODETEAM_MODEL", "")
+        return ctx.env.get(env_name("CODETEAM_MODEL"), "")
     for base in (project, ctx.expand(ctx.env.get("CLAUDE_PROJECT_DIR", ""))):
         p = os.path.join(base, ".claude", "agents", f"{agent}.md")
         if base and ctx.ports.files.exists(p):

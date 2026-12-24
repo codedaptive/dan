@@ -1,3 +1,4 @@
+from dan.hooks.zone_guard.config_entries import config_entries
 from dan.hooks.zone_guard.read_config import read_config
 from dan.hooks.zone_guard.remote_config_move import remote_config_move
 from dan.hooks.zone_guard.unreadable_config import unreadable_config
@@ -25,8 +26,7 @@ def configured_remote_move(ctx, kind, folder, args, envs, extra):
     found = read_config(ctx, folder, args, envs, extra, ["-z", "--get-regexp", _KEYS[kind]])
     if found.returncode > 1:
         return f"config ({(found.error_text().strip().splitlines() or [f'exit {found.returncode}'])[-1]})"
-    for entry in filter(None, found.text().split("\0")):
-        key, eq, value = entry.partition("\n")
-        if remote_config_move(key, value if eq else None):
-            return f"{key} {value}" if eq else key
+    for key, value in config_entries(found):
+        if remote_config_move(key, value):
+            return f"{key} {value}" if value is not None else key
     return None

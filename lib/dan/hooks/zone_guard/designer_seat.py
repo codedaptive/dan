@@ -1,8 +1,4 @@
-"""Whether this session is a designer: its CODETEAM_SESSION names an [[assistants]] entry with role "designer" (any
-case) in the team manifest (ctx.manifest), the same rule the v2 loop uses for keep_awake.
-
-LANE is the hook's own environment, so a command's `CODETEAM_SESSION=...` prefix never reaches it.
-"""
+"""Whether this session is a designer."""
 
 from dan.hooks.zone_guard.manifest_table import manifest_table
 

@@ -1,5 +1,6 @@
 # codechi:test zut
 """Run agent-effort-guard with fake ports and inspect its output and log."""
+from dan.paths.env_name import env_name
 import json
 from pathlib import Path
 
@@ -18,13 +19,14 @@ def payload(agent, **fields):
 
 def assert_updated(result, expected):
     assert result.returncode == 0
+    assert result.stdout.strip()
     output = json.loads(result.stdout)
     assert set(output) == {"hookSpecificOutput"}
     hook_output = output["hookSpecificOutput"]
     assert set(hook_output) == {"hookEventName", "permissionDecision", "permissionDecisionReason", "updatedInput"}
+    assert isinstance(hook_output["permissionDecisionReason"], str)
     assert hook_output["hookEventName"] == "PreToolUse"
     assert hook_output["permissionDecision"] == "allow"
-    assert isinstance(hook_output["permissionDecisionReason"], str)
     assert hook_output["updatedInput"] == expected
 
 
@@ -39,7 +41,7 @@ def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False):
 
     env = {"HOME": str(tmp_path / "home")}
     if codeteam_home:
-        env["CODETEAM_HOME"] = str(tmp_path / "ct")
+        env[env_name('CODETEAM_HOME')] = str(tmp_path / "ct")
     ctx = Session(**hook_inputs(env, payload if raw else json.dumps(payload), root=hook.parents[2]))
     status = main(ctx.stdin, lambda: ctx)
     return SimpleNamespace(returncode=status, stdout=ctx.stdout.getvalue(), files=ctx.ports.files)
@@ -91,18 +93,27 @@ def dropped_row(result, tmp_path):
     ("Agent", {"effort": "high"}, None, "no model given", "high", "kept"),
     ("Agent", {"model": ""}, None, "no model given", "no effort given", "none"),
     ("Task", {"model": "fable", "effort": "high"}, None, "fable", "high", "kept"),
+    ("collaborationspawn_agent", {"model": "fable", "effort": "medium"}, None, "fable", "medium", "kept"),
+    ("collaborationspawn_agent", {"model": "fable", "effort": "high"}, None, "fable", "high", "kept"),
+    ("spawn_agent", {"model": "fable", "effort": "xhigh"}, None, "fable", "xhigh", "kept"),
+    ("collaborationspawn_agent", {"model": "fable", "effort": "low"}, {"model": "fable"}, "fable", "low", "dropped"),
+    ("spawn_agent", {"effort": "max"}, {}, "no model given", "max", "dropped"),
+    ("spawn_agent", {}, None, "no model given", "no effort given", "none"),
 ])
 def test_bakeoff_start(tmp_path, tool, fields, updated, logged_model, logged_effort, action):
-    data = payload("bakeoff-worker", **fields)
-    data["tool_name"] = tool
+    codex = tool in ("collaborationspawn_agent", "spawn_agent")
+    base = ({"agent_type": "bakeoff-worker", "task_name": "A task description", "message": "Do the task",
+             "fork_turns": True} if codex else
+            {"subagent_type": "bakeoff-worker", "description": "A task description", "prompt": "Do the task"})
+    if codex and "effort" in fields:
+        fields = {("reasoning_effort" if key == "effort" else key): value for key, value in fields.items()}
+    data = {"session_id": "session-123", "hook_event_name": "PreToolUse", "tool_name": tool,
+            "tool_input": {**base, **fields}}
     result = run_hook(tmp_path, data)
     if updated is None:
         assert (result.returncode, result.stdout) == (0, "")
     else:
-        assert_updated(result, {
-            "subagent_type": "bakeoff-worker", "description": "A task description",
-            "prompt": "Do the task", **updated,
-        })
+        assert_updated(result, {**base, **updated})
         reason = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
         started = "model 'fable'" if logged_model == "fable" else "no model given"
         assert f"bakeoff-worker started with {started};" in reason
@@ -111,24 +122,44 @@ def test_bakeoff_start(tmp_path, tool, fields, updated, logged_model, logged_eff
     assert_kept_row(result, tmp_path / "ct" / LOG_SUFFIX, logged_model, logged_effort, action)
 
 
-@pytest.mark.parametrize("agent, effort", [
-    ("port-coder-1", "medium"), ("port-coder-1", "high"), ("port-coder-1", "xhigh"),
-    ("x:bakeoff-worker", "high"), ("bakeoff-worker-2", "high"), ("Bakeoff-Worker", "high"),
+@pytest.mark.parametrize("tool, agent, fields, logged", [
+    ("Agent", "port-coder-1", {"model": "fable", "effort": "medium"}, {"model": "fable", "effort": "medium"}),
+    ("Agent", "port-coder-1", {"model": "fable", "effort": "high"}, {"model": "fable", "effort": "high"}),
+    ("Agent", "port-coder-1", {"model": "fable", "effort": "xhigh"}, {"model": "fable", "effort": "xhigh"}),
+    ("Agent", "x:bakeoff-worker", {"model": "fable", "effort": "high"}, {"model": "fable", "effort": "high"}),
+    ("Agent", "bakeoff-worker-2", {"model": "fable", "effort": "high"}, {"model": "fable", "effort": "high"}),
+    ("Agent", "Bakeoff-Worker", {"model": "fable", "effort": "high"}, {"model": "fable", "effort": "high"}),
+    ("collaborationspawn_agent", "toy_helper", {"model": "fable", "reasoning_effort": "high"},
+     {"model": "fable", "effort": "high"}),
+    ("spawn_agent", "toy_helper", {"model": "fable"}, {"model": "fable"}),
+    ("spawn_agent", "toy_helper", {"reasoning_effort": "medium"}, {"effort": "medium"}),
 ])
-def test_other_agent_drops_model_and_effort(tmp_path, agent, effort):
-    result = run_hook(tmp_path, payload(agent, model="fable", effort=effort))
-    assert_updated(result, {
-        "subagent_type": agent, "description": "A task description", "prompt": "Do the task",
-    })
+def test_other_agent_drops_model_and_effort(tmp_path, tool, agent, fields, logged):
+    codex = tool != "Agent"
+    base = ({"agent_type": agent, "task_name": "A task description", "message": "Do the task", "fork_turns": True}
+            if codex else {"subagent_type": agent, "description": "A task description", "prompt": "Do the task"})
+    data = {"session_id": "session-123", "hook_event_name": "PreToolUse", "tool_name": tool,
+            "tool_input": {**base, **fields}}
+    result = run_hook(tmp_path, data)
+    assert_updated(result, base)
     rows = dropped_row(result, tmp_path)
     assert len(rows) == 1
     assert rows[0]["agent"] == agent
-    assert rows[0]["set"] == {"model": "fable", "effort": effort}
+    assert rows[0]["set"] == logged
     assert rows[0]["action"] == "dropped"
 
 
-def test_other_agent_without_fields_is_silent(tmp_path):
-    result = run_hook(tmp_path, payload("port-coder-1"))
+@pytest.mark.parametrize("tool, agent", [
+    ("Agent", "port-coder-1"),
+    ("collaborationspawn_agent", "port-coder-1"),
+    ("spawn_agent", "port-coder-1"),
+])
+def test_other_agent_without_fields_is_silent(tmp_path, tool, agent):
+    data = payload(agent) if tool == "Agent" else {
+        "session_id": "session-123", "hook_event_name": "PreToolUse", "tool_name": tool,
+        "tool_input": {"agent_type": agent, "task_name": "A task description", "message": "Do the task"},
+    }
+    result = run_hook(tmp_path, data)
     assert result.returncode == 0
     assert result.stdout == ""
     assert not read_rows(result, tmp_path / "ct" / LOG_SUFFIX)

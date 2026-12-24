@@ -1,7 +1,7 @@
-import re
 from pathlib import Path
 
 from dan.hooks.harness_guard.discovered_git_dir import discovered_git_dir
+from dan.hooks.harness_guard.git_head import valid_head
 from dan.hooks.session import Session
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.zone_guard.in_lane_scratch import in_lane_scratch
@@ -55,8 +55,7 @@ def clone_dirs(ctx: Session, folder: str, args: list[str], options: list[tuple[s
     git_dir = Path(files.realpath(source))
     if not files.is_dir(git_dir) or not in_lane_scratch(ctx, git_dir, ("scratchpad",)):
         return None
-    head = files.read_bytes(git_dir / "HEAD")
-    if not re.fullmatch(rb"(?:ref: refs/[^\s\0]+|[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?)\n?", head):
+    if not valid_head(files, git_dir):
         return None
     common = _common(ctx, folder, git_dir, env)
     if common is None or not files.is_dir(common) or not in_lane_scratch(ctx, common, ("scratchpad",)):

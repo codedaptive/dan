@@ -81,8 +81,8 @@ def shell_writes_check(ctx, d) -> str | None:
     if after is None:
         return None
     if _moved(ctx, root, record):
-        log(ctx, "skip", "HEAD or the request base moved during the call, so it was not checked; G1 still judges what "
-                    "the request lands.")
+        log(ctx, "skip", "HEAD or the request base moved during the call, so it was not checked; the walls check "
+                    "still judges what the request lands.")
         return None
     changed = sorted(rel for rel in set(after) | set(before) if path_stamp(ctx, root / rel) != before.get(rel))
     outside = shell_writes_outside(ctx, root, changed)

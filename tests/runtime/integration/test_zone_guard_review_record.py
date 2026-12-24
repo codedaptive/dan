@@ -1,11 +1,10 @@
 # codechi:test zut
 # The single review-record table covers both reviewers' verdict and finding formats.
+from dan.paths.env_name import env_name
 import json
 from pathlib import Path
 
 import pytest
-
-from test_zone_guard_run_hook import run_hook
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -17,7 +16,7 @@ def review_case(tmp_path):
     folder = tmp_path / "home/agent-review-record"
     git_dir = folder / ".git"
     git_dir.mkdir(parents=True)
-    return folder, git_dir, {"CODETEAM_SESSION": "hooks", "HOME": str(folder.parent)}
+    return folder, git_dir, {env_name('CODETEAM_SESSION'): "hooks", "HOME": str(folder.parent)}
 
 
 @pytest.mark.parametrize(
@@ -128,7 +127,7 @@ def review_case(tmp_path):
         ),
     ],
 )
-def test_review_record(review_case, monkeypatch, reviewer, tool, response, damaged, verdict, expected, text_checks):
+def test_review_record(run_hook, review_case, monkeypatch, reviewer, tool, response, damaged, verdict, expected, text_checks):
     folder, git_dir, env = review_case
     guard = git_dir / "codeteam-test-guards.json"
     if damaged:
@@ -169,3 +168,75 @@ def test_review_record(review_case, monkeypatch, reviewer, tool, response, damag
     assert reviews[0]["security"] is (bool(expected) and all(f["kind"] == "security" for f in expected))
     assert reviews[0]["unit"] == "review-unit"
     assert result.returncode == 0
+
+
+@pytest.mark.parametrize("agent, agent_path, message, final, unit, kind, verdict, findings", [
+    pytest.param("change-reviewer", "counted__unit_a", "PASS", "FAIL", "unit_a", "counted", "PASS", [],
+                 id="codex-counted-message-preferred"),
+    pytest.param("spec-guard-check", "join__codex_hooks__2", "", "CLEAR", "codex_hooks", "join", "PASS", [],
+                 id="codex-join-final-answer"),
+    pytest.param("change-reviewer", "resume__x", "", "FAIL\n\nshare/x.py:12 Secret is exposed.\n"
+                 "Reason: code-wrong\nKind: security\nSeverity: 1", "x", "resume", "FAIL",
+                 [{"where": "share/x.py:12", "kind": "security", "severity": 1, "reason": "code-wrong",
+                   "owner": "hooks", "wo": "agent-review-record"}], id="codex-resume-final-findings"),
+    pytest.param("change-reviewer", "join___x___3", "PASS", "FAIL", "_x_", "join", "PASS", [],
+                 id="codex-edge-underscore-slug"),
+    pytest.param("change-reviewer", "toy", "PASS", "FAIL", "", "counted", "PASS", [], id="codex-toy-name"),
+    pytest.param("change-reviewer", "review__x", "PASS", "FAIL", "", "counted", "PASS", [],
+                 id="codex-unknown-kind"),
+    pytest.param("change-reviewer", "Counted__x", "PASS", "FAIL", "", "counted", "PASS", [],
+                 id="codex-case-sensitive-kind"),
+    pytest.param("default", "counted__unit_a", "FAIL", "FAIL", None, None, None, [], id="codex-default-agent"),
+    pytest.param("toy_helper", "counted__unit_a", "FAIL", "FAIL", None, None, None, [], id="codex-toy-agent"),
+])
+def test_review_record_codex(run_hook, review_case, agent, agent_path, message, final, unit, kind, verdict, findings):
+    folder, git_dir, env = review_case
+    cwd = folder / "child"
+    cwd.mkdir()
+    transcript = folder / "child-rollout.jsonl"
+    records = [
+        {"type": "session_meta", "payload": {"agent_path": f"/root/{agent_path}", "cwd": str(folder)}},
+        {"type": "turn_context", "payload": {"cwd": str(cwd)}},
+        {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": "final_answer",
+                                               "content": [{"type": "output_text", "text": "PASS"}]}},
+        {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": "final_answer",
+                                               "content": [{"type": "output_text", "text": final}]}},
+        {"type": "response_item", "payload": {"type": "message", "role": "assistant", "phase": "commentary",
+                                               "content": [{"type": "output_text", "text": "not a verdict"}]}},
+    ]
+    transcript.write_text("".join(json.dumps(row) + "\n" for row in records))
+    payload = {"hook_event_name": "SubagentStop", "agent_type": agent, "cwd": str(cwd),
+               "agent_transcript_path": str(transcript), "last_assistant_message": message,
+               "stop_hook_active": False}
+    result = run_hook(HOOK, input=json.dumps(payload), env=env)
+    guard = git_dir / "codeteam-test-guards.json"
+    assert result.returncode == 0
+    if unit is None:
+        assert not result.files.exists(guard)
+        return
+    assert result.files.exists(guard)
+    reviews = json.loads(result.files.read_text(guard))["reviews"]
+    assert len(reviews) == 1
+    row = reviews[0]
+    assert (row["unit"], row["review"], row["verdict"]) == (unit, kind, verdict)
+    assert [{key: finding[key] for key in ("where", "kind", "severity", "reason", "owner", "wo")}
+            for finding in row["findings"]] == findings
+
+
+@pytest.mark.parametrize("active", [False, True], ids=["first-stop", "stop-hook-active"])
+def test_review_record_codex_not_recorded(run_hook, review_case, active):
+    folder, git_dir, env = review_case
+    guard = git_dir / "codeteam-test-guards.json"
+    guard.write_bytes(b"{not json")
+    payload = {"hook_event_name": "SubagentStop", "agent_type": "change-reviewer", "cwd": str(folder),
+               "last_assistant_message": "PASS", "stop_hook_active": active}
+    result = run_hook(HOOK, input=json.dumps(payload), env=env)
+    assert result.returncode == 0
+    assert result.files.read_bytes(guard) == b"{not json"
+    if active:
+        assert result.stdout == ""
+        return
+    answer = json.loads(result.stdout)
+    assert set(answer) == {"decision", "reason"}
+    assert answer["decision"] == "block"
+    assert answer["reason"].startswith("review not recorded: ")

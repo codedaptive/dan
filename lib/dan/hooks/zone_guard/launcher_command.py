@@ -42,7 +42,35 @@ _RUN_TABLES = {
 _HATCH = ("ep#", "", {"--env": "e", "--project": "p", "--config": "#", "--data-dir": "#", "--cache-dir": "#",
                        "--verbose": "v", "--quiet": "q", "--help": "h", "--version": "V",
                        **dict.fromkeys(("--color", "--no-color", "--interactive", "--no-interactive"), "!")}, "vqh")
+_NPX_LONGS = {
+    "--package": "p", "--call": "c", "--yes": "y", "--no": "!", "--no-install": "!",
+    "--quiet": "q", "--help": "h", "--version": "v", "--cache": "#", "--userconfig": "#",
+    "--registry": "#", "--workspace": "w",
+    **dict.fromkeys(("--silent", "--prefer-offline", "--prefer-online", "--offline"), "!"),
+}
+_MISE_LONGS = {
+    "--quiet": "q", "--verbose": "v", "--yes": "y",
+    "--cd": "C", "--env": "E", "--jobs": "j", "--log-level": "#",
+    **dict.fromkeys(("--no-config", "--raw", "--locked", "--silent", "--debug", "--trace"), "!"),
+}
 _INFO = frozenset(("--version", "--help"))
+
+
+def _npx(args):
+    i, opts = wrapper_options(args, 0, "pcw#", longs=_NPX_LONGS)
+    line = runner_command(args[i:], opts, list)
+    if line == RUNNER_COMMAND:
+        return None
+    if "c" in opts:
+        return ["sh", "-c", opts["c"]]
+    return line
+
+
+def _mise(args):
+    i, opts = wrapper_options(args, 0, "CEj#", longs=_MISE_LONGS)
+    if None in opts or i == len(args) or args[i] not in ("exec", "x"):
+        return None
+    return args[args.index("--", i) + 1:] if "--" in args[i:] else None
 
 
 def _run_words(cmd, args):
@@ -90,6 +118,10 @@ def launcher_command(cmd: str, args: list[str]) -> str | list[str] | None:
     label of the test run (a str). None when cmd is no launcher or launches nothing to judge."""
     if cmd in _RUN_TABLES:
         return _run_words(cmd, args)
+    if cmd == "npx":
+        return _npx(args)
+    if cmd == "mise":
+        return _mise(args)
     if cmd == "rustup":
         return _rustup(args)
     if cmd == "hatch":

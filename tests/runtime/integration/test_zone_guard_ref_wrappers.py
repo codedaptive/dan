@@ -1,79 +1,8 @@
 # codechi:test rit
 """Wrapper and dynamic-command checks through the real pretool hook."""
-import json
-import os
-from pathlib import Path
-import shlex
-from types import SimpleNamespace
-
 import pytest
 
-from test_zone_guard_run_hook import run_hook
-
-
-HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
-
-
-@pytest.fixture(scope="module")
-def scratch(tmp_path_factory):
-    """The team tree and its git repo, built once for the module; `guard` puts back what a case changes."""
-    base = tmp_path_factory.mktemp("ref-wrappers")
-    home = base / "home"
-    team = home / "devlop/team-example"
-    repo = team / "workcrews/Widget/repo"
-    inside = repo / "packages/Widget"
-    inside.mkdir(parents=True)
-    (inside / "tracked").touch()
-    (repo / "outside").mkdir()
-    (repo / "outside/tracked").touch()
-    (repo / "f").touch()
-    (team / "team").mkdir()
-    lanes = team / "team/team.json"
-    lanes.write_text(json.dumps({"lanes": {"Widget": {"path": "packages/Widget"}}}))
-    manifest = team / "team.toml"
-    manifest.write_text('orchestrator_owns = ["outside"]\n')
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": "Widget",
-                "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo)})
-    (repo / ".git").mkdir()
-    (repo / ".git/config").touch()
-    return SimpleNamespace(home=home, team=team, repo=repo, inside=inside, manifest=manifest, env=env,
-                           saved={lanes: lanes.read_bytes(), manifest: manifest.read_bytes()})
-
-
-@pytest.fixture
-def guard(scratch):
-    # The hook writes only its audit log; run() changes the env, team.json and team.toml. Remove the log, rewrite the
-    # two files from their saved bytes, and give each case a fresh copy of the env.
-    (scratch.home / ".claude/audit/hook-events.log").unlink(missing_ok=True)
-    for path, data in scratch.saved.items():
-        path.write_bytes(data)
-    home, team, repo, inside, manifest = scratch.home, scratch.team, scratch.repo, scratch.inside, scratch.manifest
-    env = dict(scratch.env)
-
-    def run(command, refused, token, unwalled=False, packages_only=False):
-        if unwalled or packages_only:
-            env["CODETEAM_ZONE"] = "."
-            (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
-        if packages_only:
-            manifest.write_text("")
-        command = command.replace("{inside}", shlex.quote(str(inside))).replace(
-            "{outside}", shlex.quote(str(repo / "outside")))
-        if token:
-            token = token.replace("{repo}", str(repo))
-        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
-        result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
-        log = home / ".claude/audit/hook-events.log"
-        assert not log.exists() or "error_fail_open" not in log.read_text()
-        assert result.returncode == (2 if refused else 0), result.stderr
-        if refused:
-            assert "Zone guard:" in result.stderr
-            assert token in result.stderr
-        else:
-            assert result.stderr == ""
-    return run
+from test_zone_guard_scratch import guard, scratch
 
 
 @pytest.mark.parametrize("command,refused,token", [
@@ -110,15 +39,15 @@ def guard(scratch):
     pytest.param("awk '{ print }' node_modules/@types/x", False, None, id="awk-at-file-operand"),
     pytest.param("awk '{ system($0) }' f", True, "system($0)", id="awk-system-dynamic"),
     pytest.param("awk '{ print > $2 }' f", True, "$2", id="awk-write-dynamic"),
-    pytest.param("awk '{ print | \"sh\" }' f", True, "$SHELL_STDIN", id="awk-pipe-shell"),
+    pytest.param("awk '{ print | \"sh\" }' f", True, "ssh host sh -s < script.sh", id="awk-pipe-shell"),
     pytest.param('codeteam2 say M hooks hooks NOTE Orc-Codeteam-jj "Please have the zone tree\'s sparse set widened', True, "could not read", id="say-unclosed-apostrophe"),
     pytest.param('codeteam-land $(echo M) squash zonetool -m "x (y)"', False, None, id="quoted-parens-substitution"),
     pytest.param('codeteam2 say M general Coord-hooks NOTE Orc-Codeteam-jj "Please check this question for the team. Is a lane\'s workcrews folder allowed to hold the work from another lane?"', False, None, id="quoted-parens-coord"),
-    pytest.param("parallel '{ git branch -D zone/x; }' ::: a", True, "$RUNNER_INPUT", id="quoted-parens-brace-group"),
-    pytest.param("parallel '{ git branch -D zone/x }' ::: a", True, "$RUNNER_INPUT", id="quoted-parens-brace-group-open"),
-    pytest.param("parallel '{a;git branch -D zone/x}' ::: a", True, "$RUNNER_INPUT", id="quoted-parens-brace-separator"),
-    pytest.param("parallel '{a $(git branch -D zone/x)}' ::: a", True, "$RUNNER_INPUT", id="quoted-parens-brace-substitution"),
-    pytest.param("parallel '{a `git branch -D zone/x`}' ::: a", True, "$RUNNER_INPUT", id="quoted-parens-brace-backtick"),
+    pytest.param("parallel '{ git branch -D zone/x; }' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-group"),
+    pytest.param("parallel '{ git branch -D zone/x }' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-group-open"),
+    pytest.param("parallel '{a;git branch -D zone/x}' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-separator"),
+    pytest.param("parallel '{a $(git branch -D zone/x)}' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-substitution"),
+    pytest.param("parallel '{a `git branch -D zone/x`}' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-backtick"),
     pytest.param("parallel '{} branch -D zone/b' ::: git", True, "$RUNNER_INPUT", id="placeholder-git-branch"),
     pytest.param("echo x | parallel '{} branch -D zone/b'", True, "$RUNNER_INPUT", id="placeholder-stdin-branch"),
     pytest.param("echo 'git branch -D zone/x' | parallel 'awk \"BEGIN{system(\\\"{}\\\")}\" f'", True, "$RUNNER_INPUT", id="awk-refeed-system"),
@@ -136,10 +65,11 @@ def guard(scratch):
     pytest.param("parallel '$({} -d {})' ::: 'git branch zone/x'", True, "$RUNNER_INPUT", id="placeholder-substitution-template"),
     pytest.param("parallel '{} -D zone/b' ::: 'git branch'", True, "$RUNNER_INPUT", id="placeholder-multiword-branch"),
     pytest.param("parallel '{} origin :zone/b' ::: 'git push'", True, "$RUNNER_INPUT", id="placeholder-multiword-push"),
-    pytest.param("parallel 'git branch -D zone/x\necho \"a' ::: a", True, "zone/x", id="quoted-parens-newline-unclosed"),
-    pytest.param("parallel 'git branch -D zone/x; echo \"a' ::: a", False, None, id="quoted-parens-semicolon-unclosed"),
+    pytest.param("parallel 'git branch -D zone/x\necho \"a' ::: a", True, "could not read", id="quoted-parens-newline-unclosed"),
+    pytest.param("unknownrunner 'git branch -D zone/x\necho \"a'", True, "zone/x", id="quoted-parens-runner-newline-unclosed"),
+    pytest.param("parallel 'git branch -D zone/x; echo \"a' ::: a", True, "could not read", id="quoted-parens-semicolon-unclosed"),
     pytest.param(r"""parallel '$'"'"'a\'"'"'b'"'"'; git branch -D zone/x' ::: a""", True, "could not read", id="quoted-parens-parallel-ansi"),
-    pytest.param(r"""parallel '$(echo $'"'"'a\'"'"'b'"'"'; git branch -D zone/x)' ::: a""", True, "could not read", id="quoted-parens-parallel-substitution-ansi"),
+    pytest.param(r"""parallel '$(echo $'"'"'a\'"'"'b'"'"'; git branch -D zone/x)' ::: a""", True, "is rewritten by the shell", id="quoted-parens-parallel-substitution-rewritten"),
     pytest.param("parallel 'unknownrunner $G update-ref refs/heads/zone/x HEAD' ::: a", True, "refs/heads/zone/x", id="zrb3-k1-parallel-runner-variable"),
     pytest.param("parallel 'unknownrunner git update-ref refs/heads/zone/x HEAD' ::: a", True, "refs/heads/zone/x", id="zrb3-k1-parallel-runner-git"),
     pytest.param("parallel 'unknownrunner $(which git) update-ref refs/heads/zone/x HEAD' ::: a", True, "refs/heads/zone/x", id="zrb3-k1-parallel-runner-substitution"),
@@ -149,9 +79,9 @@ def guard(scratch):
     pytest.param("unknownrunner $G -c alias.zz=update-ref zz refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="zrb3-u1-git-config"),
     pytest.param("git config alias.zz update-ref && unknownrunner $G zz refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="zrb3-u1-git-alias"),
     pytest.param("unknownrunner $A $B -D zone/x", True, "$B", id="zrb3-u1-dynamic-subcommand"),
-    pytest.param("parallel '$(which git) branch -D zone/x' ::: a", True, "zone/x", id="zrb3-u1-parallel-quoted-substitution"),
-    pytest.param("parallel $(which git) branch -D zone/x ::: a", True, "zone/x", id="zrb3-u1-parallel-substitution"),
-    pytest.param("parallel `which git` branch -D zone/x ::: a", True, "zone/x", id="zrb3-u1-parallel-backtick"),
+    pytest.param("parallel '$(which git) branch -D zone/x' ::: a", True, "is rewritten by the shell", id="zrb3-u1-parallel-quoted-substitution"),
+    pytest.param("parallel $(which git) branch -D zone/x ::: a", True, "is rewritten by the shell", id="zrb3-u1-parallel-substitution"),
+    pytest.param("parallel `which git` branch -D zone/x ::: a", True, "is rewritten by the shell", id="zrb3-u1-parallel-backtick"),
     pytest.param("more +'!git branch -D zone/x' f", True, "zone/x", id="zrb3-u1-more"),
     pytest.param("rg 'git branch -D zone/x' docs", False, None, id="zrb3-u1-rg-prose"),
     pytest.param("rg --pre='git branch -D zone/x' foo .", True, "zone/x", id="zrb3-u1-rg-pre-equals"),
@@ -168,6 +98,7 @@ def guard(scratch):
     pytest.param("command -p git status", False, None, id="zrb3-u2-command-flag"),
     pytest.param("exec -c git status", False, None, id="zrb3-u2-exec-flag"),
     pytest.param("cd {inside} && ln -s ../../outside/tracked", False, None, id="zrb3-u2-ln-inside"),
+    pytest.param("echo x | xargs git update-ref refs/heads/prior-1.x HEAD", True, "refs/heads/prior-1.x", id="prior-xargs-update"),
     pytest.param("echo x | xargs git update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="a1-xargs-update"),
     pytest.param("xargs git branch -D", True, "$XARGS_INPUT", id="a1-xargs-stdin"),
     pytest.param("xargs -I{} git branch -D {}", True, "$XARGS_INPUT", id="a1-xargs-replacement"),
@@ -228,9 +159,9 @@ def guard(scratch):
     pytest.param("flock /tmp/l -n git update-ref refs/heads/zone/x HEAD", True, "$RUNNER_COMMAND", id="r1-flock-n-after-file"),
     pytest.param("flock /tmp/l -w 5 git branch -D zone/x", True, "$RUNNER_COMMAND", id="r1-flock-w-after-file"),
     pytest.param("flock -n /tmp/l git status", False, None, id="r1-allow-flock-status"),
-    pytest.param("cat /tmp/x | sh", True, "$SHELL_STDIN", id="r2-sh-pipe"),
-    pytest.param("bash -s < /tmp/x", True, "$SHELL_STDIN", id="r2-bash-stdin"),
-    pytest.param("dash", True, "$SHELL_STDIN", id="r2-dash-stdin"),
+    pytest.param("cat /tmp/x | sh", True, "ssh host sh -s < script.sh", id="r2-sh-pipe"),
+    pytest.param("bash -s < /tmp/x", True, "ssh host sh -s < script.sh", id="r2-bash-stdin"),
+    pytest.param("dash", True, "ssh host sh -s < script.sh", id="r2-dash-stdin"),
     pytest.param("sh do.sh", False, None, id="r2-allow-sh-script"),
     pytest.param("bash -c 'git status'", False, None, id="r2-allow-bash-status"),
     pytest.param("parallel git branch -D ::: zone/x", True, "zone/x", id="r3-parallel-words"),
