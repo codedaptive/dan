@@ -10,4 +10,4 @@ def assert_make_with_lead(lines):
         if re.search(r"make zone-(test-one|check|test(?![-\w]))", line):
             assert "the lead" in line.lower()
             assert "test-runner" in line
-            assert not re.search(r"\b(writer|coder)s? (may|can|also|will|runs?|starts?)\b", line)
+            assert not re.search(r"(writer|coder)s? (may|can|also|will|run|start)", line)
