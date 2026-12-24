@@ -8,6 +8,7 @@ from functools import partial
 import pytest
 from dan.buildq.slot.client import command
 from dan.buildq.slot.record_exit import record_exit
+from dan.paths.env_name import env_name
 from dan.testing.buildq import child, locked
 from dan.testing.zone import fake_ports
 from dan.zone.ports import Ports
@@ -30,12 +31,12 @@ def zone(world, client):
 
 
 def test_wait_and_orphaned_submit(world, runner, ports, zone, capsys):
-    ports.env["CODETEAM_BUILD_BUDGET"] = "1"
-    world.put("first", env={"CODETEAM_SESSION": "s-e2e"})
+    ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "1"
+    world.put("first", env={env_name("CODETEAM_SESSION"): "s-e2e"})
     world.put("second")
     runner.tick()
     assert world.running() == ["first"]
-    assert world.read("first")["env"]["CODETEAM_SESSION"] == "s-e2e"
+    assert world.read("first")["env"][env_name("CODETEAM_SESSION")] == "s-e2e"
     assert zone(world.q, "second", 1)[0] == 4
     assert "WAITING: queued" in capsys.readouterr().out
     world.finish("first")
@@ -82,7 +83,7 @@ def test_slot_wait_and_inside_job(world, runner, ports, zone, capsys):
     world.files.write_atomic(tool, "cargo", mode=0o700)
     ports.env.update(PATH=str(ports.home))
     argv = command(ports, "cargo", ["build"])
-    assert argv[3:] == [str(tool), "build"] and ports.env["CODETEAM_SLOT_HELD"] == "1"
+    assert argv[3:] == [str(tool), "build"] and ports.env[env_name("CODETEAM_SLOT_HELD")] == "1"
     path = Path(argv[2])
     row = world.read(path.stem)
     assert row["kind"] == "slot" and row["class"] == "dev"
@@ -95,7 +96,7 @@ def test_slot_wait_and_inside_job(world, runner, ports, zone, capsys):
     ports.pid = world.read("outer")["pid"]
     before = world.files.glob(world.q, "*.json")
     assert command(ports, "cargo", ["build"]) == [str(tool), "build"]
-    assert ports.env["CODETEAM_BUILDQ_TICKET"] == "outer"
+    assert ports.env[env_name("CODETEAM_BUILDQ_TICKET")] == "outer"
     assert world.files.glob(world.q, "*.json") == before
     world.finish("outer")
     runner.tick()

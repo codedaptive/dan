@@ -2,6 +2,9 @@
 import pytest
 
 from dan.buildq.slot.client import gated, with_jobs
+from dan.failures.read_faults import read_faults
+from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 
 LEVELS = ["zut", "zit", "rit"]
 
@@ -9,11 +12,19 @@ LEVELS = ["zut", "zit", "rit"]
 @pytest.mark.parametrize("args, levels, expected", [
     pytest.param(["prove", "--help"], None, False, id="help-ungated"),
     pytest.param(["prove", "-h"], None, False, id="short-help-ungated"),
+    pytest.param(["prove", "--version"], None, False, id="prove-version-ungated"),
+    pytest.param(["prove", "-V"], None, False, id="prove-short-version-ungated"),
     pytest.param(["prove", "--level", "zut", "--plan"], None, False, id="plan-ungated"),
     pytest.param(["prove", "--level", "zut"], None, True, id="plain-prove-gated"),
     pytest.param(["prove", "--level", "zut", "--", "--plan"], None, True, id="plan-after-separator-gated"),
-    pytest.param(["tests-for", "lib/x.py", "--json"], None, False, id="tests-for-ungated"),
-    pytest.param(["tests-for", "--level", "zut", "lib/x.py"], None, False, id="tests-for-level-ungated"),
+    pytest.param(["tests-for", "lib/x.py", "--json"], None, True, id="tests-for-json-gated"),
+    pytest.param(["tests-for", "--help"], None, False, id="tests-for-help-ungated"),
+    pytest.param(["tests-for", "-h"], None, False, id="tests-for-short-help-ungated"),
+    pytest.param(["tests-for", "--version"], None, False, id="tests-for-version-ungated"),
+    pytest.param(["tests-for", "-V"], None, False, id="tests-for-short-version-ungated"),
+    pytest.param(["tests-for", "lib/x.py", "--plan"], None, True, id="tests-for-plan-gated"),
+    pytest.param(["tests-for", "--level", "zut", "lib/x.py"], None, True, id="tests-for-level-gated"),
+    pytest.param(["tests-for", "lib/x.py", "--", "--help"], None, True, id="tests-for-help-after-separator-gated"),
     pytest.param(["proven", "--json"], None, False, id="proven-ungated"),
     pytest.param(["show", "20261219-190114"], None, False, id="show-ungated"),
     pytest.param(["prove", "--level", "bogus"], LEVELS, False, id="unknown-level-ungated"),
@@ -68,26 +79,40 @@ def test_gated_cargo(args, expected):
     assert gated("cargo", args) is expected
 
 
-@pytest.mark.parametrize("env, expected", [
-    pytest.param({}, "4", id="unset-default"),
-    pytest.param({"CODETEAM_JOBS_PER_SLOT": "3"}, "3", id="unset-jobs-per-slot"),
-    pytest.param({"CODETEAM_JOBS_PER_SLOT": "3", "RUST_TEST_THREADS": "1"}, "1", id="caller-kept"),
+@pytest.mark.parametrize("name, args, env, expected", [
+    pytest.param("cctao", ["check"], {},
+                 {"CARGO_BUILD_JOBS": "4", "RUST_TEST_THREADS": None, "RAYON_NUM_THREADS": "4", "GOMAXPROCS": "4"}, id="cctao-default"),
+    pytest.param("cctao", ["check"], {env_name("CODETEAM_JOBS_PER_SLOT"): "3"},
+                 {"CARGO_BUILD_JOBS": "3", "RUST_TEST_THREADS": None, "RAYON_NUM_THREADS": "3", "GOMAXPROCS": "3"}, id="cctao-jobs-per-slot"),
+    pytest.param("cctao", ["check"], {"RAYON_NUM_THREADS": "2"},
+                 {"CARGO_BUILD_JOBS": "4", "RUST_TEST_THREADS": None, "RAYON_NUM_THREADS": "2", "GOMAXPROCS": "4"}, id="cctao-caller-kept"),
+    pytest.param("cargo", ["test"], {},
+                 {"CARGO_BUILD_JOBS": "4", "RUST_TEST_THREADS": "4", "RAYON_NUM_THREADS": None, "GOMAXPROCS": None}, id="cargo-default"),
+    pytest.param("cargo", ["test"], {env_name("CODETEAM_JOBS_PER_SLOT"): "3"},
+                 {"CARGO_BUILD_JOBS": "3", "RUST_TEST_THREADS": "3", "RAYON_NUM_THREADS": None, "GOMAXPROCS": None}, id="cargo-jobs-per-slot"),
+    pytest.param("cargo", ["test"], {env_name("CODETEAM_JOBS_PER_SLOT"): "3", "RUST_TEST_THREADS": "1"},
+                 {"CARGO_BUILD_JOBS": "3", "RUST_TEST_THREADS": "1", "RAYON_NUM_THREADS": None, "GOMAXPROCS": None}, id="cargo-caller-kept"),
 ])
-def test_with_jobs_rust_test_threads(ports, env, expected):
+def test_with_jobs_env(ports, name, args, env, expected):
     ports.env = dict(env)
-    assert with_jobs(ports, "cargo", ["test"]) == ["test"]
-    assert ports.env["RUST_TEST_THREADS"] == expected
+    original_args = args.copy()
+    assert with_jobs(ports, name, args) == original_args
+    assert args == original_args
+    assert {key: ports.env.get(key) for key in expected} == expected
 
 
 @pytest.mark.parametrize("name,args,land,location,refused", [
     pytest.param("ccjin", ["prove"], "jin = 0", "team", True, id="prove"),
     pytest.param("ccjin", ["run"], "jin = 0", "team", True, id="run"),
     pytest.param("ccjin", ["tests-for"], "jin = 0", "team", True, id="tests-for"),
-    pytest.param("ccjin", ["prove", "--plan"], "jin = 0", "team", False, id="prove-plan"),
+    pytest.param("ccjin", ["prove", "--plan"], "jin = 0", "team", True, id="prove-plan"),
     pytest.param("ccjin", ["prove", "--help"], "jin = 0", "team", False, id="prove-help"),
     pytest.param("ccjin", ["prove", "-h"], "jin = 0", "team", False, id="prove-short-help"),
+    pytest.param("ccjin", ["prove", "--version"], "jin = 0", "team", False, id="prove-version"),
     pytest.param("ccjin", ["tests-for", "--help"], "jin = 0", "team", False, id="tests-for-help"),
+    pytest.param("ccjin", ["tests-for", "--version"], "jin = 0", "team", False, id="tests-for-version"),
     pytest.param("ccjin", ["run", "-h"], "jin = 0", "team", False, id="run-short-help"),
+    pytest.param("ccjin", ["run", "-V"], "jin = 0", "team", False, id="run-short-version"),
     pytest.param("ccjin", ["prove", "--", "--plan"], "jin = 0", "team", True, id="plan-after-separator"),
     pytest.param("ccjin", ["--version"], "jin = 0", "team", False, id="version"),
     pytest.param("ccjin", ["-V"], "jin = 0", "team", False, id="short-version"),
@@ -110,13 +135,16 @@ def test_with_jobs_rust_test_threads(ports, env, expected):
     pytest.param("ccjin", ["prove"], "jin = 0", "default-root-outside", False, id="default-root-outside"),
     pytest.param("ccjin", ["prove"], "jin = 0", "cwd-without-git", True, id="cwd-without-git"),
     pytest.param("ccjin", ["prove"], "jin = 0", "cwd-without-git-outside", False, id="cwd-without-git-outside"),
+    pytest.param("ccjin", ["prove"], "jin = 0", "root-unset-variable", False, id="root-unset-variable"),
+    pytest.param("ccjin", ["prove"], "jin = 0", "root-not-text", False, id="root-not-text"),
+    pytest.param("ccjin", ["prove"], "jin = 0", "root-relative", False, id="root-relative"),
 ])
-def test_jin_off(ports, name, args, land, location, refused):
+def test_jin_off(ports, capsys, name, args, land, location, refused):
     from dan.buildq.slot.jin_off import jin_off
 
     manifest = ports.home / "example.toml"
     if location != "unset":
-        ports.env["CODETEAM_MANIFEST"] = str(manifest)
+        ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
     if location not in ("unset", "missing"):
         root = ports.home / "team"
         ports.cwd = {
@@ -126,6 +154,9 @@ def test_jin_off(ports, name, args, land, location, refused):
             "default-root-outside": ports.home / "elsewhere" / "repo",
             "cwd-without-git": root / "plain",
             "cwd-without-git-outside": ports.home / "elsewhere" / "plain",
+            "root-unset-variable": root / "checkout",
+            "root-not-text": root / "checkout",
+            "root-relative": root / "checkout",
         }[location]
         ports.files.ensure_folder(ports.cwd)
         if not location.startswith("cwd-without-git"):
@@ -133,6 +164,12 @@ def test_jin_off(ports, name, args, land, location, refused):
     if location != "missing":
         prefix = f'worktree_root = "{root}"\n' if location not in (
             "unset", "default-root", "default-root-outside") else ""
+        if location == "root-unset-variable":
+            prefix = 'worktree_root = "$UNSET_TEAMS/team"\n'
+        elif location == "root-not-text":
+            prefix = "worktree_root = 5\n"
+        elif location == "root-relative":
+            prefix = 'worktree_root = "teams/team"\n'
         ports.files.write_text(manifest, prefix + ("land = 1\n" if land is None else f"[land]\n{land}\n"))
     result = jin_off(ports, name, args)
     if refused:
@@ -142,3 +179,20 @@ def test_jin_off(ports, name, args, land, location, refused):
         assert "\n" not in result and "\r" not in result
     else:
         assert result is None
+    fault_lines = [line for line in capsys.readouterr().err.splitlines() if "jin-off-root-unknown" in line]
+    fault_roots = {"root-unset-variable": "team root '$UNSET_TEAMS/team',", "root-not-text": "team root 5,",
+                   "root-relative": "team root 'teams/team',"}
+    assert len(fault_lines) == (1 if location in fault_roots else 0)
+    if location in fault_roots:
+        assert "tool fault jin-off-root-unknown" in fault_lines[0]
+        assert str(manifest) in fault_lines[0]
+        assert fault_roots[location] in fault_lines[0]
+    records = read_faults(ports.files, fault_log_path(ports.home), 0, float("inf"))
+    assert len(records) == (1 if location in fault_roots else 0)
+    if location in fault_roots:
+        assert records[0].tool == "ccdan"
+        assert records[0].reason == {
+            "root-unset-variable": f"jin-off-root-unknown: team root '$UNSET_TEAMS/team' in {manifest}",
+            "root-not-text": f"jin-off-root-unknown: team root 5 in {manifest}",
+            "root-relative": f"jin-off-root-unknown: team root 'teams/team' in {manifest}",
+        }[location]

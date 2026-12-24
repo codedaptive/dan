@@ -22,7 +22,7 @@ def last_active(ports, tree, dirs):
     try:
         times.extend(commit.timestamp for commit in ports.git.log(repo, limit=1))
     except GitError:
-        pass  # An unborn HEAD has no last commit.
+        pass
     try:
         gd = ports.git.git_dir(repo)
     except GitError:

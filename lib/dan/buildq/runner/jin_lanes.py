@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import math
-import tomllib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from heapq import heappush, heapreplace
@@ -12,6 +11,7 @@ from dan.buildq.runner.is_lane_job import is_lane_job
 from dan.buildq.runner.jin_route import jin_route
 from dan.buildq.runner.lane_order import lane_order
 from dan.buildq.runner.overran_last import overran_last
+from dan.buildq.runner.queue_toml import queue_toml
 from dan.paths.worktree import job_team
 
 if TYPE_CHECKING:
@@ -30,10 +30,7 @@ class JinLanes:
 
     @classmethod
     def load(cls, ports: Ports, path: Path) -> JinLanes:
-        try:
-            data = tomllib.loads(ports.files.read_text(path))
-        except (OSError, ValueError):
-            return cls()
+        data = queue_toml(ports, path)
         slots = data.get("jin_pool_slots")
         cutoff = data.get("pool_cutoff_min")
         if type(slots) is not int or slots < 0:

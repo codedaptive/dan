@@ -5,12 +5,13 @@ import pytest
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.run_slot import run_slot
 from dan.model.exit_fields import exit_fields
+from dan.paths.env_name import env_name
 
 
 @pytest.mark.parametrize("reap,wait_fault,marked,position,unrecorded,expected,calls", [
     pytest.param(None, False, False, None, False, 3, 1, id="ordinary-exit"),
     pytest.param("queued", False, False, None, False, 7, 2, id="reaped-then-restarted"),
-    pytest.param("running", False, False, None, False, 7, 2, id="reaped-and-restarted-same-tick"),
+    pytest.param("running", False, False, None, False, 7, 2, id="reaped-state-running"),
     pytest.param("queued", True, False, None, False, 75, 1, id="requeue-wait-fault"),
     pytest.param("queued", False, True, 3, False, 7, 1, id="always-reaped-queued"),
     pytest.param("running", False, True, 3, False, 7, 1, id="always-reaped-regranted"),
@@ -25,7 +26,7 @@ def test_run_slot(ports, world, tmp_path, capsys, reap, wait_fault, marked, posi
     world.put("slot", kind="slot", state="running", tool="ccjin", command=["ccjin", "prove"], requeued=1,
               **({"always": True} if marked else {}))
     world.write(world.beat, {"beat": ports.clock.now() - 120 if wait_fault else ports.clock.now()})
-    ports.env["CODETEAM_BUILDQ_TICK"] = "0.1"
+    ports.env[env_name("CODETEAM_BUILDQ_TICK")] = "0.1"
     signals = ForwardSignals(ports)
     invocations = []
 
@@ -74,16 +75,17 @@ def test_run_slot(ports, world, tmp_path, capsys, reap, wait_fault, marked, posi
         if unrecorded:
             assert saved["state"] == "queued"
             assert len(lines) == 2
-            assert all(line.startswith("codeteam-slot: ") for line in lines)
+            assert all(line.startswith("ccdan slot: ") for line in lines)
             assert "tool fault requeue-wait" in lines[0]
             assert "could not record the fault" in lines[-1]
         else:
             assert saved["state"] == "broken"
             assert saved["reason"].startswith("tool fault requeue-wait:")
             assert saved["fault"] == "requeue-wait"
-            assert saved["exit"] == expected
+            assert saved["exit"] == "unknown"
+            assert saved["exit_reason"] == saved["reason"]
             assert len(lines) == 1
-            assert lines[0].startswith("codeteam-slot: tool fault requeue-wait")
+            assert lines[0].startswith("ccdan slot: tool fault requeue-wait")
     else:
         assert (saved["state"], saved["exit"]) == ("done", expected)
         if position:

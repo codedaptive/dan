@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.paths.env_name import env_name
+
 if TYPE_CHECKING:
     from dan.buildq.slot.index_ready import IndexReady
     from dan.ports.ccjin import Jin
@@ -17,7 +19,7 @@ if TYPE_CHECKING:
     from dan.ports.proc import Proc
 
 
-LAUNCH_ENV = "CODETEAM_BUILDQ_LAUNCH"
+LAUNCH_ENV = env_name("CODETEAM_BUILDQ_LAUNCH")
 
 
 @dataclass
@@ -65,6 +67,7 @@ class SlotPorts:
     ticket_suffix: Callable[[], str]
     expand: Callable[[str | Path], Path]
     report: Callable[[str], None]
+    write_stream: Callable[[int, bytes], None]
 
 
 @dataclass

@@ -6,6 +6,7 @@ import json
 import pytest
 from dan.buildq.watchdog.clear_incremental import clear_incremental
 from dan.buildq.watchdog.runs_from import runs_from
+from dan.paths.env_name import env_name
 
 
 @pytest.fixture
@@ -16,7 +17,7 @@ def cleared(ports, tmp_path):
     queue = scratch / "queue"
     ports.files.ensure_folder(queue)
     manifests = [scratch / "r.toml", scratch / "other.toml"]
-    ports.files.write_atomic(manifests[0], f'worktree_root = {json.dumps(str(rust))}\n[env]\nCODETEAM_CARGO_TARGET = "1"\n')
+    ports.files.write_atomic(manifests[0], f'worktree_root = {json.dumps(str(rust))}\n[env]\n{env_name("CODETEAM_CARGO_TARGET")} = "1"\n')
     ports.files.write_atomic(manifests[1], f'worktree_root = {json.dumps(str(other))}\n[env]\n')
 
     files = {

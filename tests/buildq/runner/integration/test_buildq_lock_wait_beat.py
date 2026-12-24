@@ -5,6 +5,7 @@ import pytest
 from dan.buildq.runner.runner import Runner
 from dan.model.errors import LockStall
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.buildq import locked
 
 
@@ -12,7 +13,7 @@ from dan.testing.buildq import locked
 def pending(ports, tmp_path):
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
-    ports.env.update(CODETEAM_BUILDQ_TICK="0.05", CODETEAM_BUILDQ_LOCK_WAIT="0.5")
+    ports.env.update({env_name("CODETEAM_BUILDQ_TICK"): "0.05", env_name("CODETEAM_BUILDQ_LOCK_WAIT"): "0.5"})
     job = q / "ticket.json"
     ports.proc.programs["cargo"] = lambda call: (60, Result(0))
     pid = ports.proc.start_job(["cargo"])

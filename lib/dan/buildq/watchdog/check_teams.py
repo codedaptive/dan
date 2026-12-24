@@ -7,6 +7,7 @@ from dan.buildq.watchdog.runner_problems import runner_problems
 from dan.buildq.watchdog.runs_from import runs_from
 from dan.buildq.watchdog.tell_orchestrator import tell_orchestrator
 from dan.manifest import reader
+from dan.paths.program_name import program_name
 from dan.timefmt.stamp import Stamp, stamp
 
 
@@ -38,13 +39,12 @@ def check_teams(ports):
             ports.proc.run([str(checkout / "v2" / "bin" / "codeteam2"), "ensure-loop", str(manifest)],
                            timeout=120, env=dict(ports.env, HERDR_SESSION="codeteam"))
         if (cfg.get("land") or {}).get("enabled"):
-            # Runner labels end in the resolved manifest's stem, as land names them; manifests(ports) rows are resolved.
             problems.extend(runner_problems(ports, m.stem))
         for p in problems:
             key = f"{m.stem}: {p.split(' ')[0]} {p.split(' ')[1]}"
             seen[key] = state.get(key, now)
             if key not in state:
-                ports.panes.notify(f"codeteam watchdog: {m.stem}", p, detached=True)
+                ports.panes.notify(f"{program_name('codeteam-watchdog')}: {m.stem}", p, detached=True)
                 print(f"{stamp(ports.clock.now(), Stamp.LOG)} {m.stem}: {p}", flush=True)
                 if p.split(" ")[0] in RUNNER_JOBS and key not in told:
                     told[key] = now

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.buildq.dependencies import LAUNCH_ENV
 from dan.model.errors import ProcessError
+from dan.paths.env_name import env_name
 from dan.paths.queue import queue_path
 
 
@@ -47,7 +48,7 @@ def start_runner(ports, q: Path, agents: "Path | None" = None) -> "str | None":
                 f"set {LAUNCH_ENV} to start a runner for this queue")
     argv = [launch or "/bin/launchctl", "kickstart"] + ([f"gui/{ports.uid}/{label}"] if label else [])
     try:
-        env = dict(ports.env, CODETEAM_QUEUE_DIR=str(q))
+        env = {**ports.env, env_name("CODETEAM_QUEUE_DIR"): str(q)}
         if launch:
             r = ports.proc.run(argv, cwd="/", new_session=True, env=env)
         else:

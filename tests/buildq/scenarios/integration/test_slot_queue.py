@@ -13,6 +13,7 @@ from dan.buildq.slot.record_exit import record_exit
 from dan.buildq.slot.run_tool import run_tool
 from dan.model.errors import ToolNotFound
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.buildq import locked
 
 
@@ -21,7 +22,7 @@ def cargo(ports, tmp_path):
     tool = tmp_path / "tools/cargo"
     ports.files.ensure_folder(tool.parent)
     ports.files.write_atomic(tool, "cargo", mode=0o700)
-    ports.env.update(PATH=str(tool.parent), CODETEAM_BUILDQ_TICK="0.1")
+    ports.env.update({"PATH": str(tool.parent), env_name("CODETEAM_BUILDQ_TICK"): "0.1"})
     ports.cwd = Path("/work/team-x/proj")
     ports.git.init(str(ports.cwd))
     return str(tool)
@@ -37,11 +38,11 @@ def execute(ports, tool, args, code):
 @pytest.mark.parametrize("case", ["grant", "position", "warm", "warming", "slow", "no-session", "outside"])
 def test_grant(ports, world, cargo, case, capsys):
     if case != "no-session":
-        ports.env["CODETEAM_SESSION"] = "s1"
+        ports.env[env_name("CODETEAM_SESSION")] = "s1"
     if case == "outside":
         ports.cwd = ports.home
     if case == "warming":
-        ports.env["CODETEAM_WARMING"] = "1"
+        ports.env[env_name("CODETEAM_WARMING")] = "1"
     lock = ports.cwd / ".git/codeteam-warm.lock"
     world.files.ensure_folder(lock.parent)
     def update(**fields):
@@ -52,12 +53,12 @@ def test_grant(ports, world, cargo, case, capsys):
 
     def launch(call):
         assert call.new_session and call.cwd == "/"
-        assert call.env["CODETEAM_QUEUE_DIR"] == str(world.q)
+        assert call.env[env_name("CODETEAM_QUEUE_DIR")] == str(world.q)
         ports.clock.call_later(.3, lambda: world.files.lock(world.q / ".runner.lock"))
         return 0, Result(0)
 
     if case == "slow":
-        ports.env["CODETEAM_BUILDQ_LAUNCH"] = "launch"
+        ports.env[env_name("CODETEAM_BUILDQ_LAUNCH")] = "launch"
         ports.proc.programs["launch"] = launch
     else:
         world.files.lock(world.q / ".runner.lock")
@@ -81,52 +82,61 @@ def test_grant(ports, world, cargo, case, capsys):
     assert row["warm_lock"] == (None if case in ("outside", "warming") else str(lock))
     assert ports.clock.now() >= row["started"] >= row["submitted"] + .4
     assert not row["fallback"] and world.files.info(path).mode == 0o600
-    assert ports.env["CODETEAM_SLOT_HELD"] == "1"
-    assert ports.env.get("CODETEAM_SLOT_TICKET") == path.stem
+    assert ports.env[env_name("CODETEAM_SLOT_HELD")] == "1"
+    assert ports.env.get(env_name("CODETEAM_SLOT_TICKET")) == path.stem
     if case == "slow":
         assert sum(p.invocation.argv[0] == "launch" for p in ports.proc.processes.values()) == 1
     err = capsys.readouterr().err
     if case in ("position", "warm"):
         assert "A build share is free. Starting." in err
-        assert err.count("still being warmed" if case == "warm" else "number 2") == 1
+        assert err.count("still being warmed (ccdan's make warm" if case == "warm" else "number 2") == 1
     record_exit(ports, path, execute(ports, cargo, argv[4:], 7))
     saved = world.read(path.stem)
     assert saved["state"] == "done" and saved["exit"] == 7 and saved["env"] == {}
     assert sum(p.invocation.argv[0] == cargo for p in ports.proc.processes.values()) == 1
 
 
-@pytest.mark.parametrize("count,expected", [pytest.param(10, 8, id="dev-budget-eight")])
-def test_cctao_queue_budget(ports, world, runner, count, expected):
+@pytest.mark.parametrize("cls,count,dev_running,expected_running,expected_queued", [
+    pytest.param("dev", 10, 0, 8, 2, id="dev-budget-eight"),
+    pytest.param("land", 3, 8, 2, 1, id="land-guarantee-over-full-dev-budget"),
+])
+def test_cctao_queue_budget(ports, world, runner, cls, count, dev_running, expected_running, expected_queued):
     from dan.buildq.runner.constants import SHARES
     from dan.buildq.runner.guard import Guard
     from dan.model.queue import Config
 
+    for i in range(dev_running):
+        world.put(f"dev-{i}", cls="dev", kind="slot", state="running", started=1,
+                  worktree=f"/work/team-a/dev-{i}", cost=1)
     for i in range(count):
-        world.put(f"check-{i}", kind="slot", tool="cctao", command=["cctao", "check"],
+        world.put(f"check-{i}", cls=cls, kind="slot", tool="cctao", command=["cctao", "check"],
                   worktree=f"/work/team-a/tree-{i}", cost=1, submitted=i)
     runner.jobs = {row["ticket"]: row for row in runner.queue.all()}
     cfg = Config(budget=8, shares=SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
     runner.start_jobs(cfg, Guard(swap=0.0, swap_max=0.9))
     states = [world.read(f"check-{i}")["state"] for i in range(count)]
-    assert states.count("running") == expected
-    assert states.count("queued") == 2
+    assert states.count("running") == expected_running
+    assert states.count("queued") == expected_queued
 
 
 @pytest.mark.parametrize("name,args,env", [
-    pytest.param("cargo", ["build"], {"CODETEAM_SLOT_TICKET": "parent"}, id="cargo-verified-ticket"),
-    pytest.param("cargo", ["build"], {"CODETEAM_BUILDQ_TICKET": "x"}, id="cargo-ticket"),
+    pytest.param("cargo", ["build"], {env_name("CODETEAM_SLOT_TICKET"): "parent"}, id="cargo-verified-ticket"),
+    pytest.param("cargo", ["build"], {env_name("CODETEAM_BUILDQ_TICKET"): "x"}, id="cargo-ticket"),
     pytest.param("cargo", ["clippy", "--version"], {}, id="cargo-clippy-version"),
     pytest.param("cargo", ["build", "--help"], {}, id="cargo-build-help"),
     pytest.param("cargo", ["check", "-V"], {}, id="cargo-check-version"),
-    pytest.param("ccjin", ["prove"], {"CODETEAM_SLOT_TICKET": "parent"}, id="ccjin-verified-ticket")])
+    pytest.param("ccjin", ["prove"], {env_name("CODETEAM_SLOT_TICKET"): "parent"}, id="ccjin-verified-ticket"),
+    pytest.param("ccjin", ["tests-for", "lib/x.py", "--json"], {env_name("CODETEAM_SLOT_TICKET"): "parent"},
+                 id="ccjin-tests-for-verified-ticket")])
 def test_direct(ports, cargo, name, args, env):
     from dan.testing.buildq import held_slot
 
     queue = ports.root / "run/queue"
+    ticket = env.get(env_name("CODETEAM_BUILDQ_TICKET"), "parent")
     if env:
-        held_slot(ports, queue, env.get("CODETEAM_BUILDQ_TICKET", "parent"))
-        if "CODETEAM_BUILDQ_TICKET" in env:
-            del ports.env["CODETEAM_SLOT_TICKET"]
+        held_slot(ports, queue, ticket)
+        if env_name("CODETEAM_BUILDQ_TICKET") in env:
+            del ports.env[env_name("CODETEAM_SLOT_TICKET")]
     tool = cargo if name == "cargo" else str(Path(cargo).parent / name)
     if name == "ccjin":
         ports.files.write_atomic(Path(tool), "ccjin", mode=0o700)
@@ -134,7 +144,7 @@ def test_direct(ports, cargo, name, args, env):
     assert command(ports, name, args) == [tool, *args]
     assert ports.env.items() >= env.items()
     assert execute(ports, tool, args, 7) == 7
-    assert ports.files.glob(queue, "*.json") == ([queue / f"{env.get('CODETEAM_BUILDQ_TICKET', 'parent')}.json"] if env else [])
+    assert ports.files.glob(queue, "*.json") == ([queue / f"{ticket}.json"] if env else [])
 
 
 @pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator"])
@@ -146,12 +156,12 @@ def test_fallback(ports, cargo, case, code, capsys):
         ports.files.lock(q / ".runner.lock")
         ports.files.write_atomic(q.parent / "queue-runner.json", '{"beat":1}')
     elif case == "never-alive":
-        ports.env.update(CODETEAM_BUILDQ_LAUNCH="dead", CODETEAM_BUILDQ_START_WAIT=".3")
+        ports.env.update({env_name("CODETEAM_BUILDQ_LAUNCH"): "dead", env_name("CODETEAM_BUILDQ_START_WAIT"): ".3"})
         ports.proc.programs["dead"] = lambda call: (0, Result(0))
     args = ["run", "--", "--version"] if case == "separator" else ["build"]
     argv = command(ports, "cargo", args)
-    assert argv[3:] == [cargo, *args] and ports.env["CODETEAM_SLOT_HELD"] == "1"
-    assert "build queue unavailable" in capsys.readouterr().err
+    assert argv[3:] == [cargo, *args] and ports.env[env_name("CODETEAM_SLOT_HELD")] == "1"
+    assert "ccdan slot: build queue unavailable" in capsys.readouterr().err
     path = Path(argv[2])
     row = json.loads(ports.files.read_text(path))
     assert row["fallback"] and row["env"] == {} and row["state"] == "running"
@@ -175,9 +185,9 @@ def test_grant_wins_stale_heartbeat_race(ports, world, cargo):
 
 def test_unwritable_queue(ports, cargo, capsys):
     ports.files.write_atomic(ports.home / "blocked", "existing")
-    ports.env["CODETEAM_QUEUE_DIR"] = str(ports.home / "blocked/queue")
+    ports.env[env_name("CODETEAM_QUEUE_DIR")] = str(ports.home / "blocked/queue")
     assert command(ports, "cargo", ["build"]) == [cargo, "build"]
-    assert "build queue unavailable" in capsys.readouterr().err
+    assert "ccdan slot: build queue unavailable" in capsys.readouterr().err
     assert ports.files.read_text(ports.home / "blocked") == "existing"
     assert execute(ports, cargo, ["build"], 7) == 7
 
@@ -185,7 +195,7 @@ def test_unwritable_queue(ports, cargo, capsys):
 @pytest.mark.parametrize("jobs", [None, "3"])
 def test_jobs_per_slot(ports, cargo, jobs):
     if jobs:
-        ports.env["CODETEAM_JOBS_PER_SLOT"] = jobs
+        ports.env[env_name("CODETEAM_JOBS_PER_SLOT")] = jobs
     command(ports, "cargo", ["build"])
     assert ports.env["CARGO_BUILD_JOBS"] == (jobs or "4")
 
@@ -199,5 +209,5 @@ def test_no_wrapper_recursion(ports, cargo):
     assert command(ports, "cargo", ["--version"]) == [cargo, "--version"]
     assert execute(ports, cargo, ["--version"], 7) == 7 and len(ports.proc.processes) == 1
     ports.env["PATH"] = ":".join(map(str, wrappers))
-    with pytest.raises(ToolNotFound, match="codeteam-slot: no real cargo"):
+    with pytest.raises(ToolNotFound, match="ccdan slot: no real cargo"):
         real_tool(ports, "cargo")

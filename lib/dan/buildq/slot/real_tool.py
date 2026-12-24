@@ -4,6 +4,7 @@ from typing import Mapping, Optional
 
 from dan.buildq.slot.is_slot_wrapper import is_slot_wrapper
 from dan.model.errors import ToolNotFound
+from dan.paths.program_name import program_name
 
 
 def real_tool(ports, name: str, env: Optional[Mapping[str, str]] = None) -> str:
@@ -24,4 +25,4 @@ def real_tool(ports, name: str, env: Optional[Mapping[str, str]] = None) -> str:
         p = Path(d) / name
         if ports.files.executable(p) and not is_slot_wrapper(ports, p):
             return str(p)
-    raise ToolNotFound(f"codeteam-slot: no real {name} on PATH outside codeteam-slot wrappers")
+    raise ToolNotFound(f"{program_name('codeteam-slot')}: no real {name} on PATH outside codeteam-slot wrappers")

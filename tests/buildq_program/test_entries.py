@@ -3,6 +3,8 @@
 import subprocess
 from pathlib import Path
 
+from dan.paths.env_name import env_name
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -16,8 +18,8 @@ def test_sccache_tmpdir(tmp_path):
         args = [str(stub), "-C", "incremental=/x"] if incremental else ["--help"]
         caller = tmp_path / "caller"
         result = subprocess.run([*shell, script, *args], capture_output=True, text=True, check=True,
-                                env=dict(PATH="/usr/bin:/bin", HOME=str(tmp_path), TMPDIR=str(caller),
-                                         CODETEAM_SCCACHE_BIN=executable))
+                                env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path),
+                                     "TMPDIR": str(caller), env_name("CODETEAM_SCCACHE_BIN"): executable})
         expected = caller if incremental else tmp_path / "Library/Caches/codeteam-sccache-tmp"
         assert result.stdout == str(expected)
         if not incremental:

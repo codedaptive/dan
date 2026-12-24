@@ -37,6 +37,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 from buildq.wiring import install_service, LocalQueue
+from dan.buildq.runner.exit_signals import EXIT_SIGNALS
+from dan.buildq.runner.final_exit_code import final_exit_code
 from dan.buildq.runner.install import install
 from dan.buildq.runner.main import main
 
@@ -52,5 +54,6 @@ if __name__ == "__main__":
         except Exception:
             traceback.print_exc()
             code = 1
-        signal.pthread_sigmask(signal.SIG_BLOCK, _EXIT_SIGNALS)
-        sys.exit(code)
+        signal.pthread_sigmask(signal.SIG_BLOCK, EXIT_SIGNALS)
+        pending = signal.sigpending()
+        sys.exit(final_exit_code(code, pending))

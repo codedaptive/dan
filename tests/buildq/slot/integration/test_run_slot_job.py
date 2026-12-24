@@ -5,6 +5,7 @@ import pytest
 
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 
 
 @pytest.mark.parametrize("name,args,first,second,expected,retry,index_mode", [
@@ -23,7 +24,7 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
 
     ports.cwd = Path("/work/team-x/project")
     ports.git.init(str(ports.cwd))
-    ports.env["CODETEAM_BUILDQ_TICK"] = "0.1"
+    ports.env[env_name("CODETEAM_BUILDQ_TICK")] = "0.1"
     reports = []
     ports.report = reports.append
     world.files.lock(world.q / ".runner.lock")
@@ -67,8 +68,8 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
 
     ports.ting_index = Index()
     if index_mode != "ready":
-        ports.env["CODETEAM_BUILDQ_TING_WAIT"] = "60" if index_mode == "hangs" else "12"
-        ports.env["CODETEAM_BUILDQ_STALE"] = "200"
+        ports.env[env_name("CODETEAM_BUILDQ_TING_WAIT")] = "60" if index_mode == "hangs" else "12"
+        ports.env[env_name("CODETEAM_BUILDQ_STALE")] = "200"
 
         def grant_when_ready():
             if not world.read("original").get("ting_wait"):
@@ -92,6 +93,8 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
     assert (original["state"], original["exit"]) == ("done", expected)
     assert calls == [[tool, *args]] * (2 if retry else 1)
     assert world.files.glob(world.q, "*.json") == [job_file]
+    if retry:
+        assert any(line.startswith("ccdan slot: waiting for Ting's index") for line in reports)
     other_reports = [line for line in reports if "Ting's index" not in line]
     if index_mode == "ready":
         assert other_reports == []
@@ -126,7 +129,7 @@ def test_run_slot_job_retry_failure(ports, world, scenario):
 
     ports.cwd = Path("/work/team-x/project")
     ports.git.init(str(ports.cwd))
-    ports.env.update(CODETEAM_BUILDQ_LOCK_WAIT="0.1", CODETEAM_BUILDQ_STALE="0")
+    ports.env.update({env_name("CODETEAM_BUILDQ_STALE"): "0", env_name("CODETEAM_BUILDQ_LOCK_WAIT"): "0.1"})
     reports = []
     ports.report = reports.append
     world.files.lock(world.q / ".runner.lock")
@@ -160,3 +163,7 @@ def test_run_slot_job_retry_failure(ports, world, scenario):
         assert (row["state"], row["exit"]) == ("done", 4)
     reason = "quiet" if scenario == "queue-fails-in-retry" else "Q/.lock"
     assert sum(reason in report for report in reports) == (2 if scenario == "final-settle-stalls" else 1)
+    if scenario == "final-settle-stalls":
+        assert any(report.startswith("ccdan slot: could not record the build's exit in ") for report in reports)
+    else:
+        assert any(report.startswith("ccdan slot: the ccjin retry of ") for report in reports)

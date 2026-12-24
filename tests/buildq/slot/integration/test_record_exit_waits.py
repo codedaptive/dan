@@ -2,10 +2,11 @@
 import json
 
 from dan.buildq.slot.record_exit import record_exit
+from dan.paths.env_name import env_name
 
 
 def test_record_exit_waits_for_queue_lock(ports, tmp_path):
-    ports.env["CODETEAM_BUILDQ_LOCK_WAIT"] = "0"
+    ports.env[env_name("CODETEAM_BUILDQ_LOCK_WAIT")] = "0"
     path = tmp_path / "T.json"
     ports.files.write_atomic(path, json.dumps({"ticket": "T", "state": "running", "env": {}}))
     lock = ports.files.lock(tmp_path / ".lock")

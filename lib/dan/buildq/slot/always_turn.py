@@ -31,5 +31,6 @@ def always_turn(ports, name: str, args: list[str], *, binary: str, deadline: flo
         refused = e if isinstance(e, AlwaysRefused) else AlwaysRefused(7, fault_reason(e) + NOT_STARTED)
         if not settle_unused(ports, jf, refused.reason):
             refused.reason += f"; job {jf.stem} could not be withdrawn and is left for the runner to settle"
+        refused.job_file = jf
         raise refused from e
     return jf

@@ -9,7 +9,8 @@ from dan.buildq.runner.check_fields import check_fields
 from dan.buildq.runner.guard import Guard
 from dan.buildq.runner.history import History
 from dan.buildq.runner.jin_lanes import JinLanes
-from dan.buildq.runner.load_config import load_config
+from dan.buildq.runner.load_config import table_config
+from dan.buildq.runner.queue_toml import queue_toml
 from dan.buildq.runner.read_swap import read_swap
 from dan.buildq.runner.runner_hang import RunnerHang
 from dan.buildq.runner.runner_heartbeat import RunnerHeartbeat
@@ -70,8 +71,9 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         holds, class pick, the heartbeat's cost sum, team counts) reads only good values and still counts the job.
         Its job file is left as it is until it settles."""
         armed, self.finished = self.finished, False
-        cfg = load_config(self.ports, self.conf)
-        self.slot_limits = SlotLimits.load(self.ports, self.conf)
+        data = queue_toml(self.ports, self.conf)
+        cfg = table_config(self.ports, data)
+        self.slot_limits = SlotLimits.from_table(data)
         guard = Guard(read_swap(self.ports), cfg.swap_max)
         self.waiting = (lambda: self.write_heartbeat(cfg, guard, list(self.jobs.values()))) if armed else None
         self.history = History(self.ports.files, self.q.parent / "queue-history.jsonl")

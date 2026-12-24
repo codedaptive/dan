@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dan.buildq.slot.relay_streams import STREAMS
+
 DRAIN = 0.5
 CHUNK = 65536
 
@@ -19,7 +21,8 @@ class OutputCopy:
         self.open, chunks = self.ports.proc.pump(self.child, timeout)
         for stream, data in chunks:
             if self.log is not None:
-                self.ports.files.append(self.log, data)
+                self.ports.files.append(self.log, data, mode=0o600)
+                self.ports.files.append(self.log.with_suffix(STREAMS[stream]), data, mode=0o600)
             if self.watch is None:
                 continue
             self.watch.output(self.ports.clock.monotonic())

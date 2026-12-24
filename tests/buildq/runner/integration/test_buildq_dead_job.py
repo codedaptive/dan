@@ -6,6 +6,7 @@ from dan.buildq.runner import runner_reconcile
 from dan.buildq.runner.constants import JOB_RAISES
 from dan.buildq.runner.runner import Runner
 from dan.model.errors import LockStall
+from dan.paths.env_name import env_name
 from dan.testing.buildq import child, locked
 
 
@@ -23,7 +24,7 @@ EMPTY_PROOF = json.dumps(dict(exit=0, inventory=0, answered=0, ran=0, remaining=
     ],
 )
 def test_tick_settles_stalled_write(ports, tmp_path, monkeypatch, capsys, state, alive, position, expected, ccjin):
-    monkeypatch.setitem(ports.env, "CODETEAM_BUILDQ_LOCK_WAIT", "0")
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_BUILDQ_LOCK_WAIT"), "0")
     monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: alive)
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
@@ -34,8 +35,8 @@ def test_tick_settles_stalled_write(ports, tmp_path, monkeypatch, capsys, state,
     if ccjin:
         ports.files.write_atomic(q / f"{job['ticket']}.log", EMPTY_PROOF)
         manifest = tmp_path / "team.toml"
-        ports.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
-        job["env"] = {"CODETEAM_MANIFEST": str(manifest)}
+        ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+        job["env"] = {env_name("CODETEAM_MANIFEST"): str(manifest)}
     path = q / "stalled.json"
     ports.files.write_atomic(path, json.dumps(job))
     original = ports.files.read_bytes(path)
@@ -235,7 +236,7 @@ def test_tick_handles_running_job_with_bad_started(ports, tmp_path, monkeypatch,
 
 
 def test_tick_recovers_pid_write_stall_with_live_child(ports, tmp_path, monkeypatch):
-    monkeypatch.setitem(ports.env, "CODETEAM_BUILDQ_LOCK_WAIT", "0")
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_BUILDQ_LOCK_WAIT"), "0")
     monkeypatch.setattr(ports.rules, "tree_cpu", lambda *args, **kwargs: {})
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
@@ -276,8 +277,8 @@ def test_tick_keeps_raising_child_until_it_exits(ports, tmp_path, monkeypatch, c
     if ccjin:
         ports.files.write_atomic(q / f"{job['ticket']}.log", EMPTY_PROOF)
         manifest = tmp_path / "team.toml"
-        ports.files.write_atomic(manifest, '[land]\nroot_files = ["jin.toml"]\n')
-        job.update(started="bad", env={"CODETEAM_MANIFEST": str(manifest)})
+        ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+        job.update(started="bad", env={env_name("CODETEAM_MANIFEST"): str(manifest)})
     else:
         job["stopped"] = "bad"
     ports.files.write_atomic(path, json.dumps(job))

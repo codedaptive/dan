@@ -6,6 +6,7 @@ from dan.buildq.queue import Queue
 from dan.buildq.runner import main as main_module
 from dan.buildq.runner.runner import Runner
 from dan.buildq.runner.take_runner_lock import take_runner_lock
+from dan.paths.env_name import env_name
 from dan.testing.buildq import job, locked
 
 
@@ -57,8 +58,8 @@ def test_once_startup_cleans_settled_records_before_tick_under_lock(ports, held,
     ports.files.ensure_folder(q)
     for ticket, state in [("D", "done"), ("B", "broken"), ("Q", "queued")]:
         put(ports, q, job(ticket, state=state, env={"JOBENV_FAKE": "x"}))
-    monkeypatch.setitem(ports.env, "CODETEAM_QUEUE_DIR", str(q))
-    monkeypatch.setitem(ports.env, "CODETEAM_QUEUE_CONF", str(tmp_path / "queue.toml"))
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_QUEUE_DIR"), str(q))
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_QUEUE_CONF"), str(tmp_path / "queue.toml"))
     observed = []
     monkeypatch.setattr(Runner, "tick", lambda runner: observed.append(
         (held(q), read(ports, q, "D")["env"], read(ports, q, "B")["env"], read(ports, q, "Q")["env"])) or False)
@@ -71,9 +72,9 @@ def test_once_startup_continues_when_settled_env_lock_stalls(ports, tmp_path, mo
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
     put(ports, q, job("D", state="done", env={"JOBENV_FAKE": "x"}))
-    monkeypatch.setitem(ports.env, "CODETEAM_QUEUE_DIR", str(q))
-    monkeypatch.setitem(ports.env, "CODETEAM_QUEUE_CONF", str(tmp_path / "queue.toml"))
-    monkeypatch.setitem(ports.env, "CODETEAM_BUILDQ_LOCK_WAIT", "0")
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_QUEUE_DIR"), str(q))
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_QUEUE_CONF"), str(tmp_path / "queue.toml"))
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_BUILDQ_LOCK_WAIT"), "0")
     observed = []
     monkeypatch.setattr(Runner, "tick", lambda runner: observed.append(True) or False)
     with locked(ports.files, q / ".lock"):

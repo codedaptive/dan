@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from dan.paths.env_name import env_name
+
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -27,8 +29,8 @@ def _running_runner(tmp_path, unwritable=False):
         log.mkdir()
         (temp / "codeteam-buildq-runner.log").mkdir()
     env = {
-        "HOME": str(tmp_path), "TMPDIR": str(temp), "CODETEAM_HOME": str(tmp_path),
-        "CODETEAM_QUEUE_DIR": str(queue), "CODETEAM_BUILDQ_LOAD_FILE": str(load),
+        "HOME": str(tmp_path), "TMPDIR": str(temp), env_name("CODETEAM_HOME"): str(tmp_path),
+        env_name("CODETEAM_QUEUE_DIR"): str(queue), env_name("CODETEAM_BUILDQ_LOAD_FILE"): str(load),
         "PYTHONNOUSERSITE": "1", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
     }
     child = subprocess.Popen(["/bin/sleep", "60"])
@@ -117,9 +119,45 @@ def test_standby_signal_exit(tmp_path, sig, code, message):
             proc.stderr.close()
 
 
+def test_standby_pending_signal_exit(tmp_path):
+    with _running_runner(tmp_path) as (holder, env, log):
+        old_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+        try:
+            proc = subprocess.Popen(
+                [sys.executable, str(ROOT / "bin/codeteam-buildq"), "--standby", "--once"],
+                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+            )
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, old_mask)
+        try:
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                if ".runner.lock" in subprocess.run(
+                    ["lsof", "-p", str(proc.pid)], capture_output=True, text=True, check=False
+                ).stdout:
+                    break
+                if proc.poll() is not None:
+                    pytest.fail(f"standby runner exited before waiting: {proc.returncode}; {proc.stderr.read()}")
+                time.sleep(0.05)
+            else:
+                pytest.fail("standby runner did not open the runner lock")
+            proc.send_signal(signal.SIGTERM)
+            holder.kill()
+            holder.wait(timeout=10)
+            assert proc.wait(timeout=20) == 143
+            lines = log.read_text().splitlines()
+            assert "exit 0: once" in lines[-1]
+            assert all("exit: signal" not in line for line in lines)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=10)
+            proc.stderr.close()
+
+
 @pytest.mark.parametrize("argv, extra_env, reason", [
     pytest.param(["--once"], {}, "once", id="once"),
-    pytest.param([], {"CODETEAM_BUILDQ_IDLE_EXIT": "1", "CODETEAM_BUILDQ_TICK": "0.1"}, "idle", id="idle"),
+    pytest.param([], {env_name("CODETEAM_BUILDQ_IDLE_EXIT"): "1", env_name("CODETEAM_BUILDQ_TICK"): "0.1"}, "idle", id="idle"),
 ])
 def test_runner_clean_exit(tmp_path, argv, extra_env, reason):
     queue = tmp_path / "queue"
@@ -129,8 +167,8 @@ def test_runner_clean_exit(tmp_path, argv, extra_env, reason):
     load = tmp_path / "load"
     load.write_text("idle 0.0")
     env = {
-        "HOME": str(tmp_path), "TMPDIR": str(temp), "CODETEAM_HOME": str(tmp_path),
-        "CODETEAM_QUEUE_DIR": str(queue), "CODETEAM_BUILDQ_LOAD_FILE": str(load),
+        "HOME": str(tmp_path), "TMPDIR": str(temp), env_name("CODETEAM_HOME"): str(tmp_path),
+        env_name("CODETEAM_QUEUE_DIR"): str(queue), env_name("CODETEAM_BUILDQ_LOAD_FILE"): str(load),
         "PYTHONNOUSERSITE": "1", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", **extra_env,
     }
     result = subprocess.run([sys.executable, str(ROOT / "bin/codeteam-buildq"), *argv], env=env,
@@ -145,8 +183,8 @@ def test_runner_startup_error_logs_and_exits(tmp_path):
     temp = tmp_path / "temp"
     temp.mkdir()
     env = {
-        "HOME": str(tmp_path), "TMPDIR": str(temp), "CODETEAM_HOME": str(tmp_path),
-        "CODETEAM_QUEUE_DIR": str(queue), "PYTHONNOUSERSITE": "1", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": str(tmp_path), "TMPDIR": str(temp), env_name("CODETEAM_HOME"): str(tmp_path),
+        env_name("CODETEAM_QUEUE_DIR"): str(queue), "PYTHONNOUSERSITE": "1", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
     }
     result = subprocess.run([sys.executable, str(ROOT / "bin/codeteam-buildq")], env=env,
                             capture_output=True, text=True, timeout=20)

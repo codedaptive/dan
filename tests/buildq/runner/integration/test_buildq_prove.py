@@ -13,6 +13,7 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.proc import FakeProc
 from dan.model.errors import LockStall
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.buildq import locked
 
 
@@ -21,7 +22,7 @@ def queued(world, ports):
     manifest = world.q.parent / "job.toml"
     ports.files.write_text(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
     ports.jin.pending = 0
-    return world.put("T", env={"CODETEAM_MANIFEST": str(manifest), "PATH": "/team"},
+    return world.put("T", env={env_name("CODETEAM_MANIFEST"): str(manifest), "PATH": "/team"},
                      test_flags=["--scope", "ignored"], command=["pytest"])
 
 
@@ -34,7 +35,7 @@ def queued(world, ports):
 ])
 def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict):
     if code == 4:
-        ports.env["CODETEAM_BUILD_BUDGET"] = "1"
+        ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "1"
         runner.start(world.put("B", cost=1))
         monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
         if verdict == "CAP":
@@ -47,8 +48,8 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
     assert first["record_mtime"] is None and first["log_offset"] == 0
     call = ports.proc.processes[first["pid"]].invocation
     assert call.argv == ("ccjin", "prove", "--level", "zut", "--json") and call.cwd == queued["worktree"]
-    assert call.new_session and call.env["CODETEAM_BUILDQ_TICKET"] == "T"
-    assert call.env["PATH"] == "/team" and call.env["CODETEAM_SLOT_HELD"] == "1"
+    assert call.new_session and call.env[env_name("CODETEAM_BUILDQ_TICKET")] == "T"
+    assert call.env["PATH"] == "/team" and call.env[env_name("CODETEAM_SLOT_HELD")] == "1"
     if code == 4:
         runner.tick()
         job = world.read("T")
@@ -125,7 +126,7 @@ def test_log_stat_failure(ports, tmp_path):
 
 @pytest.mark.parametrize("retry", [False, True])
 def test_offset_lock_stall(queued, world, runner, ports, retry):
-    ports.env["CODETEAM_BUILDQ_LOCK_WAIT"] = "0"
+    ports.env[env_name("CODETEAM_BUILDQ_LOCK_WAIT")] = "0"
     ports.jin.tests = dict.fromkeys(("first", "next"), Check((), lambda files: True))
     ports.jin.pending = 1
     if retry:

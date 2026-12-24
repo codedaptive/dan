@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 
 
 @pytest.mark.parametrize("case,code", [
@@ -33,17 +34,17 @@ def test_always_command_refuses(ports, world, tmp_path, capsys, case, code):
     ports.files.ensure_folder(tool.parent)
     ports.files.write_atomic(tool, "codeteam-slot" if case in ("absolute-wrapper", "bare-wrapper") else "tool", mode=0o755)
     ports.git.init(str(ports.cwd))
-    ports.env.update({"PATH": str(tool.parent), "CODETEAM_QUEUE_DIR": str(world.q),
-                      "CODETEAM_BUILDQ_TICK": "0.1"})
+    ports.env.update({"PATH": str(tool.parent), env_name("CODETEAM_QUEUE_DIR"): str(world.q),
+                      env_name("CODETEAM_BUILDQ_TICK"): "0.1"})
     if case in ("deadline", "deadline-race", "deadline-race-read-only", "deadline-race-lock-stuck",
                 "quiet-past-deadline", "queue-full-deadline"):
         world.files.lock(world.q / ".runner.lock")
         world.write(world.beat, {"beat": ports.clock.now()})
         if case == "quiet-past-deadline":
-            ports.env["CODETEAM_BUILDQ_STALE"] = ".25"
+            ports.env[env_name("CODETEAM_BUILDQ_STALE")] = ".25"
     elif case in ("never-alive", "never-alive-past-deadline"):
-        ports.env.update({"CODETEAM_BUILDQ_LAUNCH": "dead",
-                          "CODETEAM_BUILDQ_START_WAIT": ".3"})
+        ports.env.update({env_name("CODETEAM_BUILDQ_LAUNCH"): "dead",
+                          env_name("CODETEAM_BUILDQ_START_WAIT"): ".3"})
         ports.proc.programs["dead"] = lambda call: (0, Result(0))
     if case == "queue-full-deadline":
         def queue_full():
@@ -58,7 +59,7 @@ def test_always_command_refuses(ports, world, tmp_path, capsys, case, code):
         locks = []
         ports.clock.call_later(.1, lambda: locks.append(world.files.lock(world.q / ".lock")))
         if case == "deadline-race-lock-stuck":
-            ports.env["CODETEAM_BUILDQ_LOCK_WAIT"] = "1"
+            ports.env[env_name("CODETEAM_BUILDQ_LOCK_WAIT")] = "1"
             ports.clock.call_later(10, lambda: world.files.unlock(locks.pop()))
 
         def grant():
@@ -109,7 +110,7 @@ def test_always_entry_refuses(tmp_path, args, code):
     if code == 7:
         (tmp_path / "queue").write_text("not a queue")
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONNOUSERSITE": "1",
-           "PYTHONPATH": str(root / "lib"), "CODETEAM_QUEUE_DIR": str(tmp_path / "queue")}
+           "PYTHONPATH": str(root / "lib"), env_name("CODETEAM_QUEUE_DIR"): str(tmp_path / "queue")}
     result = subprocess.run([sys.executable, str(root / "bin/codeteam-slot"), *args],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
     assert result.returncode == code
@@ -130,8 +131,8 @@ def test_always_entry_deadline_refuses(tmp_path, deadline, code, late_grant):
     (tmp_path / "queue-runner.json").write_text(json.dumps({"beat": time.time()}))
     marker = tmp_path / "ran"
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONNOUSERSITE": "1",
-           "PYTHONPATH": str(root / "lib"), "CODETEAM_QUEUE_DIR": str(queue),
-           "CODETEAM_BUILDQ_TICK": ".05", "CODETEAM_BUILDQ_STALE": "3600"}
+           "PYTHONPATH": str(root / "lib"), env_name("CODETEAM_QUEUE_DIR"): str(queue),
+           env_name("CODETEAM_BUILDQ_TICK"): ".05", env_name("CODETEAM_BUILDQ_STALE"): "3600"}
     stopped = threading.Event()
     granted = threading.Event()
 
@@ -187,7 +188,8 @@ def test_always_entry_passes_child_exit(tmp_path, code):
     (queue / "parent.json").write_text(json.dumps({"kind": "slot", "state": "running", "pid": os.getpid(),
                                                    "submitted": time.time()}))
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONNOUSERSITE": "1",
-           "PYTHONPATH": str(root / "lib"), "CODETEAM_QUEUE_DIR": str(queue), "CODETEAM_SLOT_TICKET": "parent"}
+           "PYTHONPATH": str(root / "lib"), env_name("CODETEAM_QUEUE_DIR"): str(queue),
+           env_name("CODETEAM_SLOT_TICKET"): "parent"}
     result = subprocess.run([sys.executable, str(root / "bin/codeteam-slot"), "--always", "--", "/bin/sh",
                              "-c", f"exit {code}"], cwd=tmp_path, env=env,
                             capture_output=True, text=True, timeout=10)

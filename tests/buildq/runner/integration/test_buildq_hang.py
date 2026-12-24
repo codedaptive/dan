@@ -31,9 +31,6 @@ def queue(ports, monkeypatch, tmp_path):
 
 
 IDLE = {PID: 0.0}
-# Each row: the job's env (None keeps the fixture's window of 10 s at 1% CPU), the runner's own CODETEAM_HANG_WINDOW,
-# the passes as (now, cpu sample, line appended to the log or None), the pass before which the runner restarts, and
-# the pass at which the run is stopped with SIGTERM (None: never).
 HANG_ROWS = {
     "silent-idle-run-stops-after-window": (None, "1000", [(t, IDLE, None) for t in range(0, 21, 5)], None, 20),
     "busy-run-is-never-killed": (None, "1000", [(t, {PID: t / 5.0}, None) for t in range(0, 2001, 5)], None, None),

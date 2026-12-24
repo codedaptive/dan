@@ -8,6 +8,7 @@ from dan.buildq.xcode.moot_scheme import moot_scheme
 from dan.buildq.xcode.parse import parse
 from dan.buildq.xcode.say import say
 from dan.buildq.xcode.trait_defines import trait_defines
+from dan.paths.env_name import env_name
 from dan.model.errors import GitError
 
 
@@ -63,10 +64,8 @@ def main(ports, argv):
             "-skipPackagePluginValidation", "-onlyUsePackageVersionsFromResolvedFile"]
     if parallel:
         base += ["-parallel-testing-enabled", parallel]
-    # Compile threads: the build queue's share for this job (codeteam-buildq sets CODETEAM_BUILD_JOBS), so builds
-    # running together do not each take every core (Bob, 2026-11-07).
-    if ports.env.get("CODETEAM_BUILD_JOBS", "").isdigit():
-        base += ["-jobs", ports.env["CODETEAM_BUILD_JOBS"]]
+    if ports.env.get(env_name("CODETEAM_BUILD_JOBS"), "").isdigit():
+        base += ["-jobs", ports.env[env_name("CODETEAM_BUILD_JOBS")]]
     if asan:
         base += ["-enableAddressSanitizer", "YES"]
     env = dict(ports.env)

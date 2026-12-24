@@ -7,11 +7,12 @@ import pytest
 from dan.buildq.watchdog.check import check
 from dan.buildq.watchdog.sweep_queue import sweep_queue
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.buildq import Snapshots
 
 
 def test_sweep_queue_expands_home(ports):
-    ports.env["CODETEAM_QUEUE_DIR"] = "~/q"
+    ports.env[env_name("CODETEAM_QUEUE_DIR")] = "~/q"
     ports.files.ensure_folder(ports.home / "q")
     with patch.object(ports.files, "glob", wraps=ports.files.glob) as paths:
         sweep_queue(ports)
@@ -33,7 +34,7 @@ def test_check(free, unknown, raises, ports, capsys):
         files.ensure_folder(tree / name)
         files.write_atomic(tree / name / "output", "build")
     files.write_atomic(tree / ".git", "gitdir: x\n")
-    files.write_atomic(ports.root / "teams/t.toml", f'worktree_root = "{root}"\n[env]\nCODETEAM_CARGO_TARGET = "1"\n')
+    files.write_atomic(ports.root / "teams/t.toml", f'worktree_root = "{root}"\n[env]\n{env_name("CODETEAM_CARGO_TARGET")} = "1"\n')
     ports.clock.sleep(7200)
     tmutil = Snapshots("")
     ports.proc.programs.update(tmutil=tmutil, sh=lambda call: (0, Result(0)))

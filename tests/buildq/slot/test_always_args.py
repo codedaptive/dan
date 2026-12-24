@@ -6,10 +6,17 @@ from dan.buildq.slot.always_refused import AlwaysRefused
 
 
 @pytest.mark.parametrize("args,expected", [
-    pytest.param(["--", "cctao-x", "check"], (None, ["cctao-x", "check"]), id="bare-command"),
-    pytest.param(["--", "/usr/bin/true"], (None, ["/usr/bin/true"]), id="absolute-command"),
-    pytest.param(["--deadline", "30", "--", "tool", "a"], (30.0, ["tool", "a"]), id="deadline"),
-    pytest.param(["--deadline", "1.5", "--", "tool", "--", "b"], (1.5, ["tool", "--", "b"]), id="first-separator"),
+    pytest.param(["--", "cctao-x", "check"], (None, None, ["cctao-x", "check"]), id="bare-command"),
+    pytest.param(["--", "/usr/bin/true"], (None, None, ["/usr/bin/true"]), id="absolute-command"),
+    pytest.param(["--deadline", "30", "--", "tool", "a"], (30.0, None, ["tool", "a"]), id="deadline"),
+    pytest.param(["--deadline", "1.5", "--", "tool", "--", "b"], (1.5, None, ["tool", "--", "b"]), id="first-separator"),
+    pytest.param(["--record", "out.json", "--", "tool"], (None, "out.json", ["tool"]), id="record"),
+    pytest.param(["--deadline", "2", "--record", "out.json", "--", "tool"],
+                 (2.0, "out.json", ["tool"]), id="deadline-before-record"),
+    pytest.param(["--record", "out.json", "--deadline", "2", "--", "tool"],
+                 (2.0, "out.json", ["tool"]), id="record-before-deadline"),
+    pytest.param(["--record", "--", "tool"], None, id="missing-record-value"),
+    pytest.param(["--record", "a", "--record", "b", "--", "tool"], None, id="duplicate-record"),
     pytest.param(["tool"], None, id="missing-separator"),
     pytest.param(["--"], None, id="missing-command"),
     pytest.param(["--deadline"], None, id="missing-deadline-value"),

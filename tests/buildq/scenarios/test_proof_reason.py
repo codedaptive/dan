@@ -14,8 +14,9 @@ LOG = Path("/q/T.log")
 def _proof(*outcomes):
     rows = [dict(test=f"t{i}", result_id=f"r{i}", outcome=o, answered=False, disputed=False, seconds=0)
             for i, o in enumerate(outcomes)]
-    return json.dumps(dict(exit=0, inventory=len(rows), answered=0, ran=len(rows), remaining=0, tests=rows,
-                           refusal=None, findings=[], feedback=[]))
+    skipped = outcomes.count("skipped")
+    return json.dumps(dict(exit=0, inventory=len(rows), answered=0, ran=len(rows) - skipped, skipped=skipped,
+                           remaining=0, tests=rows, refusal=None, findings=[], feedback=[]))
 
 
 def _broken(reason, **extra):

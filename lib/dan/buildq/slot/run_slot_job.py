@@ -12,17 +12,20 @@ from dan.buildq.slot.wait_for_index import wait_for_index
 from dan.buildq.slot.worktree import build_worktree
 from dan.model.errors import LockStall, QueueUnavailable
 from dan.model.exit_fields import exit_fields
+from dan.paths.program_name import program_name
+
+SLOT = program_name("codeteam-slot")
 
 
 def _end_retry(ports: SlotPorts, queue: Queue, job_file: Path, reason: Exception, *, requeued: bool) -> int:
-    ports.report(f"codeteam-slot: the ccjin retry of {job_file} ended: {type(reason).__name__}: {reason}")
+    ports.report(f"{SLOT}: the ccjin retry of {job_file} ended: {type(reason).__name__}: {reason}")
     done = {"state": "done", "finished": ports.clock.now(), "position": None, "hold": None,
             "ting_wait": False, **exit_fields(4, "")}
     try:
         if not requeued or queue.update(job_file.stem, done, expect="queued", bounded=True) is None:
             queue.update(job_file.stem, done, expect="running", bounded=True)
     except (LockStall, OSError) as e:
-        ports.report(f"codeteam-slot: could not record the build's exit in {job_file}: {type(e).__name__}: {e}")
+        ports.report(f"{SLOT}: could not record the build's exit in {job_file}: {type(e).__name__}: {e}")
     return 4
 
 

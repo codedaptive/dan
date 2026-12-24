@@ -8,14 +8,16 @@ import pytest
 from dan.buildq.slot.admission import same_build_running, write_job
 from dan.buildq.watchdog.sweep_queue import sweep_queue
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.buildq import child, job, process_listing
 
 
-@pytest.mark.parametrize("marked", [
-    pytest.param(False, id="ordinary-jobs"),
-    pytest.param(True, id="always-orphan-and-duplicate"),
+@pytest.mark.parametrize("marked, unstamped", [
+    pytest.param(False, False, id="ordinary-jobs"),
+    pytest.param(True, False, id="always-orphan-and-duplicate"),
+    pytest.param(False, True, id="unstamped-queued-and-duplicate"),
 ])
-def test_sweep_duplicates_and_orphans(ports, tmp_path, monkeypatch, marked):
+def test_sweep_duplicates_and_orphans(ports, tmp_path, monkeypatch, marked, unstamped):
     files, proc = ports.files, ports.proc
     process_listing(proc)
     now = ports.clock.now()
@@ -36,12 +38,16 @@ def test_sweep_duplicates_and_orphans(ports, tmp_path, monkeypatch, marked):
                   command=["cargo", command], worktree=tree)
         if marked and ticket in ("1", "2"):
             row["always"] = True
+        if unstamped and ticket in ("1", "2"):
+            row["submitted"] = None
+        if unstamped and ticket == "1":
+            row["pid"] = child(proc, 0, 60)
         files.write_atomic(tmp_path / f"{ticket}.json", json.dumps(row))
 
     def cancel(call):
         _, category, verb, ticket = call.argv
         assert (category, verb) == ("job", "cancel")
-        path = Path(call.env["CODETEAM_QUEUE_DIR"]) / f"{ticket}.json"
+        path = Path(call.env[env_name("CODETEAM_QUEUE_DIR")]) / f"{ticket}.json"
         row = json.loads(files.read_text(path))
         if row["state"] != "queued":
             return 0, Result(1)
@@ -55,10 +61,13 @@ def test_sweep_duplicates_and_orphans(ports, tmp_path, monkeypatch, marked):
     assert listed[0] == gone and len(listed) == 9
     lines = sweep_queue(ports, tmp_path)
     assert json.loads(files.read_text(tmp_path / "1.json"))["state"] == ("queued" if marked else "broken")
-    if marked:
+    if marked or unstamped:
         assert proc.pid_alive(old)
     else:
         assert proc.wait(old) == -signal.SIGTERM
+    if unstamped:
+        assert not any(line.startswith("stopped 2:") for line in lines)
+        assert "cancelled 1: queued cargo check whose process is gone (a)" in lines
     assert all(proc.pid_alive(pid) for pid in (new, other, reused1, reused2, wrong))
     assert json.loads(files.read_text(tmp_path / "5.json"))["state"] == "queued"
     assert not any("hhhhhh" in line for line in lines)
@@ -77,8 +86,8 @@ def test_minimal_always_job(ports, tmp_path, always, marked):
     new = child(proc, 0, 60)
     now = ports.clock.now()
     row = {"ticket": "old", "kind": "slot", "class": "dev", "key": "slot cargo", "tool": "test-child",
-           "state": "queued", "worktree": str(ports.cwd), "command": ["cargo", "build"], "pid": old,
-           "submitted": now, "always": always}
+           "state": "queued", "worktree": str(ports.cwd), "cwd": str(ports.cwd), "command": ["cargo", "build"],
+           "pid": old, "submitted": now, "always": always}
 
     queued = tmp_path / "queued"
     files.ensure_folder(queued)
@@ -108,3 +117,43 @@ def test_minimal_always_job(ports, tmp_path, always, marked):
             json.loads(files.read_text(older_job))["state"]) == (
                 marked, None if marked else row, marked, "running")
     assert proc.pid_alive(new)
+
+
+@pytest.mark.parametrize(
+    "command,cwds,fingerprints,stopped,tokens",
+    [
+        pytest.param(["cctao", "check"], ("/tree/a", "/tree/a"), ("hash-a", "hash-a"),
+                     True, ("old", "new", "cctao check", "/tree"), id="cctao-twins"),
+        pytest.param(["cctao", "check"], ("/tree/a", "/tree/b"), ("hash-a", "hash-a"),
+                     False, (), id="cctao-other-cwd"),
+        pytest.param(["cctao", "check"], ("/tree/a", "/tree/a"), ("hash-a", "hash-b"),
+                     False, (), id="cctao-other-fingerprint"),
+        pytest.param(["cctao", "check"], ("/tree/a", "/tree/a"), (None, None),
+                     False, (), id="cctao-no-fingerprint"),
+        pytest.param(["cargo", "check"], ("/tree/a", "/tree/b"), (None, None),
+                     True, ("old", "new", "cargo check", "/tree"), id="cargo-other-cwd"),
+    ],
+)
+def test_sweep_running_duplicates_by_tool(ports, tmp_path, command, cwds, fingerprints, stopped, tokens):
+    files, proc = ports.files, ports.proc
+    process_listing(proc)
+    proc.programs[command[0]] = lambda call: (60, Result(0))
+    old, new = [proc.start_job(command, stream=False) for _ in range(2)]
+    for ticket, pid, submitted, cwd, fingerprint in zip(
+        ("old", "new"), (old, new), (ports.clock.now(), ports.clock.now() + 1), cwds, fingerprints
+    ):
+        row = job(ticket, state="running", kind="slot", pid=pid, tool=command[0], submitted=submitted,
+                  command=command, worktree="/tree", cwd=cwd, fingerprint=fingerprint)
+        files.write_atomic(tmp_path / f"{ticket}.json", json.dumps(row))
+    assert proc.pid_alive(old) and proc.pid_alive(new)
+
+    lines = sweep_queue(ports, tmp_path)
+
+    if stopped:
+        assert proc.wait(old) == -signal.SIGTERM
+        assert proc.pid_alive(new)
+        assert len(lines) == 1
+        assert all(token in lines[0] for token in tokens)
+    else:
+        assert proc.pid_alive(old) and proc.pid_alive(new)
+        assert lines == []

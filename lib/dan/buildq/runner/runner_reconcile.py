@@ -5,27 +5,28 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.buildq.log_answered import log_answered
-from dan.buildq.pid_started import pid_started
+from dan.model.pid_started import pid_started
 from dan.buildq.process_table import process_table
 from dan.buildq.ps_command import ps_command
 from dan.buildq.read_json import read_json
 from dan.buildq.runner.ccjin_run import job_jin
-from dan.buildq.runner.jin_rerun import jin_rerun
 from dan.buildq.runner.proof import proof_fields
 from dan.buildq.runner.record_mtime import record_mtime
+from dan.buildq.runner.runner_jin_repeat import RunnerJinRepeat
 from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.runner.runner_settle_over import RunnerSettleOver
 from dan.model.exit_fields import ADOPTED, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
+from dan.paths.program_name import program_name
 
 if TYPE_CHECKING:
     from dan.model.queue import Config
 
 NEVER_STARTED = "the job never started"
-SLOT_GONE = ("the codeteam-slot process ended without recording the tool's exit (killed by SIGKILL, or its pid was "
-             "reused)")
+SLOT_GONE = (f"the {program_name('codeteam-slot')} process ended without recording the tool's exit "
+             "(killed by SIGKILL, or its pid was reused)")
 
 
-class RunnerReconcile(RunnerSettleOver):
+class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
     """Runner's prune and reconcile: old settled jobs go, running jobs whose process is over settle."""
 
     def prune(self, cfg: Config) -> None:
@@ -35,12 +36,17 @@ class RunnerReconcile(RunnerSettleOver):
 
     def prune_job(self, job: dict, cutoff: float) -> None:
         if job.get("state") in ("done", "broken") and (job.get("finished") or math.inf) < cutoff:
-            for ext in ("json", "log"):
+            for ext in ("json", "log", "out", "err"):
                 self.ports.files.remove(self.q / f"{job['ticket']}.{ext}", missing_ok=True)
             del self.jobs[job["ticket"]]
 
     def settle(self, job: dict, state: str, expect: str | None = None, **fields) -> dict | None:
         """Settle under the expected state, recording an unknown exit for a job that never ran."""
+        if state == "broken" or fields.get("result") == "FAIL":
+            current = self.jobs.get(job["ticket"]) or self.queue.read(job["ticket"]) or job
+            if missing := fields.get("env_missing", current.get("env_missing")):
+                clause = f"missing env: {', '.join(sorted(missing))}"
+                fields["reason"] = f"{fields['reason']}; {clause}" if fields.get("reason") else clause
         if "exit" not in fields:
             fields = {**exit_fields(None, NEVER_STARTED), **fields}
         written = self.write(job["ticket"], {"state": state, "finished": self.ports.clock.now(), "position": None, "hold": None,
@@ -80,19 +86,8 @@ class RunnerReconcile(RunnerSettleOver):
         over, rc = self.ended(job)
         if over:
             if rc in (4, 5) and job.get("stopped") is None and job_jin(self.ports, job):
-                n = (job.get("repeats") or 0) + 1
-                step = jin_rerun(rc, n - 1)
-                runner_log(self.ports, self.q, f"{step} {job['ticket']} exit {rc} after {n - 1} reruns")
-                if step == "repeat":
-                    self.write(job["ticket"], {"repeats": n}, expect="running")
-                    self.start_child(job | {"jin2": True, "repeats": n}, repeat=True)
+                if self.jin_repeat(job, rc):
                     return
-                if step == "requeue":
-                    self.write(job["ticket"], {"state": "queued", "front": True, "pid": None, "started": None,
-                                               "position": None, "hold": None, "record_mtime": None,
-                                               "guarantee": None, "submitter": None, "repeats": n}, expect="running")
-                else:
-                    self.finish_run(job, rc)
             else:
                 if job["ticket"] not in self.children:
                     runner_log(self.ports, self.q, f"adopt {job['ticket']}: no exit to collect, settled once")
@@ -121,7 +116,6 @@ class RunnerReconcile(RunnerSettleOver):
         """Whether a running job's process is over, and its exit code when it was the runner's own child: a child is
         over once it has exited; with no child, the job is over when its pid is None or not alive, or now names a
         process started after the job's pid_started (a reused pid)."""
-        # A reaped pid can be reused while a stalled settlement still needs its exit.
         ticket = job["ticket"]
         if (child := self.children.get(ticket)) is not None:
             if ticket not in self.exits:

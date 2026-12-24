@@ -27,8 +27,9 @@
 - Full proves end as tool faults at the G7 wall — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[full-g7]
 - Silence never reaps xcodebuild but its wall still applies — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[xcodebuild-silent]
 - Silence with a live child never faults xcodebuild — tests/buildq/runner/integration/test_buildq_slot_deadline.py::test_reconcile_slot_deadline[xcodebuild-silent-live-child]
-- Slot limits load from queue.toml — tests/buildq/runner/test_slot_verdict.py::test_slot_limits_load
+- Slot limits load from queue.toml — tests/buildq/runner/test_slot_limits.py::test_slot_limits_load
 - The pure slot verdict gives the wall priority over silence — tests/buildq/runner/test_slot_verdict.py::test_slot_verdict
+- The pure ccjin share reserves slots for the other class when it has work waiting — tests/buildq/runner/test_ccjin_admits.py::test_ccjin_admits
 - Each change in a job’s hold is logged — tests/buildq/runner/integration/test_buildq_hold_log.py::test_log_holds
 - A restarted runner resumes hold logging — tests/buildq/runner/integration/test_buildq_hold_log.py::test_log_holds_restart
 - Old hold history expires — tests/buildq/runner/integration/test_buildq_hold_log.py::test_log_holds_retention
@@ -38,9 +39,9 @@
 - An intervening owner keeps the runner lock — tests/buildq/runner/integration/test_buildq_idle_exit.py::test_a_new_runner_that_took_the_lock_first_wins
 - A standby runner signalled while it waits for the runner lock logs the signal and exits 128 plus its number — tests/buildq/runner/integration/test_runner_exit_reasons.py::test_standby_signal_exit
 - A runner whose startup raises logs the error type and message and exits non-zero — tests/buildq/runner/integration/test_runner_exit_reasons.py::test_runner_startup_error_logs_and_exits
-- The runner writes one reason line per process. The latch stays installed: after the exit-0 or error line, even after logged_exit returns, a signal writes nothing and exits 128 plus its number. A second signal during the signal line writes nothing — tests/buildq/scenarios/test_logged_exit.py::test_logged_exit
-- Unproven in a ZUT: the signal mask during the line write. Before the bin installs its handler, Python's defaults apply. Once the bin blocks SIGTERM, SIGHUP and SIGINT before sys.exit, they stay pending without changing the exit code. The latch stays installed; defaults are never restored.
-- Before the queue path is known, exceptions have nowhere to write an 'exit:' line (bin/codeteam-buildq imports, bin/buildq/wiring.py:8 require_python, LocalQueue(ROOT), os.chdir("/"), main.py:13 queue_path). If the exit-0 write fails, the error line is the process's one line.
+- The runner writes one reason line per process. After the exit-0 or error line, up to the bin's sigpending read under its final block, a signal writes nothing and exits 128 plus its number: the latch raises SystemExit(128+n) on delivery, or the bin finds the signal pending. When several exit signals are pending at once, the first in EXIT_SIGNALS order (SIGTERM, SIGHUP, SIGINT) sets the code; a signal delivered after an earlier one keeps the earlier code and writes nothing — tests/buildq/scenarios/test_logged_exit.py::test_logged_exit, tests/buildq/scenarios/test_final_exit_code.py::test_final_exit_code and tests/buildq/runner/integration/test_runner_exit_reasons.py::test_standby_pending_signal_exit
+- Unproven in tests: the mask during the line write and the window between the bin's block and its sigpending read (unreachable without sleeps). Known limit, not closed: a signal that arrives after the sigpending read and before the process exits is not seen, and the process exits with the code it already chose, with no line; this includes a signal the kernel delivers to the daemon lock-wait thread in lib/dan/adapters/files.py in that window. Before the read, such a thread-delivered signal is not pending, but Python runs the latch on the main thread, which raises SystemExit(128+n). Signals once sys.exit begins (interpreter finalization) are outside this guarantee. Defaults are never restored.
+- Before the queue path is known, exceptions have nowhere to write an 'exit:' line (bin/codeteam-buildq imports, bin/buildq/wiring.py:8 require_python, LocalQueue(ROOT), os.chdir("/"), main.py:13 queue_path). Before the bin installs its handler, Python's defaults apply. From that handler until the latch is installed, a signal exits 128+n without a line. If the exit-0 write fails, the error line is the process's one line unless a signal during the failed write causes exit 128+n without a line.
 - A runner that ends on its own logs exit 0 with once or idle — tests/buildq/runner/integration/test_runner_exit_reasons.py::test_runner_clean_exit
 - Runner installation publishes the correct plist and removes it on bootstrap failure — tests/buildq/runner/integration/test_buildq_install.py::test_install
 - Runner installation retires obsolete suffixes for this checkout — tests/buildq/runner/integration/test_buildq_install.py::test_install_retires_suffixed_old_job
@@ -50,7 +51,7 @@
 - The running record retains the child’s environment — tests/buildq/runner/integration/test_buildq_settled_env.py::test_runner_start_keeps_running_env
 - Startup scrubs settled records while holding the runner lock — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_cleans_settled_records_before_tick_under_lock
 - A startup cleanup stall is reported without abandoning the first decision — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_continues_when_settled_env_lock_stalls
-- Team shares and worktree ownership constrain admission — tests/buildq/runner/integration/test_buildq_team_slot.py::test_start_jobs
+- Team shares, the ccjin dev share and worktree ownership constrain admission — tests/buildq/runner/integration/test_buildq_team_slot.py::test_start_jobs
 - Heartbeats retain existing fields and literal team counts — tests/buildq/runner/integration/test_buildq_team_slot.py::test_heartbeat_contains_literal_team_counts_and_existing_fields
 - An adopted job without a live child needs a fresh record — tests/buildq/scenarios/integration/test_restart.py::test_missing_child
 - Slot recovery and failed launches leave consistent records — tests/buildq/scenarios/integration/test_restart.py::test_slots_and_launch_failure

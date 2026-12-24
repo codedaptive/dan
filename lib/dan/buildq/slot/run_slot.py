@@ -8,7 +8,10 @@ from dan.buildq.slot.is_always import is_always
 from dan.buildq.slot.record_exit import record_exit
 from dan.buildq.slot.settle_unused import settle_unused
 from dan.model.errors import QueueUnavailable
+from dan.model.exit_fields import exit_fields
+from dan.paths.program_name import program_name
 
+SLOT = program_name("codeteam-slot")
 TOOL_FAULT = 75
 QUEUE_FAULT = 7
 REAPED = "ARGV started and the runner's reap stopped it"
@@ -20,19 +23,19 @@ def _requeue_fault(ports, job_file: Path, why: QueueUnavailable) -> int:
     lines = [reason]
     change = {
         "state": "broken", "finished": ports.clock.now(), "position": None, "hold": None,
-        "reason": reason, "fault": "requeue-wait", "exit": TOOL_FAULT, "exit_reason": None,
+        "reason": reason, "fault": "requeue-wait", **exit_fields(None, reason),
     }
     try:
         Queue(ports, job_file.parent).update(job_file.stem, change, expect="queued", bounded=False)
     except Exception as e:
         lines.append(f"could not record the fault in {job_file}: {type(e).__name__}: {e}")
     for line in lines:
-        ports.report(f"codeteam-slot: {line}")
+        ports.report(f"{SLOT}: {line}")
     return TOOL_FAULT
 
 
 def _reaped_always(ports, job_file: Path) -> int:
-    line = (f"ccdan slot: job {job_file.stem}: {REAPED}, so its effects may stand and a retry is not known to be "
+    line = (f"{SLOT}: job {job_file.stem}: {REAPED}, so its effects may stand and a retry is not known to be "
             f"safe; it is not run again")
     if not settle_unused(ports, job_file, REAPED):
         line += f"; job {job_file.stem} could not be settled"
@@ -41,7 +44,7 @@ def _reaped_always(ports, job_file: Path) -> int:
 
 
 def _wall_time_always(ports, job_file: Path) -> int:
-    ports.report(f"ccdan slot: job {job_file.stem}: {WALL_TIME}, so its effects may stand and a retry is not known "
+    ports.report(f"{SLOT}: job {job_file.stem}: {WALL_TIME}, so its effects may stand and a retry is not known "
                  f"to be safe; it is not run again")
     return QUEUE_FAULT
 

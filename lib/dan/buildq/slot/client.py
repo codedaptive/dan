@@ -2,19 +2,22 @@
 import os
 from pathlib import Path
 
+from dan.buildq.slot.ccjin_info import CCJIN_INFO
 from dan.buildq.slot.declared_levels import declared_levels
+from dan.buildq.slot.env_caps import ENV_CAPS
 from dan.buildq.slot.jin_off import jin_off
 from dan.buildq.slot.served import Served
 from dan.buildq.slot.worktree import build_worktree
 from dan.buildq.slot.real_tool import real_tool
+from dan.paths.env_name import env_name
 
 
 def jobs_per_slot(env):
-    return int(env.get("CODETEAM_JOBS_PER_SLOT", "").strip() or "4")
+    return int(env.get(env_name("CODETEAM_JOBS_PER_SLOT"), "").strip() or "4")
 
 
 GATED = {
-    "ccjin": {"prove"},
+    "ccjin": {"prove", "tests-for"},
     "swift": {"build", "test", "run"},
     "cargo": {"build", "b", "test", "t", "run", "r", "bench", "check", "c", "clippy"},
     "cctao": {"check"},
@@ -25,7 +28,6 @@ XCODEBUILD_INFO = {"-list", "-version", "-showsdks", "-showBuildSettings", "-sho
                    "-resolvePackageDependencies", "-help", "-usage", "-license", "-checkFirstLaunchStatus",
                    "-runFirstLaunch", "-find-executable", "-find-library", "-showBuildTimingSummary"}
 INFO_FLAGS = {"--version", "-V", "--help"}
-CCJIN_PROVE_INFO = {"--help", "-h", "--plan"}
 
 
 def _flags(args: list[str]) -> list[str]:
@@ -38,13 +40,16 @@ def gated(name, args, levels=None):
     flags = _flags(args)
     if name in ("cargo", "cctao") and any(a in INFO_FLAGS for a in flags):
         return False
-    if name == "ccjin" and subcommand(name, args) == "prove":
-        if any(a in CCJIN_PROVE_INFO for a in flags):
+    verb = subcommand(name, args)
+    if (name, verb) == ("ccjin", "tests-for") and CCJIN_INFO.intersection(flags):
+        return False
+    if name == "ccjin" and verb == "prove":
+        if CCJIN_INFO.intersection(flags) or "--plan" in flags:
             return False
         named = _levels(flags)
         if levels and named and not any(level in levels for level in named):
             return False
-    return subcommand(name, args) in GATED.get(name, set())
+    return verb in GATED.get(name, set())
 
 
 def _levels(flags):
@@ -70,7 +75,7 @@ def cargo_target(ports):
     """A team that sets CODETEAM_CARGO_TARGET=1 builds Rust into <worktree>/cargo-target, the folder codeteam's
     warm clones into new worktrees and its sweep empties when a worktree goes idle (2026-10-31: tessera's builds
     went to target/, which neither knows, and 30 of them filled the disk). Set only when nothing chose one."""
-    if ports.env.get("CODETEAM_CARGO_TARGET") == "1" and not ports.env.get("CARGO_TARGET_DIR"):
+    if ports.env.get(env_name("CODETEAM_CARGO_TARGET")) == "1" and not ports.env.get("CARGO_TARGET_DIR"):
         top = build_worktree(ports)
         if top:
             ports.env["CARGO_TARGET_DIR"] = os.path.join(top, "cargo-target")
@@ -86,11 +91,8 @@ def request_folder(top):
 
 
 def with_jobs(ports, name, args):
-    """The tool's own parallelism flag, added when the caller gave none."""
-    if name == "cargo":
-        ports.env.setdefault("CARGO_BUILD_JOBS", str(jobs_per_slot(ports.env)))
-        ports.env.setdefault("RUST_TEST_THREADS", str(jobs_per_slot(ports.env)))
-        return args
+    for key in ENV_CAPS.get(name, ()):
+        ports.env.setdefault(key, str(jobs_per_slot(ports.env)))
     if name == "swift" and args and args[0] in GATED["swift"] and not any(a == "-j" or a.startswith("-j") or a == "--jobs" for a in args):
         return [args[0], "-j", str(jobs_per_slot(ports.env)), *args[1:]]
     if name == "xcodebuild" and "-jobs" not in args:
@@ -99,7 +101,7 @@ def with_jobs(ports, name, args):
 
 
 def _estimate(ports, name: str, tool: str, args: list[str]) -> float | None:
-    if name != "ccjin" or "--full" in _flags(args):
+    if name != "ccjin" or subcommand(name, args) != "prove" or "--full" in _flags(args):
         return None
     from dan.buildq.slot.plan_estimate import plan_estimate
     return plan_estimate(ports, tool, args)
@@ -115,6 +117,8 @@ def command(ports, name, args):
     if name == "ccjin" and subcommand(name, args) == "prove":
         levels = declared_levels(ports)
     needs_turn = gated(name, args, levels)
+    from dan.buildq.slot.landing_build_path import landing_build_path
+    args = landing_build_path(ports.env, name, args, lambda: build_worktree(ports))
     if needs_turn:
         args = with_jobs(ports, name, args)
     if name == "cargo":
@@ -132,9 +136,9 @@ def command(ports, name, args):
         return argv
     from dan.buildq.slot.admission import wait_for_turn
     jf = wait_for_turn(ports, name, args, binary=tool, estimate=_estimate(ports, name, tool, args))
-    ports.env["CODETEAM_SLOT_HELD"] = "1"
+    ports.env[env_name("CODETEAM_SLOT_HELD")] = "1"
     if jf is not None:
-        ports.env["CODETEAM_SLOT_TICKET"] = jf.stem
+        ports.env[env_name("CODETEAM_SLOT_TICKET")] = jf.stem
         flag = ["--watch"] if watch else []
         argv = [ports.python, str((ports.root / "bin") / "buildq" / "slot" / "run_tool.py"), str(jf), *flag, tool, *args]
     return argv
