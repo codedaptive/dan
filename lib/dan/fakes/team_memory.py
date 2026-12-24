@@ -6,11 +6,13 @@ from dan.model.decision_rules import decision_rules
 from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_record import QuestionRecord
+from dan.model.require_repo_handoff import require_repo_handoff
 from dan.model.team_memory_error import TeamMemoryError
 
 
 class FakeTeamMemory:
-    def __init__(self, *, stray_lines: Iterable[str] = ()) -> None:
+    def __init__(self, *, stray_lines: Iterable[str] = (), central: bool = False) -> None:
+        self._central = central
         self._stray_lines = list(stray_lines)
         self._open: dict[str, QuestionRecord] = {}
         self._closed: dict[str, tuple[QuestionRecord, str, str, str, str]] = {}
@@ -39,9 +41,11 @@ class FakeTeamMemory:
         return self._stray_lines.copy()
 
     def write_handoff(self, handoff: Handoff) -> None:
+        require_repo_handoff(self._central)
         self._handoffs[handoff.seat] = handoff
 
     def handoff(self, seat: str) -> Handoff | None:
+        require_repo_handoff(self._central)
         return self._handoffs.get(seat)
 
     def decide(self, decision: Decision) -> None:

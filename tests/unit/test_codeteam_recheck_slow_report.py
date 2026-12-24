@@ -11,8 +11,8 @@ FLAG = {"total_s": 960.0}
 ROW = {"wo": "three", "batch": ["one", "two", "three"], "M": "cccccccccccc"}
 
 
-def setup(records):
-    team = SimpleNamespace(notify=Mock(), log=Mock(), c=Mock(return_value="Orchestrator"))
+def setup(records, manifest=None):
+    team = SimpleNamespace(notify=Mock(), log=Mock(), m={} if manifest is None else manifest)
     land = SimpleNamespace(landed_rec=Mock(side_effect=lambda team, wo: records.get(wo)),
                            SLOW_TESTS_LIMIT_S=900, report_slow_tests=Mock(),
                            slow_tests_note=Mock(side_effect=lambda head, stage, flag, suffix: suffix),
@@ -49,19 +49,23 @@ LOAD = "load, not a follow-up: no work order it covers had Stage 2 tests over 15
 SINGLE = {"wo": "w1", "M": "abcdefghijk"}
 
 
+@pytest.mark.parametrize("manifest, recipient", [
+    ({"seats": {"orchestrator": "Orc-Dan2x"}}, "Orc-Dan2x"),
+    ({}, "Orchestrator"),
+], ids=["configured-orchestrator", "default-orchestrator"])
 @pytest.mark.parametrize("records, row, head, figures", [
     ({"w1": {"stage2_tests_s": 240.0}, "w2": {}}, {"wo": "w2", "batch": ["w1", "w2"], "M": "abcdefghijk"},
      "w1, w2 recheck at M abcdefghij", "w1 Stage 2 4.0 min, w2 Stage 2 not recorded"),
     ({}, SINGLE, None, "w1 Stage 2 not recorded"),
     ({"w1": {"stage2_tests_s": 900.0}}, SINGLE, None, "w1 Stage 2 15.0 min"),
 ], ids=["none-over-each-figure", "unrecorded-single-work-order", "exactly-900-is-not-over"])
-def test_none_over_notifies_load_with_each_stage2_figure(records, row, head, figures):
-    team, land = setup(records)
+def test_none_over_notifies_load_with_each_stage2_figure(records, row, head, figures, manifest, recipient):
+    team, land = setup(records, manifest)
     recheck_slow_report(team, land, FLAG, row)
     text = LOAD.format(figures)
     args = land.slow_tests_note.call_args.args
     assert args[1:] == ("Stage 5", FLAG, text) and head in (None, args[0])
-    team.notify.assert_called_once_with("Orchestrator", "NOTE", text)
+    team.notify.assert_called_once_with(recipient, "NOTE", text)
     land.report_slow_tests.assert_not_called()
 
 

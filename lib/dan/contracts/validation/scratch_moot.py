@@ -64,6 +64,7 @@ def scratch_moot(root: Path) -> Iterator[ScratchMoot]:
     if shutil.which("mootx01") is None:
         pytest.fail("mootx01 is not installed")
     root = root.resolve()
+    (root / "home").mkdir(exist_ok=True)
     env = scratch_env(root)
     estate, location = scratch_estate(root, env)
     observer = scratch_observer(root, location)

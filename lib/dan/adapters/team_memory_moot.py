@@ -5,12 +5,14 @@ from dan.adapters.moot.call_body import call_body
 from dan.adapters.moot.moot_error import MootError
 from dan.adapters.moot.moot_headers import MOOT_HEADERS
 from dan.adapters.moot.moot_url import MOOT_URL
+from dan.adapters.moot.next_fact_time import next_fact_time
 from dan.adapters.moot.read_answer import read_answer
 from dan.adapters.moot.reply_items import reply_items
 from dan.model.decision import Decision
 from dan.model.errors import NetworkError
 from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
+from dan.model.require_repo_handoff import require_repo_handoff
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.net import Net
 from dan.ports.team_memory import TeamMemory
@@ -26,18 +28,10 @@ def _fields(fact: dict) -> tuple[str, str, str]:
     return fact["event_time"][:10], predicate[3:] if predicate.startswith("by ") else "", fact["object"]
 
 
-def _next_time(date: str, facts: list[dict]) -> str:
-    n = 0
-    for fact in facts:
-        stamp = fact["event_time"]
-        if stamp.startswith(date):
-            hour, minute, second = map(int, (stamp[11:19] or "00:00:00").split(":"))
-            n = max(n, hour * 3600 + minute * 60 + second + 1)
-    return f"{date}T{n // 3600:02d}:{n // 60 % 60:02d}:{n % 60:02d}Z"
-
-
 class MootTeamMemory:
-    def __init__(self, net: Net, team: str, product: str, questions: TeamMemory, *, url: str = MOOT_URL) -> None:
+    def __init__(self, net: Net, team: str, product: str, questions: TeamMemory, *,
+                 url: str = MOOT_URL, central: bool = False) -> None:
+        self._central = central
         self._net = net
         self._url = url
         self._estate_id: str | None = None
@@ -91,7 +85,7 @@ class MootTeamMemory:
         old = self._active(subject)
         facts = old + self._decision_facts() if isinstance(record, Decision) else old
         new, = self._items("moot_file_fact", None, ("fact_id",), subject=subject, predicate=f"by {record.who}",
-                           object=record.text, event_time=_next_time(record.date, facts))
+                           object=record.text, event_time=next_fact_time(record.date, facts))
         for fact in old:
             self._call("moot_retire_fact", fact_id=fact["fact_id"], reason=f"Replaced by fact {new['fact_id']}.")
 
@@ -126,11 +120,13 @@ class MootTeamMemory:
         return f"seat/{self._product}/{seat}/handoff"
 
     def write_handoff(self, handoff: Handoff) -> None:
+        require_repo_handoff(self._central)
         key = self._key(handoff.seat)
         self._call("moot_file_memory", content=handoff.text, subject=key, location=key,
                    event_time=handoff.written_at)
 
     def handoff(self, seat: str) -> Handoff | None:
+        require_repo_handoff(self._central)
         key = self._key(seat)
         hits = self._items("moot_memory_search", "results", ("memory_id", "subject"), query=key, limit=100)
         positions = {hit["memory_id"]: i for i, hit in enumerate(hits) if hit["subject"] == key}

@@ -3,11 +3,14 @@ from pathlib import Path
 
 import pytest
 
+from .child_effects_proof import child_effects_proof
+from .child_output_proof import child_output_proof
 from .planned_estate import planned_estate
 from .scratch_catalog import scratch_catalog
 
 
 def scratch_estate(root: Path, env: dict[str, str], name: str = "dan-contract") -> tuple[Path, Path]:
+    before = frozenset(root.rglob("*"))
     location, estates = scratch_catalog(root, env)
     estate = planned_estate(root, location, estates, name)
     try:
@@ -17,6 +20,9 @@ def scratch_estate(root: Path, env: dict[str, str], name: str = "dan-contract") 
         pytest.fail(f"Cannot register scratch estate {name}: {exc}")
     if result.returncode:
         pytest.fail(f"Scratch estate registration failed: {result.stdout}{result.stderr}")
+    child_output_proof(root, result.stdout + result.stderr)
+    after = frozenset(root.rglob("*"))
+    child_effects_proof(root, estate, before, after)
     current, registered = scratch_catalog(root, env)
     if current != location:
         pytest.fail(f"Scratch catalog location changed from {location} to {current}")

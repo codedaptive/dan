@@ -1,3 +1,5 @@
+# codechi:test zut
+import os
 import shutil
 import subprocess
 from contextlib import nullcontext
@@ -7,11 +9,15 @@ import pytest
 
 from dan.adapters.moot.call_body import call_body
 from dan.contracts.validation.bound_net import BoundNet
+from dan.contracts.validation.child_effects_proof import child_effects_proof
+from dan.contracts.validation.child_env_proof import child_env_proof
 from dan.contracts.validation.estate_id_proof import estate_id_proof
 from dan.contracts.validation.estate_record_proof import estate_record_proof
 from dan.contracts.validation.open_paths_proof import open_paths_proof
 from dan.contracts.validation.planned_estate import planned_estate
 from dan.contracts.validation.read_catalog import read_catalog
+from dan.contracts.validation.scratch_catalog import scratch_catalog
+from dan.contracts.validation.scratch_env import scratch_env
 from dan.contracts.validation.scratch_moot import scratch_moot
 from dan.contracts.validation.scratch_moot_record import ScratchMoot
 from dan.contracts.validation.scratch_observer import scratch_observer
@@ -158,6 +164,50 @@ def test_stores_proof(tmp_path, case, required, valid):
         assert stores_proof(observer, lines, required=required) is None
 
 
+@pytest.mark.parametrize(("key", "change", "valid"), [
+    pytest.param("", "", True, id="scratch-env"),
+    *[pytest.param(key, change, False, id=f"{key}-{change}")
+      for key in ("CFFIXED_USER_HOME", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+                  "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR") for change in ("missing", "outside")],
+    pytest.param("MOOT_CONFIG", "extra", False, id="moot-key"), pytest.param("OTHER_ESTATE_PATH", "extra", False, id="estate-key"),
+    pytest.param("XDG_DATA_DIRS", "extra", False, id="xdg-data-dirs-key"), pytest.param("XDG_RUNTIME_DIR", "extra", False, id="xdg-runtime-dir-key"),
+])
+def test_child_env_proof(tmp_path, monkeypatch, key, change, valid):
+    monkeypatch.setattr(os, "environ", {})
+    root = tmp_path / "scratch"
+    env = scratch_env(root)
+    if change == "missing":
+        del env[key]
+    elif change:
+        env[key] = str(tmp_path / "outside" if change == "outside" else root)
+    with nullcontext() if valid else pytest.raises(pytest.fail.Exception):
+        assert child_env_proof(root, env) is None
+
+
+@pytest.mark.parametrize(("before", "after", "valid"), [
+    pytest.param([], ["db/estate", "catalog.json"], True, id="estate-and-other-path-new"),
+    pytest.param([], ["catalog.json"], False, id="estate-missing"),
+    pytest.param([], ["db/estate", "db/estate/data"], False, id="nothing-new-outside-estate"),
+    pytest.param(["db/estate"], ["db/estate", "catalog.json"], False, id="estate-not-new"),
+    pytest.param(["catalog.json"], ["db/estate", "catalog.json"], False, id="catalog-not-new"),
+])
+def test_child_effects_proof(tmp_path, before, after, valid):
+    root = tmp_path / "scratch"
+    with nullcontext() if valid else pytest.raises(pytest.fail.Exception):
+        assert child_effects_proof(root, root / "db/estate", frozenset(root / p for p in before),
+                                   frozenset(root / p for p in after)) is None
+
+
+def test_scratch_env(tmp_path, monkeypatch):
+    monkeypatch.setattr(os, "environ", {"MOOT_X": "m", "OTHER_ESTATE": "e", "XDG_DATA_DIRS": "d", "PATH": "/bin"})
+    root = tmp_path / "scratch"
+    assert scratch_env(root) == {
+        "PATH": "/bin", "HOME": str(root / "home"), "CFFIXED_USER_HOME": str(root / "home"), "TMPDIR": str(root / "home"),
+        "XDG_CONFIG_HOME": str(root / "home"), "XDG_DATA_HOME": str(root / "home"),
+        "XDG_STATE_HOME": str(root / "home"), "XDG_CACHE_HOME": str(root / "home"),
+    }
+
+
 @pytest.mark.parametrize(("case", "tool", "arguments"), [
     pytest.param("valid-bound-estate", "moot_memory_list", {"estate_id": "scratch-id"}, id="valid-bound-estate"),
     pytest.param("valid-status-without-estate", "moot_estate_status", {}, id="valid-status-without-estate"),
@@ -182,21 +232,34 @@ def test_bound_net_post(case, tool, arguments):
         assert net.requests == []
 
 
-@pytest.mark.parametrize("case", ["catalog-outside-root", "observer-underivable"])
+@pytest.mark.parametrize("case", [
+    "catalog-outside-root", "observer-underivable", "list-output-outside",
+    "create-output-outside", "create-no-estate",
+])
 def test_scratch_moot_no_server(tmp_path, monkeypatch, case):
     root = tmp_path.resolve() / "scratch"
-    location = root.parent / "outside-catalog" if case == "catalog-outside-root" else root / "databases"
+    root.mkdir()
+    location = root / "Library/Application Support/com.mootx01.ce/databases"
+    if case == "catalog-outside-root":
+        location = root.parent / "outside-catalog"
+    elif case == "observer-underivable":
+        location = root / "databases"
     created = []
 
     def run(args, **kwargs):
         if args == ["mootx01", "db", "create", "dan-contract", "--no-encrypt"]:
             created.append(True)
-            return subprocess.CompletedProcess(args, 0, "", "")
+            if case != "create-no-estate":
+                (location / "dan-contract").mkdir(parents=True)
+            (root / "estatecatalog.json").touch()
+            output = f"created at {root.parent / 'outside'}" if case == "create-output-outside" else ""
+            return subprocess.CompletedProcess(args, 0, output, "")
         assert args == ["mootx01", "db", "list"]
         output = f"Estates (default location {location}):\n  default (active)  {location / 'default'}\n"
         if created:
             output += f"  dan-contract  {location / 'dan-contract'}\n"
-        return subprocess.CompletedProcess(args, 0, output, "")
+        stderr = f"catalog at {root.parent / 'outside'}" if case == "list-output-outside" else ""
+        return subprocess.CompletedProcess(args, 0, output, stderr)
 
     popen = Mock()
     monkeypatch.setattr(shutil, "which", lambda name: str(root / "mootx01"))
@@ -206,4 +269,15 @@ def test_scratch_moot_no_server(tmp_path, monkeypatch, case):
         with scratch_moot(root):
             raise AssertionError("server must not start")
     popen.assert_not_called()
-    assert bool(created) is (case == "observer-underivable")
+    assert bool(created) is (case in {"observer-underivable", "create-output-outside", "create-no-estate"})
+
+
+def test_scratch_catalog_rejects_child_env(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    env = scratch_env(root)
+    env["MOOT_CONFIG"] = str(root / "config")
+    run = Mock()
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(pytest.fail.Exception):
+        scratch_catalog(root, env)
+    run.assert_not_called()

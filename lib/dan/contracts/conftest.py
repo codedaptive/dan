@@ -51,6 +51,9 @@ from dan.contracts.program.test_proc import mac_births, priority_processes, proc
 from dan.contracts.program.test_session import command, owned
 from dan.contracts.program.test_team import sessions
 from dan.contracts.program.test_team_memory import dated_handoff_memory, other_memory, stray_memory, team_memory
+from dan.contracts.program.test_team_memory_scopes import (
+    central_memory, other_team_central, other_team_repo, repo_memory, scope_stores,
+)
 from dan.contracts.program.hc_terminals import hc_core, hc_floor, hc_live, hc_lost, hc_memory, hc_spawn
 from dan.contracts.program.test_tool_command import tool_command
 from dan.contracts.program.test_transport import seat_transport

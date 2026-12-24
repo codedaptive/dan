@@ -9,7 +9,10 @@ from dan.adapters.team_memory_files import TeamMemoryFiles
 from dan.adapters.team_memory_moot import MootTeamMemory
 from dan.fakes.clock import FakeClock
 from dan.fakes.net import FakeNet
+from dan.model.team_memory_error import TeamMemoryError
 from dan.program.team_memory import team_memory
+
+_REPO_URL = "http://127.0.0.1:8251"
 
 
 @pytest.mark.parametrize(
@@ -32,7 +35,8 @@ def test_integration_team_memory_first_pick_persists(tmp_path, record, expected_
         plugin.mkdir()
     backend = team_home / "ledger" / "memory-backend"
 
-    first = team_memory({}, "manifest.toml", team_home, user_home)
+    manifest = {"memory": {"repo_url": _REPO_URL}}
+    first = team_memory(manifest, "manifest.toml", team_home, user_home, net=FakeNet(FakeClock()))
     assert isinstance(first, expected_type)
     assert backend.read_bytes() == expected_bytes
 
@@ -42,7 +46,7 @@ def test_integration_team_memory_first_pick_persists(tmp_path, record, expected_
         if record == "directory":
             plugin.rmdir()
         plugin.write_text(json.dumps({"plugins": {"mootx01@marketplace": []}}))
-    second = team_memory({}, "manifest.toml", team_home, user_home)
+    second = team_memory(manifest, "manifest.toml", team_home, user_home, net=FakeNet(FakeClock()))
     assert isinstance(second, expected_type)
     assert backend.read_bytes() == expected_bytes
 
@@ -51,7 +55,7 @@ def test_integration_team_memory_first_pick_persists(tmp_path, record, expected_
     ("manifest", "existing", "plugin_present", "expected_type", "expected_bytes"),
     [
         ({"memory": {"backend": "files"}}, b"moot\n", False, TeamMemoryFiles, b"moot\n"),
-        ({"memory": {"backend": "moot"}}, None, False, MootTeamMemory, None),
+        ({"memory": {"backend": "moot", "repo_url": _REPO_URL}}, None, False, MootTeamMemory, None),
         ({}, b"files\n", True, TeamMemoryFiles, b"files\n"),
     ],
     ids=["key-beats-file", "key-does-not-create-file", "existing-file-beats-plugin"],
@@ -68,7 +72,7 @@ def test_integration_team_memory_existing_choice(tmp_path, manifest, existing, p
         plugin.parent.mkdir(parents=True)
         plugin.write_text(json.dumps({"plugins": {"mootx01@marketplace": []}}))
 
-    memory = team_memory(manifest, "manifest.toml", team_home, user_home)
+    memory = team_memory(manifest, "manifest.toml", team_home, user_home, net=FakeNet(FakeClock()))
     assert isinstance(memory, expected_type)
     if expected_bytes is None:
         assert not backend.exists()
@@ -79,19 +83,19 @@ def test_integration_team_memory_existing_choice(tmp_path, manifest, existing, p
 @pytest.mark.parametrize(
     ("manifest", "expected"),
     [
-        ({"memory": {"backend": "moot"}, "product": "alpha"}, "decision alpha"),
-        ({"memory": {"backend": "moot"}}, "decision beta"),
+        ({"memory": {"backend": "moot", "repo_url": _REPO_URL}, "product": "alpha"}, "decision alpha"),
+        ({"memory": {"backend": "moot", "repo_url": _REPO_URL}}, "decision beta"),
     ],
     ids=["product-wins", "stem-fallback"],
 )
-def test_integration_team_memory_moot_team_name(tmp_path, monkeypatch, manifest, expected):
+def test_integration_team_memory_moot_team_name(tmp_path, manifest, expected):
     net = FakeNet(FakeClock())
     response = {"result": {"structuredContent": {"data": {"estate_id": "estate-123", "facts": []}}}}
-    net.route("POST", "http://127.0.0.1:4242", json.dumps(response).encode())
-    monkeypatch.setattr("dan.program.team_memory.HttpNet", lambda: net)
+    net.route("POST", _REPO_URL, json.dumps(response).encode())
 
-    memory = team_memory(manifest, "/some/dir/beta.toml", tmp_path / "team", tmp_path / "user")
+    memory = team_memory(manifest, "/some/dir/beta.toml", tmp_path / "team", tmp_path / "user", net=net)
     memory.decisions()
+    assert net.requests[1][1] == _REPO_URL
     request = json.loads(net.requests[1][2])["params"]
     assert request["name"] == "moot_fact_search"
     assert request["arguments"]["query"] == expected
@@ -118,7 +122,8 @@ def test_integration_team_memory_concurrent_creation(tmp_path, monkeypatch):
     token = files.lock(backend.with_name("memory-backend.lock"))
     assert token is not None
     result = []
-    thread = Thread(target=lambda: result.append(team_memory({}, "manifest.toml", team_home, user_home)),
+    manifest = {"memory": {"repo_url": _REPO_URL}}
+    thread = Thread(target=lambda: result.append(team_memory(manifest, "manifest.toml", team_home, user_home)),
                     daemon=True)
     try:
         thread.start()
@@ -131,3 +136,14 @@ def test_integration_team_memory_concurrent_creation(tmp_path, monkeypatch):
     assert len(result) == 1
     assert isinstance(result[0], TeamMemoryFiles)
     assert backend.read_bytes() == b"files\n"
+
+
+def test_integration_team_memory_moot_without_repo_url(tmp_path):
+    net = FakeNet(FakeClock())
+    manifest = tmp_path / "team.toml"
+    with pytest.raises(TeamMemoryError) as error:
+        team_memory({"memory": {"backend": "moot"}}, str(manifest), tmp_path / "team", tmp_path / "user", net=net)
+    assert "[memory] repo_url" in str(error.value)
+    assert str(manifest) in str(error.value)
+    assert not net.requests
+    assert not list(tmp_path.iterdir())

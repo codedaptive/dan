@@ -11,6 +11,8 @@ from dan.contracts.validation.moot_server import moot_server  # noqa: F401
 from dan.contracts.validation.other_moot_server import other_moot_server  # noqa: F401
 from dan.contracts.validation.scratch_moot_record import ScratchMoot
 from dan.ports.team_memory import TeamMemory
+from dan.program.team_memory import central_memory as build_central
+from dan.program.team_memory import team_memory as build_repo
 
 
 def _moot(tmp_path: Path, server: ScratchMoot) -> TeamMemory:
@@ -33,3 +35,23 @@ def other_memory(tmp_path_factory: pytest.TempPathFactory, other_moot_server: Sc
 def stray_memory(tmp_path: Path, moot_server: ScratchMoot) -> TeamMemory:
     LocalFiles().write_atomic(tmp_path / "questions.md", "# Open questions for the user\n\n- not a question\n")
     return _moot(tmp_path, moot_server)
+
+
+@pytest.fixture
+def scope_stores(tmp_path: Path, moot_server: ScratchMoot,
+                 other_moot_server: ScratchMoot) -> tuple[TeamMemory, TeamMemory, TeamMemory, TeamMemory]:
+    team = f"dan-contract-{uuid4().hex}"
+    other_team = f"dan-contract-{uuid4().hex}"
+    user_home = tmp_path / "home"
+    user_home.mkdir()
+    machine = tmp_path / "machine.toml"
+    machine.write_text(f'[memory.central]\nbackend = "moot"\nurl = "{other_moot_server.url}"\n')
+    repo = build_repo({"product": team, "memory": {"backend": "moot", "repo_url": moot_server.url}},
+                      str(tmp_path / "a.toml"), tmp_path / "team-a", user_home, net=BoundNet(moot_server))
+    central = build_central(team, tmp_path / "team-a", user_home,
+                            machine, repo_url=moot_server.url, net=BoundNet(other_moot_server))
+    other = build_central(other_team, tmp_path / "team-b", user_home,
+                          machine, repo_url=moot_server.url, net=BoundNet(other_moot_server))
+    other_repo = build_repo({"product": other_team, "memory": {"backend": "moot", "repo_url": moot_server.url}},
+                            str(tmp_path / "b.toml"), tmp_path / "team-b", user_home, net=BoundNet(moot_server))
+    return repo, central, other, other_repo

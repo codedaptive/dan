@@ -1,0 +1,79 @@
+# codechi:test zit
+import pytest
+
+from dan.model.decision import Decision
+from dan.model.handoff import Handoff
+from dan.model.milestone_status import MilestoneStatus
+from dan.model.team_memory_error import TeamMemoryError
+from dan.ports.team_memory import TeamMemory
+
+
+@pytest.mark.parametrize("first_scope", ["repo", "central"])
+def test_scope_isolation(repo_memory: TeamMemory, central_memory: TeamMemory, first_scope: str) -> None:
+    first, second = ((repo_memory, central_memory) if first_scope == "repo"
+                     else (central_memory, repo_memory))
+    first_decision = Decision("Plan", "2026-01-01", "A", "First")
+    second_decision = Decision("Plan", "2026-01-02", "B", "Second")
+    first_status = MilestoneStatus("2026-01-01", "A", "Started")
+    second_status = MilestoneStatus("2026-01-02", "B", "Finished")
+    first.decide(first_decision)
+    first.set_milestone_status(first_status)
+    assert second.decisions() == []
+    assert second.milestone_status() is None
+    second.decide(second_decision)
+    second.set_milestone_status(second_status)
+    assert first.decisions() == [first_decision]
+    assert first.milestone_status() == first_status
+    assert second.decisions() == [second_decision]
+    assert second.milestone_status() == second_status
+
+
+@pytest.mark.parametrize("operation", ["write", "read"])
+def test_central_refuses_handoff(repo_memory: TeamMemory, central_memory: TeamMemory, operation: str) -> None:
+    repo_memory.write_handoff(Handoff("A", "2026-01-01", "Private"))
+    with pytest.raises(TeamMemoryError):
+        if operation == "write":
+            central_memory.write_handoff(Handoff("A", "2026-01-02", "Central"))
+        else:
+            central_memory.handoff("A")
+    handoff = repo_memory.handoff("A")
+    assert handoff is not None
+    assert handoff.seat == "A"
+    assert handoff.text == "Private"
+
+
+def test_repo_teams_apart(repo_memory: TeamMemory, other_team_repo: TeamMemory) -> None:
+    teams = (
+        (repo_memory, Decision("Plan", "2026-01-01", "A", "First"), MilestoneStatus("2026-01-01", "A", "Started"), "Alpha"),
+        (other_team_repo, Decision("Plan", "2026-01-02", "B", "Other"), MilestoneStatus("2026-01-02", "B", "Finished"), "Beta"),
+    )
+    for memory, decision, status, text in teams:
+        memory.decide(decision)
+        memory.set_milestone_status(status)
+        memory.write_handoff(Handoff("lead", "2026-01-01", text))
+    for memory, decision, status, text in teams:
+        assert memory.decisions() == [decision]
+        assert memory.milestone_status() == status
+        handoff = memory.handoff("lead")
+        assert handoff is not None
+        assert (handoff.seat, handoff.text) == ("lead", text)
+
+
+def test_central_teams_apart(central_memory: TeamMemory, other_team_central: TeamMemory) -> None:
+    first = Decision("Plan", "2026-01-01", "A", "First")
+    other = Decision("Plan", "2026-01-02", "B", "Other")
+    replacement = Decision("Plan", "2026-01-03", "A", "Updated")
+    first_status = MilestoneStatus("2026-01-01", "A", "Started")
+    other_status = MilestoneStatus("2026-01-02", "B", "Finished")
+    central_memory.decide(first)
+    other_team_central.decide(other)
+    central_memory.set_milestone_status(first_status)
+    other_team_central.set_milestone_status(other_status)
+    central_memory.decide(replacement)
+    assert central_memory.decisions() == [replacement]
+    assert other_team_central.decisions() == [other]
+    assert central_memory.decisions(replaced=True) == [
+        replacement, Decision("Plan", "2026-01-01", "A", "First", "2026-01-03")]
+    assert other_team_central.decisions(replaced=True) == [other]
+    assert central_memory.milestone_status() == first_status
+    assert other_team_central.milestone_status() == other_status
