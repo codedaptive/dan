@@ -72,7 +72,7 @@ prints the bytes freed per folder and in total.
   warmed (its `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
 - **Restart.** The runner settles every job from the job files and its own children (`Popen.poll`), adopted ones by pid
   (and the job's start stamp) and the record's mtime. A run job (its own child or an adopted one) whose process is gone without a fresh record, newer
-  than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. A ccjin run job (its env's `CODETEAM_MANIFEST` names a manifest whose `[land] root_files` lists `jin.toml`) writes no test record, so the fresh-record rule does not apply to it: it settles by its process's exit (see "How a job ended"). The
+  than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. A ccjin run job (its env's `CODETEAM_MANIFEST` names a manifest selecting ccjin: an integer `[land] jin` is `2`, or, when `jin` is not an integer, a list or tuple `[land] root_files` contains `jin.toml`) writes no test record, so the fresh-record rule does not apply to it: it settles by its process's exit (see "How a job ended"). The
   other exception to the fresh-record rule is a job `zone-test` answered from an existing record (decision 159 in v2/DECISIONS.md): `done`, `answered: true`.
   A run job stopped by the runner's hang backstop settles `broken` with its `hung:` reason when its process is gone.
 - **Settling from the runner's memory.** A queued job whose write gave up waiting for `Q/.lock` is settled `broken` by
