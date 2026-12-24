@@ -172,7 +172,7 @@ def test_zone_guard_scratch_clone(run_hook, tree, command, exit_code):
     if exit_code == 2:
         assert "ruling R-1" in result.stderr
         if command == f"git -C {shlex.quote(str(clone))} commit -m x":
-            assert "codeteam-land join" in result.stderr
+            assert "land join" in result.stderr
 
 
 @pytest.mark.parametrize("args,refused", [

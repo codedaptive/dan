@@ -4,6 +4,7 @@ import shlex
 from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
+from dan.paths.program_name import program_name
 
 # A zone ref in a shell alias's text once QUOTING is removed from it: `zone/` (any case) starting a word or a refspec
 # part, after an optional refs/heads/ or heads/. The match runs to the end of the word (whitespace, a backtick or a
@@ -74,12 +75,13 @@ def zone_ref_shell(ctx, name, text, folder):
     found = _ZONE_TEXT.search(QUOTING.sub("", text))
     if found and _may_run_git(text.removeprefix("!")):
         deny(GIT_ROUTE + f"git alias `{name}` runs a shell command on `{found.group()}`: a lane may not move its "
-             "zone ref (the guard's generated-write check reads the request's base from it)")
+             "zone ref (the guard's generated-write check reads the request's base from it); move your work with "
+             f"{program_name('codeteam-land')} join")
     word = _variable_word(text.removeprefix("!"))
     if word:
         deny(GIT_ROUTE + f"git alias `{name}` runs git in a shell command with `{word}`, which the shell rewrites: "
              "the guard cannot read the ref it names, and a lane may not move its zone ref (the guard's "
-             "generated-write check reads the request's base from it)")
+             "generated-write check reads the request's base from it); write the command with literal words")
     if name.lower() in _JUDGING:
         return
     check_command = ctx.check_command

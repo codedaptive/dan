@@ -13,7 +13,7 @@ def _redirected(args, i, envs):
             refuse_config_write(args[i], args[i + 1:], envs)
         except Denied as error:
             return str(error)
-    return "the guard cannot read redirected git config"
+    return "the guard cannot read redirected git config; run git without redirected config"
 
 
 def refuse_staff_include(ctx, args: list[str], i: int, envs: dict[str, str]) -> None:
@@ -38,4 +38,4 @@ def refuse_staff_include(ctx, args: list[str], i: int, envs: dict[str, str]) -> 
 
 def _refuse(command, includes):
     deny(f"{PKG_ROUTE}{command} with {', '.join(f'`{option}`' for option in includes)}: "
-         "included config can define a `!` alias the guard cannot read")
+         "included config can define a `!` alias the guard cannot read; run git without the config include")

@@ -17,6 +17,7 @@ from dan.hooks.zone_guard.zone_ref_runs import zone_ref_runs
 from dan.hooks.zone_guard.zone_ref_subcommand import zone_ref_subcommand
 from dan.hooks.zone_guard.zone_ref_words import zone_ref_words
 from dan.model.errors import Denied
+from dan.paths.program_name import program_name
 
 
 def _named(rest, longs, first_only):
@@ -43,7 +44,8 @@ def _config_set(ctx, rest, folder, aliases, envs):
         words = shlex.split(value)
     except ValueError:
         deny(GIT_ROUTE + f"git config `{key}`: the guard cannot read the alias (its value does not split into words), "
-             "and a lane may not move its zone ref (the guard's generated-write check reads the request's base from it)")
+             "and a lane may not move its zone ref (the guard's generated-write check reads the request's base from "
+             "it); write the alias as literal words")
     zone_ref_move(ctx, words, folder, aliases, envs)
     return None
 
@@ -84,9 +86,10 @@ def _check_refs(ctx, args, folder, aliases, envs, words, extra):
         if (name.removeprefix("refs/heads/").removeprefix("heads/").startswith("prior-")
                 and not shell_rewrites(word) and "[" not in name):
             deny(route + f"`{word}`: The prior line is frozen. Only creator or the orchestrator may run a hotfix "
-                 "on it with Bob's approval.")
+                 "on it with Bob's approval; ask creator or the orchestrator for one.")
         deny(route + f"`{key or word}`: a lane may not move its zone ref "
-             "(the guard's generated-write check reads the request's base from it)")
+             "(the guard's generated-write check reads the request's base from it); move your work with "
+             f"{program_name('codeteam-land')} join")
 
 
 def zone_ref_move(ctx, args, folder, aliases, envs):
@@ -101,4 +104,4 @@ def zone_ref_move(ctx, args, folder, aliases, envs):
     if origin:
         deny(GIT_ROUTE + f"{origin}: a lane may not point git at a config file of its own "
              "(a config pointer or an include on the line): that config can move its zone ref "
-             "(the guard's generated-write check reads the request's base from it)")
+             "(the guard's generated-write check reads the request's base from it); run git without redirected config")

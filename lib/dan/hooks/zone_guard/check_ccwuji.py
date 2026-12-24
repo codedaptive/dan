@@ -38,4 +38,5 @@ def check_ccwuji(ctx, args, cwd, folders):
         return
     where = resolve(ctx, cwd, cwd)
     if foreign_folder(ctx, where):
-        raise Denied(CCWUJI_ROUTE + f"ccwuji {verb} in `{where}` (not one of this lane's folders)")
+        raise Denied(CCWUJI_ROUTE + f"ccwuji {verb} in `{where}` (not one of this lane's folders); "
+                     "run it in one of your lane's folders")

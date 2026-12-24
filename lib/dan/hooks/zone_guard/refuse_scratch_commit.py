@@ -8,6 +8,7 @@ from dan.hooks.zone_guard.read_config import read_config
 from dan.hooks.zone_guard.unreadable_config import unreadable_config
 from dan.hooks.zone_guard.upstream_push import FORK_KEYS, upstream_push
 from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
+from dan.paths.program_name import program_name
 
 
 def _fork_push(ctx, folder, args, i, envs, fork):
@@ -37,7 +38,7 @@ def _unread_alias(sub):
         deny(GIT_ROUTE + f"git `{sub}` with a -C, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, "
              "GIT_OBJECT_DIRECTORY or GIT_INDEX_FILE the shell rewrites (a brace pair, a glob, `$` or a backtick), on "
              "a repository in the lane's scratchpad or ledger: the guard cannot read the alias (ruling R-1: no commit "
-             "or push from there)")
+             "or push from there); write the command with literal words")
 
 
 def _follow(ctx, args, i, sub, folder, aliases, envs, readable):
@@ -54,13 +55,14 @@ def _follow(ctx, args, i, sub, folder, aliases, envs, readable):
         if words[0] not in GIT_BUILTINS and unread:
             deny(GIT_ROUTE + f"git `{words[0]}` with {', '.join(f'`{u}`' for u in unread)}, in a repository in the "
                  "lane's scratchpad or ledger: the guard cannot read the alias (ruling R-1: no commit or push from "
-                 "there)")
+                 "there); run git without redirected config")
         if words[0] in ("commit", "push"):
             deny(GIT_ROUTE + f"git {args[i]} from a repository in the lane's scratchpad or ledger (ruling R-1: "
-                 "work reaches exchange only from the lane's worktree, through push-up)")
+                 "work reaches exchange only from the lane's worktree, through push-up); move the work to your request "
+                 f"folder and use {program_name('codeteam-land')} join")
         if previous is not None and words[0].startswith("!"):
             deny(GIT_ROUTE + f"git alias `{previous}` runs a shell command in a repository in the lane's scratchpad or "
-                 "ledger (ruling R-1: no commit or push from there)")
+                 "ledger (ruling R-1: no commit or push from there); move the work to your request folder")
         previous = words[0]
 
 

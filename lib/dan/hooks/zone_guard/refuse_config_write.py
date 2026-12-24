@@ -1,7 +1,8 @@
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.config_words import config_words
 
-CONFIG_WRITE_REFUSAL = "git config write outside the clone: no seat may change git config outside its own clone (ruling R-1)"
+CONFIG_WRITE_REFUSAL = ("git config write outside the clone: no seat may change git config outside its own clone "
+                        "(ruling R-1); use git config --local KEY VALUE in your clone")
 
 _EXTERNAL = {"--global", "--system", "--file", "f"}
 _PREFIX = {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG"}

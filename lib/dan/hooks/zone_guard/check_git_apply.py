@@ -71,7 +71,7 @@ def _strip(p, strict):
         return 1
     if "$" in p or "`" in p:
         if strict:
-            deny(f"git apply -p `{p}`: a strip count the guard cannot know")
+            deny(f"git apply -p `{p}`: a strip count the guard cannot know; use a literal strip count")
         return None
     m = re.match(r"\s*([+-]?\d+)", p)
     return max(int(m.group(1)), 0) if m else 0
@@ -109,7 +109,8 @@ def _targets(writes, folder, strict, guarded):
     if strict or guarded:
         hidden = next((w for w in writes if "$" in w or "`" in w), None)
         if hidden is not None:
-            deny(f"git apply writing `{hidden}`: a name holding `$` or a backtick, which git takes as written")
+            deny(f"git apply writing `{hidden}`: a name holding `$` or a backtick, which git takes as written; "
+                 "name the path with literal words")
     return writes if strict else [w for w in writes if _known(w, folder)]
 
 
@@ -131,10 +132,10 @@ def _judge_git(ctx, args, cwd, stdin, process, judge, strict, envs):
         deny(UNREAD_DIFF)
     strict = strict or (guarded and diff_folder_strict(ctx, targets))
     if guarded and process:
-        deny("git apply with a process substitution: the guard cannot see what it reads or writes")
+        deny("git apply with a process substitution: the guard cannot see what it reads or writes; use git apply FILE")
     if strict and None in targets:
         hidden = hidden_c or (root if unplaced_word(root) else "")
-        deny("git apply in an unknown folder" + (f" `{hidden}`" if hidden else ""))
+        deny("git apply in an unknown folder" + (f" `{hidden}`" if hidden else "") + "; name one folder")
     strip = _strip(p, strict or guarded)
     if strip is None:
         return
