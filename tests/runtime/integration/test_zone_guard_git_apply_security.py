@@ -249,7 +249,8 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
     (home / "p.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
     (home / "x/x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
     (outside / "~/p.diff").write_text(f"--- {folder}/docs/design/SPEC.md\n+++ {folder}/docs/design/SPEC.md\n@@ -1 +1 @@\n-old\n+new\n")
-    (outside / "~/x/x.diff").write_text(f"--- {folder}/docs/design/SPEC.md\n+++ {folder}/docs/design/SPEC.md\n@@ -1 +1 @@\n-old\n+new\n")
+    climb = "../../../devlop/team-example/wo/Widget/request-one/docs/design/SPEC.md"
+    (outside / "~/x/x.diff").write_text(f"--- a/{climb}\n+++ b/{climb}\n@@ -1 +1 @@\n-old\n+new\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
     env.pop("V", None)
     env.update(HOME=str(home), **{env_name('CODETEAM_HOME'): str(home / "devlop/codeteam")},
