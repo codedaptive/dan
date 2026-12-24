@@ -6,6 +6,7 @@ import shlex
 from dataclasses import replace
 
 import pytest
+from dan.fakes.proc import Invocation, Process
 from dan.model.process import Result
 from dan.timefmt.ran import JOB_RAN
 from dan.zone.cmd_job_submit import cmd_job_submit
@@ -55,6 +56,7 @@ def test_submit_fallback_waits_for_tree(checkout, tmp_path, fresh, pid, ends, wa
         busy.update(state="queued", key="", command=command)
         files.write_atomic(busy_file, json.dumps(busy))
     if nested:
+        p.pid = 900
         command = ["sh", "-c", shlex.join([tool, "job", "submit", "--class", "dev", "--wait", "3", "--", *command])]
     args = ["--class", "dev"]
     if wait is not None:
@@ -82,8 +84,12 @@ def test_submit_fallback_waits_for_tree(checkout, tmp_path, fresh, pid, ends, wa
         return 0, Result(0)
 
     def submit(call):
-        assert call.env["CODETEAM_BUILDQ_TICKET"]
-        code = cmd_job_submit(shlex.split(call.argv[-1])[3:], ports=replace(p, env=call.env))
+        ticket = call.env["CODETEAM_BUILDQ_TICKET"]
+        holder = json.loads(files.read_text(queue / f"{ticket}.json"))["pid"]
+        p.proc.processes[holder] = Process(Invocation(("holder",), "/", {}, b"", False),
+                                           p.clock.now_ns() // 1000, 1, 1, p.clock.monotonic() + 100)
+        p.read_table = lambda: {42: (holder, 0.0), holder: (1, 0.0)}
+        code = cmd_job_submit(shlex.split(call.argv[-1])[3:], ports=replace(p, env=call.env, pid=42))
         return 0, Result(code)
 
     p.proc.programs.update({"/usr/bin/touch": touch, "sh": submit})

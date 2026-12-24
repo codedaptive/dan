@@ -9,18 +9,6 @@ from dan.zone.storage import children, is_dir, is_file, matches, walk
 TEST_ONE_SKIP_DIRS = {"__pycache__", "node_modules", "cargo-target", ".build", "build", "dist", "venv"}
 
 
-# The repo's unit, integration and validation test folders and the group each belongs to: the defaults of a
-# manifest's [land] unit_tests, integration_tests and validation_tests, which no team overrides. The landing tool
-# (bin/codeteam-land repo_test_steps) runs every .py and .sh file directly inside one (with changed files, those that
-# reach one), except conftest.py and
-# __init__.py (REPO_TEST_NOT_SCRIPTS): tests/unit in
-# Stage 2's unit step, tests/integration in its integration step and tests/validation in Stage 6's validate-suite.
-# test-one runs the same files, so a lane's receipt covers what the landing tool will run: a .py that is not a pytest
-# file by name runs under pytest when it has test functions and is not a program of its own (_runs_under_pytest, the
-# rule of the zone's jin loops), else as a plain script (Orc-Codeteam-jj #4048,
-# D378: codeteam's land-*.py scripts were skipped as "not a test by name", and the lane's record said PASS with none
-# of them run; #4069, D386: a validation script ran under pytest, whose INTERNALERROR on its sys.exit(0) recorded
-# FAIL; #4074: the exception for conftest.py and __init__.py).
 REPO_TEST_FOLDERS = {"tests/unit": "unit", "tests/integration": "integration", "tests/validation": "validation"}
 REPO_TEST_NOT_SCRIPTS = ("conftest.py", "__init__.py")
 # The kind folders a path's own tests folder may hold, each run as a repo test folder of that group (D501; Bob's

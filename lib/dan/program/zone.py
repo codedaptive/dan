@@ -41,6 +41,10 @@ class LocalZone(LocalGit, ZoneContext):
         from dan.buildq.process_table import process_table, tree_cpu
         return tree_cpu(pid, process_table(self.proc), sample=self.proc.cpu_seconds)
 
+    def read_table(self) -> dict[int, tuple[int, float]]:
+        from dan.buildq.process_table import process_table
+        return process_table(self.proc)
+
 
 def zone_ports():
     from dan.program.zone_rules import ZoneRules
