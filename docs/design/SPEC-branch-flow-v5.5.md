@@ -1225,8 +1225,9 @@ publishes it alone, and it is reviewed after it publishes, every finding fix-for
    0.1 s, against 5 to 10 minutes for a `ccting init`. It runs `ccting init` only when the team checkout has no
    index; a failed copy from an indexed checkout leaves the folder unseeded and starts no init (land's
    seed-folder-ting). The copy covers paths outside the folder's sparse set, and that is allowed: a wider index
-   answers no worse in a sparse folder. The CodeGraph rules below are history; their "stops happening once Tessera
-   lands" does not apply to Ting.
+   answers no worse in a sparse folder. Before a folder goes, `forget_folder` runs `ccting project remove <folder>`
+   when Ting is available and the folder exists; it does not run `ccting uninit`. The CodeGraph rules below are
+   history; their "stops happening once Tessera lands" does not apply to Ting.
 
    Earlier, the **CodeGraph server spec** (`team-codegraph/SPEC-codegraph-server-2026-10-30.md`):
    - rule 3: an index always covers the whole repo of its worktree. v5.5 departs from it for zone folders, whose indexes cover the zone's sparse paths only; integration's folder is full, so its index follows rule 3;
