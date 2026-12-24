@@ -7,6 +7,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.records import evidence, notices
 from dan.model.errors import JjError
+from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
@@ -59,19 +60,34 @@ def test_evidence_refusal(landing, code, capsys):
         assert exc.value is error
 
 
-@pytest.mark.parametrize("origin", ["other", "", "tip"])
-def test_finish_checks_origin(landing, origin, capsys):
+@pytest.mark.parametrize("heads,answer,target,moved,unread", [
+    pytest.param(None, "other", "origin", True, False, id="origin-moved"),
+    pytest.param(None, "", "origin", False, True, id="origin-unread"),
+    pytest.param(None, "tip", "origin", False, False, id="origin-same"),
+    pytest.param("mirror", "tip", "mirror", False, False, id="mirror"),
+    pytest.param("mirror", "other", "mirror", True, False, id="mirror-moved"),
+    pytest.param("none", "tip", None, False, False, id="no-mirror"),
+])
+def test_finish_checks_heads(landing, heads, answer, target, moved, unread, capsys):
     ports, team = landing
-    ports.git = Mock(return_value=SimpleNamespace(stdout=origin, returncode=0))
+    if heads is not None:
+        team.heads_remote = heads
+    ports.proc.programs["git"] = lambda call: (0, Result(0, b"url\n"))
+    ports.git = Mock(return_value=SimpleNamespace(stdout=answer, returncode=0))
     row = {"g7_tested": "tip", "result_ids": []}
-    if origin == "other":
+    if moved:
         with pytest.raises(SystemExit) as exc:
             evidence.wuji_published(ports, team, row, "verdict")
         assert exc.value.code == 3
+        assert target in capsys.readouterr().err
     else:
         assert evidence.wuji_published(ports, team, row, "verdict") == "tip"
-        assert ("not read" in capsys.readouterr().err) == (not origin)
-    assert ports.git.call_args.kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
+        assert ("not read" in capsys.readouterr().err) == unread
+    if target is None:
+        ports.git.assert_not_called()
+    else:
+        assert ports.git.call_args.args == (team.repo, "ls-remote", target, "refs/heads/main")
+        assert ports.git.call_args.kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
 
 
 def test_ready_to_builder(landing):
