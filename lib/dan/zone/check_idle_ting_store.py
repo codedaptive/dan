@@ -7,7 +7,7 @@ TING_TABLES = {"nodes", "edges", "files", "unresolved_refs", "project_metadata",
 TABLE_NAMES = "select name from sqlite_master where type='table'"
 
 
-def idle_store_refusal(root, index, files, ports) -> str | None:
+def check_idle_ting_store(root, index, files, ports) -> str | None:
     """Why the listed files must stay, or None when nothing holds them open and ccting.db has Ting's schema."""
     return _held(index, files, ports) or _foreign_schema(root, index, files, ports)
 

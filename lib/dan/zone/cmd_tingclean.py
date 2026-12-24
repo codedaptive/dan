@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dan.model.errors import GitError, ProcessError
 from dan.model.process import Result
-from dan.zone.idle_ting_store import idle_store_refusal
+from dan.zone.check_idle_ting_store import check_idle_ting_store
 from dan.zone.storage import children, is_dir
 
 WAIT_SECONDS = 10
@@ -35,7 +35,7 @@ def cmd_tingclean(args, *, ports) -> int:
         refusal = _project_remove(root, ports) or _wait_for_writer(root, index, ports)
         files = _disposable(index, ports)
     elif not refusal:
-        refusal = idle_store_refusal(root, index, files, ports)
+        refusal = check_idle_ting_store(root, index, files, ports)
     if refusal:
         return _fail(refusal)
     size = sum(ports.files.info(path, follow=False).size for path in files)
