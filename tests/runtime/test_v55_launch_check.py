@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from dan.runtime.launch_check import check_launch
 from dan.runtime.launch_refused import LaunchRefused
 
 
@@ -80,9 +81,21 @@ def test_write_launch_script_checks_route(runtime_session, team, shared_files, s
         assert "refused model claude-opus-5-5" not in text
     if source == "missing":
         assert "one explicit model required" in text
-        assert "refused model none" not in text
+        assert "model None" not in text
     if source in ("local", "home", "resume") or (source != "nested" and (model.startswith("gemini-4-neon-") or model.startswith("gemini-helium-"))):
         assert "agy" in text
+
+
+def test_check_launch_refuses_without_model_when_env_is_invalid(team, shared_files):
+    with pytest.raises(LaunchRefused) as error:
+        check_launch(
+            files=shared_files, home=team.home, argv=["--model", "claude-opus-5-5"],
+            env={"CLAUDE_CODE_SUBAGENT_MODEL": "gemini-helium-high"}, settings={},
+            cwd=team.root / "work", isolate=True, routing=None,
+            name="seat", display="Display-Seat", model=None,
+        )
+    text = str(error.value)
+    assert text == "Display-Seat (seat): refused --model: model not allowed in this harness"
 
 
 def test_write_launch_script_checks_inline_settings(runtime_session, team, shared_files, monkeypatch):
