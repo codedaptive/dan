@@ -151,14 +151,15 @@ def test_lone_zit_does_not_carry_set_pass(set_case):
 
 
 @pytest.mark.parametrize("jin", [0, 2])
-@pytest.mark.parametrize("case", ["fresh", "recut-member-found", "joined-tip-preferred", "ref-gone-not-member", "prefix-name-not-member", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "lone-unmet", "behind-base", "missing-at-base", "missing-off-base", "behind-base-missing", "missing", "lone", "failed", "partners", "partner-moved", "partner-changed", "origin-moved", "rework-moved", "not-in-set", "unnamed-lone", "unnamed-merge", "unnamed-stale", "unnamed-missing"])
+@pytest.mark.parametrize("case", ["fresh", "recut-member-found", "joined-tip-preferred", "ref-gone-not-member", "prefix-name-not-member", "same-change-id-unjoined-refused", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "lone-unmet", "behind-base", "missing-at-base", "missing-off-base", "behind-base-missing", "missing", "lone", "failed", "partners", "partner-moved", "partner-changed", "origin-moved", "rework-moved", "not-in-set", "unnamed-lone", "unnamed-merge", "unnamed-stale", "unnamed-missing"])
 def test_set_member_squash(set_case, capsys, jin, case):
     ports, team, git, repo = set_case
     team.m["land"]["jin"] = jin
     web = git(repo, "rev-parse", "zone/web")
     origin = git(repo, "rev-parse", "main")
     partners = {"web": web}
-    if case in ("recut-member-found", "joined-tip-preferred", "ref-gone-not-member", "prefix-name-not-member"):
+    if case in ("recut-member-found", "joined-tip-preferred", "ref-gone-not-member", "prefix-name-not-member",
+                "same-change-id-unjoined-refused"):
         from dan.landing.land_files import SETS_FILE
         from dan.landing.shared.records import save_record
 
@@ -175,9 +176,19 @@ def test_set_member_squash(set_case, capsys, jin, case):
         rec = {"wo": "APP-b", "zone": "app", "workspace": "rwt-APP-b", "joined": "2026-12-23T00:00:00"}
         if case == "joined-tip-preferred":
             rec["joined_tip"] = tip
-        team.save_wo(rec)
-        retire_request(ports, team, rec, "join", quiet=True)
-        git(repo, "update-ref", "-d", "refs/heads/req/app/rwt-APP-b")
+        if case == "same-change-id-unjoined-refused":
+            del rec["joined"]
+            tree = git(repo, "rev-parse", f"{tip}^{{tree}}")
+            change = "Wuji-Change-Id: unolzkpykzwyxxqluuomttzyymqlnxwk"
+            tip = git(repo, "commit-tree", tree, "-p", origin, "-m", f"app work\n\nWuji-Request: rwt-APP\n{change}")
+            git(repo, "update-ref", "refs/heads/zone/app", tip)
+            unjoined = git(repo, "commit-tree", tree, "-p", origin, "-m", f"app work\n\nWuji-Request: rwt-APP-b\n{change}")
+            team.save_wo(rec)
+            git(repo, "update-ref", "refs/heads/req/app/rwt-APP-b", unjoined)
+        else:
+            team.save_wo(rec)
+            retire_request(ports, team, rec, "join", quiet=True)
+            git(repo, "update-ref", "-d", "refs/heads/req/app/rwt-APP-b")
         if case in ("recut-member-found", "prefix-name-not-member"):
             git(repo, "update-ref", "refs/heads/req/app/rwt-APP-b", tip)
     if case.startswith("unnamed-"):
