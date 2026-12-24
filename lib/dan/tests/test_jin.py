@@ -31,6 +31,18 @@ def test_batch():
             read_proof(invalid)
 
 
+@pytest.mark.parametrize("proof,expected", [
+    ({"answered": 0, "tests": [{"outcome": "skipped"}, {"outcome": "skipped"}]}, True),
+    ({"answered": 0, "tests": []}, False),
+    ({"answered": 0, "tests": [{"outcome": "skipped"}, {"outcome": "pass"}]}, False),
+    ({"answered": 1, "tests": [{"outcome": "skipped"}]}, False),
+])
+def test_proved_nothing(proof, expected):
+    from dan.jin.proof import proved_nothing
+
+    assert proved_nothing(proof) is expected
+
+
 @pytest.mark.parametrize("path,environ,expected", [
     ("/team/wo/app/r", {"CODETEAM_LANDING": "1"}, "zut"),
     ("/team/zwt/app", {"CODETEAM_LANDING": "1"}, "zit"),
