@@ -8,7 +8,7 @@ from dan.ports.team import LandingTeam
 
 def fix_forward(
     ports: LandingPorts, team: LandingTeam, *, by: str, key: str, commit: str, owner: str,
-    where: str | None, what: str, why: str,
+    where: str | None, what: str, why: str, kind: str = "test",
 ) -> tuple[str, bool]:
     place = where or by
     existing = []
@@ -37,7 +37,7 @@ def fix_forward(
                 "zone": owner,
                 "where": place,
                 "severity": 2,
-                "kind": "test",
+                "kind": kind,
                 "what": what,
                 "belongs": "",
                 "state": "open",
