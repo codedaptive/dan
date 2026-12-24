@@ -33,10 +33,10 @@ def warm_lock(ports):
 
 
 def slot_class(ports):
-    if ports.env.get("CODETEAM_SLOT_CLASS"):
-        return ports.env["CODETEAM_SLOT_CLASS"]
+    if ports.env.get(SlotAlways.CLASS_ENV):
+        return ports.env[SlotAlways.CLASS_ENV]
     if ports.env.get("CODETEAM_LANDING") == "1":
-        return "full" if ports.env.get("CODETEAM_TEST_GROUP") == "validation" else "land"
+        return SlotAlways.FULL if ports.env.get("CODETEAM_TEST_GROUP") == "validation" else "land"
     return "dev"
 
 
