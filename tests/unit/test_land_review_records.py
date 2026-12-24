@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 from dan.landing.approval.records import approval_record
 from dan.landing.bisect import probes, search
-from dan.landing.documents import docs_land, names, queue, squash
+from dan.landing.documents import docs_land, queue, squash
 from dan.landing.folders.index import index_root, seed_folder
 from dan.landing.positions import guard
 from dan.model.process import Result
@@ -17,7 +17,7 @@ from land_review_cases import review_ports  # noqa: F401
 
 
 def test_guard_notification_once_and_recovery(ports, tmp_path, monkeypatch):
-    team = SimpleNamespace(m={}, dir=tmp_path, v55=True, manifest="x", notify=Mock(), c=lambda key, default: default)
+    team = SimpleNamespace(m={}, dir=tmp_path, manifest="x", notify=Mock(), c=lambda key, default: default)
     ports.now = lambda: "now"
     ports.save_record = lambda path, row: ports.files.write_text(path, json.dumps(row))
     current = {"base": "A"}
@@ -64,16 +64,6 @@ def test_bisect_confirms_suspect(ports, monkeypatch):
     monkeypatch.setattr(search, "bisect_step", step)
     assert search.bisect_published(ports, SimpleNamespace(m={}), {}, "A", ["B", "C"], {"x"}) == (None, "B passed when run again: flaky")
     assert step.call_args.kwargs == {"confirm": True}
-
-
-def test_stamp_retry_and_retired_number(ports, tmp_path):
-    team = SimpleNamespace(m={}, dir=tmp_path)
-    ports.files.ensure_folder(tmp_path / "wo")
-    stamp = names.stamp_name(ports, team, "abcdef", True)
-    assert stamp.endswith("-1")
-    assert names.stamp_name(ports, team, "abcdef") == stamp
-    ports.files.write_text(tmp_path / "wo" / "v2-reland-z-1.retired.json", "{}")
-    assert names.reland_name(ports, team, "z", "original") == "v2-reland-z-2"
 
 
 def test_docs_verdict_and_source(ports, tmp_path, capsys):
@@ -150,5 +140,5 @@ def isolate_jobs(monkeypatch):
     isolate(monkeypatch, probes, 'check_at', 'now', 'validation_rows')
     isolate(monkeypatch, search, 'validation_rows')
     isolate(monkeypatch, queue, 'git')
-    isolate(monkeypatch, docs_land, 'jj_failures', 'require_v55')
+    isolate(monkeypatch, docs_land, 'jj_failures')
     isolate(monkeypatch, guard, 'git', 'now', 'save_record')

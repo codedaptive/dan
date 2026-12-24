@@ -16,23 +16,20 @@ from landing_cases import memory
 @pytest.fixture
 def team(ports, tmp_path):
     ports.sent_back_open = Mock(side_effect=AssertionError("filtered queries must not ask for held changes"))
-    return SimpleNamespace(v55=True, dir=tmp_path, ports=ports)
+    return SimpleNamespace(dir=tmp_path, ports=ports)
 
 
-def test_v54_findings_text_and_json(ports, tmp_path, monkeypatch, capsys):
+def test_findings_text_names_agreement_and_fix(ports, tmp_path, monkeypatch, capsys):
     items = [
         {"id": "feat#1", "state": "open", "severity": 2, "kind": "spec", "zone": "app", "wos": ["W1", "W2"], "by": "A", "also": ["B"], "where": "a.py:3", "what": "broken", "fixed_by": None},
         {"id": "feat#2", "state": "closed", "severity": 1, "kind": "test", "zone": "app", "wos": ["W3"], "by": "C", "also": [], "where": "b.py:4", "what": "missing", "fixed_by": "fix"},
     ]
     monkeypatch.setattr("dan.landing.review.findings.load_findings", lambda team, key, *, ports: items)
-    team = SimpleNamespace(v55=False, dir=tmp_path)
+    team = SimpleNamespace(dir=tmp_path)
     args = SimpleNamespace(feature="feat", open=False, zone=None, json=False)
     cmd_findings(team, args, ports=ports)
     assert capsys.readouterr().out == ("feat#1  open  sev 2 spec  zone app  wos W1,W2  by A+B  a.py:3: broken\n"
                                        "feat#2  closed  sev 1 test  zone app  wos W3  by C  b.py:4: missing  fixed by fix\n")
-    args.json = True
-    cmd_findings(team, args, ports=ports)
-    assert json.loads(capsys.readouterr().out) == items
 
 
 def args(feature=None, open=False, zone=None, json=False):
@@ -57,34 +54,11 @@ def held(team, change="alpha", zone="app", what="new problem"):
           "time": "2026-11-14T10:00:00-06:00", "previous_approval": None})
 
 
-@pytest.mark.parametrize("v55, feature", [
-    pytest.param(False, None, id="v55-off"),
-    pytest.param(True, "feature", id="feature-filter"),
-])
-def test_text_excludes_sent_back(team, capsys, v55, feature):
-    team.v55 = v55
+def test_feature_text_excludes_sent_back(team, capsys):
     finding(team)
     held(team)
-    cmd_findings(team, args(feature=feature), ports=team.ports)
+    cmd_findings(team, args(feature="feature"), ports=team.ports)
     assert capsys.readouterr().out == "feature#1  open  sev 2 bug  zone app  wos wo1  by reviewer+peer  old.py:1: old problem\n"
-
-
-def test_v55_off_json_is_unchanged_with_sent_back(team, capsys):
-    team.v55 = False
-    finding(team)
-    held(team)
-    cmd_findings(team, args(json=True), ports=team.ports)
-    assert capsys.readouterr().out == ('[\n {\n  "id": "feature#1",\n  "state": "open",\n  "severity": 2,\n'
-        '  "kind": "bug",\n  "zone": "app",\n  "wos": [\n   "wo1"\n  ],\n'
-        '  "by": "reviewer",\n  "also": [\n   "peer"\n  ],\n  "where": "old.py:1",\n'
-        '  "what": "old problem"\n }\n]\n')
-
-
-def test_v55_off_empty_text_ignores_sent_back(team, capsys):
-    team.v55 = False
-    held(team)
-    cmd_findings(team, args(), ports=team.ports)
-    assert capsys.readouterr().out == "no findings\n"
 
 
 def test_v55_feature_json_excludes_sent_back(team, capsys):
@@ -99,7 +73,7 @@ def test_v55_feature_json_excludes_sent_back(team, capsys):
     pytest.param(None, "validation", "validation", id="unknown"),
 ])
 def test_findings_feature_key(ports, monkeypatch, published, feature, expected):
-    team = SimpleNamespace(v55=True)
+    team = SimpleNamespace()
     monkeypatch.setattr(listing, "published_change", Mock(return_value=published), raising=False)
     load = Mock(return_value=[])
     monkeypatch.setattr("dan.landing.review.findings.load_findings", load)
@@ -108,7 +82,7 @@ def test_findings_feature_key(ports, monkeypatch, published, feature, expected):
 
 
 def test_findings_text_names_change(ports, monkeypatch, capsys):
-    team = SimpleNamespace(v55=True)
+    team = SimpleNamespace()
     monkeypatch.setattr(listing, "published_change", Mock(return_value={"change_id": "fullchangeid123"}), raising=False)
     monkeypatch.setattr("dan.landing.review.findings.load_findings", lambda team, key, *, ports: [{"id": "fullchangeid123#1", "change_id": "fullchangeid123", "state": "open", "severity": 2, "kind": "spec", "zone": "z", "wos": [], "by": "A", "also": [], "where": "a.py:1", "what": "broken"}])
     cmd_findings(team, SimpleNamespace(feature="full", open=False, zone=None, json=False), ports=ports)

@@ -19,11 +19,6 @@ def refuse_request_folder(ports: LandingPorts, rec: dict, what: str) -> None:
         die(ports, f"{rec['wo']} is a v5.5 request folder: {what}")
 
 
-def require_v55(ports: LandingPorts, command: str, team: Team) -> None:
-    if not team.v55:
-        die(ports, f"{command} needs [land] v55")
-
-
 def integration_builder(team: Team) -> str | None:
     """The integrator's session name: the name of the manifest's [[assistants]] entry whose agent is
     integration-builder, else None."""

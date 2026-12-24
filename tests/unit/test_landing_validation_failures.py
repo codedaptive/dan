@@ -110,8 +110,8 @@ def test_finding_and_notice_name_failing_tests_and_log():
     for row, tail in cases:
         sent, saved = [], []
         team = SimpleNamespace(m={}, c=lambda k, d: d, notify=lambda *a: sent.append(a), manifest="m.toml",
-                               landing="landing", zones={row["name"]: [row["name"]]}, v55=False)
-        ports = validation_inputs(load_findings=lambda *_: [], landing_fix_note=lambda *_: "",
+                               landing="landing", zones={row["name"]: [row["name"]]})
+        ports = validation_inputs(load_findings=lambda *_: [],
                                   save_findings=lambda team, feature, items: saved.extend(items))
         open_validation_finding(ports, team, "c" * 40, {**row, "result": "fail"}, "now")
         assert saved[0]["zone"] == row["name"], saved

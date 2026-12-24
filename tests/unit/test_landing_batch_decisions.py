@@ -24,7 +24,7 @@ from dan.landing.landing import (
     placement,
 )
 from dan.landing.moves import records, report, retry
-from dan.landing.publication import backfill, reset
+from dan.landing.publication import reset
 from dan.model.errors import JjError
 from dan.testing.check_marker import check_marker
 
@@ -318,13 +318,6 @@ def test_move_notifications_reset(landing_case):
         True,
         True,
     ]
-
-
-def test_backfill_order():
-    row = {"zone": "app", "landed": "tip", "time": "then"}
-    filled = backfill._with_wos(row, ["one", "two"])
-    assert list(filled) == ["zone", "landed", "wos", "time"]
-    assert filled["wos"] == ["one", "two"] and "wos" not in row
 
 
 def test_drain_json(landing_case, monkeypatch, capsys):

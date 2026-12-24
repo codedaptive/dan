@@ -1,17 +1,12 @@
 {
   "--help": {
     "exit": 0,
-    "stdout": "usage: codeteam-land [-h]\n                     manifest\n                     {wo-cut,wo-pull,land,queue,queue-run,recheck-run,validate-run,land-one,land-hold,land-next,wo-tag,feature-done,finding,findings,findings-count,backfill-wos,tool-check,layout,g7-check,finding-drop,finding-rekind,reviewed,doc-fix,first-time,layers,land-cancel,wo-retire,folder-remove,folder-widen,drain-check,set,join,zit,squash,squash-withdraw,show,fix-folder,fold,approve,send-back,sent-back-drop,would-merge,land-change,land-verdict,g7-run,back-out,wo-hold,revert,install-hook,ensure-ccwuji,accept-positions,keep-sync,docs-next,docs-done,docs-review-count,docs-land,alpha-install,host-reserve,host-release,alpha-bisect,promote,service,validate-suite,migrate-v54,migrate} ...\n\npositional arguments:\n  manifest\n  {wo-cut,wo-pull,land,queue,queue-run,recheck-run,validate-run,land-one,land-hold,land-next,wo-tag,feature-done,finding,findings,findings-count,backfill-wos,tool-check,layout,g7-check,finding-drop,finding-rekind,reviewed,doc-fix,first-time,layers,land-cancel,wo-retire,folder-remove,folder-widen,drain-check,set,join,zit,squash,squash-withdraw,show,fix-folder,fold,approve,send-back,sent-back-drop,would-merge,land-change,land-verdict,g7-run,back-out,wo-hold,revert,install-hook,ensure-ccwuji,accept-positions,keep-sync,docs-next,docs-done,docs-review-count,docs-land,alpha-install,host-reserve,host-release,alpha-bisect,promote,service,validate-suite,migrate-v54,migrate}\n\noptions:\n  -h, --help            show this help message and exit\n",
+    "stdout": "usage: codeteam-land [-h]\n                     manifest\n                     {wo-cut,wo-pull,queue,queue-run,validate-run,land-hold,finding,findings,findings-count,tool-check,layout,g7-check,finding-drop,finding-rekind,reviewed,doc-fix,first-time,layers,folder-remove,folder-widen,drain-check,set,join,zit,squash,squash-withdraw,show,fix-folder,fold,approve,send-back,sent-back-drop,would-merge,land-change,land-verdict,g7-run,back-out,wo-hold,install-hook,ensure-ccwuji,accept-positions,keep-sync,docs-next,docs-done,docs-review-count,docs-land,alpha-install,host-reserve,host-release,service,validate-suite,migrate} ...\n\npositional arguments:\n  manifest\n  {wo-cut,wo-pull,queue,queue-run,validate-run,land-hold,finding,findings,findings-count,tool-check,layout,g7-check,finding-drop,finding-rekind,reviewed,doc-fix,first-time,layers,folder-remove,folder-widen,drain-check,set,join,zit,squash,squash-withdraw,show,fix-folder,fold,approve,send-back,sent-back-drop,would-merge,land-change,land-verdict,g7-run,back-out,wo-hold,install-hook,ensure-ccwuji,accept-positions,keep-sync,docs-next,docs-done,docs-review-count,docs-land,alpha-install,host-reserve,host-release,service,validate-suite,migrate}\n\noptions:\n  -h, --help            show this help message and exit\n",
     "stderr": ""
   },
   "w0.toml queue": {
     "exit": 0,
     "stdout": "queue empty\n",
-    "stderr": ""
-  },
-  "w0.toml queue --waiting-on orc": {
-    "exit": 0,
-    "stdout": "nothing waits on orc\n",
     "stderr": ""
   },
   "w0.toml findings": {
@@ -72,11 +67,6 @@
   "w0.toml folder-widen absent --tree . --check": {
     "exit": 0,
     "stdout": "",
-    "stderr": ""
-  },
-  "w0.toml backfill-wos --since 2026-01-01 --dry-run": {
-    "exit": 0,
-    "stdout": "dry run: the record is not written\n",
     "stderr": ""
   },
   "w0.toml service status --help": {

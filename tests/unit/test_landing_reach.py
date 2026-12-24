@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.landing.interface_changes import callers
 from dan.landing.reach.dependencies import reach
 from landing_cases import memory
 
@@ -83,26 +82,6 @@ def test_unscoped_lock_uses_base_and_unknown_answer_runs_present_zones(answer, e
     ports.unscoped_reach.return_value = answer
     assert reach(ports, team, TREE, ["Cargo.lock"], base="tip") == expected
     assert ports.unscoped_reach.call_args.args[:4] == (TREE, "Cargo.lock", "tip", (".md",))
-
-
-@pytest.mark.parametrize("truncated", [False, True])
-def test_interface_keeps_external_callers_and_incomplete_diagnostic(monkeypatch, truncated):
-    ports, team = workspace({"A": ["A"], "B": ["B"]}, ["A/own.rs"])
-    ports.graph, ports.which, ports.merged_bases = "codegraph", bool, set()
-    seed = dict(name="own", path="A/own.rs", span="L1-L1", kind="function")
-    changed = dict(path=seed["path"], hunks=[{"lines": [{"n": 1, "sign": "+"}]}])
-    ports.interface_blast = Mock(return_value=({"changed": [changed], "seeds": [seed]}, None))
-    note = {"interface_error": "callers own: incomplete"} if truncated else {}
-
-    def zones(tool, tree, symbol, owner, zone):
-        assert (tool, tree, symbol, zone) == ("codegraph", TREE, seed, "A")
-        return [owner("B/caller.rs")], note
-
-    ports.seed_zones = zones
-    monkeypatch.setattr(callers, "own_base", Mock(return_value="tip"))
-    row = {"tree": TREE, "zone": "A", "interface_error": "stale"}
-    assert callers.interface_changes(ports, team, row) == {"own (A/own.rs:L1-L1)": ["B"]}
-    assert row == {"tree": TREE, "zone": "A", **note}
 
 
 @pytest.mark.parametrize("path,expected", [("A/schema/events.json", ["A", "B"]), ("A/x.py", ["A"])])

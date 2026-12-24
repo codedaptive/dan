@@ -83,8 +83,8 @@ def aware_time(value: object) -> dt.datetime | None:
 
 
 def cmd_findings_count(ports: LandingPorts, team: Team, a: object) -> None:
-    """Count every finding row, every sent-back round and every finding of a G2 FAIL row (_g2_rows), whatever their state and
-    whatever team.v55 is, with --zone and --until filters; print four lines of counts, the first
+    """Count every finding row, every sent-back round and every finding of a G2 FAIL row (_g2_rows), whatever their state,
+    with --zone and --until filters; print four lines of counts, the first
     `findings N: land/findings a, sent-back b, G2 c` (five on a team that runs ccjin, whose counts add "receipt" and a
     `by receipt:` line), or the counts as JSON with --json.
 

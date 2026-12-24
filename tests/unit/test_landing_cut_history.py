@@ -8,10 +8,9 @@ from dan.landing.wo_trees import cut
 from dan.testing.landing_review import review_case
 
 
-@pytest.mark.parametrize("v55", [True, False])
-def test_git_cut_starts_and_records_at_integration(shared_files, monkeypatch, v55):
+def test_git_cut_starts_and_records_at_integration(shared_files, monkeypatch):
     team, ports = review_case(shared_files)
-    team.v55, team.zones = v55, {"A": ["A"]}
+    team.zones = {"A": ["A"]}
     ports.warm_itest, ports.exclude_build_dirs = Mock(), Mock()
     for job in ("clear_stale_branch", "root_links", "prepare"):
         monkeypatch.setattr(cut, job, Mock())
@@ -68,14 +67,3 @@ def test_pull_uses_selected_branch_and_leaves_conflicts_for_resolution(shared_fi
     git.assert_called_once_with(ports, "/work", "merge", "--no-edit", "-q", target, check=False)
     if conflict:
         assert "Resolve it in the work order tree" in capsys.readouterr().out
-
-
-def test_switch_off_cuts_git_worktree_without_creating_zone_folder(shared_files, monkeypatch):
-    team, ports = review_case(shared_files)
-    git_cut, folder = Mock(), Mock()
-    monkeypatch.setattr(cut, "wo_cut_git", git_cut)
-    monkeypatch.setattr(cut, "wo_cut_folder", folder)
-    cut.cmd_wo_cut(ports, team, SimpleNamespace(wo="legacy", zone="app"))
-    git_cut.assert_called_once_with(ports, team, "app", "legacy", False)
-    folder.assert_not_called()
-    assert not shared_files.exists(team.root / "zwt")

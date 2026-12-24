@@ -6,7 +6,7 @@ import dan.landing.approval.returns as approval_returns
 import dan.landing.approval.storage as approval_storage
 import dan.landing.landing.integration as landing_integration
 from dan.landing.approval.records import approval_files
-from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.guards import jj_failures
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.landing.holds import NO_SQUASH
 from dan.landing.review.published_landed import published_landed
@@ -23,7 +23,6 @@ def cmd_show(ports: LandingPorts, team, a):
     When a.change names no squash at refs/wuji/squash/ (it was published), the diff of the one landed commit its
     published rows name (published_landed, which exits 5 when they name none or several) against its first parent;
     with --since-approval, a published change is refused instead (exit 5)."""
-    require_v55(ports, "show", team)
     with jj_failures(ports, f"show {a.change}"):
         try:
             change_id, commit = ports.history.resolve_revision(team.repo, a.change)
@@ -66,7 +65,6 @@ def cmd_fix_folder(ports: LandingPorts, team, a):
     prefix of the change nor of its current commit, a line says the folder is on the current commit, which Kong
     reviews again before approving. The next steps printed: save the fix in the folder, `approve <change> <reviewed>
     --with-fix <name>`, then `fold <zone> --fix <name>`, which folds the fix into the squash and removes the folder."""
-    require_v55(ports, "fix-folder", team)
     what = f"fix-folder {a.change}"
     with jj_failures(ports, what):
         change, current = ports.history.current_commit(team.repo, a.change)

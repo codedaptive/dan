@@ -9,7 +9,6 @@ from unittest.mock import call, patch
 
 import pytest
 from dan.landing.api_delta.declarations import api_classify
-from dan.landing.interface_changes.callers import declaration_changed
 from dan.landing.landing.steps import run_steps, step_results, stop_steps
 from dan.landing.main.cli import main
 from dan.landing.runners.jobs import service_jobs
@@ -41,16 +40,6 @@ def test_public_delta_keeps_signature_changes_and_excludes_moves():
         "changed": ["fn changed (src/a.rs)"],
         "added": ["fn fresh (src/b.rs)"],
     }
-
-
-def test_interface_stops_at_body():
-    seed = {"span": "L2-5", "path": "a.rs"}
-
-    def read(path):
-        return ["", "pub fn f(", "a: i32) {", "    body();", "}"]
-
-    assert declaration_changed(seed, {"a.rs": {3}}, read)
-    assert not declaration_changed(seed, {"a.rs": {4}}, read)
 
 
 def test_layout_protects_base_and_ignores_landing_worktrees():
@@ -113,7 +102,7 @@ def test_lab_team_and_record_round_trip():
         '[land]\nenabled=true\n[[lanes]]\nname="a"\npath="src"\nowns=["tests", "src"]\n',
     )
     team = team_type(ports)(manifest)
-    assert team.v55 and team.landing == team.integration == team.exchange == "tip"
+    assert team.landing == team.integration == team.exchange == "tip"
     assert team.zones == {"a": ["src", "tests"]}
     team.save_wo({"wo": "x"})
     ports.files.write_text(team.wo_file("bad"), "{")
@@ -133,7 +122,7 @@ def test_failed_install_restores_existing_plist_and_removes_new_ones(capsys):
     with pytest.raises(SystemExit) as exc:
         cmd_service(ports, team, SimpleNamespace(action="install"))
     assert exc.value.code == 1
-    assert "3 job(s) not installed" in capsys.readouterr().err
+    assert "2 job(s) not installed" in capsys.readouterr().err
     assert ports.files.read_bytes(old) == b"previous"
     assert all(not ports.files.exists(path) for _, _, path, _ in jobs[1:])
     assert not ports.launchd.loaded
@@ -170,14 +159,6 @@ def test_an_interrupted_concurrent_run_stops_each_running_steps_process_group():
     send.assert_called_once_with(running, signal.SIGTERM, group=True)
     assert ports.proc.wait(running) == -signal.SIGTERM
     assert ports.proc.wait(ended) == 0
-
-
-def test_blast_uses_only_added_line_numbers():
-    from dan.landing.interface_changes.callers import plus_lines
-
-    changed = [{"path": "s.rs", "hunks": [{"lines": [{"n": 2, "sign": "+"}, {"n": None, "sign": "-"},
-                                                       {"n": 3, "sign": " "}]}]}]
-    assert plus_lines(changed) == {"s.rs": {2}}
 
 
 @pytest.mark.parametrize("inherited,extra", [("/usr/bin:/bin", []), ("", [""]), ("/x/bin:/usr/bin", ["/x/bin"]),

@@ -38,13 +38,11 @@ def test_sparse_status_preserves_columns_and_ignores_omitted_paths(case, monkeyp
     assert changes.uncommitted(ports, team.wo("work")) == expected
 
 
-@pytest.mark.parametrize("state", ["off", "not-workspace", "queued", "missing", "dirty", "no-reason", "drop-missing"])
+@pytest.mark.parametrize("state", ["not-workspace", "queued", "missing", "dirty", "no-reason", "drop-missing"])
 def test_refusals_keep_live_record_and_never_remove(case, state, monkeypatch):
     team, ports, tree = case
     args = SimpleNamespace(wo="work", force=state == "drop-missing", drop=state in ("no-reason", "drop-missing"),
                            reason=None if state == "no-reason" else "abandoned")
-    if state == "off":
-        team.v55 = False
     if state == "not-workspace":
         team.save_wo(dict(wo="work", tree=str(tree)))
     if state == "queued":

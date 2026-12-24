@@ -18,7 +18,6 @@ def case(shared_files, monkeypatch):
     return team, ports, SimpleNamespace(zone=None, until=None, json=False)
 
 
-@pytest.mark.parametrize("v55", [True, False])
 @pytest.mark.parametrize("zone,until,expected", [
     (None, None, ("4: land/findings 3, sent-back 1", "comment 2, (none) 1, test 1",
                   "comment-false 2, (none) 1, code-wrong 1", "Kong 3, Nagatha 1")),
@@ -27,9 +26,9 @@ def case(shared_files, monkeypatch):
     (None, "2026-11-16T17:40:00+00:00", ("3: land/findings 2, sent-back 1", "comment 2, (none) 1",
                                           "comment-false 2, code-wrong 1", "Kong 3")),
 ])
-def test_counts_filter_each_source_including_closed_and_dropped(case, capsys, v55, zone, until, expected):
+def test_counts_filter_each_source_including_closed_and_dropped(case, capsys, zone, until, expected):
     team, ports, args = case
-    team.v55, args.zone, args.until = v55, zone, until
+    args.zone, args.until = zone, until
     rows = [
         dict(kind="comment", by="Kong", what="Reason: comment-false. x", zone="app", time="2026-11-16T11:40-06:00", state="closed"),
         dict(kind="test", by="Nagatha", what="no tag", zone="app", time="2026-11-16T11:50-06:00", state="dropped"),

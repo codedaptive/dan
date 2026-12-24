@@ -46,7 +46,7 @@ def retired_folder_record(ports: LandingPorts, team: Team, wo: str) -> tuple[dic
     from_retired = not ports.files.exists(live) and ports.files.exists(retired)
     rec = json.loads(ports.files.read_text(retired)) if from_retired else team.wo(wo)
     if "workspace" not in rec:
-        die(ports, f"{wo} is not a request folder: wo-retire removes it")
+        die(ports, f"{wo} is not a request folder: remove its tree with git worktree remove")
     if "removed_by" in rec and from_retired:
         die(ports, f"{wo} was already removed by {rec['removed_by']}")
     return rec, retired if from_retired else None

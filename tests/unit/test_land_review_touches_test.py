@@ -10,15 +10,13 @@ from dan.testing.landing_jobs import isolate
 from land_review_cases import review_ports  # noqa: F401
 
 
-@pytest.mark.parametrize("v55", [False, True])
-def test_docs_do_not_touch(ports, v55):
-    team = SimpleNamespace(v55=v55, c=lambda key, default: default)
+def test_docs_do_not_touch(ports):
+    team = SimpleNamespace(c=lambda key, default: default)
     assert subject.touches_test(ports, team, "/tree", "src/test.py", ["docs/x.md"]) is False
 
 
-@pytest.mark.parametrize("v55", [False, True])
-def test_changed_test_itself_touches(ports, v55):
-    team = SimpleNamespace(v55=v55, c=lambda key, default: default)
+def test_changed_test_itself_touches(ports):
+    team = SimpleNamespace(c=lambda key, default: default)
     assert subject.touches_test(ports, team, "/tree", "tests/unit/a.py", ["tests/unit/a.py"]) is True
 
 

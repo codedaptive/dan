@@ -17,7 +17,7 @@ def ports():
 
 @pytest.fixture
 def team():
-    return SimpleNamespace(v55=True, landing="landing", integration="integration",
+    return SimpleNamespace(landing="landing", integration="integration",
                            repo=Path("repo"), manifest="team.toml", m={})
 
 
@@ -28,9 +28,8 @@ def layer_fakes(monkeypatch):
     return probe
 
 
-def test_change_wins_over_ref_and_feature(ports, monkeypatch, capsys):
+def test_change_wins_over_ref(ports, monkeypatch, capsys):
     class Team:
-        v55 = True
         integration = "integration"
         repo = Path("repo")
         manifest = "team.toml"
@@ -44,29 +43,23 @@ def test_change_wins_over_ref_and_feature(ports, monkeypatch, capsys):
     def unexpected_layers(*args):
         pytest.fail("--change must not call layer_violations directly")
 
-    def unexpected_feature(*args):
-        pytest.fail("--change must not call feature_layer_changes")
-
     monkeypatch.setattr(layers, "layer_violations", unexpected_layers)
-    monkeypatch.setattr(layers, "feature_layer_changes", unexpected_feature)
     change = Mock(return_value=(["a", "b"], "commit123", "change label", []))
     monkeypatch.setattr("dan.landing.review.change_layers.change_layer_changes", change)
     with pytest.raises(SystemExit) as exc:
-        layers.cmd_layers(team, SimpleNamespace(ref="other-ref", feature="F", change="X", json=False), ports=ports)
+        layers.cmd_layers(team, SimpleNamespace(ref="other-ref", change="X", json=False), ports=ports)
     assert exc.value.code == 0
     change.assert_called_once_with(ports, team, "X")
     assert capsys.readouterr().out == "layers: 0 violations at change label (order: a < b)\n"
 
 
-@pytest.mark.parametrize("v55, ref, selected, output", [
-    pytest.param(True, None, "integration", "layers: 0 violations at integration (order: a < b)\n", id="v55-integration"),
-    pytest.param(True, "chosen-ref", "chosen-ref", "layers: 0 violations at chosen-ref (order: a < b)\n", id="explicit"),
-    pytest.param(False, None, "landing", "layers: 0 violations at landing (order: a < b)\n", id="v54-landing"),
+@pytest.mark.parametrize("ref, selected, output", [
+    pytest.param(None, "integration", "layers: 0 violations at integration (order: a < b)\n", id="integration"),
+    pytest.param("chosen-ref", "chosen-ref", "layers: 0 violations at chosen-ref (order: a < b)\n", id="explicit"),
 ])
-def test_layers_selects_ref(ports, team, layer_fakes, capsys, v55, ref, selected, output):
-    team.v55 = v55
+def test_layers_selects_ref(ports, team, layer_fakes, capsys, ref, selected, output):
     with pytest.raises(SystemExit) as exc:
-        layers.cmd_layers(team, SimpleNamespace(ref=ref, feature=None, change=None, json=False), ports=ports)
+        layers.cmd_layers(team, SimpleNamespace(ref=ref, change=None, json=False), ports=ports)
     assert exc.value.code == 0
     layer_fakes.assert_called_once_with(team, selected, ports=ports)
     assert capsys.readouterr().out == output
@@ -76,14 +69,14 @@ def test_change_without_order_reports_commit_and_returns(ports, team, monkeypatc
     monkeypatch.setattr("dan.landing.review.change_layers.change_layer_changes", Mock(return_value=([], "commit123", "label", [])))
     monkeypatch.setattr(layers, "layer_violations", Mock(side_effect=AssertionError("unexpected layer_violations")))
 
-    assert layers.cmd_layers(team, SimpleNamespace(ref=None, feature=None, change="X", json=False), ports=ports) is None
+    assert layers.cmd_layers(team, SimpleNamespace(ref=None, change="X", json=False), ports=ports) is None
     assert capsys.readouterr().out == "no [layers] order in team.toml at commit123: nothing to check\n"
 
 
 def test_without_change_and_order_keeps_existing_message(ports, team, monkeypatch, capsys):
     monkeypatch.setattr(layers, "layer_violations", Mock(return_value=([], [])))
 
-    assert layers.cmd_layers(team, SimpleNamespace(ref=None, feature=None, change=None, json=False), ports=ports) is None
+    assert layers.cmd_layers(team, SimpleNamespace(ref=None, change=None, json=False), ports=ports) is None
     assert capsys.readouterr().out == "no [layers] order in team.toml: nothing to check\n"
 
 

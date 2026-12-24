@@ -20,7 +20,7 @@ from dan.testing.landing_folders import folder_case
 def test_cmd_show_published(history, tmp_path, capsys, case, change, since, code, out):
     ports = folder_case()
     ports.files = LocalFiles()
-    team = SimpleNamespace(v55=True, dir=tmp_path, repo=tmp_path)
+    team = SimpleNamespace(dir=tmp_path, repo=tmp_path)
     ports.history = history
     history.show = Mock(return_value="squash diff\n")
     ports.history_git = Mock(return_value=SimpleNamespace(stdout="member diff\n"))

@@ -79,4 +79,4 @@ def test_withdrawn_fixes_close_on_next_squash_publish(ports, unit, monkeypatch):
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, review_closure, 'FindingsLock', 'close_slow_followups', 'find_finding', 'git', 'load_slow_tests', 'now', 'save_record', 'update_finding')
-    isolate(monkeypatch, subject, 'FindingsLock', 'find_finding', 'load_slow_tests', 'save_record')
+    isolate(monkeypatch, subject, 'FindingsLock', 'save_record')

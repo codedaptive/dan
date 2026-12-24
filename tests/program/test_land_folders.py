@@ -59,7 +59,7 @@ notify = "send {{to}} {{kind}} {{text}}"
     with patch("dan.landing.shared.records.spawn", capture):
         for team, files, messages in [(real, entry.files, sent),
                                       (memory, ports.files, memory.notifications)]:
-            assert team.v55 and team.integration == "integration"
+            assert team.integration == "integration"
             assert team.cfg["enabled"] is True
             assert team.c("absent", 7) == 7
             path = root / "land/wo/ticket.json"

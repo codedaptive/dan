@@ -35,33 +35,20 @@ from dan.landing.landing.drain import cmd_drain_check
 from dan.landing.landing.verdict import cmd_land_verdict
 from dan.landing.positions.guard import cmd_accept_positions
 from dan.landing.positions.sync import cmd_keep_sync
-from dan.landing.publication.backfill import cmd_backfill_wos
-from dan.landing.queue.commands import (
-    cmd_land_cancel,
-    cmd_land_hold,
-    cmd_land_next,
-    cmd_wo_retire,
-)
+from dan.landing.queue.commands import cmd_land_hold
 from dan.landing.queue.display import cmd_queue
-from dan.landing.queue.submit import cmd_land
 from dan.landing.recheck.advance import cmd_queue_run
-from dan.landing.recheck.commands import cmd_land_one, cmd_revert
-from dan.landing.recheck.runner import cmd_recheck_run
 from dan.landing.review.documents import cmd_doc_fix
-from dan.landing.review.features import cmd_feature_done
 from dan.landing.review.filing import cmd_finding
 from dan.landing.review.findings import cmd_finding_drop, cmd_findings
 from dan.landing.review.layers import cmd_layers
-from dan.landing.review.orders import cmd_wo_hold, cmd_wo_tag
+from dan.landing.review.orders import cmd_wo_hold
 from dan.landing.review.reports import cmd_first_time
 from dan.landing.review.reviewed import cmd_reviewed
 from dan.landing.review.validation import cmd_validate_suite
 from dan.landing.runners.service import cmd_service
 from dan.landing.v2_move.migrate import cmd_migrate
-from dan.landing.validation.bisect import cmd_alpha_bisect
 from dan.landing.validation.install import cmd_alpha_install
-from dan.landing.validation.migrate import cmd_migrate_v54
-from dan.landing.validation.promotion import cmd_promote
 from dan.landing.validation.reservations import cmd_host_release, cmd_host_reserve
 from dan.landing.validation.runner import cmd_validate_run
 from dan.landing.wo_trees.cut import cmd_wo_cut
@@ -83,19 +70,12 @@ def commands(ports):
     return {
         "wo-cut": partial(cmd_wo_cut, ports),
         "wo-pull": partial(cmd_wo_pull, ports),
-        "land": partial(cmd_land, ports=ports),
         "queue": partial(cmd_queue, ports=ports),
         "queue-run": partial(cmd_queue_run, ports=ports),
-        "recheck-run": partial(cmd_recheck_run, ports=ports),
-        "land-one": partial(cmd_land_one, ports=ports),
         "land-hold": partial(cmd_land_hold, ports=ports),
-        "land-next": partial(cmd_land_next, ports=ports),
-        "wo-tag": partial(cmd_wo_tag, ports=ports),
-        "feature-done": partial(cmd_feature_done, ports=ports),
         "finding": partial(cmd_finding, ports=ports),
         "findings": partial(cmd_findings, ports=ports),
         "findings-count": partial(cmd_findings_count, ports),
-        "backfill-wos": partial(cmd_backfill_wos, ports),
         "tool-check": partial(cmd_tool_check, ports),
         "layout": partial(cmd_layout, ports),
         "g7-check": partial(cmd_g7_check, ports),
@@ -105,8 +85,6 @@ def commands(ports):
         "doc-fix": partial(cmd_doc_fix, ports=ports),
         "first-time": partial(cmd_first_time, ports=ports),
         "layers": partial(cmd_layers, ports=ports),
-        "land-cancel": partial(cmd_land_cancel, ports=ports),
-        "wo-retire": partial(cmd_wo_retire, ports=ports),
         "wo-hold": partial(cmd_wo_hold, ports=ports),
         "folder-remove": partial(native_errors, (FileError, ProcessError), cmd_folder_remove, ports),
         "folder-widen": partial(cmd_folder_widen, ports),
@@ -127,7 +105,6 @@ def commands(ports):
         "land-verdict": partial(cmd_land_verdict, ports),
         "g7-run": partial(cmd_g7_run, ports),
         "back-out": partial(cmd_back_out, ports),
-        "revert": partial(cmd_revert, ports=ports),
         "install-hook": partial(cmd_install_hook, ports),
         "ensure-ccwuji": partial(native_errors, (FileError, ProcessError), cmd_ensure_ccwuji, ports),
         "accept-positions": partial(cmd_accept_positions, ports),
@@ -137,13 +114,10 @@ def commands(ports):
         "docs-review-count": partial(cmd_docs_review_count, ports),
         "docs-land": partial(cmd_docs_land, ports),
         "alpha-install": partial(native_errors, (ProcessError, TextError), cmd_alpha_install, ports),
-        "alpha-bisect": partial(native_errors, (ProcessError, TextError), cmd_alpha_bisect, ports),
         "host-reserve": partial(native_errors, (ProcessError, TextError), cmd_host_reserve, ports),
         "host-release": partial(native_errors, (ProcessError, TextError), cmd_host_release, ports),
         "validate-run": partial(native_errors, (ProcessError, TextError), cmd_validate_run, ports),
-        "promote": partial(native_errors, (ProcessError, TextError), cmd_promote, ports),
         "migrate": partial(cmd_migrate, ports),
         "service": partial(cmd_service, ports),
         "validate-suite": partial(cmd_validate_suite, ports=ports),
-        "migrate-v54": partial(native_errors, (ProcessError, TextError), cmd_migrate_v54, ports),
     }

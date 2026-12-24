@@ -28,7 +28,7 @@ STEP = "tests land (lib/dan/landing)"
 def land_case():
     ports = folder_case(here=Path("/bin"))
     team = RequestTeam(ports)
-    team.m = {"land": {"v55": True, "jin": 0, "seed_index": False}, "env": {"TMPDIR": "/tmp"}}
+    team.m = {"land": {"enabled": True, "jin": 0, "seed_index": False}, "env": {"TMPDIR": "/tmp"}}
     ports.serial_results = serial_results
     folder = team.root / INTEGRATION_FOLDER
     ports.files.ensure_folder(folder)

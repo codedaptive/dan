@@ -14,7 +14,7 @@ from dan.ports.team import LandingTeam as Team
 
 
 def cut_task(ports: LandingPorts, team: Team, wo: str, goal: str | None, done: str | None) -> tuple[str, str, bool]:
-    """The goal and done a [land] v55 cut keeps in its record (SPEC v5.5 §4 step 1), and whether the live record
+    """The goal and done a cut keeps in its record (SPEC v5.5 §4 step 1), and whether the live record
     already holds both, so the cut is the same request cut again. A value given (not blank) is kept exactly as given;
     a missing or blank one comes from the request's earlier record (the live one, else the <wo>.retired.json a join
     leaves, read only when needed), and only when that record holds both. One that neither gives refuses the
@@ -42,7 +42,7 @@ def cut_task(ports: LandingPorts, team: Team, wo: str, goal: str | None, done: s
 
 
 def cut_zone(ports: LandingPorts, team: Team, zone: str, wo: str, staff_as_orc: bool, recut: bool = False) -> str:
-    """The zone a new work order is cut in; refuses an unknown zone and a work order that exists. A recut (a v55
+    """The zone a new work order is cut in; refuses an unknown zone and a work order that exists. A recut (a
     request whose live record already holds its goal and done, cut again: SPEC v5.5 §4 step 1) passes only when the
     live record's own zone is the zone cut and its request folder there is gone, so a cut never writes over the record
     of a request whose folder is still there, nor moves a request to another zone."""
@@ -58,13 +58,9 @@ def cut_zone(ports: LandingPorts, team: Team, zone: str, wo: str, staff_as_orc: 
 
 
 def cmd_wo_cut(ports: LandingPorts, team, a):
-    """Off [land] v55, a git worktree and branch; on, a ccwuji request folder (§3) whose record keeps the request's
-    goal and done (§4 step 1: cut_task, which refuses a cut without them before anything is made; a staff session's
+    """A ccwuji request folder (§3) whose record keeps the request's goal and done (§4 step 1: cut_task, which refuses a cut without them before anything is made; a staff session's
     cut needs neither and keeps those given). Prints the path, its only stdout."""
     staff_as_orc = getattr(a, "staff_as_orc", False)
-    if not team.v55:
-        wo_cut_git(ports, team, a.zone, a.wo, staff_as_orc)
-        return
     partners = getattr(a, "with_", None)
     goal, done, recut = getattr(a, "goal", None), getattr(a, "done", None), False
     if not staff_as_orc:
@@ -133,7 +129,7 @@ def clear_stale_branch(ports: LandingPorts, team, branch: str, wo: str, path: Pa
         die(
             ports,
             f"branch {branch} exists with {'a tree at ' + str(path) if ports.files.exists(path) else 'commits of its own'} and no "
-            f"work order record; retire or rename it first (codeteam-land {team.manifest} wo-retire {wo}).",
+            f"work order record; rename the branch first (git branch -m).",
         )
     git(ports, team.repo, "update-ref", f"refs/archive/wo/{wo}", tip)
     git(ports, team.repo, "worktree", "prune", check=False)

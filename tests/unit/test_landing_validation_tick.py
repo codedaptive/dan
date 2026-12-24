@@ -1,5 +1,5 @@
 # codechi:test rit
-"""Stage 7 skips, load-failure sorting, and rerun inputs."""
+"""Skipped runs, load-failure sorting, and rerun inputs."""
 import json
 import shlex
 from pathlib import Path
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
-from dan.landing.validation import check, history, promotion, runner, validate
+from dan.landing.validation import check, history, runner, validate
 from dan.landing.validation.remote_check import REMOTE_CHECK
 from dan.testing.landing_jobs import isolate
 from dan.testing.validation import validation_inputs
@@ -19,40 +19,31 @@ def test_stage6_load_counts_as_pass():
     assert history.stage6_passed([row], 'C') is True
 
 
-@pytest.mark.parametrize('v55', [False, True])
 @pytest.mark.parametrize('last_pass,expected', [('P', ({'host': 'remote', 'path': '/clone'}, 'C')), (None, None)])
-def test_reserved_host_holds_only_a_needed_run(v55, last_pass, expected):
+def test_reserved_host_holds_only_a_needed_run(last_pass, expected):
     # Rule 5 (SPEC v5.5 Stage 7 step 1): a commit that needs no run neither runs nor waits, a reserved host included.
     tier = {'host': 'remote', 'path': '/clone'}
-    ports = validation_inputs(halted=lambda _: False, runner_unmoved=lambda *_: False, move_tip=lambda _: None,
-                              stage_rows=lambda *_: [], unchanged_since_pass=lambda *_: last_pass)
+    ports = validation_inputs(halted=lambda _: False, unchanged_since_pass=lambda *_: last_pass)
     team = RequestTeam(ports)
-    team.v55 = v55
     with patch.object(runner, 'stage6_target', return_value='C'), patch.object(runner, 'alpha_cfg', return_value=tier), \
             patch.object(runner, 'validation_rows', return_value=[]), patch.object(runner, 'validate_due', return_value=True), \
             patch.object(runner, 'host_reserved', return_value={'by': 'other', 'until': '0'}):
         assert runner.due_validation(ports, team) == expected
 
 
-@pytest.mark.parametrize('v55', [False, True])
-def test_skip_precedes_stage_admission_and_promotes(v55):
+def test_skip_precedes_stage_admission():
     ports = validation_inputs(unchanged_since_pass=lambda *_: 'P')
     team = RequestTeam(ports)
-    team.v55 = v55
     row = {'commit': 'C', 'result': 'pass', 'skipped': True, 'last_pass': 'P', 'tests': []}
     ports.skip_validation = Mock(return_value=row)
     with patch.object(runner, 'stage_admit', side_effect=AssertionError('admission called')), \
-            patch.object(runner, 'validate_one', side_effect=AssertionError('suite called')), \
-            patch.object(runner, 'promote_validated') as promote:
+            patch.object(runner, 'validate_one', side_effect=AssertionError('suite called')):
         assert runner.run_validation_tick(ports, team, {'local': True}, 'C') == (row, None)
-    promote.assert_called_once_with(ports, team, 'C', row)
 
 
-@pytest.mark.parametrize('v55', [False, True])
-def test_validate_one_sorts_before_recording_and_excludes_load_findings(v55):
+def test_validate_one_sorts_before_recording_and_excludes_load_findings():
     ports = validation_inputs(runs_ccjin=lambda _: False, bisect_blame=lambda *_: None)
     team = RequestTeam(ports)
-    team.v55 = team.lab = v55
     tier = {'local': True}
     tests = [{'name': 'a', 'result': 'fail', 'seconds': 2}]
 
@@ -117,17 +108,6 @@ def test_remote_check_uses_distinct_log_before_suite():
     assert not any('$h.log' in line for line in live)
 
 
-def test_v54_promotion_accepts_load_row():
-    team = SimpleNamespace(v55=False, lab=True, landing='C', repo=Path('/fake'), m={'base': 'main'})
-    rows = [{'commit': 'C', 'result': 'pass', 'tests': [{'name': 'a', 'result': 'load'}], 'counted_as_passed': True}]
-    ports = validation_inputs(move_tip=lambda _: None, stage_rows=lambda *_: rows, set_inner_commits=lambda _: [],
-                              all_findings=lambda _: [], read_landing_rows=lambda _: [], out=lambda *_: 'main')
-    with patch.object(promotion, 'validation_rows', return_value=rows), \
-            patch.object(promotion, 'ancestry', return_value=lambda a, b: True):
-        promotion.check_promotion(ports, team, 'C')
-        assert promotion.promotion_target(ports, team) == 'C'
-
-
 @pytest.mark.parametrize('rows,target,expected', [
     ([{'commit': 'old', 'result': 'unproven'}], 'old', False),
     ([{'commit': 'old', 'result': 'unproven'}], 'new', True),
@@ -139,7 +119,5 @@ def test_validate_due_unproven(rows, target, expected):
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, check, 'git', 'now')
-    isolate(monkeypatch, history, 'read_landing_rows')
-    isolate(monkeypatch, promotion, 'all_findings', 'git', 'move_tip', 'now', 'out', 'read_landing_rows', 'set_inner_commits')
-    isolate(monkeypatch, runner, 'halted', 'move_tip', 'runner_unmoved', 'skip_validation', 'unchanged_since_pass')
+    isolate(monkeypatch, runner, 'halted', 'skip_validation', 'unchanged_since_pass')
     isolate(monkeypatch, validate, 'bisect_blame', 'sort_failures')

@@ -12,7 +12,6 @@ still runs.
 
 from __future__ import annotations
 
-from dan.landing.folders.guards import require_v55
 from dan.landing.hook.attributes import cmd_install_hook, guarded_refs
 from dan.landing.landing.workspace import Lock
 from dan.landing.recheck.commands import argparse_ns
@@ -21,7 +20,6 @@ from dan.ports.landing import LandingPorts
 
 
 def cmd_keep_sync(ports: LandingPorts, team, a):
-    require_v55(ports, "keep-sync", team)
     b = a.branch
     if git(ports, team.repo, "check-ref-format", "--branch", b, check=False).returncode:
         die(ports, f"keep-sync: {b!r} is not a branch name")

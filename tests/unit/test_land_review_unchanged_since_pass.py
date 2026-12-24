@@ -10,7 +10,6 @@ from dan.testing.landing_jobs import isolate
 from land_review_cases import review_ports  # noqa: F401
 
 
-@pytest.mark.parametrize("v55", [False, True])
 @pytest.mark.parametrize(
     "files,expected",
     [
@@ -21,8 +20,8 @@ from land_review_cases import review_ports  # noqa: F401
         (None, None),
     ],
 )
-def test_file_classification(ports, v55, files, expected):
-    team = SimpleNamespace(v55=v55, c=lambda key, default: default)
+def test_file_classification(ports, files, expected):
+    team = SimpleNamespace(c=lambda key, default: default)
     rows = [{"commit": "P", "result": "pass", "tests": []}]
     with (
         patch.object(subject, "changed_since", return_value=files, create=True),

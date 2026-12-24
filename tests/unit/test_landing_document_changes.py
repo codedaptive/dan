@@ -95,12 +95,8 @@ def test_review_move_owes_only_integration(shared_files, group):
         assert rec["no_build"].endswith("at Stage 6")
 
 
-@pytest.mark.parametrize("attributes,expected", [({"v55": True}, True), ({}, True), ({"v55": False}, False),
-                                                  ({"v55": 1}, False)])
-def test_doc_facts_exclude_moves_and_separate_crew_from_code(shared_files, monkeypatch, attributes, expected):
+def test_doc_facts_exclude_moves_and_separate_crew_from_code(shared_files, monkeypatch):
     team, ports = review_case(shared_files)
-    del team.v55
-    vars(team).update(attributes)
     paths = ["src/a.py", "tests/moved.py", "docs/design/SPEC-x.md", "roles/a.md", "rules/global.md"]
     move = {"path": "tests/moved.py", "group": "integration"}
     rec = {"tree": team.repo, "wo": "w", "branch": "work", "tip": "old"}
@@ -114,7 +110,7 @@ def test_doc_facts_exclude_moves_and_separate_crew_from_code(shared_files, monke
     monkeypatch.setattr(documents, "diff_test_moves", Mock(return_value=([move], paths[:1])))
     monkeypatch.setattr(documents, "outside_walls", Mock(return_value=[]))
     written, facts = documents.doc_fix_facts(team, rec, {"GIT_INDEX_FILE": "scratch"}, ports=ports)
-    assert written == "snapshot" and facts["on_branch"] and facts["v55"] is expected
+    assert written == "snapshot" and facts["on_branch"]
     assert facts["code"] == ["src/a.py", "roles/a.md"] and facts["moves"] == [move]
     assert facts["crew"] == ["docs/design/SPEC-x.md", "rules/global.md"]
 

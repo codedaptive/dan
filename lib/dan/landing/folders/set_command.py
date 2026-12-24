@@ -3,7 +3,6 @@ from __future__ import annotations
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.folders.membership as folders_membership
 import dan.landing.folders.sets as folders_sets
-from dan.landing.folders.guards import require_v55
 from dan.landing.land_files import (
     SETS_FILE,
 )
@@ -25,7 +24,6 @@ def cmd_set(ports: LandingPorts, team, a):
     live request records off their partners, held ones too, before SETS_FILE changes (release_set_folders); when a
     release conflicts, that request keeps its partners, the set is still ended or named, and the command exits 3
     naming the requests (§17 step 8)."""
-    require_v55(ports, "set", team)
     if a.end:
         if a.members:
             die(ports, f"set {a.name} --end takes no members", CONFLICT)

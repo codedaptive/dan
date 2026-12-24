@@ -2,8 +2,6 @@ import shlex
 from collections.abc import Iterable
 from pathlib import Path
 
-from dan.landing.landing.workspace import default_check
-from dan.landing.shared.commands import run
 from dan.landing.shared.slot_run import SlotRun
 from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
 from dan.paths.is_test_name import is_test_name
@@ -20,40 +18,6 @@ def make_has_check(returncode: int, stderr: str) -> bool:
 
 def has_zone_check(check_cmd: str, make_check: bool) -> bool:
     return bool(check_cmd) or make_check
-
-
-def zone_check_steps(zone_dirs: dict[str, list[str]], zones: Iterable[str], zone_tool: str,
-                     check_cmd: str) -> list[tuple[str, str]]:
-    steps, emitted = [], set()
-    for zone in zones:
-        for folder in zone_dirs.get(zone, []):
-            if folder in emitted:
-                continue
-            emitted.add(folder)
-            # Enable checks despite team_env's test default and pin the command so inherited values cannot select it.
-            steps.append((f"compile {zone} ({folder})",
-                          f"ZONE_CHECK=1 ZONE_CHECK_CMD={shlex.quote(check_cmd)} "
-                          f"{shlex.quote(zone_tool)} check {shlex.quote(folder)}"))
-    return steps
-
-
-def compile_steps(team, tree: str | Path, zones: Iterable[str], *, ports: LandingPorts) -> list[tuple[str, str]]:
-    steps = []
-    check = team.c("check", None)
-    if check != "":
-        slot = ports.check_slot_steps(team, tree, zones)
-        if slot is not None:
-            steps.extend(slot)
-        else:
-            check = default_check(ports, team, tree) if check is None else check
-            if check:
-                steps.append(("type check", check))
-    gates = team.c("gates", None)
-    if gates is None and run(ports, tree, "make", "-n", "check-gates", check=False).returncode == 0:
-        gates = "make --no-print-directory check-gates BASE={integration}"
-    if gates:
-        steps.append(("repo gates", gates.replace("{integration}", team.integration).replace("{target}", team.integration)))
-    return steps
 
 
 def _repo_pytest_files(path: Path, ports: LandingPorts) -> Iterable[str]:

@@ -6,7 +6,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from dan.landing.checks.proof import gate, result_ids
-from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.guards import jj_failures
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
@@ -19,7 +19,6 @@ from dan.ports.team import LandingTeam as Team
 
 
 def cmd_zit(ports: LandingPorts, team, a):
-    require_v55(ports, "zit", team)
     folder = existing_zone_folder(ports, team, "zit", a.zone)
     record = ports.zone_set(team, a.zone)
     partners = [member["zone"] for member in record["members"] if member["zone"] != a.zone] if record else []

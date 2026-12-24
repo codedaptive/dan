@@ -57,7 +57,6 @@ def review_ports(shared_files):
         runs_ccjin=lambda team: False,
         finding_receipt=lambda team, args: {},
         FindingsLock=lambda team: nullcontext(),
-        require_v55=Mock(),
         tier_host=lambda tier: tier.get("shell"),
         stage6_passed=lambda rows, commit: any(row["commit"] == commit and row["result"] == "pass" for row in rows),
         **{

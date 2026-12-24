@@ -16,11 +16,11 @@ from dan.zone.storage import is_file
 
 def retry_gates_open(ports: LandingPorts, team: Team) -> bool:
     """Whether a queue-run pass retries the recorded zone moves (retry_zone_moves) before it takes the landing lock:
-    a [land] v55 team, no restart pending, and integration and base where this tool recorded them (current_positions
+    no restart pending, and integration and base where this tool recorded them (current_positions
     equal to POSITIONS_FILE's refs), or no POSITIONS_FILE yet. An unreadable record is a mismatch. It only reads: the
     notice, STOPPED_FILE and a first run's record stay with positions_hold under the lock, since writing them here
     could see a publish between its move of base and its record_positions and stop the queue for nothing."""
-    if not team.v55 or ports.files.exists(team.dir / "restart" / "queue-run.json"):
+    if ports.files.exists(team.dir / "restart" / "queue-run.json"):
         return False
     path = team.dir / POSITIONS_FILE
     return not ports.files.exists(path) or current_positions(ports, team) == recorded_positions(ports, path)
@@ -43,7 +43,7 @@ def retry_zone_moves(ports: LandingPorts, team: Team) -> None:
     zones are the record's keys as moves_record reads them, so a record that is not a JSON object retries with no zones:
     a pass whose checks pass removes it, and one where the library refuses leaves it for the next pass."""
     path = team.dir / MOVES_FILE
-    if not team.v55 or not is_file(path, ports=ports):
+    if not is_file(path, ports=ports):
         return
     try:
         rows = published_rows(ports, team)

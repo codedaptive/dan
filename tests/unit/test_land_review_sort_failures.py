@@ -12,9 +12,8 @@ from dan.testing.landing_jobs import isolate
 from land_review_cases import review_ports  # noqa: F401
 
 
-@pytest.mark.parametrize("v55", [False, True])
-def test_history_failure_becomes_load_and_run_passes(ports, tmp_path, v55):
-    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, v55=v55, notify=Mock())
+def test_history_failure_becomes_load_and_run_passes(ports, tmp_path):
+    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, notify=Mock())
     row = {"result": "fail", "seconds": 20, "tests": [{"name": "a", "result": "fail", "seconds": 7}]}
     history = [{"commit": "P", "result": "pass", "tests": [{"name": "a", "result": "pass"}]}]
     with (
@@ -66,7 +65,6 @@ def test_history_failure_becomes_load_and_run_passes(ports, tmp_path, v55):
     assert any(line["kind"] == "run counted as passed" and line["tests"] == ["a"] for line in lines)
 
 
-@pytest.mark.parametrize("v55", [False, True])
 @pytest.mark.parametrize(
     "rerun,result,rule,kind",
     [("pass", "load", 2, "load failure"), ("fail", "fail", None, "real failure"), (None, "fail", None, "real failure")],
@@ -76,8 +74,8 @@ def test_history_failure_becomes_load_and_run_passes(ports, tmp_path, v55):
 @pytest.mark.parametrize(
     "history", [[], [{"commit": "P", "result": "pass", "tests": [{"name": "a", "result": "pass"}]}]]
 )
-def test_no_history_rerun_result_and_log(ports, tmp_path, v55, rerun, result, rule, kind, history):
-    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, v55=v55, notify=Mock())
+def test_no_history_rerun_result_and_log(ports, tmp_path, rerun, result, rule, kind, history):
+    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, notify=Mock())
     row = {"result": "fail", "seconds": 20, "tests": [{"name": "a", "result": "fail", "seconds": 7}]}
     with (
         patch.object(ports, "validation_rows", return_value=history),
@@ -100,9 +98,8 @@ def test_no_history_rerun_result_and_log(ports, tmp_path, v55, rerun, result, ru
         assert line["reason"].startswith("rule 2:") and "SPEC v5.5 Stage 7 step 5" in line["reason"]
 
 
-@pytest.mark.parametrize("v55", [False, True])
-def test_touched_history_reruns_and_mixed_results_stay_failed(ports, tmp_path, v55):
-    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, v55=v55, notify=Mock())
+def test_touched_history_reruns_and_mixed_results_stay_failed(ports, tmp_path):
+    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, notify=Mock())
     row = {
         "result": "fail",
         "seconds": 20,
@@ -125,9 +122,8 @@ def test_touched_history_reruns_and_mixed_results_stay_failed(ports, tmp_path, v
     assert not row.get("counted_as_passed", False)
 
 
-@pytest.mark.parametrize("v55", [False, True])
-def test_suite_is_never_sorted(ports, tmp_path, v55):
-    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, v55=v55, notify=Mock())
+def test_suite_is_never_sorted(ports, tmp_path):
+    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, notify=Mock())
     row = {"result": "fail", "seconds": 20, "tests": [{"name": "suite", "result": "fail", "seconds": 7}]}
     with (
         patch.object(ports, "now", return_value="now"),
@@ -140,9 +136,8 @@ def test_suite_is_never_sorted(ports, tmp_path, v55):
     assert row["tests"][0]["result"] == "fail"
 
 
-@pytest.mark.parametrize("v55", [False, True])
-def test_third_sorted_load_requests_fix(ports, tmp_path, v55):
-    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, v55=v55, notify=Mock(), c=lambda key, default: default)
+def test_third_sorted_load_requests_fix(ports, tmp_path):
+    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, notify=Mock(), c=lambda key, default: default)
     log = tmp_path / "load-failures.jsonl"
     ports.files.write_text(log, '{"kind":"load failure","test":"a"}\n{"kind":"load failure","test":"a"}\n')
     row = {"result": "fail", "seconds": 20, "tests": [{"name": "a", "result": "fail", "seconds": 7}]}
@@ -160,9 +155,8 @@ def test_third_sorted_load_requests_fix(ports, tmp_path, v55):
     assert any(json.loads(line)["kind"] == "fix request" for line in ports.files.read_text(log).splitlines())
 
 
-@pytest.mark.parametrize("v55", [False, True])
-def test_unrunnable_tier_is_real_without_check(ports, tmp_path, v55):
-    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, v55=v55, notify=Mock())
+def test_unrunnable_tier_is_real_without_check(ports, tmp_path):
+    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, notify=Mock())
     row = {"result": "fail", "seconds": 20, "tests": [{"name": "a", "result": "fail", "seconds": 7}]}
     with (
         patch.object(ports, "validation_rows", return_value=[]),

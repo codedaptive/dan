@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.landing.runners.jobs import service_jobs, service_plist
-from dan.landing.validation import bisect, checkout, disk, install, restarts, runner, services
+from dan.landing.validation import checkout, disk, install, restarts, runner, services
 from dan.testing.validation import validation_inputs
 from landing_cases import memory
 
@@ -19,11 +19,11 @@ def team():
                            notify=Mock(), c=lambda key, default: default)
 
 
-def test_three_runner_jobs_use_checkout_and_home(team):
+def test_runner_jobs_use_checkout_and_home(team):
     ports = memory()
     jobs = service_jobs(ports, team)
-    assert [job[1] for job in jobs] == ["queue-run", "recheck-run", "validate-run"]
-    for (label, command, path, log), role in zip(jobs, ["land", "recheck", "validate"], strict=True):
+    assert [job[1] for job in jobs] == ["queue-run", "validate-run"]
+    for (label, command, path, log), role in zip(jobs, ["land", "validate"], strict=True):
         assert label == f"com.codeteam.codeteam-{role}.demo"
         assert path == ports.files.home / "Library/LaunchAgents" / f"{label}.plist"
         assert log == team.dir / f"{command}.log"
@@ -33,30 +33,6 @@ def test_three_runner_jobs_use_checkout_and_home(team):
         assert plist["EnvironmentVariables"]["PATH"] == (
             "/repo/bin:/repo/v2/bin:/home/user/.cargo/bin:/opt/homebrew/bin:/home/user/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         )
-
-
-@pytest.mark.parametrize("local,present", [(False, False), (False, True), (True, True)])
-def test_only_own_program_refreshes_lanes_and_build_queue(team, local, present, monkeypatch):
-    ports = validation_inputs(buildq_dir=Mock(return_value=Path("/queue")), program_modules=Mock(return_value=set()))
-    if not local:
-        team.repo = Path("/fork")
-    if present:
-        ports.files.ensure_folder(team.repo / "bin")
-        ports.files.write_text(team.repo / "bin/codeteam-land", "")
-    monkeypatch.setattr(checkout, "out", Mock(return_value="lib/dan/buildq/runner.py"))
-    effects = {}
-    for name in ("refresh_team_lanes", "request_runner_restarts", "restart_repo_loops", "request_buildq_restart"):
-        effects[name] = Mock()
-        monkeypatch.setattr(checkout, name, effects[name])
-    checkout.after_promote(ports, team, "old", "tip")
-    assert effects["refresh_team_lanes"].called == local
-    if local:
-        effects["request_buildq_restart"].assert_called_once_with(
-            ports, Path("/queue"), "tip", ["lib/dan/buildq/runner.py"])
-    else:
-        effects["request_buildq_restart"].assert_not_called()
-    assert effects["request_runner_restarts"].called == present
-    assert effects["restart_repo_loops"].called == present
 
 
 def test_restarts_follow_program_and_manifest_changes(team, monkeypatch):
@@ -101,7 +77,7 @@ def test_failed_checkout_restores_index_and_kept_content(team, monkeypatch):
 
 
 def test_missing_manifest_does_not_prevent_other_restart_requests(team):
-    jobs = [(Path("/gone"), "recheck-run"), (team.manifest, "queue-run"), (Path("/other"), "validate-run")]
+    jobs = [(Path("/gone"), "queue-run"), (team.manifest, "queue-run"), (Path("/other"), "validate-run")]
     ports = validation_inputs(runner_jobs=Mock(return_value=jobs),
                               team=Mock(side_effect=[OSError("gone"), team]))
     services.request_runner_restarts(ports, team, "tip", {team.manifest, Path("/gone")})
@@ -109,20 +85,6 @@ def test_missing_manifest_does_not_prevent_other_restart_requests(team):
     assert ports.team.call_count == 2
     assert json.loads(ports.files.read_text(team.dir / "restart/queue-run.json"))["tip"] == "tip"
     assert not ports.files.exists(team.dir / "restart/validate-run.json")
-
-
-@pytest.mark.parametrize("fault", [False, True])
-def test_lane_refresh_reports_each_failure(team, fault):
-    refresh = Mock(return_value=["one", "two"])
-    if fault:
-        refresh.side_effect = ValueError("unreadable")
-    ports = validation_inputs(refresh_lanes=refresh)
-    services.refresh_team_lanes(ports, team, ["teams/demo.toml"], "tip")
-    notes = [call.args[-1] for call in team.notify.call_args_list]
-    if fault:
-        assert len(notes) == 1 and "unreadable" in notes[0]
-    else:
-        assert notes == ["one", "two"]
 
 
 @pytest.mark.parametrize("free,clean,after", [(None, False, None), (60, False, None), (59, True, 65), (1, True, None)])
@@ -175,27 +137,6 @@ def test_clone_lock_covers_work_and_releases_on_error(team, command, monkeypatch
     ports.files.unlock(token)
 
 
-def test_bisect_confirms_without_recording_validation(team, monkeypatch, capsys):
-    ports = validation_inputs()
-    monkeypatch.setattr(bisect, "alpha_cfg", Mock(return_value={"local": True}))
-    monkeypatch.setattr(bisect, "landings", Mock(return_value=[("good", "a", "A"), ("bad", "b", "B")]))
-    monkeypatch.setattr(bisect, "validation_rows", Mock(return_value=[]))
-    monkeypatch.setattr(bisect, "bisect_landing", Mock(return_value=1))
-    monkeypatch.setattr(bisect, "out", Mock(return_value="code.py"))
-    probes = []
-
-    def check(p, t, tier, commit, group):
-        assert_held(p, t)
-        probes.append(commit)
-        return {"result": "pass" if commit == "good" else "fail"}
-
-    monkeypatch.setattr(bisect, "check_at", check)
-    bisect.cmd_alpha_bisect(ports, team, SimpleNamespace(hash="bad"))
-    assert probes == ["bad", "good"] and team.notify.call_count == 2
-    assert "culprit: b at bad (zone B)" in capsys.readouterr().out
-    assert not list(ports.files.glob(team.dir, "*.jsonl"))
-
-
 def test_drop_stale_tracking_refs_without_dereferencing_head(team, monkeypatch):
     from dan.landing.validation import check
     from dan.model.process import Result
@@ -213,36 +154,11 @@ def test_drop_stale_tracking_refs_without_dereferencing_head(team, monkeypatch):
     assert invocation.stdin == refs.encode()
 
 
-@pytest.mark.parametrize("request_hash", [None, "saved", "other"])
-def test_pending_promotion_refuses_a_different_hash(team, monkeypatch, request_hash, capsys):
-    from dan.landing.validation import promotion
-
-    team.v55 = False
-    ports = validation_inputs(commit_of=lambda repo, h: h)
-    path = team.dir / "promote.json"
-    old = json.dumps(dict(C="saved", old_integration="old"))
-    ports.files.write_text(path, old)
-    finish = Mock(return_value="saved")
-    monkeypatch.setattr(promotion, "stage7", finish)
-    args = SimpleNamespace(hash=request_hash)
-    if request_hash == "other":
-        with pytest.raises(SystemExit) as exc:
-            promotion.cmd_promote(ports, team, args)
-        assert exc.value.code == 5
-        message = capsys.readouterr().err
-        assert all(word in message for word in (str(path), "saved", "other", "old"))
-        assert ports.files.read_text(path) == old
-        finish.assert_not_called()
-    else:
-        assert promotion.cmd_promote(ports, team, args) == "saved"
-        finish.assert_called_once_with(ports, team, "saved")
-
-
 @pytest.mark.parametrize("repo,expected", [("/fork", {"mortar"}), ("/production", {"main", "fork"})])
 def test_restarts_follow_executable_even_for_external_manifests(team, repo, expected):
     team.repo = Path(repo)
     programs = {"main": "/production", "fork": "/production", "mortar": "/fork"}
-    commands = ("queue-run", "recheck-run", "validate-run")
+    commands = ("queue-run", "validate-run")
 
     def jobs(root, agents):
         assert root == team.repo

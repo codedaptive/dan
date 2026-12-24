@@ -6,7 +6,7 @@ from dan.timefmt.intervals import test_run_s
 def queue_fields(result: dict) -> dict:
     """A step result's "queued" (its build-queue wait, D433), "ran" (zone-tool's run, R-26), "build" (the build
     within that run, D585), and "start" and "end" (epoch seconds, D564), each only when the result has it; a value
-    of 0 is kept. Stage 2 rows (stage2_record) and recheck rows (integration_result) carry them all."""
+    of 0 is kept. stage2_record's rows carry them all."""
     return {key: result[key] for key in ("queued", "ran", "build", "start", "end", "verdict")
             if result.get(key) is not None}
 
@@ -51,7 +51,7 @@ def is_test_step(name: str) -> bool:
 def slow_tests_flag(rows: list[dict]) -> dict | None:
     """The flag when the test steps ran over SLOW_TESTS_LIMIT_S, with every test step slowest first; else None
     (R-26). Their run time is the union of their run intervals (test_run_s, D564): steps side by side count once and
-    serial steps add. Takes Stage 2 rows ("step") and recheck rows ("name"). A step's build is not counted
+    serial steps add. Takes rows naming their step as "step" or "name". A step's build is not counted
     (step_run_seconds); a row that carries it shows it apart as "build_s" (D585)."""
     total = test_run_s(rows, is_test_step, step_run_seconds)
     if total <= SLOW_TESTS_LIMIT_S:

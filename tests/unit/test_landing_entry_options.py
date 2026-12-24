@@ -1,12 +1,10 @@
 # codechi:test zit
 """The packaged parser and manifest reader own argument and default handling."""
-from types import SimpleNamespace
 from contextlib import nullcontext
 from unittest.mock import Mock
 import pytest
 from dan.landing.main.cli import main, parser
 from dan.landing.shared.records import team_type
-from dan.landing.positions.guard import record_positions, positions_hold
 from dan.paths.queue import queue_path
 from landing_cases import memory
 
@@ -58,7 +56,6 @@ def test_missing_review_arguments_fail_before_dispatch(argv, option, capsys):
 
 @pytest.mark.parametrize("argv,error", [
     pytest.param(["land", "wo"], "invalid choice", id="land"),
-    pytest.param(["queue-run"], "invalid choice", id="queue-run"),
     pytest.param(["recheck-run"], "invalid choice", id="recheck-run"),
     pytest.param(["land-one", "wo"], "invalid choice", id="land-one"),
     pytest.param(["land-next", "wo"], "invalid choice", id="land-next"),
@@ -68,10 +65,11 @@ def test_missing_review_arguments_fail_before_dispatch(argv, option, capsys):
     pytest.param(["promote", "abc"], "invalid choice", id="promote"),
     pytest.param(["migrate-v54"], "invalid choice", id="migrate-v54"),
     pytest.param(["alpha-bisect", "abc"], "invalid choice", id="alpha-bisect"),
-    pytest.param(["validate-suite"], "invalid choice", id="validate-suite"),
     pytest.param(["queue", "--waiting-on", "name"], "unrecognized arguments", id="queue-waiting-on"),
     pytest.param(["queue"], None, id="queue"),
     pytest.param(["validate-run"], None, id="validate-run"),
+    pytest.param(["queue-run"], None, id="queue-run"),
+    pytest.param(["validate-suite"], None, id="validate-suite"),
 ])
 def test_parser_v54_removal(argv, error, capsys):
     if error is None:
@@ -93,26 +91,13 @@ def test_removed_options_fail_before_team_lookup(argv):
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("land,expected", [
-    ("", False), ("enabled = true", True), ("enabled = true\nv55 = false", False),
-    ("v55 = 1", False), ('v55 = "yes"', False), ("v55 = true", True),
-])
-def test_team_home_and_switch(land, expected):
+def test_team_home():
     ports = memory()
     home = ports.files.home
     ports.files.ensure_folder(home)
-    ports.files.write_text(home / "m.toml", 'repo = "~/repo"\nworktree_root = "~/worktrees"\n[land]\n' + land)
+    ports.files.write_text(home / "m.toml", 'repo = "~/repo"\nworktree_root = "~/worktrees"\n[land]\n')
     team = team_type(ports)("~/m.toml", create=False)
     assert (team.repo, team.root, team.manifest) == (home / "repo", home / "worktrees", home / "m.toml")
-    assert team.v55 is expected and team.landing == "landing"
-
-
-def test_disabled_guard_has_no_effects():
-    ports = memory()
-    team = SimpleNamespace(v55=False)
-    record_positions(ports, team, {"refs/heads/main": "new"}, "test")
-    assert not positions_hold(ports, team)
-    assert not ports.proc.processes
 
 
 def test_build_queue_expands_home():

@@ -11,10 +11,8 @@ from dan.testing.landing_jobs import isolate
 from land_review_cases import review_ports  # noqa: F401
 
 
-@pytest.mark.parametrize("v55", [False, True])
-@pytest.mark.parametrize("lab", [False, True])
-def test_skip_writes_pass_and_log_without_notification(ports, tmp_path, v55, lab):
-    team = SimpleNamespace(dir=tmp_path, v55=v55, lab=lab, notify=Mock())
+def test_skip_writes_pass_and_log_without_notification(ports, tmp_path):
+    team = SimpleNamespace(dir=tmp_path, notify=Mock())
     with patch.object(ports, "now", return_value="now"):
         row = subject.skip_validation(ports, team, "C", "P")
     expected = {
@@ -26,8 +24,6 @@ def test_skip_writes_pass_and_log_without_notification(ports, tmp_path, v55, lab
         "skipped": True,
         "last_pass": "P",
     }
-    if not lab:
-        expected["v54"] = True
     assert row == expected
     assert json.loads(ports.files.read_text((tmp_path / "validation-results.jsonl"))) == expected
     log = json.loads(ports.files.read_text((tmp_path / "load-failures.jsonl")))

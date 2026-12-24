@@ -6,7 +6,6 @@ from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
 from dan.landing.folders.completion_clean import completion_clean
-from dan.landing.folders.guards import require_v55
 from dan.landing.folders.retirement import (
     gone_workspace,
     mark_removed,
@@ -15,7 +14,6 @@ from dan.landing.folders.retirement import (
     retired_folder_record,
 )
 from dan.landing.folders.reviews import hold_reviews, read_reviews
-from dan.landing.queue.entries import entry_path
 from dan.landing.shared.cache import cache_shell
 from dan.landing.shared.commands import REFUSED, die
 from dan.landing.shared.findings import raise_security_findings
@@ -26,17 +24,14 @@ from dan.zone.storage import is_file
 
 
 def cmd_folder_remove(ports: LandingPorts, team, a):
-    """Retire a request only after its removal succeeds. Queued requests stay live.
+    """Retire a request only after its removal succeeds.
 
     Force saves unsaved work before plain removal. Only an unjoined refusal for this request can
     trigger a backed-up drop. An explicit drop still needs a reason and an existing directory.
     """
     if a.drop and a.reason is None:
         die(ports, "folder-remove --drop needs a --reason")
-    require_v55(ports, "folder-remove", team)
     rec, retired = retired_folder_record(ports, team, a.wo)
-    if entry_path(team, a.wo, ports=ports):
-        die(ports, f"{a.wo} is queued: land-cancel it first")
     tree = Path(rec["tree"])
     if gone_workspace(ports, tree):
         retire_gone_workspace(ports, team, rec, retired)

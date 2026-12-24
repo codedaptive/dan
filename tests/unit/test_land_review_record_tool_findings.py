@@ -28,7 +28,6 @@ def recorder(ports, tmp_path, monkeypatch):
         zones={"app": ["app", "a:b.py"], "cli": ["cli", "tao.toml"], "tools": ["tools/rules.toml"]},
         repo=tmp_path,
         manifest="team.toml",
-        v55=True,
         c=lambda key, default: default,
     )
 
@@ -130,16 +129,6 @@ def test_severity_requires_exact_error(recorder):
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert [row["severity"] for row in recorder.store["W1"]] == [2]
     recorder.sink.assert_not_called()
-
-
-def test_v54_security_routes_to_land(recorder):
-    recorder.team.v55 = False
-    assert recorder.record(recorder.team, '{"exit":4,"findings":[' + SECURITY + "]}", "W1") == ["W1#1"]
-    row = recorder.store["W1"][0]
-    assert row["state"] == "open"
-    recorder.sink.assert_called_once_with(
-        recorder.team, row, "work orders W1", "codeteam-land team.toml land <wo> --fixes W1#1"
-    )
 
 
 @pytest.mark.parametrize("line", [3, 9], ids=["same-line", "different-line"])
@@ -445,5 +434,5 @@ def test_invalid_covers_nothing_is_atomic_before_lock(recorder, covers):
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, checks_record, 'git', 'now')
-    isolate(monkeypatch, findings_store, 'FindingsLock', 'agree_finding', 'finding_receipt', 'load_findings', 'now', 'require_v55', 'save_findings')
+    isolate(monkeypatch, findings_store, 'FindingsLock', 'agree_finding', 'finding_receipt', 'load_findings', 'now', 'save_findings')
     isolate(monkeypatch, subject, 'now')

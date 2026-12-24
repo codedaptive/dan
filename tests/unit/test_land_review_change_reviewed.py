@@ -20,7 +20,7 @@ def unit(ports, tmp_path, monkeypatch):
     )
     monkeypatch.setattr(ports, "now", lambda: "now")
     return SimpleNamespace(
-        team=SimpleNamespace(v55=True, dir=tmp_path, m={}, c=lambda key, default: default),
+        team=SimpleNamespace(dir=tmp_path, m={}, c=lambda key, default: default),
         args=SimpleNamespace(feature="full"),
     )
 

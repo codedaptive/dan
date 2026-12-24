@@ -12,7 +12,7 @@ import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.merge as landing_merge
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.moves.publish as moves_publish
-from dan.landing.folders.guards import jj_failures, require_seat, require_v55
+from dan.landing.folders.guards import jj_failures, require_seat
 from dan.landing.land_files import (
     LANDING_FILE,
     POSITIONS_FILE,
@@ -75,7 +75,6 @@ def cmd_land_change(ports: LandingPorts, team, a):
     Under the landing lock, before anything else, require_seat lets only the integrator's session, a run with no
     session, and the orchestrator's batch form while a landing waits whose G7 has not started run it; any other is
     refused, exit 5."""
-    require_v55(ports, "land-change", team)
     every = getattr(a, "all", False)
     if a.change is not None and every:
         die(ports, "land-change: name a change or --all, not both", CONFLICT)

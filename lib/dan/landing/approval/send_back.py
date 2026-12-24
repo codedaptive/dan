@@ -8,7 +8,7 @@ import dan.landing.approval.storage as approval_storage
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.integration as landing_integration
 import dan.landing.moves.locks as moves_locks
-from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.guards import jj_failures
 from dan.landing.shared.commands import die, now
 from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
@@ -87,7 +87,6 @@ def cmd_send_back(ports: LandingPorts, team, a):
     Under the approvals lock it refuses (exit 5) a change whose commit is already on base: nothing is recorded, the
     approval stays and nobody is told. The approval is dropped after the lock is released. A security finding is not
     sent back: it is filed after publish with finding --kind security."""
-    require_v55(ports, "send-back", team)
     _check_findings(ports, a)
     kept = _sendable(ports, a)
     with jj_failures(ports, f"send-back {a.change}"):

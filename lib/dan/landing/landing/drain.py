@@ -5,9 +5,7 @@ import json
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.integration as landing_integration
 import dan.landing.landing.membership as landing_membership
-from dan.landing.folders.guards import require_v55
 from dan.landing.land_files import (
-    DRAIN_CHECK,
     LANDING_FILE,
     SETS_FILE,
 )
@@ -102,7 +100,6 @@ def cmd_drain_check(ports: LandingPorts, team, a):
     """`codeteam-land <manifest> drain-check [--json]` (SPEC v5.5 §11 step 2): name each item that still holds the
     team from its quiet point, one line each (with --json, {"open": [item, ...]}). Read only: the team's land/ folder is
     never made or changed. Exits 0 when nothing is open and GATE (3) when something is."""
-    require_v55(ports, DRAIN_CHECK, team)
     items = drain_items(ports, team)
     if a.json:
         ports.emit(json.dumps({"open": items}))

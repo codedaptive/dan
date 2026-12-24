@@ -1,27 +1,22 @@
 # codechi:test zit
 """Publication, names and the verdict boundary on the in-memory review disk."""
-import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.landing.review import documents, findings, idle, records, requests, verdicts
+from dan.landing.review import documents, findings, idle, records
 from dan.model.process import Result
 from dan.paths.lane import safe
 from dan.testing.landing_jobs import isolate
 from dan.testing.landing_review import review_case
 
 
-def test_review_stem_and_row_selection(shared_files):
-    team, ports = review_case(shared_files)
+def test_review_stem(shared_files):
+    team, _ = review_case(shared_files)
     name = "a/b ü.c-d_e"
     assert safe(name) == "a_b__.c-d_e"
     path = team.dir / "reviews/a_b__.c-d_e.json"
     assert records.review_path(team, name) == path
-    row = {"stage": 3, "wo": name, "state": "pending"}
-    ports.save_record(path, row)
-    ports.save_record(path.with_name("old.json"), {"stage": 2, "wo": "old"})
-    assert records.review_records(team, ports=ports) == {name: row}
 
 
 def test_finding_lock_and_replace(shared_files):
@@ -40,33 +35,6 @@ def test_finding_lock_and_replace(shared_files):
     assert shared_files.info(target).inode != original
     assert shared_files.read_text(target) == '[\n {\n  "id": "f#1"\n }\n]\n'
     assert not shared_files.exists(folder / ".f.json.tmp")
-
-
-def test_set_release_waits_for_every_member(shared_files):
-    team, ports = review_case(shared_files)
-    entry = team.dir / "queue/one.json"
-    ports.entry_path = lambda t, wo: entry
-    ports.save_record(entry, {"wos": ["a", "b"], "review": "pending"})
-    for member in ("a", "b"):
-        ports.save_record(team.dir / f"reviews/{member}.json", {"wo": member, "stage": 3, "state": "land"})
-        verdicts.release_reviewed_entry(team, member, ports=ports)
-        assert json.loads(shared_files.read_text(entry))["review"] == ("pending" if member == "a" else "land")
-
-
-def test_previous_filer_survives_tool_skip(shared_files, monkeypatch):
-    team, ports = review_case(shared_files)
-    ports.save_record(team.dir / "reviews/w.json", {"reviewers": {"Other": "findings", "Kong": "pass"},
-                                                   "seen": {"Other": ["old"], "Kong": ["old"]}})
-    ports.out = Mock(return_value=ports.MADE_BY)
-    monkeypatch.setattr(requests, "own_commits", Mock(return_value=["new"]))
-    ranges = Mock(return_value={"Other": ["new"]})
-    monkeypatch.setattr(requests, "reviewer_ranges", ranges)
-    rec = {"wo": "w", "zone": "z", "tip": "new", "made_by": "codeteam-land"}
-    row = requests.stage3_record(team, rec, ports=ports)
-    assert ranges.call_args.args[3] == ["Other"]
-    assert row["reviewers"] == {"Other": "pending"}
-    assert row["seen"] == {"Kong": ["old"], "Other": ["old"]}
-    assert row["commits"] == {"Other": ["new"]}
 
 
 def test_doc_refusal_discards_scratch_index(shared_files, monkeypatch):
@@ -143,5 +111,3 @@ def isolate_jobs(monkeypatch):
     isolate(monkeypatch, documents, 'entry_path', 'git', 'out', 'save_record')
     isolate(monkeypatch, findings, 'now', 'save_record')
     isolate(monkeypatch, idle, 'clean_dirs', 'git', 'now')
-    isolate(monkeypatch, requests, 'now', 'out')
-    isolate(monkeypatch, verdicts, 'entry_path', 'now', 'save_record')

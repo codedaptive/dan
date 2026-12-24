@@ -6,7 +6,7 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.integration as landing_integration
 import dan.landing.landing.membership as landing_membership
 import dan.landing.publication.reset as publication_reset
-from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.guards import jj_failures
 from dan.landing.land_files import (
     LANDING_FILE,
 )
@@ -28,7 +28,6 @@ def cmd_back_out(ports: LandingPorts, team: Team, a: object) -> None:
     after it returns is each hold recorded as land-hold records it (save_hold, released by
     `land-hold <change> --release`), so a reset that fails records no hold. Approvals are not touched. One line is
     printed per member that left, with its change ID and the position."""
-    require_v55(ports, "back-out", team)
     holds = _holds(ports, a)
     with Lock(ports, team):
         path = team.dir / LANDING_FILE

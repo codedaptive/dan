@@ -8,7 +8,7 @@ from dan.landing.checks.proof import request_gate
 from dan.landing.folders.changes import uncommitted
 from dan.landing.folders.checks import carry_tool_check, require_tool_check
 from dan.landing.folders.cleanup import finish_joined_folder
-from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.guards import jj_failures
 from dan.landing.folders.join_state import JoinState
 from dan.landing.folders.rebase import pass_stands
 from dan.manifest.reader import runs_ccjin
@@ -25,7 +25,6 @@ KEPT = 6
 def cmd_join(ports: LandingPorts, team, a):
     """Join checked work under the zone locks (SPEC v5.5 §5 and §17).
     Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed, 6: joined, folder kept."""
-    require_v55(ports, "join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
         die(ports, f"{a.wo} is not a request folder")

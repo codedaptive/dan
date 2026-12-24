@@ -46,7 +46,7 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     rec = {"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
            "bookmark": bookmark, "paths": zone_folder_paths(ports, team, zone, paths),
            "cut_paths": paths,
-           "cut": now(ports), "base": base, "zone_boundary": base, "v55": True}
+           "cut": now(ports), "base": base, "zone_boundary": base}
     if partners:
         rec["partners"] = partners
     rec.update({key: value for key, value in (("goal", goal), ("done", done)) if value is not None})

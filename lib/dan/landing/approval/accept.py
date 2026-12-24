@@ -8,7 +8,7 @@ import dan.landing.moves.locks as moves_locks
 from dan.landing.approval.landed_rerecord import landed_rerecord
 from dan.landing.approval.records import approval_record, fix_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
-from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.guards import jj_failures
 from dan.landing.records.notices import ready_to_builder
 from dan.landing.shared.commands import GATE, die, git
 from dan.ports.landing import LandingPorts
@@ -26,7 +26,6 @@ def cmd_approve(ports: LandingPorts, team, a):
     it; exit 3 when it changed, or when the current commit was made before the approval or their order cannot be shown.
     Each save runs under the approvals lock (SPEC v5.5 §9); each approval saved tells the
     integration builder (ready_to_builder), with when it lands (landing_when, SPEC v5.5 §8)."""
-    require_v55(ports, "approve", team)
     with jj_failures(ports, f"approve {a.change}"):
         change_id, current = ports.history.resolve_revision(team.repo, a.change)
         zone = landing_integration.zone_at_commit(ports, team, current, f"approve {a.change}")

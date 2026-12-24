@@ -47,8 +47,7 @@ def record_tool_findings(ports: LandingPorts, team: Team, report: str, wo: str, 
     m = f"codeteam-land {team.manifest}"
     for row in new:
         if row["kind"] == "security":
-            fix = f"{m} squash {row['zone']} --fixes {row['id']}" if team.v55 else f"{m} land <wo> --fixes {row['id']}"
-            security_fix_forward(ports, team, row, f"work orders {wo}", fix)
+            security_fix_forward(ports, team, row, f"work orders {wo}", f"{m} squash {row['zone']} --fixes {row['id']}")
     return [row["id"] for row in new]
 
 

@@ -78,4 +78,4 @@ def test_record_fixes(ports, pending, initial, fixes, expected, writes, locks):
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, subject, 'FindingsLock', 'find_finding', 'load_slow_tests', 'save_record')
+    isolate(monkeypatch, subject, 'FindingsLock', 'save_record')

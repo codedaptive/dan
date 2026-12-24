@@ -1,32 +1,11 @@
 # codechi:test zit
-"""Feature owners, review rounds and the durable member record."""
+"""Reviewers after publish, tool-made records and the first-time report."""
 import json
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
-from dan.landing.review import bookkeeping, features, requests
-from dan.testing.landing_jobs import isolate
+from dan.landing.review import features, requests
 from dan.testing.landing_review import review_case
-
-
-def test_after_landing_records_feature_rounds_without_guard_handoff(shared_files):
-    team, ports = review_case(shared_files)
-    ports.now = lambda: "landed-time"
-    record = {"wo": "api", "zone": "A", "landed_commit": "landed-hash"}
-    with patch.object(features, "features_due") as due:
-        features.after_landing(team, [record], ports=ports)
-    saved = json.loads(shared_files.read_text(team.dir / "features" / "api.json"))
-    assert saved["landed"] == [{"wo": "api", "zone": "A", "hash": "landed-hash", "time": "landed-time", "review": "before"}]
-    due.assert_called_once_with(team, ports=ports)
-
-
-def test_after_landing_with_feature_rounds_disabled_sends_nothing(shared_files):
-    team, ports = review_case(shared_files)
-    team.cfg["review_after"] = {"enabled": False}
-    features.after_landing(team, [{"wo": "w1", "zone": "A", "landed_commit": "M"}], ports=ports)
-    assert shared_files.glob(team.dir / "reviews", "*.json") == []
-    assert not shared_files.exists(team.dir / "features")
-    team.notify.assert_not_called()
 
 
 def test_owners_excludes_guard_and_perkins_from_default_and_configuration(shared_files):
@@ -43,50 +22,6 @@ def test_pure_tool_made_reason_requires_record_and_every_trailer(shared_files):
     assert requests.tool_made_reason(rec, ["change"], ports=ports) is None
     assert requests.tool_made_reason(rec, [ports.MADE_BY, "change"], ports=ports) is None
     assert requests.tool_made_reason(rec, ["change\n\nMade-By: codeteam-land"], ports=ports) == "made by codeteam-land"
-
-
-def test_landing_record_carries_base_and_landed_at(shared_files):
-    team, ports = review_case(shared_files)
-    ports.entry_members = lambda e: [(e['wo'], e['tip'])]
-    ports.keep_stage2_records = lambda folder, wo, records: records
-    ports.git = Mock()
-    ports.now = lambda: "landed-time"
-    entry = {"wo": "w1", "tip": "tip", "base": "base", "zones": ["A"]}
-    records = {"w1": {"wo": "w1", "zone": "A"}}
-    team.save_wo(records["w1"])
-    with patch.object(bookkeeping, "cleanup_landing"):
-        bookkeeping.record_landing_members(team, entry, "old", records, [("w1", "merge")], False, ports=ports)
-    landed = json.loads(shared_files.read_text(team.dir / "wo" / "w1.landed.json"))
-    assert landed["landed_base"] == "base"
-    assert landed["landed_at"] == "landed-time"
-
-
-def started_rounds():
-    return [
-        ({"feature": "alpha-security"}, {"n": 1, "reviewed": {}}, [
-            {"wo": "a", "zone": "A", "hash": "ha", "time": "t", "review": "before"}]),
-        ({"feature": "beta-ordinary"}, {"n": 1, "reviewed": {}}, [
-            {"wo": "b", "zone": "A", "hash": "hb", "time": "t", "review": "before"}]),
-        ({"feature": "gamma-security"}, {"n": 1, "reviewed": {}}, [
-            {"wo": "c", "zone": "A", "hash": "hc", "time": "t", "review": "before"}]),
-    ]
-
-
-def test_notify_owners_sends_perkins_no_feature_round(shared_files):
-    for paths in (["auth/*"], None):
-        team, _ = review_case(shared_files)
-        if paths:
-            team.cfg["security_paths"] = paths
-        features.notify_owners(team, started_rounds())
-        calls = [c.args[:2] for c in team.notify.call_args_list]
-        assert calls == [("Nagatha", "REQUEST")], f"security_paths {paths}: unexpected notifications: {calls}"
-
-
-@pytest.fixture(autouse=True)
-def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, bookkeeping, 'git', 'now')
-    isolate(monkeypatch, features, 'now')
-    isolate(monkeypatch, requests, 'now')
 
 
 @pytest.mark.parametrize("state,days,expected", [("open", 1, "no"), ("dropped", 1, "pending"),

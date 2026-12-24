@@ -98,13 +98,10 @@ def hold_stamp(iso: str) -> str:
 def held_squash_rows(ports: LandingPorts, team: Team) -> list[str]:
     """One line per hold in HOLDS_FILE whose zone still has a folder and whose squash out (zone_squash) is still the
     held change, `<change_id>  <zone>  HELD  waits: held by <by> <MM-DD HH:MM>: <because>`, in the file's order; a hold
-    whose zone the library cannot answer for is shown anyway. [] for a team not on [land] v55."""
-    holds = squash_holds(ports, team)
-    if not holds or not team.v55:
-        return []
+    whose zone the library cannot answer for is shown anyway."""
     return [
         f"{change_id}  {hold['zone']}  HELD  waits: held by {hold['by']} {hold_stamp(hold['at'])}: {hold['because']}"
-        for change_id, hold in holds.items()
+        for change_id, hold in squash_holds(ports, team).items()
         if _still_out(ports, team, hold["zone"], change_id)
     ]
 

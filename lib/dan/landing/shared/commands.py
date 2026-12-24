@@ -6,7 +6,6 @@ from dan.model.files import record_text
 from dan.ports.landing import LandingPorts
 from dan.zone.ports import local_time
 
-TRAILER = "Landed-By: codeteam land-one"
 MADE_BY = "Made-By: codeteam-land"
 LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
 # Build output a new work order tree is warm-cloned with: only folders lanes build into (zone.mk's WARM_DIRS is
@@ -19,7 +18,6 @@ BUILD_OUTPUT_DIRS = ("cargo-target", "target", ".build", "DerivedData", "node_mo
 CONFLICT, GATE, REFUSED = 2, 3, 5
 # The folder under team.dir holding each zone's security findings from joined request folders, filed at its publish.
 SECURITY_HELD_DIR = "security-held"
-NOT_MOVED = "not moved to v5.4: run migrate-v54"
 
 
 def tool_path(ports: LandingPorts, path: str) -> str:

@@ -9,7 +9,7 @@ import dan.landing.landing.membership as landing_membership
 import dan.landing.moves.publish as moves_publish
 import dan.landing.publication.batch as publication_batch
 import dan.landing.publication.single as publication_single
-from dan.landing.folders.guards import jj_failures, require_seat, require_v55
+from dan.landing.folders.guards import jj_failures, require_seat
 from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing.fail_tool_fault import fail_tool_fault
 from dan.landing.landing.workspace import Lock
@@ -56,7 +56,6 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
     Under the landing lock, before anything else, require_seat lets only the integrator's session and a run with no
     session give it; any other is refused, exit 5."""
     what = "land-verdict" if a.change is None else f"land-verdict {a.change}"
-    require_v55(ports, "land-verdict", team)
     with moves_publish.moves_after_lock(ports, team), Lock(ports, team):
         require_seat(ports, team, "land-verdict")
         path = team.dir / LANDING_FILE

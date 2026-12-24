@@ -53,8 +53,7 @@ def doc_fix_facts(team, rec: dict, env: dict, *, ports: LandingPorts) -> tuple[s
     doc_fix_refusal's facts about its delta from HEAD: D412's detector (diff_code_files) less the test moves into
     integration or validation (diff_test_moves), then the code-read documents (code_read_docs), as "code"; the
     documents that take the request crew (doc_fix_crew_docs) as "crew"; every test move as "moves", the paths of the
-    moves into unit as "unit_moves" (D576), the zone's walls, and whether the team runs branch flow v5.5 as "v55"
-    (a stand-in team without the attribute is v5.5, the default for a landing team)."""
+    moves into unit as "unit_moves" (D576), and the zone's walls."""
     tree, branch = rec["tree"], rec["branch"]
     git(ports, tree, "add", "-A", env=env)
     written = git(ports, tree, "write-tree", env=env).stdout.strip()
@@ -69,8 +68,7 @@ def doc_fix_facts(team, rec: dict, env: dict, *, ports: LandingPorts) -> tuple[s
                      "outside": outside_walls(team, rec, delta[0], ports=ports),
                      "code": found[1] + ports.code_read_docs(team, delta[0]), "crew": ports.doc_fix_crew_docs(team, delta[0]),
                      "moves": found[0],
-                     "unit_moves": [move["path"] for move in found[0] if move["group"] == "unit"],
-                     "v55": getattr(team, "v55", True) is True}
+                     "unit_moves": [move["path"] for move in found[0] if move["group"] == "unit"]}
 
 
 def doc_fix_commit(team, rec: dict, message: str, *, ports: LandingPorts) -> tuple[str, list[str], list[dict]]:
