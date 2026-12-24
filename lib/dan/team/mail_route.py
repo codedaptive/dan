@@ -71,7 +71,7 @@ class MailRoute:
 
     def destination(self, manifest):
         """The machine a message to this manifest's team must go to, or None to deliver here."""
-        if self.env.get(env_name("CODETEAM_MAIL_FORWARDED")) == "1":
+        if self.env.get("CODETEAM_MAIL_FORWARDED") == "1":
             return None
         hosts = self.load_hosts()
         if not hosts:
@@ -129,6 +129,6 @@ def remote_command(entry) -> str:
         return shlex.quote(a)
 
     prog = '"$HOME"/' + shlex.quote(entry["program"])
-    return (f'cd ~ && {env_name("CODETEAM_MAIL_FORWARDED")}=1 '
+    return ('cd ~ && CODETEAM_MAIL_FORWARDED=1 '
             "PATH=/opt/homebrew/bin:$HOME/.local/bin:/usr/bin:/bin:$PATH "
             + prog + " " + " ".join(word(a) for a in entry["args"]))
