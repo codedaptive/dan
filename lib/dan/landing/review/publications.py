@@ -21,6 +21,18 @@ def published_change(ports: LandingPorts, team: Team, key: str) -> dict | None:
     return rows[-1] if rows else None
 
 
+def published_landed(ports: LandingPorts, team: Team, change_id: str) -> str:
+    """The landed commit (a row's `landed`, else its commit) of the PUBLISHED_FILE rows whose change ID is change_id
+    exactly. Dies (exit 5) naming change_id and the landed commits found when there is not exactly one."""
+    landed = list(dict.fromkeys(
+        row.get("landed", row["commit"]) for row in published_rows(ports, team) if row["change_id"] == change_id
+    ))
+    if len(landed) != 1:
+        found = f": {', '.join(landed)}" if landed else ""
+        die(ports, f"{change_id}: the published rows name {len(landed)} landed commits, not one{found}")
+    return landed[0]
+
+
 def published_rows(ports: LandingPorts, team: Team) -> list[dict]:
     """PUBLISHED_FILE's rows in publish order: {time, commit, change_id, zone, landed}, wos (the work orders of its
     squash: from the Wuji-Request or Request lines of the squash's source commits; absent when not read), and no_build for a landing published without G7 (a
