@@ -43,6 +43,11 @@ from dan.zone.cmd_tingclean import cmd_tingclean
     "list-malformed",
     "reopen-writer",
     "reopen-held",
+    "writer-foreign-schema",
+    "replace-during-remove",
+    "new-file-during-remove",
+    "schema-after-remove",
+    "changed-during-remove",
 ])
 def test_cmd_tingclean(zone_ports, tmp_path, case):
     p = zone_ports
@@ -67,6 +72,13 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             p.files.write(index / "writer.pid", "garbage")
         if case == "reopen-writer":
             p.files.write(index / "writer.pid", json.dumps({"pid": pid, "root": str(root)}))
+        if case == "replace-during-remove":
+            p.files.remove(index / "ccting.db")
+            p.files.write_atomic(index / "ccting.db", "replacement")
+        if case == "new-file-during-remove":
+            p.files.write(index / "ccting.db-wal", "new")
+        if case == "changed-during-remove":
+            p.files.write(index / "ccting.db-shm", "mutated")
         return 0, Result(1, stderr=b"remove failed deliberately") if case in ("remove-fails", "idle-remove-fails") else Result(0)
 
     def lsof(call):
@@ -81,7 +93,9 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         calls.append(call.argv)
         if case == "idle-sqlite-fails":
             return 0, Result(1, stderr=b"database error")
-        if case == "idle-foreign-schema":
+        if case in ("idle-foreign-schema", "writer-foreign-schema") or (
+            case == "schema-after-remove" and sum(call[0] == "sqlite3" for call in calls) == 2
+        ):
             return 0, Result(0, stdout=b"users\n")
         return 0, Result(0, stdout=(b"_storagekit_audit\n_storagekit_blobs\n_storagekit_migrations\n"
                                     b"edge_overrides\nedges\nfiles\nhidden_totals\nname_segment_vocab\nnodes\n"
@@ -120,6 +134,8 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             p.files.remove(index / "ccting.db")
         if case == "writer-no-db":
             p.files.remove(index / "ccting.db-shm")
+        if case == "new-file-during-remove":
+            p.files.remove(index / "ccting.db-wal")
         if case == "db-symlink":
             p.files.symlink(index / "ccting.db", root / "outside-file")
 
@@ -155,18 +171,29 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         if case not in ("idle-held", "idle-lsof-unknown"):
             expected_calls.append(("sqlite3", f"file:{index / 'ccting.db'}?mode=ro&immutable=1",
                                    "select name from sqlite_master where type='table'"))
+    schema_argv = ("sqlite3", f"file:{index / 'ccting.db'}?mode=ro&immutable=1",
+                   "select name from sqlite_master where type='table'")
     if case not in no_call + ("idle-held", "idle-lsof-unknown", "idle-foreign-schema", "idle-sqlite-fails"):
-        expected_calls.append(("ting-stub", "project", "list", "--json"))
-        if case not in ("unregistered", "near-match", "parent-only", "list-fails", "list-malformed"):
-            expected_calls.append(("ting-stub", "project", "remove", str(root)))
-            if case not in ("remove-fails", "idle-remove-fails", "live-writer", "writer-becomes-unreadable", "reopen-writer"):
-                expected_calls.append(lsof_argv if idle else (*lsof_argv, str(index / "writer.pid")))
-    assert calls == expected_calls
+        if not idle:
+            expected_calls.append(schema_argv)
+        if case != "writer-foreign-schema":
+            expected_calls.append(("ting-stub", "project", "list", "--json"))
+            if case not in ("unregistered", "near-match", "parent-only", "list-fails", "list-malformed"):
+                expected_calls.append(("ting-stub", "project", "remove", str(root)))
+                if case not in ("remove-fails", "idle-remove-fails", "live-writer", "writer-becomes-unreadable", "reopen-writer"):
+                    expected_calls.append(lsof_argv if idle else (*lsof_argv, str(index / "writer.pid")))
+                    if case != "reopen-held":
+                        expected_calls.append(schema_argv)
+    if case in ("replace-during-remove", "new-file-during-remove", "changed-during-remove"):
+        assert calls in (expected_calls, expected_calls[:-1])
+    else:
+        assert calls == expected_calls
     if case in ("live-writer", "remove-fails", "symlinked-index", "unresolved-root", "unreadable-writer", "base-clone",
                 "foreign-writer", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
                 "idle-sqlite-fails", "idle-held", "idle-lsof-unknown", "idle-remove-fails", "writer-no-db",
                 "db-symlink", "dirty", "active-job", "active-job-alias", "unregistered", "near-match", "parent-only", "list-fails",
-                "list-malformed", "reopen-writer", "reopen-held"):
+                "list-malformed", "reopen-writer", "reopen-held", "writer-foreign-schema", "replace-during-remove",
+                "new-file-during-remove", "schema-after-remove", "changed-during-remove"):
         assert result.returncode != 0
         if case == "live-writer":
             assert str(pid) in result.stderr and "still running" in result.stderr
@@ -178,7 +205,7 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
         elif case == "unresolved-root":
             assert "no repository" in result.stderr
         elif case in ("unreadable-writer", "foreign-writer", "plain-gitignore", "idle-foreign-schema", "idle-sqlite-fails",
-                      "writer-no-db", "db-symlink"):
+                      "writer-no-db", "db-symlink", "writer-foreign-schema"):
             assert "not proven" in result.stderr
         elif case in ("dirty", "active-job", "active-job-alias"):
             assert "not quiesced" in result.stderr
@@ -188,6 +215,12 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             assert "cannot tell" in result.stderr
         elif case in ("reopen-writer", "reopen-held"):
             assert "reopened" in result.stderr
+        elif case == "new-file-during-remove":
+            assert "new file" in result.stderr
+        elif case in ("replace-during-remove", "changed-during-remove"):
+            assert "changed" in result.stderr
+        elif case == "schema-after-remove":
+            assert "replaced" in result.stderr
         elif case == "idle-held":
             assert "open" in result.stderr
         elif case == "idle-lsof-unknown":
@@ -196,7 +229,8 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
             assert str(index / "writer.pid") in result.stderr and "cannot be read" in result.stderr
         else:
             assert str(root) in result.stderr
-        if case in ("live-writer", "writer-becomes-unreadable", "reopen-writer", "reopen-held"):
+        if case in ("live-writer", "writer-becomes-unreadable", "reopen-writer", "reopen-held", "replace-during-remove",
+                    "new-file-during-remove", "schema-after-remove", "changed-during-remove"):
             assert "no longer registered" in result.stderr
             assert "register it again with the kind and base it had" in result.stderr
     else:
@@ -224,7 +258,8 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
                         "base-clone", "writer-becomes-unreadable", "plain-gitignore", "idle-foreign-schema",
                         "idle-sqlite-fails", "idle-held", "idle-lsof-unknown", "idle-remove-fails", "writer-no-db",
                         "db-symlink", "dirty", "active-job", "active-job-alias", "unregistered", "near-match", "parent-only", "list-fails",
-                        "list-malformed", "reopen-writer", "reopen-held")
+                        "list-malformed", "reopen-writer", "reopen-held", "writer-foreign-schema", "replace-during-remove",
+                        "new-file-during-remove", "schema-after-remove", "changed-during-remove")
         for name, content in (("ccting.db", "1234"), ("ccting.db-wal", "123"), ("ccting.db-shm", "12")):
             if name == "ccting.db-shm" and case == "writer-no-db":
                 assert not p.files.exists(index / name)
@@ -235,6 +270,12 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
                 continue
             assert p.files.exists(index / name) is kept
             if kept:
+                if case == "replace-during-remove" and name == "ccting.db":
+                    content = "replacement"
+                if case == "new-file-during-remove" and name == "ccting.db-wal":
+                    content = "new"
+                if case == "changed-during-remove" and name == "ccting.db-shm":
+                    content = "mutated"
                 assert p.files.read_text(index / name) == content
         assert p.files.exists(index / "writer.pid") is (kept and (not idle or case == "reopen-writer"))
         if kept and not idle:
