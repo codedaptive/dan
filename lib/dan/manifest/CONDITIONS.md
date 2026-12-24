@@ -21,6 +21,10 @@
 - `[memory]` may name `backend` as `moot` or `files`; an absent table or key names no backend. A non-table or another value raises `JjError` naming the manifest path and value — tests/unit/test_dan_manifest_memory_backend.py::test_key
 - The plugin record's `plugins` object identifies MOOT by a key whose part before `@` is `mootx01`; missing or invalid JSON and a missing entry count as absent — tests/unit/test_dan_manifest_memory_backend.py::test_plugin_present
 
+## Staff
+
+- `dan.manifest.staff.staff(manifest)` returns `orc` followed by non-external assistants, deduplicated in first-name order; the last entry for a repeated assistant decides whether it is external — tests/unit/test_dan_manifest_staff.py
+
 ## Seat names
 
 - Seat names retain defaults and coordinator suffixes — zone/tests/test_codeteam_seat_name.py::test_seat_name

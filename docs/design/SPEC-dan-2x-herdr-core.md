@@ -276,6 +276,9 @@ team's folder, and the manifest picks one.
 
     An address taken from a manifest, an environment variable or a default never counts as proof. When the run
     cannot prove it, it fails; it never skips. Files runs work under the team's scratchpad, never in HOME.
+  - The MOOT leg lives in `lib/dan/contracts/validation` and uses `scratch_moot`. It checks the scratch catalog,
+    estate and observer location before serving, and binds adapter calls to the server's address and estate ID. The
+    open-paths snapshot covers the server; the observer store line is checked over the server log at teardown.
 - **Only the program picks the adapter,** from the manifest. No other Dan code names the files or the moot subjects.
   The one exception is the status bar's count, which always uses the files adapter (§10.5).
   The handoff key `seat/<product>/<seat key>/handoff` is a moot subject, so it lives in the moot adapter.
@@ -284,7 +287,8 @@ team's folder, and the manifest picks one.
   live there too. The post itself stays with each caller, through the `Net` port.
   - The scheduler's `moot_call` (`lib/dan/scheduler/moot_call.py`) uses it until idle clear goes through the port
     (§10.5), when that file is deleted.
-  - The moot adapter uses it for its own calls.
+  - The moot adapter uses it for its own calls. Malformed replies raise `TeamMemoryError` naming the tool and the
+    invalid key or field; malformed JSON-RPC envelopes also name the tool.
   - Neither copies it, and it does not go in `lib/dan/ports/`, which holds only interfaces.
 
 ### 10.4 The two adapters
@@ -329,9 +333,10 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   file's name without `.toml` (`lib/dan/program/team_memory.py`). dan-2x's is `dan-2x`, its `product`.
 - **A files-adapter write** takes the file's lock and replaces the file whole, as `codeteam-question` does.
 - **A handoff carries when it was written, to the second** (creator #3027, for idle clear through the port).
-  - The moot adapter takes the time from the memory's `filed_at`.
-  - The files adapter writes the handoff file's first line as the UTC time, `YYYY-MM-DDTHH:MM:SSZ`. A first line
-    that holds only a date, as files written before this do, reads as 00:00 that day.
+  `Handoff(seat, written_at, text)` carries the time as `YYYY-MM-DDTHH:MM:SSZ`; its `date` property gives the date.
+  - The moot adapter takes the time from the memory's `filed_at`; the fake retains the caller's time.
+  - The files adapter stamps its own clock and writes the handoff file's first line as UTC time. A first line
+    that holds only a date, as files written before this do, reads as 00:00:00 that day.
   - Idle clear counts a seat's handoff as read back when the port returns one written at or after the moment the
     clear began. It reads only through the port, and never the transcript or a moot memory id.
 

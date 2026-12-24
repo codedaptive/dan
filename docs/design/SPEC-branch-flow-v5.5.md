@@ -1790,5 +1790,8 @@ port needs: the lock-wait row of its step 3 and its step 5. The rest of that sec
 2. **Every tool fault is logged once.**
    - One shared log for all the code-chi tools, `~/.local/state/code-chi/tool-faults.log`, takes one line per fault:
      the time, the tool, its version, the reason, the folder and the minutes lost.
+   - The shared writer is `dan.failures.append_fault`; `format_fault_line` and `parse_fault_line` encode and read
+     JSON lines as `dan.model.fault_record.FaultRecord`. `dan.paths.fault_log.fault_log_path` gives the log path, and
+     `dan.failures.tool_owner` maps known tool names to their owners. Appends use a lock and mode `0600`.
    - A tool that writes its own line is not logged again by its caller.
    - A tool fault is never a test result. It neither passes nor fails a run, and it sends nothing back to a zone.
