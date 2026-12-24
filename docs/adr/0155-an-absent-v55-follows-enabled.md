@@ -1,6 +1,8 @@
 # 0155: an absent v55 follows enabled
 
-- **Status:** accepted. Built on zone/shared (`dan.manifest.landing.land_v55`, `0dc5b5f61`).
+- **Status:** accepted. Built on zone/shared (`dan.manifest.landing.land_v55`, `0dc5b5f61`). Its keep of v5.4 on an
+  explicit non-true `v55` is superseded by ADR 0172: v5.4 landing no longer exists, and `v55 = false` is refused when
+  the manifest loads.
 - **Date:** 2026-12-14
 - **Who decided:** the designer, closing a gap Kong found on shared's squash (shared #34535, Orc-Dan #34538). This
   makes ADR 0149 plain; it decides nothing new.

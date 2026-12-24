@@ -1,9 +1,8 @@
 """The command on PATH that runs a file's parsers."""
 from pathlib import PurePosixPath
 
-# Which command runs a package's parsers, so a lane moving parser code inside its package keeps the names.
-# Longest prefix first. codeteam2 hands its `deck` verb to deck_app.py's own parser (cli.py main's first line).
 RUNNERS = (
+    ("lib/dan/runtime/doors/commands_parser.py", "codeteam"),
     ("lib/dan/runtime/commands.py", "codeteam"),
     ("bin/land_v55/", "codeteam-land"),
     ("lib/dan/landing/", "codeteam-land"),

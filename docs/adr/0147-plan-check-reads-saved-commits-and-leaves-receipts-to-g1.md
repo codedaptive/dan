@@ -2,7 +2,8 @@
 
 - **Status:** plan-check's saved commits and the audit are built (runtime fb5237d9a, published). Plan-check leaving
   `validation/jin/` and `.jin/` to G1 is accepted but not yet built: runtime's plan-check-jin-receipts, Orc-Dan
-  #32463.
+  #32463. Which commits are the request's own is superseded by ADR 0170: a commit is the request's own by its
+  `Worktree:` or `Wuji-Request:` trailer, and an untrailered one beside them is judged its own (Orc-Dan #40826).
 - **Date:** 2026-12-12
 - **Who decided:**
   - Creator #32438, marked required on every team (xiu #32138; moot #63346 and #63875; aimodel #32690): "plan-check
