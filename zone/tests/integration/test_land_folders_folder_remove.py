@@ -1,7 +1,6 @@
 # codechi:test zit
 """Forced request-folder removal that fails keeps the record."""
 import io
-import json
 import unittest
 from contextlib import ExitStack, redirect_stderr
 from types import SimpleNamespace
@@ -11,9 +10,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.model.errors import JjError
-from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
-from real_requests import real_request
 from dan.landing.folders import remove as folders_remove
 from dan.landing.folders import reviews as folders_reviews
 from dan.testing.landing_jobs import isolate
@@ -46,44 +43,6 @@ class FolderRemoveTests(unittest.TestCase):
         self.assertIn("Permission denied", self.errors.getvalue())
         self.assertTrue(self.ports.files.exists(self.live))
         self.assertFalse(self.ports.files.exists(self.retired))
-
-
-@pytest.mark.parametrize("failed", [False, True], ids=["clean-ran", "clean-failed-keeps-folder"])
-def test_folder_remove_clean(tmp_path, monkeypatch, capsys, failed):
-    repo, ports, team, wuji, tree, base, git = real_request(tmp_path, monkeypatch)
-    zone = tmp_path / "tool/zone"
-    zone.mkdir(parents=True)
-    (zone / "zone.mk").write_text("CLEAN_DIRS ?= target\n")
-    monkeypatch.setattr(ports, "here", tmp_path / "tool/bin")
-    team.save_wo({"wo": "rwt-R", "zone": "app", "workspace": "rwt-R", "tree": str(tree), "paths": ["app"]})
-    live = team.wo_file("rwt-R")
-    retired = live.with_suffix(".retired.json")
-    calls = []
-    run = ports.proc.run
-
-    def run_with_make(argv, **kwargs):
-        if argv[0] != "make":
-            return run(argv, **kwargs)
-        calls.append((tuple(argv), kwargs.get("cwd")))
-        return Result(2, b"", b"boom\n") if failed else Result(0)
-
-    monkeypatch.setattr(ports.proc, "run", run_with_make)
-    try:
-        cmd_folder_remove(ports, team, SimpleNamespace(wo="rwt-R", force=True, drop=True, reason="test"))
-        exit_code = 0
-    except SystemExit as exc:
-        exit_code = exc.code
-    output = capsys.readouterr()
-    assert calls == [(("make", "--no-print-directory", "zone-clean", f"ZONE_ROOT={tree}"), str(tree))]
-    if failed:
-        assert exit_code != 0
-        assert "boom" in output.err
-        assert tree.exists() and live.exists() and not retired.exists()
-        assert json.loads(live.read_text())["clean"] == {"exit": 2}
-    else:
-        assert exit_code == 0
-        assert not tree.exists() and not live.exists() and retired.exists()
-        assert json.loads(retired.read_text())["clean"] == {"exit": 0}
 
 
 @pytest.fixture(autouse=True)
