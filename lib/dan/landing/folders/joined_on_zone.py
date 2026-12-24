@@ -7,10 +7,12 @@ def joined_on_zone(ports: LandingPorts, team: Team, zone: str, wo: str) -> bool:
     record = zone_record(ports, team, zone, wo)
     if record is None or "joined" not in record:
         return False
-    tip = record["joined_tip"] if "joined_tip" in record else f"refs/heads/req/{zone}/{record['workspace']}"
-    base = f"refs/heads/{team.m.get('base', 'main')}"
-    joined, on_zone = (
-        {commit.oid for commit in ports.git_history.log(str(team.repo), (ref,), exclude=(base,), ignore_missing=True)}
-        for ref in (tip, f"refs/heads/zone/{zone}")
+    ref = record["joined_tip"] if "joined_tip" in record else f"refs/heads/req/{zone}/{record['workspace']}"
+    repo, history = str(team.repo), ports.git_history
+    found = history.log(repo, (ref,), limit=1, ignore_missing=True)
+    if not found:
+        return False
+    tip = found[0].oid
+    return history.is_ancestor(repo, tip, f"refs/heads/zone/{zone}") and not history.is_ancestor(
+        repo, tip, f"refs/heads/{team.m.get('base', 'main')}"
     )
-    return not joined.isdisjoint(on_zone)
