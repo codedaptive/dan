@@ -1709,10 +1709,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **Kind `security`.** `state` `open`, `closed` and `reason` null. After the lock is released it is raised through
     `security_fix_forward` with about `work orders <wo>` and fix `codeteam-land <m> squash <zone> --fixes <id>` under
     `[land] v55`, else `codeteam-land <m> land <wo> --fixes <id>`: one FIX-FORWARD REQUEST to the zone's coordinator,
-    and a SECURITY NOTE to the orchestrator when that coordinator is not the orchestrator. It holds nothing (rule 12).
-  - **Any other kind (such as quality).** `state` `refused`, `closed` its time, `reason` `refused by the check slot; sent back
-    to the lead`. No message: the slot's refusal already sent the work back, and no reader that acts on open findings
-    acts on it.
+    and a SECURITY NOTE to the orchestrator when that coordinator is not the orchestrator. The orchestrator recipient is `seat_recipient(team.m, "orc")`, not `[land] orchestrator`; when the coordinator is that recipient, it gets the REQUEST alone and no SECURITY NOTE. It holds nothing (rule 12).
+  - **Any other kind (such as quality).** `state` `warned`, `closed` its time, `reason` `a rule finding: it warns and is counted, never refuses`. No message is sent.
   - **Rules that cover nothing (`cctao`'s 6).** Each entry of the report's `covers_nothing` (a repository rule whose paths
     match no file) is recorded after the error findings, in list order, as an open row against the rule file `rules`: kind
     `rule-file`, `where` `rules`, `line` null, `what` `Reason: <rule> covers nothing`, severity 2, `wos` `[]`, `feature`
@@ -1732,6 +1730,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     tool row on a work order, within its days, like any finding not dropped, so that work order is not first-time right.
     First-time and the Stage 3 hold read `wos`, so a `rule-file` row (`wos` `[]`) counts for neither.
 - **Check command (tatertot 2.1; S-54).**
+  - **`codeteam-land <m> layout [--all]`** checks tracked base files against the base layout and prints `drift: <path>: <reason>` for paths outside it or under an output glob. It also prints `drift: <lane>: <entry>: no place in the layout` for an `owns`, `orchestrator_owns` or `lane_shared` entry with no place. `--all` adds untracked, non-ignored files in lane worktrees under `<root>/zwt`, as `drift: <zone>: <path>: <reason>`; a lane whose HEAD has no layout uses the base's. A clean check prints `layout: no drift` and exits 0; drift or invalid layout exits 1. With no base layout it prints `layout: no layout declared` and exits 0.
   - **`codeteam-land <m> tool-check [--wo <key>] [<path>...]`** (`bin/land_v55/cmd_tool_check.py`, with
     `cctao_check_run.py`, `check_command_run.py`, `tool_check_key.py`, `tool_check_base.py`, `report_at_top.py`, `json_or_none.py`, `missing_root_files.py` and `print_tool_findings.py`) is the check a
     team's `ZONE_CHECK_CMD` calls after
@@ -1745,10 +1744,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     When `[land] check_command` (a non-empty list of strings) is set, that argv runs in the top instead of `cctao`, with each
     `{base}` replaced by `<base>` and no paths, with no time limit either; its exit
     codes, JSON report and stderr are read as `cctao`'s.
-  - **Exits.** They are those of whichever command ran (`cctao` or `check_command`). 0 passes, 1 refuses for a quality error, 5 means `cctao` (or `check_command`) exited 5 (an engine failed; passed through), 2 means the check could not run for any other cause. `cctao`'s 0 passes
+  - **Layout.** Before running the configured check, tool-check checks the request's whole diff: added paths, including a move's new path, must be inside the layout and outside output globs. Each refusal prints `layout: <path> <reason>`, followed by `tool-check: REFUSED: the layout check failed`. An invalid layout is refused with `layout: layout.toml at <rev> is not valid: <error>`; with no layout declared, nothing is checked.
+  - **Exits.** The tool-check exits 0 on a valid check, 1 for a layout refusal, 5 when `cctao` (or `check_command`) exits 5, and 2 when the check could not run for another cause. `cctao`'s 0 passes
     (`tool-check: clean`). `cctao`'s 4 (only security errors kept): the findings are recorded with `record_tool_findings`
-    and it passes (rule 12: a security finding never refuses). `cctao`'s 1 (a kept quality error; `cctao`'s exit 1 wins over
-    4, so a run with both exits 1): the findings, security ones included, are recorded, then it refuses with exit 1.
+    and it passes. A valid `cctao` exit 1 with non-security rule errors also passes: findings are recorded, with rule findings warned and closed. Exit 1 without such a finding, or a report contradicting its exit, means the check could not run.
     `cctao`'s 6 (a repository rule covers nothing; `cctao`'s precedence is 1, 5, 3, 4, 6, 0) is recorded and passes like 4,
     provided the report's `covers_nothing` is a non-empty list and it holds no quality `error` finding (1 ranks above
     6, so such a report contradicts itself); otherwise that 6 could not run. A security `error` finding on a 6 is
@@ -1760,17 +1759,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     recording raises any exception, the recorder's `ValueError` included. In the cases before the record call nothing
     is recorded.
   - **The rule file and the base.** `<rules>` is `[land] check_rules` (default `tao.toml`), a path relative to the
-    top. `<base>` limits the findings to lines added since it. It is the `zone_boundary` of the first `land/wo` record
-    (sorted by name) whose tree is the top and whose `zone_boundary` is a non-empty string (a v5.5 request folder);
-    else, in the integration folder, the `base` of the waiting landing record (G7: the landing record's base, not
-    `git merge-base`); else `git merge-base HEAD <integration>` run in the top (a v5.4 tree). `cctao` reads only the files
+    top. `<base>` limits the findings to lines added since it. For a request folder with a zone, it is `git merge-base HEAD zone/<zone>`, without a stored `zone_boundary` fallback; otherwise, in the integration folder, it is the waiting landing record's `base`. Else it is `git merge-base HEAD` against the team's base on v5.5 or integration on v5.4. `cctao` reads only the files
     under the rule file's folder and reports paths relative to it; on `cctao`'s run `tool-check` makes each finding's path
     relative to the top (`report_at_top`) before it records and prints; `check_command`'s paths are used as given.
   - **Output** (stdout): on `cctao`'s 1, 4 or 6, each `error` finding in report order as
     `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
     `covers_nothing` entry as `<rules> Reason: <rule> covers nothing (rule-file)`; then the verdict line
-    `tool-check: passes with security findings only (recorded: <IDs or none new>)`, `tool-check: REFUSED: cctao found a
-    quality error (recorded: <IDs or none new>)` or, on 6, `tool-check: passes with rules that cover nothing
+    `tool-check: passes with security findings only (recorded: <IDs or none new>)`, `tool-check: passes; rule findings warn (recorded: <IDs or none new>)` or, on 6, `tool-check: passes with rules that cover nothing
     (recorded: <IDs or none new>)`. When the check could not run, the last 12 lines of the check's stdout, then the last 12 lines of its stderr (when the check ran), each indented two spaces, then
     `tool-check: REFUSED: the check could not run: <why>`.
   - **The key** the findings are recorded on (`land/findings/<key>.json`): `--wo` when given and non-empty; else the
@@ -1830,7 +1825,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `squash <zone> --fixes <id>: no open slow-tests follow-up <id> (<path to slow-tests.json>)`. The ids are recorded in
   `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates, after any ids a withdraw held
   under the key `zone/<zone>` (the withdraw bullet below), which move onto this squash's entry and leave that key; a rework keeps the change
-  ID, so it keeps them.
+  ID, so it keeps them. Inside the ZIT lock, before making the squash, added paths and move destinations are checked against the zone's layout; a refusal prints the layout reasons and `squash <zone>: REFUSED: the layout check failed`, then exits 1.
   The squash's message, or a rework's `-m` message, carries the `Doc-Level:` lines of the commits it replaces
   (`origin..zone/<zone>`, which on a rework is the squash out and the work since it, read once under the ZIT lock):
   after a blank line, one line per document the squash changes (`squash_paths`; the general line without a path counts as one document), at the highest
@@ -2048,14 +2043,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   command as recorded (it exports `GROUP=integration` itself). On a team that runs ccjin at run time (`runs_ccjin`), it first
   works the steps out again (`g7_steps`) and saves them, with `"g7_no_checks"` when the landing reaches paths, so a landing that waited across the team's move to
   ccjin runs ccjin's steps and `land-verdict` commits G7's receipts. That read, rework and save hold the landing lock; any other team
-  runs the saved steps and writes nothing. A step's `make zone-test-one` submits to the build queue, so
+  runs the saved steps. Starting a run records `g7_started`, `g7_pid` and `g7_birth`; a marker with no pid, a dead process or a pid whose recorded birth differs from the live process counts as absent. A live marker refuses a second run with `combined-tests-run: combined integration tests started at <time> (combined-tests run pid <pid>) still run` (exit 5). A step's `make zone-test-one` submits to the build queue, so
   on a team that does not run ccjin the queue, not `g7-run`, decides how many builds run together. The steps run with no landing lock held: they run for tens of
   minutes, and `land-verdict` takes the lock itself. Each step is printed as it ends: a step that passed or was skipped (outcome `SKIPPED`: its command exited 8, zone-tool's no check to run) with its outcome line alone;
   a failed step (any outcome but `PASS` and `SKIPPED`) with its outcome line, then every line of its output prefixed `  | `, because the
   `<path>:<line>` findings of a check step that `land-verdict fail --failure` needs can sit before the last 30 lines
   `step_lines` keeps. The last line is `g7-run: <p> of <n> steps passed` (`<p>` counts `PASS` steps only: a skipped step proves nothing). Exit 0 when no step failed (a skipped step does not fail), 3 when one
   did; the names of the failed steps are saved on the waiting record as `"g7_failed"`. With no record it refuses (`g7-run: no landing waits for a verdict`); with a record that has no steps it
-  prints `g7-run: no G7 steps wait` and exits 0. The printed G7 path (`land-change`'s lines above) is unchanged, except that on a ccjin team g7-run's steps are the ones worked out at run time.
+  prints `g7-run: no G7 steps wait` and exits 0. The printed G7 path (`land-change`'s lines above) is unchanged, except that on a ccjin team g7-run's steps are the ones worked out at run time. When comparing a failed combined-tests run, each affected recorded step is rerun whole and compared by step; individual test IDs are not requested, and there is no requested-ID fault.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
   `.test-record*.json` records of the commands `land-change` printed (a command's `--key`, or its `DIR=<d>` word
@@ -2246,7 +2241,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (through `land_under_zit_lock`) holding no ZIT lock: `squash_out` is asked in `team.repo`, reads the squash change ID and resolves it to its commit, then reads the change ID again, which must still match (a withdrawn change ID is retired and never returns, SPEC v5.5 §7 step 6). Then, under the zone's landing-hold lock (`landing_hold_lock`: an flock on `team.dir/v55-hold-<zone>.lock`), it writes the member into `LANDING_FILE`, reads the squash commit again and merges; a commit that moved, a merge that raises and a conflict take the member back out of the record. A member whose change ID no longer matches or whose approval no longer holds prints `skipped <id>: it
     waits for the next batch`, and the rest go on; only a skipped member's own landing set waits with it (see Landing sets); a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
     `refuse_conflicted_landing` with `go_on=True`) and the rest go on (a skip lets them too; a skipped or conflicted landing set member also
-    takes its set's landed members off: see Landing sets); each landed member prints `landed <id> on
+    takes its set's landed members off: see Landing sets). Each squash's added paths and move destinations are also checked against integration's layout, or the squash's own layout when it changes that file. A layout refusal prints the reasons and `refused <change>: back to zone/<zone>`, sends the zone coordinator a REQUEST, and lets the other members proceed; ignored paths are not checked. Each landed member prints `landed <id> on
     <integration> at <position>` and the waiting record is saved after each, with `changed` (one landed: that member's own
     files; two or more: the landed members' own files in member order, each once). After the last
     member it reads the landing's change list once (`landing_list` over base..the final position), so the list is
@@ -2341,7 +2336,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`join WO`** (`bin/land_v55/cmd_join.py`) first runs `bin/land_v55/carry_receipts.py`: on a team that runs ccjin (`[land]
     root_files` lists `jin.toml`), when every path git's status lists is under `validation/jin/`, they are saved with one
     `ccwuji save receipts` naming each path, and the join brings that commit with the request's commits; a folder with any other unsaved change is not saved and join refuses it as
-    uncommitted, and a refused save fails the join (exit 1). Then, under the zone's ZIT lock, `codeteam_jj.join` brings the request's last commit onto the zone and the record is saved with `zone_boundary`. It prints `joined WO:
+    uncommitted, and a refused save fails the join (exit 1). On a Jin team, when the zone tip is not an ancestor of the request's HEAD, join first rebases the request onto that tip and then proves it there; `zone_boundary` becomes that tip only after a clean move. Then, under the zone's ZIT lock, `codeteam_jj.join` brings the request's last commit onto the zone and the record is saved with `zone_boundary`. It prints `joined WO:
     zone/ZONE` (exit 0), then removes the request folder and its build output: it deletes the folder's root-level
     `.test-record*` files (the zone tool's test records; a join does not carry them to the zone), removes the ccwuji request folder, and keeps the record as `WO.retired.json` with `removed_by` "join". A removal that fails prints `kept WO: <reason>`
     (the library's or the file system's error, or `<tree> not removed`), keeps the record live with "joined", and still exits
@@ -2352,13 +2347,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   join that failed), each by the same removal join uses. A removal that fails with a library error (`JjError`) or an OS error (such as a permission refusal) does not end zit: it prints `kept WO: REASON`, and a refusal that dies prints `kept WO: TREE not removed` with its reason on stderr; the folder and its record stay, the pass goes on to `zit ZONE: PASS`, and the next pass tries again. A folder with uncommitted changes other
   than its root test records is kept with `kept WO: uncommitted changes in TREE`. A folder git cannot read is kept
   with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it` (or `... folder-remove WO retires it` when the folder has no `.git` entry). Both keep their records live.
-  The ones removed are retired with `removed_by` "zit".
+  The ones removed are retired with `removed_by` "zit". A set run restores its zone after its tests: the first try holds the ZIT lock; a try refused by a held Wuji folders lock waits with the ZIT lock released before retrying. If restore is still refused after passing tests, zit exits 5 with `REFUSED`; the tests' pass is not taken back.
 - **`bin/land_v55/zone_folders.py` `zone_folders(codeteam, t, lanes) -> list[Path]`**: each lane's standing worktree (`lane_wt`), then on a v5.5 team each folder in `<root>/zwt`, sorted; loaded by path, given bin/codeteam's namespace.
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
-  steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
-  (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no
-  `Package.swift`), so zit runs both the Swift and the Rust integration groups of such a kit; this holds for a zone the manifest
-  names, except that with the kinds switch on a lane with no `test` command whose owned tests lie loose, in none of its integration roots, gets one root run at class post instead (`zone_zit_steps`, `root_run_step`); while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no `rust/` crate is added; and G9's v5.5 validation (`validate-run` on the base's tip:
+  steps with `team_env(team, "integration")`, each zone root followed by its direct child package roots (`test_folders`, `kit_crates`): when a root has `Package.swift`, `Cargo.toml` or `pyproject.toml`, each direct child with a git-tracked one of those manifests is listed once in name order. Deeper and untracked children and already-listed roots are omitted; applicable `skip_tests` entries are omitted too. This holds for a zone the manifest names, except that with the kinds switch on a lane with no `test` command whose owned tests lie loose, in none of its integration roots, gets one root run at class post instead (`zone_zit_steps`, `root_run_step`); while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no child roots are added; and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
   (`cmd_validate_suite`; on a ccjin team G9 runs ccjin, `ccjin_validate`, not `validate-suite`): the repo's `tests/integration` in group integration and `tests/validation` in group
   validation, side by side, each one `zone-tool test` step (`folder_at_once`) that runs every top-level `.py` and
