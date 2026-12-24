@@ -775,7 +775,8 @@ class FakeGit:
 
     def trailer(self, repo, revision, key):
         commit = self.log(repo, (revision,), limit=1)[0]
-        return "".join(line.partition(":")[2].strip() for line in commit.trailers
+        separator = "" if key == "Wuji-Change-Id" else "\n"
+        return separator.join(line.partition(":")[2].strip() for line in commit.trailers
                        if line.partition(":")[0].lower() == key.lower())
 
     def request_trailers(self, repo, revisions):
