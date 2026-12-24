@@ -8,7 +8,7 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("case", ["partial-copy", "rerun", "rerun-differs", "remote-old-untouched"])
+@pytest.mark.parametrize("case", ["partial-copy", "rerun", "rerun-differs", "remote-old-untouched", "busy"])
 def test_codeteam_move_copy_loop(tmp_path, case):
     rerun = case in ("rerun", "rerun-differs")
     hosts = tmp_path / ".local/state/codeteam/hosts.json"
@@ -32,7 +32,9 @@ def test_codeteam_move_copy_loop(tmp_path, case):
         remote_old.write_bytes(stale_hosts)
     scripts = {
         "rsync": '#!/bin/bash\nprintf "%s\\n" "$*" >> "$HOME/rsync.log"\n',
+        "pgrep": '#!/bin/bash\n[ -z "${TEST_PGREP_BUSY:-}" ] || printf "%s\\n" "$TEST_PGREP_BUSY"\n',
         "scp": '''#!/bin/bash
+printf "%s\\n" "$*" >> "$HOME/scp.log"
 while [ "$1" = "-q" ] || [ "$1" = "-o" ]; do
   if [ "$1" = "-o" ]; then shift 2; else shift; fi
 done
@@ -63,14 +65,24 @@ HOME="$HOME/remotes/$target" /bin/bash -c "$*"
     })
     if case in ("partial-copy", "rerun", "rerun-differs"):
         env["TEST_FAIL_COPY"] = "middle-host"
+    if case == "busy":
+        env["TEST_PGREP_BUSY"] = "4242 /Users/x/devlop/team-aimodel/run/loop"
     script = Path(__file__).resolve().parents[3].parent / "bin/codeteam-move"
     command = ["/bin/bash", str(script), "aimodel"]
     first = subprocess.run(command, cwd=tmp_path, env=env, text=True, capture_output=True,
                            stdin=subprocess.DEVNULL)
+    if case == "busy":
+        assert first.returncode == 3, first.stdout + first.stderr
+        assert "still has processes" in first.stderr
+        assert env["TEST_PGREP_BUSY"] in first.stderr
+        assert not (tmp_path / "rsync.log").exists()
+        assert json.loads(hosts.read_text())["teams"]["aimodel"] == "source"
+        return
     assert hosts.is_file(), first.stdout + first.stderr
     assert json.loads(hosts.read_text())["teams"]["aimodel"] == "mac", first.stderr
     if rerun:
         (tmp_path / "rsync.log").write_text("")
+        (tmp_path / "scp.log").write_text("")
         env.pop("TEST_FAIL_COPY")
         middle = tmp_path / "remotes/middle-host/.local/state/codeteam/hosts.json"
         if case == "rerun-differs":
@@ -89,6 +101,7 @@ HOME="$HOME/remotes/$target" /bin/bash -c "$*"
         assert "source-host" not in result.stderr
         assert "every machine" not in output
         assert middle.read_text() == '{"machines": {}, "teams": {"aimodel": "source"}}'
+        assert (tmp_path / "scp.log").read_text() == ""
         assert not list((tmp_path / "remotes").rglob("*.tmp"))
         return
     if rerun:
