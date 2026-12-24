@@ -102,6 +102,12 @@ def forwarder(tmp_path_factory):
         ("put", "a.json", "bad", "plain"),
         ("run", [], ["a.json"], 1, 0),
     ], id="plain-refused"),
+    pytest.param([
+        ("put-no-program", "a.json", "bad"),
+        ("put", "b.json", "good", "success"),
+        ("run", [], ["a.json"], 1, 0),
+        ("calls", 1),
+    ], id="no-program-refused"),
 ])
 def test_mail_forward_failed(forwarder, tmp_path, steps):
     home = tmp_path / "home"
@@ -172,6 +178,10 @@ esac
                 "to": "remote", "program": "devlop/bin/codeteam2", "args": ["say", word],
             }))
             (outcomes / word).write_text(outcome)
+        elif step[0] == "put-no-program":
+            _, name, word = step
+            box.mkdir(parents=True, exist_ok=True)
+            (box / name).write_text(json.dumps({"to": "remote", "args": ["say", word]}))
         elif step[0] == "outcome":
             _, word, outcome = step
             (outcomes / word).write_text(outcome)
