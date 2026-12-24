@@ -280,7 +280,7 @@ Import by path as above: `from codeteam_source_mtimes import source_mtimes`. Pur
 Runtime code, hooks and zone tests import `seat_name` from `dan.manifest.seats`.
 
 - `seat_name(manifest: Mapping, seat: str, zone: str | None = None) -> str` returns the configured value
-  from `manifest["seats"]`, including an empty string. Missing keys use the defaults below.
+  from `manifest["seats"]`. An empty value or missing key uses the default below; `seat_is_set` answers no.
 - The eight keys and their defaults are `orchestrator` (Orchestrator), `designer` (Designer), `reviewer` (Reviewer),
   `lander` (Lander), `publisher` (Publisher), `security_reviewer` (Security reviewer), `coordinator` (Coordinator)
   and `docs` (Docs).
