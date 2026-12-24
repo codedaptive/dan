@@ -55,4 +55,6 @@ def jin_explicitly_off(team) -> bool:
 def jin_off_team_tree(team, folder: str, team_root: str | None) -> bool:
     if not (isinstance(folder, str) and isinstance(team_root, str) and team_root):
         return False
+    if not PurePath(team_root).is_absolute():
+        raise ManifestError(f"team root {team_root} is not absolute")
     return jin_explicitly_off(team) and PurePath(folder).is_relative_to(PurePath(team_root))

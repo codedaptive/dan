@@ -3,6 +3,7 @@ import pytest
 
 from dan.manifest.landing import jin2, jin_explicitly_off, jin_off_team_tree
 from dan.manifest.reader import runs_ccjin, uses_jin
+from dan.model.errors import ManifestError
 
 
 @pytest.mark.parametrize("manifest,expected", [
@@ -76,8 +77,8 @@ def test_jin_explicitly_off(team, expected):
     pytest.param({"land": {"jin": 0}}, "/t/other", "/t/team", False, id="outside"),
     pytest.param({"land": {"jin": 0}}, "/t/team2", "/t/team", False, id="sibling-prefix"),
     pytest.param({"land": {"jin": 0}}, "/t/team", None, False, id="no-root"),
-    pytest.param({"land": {"jin": 0}}, "/t/team", "", False, id="empty-root"),
-    pytest.param({"land": {"jin": 0}}, "t/team/zwt", "", False, id="empty-root-relative-folder"),
+    pytest.param({"land": {"jin": 0}}, "t/team/zwt", "", False, id="empty-root"),
+    pytest.param({"land": {"jin": 0}}, "t/team/zwt", "t/team", ManifestError, id="relative-root"),
     pytest.param({"land": {"jin": 0}}, None, "/t/team", False, id="folder-none"),
     pytest.param({"land": {"jin": 0}}, 3, "/t/team", False, id="folder-integer"),
     pytest.param({"land": {"jin": 0}}, "/t/team", 3, False, id="root-integer"),
@@ -86,4 +87,8 @@ def test_jin_explicitly_off(team, expected):
     pytest.param({"land": {"jin": False}}, "/t/team/zwt/shared", "/t/team", False, id="jin-false"),
 ])
 def test_jin_off_team_tree(team, folder, team_root, expected):
-    assert jin_off_team_tree(team, folder, team_root) is expected
+    if expected is ManifestError:
+        with pytest.raises(ManifestError):
+            jin_off_team_tree(team, folder, team_root)
+    else:
+        assert jin_off_team_tree(team, folder, team_root) is expected
