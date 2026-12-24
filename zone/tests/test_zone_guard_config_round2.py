@@ -151,3 +151,21 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
 ])
 def test_config_write_round2(tmp_path, seat, command, refused):
     _check_config_write(_seat(tmp_path, seat), command, refused)
+
+
+@pytest.mark.parametrize("seat,command,refused", [
+    *[
+        pytest.param(seat, f'{prefix}{interp} {flag} "{code}"', False,
+                     id=f"{seat}-program-text-{interp}-{n}-{fed}")
+        for seat in ("zoned", "walled", "orc-only", "packages-lane", "orc", "kong", "designer", "docs")
+        for n, code in enumerate(("print([1])", "print(a*)", "print({a,b})", "print(=git)", "print(x?y)"), 1)
+        for interp, flag in (("python3", "-c"), ("node", "-e"))
+        for fed, prefix in (("bare", ""), ("fed", "echo x | "))
+    ],
+    *[
+        pytest.param(seat, '"$PY" -c "print(1)"', True, id=f"{seat}-program-word-rewritten")
+        for seat in ("orc", "kong")
+    ],
+])
+def test_program_text_argument(tmp_path, seat, command, refused):
+    _check_config_write(_seat(tmp_path, seat), command, refused)
