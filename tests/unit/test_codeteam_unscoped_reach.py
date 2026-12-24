@@ -133,7 +133,7 @@ def unscoped_case(tmp_path, worktree_history):
         '\n[package]\nname = "root"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n'
         '[workspace.dependencies]\nserde = "1.0.2"\n[profile.release]\nlto = true\n',
         '\n[dependencies]\nserde.workspace = true\n', ''),
-        (None, "unplaced-table:profile.release"),
+        ({"za"}, "unplaced-table:profile.release"),
         []),
     ("Cargo.toml", "tip", "tip", (
         '\n[workspace.dependencies]\nanyhow = "1.0.80"\n',
@@ -148,13 +148,13 @@ def unscoped_case(tmp_path, worktree_history):
         '\n[dependencies]\nserde = { workspace = true }\n'), ({"za", "ze"}, None), []),
     ("Cargo.lock", "first", "second", ("e", "a"), ({"za", "ze"}, None), []),
     ("Cargo.lock", "first", "second", ("e", "e"), ({"za"}, None), []),
-    ("Cargo.lock", "first", "second", ("h", "a"), (None, "unowned-folder"), []),
+    ("Cargo.lock", "first", "second", ("h", "a"), ({"za"}, "unowned-folder"), []),
 ], ids=["document", "other-file-no-kit", "no-base", "owned-crate", "unowned-crate",
         "missing-at-base", "missing-at-head", "no-workspace-manifest", "unreadable-lock",
         "new-crate-outside-zones-added", "new-crate-outside-zones-deleted",
         "new-workspace-crate-outside-zones", "owned-crate-manifest-deleted", "root-manifest-missing",
         "deps-entry-changed", "package-field-changed", "profile-release-unplaced", None, "unplaced-sorted-join",
-        "mixed-deps-and-profile", "mixed-placed-fails", "dd714f12-pin", "unreadable-manifest",
+        "mixed-deps-and-profile", "root-package-unplaced-sibling-placed", "dd714f12-pin", "unreadable-manifest",
         "duplicate-name-both-folders", "tuple-lock-both-owned", "str-lock-unchanged", "tuple-lock-one-unowned"])
 def test_reach_answer(path, base, current, workspace, expected, expected_faults, unscoped_case):
     answer, faults = unscoped_case(path, base, current, workspace)
@@ -162,25 +162,38 @@ def test_reach_answer(path, base, current, workspace, expected, expected_faults,
     assert faults == expected_faults
 
 
-def test_crate_folders(tmp_path, worktree_history):
+@pytest.mark.parametrize("case,expected", [
+    pytest.param("nested-lock", (["rust/crates/a"], None), id="nested-lock"),
+    pytest.param("no-base", (None, "no-base"), id="no-base"),
+    pytest.param("root-package", (["crates/a"], "unowned-folder"), id="root-package-placed-sibling"),
+])
+def test_crate_folders(case, expected, tmp_path, worktree_history):
     repo = str(tmp_path)
     files, git = worktree_history.files, worktree_history.git
     git.init(repo)
-    entry = '[[package]]\nname = "{}"\nversion = "1.0.0"\ndependencies = [{}]\n'
+    if case == "root-package":
+        files.ensure_folder(tmp_path / "crates" / "a")
+        files.write(tmp_path / "crates" / "a" / "Cargo.toml",
+                    '[package]\nname = "a"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n')
+        root = ('[package]\nname = "root"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n'
+                '[workspace]\nmembers = ["crates/a"]\n[workspace.dependencies]\nserde = "{}"\n')
+        path = "Cargo.toml"
+        base = worktree_history.commit(repo, path, root.format("1.0.1"))
+        worktree_history.commit(repo, path, root.format("1.0.2"))
+    else:
+        entry = '[[package]]\nname = "{}"\nversion = "1.0.0"\ndependencies = [{}]\n'
 
-    def lock(a_deps):
-        return "version = 3\n\n" + entry.format("a", a_deps) + entry.format("b", "")
-    files.ensure_folder(tmp_path / "rust")
-    files.write(tmp_path / "rust" / "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n')
-    for name in "ab":
-        folder = tmp_path / "rust" / "crates" / name
-        files.ensure_folder(folder)
-        files.write(folder / "Cargo.toml", f'[package]\nname = "{name}"\nversion = "1.0.0"\n')
-    first = worktree_history.commit(repo, "rust/Cargo.lock", lock(""))
-    worktree_history.commit(repo, "rust/Cargo.lock", lock('"b"'))
-    rows = [
-        ("nested-lock", "rust/Cargo.lock", first, (["rust/crates/a"], None)),
-        ("no-base", "rust/Cargo.lock", None, (None, "no-base")),
-    ]
-    for case, path, base, expected in rows:
-        assert crate_folders(tmp_path, path, base, ports=worktree_history) == expected, case
+        def lock(a_deps):
+            return "version = 3\n\n" + entry.format("a", a_deps) + entry.format("b", "")
+        files.ensure_folder(tmp_path / "rust")
+        files.write(tmp_path / "rust" / "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n')
+        for name in "ab":
+            folder = tmp_path / "rust" / "crates" / name
+            files.ensure_folder(folder)
+            files.write(folder / "Cargo.toml", f'[package]\nname = "{name}"\nversion = "1.0.0"\n')
+        path = "rust/Cargo.lock"
+        base = worktree_history.commit(repo, path, lock(""))
+        worktree_history.commit(repo, path, lock('"b"'))
+        if case == "no-base":
+            base = None
+    assert crate_folders(tmp_path, path, base, ports=worktree_history) == expected
