@@ -84,6 +84,13 @@ def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
     pytest.param('env -C "~/x" git apply x.diff', "x", "the folder `~/x`", id="sec-tilde-lane-env-c"),
     pytest.param("cd ~/x && git apply x.diff", "x", None, id="sec-tilde-lane-cd-unquoted"),
     pytest.param("env -C ~/x git apply x.diff", "x", None, id="sec-tilde-lane-env-c-unquoted"),
+    pytest.param("env -C~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-env-c-attached"),
+    pytest.param("env --chdir=~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-env-chdir-attached"),
+    pytest.param("sudo -D~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-sudo-d-attached"),
+    pytest.param("sudo --chdir=~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-sudo-chdir-attached"),
+    pytest.param('cat "~/p.diff" | git apply', "x", "reading a pipe", id="sec-tilde-lane-pipe-double"),
+    pytest.param("cat '~/p.diff' | git apply", "x", "reading a pipe", id="sec-tilde-lane-pipe-single"),
+    pytest.param("cat ~/p.diff | git apply", "x", None, id="sec-tilde-lane-pipe-unquoted"),
 ])
 def test_lane_git_apply_tilde(guard, template, name, expected):
     (guard.home / "x").symlink_to(guard.a, target_is_directory=True)
@@ -116,6 +123,13 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
             ("env-c", 'env -C "~/x" git apply x.diff', 2, "unknown folder"),
             ("cd-unquoted", "cd ~/x && git apply x.diff", 0, ""),
             ("env-c-unquoted", "env -C ~/x git apply x.diff", 0, ""),
+            ("env-c-attached", "env -C~/x git apply x.diff; ls ~/x", 2, "SPEC.md"),
+            ("env-chdir-attached", "env --chdir=~/x git apply x.diff; ls ~/x", 2, "SPEC.md"),
+            ("sudo-d-attached", "sudo -D~/x git apply x.diff; ls ~/x", 2, "SPEC.md"),
+            ("sudo-chdir-attached", "sudo --chdir=~/x git apply x.diff; ls ~/x", 2, "SPEC.md"),
+            ("pipe-double", 'cat "~/p.diff" | git apply', 2, "reading a pipe"),
+            ("pipe-single", "cat '~/p.diff' | git apply", 2, "reading a pipe"),
+            ("pipe-unquoted", "cat ~/p.diff | git apply", 0, ""),
         )
     ],
     *[
