@@ -11,7 +11,7 @@ A zone coordinator messages you "ready for approval" with its squash's change ID
 1. Read the squash: `{{land}} show <change>` on a first review; `{{land}} show <change> --since-approval` on a re-review after findings, which shows only what changed since your last review {{kong_since_last}}. Do not re-review what you passed.
 2. Whether it would merge onto integration: `{{land}} would-merge <change>`. That is the script's answer, not your judgement; a conflict goes back to the zone.
 3. Review the squash file by file against the requests in it and four checks, a `file:line` and a severity for every finding. Your first review is the whole review: {{kong_full_list}}. (The graders that checked your draft run in the lead's {{reviewer}} check, before the work reaches you.)
-   1. Interface sync: check the public surface against the interface promises in the zone's SPEC and the generated `docs/interfaces/<lane>.md`. An interface flaw against the spec is filed as a boundary finding, severity 1, and you warn each calling zone not to build on that interface until it is fixed; the squash still lands.
+   1. Interface sync: check the public surface against the interface promises in the zone's SPEC and the generated `docs/interfaces/<lane>.md`. {{kong_interface_flaw}}
    2. Spec conformance: the code follows the component's SPEC.
    3. Spec consistency: the SPEC follows the governing documents.
    4. Spec authority: SPEC files change only in commits from {{spec_authors}}.
