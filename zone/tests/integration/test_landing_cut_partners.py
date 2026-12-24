@@ -36,6 +36,7 @@ def test_partner_side_ignores_unjoined_stale_kept_tip(named_set_case):
 @pytest.mark.parametrize("case,word,expected", [
     pytest.param("joined-zone-moved", "web", [], id="joined-zone-moved"),
     pytest.param("joined-retired-stale-request", "web", [], id="joined-retired-stale-request"),
+    pytest.param("joined-landed-stale-request", "web/WEB", [], id="joined-landed-stale-request"),
     pytest.param("joined-stale-kept", "web", [], id="joined-stale-kept"),
     pytest.param("recut-open", "web/WEB", ["web/WEB"], id="recut-open"),
     pytest.param("not-joined", "web/WEB", ["web/WEB"], id="not-joined"),
@@ -46,7 +47,7 @@ def test_missing_partner_sides_of_joined_member(named_set_case, case, word, expe
     git("checkout", "-b", "stale", "main")
     git("commit", "--allow-empty", "-m", "separate request")
     stale = git("rev-parse", "HEAD")
-    if case in ("joined-retired-stale-request", "recut-open", "not-joined"):
+    if case in ("joined-retired-stale-request", "joined-landed-stale-request", "recut-open", "not-joined"):
         git("branch", "req/web/rwt-WEB", stale)
     git("checkout", "zone/web")
     git("commit", "--allow-empty", "-m", "joined side")
@@ -63,6 +64,8 @@ def test_missing_partner_sides_of_joined_member(named_set_case, case, word, expe
     joined_record = {"wo": "WEB", "zone": "web", "joined": "now"}
     if case in ("joined-retired-stale-request", "recut-open"):
         team.save_record(team.wo_file("WEB").with_suffix(".retired.json"), joined_record)
+    if case == "joined-landed-stale-request":
+        team.save_record(team.wo_file("WEB").with_suffix(".landed.json"), joined_record)
     if case in ("joined-zone-moved", "joined-stale-kept"):
         team.save_wo(joined_record)
     if case in ("recut-open", "not-joined"):
