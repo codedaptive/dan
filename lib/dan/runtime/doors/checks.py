@@ -5,6 +5,7 @@ from dan.runtime.lanes import Lanes
 import re
 import sys
 
+from dan.paths.program_name import program_name
 from dan.ports.session import RuntimePorts, Session
 from dan.runtime.git import (
     git,
@@ -12,9 +13,6 @@ from dan.runtime.git import (
     is_dirty,
 )
 
-# Trailers codeteam writes itself, which a squash never carries: the squash's own (Feature, Lane, Untested,
-# Squashes) and accept's working records (Request, Worktree: K-764, Bob 2026-10-28, option a). Everything a
-# lane wrote, such as push-checks' reasons, is carried (PC1).
 OWN_TRAILERS = {"feature", "features", "lane", "untested", "squashes", "request", "worktree"}
 FEATURE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 FEATURE_TRAILER = re.compile(r"^Feature: *(\S+)", re.M)
@@ -83,13 +81,10 @@ def require_record(ports: RuntimePorts, t, wt, lane):
                  f"then push again. A change with no tests to run: push-up {lane} ... --untested '<why>'.")
 
 
-def refuse_if_landing(t, what: str, then: str | None = None) -> None:
-    """Refuse this command when [land] is enabled; branch flow v5 uses codeteam-land instead
-    (Bob, 2026-11-06; spec v5 §10). An optional message replaces the default land instruction."""
+def refuse_if_landing(t, what: str) -> None:
     if (t.m.get("land") or {}).get("enabled"):
-        if then is None:
-            then = f"Queue a finished work order with: codeteam-land {t.manifest} land <work order>"
-        sys.exit(f"{what} is off for this team: it lands with codeteam-land (spec v5). {then}")
+        sys.exit(f"{what} is off for this team: it lands with {program_name('codeteam-land')} (spec v5). "
+                 f"Queue a finished work order with: codeteam-land {t.manifest} land <work order>")
 
 
 def changed_paths(ports: RuntimePorts, wt, tgt) -> list[str]:

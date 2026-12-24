@@ -1,0 +1,91 @@
+# codechi:test zit
+import io
+import json
+import os
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from dan.adapters.files import LocalFiles
+from dan.adapters.proc import ProcAdapter
+from dan.runtime.approvals import Approvals
+from dan.runtime.planning import Planning
+
+
+@pytest.mark.parametrize("case,expected,base_file,moves,exit_code,outside", [
+    pytest.param("partner-commit", ["overlap", "z", "a"], None, None, 0, [], id="partner-commit"),
+    pytest.param("partner-merge", ["overlap", "z", "a"], None, None, 0, [], id="partner-merge"),
+    pytest.param("own-commits", ["overlap", "z", "a"], None, None, 0, [], id="own-commits"),
+    pytest.param("temp-rename-into-owned", ["cli/test_model_switch.py"], None,
+                 [("v2/tests/test_model_switch.py", None), ("v2/tests/test_model_switch.py", "cli/test_model_switch.py")],
+                 0, [], id="temp-rename-into-owned"),
+    pytest.param("outside-change", ["other/x"], None, [("other/x", None)], 1, ["other/x"], id="outside-change"),
+    pytest.param("rename-out", ["cli/a", "other/a"], "cli/a", [("cli/a", "other/a")], 1, ["other/a"], id="rename-out"),
+    pytest.param("rename-in", ["cli/b", "other/b"], "other/b", [("other/b", "cli/b")], 1, ["other/b"], id="rename-in"),
+])
+def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, base_file, moves, exit_code, outside):
+    _, git, make = init_git_team
+    make()
+    tree = tmp_path / "repo"
+    git("config", "user.name", "Test User")
+    git("config", "user.email", "test@example.invalid")
+    if base_file:
+        (tree / base_file).parent.mkdir(parents=True, exist_ok=True)
+        (tree / base_file).write_text("base")
+        git("add", base_file)
+        git("commit", "-m", "base file")
+    base = git("rev-parse", "HEAD")
+    git("branch", "zone/cli")
+    if case == "partner-merge":
+        git("checkout", "-b", "partner")
+        (tree / "partner").write_text("partner")
+        git("add", "partner")
+        git("commit", "-m", "partner", "-m", "Wuji-Request: rwt-other")
+        git("checkout", "develop")
+    if moves is None:
+        for files, message in [(("overlap", "z"), "first"), (("overlap", "a"), "second")]:
+            for name in files:
+                (tree / name).write_text(message)
+            git("add", *files)
+            git("commit", "-m", message, "-m", "Wuji-Request: rwt-job")
+    else:
+        for source, destination in moves:
+            if destination is None:
+                (tree / source).parent.mkdir(parents=True, exist_ok=True)
+                (tree / source).write_text("content")
+                git("add", source)
+            else:
+                (tree / destination).parent.mkdir(parents=True, exist_ok=True)
+                git("mv", source, destination)
+            git("commit", "-m", "own change", "-m", "Wuji-Request: rwt-job")
+    if case == "partner-commit":
+        (tree / "partner").write_text("partner")
+        git("add", "partner")
+        git("commit", "-m", "partner", "-m", "Wuji-Request: rwt-other")
+    elif case == "partner-merge":
+        git("merge", "--no-ff", "partner", "-m", "merge partner")
+    record = tmp_path / "land/wo/job.json"
+    record.parent.mkdir(parents=True)
+    record.write_text(json.dumps({"tree": str(tree), "zone": "cli", "base": base}))
+    out = io.StringIO()
+    ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), env=dict(os.environ), history=Mock(),
+                            stdout=lambda: out, stderr=io.StringIO)
+    module = Planning(ports)
+    module.plan_findings = Mock(return_value=[])
+    if moves is None:
+        module.plan_walls = Mock(return_value=[])
+    else:
+        module.runs_ccjin = Approvals.runs_ccjin
+        module.plan_walls = Mock(wraps=module.plan_walls)
+        land = SimpleNamespace(Team=Mock(), append_findings=Mock(),
+                               g1_outside_walls=lambda team, record, checked: [p for p in checked if not p.startswith("cli/")])
+        ports.land_module = Mock(return_value=land)
+    team = SimpleNamespace(root=tmp_path, product="demo", manifest=tmp_path / "m.toml", m={"land": {"v55": True}})
+    result = module.plan_check(team, "job")
+    assert module.plan_findings.call_args.args[0] == expected
+    assert module.plan_walls.call_args.args[2] == expected
+    assert result == exit_code
+    if moves is not None:
+        assert [tuple(line.split()[:2]) for line in out.getvalue().splitlines() if line.startswith("outside-walls ")] == [
+            ("outside-walls", path + ":") for path in outside
+        ]

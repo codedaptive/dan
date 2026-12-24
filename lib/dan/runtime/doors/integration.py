@@ -16,10 +16,7 @@ from dan.runtime.doors.checks import (
     tier_worktree,
 )
 from dan.runtime.doors.ready import require_ready
-from dan.runtime.doors.squash import (
-    merge_into,
-    squash_onto,
-)
+from dan.runtime.doors.squash import merge_into
 from dan.runtime.git import (
     git,
     out,
@@ -97,45 +94,6 @@ def cmd_integrate(session: Session, t, args):
          + (f" (partly: {', '.join(f'{x}, {len(held[x])} held back' for x in partial)})" if partial else "")
          + ("" if down else f" ({t.exchange} did not take it: conflicts)"))
     print(f"integrated {', '.join(feats)} as {new[:10]} on {t.integration}", file=session.ports.stdout())
-
-
-def cmd_promote(session: Session, t, args):
-    """Squash integration into one commit on base; merge it down the line. Refuse landing-enabled teams."""
-    ports = session.ports
-    refuse_if_landing(t, "promote",
-                      f"Promote with: codeteam-land {t.manifest} promote (Stage 7 now: it takes the newest landing commit "
-                      "that passed Stage 6, with every test failure at or before it fixed at or before it)")
-    team = Records.load_team(session, t, write=True)
-    iw, ew = tier_worktree(ports, t, "integration"), tier_worktree(ports, t, "exchange")
-    require_clean(ports, iw)
-    recs = team.get("features", {})
-    feats = sorted(x for x, r in recs.items() if r["state"] == t.integration)
-    if not feats:
-        sys.exit(f"no features on {t.integration} waiting for {t.base}")
-    tip = out(ports, t.repo, "rev-parse", t.integration)
-    require_ready(session, t, "promote", feats, tip)
-    # Orc #6695 (fact 0f3df94a): promote keeps short ids; moot's changelog-from-kong.py reads them.
-    body = out(ports, t.repo, "log", "--reverse", "--format=%h %s", f"{t.base}..{t.integration}")
-    new = squash_onto(ports, t, iw, t.base, f"{args.message}\n\nFeatures: {', '.join(feats)}\nPromotes:\n{body}")
-    if new is None:
-        sys.exit(f"{t.base} has moved; merge it into {t.integration} first "
-                 f"(git merge {t.base} in {iw})")
-    for x in feats:
-        recs[x]["state"] = t.base
-    team["last_integrate"] = {}
-    Records.save_json(session, t.team_file, team)
-    merge_into(session, t, iw, t.base)
-    merge_into(session, t, ew, t.integration)
-    Worktrees.backup(session, t, t.integration, t.exchange)
-    Say.post(session, t, t.general, t.builder or t.orc_name(), "PUSHED", Roles.base_recipients(session, t),
-         f"{t.base} {new[:10]} features {', '.join(feats)}: {args.message}. "
-         f"Ready to ship. Lanes run pull-down.")
-    for x, a in t.assistants.items():
-        # Designers get no automatic message, external or not.
-        if not t.managed(x) and a.get("role") != "designer":
-            Say.post(session, t, t.assistant_channel(x), t.builder or t.orc_name(), "PUSHED", x,
-                 f"{t.base} moved to {new[:10]} (features {', '.join(feats)}); ready to ship")
-    print(f"promoted {', '.join(feats)} to {t.base} as {new[:10]}", file=session.ports.stdout())
 
 
 def cmd_discard(session: Session, t, args):

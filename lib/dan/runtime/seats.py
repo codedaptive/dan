@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from dan.manifest import reader
+from dan.paths.env_name import env_name
+from dan.paths.new_stored_names import NEW_STORED
 
 from .resources import Resources
 
@@ -29,23 +31,16 @@ class Seats(Resources):
         return self.ports.open_panes(herdr_session)
 
     def _teams(self):
-        """(product, root, herdr session) of each team manifest under the codeteam home's teams/ that parses. The home is
-        $CODETEAM_HOME, else the supplied checkout, whose teams/
-        are the manifests of the teams it runs."""
-        home = (
-            self.expand(Path(self.ports.env["CODETEAM_HOME"]))
-            if self.ports.env.get("CODETEAM_HOME")
-            else self.ports.checkout
-        )
+        override = self.ports.env.get(env_name("CODETEAM_HOME"))
+        home = self.expand(Path(override)) if override else self.ports.checkout
         for manifest in sorted(self.ports.files.glob(home / "teams", "*.toml")):
             try:
                 m = reader.loads(self.ports.files.read_text(manifest))
             except (OSError, reader.TOMLDecodeError):
                 continue
             product = m.get("product") or manifest.stem
-            # v1's default (Team.root), so a manifest without worktree_root is found.
             root = self.expand(Path(reader.session_root({**m, "product": product})))
-            yield product, root, (m.get("v2") or {}).get("herdr_session") or "codeteam"
+            yield product, root, (m.get("v2") or {}).get("herdr_session") or NEW_STORED.session
 
     @staticmethod
     def _earlier(record, session_id):
@@ -57,13 +52,6 @@ class Seats(Resources):
         return next((e for e in earlier if isinstance(e, dict) and e.get("sid") == session_id), None)
 
     def seat_of(self, session_id: str) -> dict | None:
-        """The loop's seat whose current or earlier session is session_id, read (never written) from each team's
-        team/v2/state.json, or None. It finds the seat the way v2/codeteam2/helpers/seat_of_sid.py does, by the record's
-        sid or an entry of its earlier_sids; unlike it, a current match within a team wins over an earlier one. Runtime
-        keeps its own reader because the loop's returns only (state path, key), without the label, others, product or
-        herdr session this needs. A dict: key, label (its herdr agent name), others (the labels of the team's other seats
-        with a session), product, herdr_session, team (the team folder), newer (the seat's current session when
-        session_id is an earlier one, else None) and ended_at (that earlier entry's ended_at, else None)."""
         for product, root, herdr_session in self._teams():
             try:
                 state = json.loads(self.ports.files.read_text(root / "team" / "v2" / "state.json"))

@@ -5,7 +5,10 @@ from pathlib import Path
 
 from dan.manifest import reader
 from dan.manifest.launch import expand_value
+from dan.paths.state_root import state_root
 from dan.runtime.git import flat, short
+
+TEAM_LINKS = "team-links"
 
 
 class _TeamPaths:
@@ -105,10 +108,6 @@ class _TeamSessions:
         return (self.lane_model, self.lane_effort, self.lane_coder)
 
     def compact_window_of(self, name):
-        """The auto-compact window a manifest sets for a session (orc_compact_window,
-        an assistant's compact_window, else compact_window), or None: then codeteam
-        sets none and Claude Code's own default applies (Bob, 2026-10-25: the 200k
-        default made the models dumber; the 1M-window models compact at about 967k)."""
         default = self.m.get("compact_window")
         if name == "orc":
             v = self.m.get("orc_compact_window", default)
@@ -276,12 +275,6 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
                 sys.exit(f"assistant {n}: tier must be one of {', '.join(tiers)}, or set `home`")
             elif a.get("tier") and a.get("home"):
                 sys.exit(f"assistant {n}: set `tier` or `home`, not both")
-        # external = true: the assistant keeps its own long-lived session in its
-        # own home. codeteam gives it a channel and a role file, and never
-        # launches, sleeps or stops it.
-        # home without external (2026-10-27, Backporter): a standing session codeteam runs like any
-        # other, working in its own home instead of a tier's checkout; its records live in the
-        # design tier beside the orchestrator's.
         self.builder = m.get("builder", "")  # assistant that runs integrate/promote
         self.guard = m.get("guard", "")  # assistant that reviews each push-up
         # guard_per = "feature": the guard reviews a feature once, when the
@@ -291,7 +284,8 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
         # so they cannot reach the user's real Moot estate or user plugins.
         self.isolate = m.get("isolate", False)
         self.local_only = m.get("local_only", False)
-        self.mirror_remote = "" if self.local_only else m.get("mirror_remote")
+        self.mirror_remote = "none" if self.local_only else m.get("mirror_remote")
+        self.heads_remote = m.get("heads_remote")
         # Environment exported in every launch script. Values may use ~
         # and {home} (this team's runtime home).
         self.env = m.get("env", {})
@@ -314,9 +308,8 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
         self.profiles = {"leadership": m.get("leadership_profile", ""), "workcrew": m.get("workcrew_profile", "")}
         # Links made beside the base checkout, in design/.
         self.root_links = m.get("root_links", {})
-        # Everything lives under the team folder in ~/devlop.
         self.home = self.root / "team"
-        self.links_dir = self.root.parent / "team-links"
+        self.links_dir = state_root(self.session.expand(Path("~"))) / TEAM_LINKS
         self.team_file = self.home / "team.json"
         self.sessions_file = self.home / "sessions.json"
         self.general = self.home / "general.log"

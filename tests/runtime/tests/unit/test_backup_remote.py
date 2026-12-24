@@ -12,6 +12,7 @@ from dan.testing.runtime import runtime_ports
 @pytest.mark.parametrize("team_values, create, repo_exists", [
     pytest.param({}, True, True, id="missing-mirror-attribute"),
     pytest.param({"mirror_remote": None}, False, False, id="missing-repo-read"),
+    pytest.param({"mirror_remote": "none"}, True, True, id="none"),
 ])
 def test_backup_remote(team_values, create, repo_exists, shared_files):
     ports = runtime_ports(shared_files)
@@ -23,3 +24,17 @@ def test_backup_remote(team_values, create, repo_exists, shared_files):
 
     assert backup_remote(ports, team, create=create) == ("", "")
     assert not ports.proc.processes
+
+
+@pytest.mark.parametrize("mirror_remote, expected", [
+    pytest.param("", "/Volumes/ColdStorage/backups/ting-backup.git", id="blank"),
+])
+def test_backup_remote_default(mirror_remote, expected, shared_files):
+    ports = runtime_ports(shared_files)
+    ports.proc.programs["git"] = lambda request: (0, Result(0, b"git@github.com:o/ting.git\n"))
+    ports.proc.programs["hostname"] = lambda request: (0, Result(0, b"omega.local\n"))
+    ports.files.ensure_folder(Path("/repo"))
+    ports.files.ensure_folder(Path("/Volumes/ColdStorage/backups/ting-backup.git"))
+    team = SimpleNamespace(repo=Path("/repo"), mirror_remote=mirror_remote)
+
+    assert backup_remote(ports, team, create=False) == (expected, "")

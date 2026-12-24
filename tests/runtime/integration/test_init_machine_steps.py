@@ -1,5 +1,5 @@
 # codechi:test zit
-from dan.runtime.init import plan, provision
+from dan.runtime.init import provision
 from io import StringIO
 from types import SimpleNamespace
 
@@ -33,7 +33,7 @@ def test_halt_new_team(new, present, tmp_path, shared_files):
         if present:
             assert shared_files.read_text(path) == "existing halt\n"
         else:
-            assert "codeteam" in shared_files.read_text(path)
+            assert "ccdan init halted" in shared_files.read_text(path)
             assert "unhalt" in shared_files.read_text(path)
         assert [line.strip() for line in output.getvalue().splitlines()] == [f"halted: {path} (a new team starts halted)"]
     else:
@@ -68,13 +68,3 @@ def test_add_herdr_team(case):
         assert calls == [(manifest, False)]
         assert [line.strip() for line in output.getvalue().splitlines()] == ([f"herdr plugin: added {manifest}"] if case == "added" else
                          [f"herdr plugin: {manifest} already present"])
-
-
-@pytest.mark.parametrize("land,expected", [
-    ({"enabled": True, "v55": True}, [["ensure-ccwuji"], ["install-hook"], ["alpha-install"], ["service", "install"]]),
-    ({"enabled": True, "v55": False}, [["install-hook"], ["alpha-install"], ["service", "install"]]),
-    ({"enabled": True, "v55": "true"}, [["install-hook"], ["alpha-install"], ["service", "install"]]),
-    (None, []),
-], ids=["v55", "v54", "v55-string", "absent"])
-def test_land_entries(land, expected):
-    assert plan.land_entries(SimpleNamespace(m={"land": land} if land else {})) == expected

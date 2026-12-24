@@ -28,6 +28,8 @@ WITHOUT_DESIGNER = {
     pytest.param(WITH_DESIGNER, "orc", False, id="orc-refused-with-designer"),
     pytest.param(WITHOUT_DESIGNER, "Orc-T", True, id="orc-allowed-without-designer"),
     pytest.param(WITH_DESIGNER, "", True, id="terminal"),
+    pytest.param(WITH_DESIGNER, "ccdan", True, id="ccdan-allowed"),
+    pytest.param(WITH_DESIGNER, "codeteam", False, id="codeteam-ordinary"),
 ])
 def test_may_ask(manifest, me, expected):
     assert may_ask(manifest, me) is expected

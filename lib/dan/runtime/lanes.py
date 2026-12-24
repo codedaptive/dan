@@ -8,7 +8,8 @@ from pathlib import Path
 from dan.manifest.landing import land_v55, landing
 from dan.runtime.git import branch_exists, git, ref_exists, short
 
-from .lane_declared import lane_declared
+from .covering_lane import drop_covered
+from .lane_declared import glob_parts, lane_declared
 from .resources import Resources
 from dan.ports.files import is_file
 from .team import Team
@@ -50,12 +51,12 @@ class Lanes(Resources):
                     continue
                 add(name, record(spec, name, spec.get("path", ".")))
             elif "glob" in spec:
-                g = spec["glob"].strip("/")
-                parent, pattern = g.rsplit("/", 1) if "/" in g else ("", g)
+                g = spec["glob"]
+                parent, pattern = glob_parts(g)
                 ref = f"{base_ref}:{parent}" if parent else base_ref
                 r = git(self.ports, t.repo, "ls-tree", "-d", "--name-only", ref, check=False)
                 if r.returncode:
-                    self.warn(f"lane glob '{g}': '{parent}' is not in {base_ref}; skipped")
+                    self.warn(f"lane glob '{g.strip('/')}': '{parent}' is not in {base_ref}; skipped")
                     continue
                 for name in r.stdout.split():
                     if fnmatch.fnmatch(name, pattern):
@@ -145,17 +146,31 @@ class Lanes(Resources):
         return f"{lines[0].strip()} ({path})"
 
     def zone_fallback(self, t, name, rec) -> tuple[Path, Path] | None:
-        """(zone folder, lane folder) when lane `name` (manifest record `rec`) is a zone-folder lane on a v5.5 team whose
-        zone folder (zwt/<lane>) is not ready, so its session starts in the lane folder instead; else None. Ready means a
-        ccwuji zone folder: a linked git worktree (a .git file, which CodeGraph's root test needs) that holds codeteam's
-        .claude (else the session would run without codeteam's hooks and agents). Prints nothing: a caller that launches
-        the session says so itself, as cmd_launch does."""
         if not (self._zone_folder_lane(t, rec) and land_v55(t)):
             return None
         zone = t.root / "zwt" / name
         if is_file(self.ports.files, zone / ".git") and self.ours(zone / ".claude"):
             return None
         return zone, t.lane_dir(name)
+
+    def _lanes_to_add(self, t: Team, team: dict, found: dict) -> list[str]:
+        lanes = team["lanes"]
+        names = sorted(found.keys() - lanes.keys())
+        covered = drop_covered(names, {**lanes, **found}, t.lane_specs)
+        for n, owner in covered.items():
+            self.say_line(f"lanes: {n} is covered by lane {owner}; not added")
+        remaining = [n for n in names if n not in covered]
+        if remaining and "lane_subset" in team:
+            self.say_line("lanes: lane_subset skips " + ", ".join(remaining))
+            return []
+        added = []
+        for n in remaining:
+            folder = t.lane_dir(n)
+            if self.ports.files.exists(folder):
+                added.append(n)
+            else:
+                self.say_line(f"lanes: {n} has no folder {folder}; not added")
+        return added
 
     def sync_lanes(self, t: Team, team: dict) -> None:
         try:
@@ -165,7 +180,7 @@ class Lanes(Resources):
         keys = ("path", "owns", "job", "test", "role", "guide")
         lanes = team.setdefault("lanes", {})
         removed = {n for n, r in lanes.items() if n not in found and not lane_declared(t.lane_specs, n, r)}
-        added = [] if "lane_subset" in team else sorted(found.keys() - lanes.keys())
+        added = self._lanes_to_add(t, team, found)
         changed = [
             n for n, r in lanes.items() if n in found
             and any((r.get(k) or None) != (found[n].get(k) or None) for k in keys)

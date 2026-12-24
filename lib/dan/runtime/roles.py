@@ -4,8 +4,9 @@ import re
 import sys
 from pathlib import Path
 
-from dan.manifest.landing import land_v55, landing
-from dan.runtime.assistant_stem import assistant_stem
+from dan.manifest.landing import landing
+from dan.paths.program_name import program_name
+from dan.runtime.assistant_template import assistant_template
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
 
@@ -14,13 +15,6 @@ from .resources import Resources
 
 class Roles(Resources):
     from dan.runtime.roles_landing import land_cmd
-
-    def base_recipients(self, t):
-        """Who hears that the base branch moved: tier_recipient(t), and each managed
-        backporter, whose role ships the base when that PUSHED lands on General. An
-        external backporter is told on its own channel instead (cmd_promote)."""
-        ships = [x for x, a in t.assistants.items() if t.managed(x) and a.get("role", x).lower() == "backporter"]
-        return ",".join([self.tier_recipient(t), *ships])
 
     @staticmethod
     def coord_name(lane):
@@ -71,7 +65,7 @@ class Roles(Resources):
                 (
                     t.root / "wo" / name,
                     "Your work order trees, one per work order, cut from "
-                    f"`{t.base if self.lab_lands(t) else t.integration}` by codeteam when a lead "
+                    f"`{t.base if self.lab_lands(t) else t.integration}` by {program_name('codeteam')} when a lead "
                     "starts; removed when it joins (at the latest at the zone's zit pass), so it holds only the request's code and tests. "
                     f"Notes, plans and hand-backs go in `{led}/notes/<wo>/`.",
                 )
@@ -119,11 +113,8 @@ class Roles(Resources):
         )
 
     def lab_lands(self, t) -> bool:
-        """A lab that lands with codeteam-land: its integration and landing are its base, and Stage 7 moves nothing."""
         return landing(t) and t.lab
 
-    # codeteam posts nothing to `all`. v2 prompts every awake staff
-    # session with a message to `all`, so each post names only the sessions that act on it.
     def ready_recipients(self, t, sender):
         """A READY goes to the other deciders. When the orchestrator is the only decider
         that list is empty and TO cannot be, so it names the orchestrator; deliver() never
@@ -139,15 +130,9 @@ class Roles(Resources):
     def _lane_template(self, t, n, r):
         """Resolve the lane template or refuse a missing template or invalid Jin configuration."""
         if landing(t) and not r.get("ref"):
-            # every landing lane, zone or owner, lands the same way: zone-v55.md, which only [land] v55 selects.
-            # zone.md is the push-up role, so a landing lane never falls back to it.
             tpl = land_template(self.ports, t, self.ROLES_DIR, "zone")
             if tpl is None:
-                sys.exit(
-                    f"lane '{n}': no role template {self.ROLES_DIR / 'zone-v55.md'}"
-                    if land_v55(t)
-                    else f"lane '{n}': no landing role template; a landing lane needs [land] v55"
-                )
+                sys.exit(f"lane '{n}': no role template {self.ROLES_DIR / 'zone-v55.md'}")
             return tpl
         tpl = self.ROLES_DIR / ("lane-owner.md" if r["role"] == "owner" else f"{r['role']}.md")
         if not self.ports.files.exists(tpl):
@@ -157,7 +142,6 @@ class Roles(Resources):
     def render_roles(self, t, team):
         self.sync_lanes(t, team)
         lanes = team["lanes"]
-        # every lane's template is resolved before any role file is written, so a refused render writes no role file
         tpls = {n: self._lane_template(t, n, r) for n, r in lanes.items()}
         outd = t.home / "roles"
         self.ports.files.ensure_folder(outd)
@@ -194,16 +178,12 @@ class Roles(Resources):
         )
         if landing(t):
             orc = re.sub(
-                r"- `push-up` runs the gate.*?\n- A lane that needs another lane's push runs `await`; codeteam wakes it\. You do not relay pushes\.",
-                (
-                    self.LAND_ORC_BULLETS_V55.format(
-                        land=self.land_cmd(t),
-                        lander=common["lander"],
-                        approval=self.LAND_ORC_APPROVAL_V55[approval_mode(t)].format_map(common),
-                        findings=self.LAND_ORC_FINDINGS_V55[review_mode(t)].format_map(common),
-                    )
-                    if land_v55(t)
-                    else self.land_orc_bullets(t)
+                r"- `push-up` runs the gate.*?\n- A lane that needs another lane's push runs `await`; the loop wakes it\. You do not relay pushes\.",
+                self.LAND_ORC_BULLETS_V55.format(
+                    land=self.land_cmd(t),
+                    lander=common["lander"],
+                    approval=self.LAND_ORC_APPROVAL_V55[approval_mode(t)].format_map(common),
+                    findings=self.LAND_ORC_FINDINGS_V55[review_mode(t)].format_map(common),
                 ).replace("\\", "\\\\"),
                 orc,
                 flags=re.S,
@@ -215,16 +195,7 @@ class Roles(Resources):
             )
         self.ports.files.write_text(outd / "orc.md", orc)
         for n, a in t.assistants.items():
-            stem = assistant_stem(self.ports.files, self.ROLES_DIR, n, a)
-            if a.get("agent") == "docs":
-                tpl = self.ROLES_DIR / "docs.md"
-            else:
-                tpl = (
-                    land_template(self.ports, t, self.ROLES_DIR / "assistants", stem)
-                    or self.ROLES_DIR / "assistants" / f"{stem}.md"
-                )
-                if not self.ports.files.exists(tpl):
-                    tpl = self.ROLES_DIR / "assistant.md"
+            tpl = assistant_template(self.ports, self.ROLES_DIR, t, n, a)
             tier = t.tier_of(n)
             extra = designer_landing(self, t) if landing(t) and a.get("role") == "designer" else ""
             self.ports.files.write_text(
@@ -311,7 +282,7 @@ class Roles(Resources):
             self.ports.files.write_text(f, self.ports.files.read_text(f) + self.folders_section(t, team, n))
         if t.local_only:
             note = (
-                "\n## Test mode\n\nThis team is a test of codeteam. Keep all work local: "
+                f"\n## Test mode\n\nThis team is a test of {program_name('codeteam')}. Keep all work local: "
                 f"commit and merge on local branches only. `{t.base}` stands in for the "
                 "default branch.\n"
             )
@@ -320,7 +291,7 @@ class Roles(Resources):
         self.say_line(f"roles: rendered for orc, {len(t.assistants)} assistants, {len(lanes)} lanes")
         self.relink_claude(
             t, team
-        )  # last: the loop's reload and `codeteam2 up` render through here, so this is where existing session and zone folders get new claude-home entries
+        )
 
     @staticmethod
     def tier_recipient(t):

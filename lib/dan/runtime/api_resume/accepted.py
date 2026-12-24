@@ -6,6 +6,7 @@ from dan.runtime.lanes import Lanes
 from dan.runtime.mirror_target import mirror_target
 from dan.runtime.output import Output
 from dan.runtime.records import Records
+from dan.runtime.save_push_on import save_push_on
 
 import collections
 import json
@@ -28,11 +29,8 @@ from dan.runtime.api_resume.settings import BUILD_IDLE_HOURS
 
 
 def retire_approved(session: Session, t, team, dry_run, only_lane="") -> int:
-    """What `codeteam retire` does, for every approved feature, so no lane has to:
-    approval is Orc-Moot's ruling that the work is done (DS5). Removes the unit
-    worktree and branch (and its mirror copy), once per feature. A worktree with
-    uncommitted files, or a process inside, is left and reported."""
     ports = session.ports
+    local_only = save_push_on(t)
     n = 0; changed = False
     for f, rec in team.get("features", {}).items():
         if not rec.get("approved") or rec.get("retired"):
@@ -54,7 +52,7 @@ def retire_approved(session: Session, t, team, dry_run, only_lane="") -> int:
                 if r.returncode:
                     Output.say_line(session, f"  {lane}: {wt.name} left: {r.stderr.strip()[:100]}"); done = False; continue
             ports.proc.run(['git', '-C', str(t.repo), 'branch', '-D', b], stdin=None)
-            if has_b and (remote := mirror_target(ports, t)):
+            if has_b and not local_only and (remote := mirror_target(ports, t)):
                 ports.proc.run(['git', '-C', str(t.repo), 'push', '-q', remote, '--delete', b], stdin=None)
             team["created_worktrees"] = [w for w in team.get("created_worktrees", [])
                                          if (w["path"] if isinstance(w, dict) else w) != str(wt)]
@@ -68,9 +66,6 @@ def retire_approved(session: Session, t, team, dry_run, only_lane="") -> int:
                 with_lock["features"][f]["retired"] = True
         with_lock["created_worktrees"] = team.get("created_worktrees", with_lock.get("created_worktrees", []))
         Records.save_json(session, t.team_file, with_lock)
-        # Give the team lock back now: the sweep that called this runs for minutes to hours
-        # after it, and holding the lock blocked every promote and push-up meanwhile
-        # (2026-10-23 05:30-07:30, set G's promote waited behind a sweep-accepted).
         Records.release_team_lock(session)
     return n
 

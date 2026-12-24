@@ -4,6 +4,7 @@ from dan.runtime.idle import IDLE_SENDER
 from dan.runtime.lanes import Lanes
 from dan.runtime.output import Output
 from dan.runtime.records import Records
+from dan.runtime.save_push_on import save_push_on
 from dan.runtime.say import Say
 
 from pathlib import Path
@@ -110,11 +111,7 @@ def cmd_sweep(session: Session, t, args):
 
 
 def branches_swept_by_loop(ports: RuntimePorts, t) -> bool:
-    """A team on codeteam v2 has its branch sweep in its loop's hourly backup (`sweep-branches`, after the push, or
-    alone when the loop pushes nothing: backup off, no origin), not in cron's `sweep`: git reaches GitHub from
-    the loop, and from cron it has not since 2026-11-13 14:10 ("could not read Username for 'https://github.com':
-    Device not configured", every team)."""
-    return ports.files.exists(t.home / 'v2' / 'up')
+    return not save_push_on(t) and ports.files.exists(t.home / 'v2' / 'up')
 
 
 def cmd_sweep_branches(session: Session, t, args):

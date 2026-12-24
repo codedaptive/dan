@@ -32,7 +32,7 @@ def env(tmp_path, monkeypatch):
     files.write_text(RECORD, json.dumps({"tree": tree, "zone": "cli", "base": BASE}))
 
     out, err = io.StringIO(), io.StringIO()
-    stdout = {"log": f"{BASE}\0rwt-job\0\n", "show": "x\0"}
+    stdout = {"log": f"{BASE}\0rwt-job\0\n", "show": "x\0", "diff": "x\0"}
     git = Mock(side_effect=lambda ports, tree, verb, *args, check: SimpleNamespace(returncode=0, stdout=stdout[verb], stderr=""))
     rows = Mock(return_value=[])
     existing = []
@@ -50,50 +50,7 @@ def env(tmp_path, monkeypatch):
     return SimpleNamespace(module=module, git=git, files=files, stdout=stdout, land=land, existing=existing, out=out,
                            err=err, tree=tree,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
-                                             m={"land": {"v55": True, "root_files": ["jin.toml"]}}))
-
-
-@pytest.mark.parametrize("case,expected", [
-    pytest.param("partner-commit", ["overlap", "z", "a"], id="partner-commit"),
-    pytest.param("partner-merge", ["overlap", "z", "a"], id="partner-merge"),
-    pytest.param("own-commits", ["overlap", "z", "a"], id="own-commits"),
-])
-def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected):
-    _, git, make = init_git_team
-    make()
-    tree = tmp_path / "repo"
-    git("config", "user.name", "Test User")
-    git("config", "user.email", "test@example.invalid")
-    base = git("rev-parse", "HEAD")
-    git("branch", "zone/cli")
-    if case == "partner-merge":
-        git("checkout", "-b", "partner")
-        (tree / "partner").write_text("partner")
-        git("add", "partner")
-        git("commit", "-m", "partner", "-m", "Wuji-Request: rwt-other")
-        git("checkout", "develop")
-    for files, message in [(("overlap", "z"), "first"), (("overlap", "a"), "second")]:
-        for name in files:
-            (tree / name).write_text(message)
-        git("add", *files)
-        git("commit", "-m", message, "-m", "Wuji-Request: rwt-job")
-    if case == "partner-commit":
-        (tree / "partner").write_text("partner")
-        git("add", "partner")
-        git("commit", "-m", "partner", "-m", "Wuji-Request: rwt-other")
-    elif case == "partner-merge":
-        git("merge", "--no-ff", "partner", "-m", "merge partner")
-    record = tmp_path / "land/wo/job.json"
-    record.parent.mkdir(parents=True)
-    record.write_text(json.dumps({"tree": str(tree), "zone": "cli", "base": base}))
-    ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), env=dict(os.environ), history=Mock(),
-                            stdout=io.StringIO, stderr=io.StringIO)
-    module = Planning(ports)
-    module.plan_findings, module.plan_walls = Mock(return_value=[]), Mock(return_value=[])
-    team = SimpleNamespace(root=tmp_path, product="demo", manifest=tmp_path / "m.toml", m={"land": {"v55": True}})
-    assert module.plan_check(team, "job") == 0
-    assert module.plan_findings.call_args.args[0] == expected
-    assert module.plan_walls.call_args.args[2] == expected
+                                             m={"land": {"v55": True, "jin": 2, "root_files": ["jin.toml"]}}))
 
 
 @pytest.mark.parametrize("case,exit_code", [
@@ -178,7 +135,10 @@ def test_plan_walls(changed, ccjin, sent, outside):
     land = SimpleNamespace(Team=Mock(), g1_outside_walls=Mock(return_value=outside),
                            jin_receipts_passing=Mock(return_value=set()))
     checks.ports.land_module = Mock(return_value=land)
-    t = SimpleNamespace(manifest=Path("/team/m.toml"), m={"land": {"v55": True, "root_files": ["jin.toml"] if ccjin else []}})
+    t = SimpleNamespace(
+        manifest=Path("/team/m.toml"),
+        m={"land": {"v55": True, **({"jin": 2, "root_files": ["jin.toml"]} if ccjin else {"root_files": []})}},
+    )
     record = {"zone": "cli", "tree": "/tree"}
     rows = checks.plan_walls(t, record, changed)
     assert [(row["kind"], row["where"]) for row in rows] == [("outside-walls", path) for path in outside]
@@ -268,9 +228,9 @@ def test_rerun_dedupes_but_still_reports(env):
 
 def test_all_planned_reports_count_without_filing(env):
     env.files.write_text(PLAN, '{"files": ["x", "y"]}\n')
-    env.stdout.update({"show": "x\0y\0"})
+    env.stdout.update({"show": "x\0y\0", "diff": "x\0y\0"})
     assert env.module.plan_check(env.t, "job") == 0
-    assert [call.args[2] for call in env.git.call_args_list] == ["log", "show"]
+    assert [call.args[2] for call in env.git.call_args_list] == ["log", "show", "diff"]
     env.module.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree)
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.module.ports.land_module.assert_not_called()

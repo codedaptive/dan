@@ -58,7 +58,7 @@ def git_calls(runtime_session):
 def test_remote_backup_warning(runtime_session, git_calls, manifest, returncode, stdout, expected_warnings, expected_calls, check_return, remote):
     git_calls.returncode = returncode
     git_calls.stdout = stdout
-    result = runtime_session.remote_backup_warning(SimpleNamespace(repo="test-repo", m=manifest, mirror_remote=remote), "test-repo", "lane/cli")
+    result = runtime_session.remote_backup_warning(SimpleNamespace(repo="test-repo", m=manifest, mirror_remote=remote or "none", heads_remote=remote, local_only=not remote),"test-repo", "lane/cli")
     if check_return:
         assert result is None
     if expected_calls is not None:

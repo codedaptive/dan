@@ -16,6 +16,7 @@ def test_render_roles_docs(runtime_session, seat_role_team, seat_role_render, na
         assert token in text
     assert "`INTERFACE*`" not in text
     save = next(line for line in text.splitlines() if line.startswith("6. "))
+    assert '`ccwuji save "<sentence>"`' in save
     assert "separated by semicolons" in save
     assert "one line per squash" not in save
     step = next(line for line in text.splitlines() if line.startswith("7. "))

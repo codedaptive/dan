@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from dan.paths.env_name import env_name
 from dan.ports.session import RuntimePorts
 from dan.ports.files import is_file
 
@@ -28,12 +29,6 @@ def mission_missing(ports: RuntimePorts, t) -> str | None:
 
 
 def repo_access_missing(ports: RuntimePorts, t) -> str | None:
-    """new-team.md step 2: the repo has a reachable origin and gh is installed and signed in.
-
-    Checked in order, the first failure returned: origin is set, origin answers ls-remote, gh is found, and
-    `gh auth status` succeeds. gh is CODETEAM_GH when set, else gh on PATH: bin/codeteam puts /opt/homebrew/bin
-    first on PATH, so a test cannot shadow gh with a PATH stub (the same pattern as CODETEAM_CODEGRAPH).
-    """
     def git(*words: str):
         return ports.proc.capture(['git', '-C', str(t.repo), *words])
 
@@ -46,7 +41,7 @@ def repo_access_missing(ports: RuntimePorts, t) -> str | None:
         reason = next(iter(listed.stderr.strip().splitlines()), "")
         return (f"step 2, repo: origin {got.stdout.strip()} is not reachable ({reason}); "
                 f"fix the remote or run gh auth login")
-    gh = ports.env.get("CODETEAM_GH") or ports.which("gh")
+    gh = ports.env.get(env_name("CODETEAM_GH")) or ports.which("gh")
     if gh is None:
         return "step 2, repo: gh is not installed; brew install gh, then gh auth login"
     if ports.proc.capture([gh, 'auth', 'status']).returncode != 0:

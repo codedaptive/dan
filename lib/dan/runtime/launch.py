@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import sys
 
+from dan.paths.env_name import env_name
+
 from .director_includes import director_includes
 from .resources import Resources
 from .seat_homes import make_seat_homes
@@ -91,7 +93,7 @@ class Launch(Resources):
                     self.ports.replace_process(
                         self.TMUX, [self.TMUX, "-L", self.TMUX_SOCKET, "attach", "-t", f"={gname}"]
                     )
-                if not self.tmux_attached(gname) and not self.ports.env.get("CODETEAM_NO_TERMINAL"):
+                if not self.tmux_attached(gname) and not self.ports.env.get(env_name("CODETEAM_NO_TERMINAL")):
                     self.reserve_terminal_launch_slot(t.home / "launch" / "last-launch")
                     self.open_terminal(f"exec '{self.TMUX}' -L {self.TMUX_SOCKET} attach -t '={gname}'", gprofile)
                 self.say_line(f"{display}: launched ({how}) as a tab in {gname}")

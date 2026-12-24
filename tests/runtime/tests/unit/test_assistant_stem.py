@@ -13,9 +13,8 @@ from dan.runtime.assistant_stem import assistant_stem
     ("Director-Q", {"role": "Designer", "agent": "director"}, True, "director"),
     ("Director-X", {"agent": "director"}, True, "director"),
     ("Reviewer-Q", {"agent": "kong"}, True, "kong"),
-    ("Director-X", {"agent": "director"}, False, "director-x"),
     ("Helper", {}, False, "helper"),
-], ids=["role-wins", "director-with-role", "director-file", "agent-file", "agent-no-file", "no-agent"])
+], ids=["role-wins", "director-with-role", "director-file", "agent-file", "no-agent"])
 def test_assistant_stem(name, row, file_present, expected):
     files = FakeFiles(Path("/roles-root"), clock=FakeClock())
     roles_dir = Path("/roles-root/roles")

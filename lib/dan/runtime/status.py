@@ -12,7 +12,6 @@ from .team import Team
 
 
 class _BranchTeam(Protocol):
-    """What status_summary reads of a team (bin/codeteam's Team)."""
 
     product: str
     base: str
@@ -76,7 +75,6 @@ class Status(Resources):
             print(f"{display:<24}{state:<13}{rel:<13}{dirty!s:<7}{last}", file=self.ports.stdout())
 
     def detached_worktrees(self, t, team):
-        """Every worktree codeteam knows of that is not on a branch."""
         paths = [t.repo, *[Path(w["path"] if isinstance(w, dict) else w) for w in team.get("created_worktrees", [])]]
         return [p_ for p_ in paths if self.ports.files.exists(p_) and not head_branch(self.ports, p_)]
 

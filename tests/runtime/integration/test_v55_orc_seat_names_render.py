@@ -10,3 +10,4 @@ def test_render_orchestrator_seat_names(seat_role_team, seat_role_render, review
     text = seat_role_render("orc.md")
     assert "Rev-Q" in text and "Land-Q" in text
     assert "Kong" not in text and "Nagatha" not in text
+    assert "## House rules" in text and "`docs/hand-recipes.md`" in text

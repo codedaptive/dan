@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from dan.paths.env_name import env_name
 from dan.ports.session import Session
 
 from dan.runtime.lanes import Lanes
+from dan.runtime.manifest_env import manifest_env
 from dan.runtime.output import Output
 from dan.runtime.records import Records
 from dan.runtime.roles import Roles
@@ -119,8 +121,14 @@ def warm_exchange(session: Session, t, lane):
     ex = t.ex_wt()
     if not ports.files.is_dir(Path(ex)):
         return
-    env = dict(ports.env, **{k: t.expand(v) for k, v in t.env.items()}, CODETEAM_ZONE=zone,
-               MAKEFILES=str(ports.checkout / "zone" / "zone.mk"), CODETEAM_HOME=str(ports.checkout))
+    env = {
+        **ports.env,
+        **{k: t.expand(v) for k, v in t.env.items()},
+        **manifest_env(t.manifest),
+        env_name("CODETEAM_ZONE"): zone,
+        "MAKEFILES": str(ports.checkout / "zone" / "zone.mk"),
+        env_name("CODETEAM_HOME"): str(ports.checkout),
+    }
     log = t.home / "warm-exchange.log"
     ports.files.append(log, f"\n== {datetime.fromtimestamp(ports.clock.now()).strftime('%Y-%m-%d %H:%M:%S')} {lane} ({zone})\n")
     ports.proc.spawn_detached(["nice", "-n", "10", "make", "--no-print-directory", "warm-build"], cwd=ex, env=env,

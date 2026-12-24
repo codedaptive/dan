@@ -28,6 +28,7 @@
 - A process is stopped only after its identity, command and working directory match — tests/runtime/integration/test_v55_ownership.py::test_precise_kill_requires_identity_command_and_folder
 - Launch settlement records the process ID and birth time together — tests/runtime/integration/test_v55_ownership.py::test_launching_records_pid_and_birth_together
 - A bounced request waits until the tree changes — tests/runtime/integration/test_v55_maintenance.py::test_landing_holds_until_new_activity
+- A joined request is held — tests/runtime/integration/test_v55_maintenance.py::test_landing_holds_until_new_activity[joined-True]
 - Bundle updates leave local files that are absent from the catalog alone — tests/runtime/integration/test_v55_setup.py::test_bundle_replaces_only_recorded_names
 - A matching v2 seat supplies the launch environment — tests/runtime/integration/test_v55_launch.py::test_seat_environment_prefers_matching_v2_session
 - A session expands manifest paths under its own home — tests/runtime/integration/test_v55_launch.py::test_manifest_paths_use_the_session_home
@@ -36,6 +37,7 @@
 - Jin 1 role check selection honors the configured IDs or lane folder — tests/runtime/integration/test_v55_decide_and_commit_render.py::test_role_checks_use_ids_or_folder
 - Jin 2 leads repeat selector-free proof on exit 5 and reviewers read the plan and report — `tests/runtime/integration/test_v55_decide_and_commit_render.py::test_jin2_role_proves_without_selectors`
 - Teams without Jin keep the default role instructions — `tests/runtime/integration/test_v55_decide_and_commit_render.py::test_without_jin_keeps_default_role`
+- Jin 0 roles name `make zone-test-one` and never ccjin — `tests/runtime/integration/test_v55_zone_role_jin.py`
 - Scripted approval names the commit for Jin 2, the zone checks for Jin 1 and no proof for other teams — `tests/runtime/integration/test_v55_roles.py::test_scripted_proof_target`
 - Both Jin versions require owns-lane check IDs, and only Jin 1 names the path selector on refusal — `tests/runtime/integration/test_v55_roles.py::test_owns_lane_still_requires_checks`
 - Kong files only his own code findings after publish — `tests/runtime/integration/test_v55_roles.py::test_kong_files_only_own_findings`

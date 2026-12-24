@@ -1,0 +1,69 @@
+#!/opt/homebrew/bin/python3
+"""Usage: ccdan <subcommand> [args ...]"""
+
+import importlib
+import os
+from pathlib import Path
+import sys
+
+
+_checkout = Path(__file__).resolve().parents[1]
+ROOT = Path(sys._xoptions.get("dan-root", _checkout))
+if "dan-root" not in sys._xoptions and not (_checkout / "bin/dan").is_dir() and (_checkout / "lib").is_symlink():
+    entry = (_checkout / "lib").resolve().parent / "bin" / Path(__file__).name
+    os.execv(sys.executable, [sys.executable, "-X", f"dan-root={ROOT}", str(entry), *sys.argv[1:]])
+PROGRAMS = {
+    "land": "dan.runtime.doors.entries.land:land",
+    "loop": "dan.runtime.doors.entries.loop:loop",
+    "up": "dan.runtime.doors.entries.up:up",
+    "check-team": "dan.runtime.doors.entries.check_team:check_team",
+    "check-manifests": "dan.runtime.doors.entries.check_manifests:check_manifests",
+    "own": "dan.runtime.doors.entries.own:own",
+    "continue": "dan.runtime.doors.entries.continue_sessions:continue_sessions",
+    "rt": "dan.runtime.doors.entries.rt:rt",
+    "question": "dan.runtime.doors.entries.question:question",
+    "type-all": "dan.runtime.doors.entries.type_all:type_all",
+    "mail-forward": "dan.runtime.doors.entries.mail_forward:mail_forward",
+}
+BINS = {
+    verb: f"codeteam-{verb}"
+    for verb in ("buildq", "slot", "watchdog", "throttle", "start", "stop", "move", "statusline")
+}
+REFUSED = {
+    "promote": "land has no develop-to-candidate promote (SPEC-branch-flow-v5.5 §12 step 1)",
+    "publish": "land has no publish (SPEC-branch-flow-v5.5 §12)",
+    "install": "Dan has no installer (SPEC-branch-flow-v5.5 §25 step 1)",
+}
+
+
+def main(argv: list[str]) -> int | None:
+    verb = argv[0] if argv else ""
+    if verb in PROGRAMS:
+        module, function = PROGRAMS[verb].split(":")
+        return getattr(importlib.import_module(module), function)(ROOT, argv[1:])
+    if verb in BINS:
+        path = ROOT / "bin" / BINS[verb]
+        os.execv(path, [str(path), *argv[1:]])
+
+    if verb in REFUSED:
+        print(f"ccdan {verb}: not built yet: {REFUSED[verb]}", file=sys.stderr)
+        return 2
+
+    from dan.runtime.doors.codeteam_verbs import codeteam_verbs
+
+    verbs = codeteam_verbs()
+    if verb in verbs:
+        from dan.runtime.doors.entries.codeteam import codeteam
+
+        return codeteam(ROOT, argv)
+
+    listing = "Subcommands: " + " ".join((*PROGRAMS, *BINS, *verbs))
+    if argv in (["-h"], ["--help"]):
+        print(__doc__, listing, sep="\n")
+        return 0
+    print(f"ccdan: unknown subcommand {verb!r}", listing, sep="\n", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

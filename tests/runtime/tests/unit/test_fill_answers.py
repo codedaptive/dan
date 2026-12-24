@@ -4,14 +4,15 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.fakes.terminal import FakeTerminal
 from dan.runtime.init.branch_step import _fill_answers
 
 
 @pytest.mark.parametrize('record,expected', [
-    ({}, {}),
-    ({'mirror_remote': 'origin'}, {}),
-    ({'mirror_remote': 'backup'}, {'mirror_remote': 'backup'}),
-    ({'mirror_remote': ''}, {'mirror_remote': ''}),
+    ({'exists': True}, {}),
+    ({'exists': True, 'mirror_remote': 'origin'}, {}),
+    ({'exists': True, 'mirror_remote': 'backup'}, {'mirror_remote': 'backup'}),
+    ({'exists': True, 'mirror_remote': 'none'}, {'mirror_remote': 'none'}),
 ], ids=['absent', 'origin', 'private', 'off'])
 def test_fill_answers(runtime_session, record, expected):
     team = SimpleNamespace(manifest=Path('/team/manifest.toml'), m={})
@@ -21,3 +22,51 @@ def test_fill_answers(runtime_session, record, expected):
     branches = {'candidate': 'candidate', 'main': 'main'}
     _fill_answers(runtime_session, team, {'branches': branches, **record})
     assert team.m == {'branches': branches, **expected}
+
+
+@pytest.mark.parametrize('answers,record,manifest,initial,expected,prompts,tty', [
+    ('c2\nm2\nbackup2', {'exists': True, 'mirror_remote': 'backup'}, '', {},
+     {'branches': {'candidate': 'c2', 'main': 'm2'}, 'mirror_remote': 'backup2'},
+     {'candidate': 'cand', 'main': 'main', 'mirror_remote': 'backup'}, True),
+    ('\n\n\n', {'exists': True, 'mirror_remote': 'backup'}, '', {},
+     {'branches': {'candidate': 'cand', 'main': 'main'}, 'mirror_remote': 'backup'},
+     {'candidate': 'cand', 'main': 'main', 'mirror_remote': 'backup'}, True),
+    ('\n\n-', {'exists': True, 'mirror_remote': 'backup'}, '', {},
+     {'branches': {'candidate': 'cand', 'main': 'main'}, 'mirror_remote': 'none'},
+     {'candidate': 'cand', 'main': 'main', 'mirror_remote': 'backup'}, True),
+    ('\n\nnone', {'exists': True, 'mirror_remote': 'backup'}, '', {},
+     {'branches': {'candidate': 'cand', 'main': 'main'}, 'mirror_remote': 'none'},
+     {'candidate': 'cand', 'main': 'main', 'mirror_remote': 'backup'}, True),
+    ('c2\nm2\norigin', {'exists': True, 'mirror_remote': 'backup'}, '', {},
+     {'branches': {'candidate': 'c2', 'main': 'm2'}},
+     {'candidate': 'cand', 'main': 'main', 'mirror_remote': 'backup'}, True),
+    ('\n\n\n', {'exists': True}, '', {},
+     {'branches': {'candidate': 'cand', 'main': 'main'}},
+     {'candidate': 'cand', 'main': 'main', 'mirror_remote': 'private mirror'}, True),
+    ('m2', {'exists': True, 'mirror_remote': 'backup'},
+     'mirror_remote = "keep-remote"\n\n[branches]\ncandidate = "keep"\n',
+     {'branches': {'candidate': 'keep'}, 'mirror_remote': 'keep-remote'},
+     {'branches': {'candidate': 'keep', 'main': 'm2'}, 'mirror_remote': 'keep-remote'},
+     {'main': 'main'}, True),
+    ('ignored\nignored\nignored', {'exists': False, 'mirror_remote': 'backup'}, '', {},
+     {'branches': {'candidate': 'cand', 'main': 'main'}, 'mirror_remote': 'backup'}, {}, True),
+    ('ignored\nignored\nignored', {'exists': True, 'mirror_remote': 'backup'}, '', {},
+     {'branches': {'candidate': 'cand', 'main': 'main'}, 'mirror_remote': 'backup'}, {}, False),
+], ids=['typed', 'defaults', 'mirror-off', 'none-typed', 'origin', 'origin-default', 'only-missing',
+       'install-missing-terminal', 'install-existing-no-terminal'])
+def test_fill_answers_asks(runtime_session, capsys, answers, record, manifest, initial, expected, prompts, tty):
+    team = SimpleNamespace(manifest=Path('/team/manifest.toml'), m=initial)
+    files = runtime_session.ports.files
+    files.ensure_folder(team.manifest.parent)
+    files.write_text(team.manifest, manifest)
+    term = FakeTerminal(answers, tty=tty)
+    runtime_session.ports.is_terminal = term.is_terminal
+    runtime_session.ports.read_line = term.read_line
+    _fill_answers(runtime_session, team, {'branches': {'candidate': 'cand', 'main': 'main'}, **record})
+    assert team.m == expected
+    output = capsys.readouterr().out
+    if prompts:
+        for value in prompts.values():
+            assert f'[{value}]' in output
+    else:
+        assert '[' not in output

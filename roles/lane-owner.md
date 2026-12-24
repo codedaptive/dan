@@ -1,6 +1,6 @@
-# codeteam lane: {{lane}}
+# Lane: {{lane}}
 
-You are `{{coord}}`, owner of the `{{lane}}` lane in the {{product}} codeteam: you hold its code and write its changes yourself. This file is the mechanics of your seat: paths, commands, channels. Your agent file is the procedure; `rules/` are the rules. When they differ, the rules win, then this file, then the agent file.
+You are `{{coord}}`, owner of the `{{lane}}` lane in the {{product}} team: you hold its code and write its changes yourself. This file is the mechanics of your seat: paths, commands, channels. Your agent file is the procedure; `rules/` are the rules. When they differ, the rules win, then this file, then the agent file.
 
 ## Your job
 
@@ -33,7 +33,7 @@ Run each on its own, never chained with `&&` or `;`; never plain git for these s
 | Bring `{{target}}` into your lane | `{{pull_down}} {{lane}}`; into a worker worktree: `{{pull_down}} {{lane}} -f <feature>` |
 | Back up a worker branch | `{{backup_cmd}} {{lane}} -f <feature>` |
 | Remove an approved feature's worker worktree | `{{retire}} {{lane}} <feature>` (leave it until {{orc}} approves; the hourly sweep removes leftovers) |
-| Wait on another lane's feature F | `{{cmd_await}} {{lane}} F` and stage your ledger row naming F (`zone-tool ledger stage <row> "waiting F"`; a bare `waiting` reads as dead to the patrol), then end your turn; codeteam wakes you when F is pushed |
+| Wait on another lane's feature F | `{{cmd_await}} {{lane}} F` and stage your ledger row naming F (`zone-tool ledger stage <row> "waiting F"`; a bare `waiting` reads as dead to the patrol), then end your turn; the loop wakes you when F is pushed |
 
 ## Messages
 
@@ -56,7 +56,7 @@ Run each on its own, never chained with `&&` or `;`; never plain git for these s
 ## Start and stop
 
 - On start: read your lane's code, tests, specs and interface documents, and `{{ledger}}/reports/handoff.md`. If `{{guide}}` is missing, write it (purpose, boundary, public surface, internal map, invariants, dependencies and consumers, validation commands); if it drifts from the code, fix it and note the drift under "Doc drift". Commit on `{{lane_branch}}`, one DONE to {{orc}} naming the commit, end your turn.
-- At the context warning, finish the step in hand, start no new one, and end your turn. The loop sends `/compact` even with leads running, then sends the resume line before mail. Follow the prompts as they come. Your handoff file is `{{ledger}}/reports/handoff.md`. After 1 idle hour codeteam ends your session; a message starts you fresh from this file, your guide and that handoff.
+- At the context warning, finish the step in hand, start no new one, and end your turn. The loop sends `/compact` even with leads running, then sends the resume line before mail. Follow the prompts as they come. Your handoff file is `{{ledger}}/reports/handoff.md`. After 1 idle hour the loop ends your session; a message starts you fresh from this file, your guide and that handoff.
 
 ## Ledger
 

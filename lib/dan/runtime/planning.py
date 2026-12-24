@@ -131,7 +131,13 @@ class Planning(Resources):
         )
         if out is None:
             return None
-        return list(dict.fromkeys(name for name in out.split("\0") if name))
+        net = self._git(
+            tree, "diff", "-z", "--name-only", "--no-renames", "--no-relative", "--no-ext-diff", base, "HEAD", "--"
+        )
+        if net is None:
+            return None
+        kept = set(net.split("\0"))
+        return list(dict.fromkeys(name for name in out.split("\0") if name and name in kept))
 
     def _git(self, tree: str, verb: str, *args: str) -> str | None:
         """git verb args' stdout, run through the package's git (`git -C tree`, with _git_env), or None after printing
@@ -248,7 +254,6 @@ class Planning(Resources):
 
     @staticmethod
     def plan_record_path(tree: str) -> str:
-        """Where `codeteam preflight-lookup` appends the planned file sets of tree, one JSON line per lookup."""
         # The `.test-record` prefix puts the file under the ignore patterns test records use, and zone-tool leaves files
         # with that prefix out of its code hash; the `.jsonl` ending keeps it out of G7's `.test-record*.json` globs,
         # which read only test records.
@@ -279,12 +284,6 @@ class Planning(Resources):
         ]
 
     def preflight_lookup_cli(self, worktree: str, files: list[str]) -> int:
-        """`codeteam preflight-lookup`: print the codegraph lookup of a planned file set in worktree (resolved against
-        the current directory) and return an exit code. A non-empty file set is first recorded in the tree's plan record
-        for G1's plan-check, whatever the lookup then returns. With the plan recorded, a lookup that gave no codegraph
-        result (3) is followed by one NOTE line and returns 0; with no plan recorded, a lookup's 0 becomes 1; any other
-        case returns the lookup's code. A tree with .codegraph/codegraph.db is looked up as indexed; a tree without one
-        as not indexed."""
         resolved = str(self.ports.files.resolve(Path(worktree)))
         recorded = self.record_plan(resolved, files) if files else False
         indexed = self.ports.files.exists(Path(resolved, ".codegraph", "codegraph.db"))

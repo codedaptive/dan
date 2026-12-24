@@ -5,12 +5,6 @@ from .resources import Resources
 
 class TypingPanes(Resources):
     def owned_pane(self, t, team, n, e) -> str | None:
-        """The tmux pane id (e.g. "%3") of session n's tab when the recorded claude owns it, else None. Owned: the
-        session takes keys (not typed_off), its tab is a live window in the codeteam tmux server, the recorded pid is
-        alive with its recorded start time (owner_matches), and the pane's process is e["pid"] or shares its process
-        group. The pane id and pane pid come from one display-message call, so the pane checked is the pane typed into.
-        A Terminal-only tab is never owned. A probe that fails (tmux list-windows or display-message, or ps for a live
-        pid) raises RuntimeError naming the command and what it returned: a failed probe is not a "not owned"."""
         if self.typed_off(t, n):
             return None
         tabs = self.live_tabs()

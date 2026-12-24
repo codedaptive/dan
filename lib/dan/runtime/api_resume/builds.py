@@ -99,8 +99,6 @@ def sweep_builds_and_units(session: Session, t, team, dry_run: bool, builds_only
     standing = {str(p): n for p, n in zip(folders, team["lanes"]) if p.parent != zwt}
     zones = {p for p in folders if p.parent == zwt}
     lane_dirs = {str(ports.files.resolve(t.lane_dir(n))): n for n in team["lanes"]}
-    # codeteam-land's work order trees, <worktree_root>/wo/<zone>/<wo>: v5.4's request worktrees. Only their build
-    # output goes (moot #3885, 2026-11-11: 66 trees held 189 GB and the disk filled; the sweep had skipped them).
     wo_root = str(ports.files.resolve(t.root / 'wo')) + "/"
     cutoff = ports.clock.now() - BUILD_IDLE_HOURS * 3600
     # On a v5.5 team no unit is merged into a lane's standing worktree, whether or not one exists; its zone

@@ -1,7 +1,4 @@
 #!/bin/bash
-# codeteam-stop <team>: stop a team on this machine so it can move (Bob, 2026-12-07). It halts the team (its sessions
-# write their handoffs and exit), stops its loop, and switches off its landing runners: their launchd jobs are
-# unloaded and disabled, and their files stay. Nothing is deleted. Then, on the other machine: codeteam-move <team>.
 set -uo pipefail
 team=${1:?usage: codeteam-stop <team>}
 M=~/devlop/team-$team/team/manifest/$team.toml

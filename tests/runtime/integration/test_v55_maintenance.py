@@ -6,12 +6,56 @@ from types import SimpleNamespace
 import pytest
 from dan.model.jobs import OLD_PREFIX, PREFIX
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.runtime.api_resume.activity import _last_activity
 from dan.runtime.api_resume.builds import _remove_merged_unit, _sweep_tree, _unit_candidate
 from dan.runtime.api_resume.cleanup import sweep_land_tmp
 from dan.runtime.api_resume.settings import LAND_TMP_AGE_HOURS
-from dan.runtime.api_resume.wake import cron_lock, run_elsewhere
+from dan.runtime.api_resume.wake import cmd_wake, cron_lock, run_elsewhere
 from dan.runtime.doors import accept
+from dan.runtime.doors.push import warm_exchange
+
+
+@pytest.mark.parametrize("route", ["cron-wake", "wake-launch", "sweep-accepted", "push-warm"])
+def test_children_carry_manifest(runtime_session, shared_files, tmp_path, route):
+    ports = runtime_session.ports
+    manifest = tmp_path / "team.toml"
+    shared_files.ensure_folder(tmp_path)
+    shared_files.write_text(manifest, f'product = "p"\nrepo = "{tmp_path}/repo"\nbase = "main"\n'
+                                     f'worktree_root = "{tmp_path}/root"\nrepo_name = "repo"\n'
+                                     '[env]\nMOOT_SWIFT_XCODE = "1"\n')
+    t = runtime_session.Team(manifest)
+    key = env_name("CODETEAM_MANIFEST")
+    ports.env.pop(key, None)
+    ports.proc.env.pop(key, None)
+    for program in (ports.python, "/bin/sh", "nice"):
+        ports.proc.programs[program] = lambda request: (0, Result(0))
+    shared_files.ensure_folder(t.home)
+    shared_files.write_text(t.team_file, json.dumps({"lanes": {"runtime": {"path": "runtime"}}}))
+
+    if route == "cron-wake":
+        shared_files.ensure_folder(t.home / "v2")
+        shared_files.write_text(t.home / "v2/up", "")
+        ports.proc.env = ports.env
+        ports.arguments = lambda: ["wake", str(manifest)]
+        runtime_session.main()
+        argv = (ports.python, str(ports.checkout / "v2/bin/codeteam2"), "ensure-loop", str(t.manifest))
+    elif route == "wake-launch":
+        shared_files.write_text(t.home / "registry.json", json.dumps({"orc": {"state": "asleep"}}))
+        shared_files.ensure_folder(t.inbox("orc"))
+        shared_files.write_text(t.inbox("orc") / "message.json", json.dumps({"to": "orc"}))
+        cmd_wake(runtime_session, t, SimpleNamespace(plan=False))
+        argv = ("/bin/sh", "-c", f"{t.cmd('launch')} orc")
+    elif route == "sweep-accepted":
+        accept.start_sweep(ports, t, "runtime")
+        argv = (ports.python, str(ports.checkout / "bin/codeteam"), "sweep-accepted",
+                str(t.manifest), "--lane", "runtime")
+    else:
+        shared_files.ensure_folder(t.ex_wt())
+        warm_exchange(runtime_session, t, "runtime")
+        argv = ("nice", "-n", "10", "make", "--no-print-directory", "warm-build")
+
+    assert [p.invocation.env.get(key) for p in ports.proc.processes.values() if p.invocation.argv == argv] == [str(t.manifest)]
 
 
 @pytest.mark.parametrize("dry", [True, False])
@@ -84,7 +128,7 @@ def test_last_activity_caps_all_status_lines(runtime_session, tmp_path, shared_f
 
 
 @pytest.mark.parametrize("record,held", [
-    ("queued", True), ("held", True), ("landed", True), ("retired", True),
+    ("queued", True), ("held", True), ("landed", True), ("retired", True), ("joined", True),
     ("bounce", True), ("edited", False), ("open", False), ("missing", False),
 ])
 def test_landing_holds_until_new_activity(runtime_session, tmp_path, shared_files, record, held):

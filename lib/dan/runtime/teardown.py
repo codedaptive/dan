@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dan.paths.program_name import program_name
 from dan.runtime.git import git
 
 from .resources import Resources
@@ -19,7 +20,7 @@ class Teardown(Resources):
         branches = [
             b if isinstance(b, dict) else {"name": b, "repo": str(t.repo)} for b in team.get("created_branches", [])
         ]
-        print(f"codeteam teardown {t.product}", file=self.ports.stdout())
+        print(f"{program_name('codeteam-teardown')} {t.product}", file=self.ports.stdout())
         print(
             f"  sessions: {len(sessions)}; worktrees: {len(worktrees)}; "
             f"branches: {', '.join(b['name'] for b in branches)}",
@@ -55,10 +56,7 @@ class Teardown(Resources):
             git(self.ports, repo, "config", "--unset", f"branch.{name}.pushRemote", check=False)
             self.say_line(f"branch {name}: " + ("deleted" if r.returncode == 0 else r.stderr.strip()))
             self.remote_backup_warning(t, repo, name)
-        # Remove only the folders codeteam makes. A team folder can also hold
-        # things codeteam did not create (a clone, data folders); those stay.
         if self.ports.files.exists(t.team_file):
-            # In design/, only the session folders: the base checkout is not codeteam's.
             owned = [
                 t.home,
                 t.root / "workcrews",

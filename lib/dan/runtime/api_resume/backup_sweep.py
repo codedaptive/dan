@@ -76,7 +76,7 @@ def cmd_backup_sweep(session: Session, t: Team, args: Namespace) -> None:
     if reason:
         Output.warn(session, reason)
         raise SystemExit(1)
-    if not target and (not args.dry_run or t.mirror_remote is not None):
+    if not target and (not args.dry_run or t.mirror_remote):
         Output.say_line(session, "backups are off")
         return
     origin = _listing(session, t, "origin")

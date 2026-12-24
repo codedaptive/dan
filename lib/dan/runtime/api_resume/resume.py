@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.paths.program_name import program_name
 from dan.runtime.output import Output
 from dan.runtime.records import Records
 from dan.runtime.registry import Registry
@@ -64,7 +65,7 @@ def resume_api_stalled(session: Session, t, team, reg, now=None, dry_run=False):
         if TypingPanes.typed_off(t, n):
             if not rec.get("told"):
                 Output.say_line(session, f"{t.display(n)}: stalled on an API error ({err}) since "
-                         f"{datetime.fromtimestamp(when):%H:%M}; codeteam never types into it, so it waits for you")
+                         f"{datetime.fromtimestamp(when):%H:%M}; {program_name('codeteam')} never types into it, so it waits for you")
                 rec["told"] = True
             continue
         if dry_run:

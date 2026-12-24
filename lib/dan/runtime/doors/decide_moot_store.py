@@ -1,25 +1,28 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from dan.model.moot_failure import MootFailure
+from dan.ports.clock import Clock
 from dan.ports.net import Net
 
 from .decide_entry import DecideEntry
+from .milestone_predicate import milestone_predicate
+from .retire_outcome import RetireOutcome
 
 _DECISIONS = ("decided", "decision needed")
+_CEILING_S = 60
+_FLOOR_S = 10
+_FACTOR = 4
 _PAGE = 100
 
 
-@dataclass(frozen=True)
-class _Failure:
-    text: str
-    filed: bool = False
-
-
-def _matching_id(facts: list[dict], arguments: dict, skip: list[str] | tuple[str, ...] = ()) -> str | None:
+def _matching_id(facts: list[dict], arguments: dict, old_ids: list[str] | None = None) -> str | MootFailure | None:
     for fact in facts:
         fact_id = fact.get("fact_id")
-        if fact_id and fact_id not in skip and all(fact.get(k) == v for k, v in arguments.items()):
-            return fact_id
+        if old_ids is not None and (not fact_id or fact_id in old_ids):
+            continue
+        if all(fact.get(k) == v for k, v in arguments.items()):
+            return fact_id or MootFailure("search: matching fact has no id")
     return None
 
 
@@ -27,63 +30,105 @@ def _matching_id(facts: list[dict], arguments: dict, skip: list[str] | tuple[str
 class MootDecideStore:
     net: Net
     team: str
-    call: Callable[[Net, str, dict], object]
+    call: Callable[..., object]
+    clock: Clock
 
-    def _ask(self, step: str, tool: str, arguments: dict) -> dict | _Failure:
-        result = self.call(self.net, tool, arguments)
+    def _ask(self, step: str, tool: str, arguments: dict, timeout: float) -> dict | MootFailure:
+        result = self.call(self.net, tool, arguments, timeout=timeout, caller=step)
         if isinstance(result, dict):
             return result
-        return _Failure(f"{step}: {getattr(result, 'text', None) or 'no answer'}")
+        return replace(result, text=f"{step}: {result.text or 'no answer'}")
 
-    def _active_facts(self, subject: str, step: str) -> list[dict] | _Failure:
-        result = self._ask(step, "moot_fact_search", {"subject": subject, "limit": _PAGE})
-        if isinstance(result, _Failure):
+    def _active_facts(self, subject: str, step: str, timeout: float) -> list[dict] | MootFailure:
+        result = self._ask(step, "moot_fact_search", {"subject": subject, "limit": _PAGE}, timeout)
+        if isinstance(result, MootFailure):
             return result
         facts = result.get("data", {}).get("facts", [])
         if len(facts) >= _PAGE:
-            return _Failure(f"{step}: full page; facts were not read in full")
+            return MootFailure(f"{step}: full page; facts were not read in full")
         return [fact for fact in facts if fact.get("state") == "active"]
 
     def file(self, entry: DecideEntry) -> object:
-        predicate = f"milestone status {entry.team}" if entry.kind == "milestone status" else entry.kind
+        predicate = milestone_predicate(entry.team) if entry.kind == "milestone status" else entry.kind
         family = _DECISIONS if predicate in _DECISIONS else (predicate,)
-        facts = self._active_facts(entry.subject, "search")
-        if isinstance(facts, _Failure):
+        start = self.clock.monotonic()
+        facts = self._active_facts(entry.subject, "search", _CEILING_S)
+        elapsed = self.clock.monotonic() - start
+        if isinstance(facts, MootFailure):
             return facts
+        deadline = min(_CEILING_S, max(_FLOOR_S, _FACTOR * elapsed))
         old_ids = [
             fact_id for fact in facts
             if (fact_id := fact.get("fact_id")) and fact.get("subject") == entry.subject
             and fact.get("predicate") in family
         ]
         arguments = {"subject": entry.subject, "predicate": predicate, "object": entry.text}
-        new_id = _matching_id(facts, arguments) or self._file_and_confirm(arguments, old_ids)
-        if isinstance(new_id, _Failure):
-            return new_id
-        for fact_id in old_ids:
-            if fact_id == new_id:
-                continue
-            answer = self._ask("retire", "moot_retire_fact", {"fact_id": fact_id, "reason": "superseded"})
-            if isinstance(answer, _Failure):
-                return _Failure(answer.text, filed=True)
-        return True
+        kept = self._file_and_confirm(arguments, facts, old_ids, deadline)
+        if isinstance(kept, MootFailure):
+            return kept
+        predicates = {fact.get("fact_id"): fact.get("predicate") for fact in facts}
+        return self._retire_all([fact_id for fact_id in old_ids if fact_id != kept], entry.subject, predicates, deadline)
 
-    def _file_and_confirm(self, arguments: dict, old_ids: list[str]) -> str | _Failure:
-        answer = self._ask("file", "moot_file_fact", arguments)
-        active = self._active_facts(arguments["subject"], "read-back")
-        if isinstance(active, _Failure):
+    def _retire_all(
+        self, fact_ids: list[str], subject: str, predicates: dict, deadline: float
+    ) -> RetireOutcome | bool:
+        settled = []
+        for fact_id in fact_ids:
+            outcome = self._retire(fact_id, subject, predicates[fact_id], deadline)
+            if outcome is None:
+                continue
+            if not outcome.settled:
+                return outcome
+            settled.append(outcome.text)
+        return RetireOutcome("; ".join(settled), settled=True) if settled else True
+
+    def _retire(self, fact_id: str, subject: str, predicate: str, deadline: float) -> RetireOutcome | None:
+        answer = self._ask("retire", "moot_retire_fact", {"fact_id": fact_id, "reason": "superseded"}, deadline)
+        if not isinstance(answer, MootFailure):
+            return None
+        failed = f"{answer.text} ({answer.kind})"
+        reply = self._ask("read-back", "moot_fact_timeline", {"subject": subject, "predicate": predicate}, deadline)
+        if isinstance(reply, MootFailure):
+            return RetireOutcome(f"{failed}; the outcome is unknown: {reply.text}")
+        return RetireOutcome.from_timeline(failed, answer.kind, fact_id, reply)
+
+    def _file_and_confirm(
+        self, arguments: dict, facts: list[dict], old_ids: list[str], deadline: float
+    ) -> str | MootFailure:
+        existing = _matching_id(facts, arguments)
+        if existing is not None:
+            return existing
+        answer = self._ask("file", "moot_file_fact", arguments, deadline)
+        active = self._active_facts(arguments["subject"], "read-back", deadline)
+        if isinstance(active, MootFailure):
             return active
-        if isinstance(answer, _Failure):
+        if isinstance(answer, MootFailure):
             return _matching_id(active, arguments, old_ids) or answer
         new_id = answer.get("data", {}).get("fact_id")
         if new_id and any(fact.get("fact_id") == new_id for fact in active):
             return new_id
-        return _Failure(f"read-back: filed fact {new_id} is not active")
+        return MootFailure(f"read-back: filed fact {new_id} is not active")
 
-    def entries(self, subject: str) -> list[DecideEntry] | None:
-        facts = self._active_facts(subject, "search")
-        if isinstance(facts, _Failure):
-            return None
+    def entries(self, subject: str) -> list[DecideEntry] | MootFailure:
+        facts = self._active_facts(subject, "search", _CEILING_S)
+        if isinstance(facts, MootFailure):
+            return facts
         return [
-            DecideEntry(fact["event_time"][:10], fact["predicate"], self.team, fact["subject"], fact["object"])
-            for fact in facts if fact["predicate"] in _DECISIONS
+            DecideEntry((fact.get("event_time") or "")[:10], fact.get("predicate"), self.team,
+                        fact.get("subject", ""), fact.get("object", ""))
+            for fact in facts if fact.get("predicate") in _DECISIONS
         ]
+
+    def milestone(self, product: str) -> DecideEntry | MootFailure | None:
+        facts = self._active_facts(product, "search", _CEILING_S)
+        if isinstance(facts, MootFailure):
+            return facts
+        matches = [
+            fact for fact in facts
+            if fact.get("subject") == product and fact.get("predicate") == milestone_predicate(product)
+        ]
+        if not matches:
+            return None
+        newest = max(matches, key=lambda fact: fact.get("event_time") or "")
+        return DecideEntry((newest.get("event_time") or "")[:10], "milestone status", self.team, product,
+                           newest.get("object", ""))

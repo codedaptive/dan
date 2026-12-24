@@ -58,6 +58,6 @@ def test_tracked_team_skills(runtime_session, shared_files, tmp_path, ignored):
         assert shared_files.link_target(installed / name) == str(home / name)
     assert shared_files.read_text(installed / "up1/SKILL.md") == "upstream\n"
     assert shared_files.read_text(exclude).splitlines() == [
-        "# fixture", "# codeteam: team skills linked into a tracked .claude/skills",
+        "# fixture", "# team skills linked into a tracked .claude/skills",
         "/.claude/skills/refocus", "/.claude/skills/up1", "/.claude/skills/zone-tests",
     ]

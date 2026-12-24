@@ -68,15 +68,16 @@ def test_landing_promotion_v55(runtime_session, seat_role_team, case):
 @pytest.mark.parametrize("case", CASES)
 def test_render_validation(runtime_session, seat_role_team, case, template):
     set_case(seat_role_team, case)
-    seat_role_team.mirror_remote = ""
+    seat_role_team.mirror_remote = "none"
     values = runtime_session.common_values(seat_role_team)
     values.update(dict.fromkeys(("lane", "coord", "job", "cwd", "walls", "guide", "ledger", "lane_channel",
                                  "name", "channel"), "fixture"))
     text = runtime_session.render((ROLES / template).read_text(), values)
     land = values["land"]
+    assert "{{" not in text
+    assert ("`validation#<n>`" in text) == (case != "command")
     if case == "command":
         assert_command(text)
-        assert "{{" not in text
         if template.startswith("assistants/"):
             assert f"`{land} validate-run [--once]` |" not in text
             assert "| Validate the base branch's tip |" in text

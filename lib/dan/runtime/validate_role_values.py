@@ -10,18 +10,19 @@ if TYPE_CHECKING:
 
 
 def validate_role_values(t: Team, land: str) -> dict[str, str]:
-    if cmd := validate_command(t):
+    if validate_command(t):
         return {
             "validate_tip": quick_validation_note(t),
             "validation_paragraph": (
-                "The manifest names `validate`, so Stage 7 starts no run and there is no G9. Nothing is promoted: "
-                f"a publish is the last step. {t.orc_name()} runs quick validation (`{cmd}`) on `candidate` before "
-                "the candidate-to-main push and records the result in the push message."
+                f"{quick_validation_note(t)} Nothing is promoted: a publish is the last step, and {t.orc_name()} "
+                "records the quick validation result in the push message."
             ),
             "validate_row": (
                 "| Validate the base branch's tip | none: the manifest names `validate`, so Stage 7 starts no run; "
                 f"{t.orc_name()} runs quick validation on `candidate` |"
             ),
+            "validation_findings_note": "",
+            "validation_finding_bullet": "",
         }
     return {
         "validate_tip": f"Validation (`{land} validate-run`) tests `{t.base}`'s tip.",
@@ -34,4 +35,14 @@ def validate_role_values(t: Team, land: str) -> dict[str, str]:
             "that names it (`squash --fixes`) is published."
         ),
         "validate_row": f"| Validate the base branch's tip | `{land} validate-run [--once]` |",
+        "validation_findings_note": (
+            " Validation files its own findings (`validation#<n>`, each a FIX-FORWARD request; \"Validation\" "
+            "above); this review files none for them."
+        ),
+        "validation_finding_bullet": (
+            "\n- A validation failure becomes a finding (`validation#<n>`) and one FIX-FORWARD request to the "
+            "zone of the squash that broke it, found by bisecting the squashes published since the last passing "
+            "validation; the zone that owns the failing test is not the one asked. It closes when validation "
+            "passes again, or when the squash that names it (`squash --fixes <id>`) is published."
+        ),
     }

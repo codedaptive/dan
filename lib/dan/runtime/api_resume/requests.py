@@ -23,6 +23,7 @@ from dan.runtime.api_resume.removal import (
 )
 from dan.runtime.mirror_target import mirror_target
 from dan.runtime.git import git
+from dan.runtime.save_push_on import save_push_on
 
 
 def _ledger_rows_for(session: Session, t, team, feature):
@@ -74,7 +75,8 @@ def drop_request_branches(session: Session, t, ids, why, dry_run) -> int:
                    for l in git(ports, t.repo, "worktree", "list", "--porcelain", check=False).stdout.splitlines()
                    if l.startswith("branch ")}
     branches = [b for b in map(_request_branch, ids) if b not in checked_out]
-    target = mirror_target(ports, t)
+    local_only = save_push_on(t)
+    target = None if local_only else mirror_target(ports, t)
     req = [b for b in branches if b.startswith("req/")]
 
     def drop_req_copies():
@@ -91,8 +93,8 @@ def drop_request_branches(session: Session, t, ids, why, dry_run) -> int:
                 Output.say_line(session, f"  deleted {b} (backup mirror; {why})"); n += 1
         return n
 
-    remote = _remote_heads(ports, t)
-    n = drop_req_copies() if req else 0
+    remote = {} if local_only else _remote_heads(ports, t)
+    n = drop_req_copies() if req and not local_only else 0
     for b in branches:
         if b.startswith("req/"):
             continue

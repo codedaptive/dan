@@ -94,11 +94,6 @@ def is_dirty(ports: RuntimePorts, wt) -> bool:
 
 
 def clean_git_locks(session: Session, repo: Path):
-    """LIFTED (micro-wormhole.py clean_git_locks): stale index.lock and
-    HEAD.lock left by a crashed git process block every later command.
-    Adapted: called only on worktrees codeteam created, and only locks
-    older than five minutes are removed, so a running command keeps its lock.
-    """
     ports = session.ports
     gd = Path(out(ports, repo, "rev-parse", "--absolute-git-dir"))
     for name in ("index.lock", "HEAD.lock"):

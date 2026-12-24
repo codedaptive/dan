@@ -1,9 +1,12 @@
+from dan.paths.program_name import program_name
+
 CCJIN = "ccjin"
 
 _PROCESS_RULE_OPENING = (
     "## Your work, and what is not yours\n\n"
     "Your work is this team's product. How work is built, tested, gated, committed, pushed and landed is process, and "
-    "process is team codeteam's: the harness (codeteam, the agent catalog, role and agent files, `.claude` settings, "
+    f"process is team {program_name('codeteam')}'s: the harness ({program_name('codeteam')}, the agent catalog, "
+    "role and agent files, `.claude` settings, "
     "rules and hooks, herdr) and also any process machinery inside your repo (git hooks, gate and push-check scripts, "
     "test-runner wrappers, Makefile guard targets). Never build or change process yourself, and never write a ruling "
     "that adds a mechanical check. "
@@ -19,38 +22,16 @@ _PROCESS_RULE_TAIL = (
 )
 PROCESS_RULE = (
     _PROCESS_RULE_OPENING + _PROCESS_RULE_ROUTE + ': `{say} {orc} REQUEST creator "<text>"`. That line names team '
-    "codeteam's manifest and is only for these requests to creator; every other message you send uses your own Send "
+    f"{program_name('codeteam')}'s manifest and is only for these requests to creator; every other message you send uses your own Send "
     "line, which names this team's manifest, or it reaches the wrong team." + _PROCESS_RULE_TAIL
 )
 PROCESS_RULE_NO_OWNER = _PROCESS_RULE_OPENING + _PROCESS_RULE_ROUTE + "." + _PROCESS_RULE_TAIL
-PROCESS_RULE_CODETEAM = (
+PROCESS_RULE_OTHER_TEAMS = (
     "## Requests from other teams\n\n"
     "Requests from other teams reach you only through creator, marked approved by the product's owner, and each one rides an "
     "in-flight mission as a small patch. One sent to you directly is pointed to creator and not worked.\n"
     "Never let a team build process in its own repo."
 )
-LAND_ORC_BULLETS = (
-    "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
-    "(Stage 2: at `{land} land`, in its own tree, the whole-repo type check, the unit tests and the repo's "
-    "gates; at `{land} queue-run`, the integration tests of every zone the change reaches, run once per batch on "
-    "integration's tip with the queue's other ready work orders; on a failure, those "
-    "whose diff holds code on the failing test's path go back and the rest land, or with none matching all "
-    "land and the failure is a fix finding for its zone) and {reviewer} reviews the work order's own commits (Stage 3; "
-    "a work order the tool makes "
-    "itself skips review, by the tool's record). "
-    "A security finding holds no landing, approval or promotion: it is recorded with its severity, file:line and "
-    "owning zone, comes to you, and is fixed forward by a work order in that zone. The step that makes code public "
-    "is the only security gate (rule 12): where a team has a Backporter, a session outside this repo that a "
-    "promote's PUSHED tells to ship, it is that Backporter; a public release of a fork or tool would be another. "
-    "No such gate is built in this repo, and on a team with no Backporter, or in a flow with no promote, nothing "
-    "here hands code to one. A security finding holds nothing on the private branches. Other findings go "
-    "back to the zone's coordinator and nothing lands; reviewed "
-    "work orders are merged onto the landing branch (Stage 4). You do not sequence or hold landings unless you "
-    "choose to (`land-next`, `land-hold <wo> --because '<reason>'`, `land-hold <wo> --release`).\n"
-    "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
-    "Stage 7 promotes it, the waiting zone is told and pulls it. No zone ever takes another's unfinished work."
-)
-
 LAND_ORC_BULLETS_V55 = (
     "- Work lands one zone squash at a time (v5.5). Each zone joins its requests, runs its zone integration tests "
     "(`{land} zit <zone>`) and makes one squash (`{land} squash <zone>`), which {approval} "
@@ -73,8 +54,8 @@ LAND_ORC_APPROVAL_V55 = {
         "published, and it becomes a FIX-FORWARD request in that zone."
     ),
     "scripted": (
-        "the landing tool approves itself once it would merge onto integration cleanly and, on a ccjin team, "
-        f"`{CCJIN} prove --level zit` passes on it (G5); no seat reviews a squash before it lands. A security finding "
+        "the landing tool approves itself once it would merge onto integration cleanly{scripted_proof} (G5); "
+        "no seat reviews a squash before it lands. A security finding "
         "never holds that approval or a landing: the checks after each publish file it in the owning zone "
         "with its severity and file:line, where it becomes a FIX-FORWARD request, and {reviewer} raises it to you."
     ),
@@ -94,27 +75,3 @@ LAND_ORC_FINDINGS_V55 = {
         "FIX-FORWARD request in its zone; only a merge conflict or failing landing tests stop a squash."
     ),
 }
-
-LAB_LAND_ORC_BULLETS = (
-    "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
-    "(Stage 2: at `{land} land`, in its own tree, the whole-repo type check, the unit tests and the repo's "
-    "gates; at `{land} queue-run`, the integration tests of every zone the change reaches, run once per batch on "
-    "`{base}`'s tip with the queue's other ready work orders; on a failure, those "
-    "whose diff holds code on the failing test's path go back and the rest land, or with none matching all "
-    "land and the failure is a fix finding for its zone) and {reviewer} reviews the work order's own commits (Stage 3; "
-    "a work order the tool makes "
-    "itself skips review, by the tool's record). "
-    "A security finding holds no landing or approval: it is recorded with its severity, file:line and owning "
-    "zone, comes to you, and is fixed forward by a work order in that zone. The step that makes code public is "
-    "the only security gate (rule 12): where a team has a Backporter, a session outside this repo that is told "
-    "to ship, it is that Backporter; a public release of a fork or tool would be another. No such gate is built "
-    "in this repo, and on a team with no Backporter, nothing here hands code to one. A security finding holds "
-    "nothing on the private branches. "
-    "Other findings go back "
-    "to the zone's coordinator and nothing lands; reviewed "
-    "work orders are merged onto `{base}` (Stage 4). You do not sequence or hold landings unless you "
-    "choose to (`land-next`, `land-hold <wo> --because '<reason>'`, `land-hold <wo> --release`).\n"
-    "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. Once it "
-    "lands (Stage 4) it is on `{base}`, and the waiting zone takes it with `{land} wo-pull <wo>`; the landing tool "
-    "sends no notice. No zone ever takes another's unfinished work."
-)

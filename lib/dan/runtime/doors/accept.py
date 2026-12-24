@@ -15,6 +15,7 @@ from dan.runtime.doors.checks import (
     lane_worktree,
 )
 from dan.runtime.doors.squash import unit_provenance
+from dan.runtime.manifest_env import manifest_env
 from dan.runtime.mirror_target import mirror_target
 from dan.runtime.git import (
     checked_out_path,
@@ -48,10 +49,6 @@ def _in_lane(ports: RuntimePorts, t, lb, branch, wid):
 
 
 def cmd_accept(session: Session, t, args):
-    """A lane's accept step (2026-10-24): squash a finished request worktree's branch into the
-    lane's standing worktree and commit it with the trailers `Request: <feature>` and
-    `Worktree: <id>`. Lanes ran this as plain git, and auto mode's classifier refused it;
-    as a codeteam command it is pre-approved."""
     ports = session.ports
     team = Records.load_team(session, t)
     f = check_feature(args.feature)
@@ -127,9 +124,6 @@ def cmd_remove_worktree(session: Session, t, args):
 
 
 def cmd_sweep_accepted(session: Session, t, args):
-    """One at a time per team (2026-11-04): every push-up and approve starts one in the background, and an
-    `xargs codeteam approve` over a set of features started 220 at once (load 416, herdr unreachable). A sweep
-    that finds one running leaves a mark and exits; the running one sweeps again while a mark is there."""
     ports = session.ports
     if args.dry_run:
         sweep_landed_worktrees(session, t, Records.load_team(session, t), True, only_lane=args.lane)
@@ -154,4 +148,4 @@ def start_sweep(ports: RuntimePorts, t, lane=None):
     argv = [ports.python, str(ports.checkout / "bin" / "codeteam"), "sweep-accepted", str(t.manifest)]
     if lane is not None:
         argv.extend(["--lane", lane])
-    ports.proc.spawn_detached(argv)
+    ports.proc.spawn_detached(argv, env={**ports.env, **manifest_env(t.manifest)})

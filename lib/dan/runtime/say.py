@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
+from dan.paths.env_name import env_name
+
 from .resources import Resources
+from .link_log import link_log
 from .team import Team
 
 
@@ -44,7 +48,6 @@ class Say(Resources):
         elif c in t.assistants:
             ch = t.assistant_channel(c)
         elif c.startswith("link:") and c[5:] in t.assistant_links(args.sender):
-            # An assistant with its own link logs there, not on the orchestrators' link.
             ch = t.assistant_link_channel(args.sender, c[5:])
         elif c.startswith("link:") and c[5:] in t.links:
             ch = t.link_channel(c[5:])
@@ -54,8 +57,6 @@ class Say(Resources):
                 f"a lane, or link:<team> ({', '.join(t.links) or 'no links'})"
             )
         if c.startswith("link:"):
-            # An orchestrators' link goes to codeteam2's say, which forwards it to the peer team; an assistant's own link
-            # is forwarded by forward_link.
             self.forward_link(t, args, kind, " ".join(args.text).replace("\n", " "), ch)
             return
         print(
@@ -128,14 +129,12 @@ class Say(Resources):
             f"{self.TOOL_DIR / 'teams'}; nothing was sent"
         )
 
-    def _codeteam2(self, other, argv):
-        """Run codeteam2 with argv; exit naming the link when it fails."""
-        # The other team's say must not judge this sender against this session.
+    def _run_loop(self, other, argv):
         r = self.ports.run(
             [str(self.TOOL_DIR / "v2" / "bin" / "codeteam2"), *argv],
             capture_output=True,
             text=True,
-            env={k: v for k, v in self.ports.env.items() if k != "CODETEAM_SESSION"},
+            env={k: v for k, v in self.ports.env.items() if k != env_name("CODETEAM_SESSION")},
         )
         if r.returncode != 0:
             sys.exit(f"link:{other}: codeteam2 say failed: {(r.stderr or r.stdout).strip()}")
@@ -145,16 +144,13 @@ class Say(Resources):
         """Send a link:<team> message from cmd_say's args `a` to the other team and print what was posted."""
         other = a.channel[5:]
         if other not in t.assistant_links(a.sender):
-            # The orchestrators' link: codeteam2's say finds the peer, forwards and writes the link log line.
             print(
-                self._codeteam2(other, ["say", str(t.manifest), a.channel, a.sender, kind, a.to, text]),
+                self._run_loop(other, ["say", str(t.manifest), a.channel, a.sender, kind, a.to, text]),
                 end="",
                 file=self.ports.stdout(),
             )
             return
-        # An assistant's own link: codeteam2's link branch posts it locally, so it is forwarded here to the peer's
-        # orchestrator and logged in the assistant's link log once the peer accepted it.
-        self._codeteam2(
+        out = self._run_loop(
             other,
             [
                 "say",
@@ -166,10 +162,14 @@ class Say(Resources):
                 f"[from team {t.product}] {text}",
             ],
         )
-        line = f"{self.local_now():%Y-%m-%d %H:%M} | {a.sender} | {kind} {a.to} | {text}\n"
-        self.ports.files.ensure_folder(channel_path.parent)
-        self.ports.files.append(channel_path, line)
-        print(line, end="", file=self.ports.stdout())
+        if re.search(r"^[\d-]+ [\d:]+ \| queued for \S+ \|", out or "", re.M):
+            print(out, end="", file=self.ports.stdout())
+            return
+        print(
+            link_log(self.ports.files, self.ports.clock, channel_path, a.sender, kind, a.to, text),
+            end="",
+            file=self.ports.stdout(),
+        )
 
     def peer_inbox(self, t, other):
         """The inbox of another team's orchestrator, or of another team's external
@@ -190,9 +190,7 @@ class Say(Resources):
     def post(self, t, channel_path: Path, sender, kind, to, text):
         """Record the message in the channel's log (the team's record) and deliver
         it to the inboxes of the sessions it concerns."""
-        line = f"{self.local_now():%Y-%m-%d %H:%M} | {sender} | {kind} {to} | {text}\n"
-        self.ports.files.ensure_folder(channel_path.parent)
-        self.ports.files.append(channel_path, line)
+        line = link_log(self.ports.files, self.ports.clock, channel_path, sender, kind, to, text)
         team = self.load_json(t.team_file, None)
         if team:
             self.deliver(t, team, self.chan_key(t, team, channel_path), sender, kind, to, text)

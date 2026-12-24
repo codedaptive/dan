@@ -5,7 +5,6 @@ from .rt_sweep import RtSweep
 
 
 class Supervisor(Processes, RtRegistry, RtMail, RtSweep):
-    """Registry and process commands shared by the session and codeteam-rt."""
 
     HOUR = 3600
     IDLE_CHECK = "_idle-check-"
