@@ -235,9 +235,8 @@ def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
     if scenario in ("joined", "indexed-ancestor"):
         root = request if scenario == "joined" else request.parent
         index = root / ".ccting" / "ccting.db"
-        with (repo / ".git" / "info" / "exclude").open("a") as exclude:
-            exclude.write(".ccting/\n")
         index.parent.mkdir(exist_ok=True)
+        (index.parent / ".gitignore").write_text("*\n")
         index.write_text("own index" if scenario == "joined" else "ancestor index")
         log = tmp_path / "ccting.log"
         standin = tmp_path / "ccting"
