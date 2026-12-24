@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from dan.integration.crate_folders import crate_folders
 from dan.integration.reach_answer import reach_answer
 from dan.paths.fault_log import fault_log_path
 
@@ -159,3 +160,27 @@ def test_reach_answer(path, base, current, workspace, expected, expected_faults,
     answer, faults = unscoped_case(path, base, current, workspace)
     assert answer == expected
     assert faults == expected_faults
+
+
+def test_crate_folders(tmp_path, worktree_history):
+    repo = str(tmp_path)
+    files, git = worktree_history.files, worktree_history.git
+    git.init(repo)
+    entry = '[[package]]\nname = "{}"\nversion = "1.0.0"\ndependencies = [{}]\n'
+
+    def lock(a_deps):
+        return "version = 3\n\n" + entry.format("a", a_deps) + entry.format("b", "")
+    files.ensure_folder(tmp_path / "rust")
+    files.write(tmp_path / "rust" / "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n')
+    for name in "ab":
+        folder = tmp_path / "rust" / "crates" / name
+        files.ensure_folder(folder)
+        files.write(folder / "Cargo.toml", f'[package]\nname = "{name}"\nversion = "1.0.0"\n')
+    first = worktree_history.commit(repo, "rust/Cargo.lock", lock(""))
+    worktree_history.commit(repo, "rust/Cargo.lock", lock('"b"'))
+    rows = [
+        ("nested-lock", "rust/Cargo.lock", first, (["rust/crates/a"], None)),
+        ("no-base", "rust/Cargo.lock", None, (None, "no-base")),
+    ]
+    for case, path, base, expected in rows:
+        assert crate_folders(tmp_path, path, base, ports=worktree_history) == expected, case
