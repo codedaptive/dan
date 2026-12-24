@@ -83,3 +83,16 @@ built.
   nothing sound. It would also refuse ordinary lines, such as a test that sets `HOME` to a scratch folder before git.
   Bob's ruling asks that such false refusals be fixed, not added.
 - **Unchanged.** The read-only seats' rule (amendment 1) and the config-write refusal for every seat stand as written.
+
+## Amendment 3 (2026-12-24): a ref move refuses a builtin too
+
+- **Who decided:** the designer, taking hooks' pick (#51084 (1), finding #79, Kong reading amendment 2 the other way).
+  hooks writes the line into the zone guard SPEC in its docs pass.
+- **What changes.** Amendment 2's exception for a builtin holds only for a command that moves no ref. A git command
+  that can move a ref is refused under a config pointer or an include whether or not it is a builtin
+  (`zone_ref_move.py`, `zone_ref_subcommand.py`). The seven rows that pin this stay.
+- **Why.** A pointed config can send a ref-moving builtin to a zone ref through a remote's push refspecs, branch
+  config or `core.worktree`, and the guard cannot read where the move lands. That is this ADR's own reason: the
+  config "can move its zone ref". Amendment 2's example, `git status`, moves no ref, so it is untouched.
+- **What it costs.** Only a ref-moving command run under a pointer is refused. A test that sets `HOME` to a scratch
+  folder and runs `git status` or `git log` is not refused.
