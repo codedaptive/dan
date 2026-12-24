@@ -153,6 +153,10 @@ def check_pretool(run_hook, built, tmp_path):
                  ("include.path", "`zz`"), id="include-unresolved-alias"),
     pytest.param("lane", "git -c include.path=/nonexistent/f status", True, "include.path", id="include-builtin-status-refused"),
     pytest.param("lane", "git -c include.path={safe_alias_config} zz", True, "include.path", id="include-resolved-alias-overwritable"),
+    pytest.param("lane", "git -c alias.b=status -c 'alias.a=-cinclude.path={alias_config} b' a", True,
+                 "include.path", id="glued-expansion-include"),
+    pytest.param("lane", "printf '[alias]\\n zz = update-ref refs/heads/zone/x HEAD\\n' > {safe_alias_config} && git -c include.path={safe_alias_config} zz",
+                 True, "include.path", id="include-resolved-alias-overwritten-on-line"),
     *[
         pytest.param("lane", command, True, "include.path", id=f"r4-3b-lane-{form}")
         for form, command in (

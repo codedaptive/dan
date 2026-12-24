@@ -209,6 +209,8 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
                  id="kong-runner-stdin-status"),
     pytest.param("Kong", "git apply < change.diff", "b/docs/design/SPEC.md", 2, "SPEC.md",
                  id="kong-top-level-stdin-workshop-patch"),
+    pytest.param("Kong", 'echo patch | frob "git apply"', None, 2,
+                 "git apply reading a pipe the guard cannot read", id="kong-runner-pipe-apply"),
     pytest.param("Designer-Dan", "git -c include.path=f status", None, 0, "", id="designer-no-stdin-literal-include"),
     pytest.param("Widget", "git -c include.path=f status", None, 0, "", id="widget-no-stdin-literal-include"),
     pytest.param("Designer-Dan", "echo patch | git -c alias.zap=status --config-env=include.path=V zap", None, 0, "", id="designer-pipe-include-config-env"),

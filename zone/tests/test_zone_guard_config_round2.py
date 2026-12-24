@@ -177,6 +177,22 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
             ("unfed-kubectl", 'kubectl exec pod -- "$SHELL" -s'),
         )
     ],
+    *[
+        pytest.param(seat, "echo 'git config --global x.y z' | parallel --pipe \"bash -c 'sudo -s'\" ::: a",
+                     REMOTE, id=f"{seat}-round2-nested-sudo")
+        for seat in ("orc", "kong", "zoned")
+    ],
+    *[
+        pytest.param(seat, 'sh -c "git -c alias.zap=\'!git update-ref refs/heads/x HEAD\' zap"',
+                     "`!` alias", id=f"{seat}-round2-sh-c-shell-alias")
+        for seat in ("kong", "docs")
+    ],
+    *[
+        pytest.param(seat, "E=export; $E HOME=/x; git status", "HOME", id=f"{seat}-round2-dynamic-export-word")
+        for seat in ("kong", "docs")
+    ],
+    pytest.param("zoned", 'echo \'git config --global x.y z\' | find . -exec "$SHELL" -s {} +',
+                 "`$SHELL` is rewritten by the shell", id="zoned-round2-shell-find"),
 ])
 def test_config_write_round2(tmp_path, seat, command, refused):
     _check_config_write(_seat(tmp_path, seat), command, refused)

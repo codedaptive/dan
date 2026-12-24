@@ -1,5 +1,6 @@
 # codechi:test rit
 import json
+import os
 import subprocess
 import sys
 
@@ -44,3 +45,11 @@ def test_ssh_home_config(scratch, config, command, refused):
     finally:
         path.unlink(missing_ok=True)
 
+
+def test_ssh_fifo_stdin(scratch, guard):
+    fifo = scratch.repo / "fifo.sh"
+    os.mkfifo(fifo)
+    try:
+        guard("ssh host sh -s < fifo.sh", True, "ssh host sh -s < script.sh")
+    finally:
+        fifo.unlink(missing_ok=True)
