@@ -25,9 +25,9 @@ def teams(ports: ContinuePorts):
     for m in ports.files.glob(ports.home / 'teams', '*.toml'):
         try:
             d = reader.loads(ports.files.read_text(m))
+            if v54_refusal(d) is not None:
+                continue
         except Exception:
-            continue
-        if v54_refusal(d) is not None:
             continue
         root = Path(ports.files.expanduser(d.get("worktree_root") or f"~/devlop/team-{d.get('product', m.stem)}"))
         out[d.get("product", m.stem)] = root / "team"
