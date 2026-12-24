@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+from dan.landing.approval.storage import drop_approval
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.shared.commands import REFUSED, die
 from dan.ports.landing import LandingPorts
@@ -53,7 +54,8 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
     `docs:<wo>` by the docs-seat rule (docs_seat_squash), which saves the approval, prints it and sends the builder
     READY. Before that approval the docs queue notes the squash's change id with a.job, the docs-next job id the
     seat passed as --job (note_docs_land; a failure is one stderr line). Exit 5 before any ccwuji call unless a.wo is a staff-as-orc cut (zone orc, no goal and no done); exit 5
-    after withdrawing the request's squash (`ccwuji withdraw orc --only rwt-<wo>`) when the rule refuses it; exit 5
+    after withdrawing the request's squash (`ccwuji withdraw orc --only rwt-<wo>`) and dropping any `docs:<wo>`
+    approval (drop_approval) when the rule refuses it; exit 5
     with nothing approved or withdrawn when the request's squash moved before its approval; exit 1 for a ccwuji
     refusal."""
     require_v55(ports, "docs-land", team)
@@ -81,6 +83,7 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
             return
         with ports.workflow.zit_lock(team.repo, "zone/orc"):
             ports.workflow.codeteam_ccwuji(["withdraw", "orc", "--only", rec["workspace"]], team.repo)
+            drop_approval(ports, team, f"docs:{a.wo}")
     die(ports,
         f"{what}: withdrawn, not approved: each commit must be `docs: follow squash ...`, the squash "
         "comment-only, and it must merge onto integration cleanly",
