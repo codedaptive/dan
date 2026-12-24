@@ -36,7 +36,7 @@ def test_partner_side_ignores_unjoined_stale_kept_tip(named_set_case):
 @pytest.mark.parametrize("case,word,expected", [
     pytest.param("joined-zone-moved", "web", [], id="joined-zone-moved"),
     pytest.param("joined-retired-stale-request", "web", [], id="joined-retired-stale-request"),
-    pytest.param("joined-landed-stale-request", "web/WEB", [], id="joined-landed-stale-request"),
+    pytest.param("joined-landed-zone-moved", "web", [], id="joined-landed-zone-moved"),
     pytest.param("joined-stale-kept", "web", [], id="joined-stale-kept"),
     pytest.param("recut-open", "web/WEB", ["web/WEB"], id="recut-open"),
     pytest.param("not-joined", "web/WEB", ["web/WEB"], id="not-joined"),
@@ -47,24 +47,26 @@ def test_missing_partner_sides_of_joined_member(named_set_case, case, word, expe
     git("checkout", "-b", "stale", "main")
     git("commit", "--allow-empty", "-m", "separate request")
     stale = git("rev-parse", "HEAD")
-    if case in ("joined-retired-stale-request", "joined-landed-stale-request", "recut-open", "not-joined"):
+    if case in ("joined-retired-stale-request", "recut-open", "not-joined"):
         git("branch", "req/web/rwt-WEB", stale)
     git("checkout", "zone/web")
     git("commit", "--allow-empty", "-m", "joined side")
     joined = git("rev-parse", "HEAD")
+    if case == "joined-landed-zone-moved":
+        git("branch", "req/web/rwt-WEB", joined)
     if case in ("joined-zone-moved", "joined-stale-kept"):
         git("update-ref", "refs/wuji/dropped/web/rwt-WEB/1/branch",
             joined if case == "joined-zone-moved" else stale)
 
     app = team.root / "app-request"
     git("worktree", "add", "-b", "req/app/rwt-APP", str(app), joined)
-    if case in ("joined-zone-moved", "unjoined-zone-moved"):
+    if case in ("joined-zone-moved", "unjoined-zone-moved", "joined-landed-zone-moved"):
         git("commit", "--allow-empty", "-m", "later web work")
 
     joined_record = {"wo": "WEB", "zone": "web", "joined": "now"}
     if case in ("joined-retired-stale-request", "recut-open"):
         team.save_record(team.wo_file("WEB").with_suffix(".retired.json"), joined_record)
-    if case == "joined-landed-stale-request":
+    if case == "joined-landed-zone-moved":
         team.save_record(team.wo_file("WEB").with_suffix(".landed.json"), joined_record)
     if case in ("joined-zone-moved", "joined-stale-kept"):
         team.save_wo(joined_record)
