@@ -77,7 +77,7 @@ def _check_config_write(setup, command, refused):
     pytest.param("zoned", "git apply {patch}", "lane-route", id="route-readable-outside-zone"),
     *[
         pytest.param(seat, command, "`!` alias", id=f"r4-1-{seat}-{form}")
-        for seat in ("kong", "docs")
+        for seat in ("kong", "docs", "docs-review")
         for form, command in (
             ("env-count-shell-alias", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0='!echo hi' git zap"),
             ("env-parameters-shell-alias", 'GIT_CONFIG_PARAMETERS="\'alias.zap=!echo hi\'" git zap'),

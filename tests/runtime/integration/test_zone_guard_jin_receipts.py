@@ -21,7 +21,7 @@ def lane_tree(tmp_path_factory):
     receipt = repo / "validation/jin/receipt.json"
     receipt.parent.mkdir(parents=True)
     receipt.write_text("{}\n")
-    plain = home / "devlop/codeteam-team/wo/Widget/plain"
+    plain = home / "devlop/team-jin/wo/Widget/plain"
     (plain / "validation/jin").mkdir(parents=True)
     (plain / "validation/jin/receipt.json").write_text("{}\n")
     (team / "team").mkdir()
