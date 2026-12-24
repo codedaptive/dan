@@ -47,15 +47,21 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
                         '[land]\nenabled = true\nv55 = true\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n'
                         + ('owns = ["web/shared"]\n' if case == "held_partner_moved_in_reach_then_out" else '')
-                        + '[[lanes]]\nname = "web"\npath = "web"\n')
+                        + '[[lanes]]\nname = "web"\npath = "web"\n'
+                        + ('[[lanes]]\nname = "api"\npath = "api"\n'
+                           if case in ("partner_order_flips", "set_partner_order") else '')
+                        + ('[[lanes]]\nname = "core"\npath = "core"\n' if case == "set_partner_order" else ''))
     ports = open_landing(bin_dir)
     team = ports.team(manifest)
     ports.history.wuji.initialize(repo, "main", "integration", team.zones)
-    for zone in ("app", "web"):
+    for zone in team.zones:
         ports.history.wuji.zone_folder(repo, zone, tmp_path / "zwt" / zone)
-    save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
-        {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
-    ]}})
+    members = [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}]
+    if case == "set_partner_order":
+        members.append({"zone": "core", "wo": "CORE"})
+    if case in ("partner_order_flips", "set_partner_order"):
+        members.append({"zone": "api", "wo": "API"})
+    save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": members}})
     web = tmp_path / "wo/web/rwt-WEB"
     ports.history.wuji.request_folder(repo, "web", "rwt-WEB", web, ("web",))
     (web / "web").mkdir()
@@ -63,9 +69,21 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     ports.history.wuji.save(web, ("web/file",), "web work")
     team.save_wo({"wo": "WEB", "zone": "web", "workspace": "rwt-WEB", "bookmark": "zone/web",
                   "tree": str(web), "paths": ["web"]})
+    extra_zones = ("api", "core") if case == "set_partner_order" else ("api",) if case == "partner_order_flips" else ()
+    for zone in extra_zones:
+        name = zone.upper()
+        folder = tmp_path / "wo" / zone / f"rwt-{name}"
+        ports.history.wuji.request_folder(repo, zone, f"rwt-{name}", folder, (zone,))
+        (folder / zone).mkdir()
+        (folder / zone / "file").write_text(f"{zone}\n")
+        ports.history.wuji.save(folder, (f"{zone}/file",), f"{zone} work")
+        team.save_wo({"wo": name, "zone": zone, "workspace": f"rwt-{name}", "bookmark": f"zone/{zone}",
+                      "tree": str(folder), "paths": [zone]})
     wo = "OTHER" if case in ("outside_set", "old_base", "lone_shared") else "APP"
     app = tmp_path / "wo/app" / f"rwt-{wo}"
     partner = () if wo == "OTHER" else ("web/rwt-WEB",)
+    if case == "partner_order_flips":
+        partner = ("web/rwt-WEB", "api/rwt-API")
     ports.history.wuji.request_folder(repo, "app", f"rwt-{wo}", app, ("app",), partners=partner)
     (app / "app").mkdir()
     (app / "app/file").write_text("app\n")
@@ -74,7 +92,9 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
         path.write_text(path.read_text().replace("line 19\n", "app change\n"))
     ports.history.wuji.save(app, ("app/file", "shared") if shared or case == "lone_shared" else ("app/file",), "app work")
     team.save_wo({"wo": wo, "zone": "app", "workspace": f"rwt-{wo}", "bookmark": "zone/app",
-                  "tree": str(app), "paths": ["app"], "partners": ["web/WEB"] if partner else []})
+                  "tree": str(app), "paths": ["app"],
+                  "partners": (["web/WEB", "api/API"] if case == "partner_order_flips" else
+                               ["web/WEB"] if partner else [])})
     if case == "old_base":
         newer = tmp_path / "wo/app/rwt-NEWER"
         ports.history.wuji.request_folder(repo, "app", "rwt-NEWER", newer, ("app",))
@@ -97,7 +117,7 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
         (web / "web/shared/file").write_text("in app scope\n")
         ports.history.wuji.save(web, ("web/shared/file",), "shared web work")
     if case in ("held_partner_moved", "held_partner_moved_refused", "held_partner_moved_after_pass", "jin_partner_moved",
-                "jin_partner_moved_shared", "held_partner_moved_shared"):
+                "jin_partner_moved_shared", "held_partner_moved_shared", "partner_order_flips", "set_partner_order"):
         if shared:
             (web / "shared").write_text("inserted\n" + (web / "shared").read_text())
         else:
@@ -111,10 +131,32 @@ def held_set_case(tmp_path, monkeypatch, request):
     return make_held_set_case(tmp_path, monkeypatch, request.param, Path(__file__).resolve().parents[3] / "bin")
 
 
-@pytest.mark.parametrize("held_set_case", ["held_partner_moved", "on_full_merge", "outside_set", "old_base", "jin_partner_moved", "jin_partner_moved_shared", "jin_partner_moved_during_proof"], indirect=True)
-def test_join_with_held_set_partner(held_set_case, request, capsys):
+@pytest.mark.parametrize("held_set_case", ["held_partner_moved", "on_full_merge", "outside_set", "old_base", "jin_partner_moved", "jin_partner_moved_shared", "jin_partner_moved_during_proof", "partner_order_flips", "set_partner_order"], indirect=True)
+def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch):
     ports, team, git, repo, app, web, wo, _ = held_set_case
     case = request.node.callspec.params["held_set_case"]
+    reverse = True
+    observed_orders = []
+    join_partners = []
+    if case in ("partner_order_flips", "set_partner_order"):
+        real_join = ports.history.join
+
+        def join(*args, **kwargs):
+            join_partners.append(kwargs["with_"])
+            return real_join(*args, **kwargs)
+
+        monkeypatch.setattr(ports.history, "join", join)
+    if case == "partner_order_flips":
+        real_ccwuji = ports.history.codeteam_ccwuji
+
+        def ccwuji(args, *a, **kw):
+            answer = real_ccwuji(args, *a, **kw)
+            if args == ["status"] and len(answer.get("partners", [])) == 2:
+                answer["partners"] = sorted(answer["partners"], key=lambda p: p["zone"], reverse=reverse)
+                observed_orders.append((reverse, tuple(p["zone"] for p in answer["partners"])))
+            return answer
+
+        monkeypatch.setattr(ports.history, "codeteam_ccwuji", ccwuji)
     if case in ("jin_partner_moved", "jin_partner_moved_shared", "jin_partner_moved_during_proof"):
         calls = []
         record = team.dir / "checks/APP.jsonl"
@@ -158,16 +200,29 @@ def test_join_with_held_set_partner(held_set_case, request, capsys):
         assert refusal.value.code == 3
         assert "no passing tool-check" in capsys.readouterr().out
         return
-    if case == "held_partner_moved":
+    if case in ("held_partner_moved", "partner_order_flips", "set_partner_order"):
         tip = git(web, "rev-parse", "HEAD")
         with pytest.raises(SystemExit) as moved:
             joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
         assert moved.value.code == 3
         assert capsys.readouterr().out.startswith("moved APP")
         git(app, "merge-base", "--is-ancestor", tip, "HEAD")
+    if case == "set_partner_order":
+        assert join_partners == [("web/rwt-WEB", "api/rwt-API", "core/rwt-CORE")]
     assert tool_check(ports, team, app, wo, []) == 0
     capsys.readouterr()
-    joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
+    reverse = False
+    try:
+        joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
+    except SystemExit as stopped:
+        exit_code = stopped.code
+    else:
+        exit_code = 0
+    if case == "partner_order_flips":
+        assert (True, ("web", "api")) in observed_orders
+        assert (False, ("api", "web")) in observed_orders
+        assert join_partners == [("web/rwt-WEB", "api/rwt-API"), ("web/rwt-WEB", "api/rwt-API")]
+    assert exit_code == 0
     assert "joined APP" in capsys.readouterr().out
 
 
