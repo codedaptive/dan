@@ -16,7 +16,6 @@ OLD_STORED = StoredNames(
     effort_cache="codeteam",
     zone_guard_actor="codeteam-zone-guard",
     email="codeteam-land@localhost",
-    prepared="codeteam-prepared",
     adopt="codeteam-adopt",
     hook_config_prefix="hook.codeteam-land.",
     check_ref_prefix="refs/codeteam/check/",
