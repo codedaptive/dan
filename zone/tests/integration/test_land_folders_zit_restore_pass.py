@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 from dan.landing.folders import zit, zones
 from dan.landing.shared.commands import git
+from dan.paths.env_prefix import env_prefix
 from dan.paths.fault_log import fault_log_path
 from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
@@ -35,7 +36,7 @@ def test_zit_records_pass_when_restore_is_retried_or_refused(tmp_path, monkeypat
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     repo = tmp_path / "repo"

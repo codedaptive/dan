@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from dan.landing.shared.commands import git, out
+from dan.paths.old_stored_names import OLD_STORED
 from dan.ports.landing import LandingPorts
 
 
@@ -84,12 +85,9 @@ def install_union_logs(ports: LandingPorts, common, decided=frozenset()):
 def cmd_install_hook(ports: LandingPorts, team, a):
     common = Path(out(ports, team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     wrote = install_union_logs(ports, common, product_union_families(ports, team))  # SPEC v5.5 §11 step 1; Kong #27343
-    # Wuji's guard (ccwuji guard install) owns the refs; codeteam-land's config hook refuses every ccwuji land
-    # ("only codeteam-land moves refs/heads/integration"), so it is removed, never written (creator hotfix
-    # 2026-12-08, Mortar #27225/#27306: keep-sync's install-hook put it back after creator unset it).
-    keys = r"^hook\.codeteam-land\."
+    keys = "^" + OLD_STORED.hook_config_prefix.replace(".", r"\.")
     was_set = git(ports, team.repo, "config", "--local", "--get-regexp", keys, check=False).stdout.strip()
-    for key in ("hook.codeteam-land.event", "hook.codeteam-land.command"):
+    for key in (OLD_STORED.hook_config_prefix + "event", OLD_STORED.hook_config_prefix + "command"):
         git(ports, team.repo, "config", "--local", "--unset-all", key, check=False)
     left = git(ports, team.repo, "config", "--local", "--get-regexp", keys, check=False).stdout.strip()
     if left:

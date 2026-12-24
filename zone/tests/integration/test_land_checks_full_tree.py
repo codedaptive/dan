@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from dan.landing.checks.command import tool_check
 from dan.model.errors import GitError
+from dan.paths.env_prefix import env_prefix
 from dan.paths.fault_log import fault_log_path
 from dan.program.landing import open_landing
 
@@ -28,7 +29,7 @@ from dan.program.landing import open_landing
 ])
 def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check_exit, expected):
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     for key, value in {
         "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",

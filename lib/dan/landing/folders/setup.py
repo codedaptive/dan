@@ -10,6 +10,7 @@ from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import die, git, now
 from dan.landing.shared.records import save_record
 from dan.model.history import STATE_FOLDER
+from dan.paths.old_stored_names import OLD_STORED
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -43,7 +44,7 @@ def ensure_ccwuji_repo(ports: LandingPorts, team: Team) -> bool:
         root_files=root_files,
         build_dirs=[p.relative_to(Path(team.repo)).as_posix() for p in ports.build_dirs(team.repo)],
         runs_ccjin=ccjin, **({"checkpoint_remote": remote} if remote is not None else {}))
-    for key in ("hook.codeteam-land.event", "hook.codeteam-land.command"):
+    for key in (OLD_STORED.hook_config_prefix + "event", OLD_STORED.hook_config_prefix + "command"):
         if git(ports, team.repo, "config", "--local", "--unset", key, check=False).returncode not in (0, 5):
             die(ports, f"setup: git config --unset {key} failed in {team.repo}; Wuji's guard is not the one guard")
     save_record(ports, marker, {"time": now(ports)})

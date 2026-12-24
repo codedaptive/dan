@@ -7,6 +7,7 @@ import pytest
 from dan.landing.main.cli import main, parser
 from dan.landing.shared.records import team_type
 from dan.landing.positions.guard import record_positions, positions_hold
+from dan.paths.env_name import env_name
 from dan.paths.queue import queue_path
 from dan.testing.landing_folders import memory
 
@@ -94,7 +95,7 @@ def test_disabled_guard_has_no_effects():
 
 def test_build_queue_expands_home():
     ports = memory()
-    assert queue_path({"CODETEAM_QUEUE_DIR": "~/q"}, ports.files.expanduser, Mock(side_effect=AssertionError)) == ports.files.home / "q"
+    assert queue_path({env_name("CODETEAM_QUEUE_DIR"): "~/q"}, ports.files.expanduser, Mock(side_effect=AssertionError)) == ports.files.home / "q"
     assert queue_path({}, ports.files.expanduser, lambda: ports.here.parent) == ports.here.parent / "run/queue"
 
 
