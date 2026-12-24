@@ -22,6 +22,7 @@ def stage2_record(results: list[dict], group: str | None = None) -> list[dict]:
     D554)."""
     return [{"step": result["name"], "result": result.get("stopped_by") or result["outcome"].lower(),
              "seconds": round(result["seconds"], 1)} | queue_fields(result)
+            | ({"slot_stopped": True} if result.get("slot_stopped") else {})
             | ({"records": result["records"]} if result.get("records") else {})
             | ({"group": group} if group is not None else {}) for result in results]
 

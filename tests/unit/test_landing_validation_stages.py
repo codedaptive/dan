@@ -107,13 +107,19 @@ def test_runner_loses_nonblocking_lock_without_starting_a_job(ports, capsys):
     ports.files.unlock(held)
 
 
-@pytest.mark.parametrize("result", ["error", "toolchain", "broken", "unproven"])
-def test_retry_boundary(ports, result):
+@pytest.mark.parametrize("result,stopped", [
+    pytest.param("error", False, id="error"), pytest.param("toolchain", False, id="toolchain"),
+    pytest.param("broken", False, id="broken"), pytest.param("unproven", False, id="unproven"),
+    pytest.param("queue fault", False, id="queue fault"), pytest.param("queue fault", True, id="stopped"),
+])
+def test_retry_boundary(ports, result, stopped):
     rows = [dict(commit="tip", result=result, time="1970-01-01T00:00:00+00:00")]
+    if stopped:
+        rows[0]["slot_stopped"] = True
     ports.clock.sleep(59)
     assert not validate_due(rows, "tip", ports.clock.now(), 60)
     ports.clock.sleep(1)
-    assert validate_due(rows, "tip", ports.clock.now(), 60) == (result in ("error", "toolchain"))
+    assert validate_due(rows, "tip", ports.clock.now(), 60) == (result in ("error", "toolchain", "queue fault"))
 
 
 @pytest.fixture(autouse=True)

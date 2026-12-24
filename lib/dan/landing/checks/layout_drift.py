@@ -3,10 +3,11 @@ from collections.abc import Iterable
 from typing import NoReturn
 
 from dan.landing.checks.layout_read import LAYOUT_FILE, read_layout
-from dan.landing.checks.layout_reason import layout_reason
 from dan.layout.has_place import has_place
 from dan.layout.layout_error import LayoutError
 from dan.layout.place import place
+from dan.layout.refusal import refusal
+from dan.layout.refused import refused
 from dan.model.errors import GitError
 from dan.model.layout import Layout
 from dan.paths.walls import ORCHESTRATOR
@@ -25,8 +26,8 @@ def _drift(layout: Layout, paths: Iterable[str], prefix: str = "") -> list[str]:
     lines = []
     for path in paths:
         placement = place(layout, path)
-        if not placement.inside or placement.output:
-            lines.append(f"drift: {prefix}{path}: {layout_reason(layout, path, placement)}")
+        if refused(placement):
+            lines.append(f"drift: {prefix}{refusal(layout, path, placement)}")
     return lines
 
 
@@ -36,7 +37,7 @@ def _entry_drift(layout: Layout, m: dict) -> Iterable[str]:
     groups.append(("lane_shared", m.get("lane_shared", [])))
     for label, entries in groups:
         for entry in entries:
-            stripped = entry.strip("/")
+            stripped = entry.strip("/") or "."
             if not has_place(layout, stripped):
                 yield f"drift: {label}: {stripped}: no place in the layout"
 

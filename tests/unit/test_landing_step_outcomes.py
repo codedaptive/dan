@@ -2,10 +2,8 @@
 """Classify the outer verdict and distinguish infrastructure stops from test failures."""
 import json
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
-
 from dan.landing.landing import outcomes
 from landing_cases import memory
 from dan.landing.landing.outcomes import stopped_by
@@ -49,9 +47,7 @@ FAIL = "zone-test: FAIL (exit 1); record /r.json"
 SKIPPED = "zone-test: SKIPPED (no check at this level)"
 
 
-def test_step_outcome():
-    ports = memory()
-    cases = [
+@pytest.mark.parametrize("row_id,code,output,records_pass,expected", [
         ("nested_hung_pass", 0, HUNG + "\n" + PASS, False, "PASS"),
         ("nested_hung_fail", 1, HUNG + "\n" + FAIL, False, "FAIL"),
         ("nested_hung_broken", 1, HUNG + "\nzone-test: BROKEN (exit 1); record /r.json", False, "FAIL"),
@@ -70,10 +66,26 @@ def test_step_outcome():
         ("skipped_line_then_fail", 2, SKIPPED + "\n" + FAIL, False, "FAIL"),
         ("skipped_line_then_pass", 2, SKIPPED + "\n" + PASS, True, "PASS"),
         ("fail_then_skipped_line", 2, FAIL + "\n" + SKIPPED, False, "SKIPPED"),
-    ]
-    for row_id, code, output, records_pass, expected in cases:
-        with patch.object(outcomes, "records_pass", return_value=records_pass):
-            assert outcomes.step_outcome(ports, code, output) == expected, row_id
+        pytest.param("queue_fault", 7, "ccdan slot: queue unavailable\n", False, "QUEUE FAULT", id="queue-fault"),
+        pytest.param("refused", 2, "ccdan slot: refused\n", False, "QUEUE FAULT", id="refused"),
+        pytest.param("deadline", 4, "ccdan slot: deadline\n", False, "QUEUE FAULT", id="deadline"),
+        pytest.param("child_exit_7", 7, "child failed\n", False, "FAIL", id="child-exit-7"),
+        pytest.param("child_exit_2", 2, "child failed\n", False, "FAIL", id="child-exit-2"),
+        pytest.param("child_exit_4", 4, "child failed\n", False, "FAIL", id="child-exit-4"),
+        pytest.param("reap", 7, "ccdan land slot: started 103\nccdan slot: ARGV started and was stopped by the runner's reap\n", False, "QUEUE FAULT", id="started-reap"),
+        pytest.param("child_refused", 2, "ccdan land slot: started 103\nccdan slot: child message\n", False, "FAIL", id="started-child-exit-2"),
+        pytest.param("child_deadline", 4, "ccdan land slot: started 103\nccdan slot: child message\n", False, "FAIL", id="started-child-exit-4"),
+    ], ids=["nested_hung_pass", "nested_hung_fail", "nested_hung_broken", "brokenish", "pass_then_hung",
+            "skip_no_marker", "skip_pass_record", "exit_124_no_marker", "exit_124_later_pass",
+            "parenthesized_hung", "password", "fail_line_exit_2", "skipped_line_exit_2", "skipped_line_exit_0",
+            "skipped_line_exit_124", "skipped_line_then_fail", "skipped_line_then_pass", "fail_then_skipped_line",
+            "queue-fault", "refused", "deadline", "child-exit-7", "child-exit-2", "child-exit-4",
+            "started-reap", "started-child-exit-2", "started-child-exit-4"])
+def test_step_outcome(row_id, code, output, records_pass, expected):
+    ports = memory()
+    if records_pass:
+        ports.files.write_text("/r.json", '{"result": "PASS"}')
+    assert outcomes.step_outcome(ports, code, output) == expected, row_id
 
 
 @pytest.mark.parametrize("outcome,text,records,expected", [
@@ -94,10 +106,21 @@ def test_step_verdict(outcome, text, records, expected):
 
 
 @pytest.mark.parametrize("result,expected", [
-    ({"outcome": "PASS", "verdict": "NO TESTS", "name": "tests land (x)", "seconds": 3.0, "tail": ["a"]},
-     ["NO TESTS tests land (x) (3 s)"]),
-    ({"outcome": "PASS", "name": "tests land (x)", "seconds": 3.0, "tail": ["a"]},
-     ["PASS tests land (x) (3 s)"]),
-], ids=["verdict", "outcome"])
+    pytest.param({"outcome": "PASS", "name": "unit", "seconds": 12, "queued": 3, "ran": 5, "tail": []},
+                 ["PASS unit (12 s)", "  queued 3 s, ran 5 s"], id="both"),
+    pytest.param({"outcome": "PASS", "name": "unit", "seconds": 12, "queued": 3, "tail": []},
+                 ["PASS unit (12 s)", "  queued 3 s"], id="queued-only"),
+    pytest.param({"outcome": "PASS", "name": "unit", "seconds": 12, "ran": 5, "tail": []},
+                 ["PASS unit (12 s)", "  ran 5 s"], id="ran-only"),
+    pytest.param({"outcome": "PASS", "name": "unit", "seconds": 12, "tail": []},
+                 ["PASS unit (12 s)"], id="neither"),
+    pytest.param({"outcome": "FAIL", "name": "unit", "seconds": 12, "queued": 3, "ran": 5,
+                  "tail": ["error", "details"]},
+                 ["FAIL unit (12 s)", "  queued 3 s, ran 5 s", "  | error", "  | details"], id="failure-tail"),
+    pytest.param({"outcome": "PASS", "verdict": "NO TESTS", "name": "tests land (x)", "seconds": 3.0, "tail": ["a"]},
+                 ["NO TESTS tests land (x) (3 s)"], id="verdict"),
+    pytest.param({"outcome": "PASS", "name": "tests land (x)", "seconds": 3.0, "tail": ["a"]},
+                 ["PASS tests land (x) (3 s)"], id="outcome"),
+])
 def test_step_lines(result, expected):
     assert outcomes.step_lines(result) == expected

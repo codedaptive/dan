@@ -14,9 +14,11 @@ from dan.landing.landing.outcomes import (
 )
 from dan.landing.landing.step_verdict import step_verdict
 from dan.landing.shared.commands import strict_text
+from dan.landing.shared.slot_run import SlotRun
 from dan.model.errors import ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+from dan.review.attribution import COULD_NOT_RUN
 from dan.testsel.records import record_paths
 
 
@@ -34,7 +36,8 @@ def step_results(
     """Run every step, concurrently by default, and time each through its output closing: "seconds", and "start"
     and "end" in epoch seconds to 0.1 (D564). A step whose output names zone-test records carries their paths as
     "records" (record_paths, D554). zone-tool's own run of the step's jobs is "ran" (R-35) and the build within it
-    "build" (D585), each when the output gives it (step_timing). keep_text keeps each
+    "build" (D585), each when the output gives it (step_timing). Slot wait adds to "queued" and slot run time
+    supplies "ran" when zone-tool gives none. keep_text keeps each
     step's whole output under "text" (Stage 5 saves a failing step's log from it). A failed step (step_failed)
     whose output says the machine stopped it carries "stopped_by" (D402, D406). Given a group, each result carries
     it as "group" (D486)."""
@@ -68,14 +71,21 @@ def step_results(
         if (waited := queued_seconds(text)) is not None:
             result["queued"] = waited
         result |= codeteam_step_timing.step_timing(text)
-        if kind := stopped_by(outcome, text):
+        if timing := SlotRun.times(text):
+            result["queued"] = result.get("queued", 0) + timing["queued"]
+            result.setdefault("ran", timing["ran"])
+        if outcome == "QUEUE FAULT":
+            stopped = SlotRun.stopped(code, text)
+            if stopped:
+                result["slot_stopped"] = True
+            result["tail"].append(f"{COULD_NOT_RUN} {SlotRun.label(SlotRun.fault(code, text), stopped)}")
+        elif kind := stopped_by(outcome, text):
             result["stopped_by"] = kind
         return result | {"text": text} if keep_text else result
 
     if not concurrent:
         return ports.serial_results(procs, finish, on_result, partial(stop_steps, ports))
     procs = list(procs)
-    # A slow first step must not delay reading or timing the other steps.
     with ThreadPoolExecutor(max_workers=len(procs)) as pool:
         futures = [pool.submit(finish, proc) for proc in procs]
         try:
@@ -83,7 +93,7 @@ def step_results(
                 if on_result is not None:
                     on_result(future.result())
         except BaseException:
-            stop_steps(ports, procs)  # else the pool's shutdown waits for every running step to end
+            stop_steps(ports, procs)
             raise
         return [future.result() for future in futures]
 

@@ -15,7 +15,7 @@ from dan.landing.recheck.commands import revert_args
 from dan.landing.review import orders
 from dan.landing.shared import migration
 from dan.testing.landing_queue import queue_ports
-from landing_cases import scope_team
+from landing_cases import assert_slot_command, scope_team
 
 
 @pytest.fixture
@@ -173,7 +173,11 @@ def test_narrowed_scripts_have_distinct_record_key(folder, names, reached, group
         ports.files.ensure_folder((Path("/tree") / folder / name).parent)
         ports.files.write_text(Path("/tree") / folder / name, "")
     ports.reaching_tests = lambda *_: reached
-    assert plan.repo_test_steps("/tree", folder, group, "land", "zone-tool", files=["src/a.py"], ports=ports) == expected
+    ports.here = Path("/tools")
+    got = plan.repo_test_steps("/tree", folder, group, "land", "zone-tool", files=["src/a.py"], ports=ports)
+    assert [name for name, _ in got] == [name for name, _ in expected]
+    for (_, command), (_, original) in zip(got, expected):
+        assert_slot_command(command, ports.here / "codeteam-slot", original, "land")
 
 
 @pytest.mark.parametrize("selector,files,second", [

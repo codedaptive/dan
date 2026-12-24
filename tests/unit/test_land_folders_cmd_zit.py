@@ -9,6 +9,7 @@ import pytest
 from dan.landing.folders import validation, zit
 from dan.fakes.team import RequestTeam
 from dan.model.errors import JjError
+from dan.paths.fault_log import fault_log_path
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
@@ -124,6 +125,9 @@ def isolate_jobs(monkeypatch):
 @pytest.mark.parametrize("result,jin", [
     ("pass", False), ("fail", False), ("error", False),
     ("restore-refused", False), ("restore-waits", False),
+    pytest.param("restore-waits-past-deadline", False, id="restore-waits-past-deadline"),
+    pytest.param("restore-ends-at-set-deadline", False, id="restore-ends-at-set-deadline"),
+    pytest.param("restore-refused-past-deadline", False, id="restore-refused-past-deadline"),
     ("fail-restore-refused", False), ("error-restore-refused", False),
     pytest.param("restore-refused", True, id="jin-restore-refused"),
     pytest.param("restore-waits", True, id="jin-restore-waits"),
@@ -135,7 +139,13 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
     members = [{"zone": zone} for zone in ("web", "app", "db")]
     ports = folder_case(zone_set=lambda *_: dict(members=members))
     team = RequestTeam(ports)
+    deadline = 60 if result == "restore-ends-at-set-deadline" else 1800
+    if result == "restore-ends-at-set-deadline":
+        team.m["land"] = {}
+        team.cfg["lock_wait_deadline_s"] = deadline
+    fault_log = fault_log_path(ports.files.expanduser("~", strict=True))
     events = []
+    restore_count = 0
 
     @contextmanager
     def lock(repo, bookmark):
@@ -147,18 +157,34 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
             events.append("unlock")
 
     def refresh(path, partners, *, wait):
+        nonlocal restore_count
         assert path == folder and not wait
         if partners:
             assert partners == ["web", "db"]
             events.append("merge")
             return "merge-tip", (("web", "w"), ("db", "d"))
         events.append("restore")
-        if result in ("restore-refused", "fail-restore-refused", "error-restore-refused"):
+        restore_count += 1
+        if (result in ("restore-refused", "fail-restore-refused", "error-restore-refused") or
+                result == "restore-refused-past-deadline" and restore_count == 901):
             raise JjError("cannot restore")
-        if result == "restore-waits" and events.count("restore") == 1:
+        if result == "restore-waits-past-deadline" and restore_count in (900, 902):
+            lines = ports.files.read_text(fault_log).splitlines() if ports.files.exists(fault_log) else []
+            if restore_count == 900:
+                assert lines == []
+            else:
+                assert len(lines) == 1 and "folders.lock is held by pid 5151" in lines[0]
+        if (result == "restore-waits" and restore_count == 1 or
+                result == "restore-waits-past-deadline" and restore_count <= 902 or
+                result == "restore-ends-at-set-deadline" and restore_count <= 30 or
+                result == "restore-refused-past-deadline" and restore_count <= 900):
+            if result == "restore-ends-at-set-deadline":
+                pid = 4242 if ports.clock.monotonic() < 30 else 4343
+            else:
+                pid = 4242 if ports.clock.monotonic() < deadline else 5151
             error = JjError("ccwuji folder busy")
             error.answer = {"verb": "folder", "ok": False, "outcome": "busy", "exit": 4,
-                            "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
+                            "lines": [f"the lock /repo/.git/wuji/locks/folders.lock is held by pid {pid}"]}
             raise error
 
     def run(bundle, owner, path, zone, merge):
@@ -194,7 +220,7 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
         assert "zit app: suite error" in err
         if result == "error-restore-refused":
             assert "zit app: zone folder not brought back to its zone: cannot restore" in err
-    elif result == "restore-waits":
+    elif result in ("restore-waits", "restore-waits-past-deadline", "restore-ends-at-set-deadline"):
         exit_code = None
         try:
             zit.cmd_zit(ports, team, args)
@@ -202,18 +228,44 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
             exit_code = exc.code
         assert exit_code is None
         assert capsys.readouterr().out == "zit app: PASS\n"
+        if result == "restore-waits-past-deadline":
+            assert restore_count == 903 and ports.clock.monotonic() == 1804
+        if result == "restore-ends-at-set-deadline":
+            assert restore_count == 31 and ports.clock.monotonic() == 60
     else:
         with pytest.raises(SystemExit) as failure:
             zit.cmd_zit(ports, team, args)
-        assert failure.value.code == (5 if result == "restore-refused" else 3)
-        if result == "restore-refused":
+        assert failure.value.code == (5 if result in ("restore-refused", "restore-refused-past-deadline") else 3)
+        if result in ("restore-refused", "restore-refused-past-deadline"):
             assert capsys.readouterr().out == "zit app: REFUSED: zone folder not brought back to its zone: cannot restore\n"
+            if result == "restore-refused-past-deadline":
+                assert restore_count == 901 and ports.clock.monotonic() == 1800
         elif result == "fail-restore-refused":
             out, err = capsys.readouterr()
             assert out == "zit app: FAIL\n"
             assert "zit app: zone folder not brought back to its zone: cannot restore" in err
-    assert events == (["lock", "merge", "test", "restore", "unlock", "lock", "restore", "unlock"]
-                      if result == "restore-waits" else ["lock", "merge", "test", "restore", "unlock"])
+    expected_events = ["lock", "merge", "test", "restore", "unlock"]
+    if result in ("restore-waits", "restore-waits-past-deadline", "restore-ends-at-set-deadline",
+                  "restore-refused-past-deadline"):
+        expected_events += ["lock", "restore", "unlock"] * (restore_count - 1)
+    assert events == expected_events
+    if result in ("restore-refused", "restore-waits", "restore-waits-past-deadline", "restore-ends-at-set-deadline",
+                  "restore-refused-past-deadline"):
+        lines = ports.files.read_text(fault_log).splitlines() if ports.files.exists(fault_log) else []
+        if result == "restore-waits":
+            assert lines == []
+        elif result == "restore-refused":
+            assert len(lines) == 1 and "zone folder not brought back to its zone" in lines[0]
+        elif result == "restore-ends-at-set-deadline":
+            assert len(lines) == 1 and "folders.lock is held by pid 4343" in lines[0]
+            assert "pid 4242" not in lines[0]
+        elif result == "restore-refused-past-deadline":
+            assert len(lines) == 2
+            assert any("folders.lock is held by pid 4242" in line for line in lines)
+            assert any("zone folder not brought back to its zone" in line for line in lines)
+        else:
+            assert len(lines) == 1 and "folders.lock is held by pid 5151" in lines[0]
+            assert "pid 4242" not in lines[0]
     if jin:
         rows = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
         assert len(rows) == 1

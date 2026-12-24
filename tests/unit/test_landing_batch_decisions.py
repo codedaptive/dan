@@ -26,7 +26,7 @@ from dan.landing.landing import (
 from dan.landing.moves import records, report, retry
 from dan.landing.publication import backfill, reset
 from dan.model.errors import JjError
-from dan.testing.landing_folders import g7_marker
+from dan.testing.check_marker import check_marker
 
 
 @pytest.mark.parametrize("missing,expected", [(None, ["B", "C", "A"]), ("app", ["B"]), ("core", ["B"])])
@@ -78,7 +78,7 @@ def test_add_to_waiting_batch(landing_case, monkeypatch, capsys, guard, cause):
     add = Mock()
     monkeypatch.setattr(assemble, "_add", add)
     if guard:
-        rec.update(g7_marker(ports, "live") if guard == "g7_started" else {guard: True})
+        rec.update(check_marker(ports, "live") if guard == "g7_started" else {guard: True})
         with pytest.raises(SystemExit) as exc:
             assemble.add_to_landed(ports, team, "land-change", None, rec)
         assert exc.value.code == 5

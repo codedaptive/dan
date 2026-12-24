@@ -1,5 +1,6 @@
 """One in-memory worktree for the landing tests."""
 
+import shlex
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +14,41 @@ from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.fakes.team import RequestTeam
 from dan.testing.landing_folders import folder_case
+
+
+def assert_slot_command(command, slot, original, slot_class):
+    def tokens(text):
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        return list(lexer)
+
+    def contains(layers, expected):
+        for layer in layers:
+            if any(layer[i:i + len(expected)] == expected for i in range(len(layer))):
+                return True
+            for token in layer:
+                try:
+                    nested = tokens(token)
+                except ValueError:
+                    continue
+                if nested and nested != [token]:
+                    layers.append(nested)
+        return False
+
+    outer = tokens(command)
+    calls = [i for i, token in enumerate(outer) if token == str(slot)]
+    assert len(calls) == 1
+    i = calls[0]
+    assert i > 0 and outer[i - 1] == f"CODETEAM_SLOT_CLASS={slot_class}"
+    assert outer[i + 1:i + 5] == ["--always", "--", "/bin/sh", "-c"]
+    assert len(outer) > i + 5
+    child = tokens(outer[i + 5])
+    outside = outer[:i] + outer[i + 6:]
+    expected = tokens(original)
+    assert contains([child], expected)
+    assert not contains([outside], expected)
+    assert not contains([child, outside], [str(slot)])
 
 
 def memory():

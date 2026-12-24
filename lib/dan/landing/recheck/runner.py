@@ -20,10 +20,10 @@ from dan.landing.review.records import landed_rec
 from dan.landing.review.reports import halted
 from dan.landing.shared.commands import git, now
 from dan.landing.shared.migration import runner_unmoved
+from dan.landing.shared.tool_fault_notice import tool_fault_notice
 from dan.landing.validation.findings import validation_zone
 from dan.landing.validation.services import runner_restart
 from dan.landing.validation.stages import stage_admit
-from dan.landing.validation.tool_fault_notice import tool_fault_notice
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.review.attribution import recheck_owner, step_zone

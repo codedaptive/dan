@@ -21,36 +21,47 @@ path = "."
 output = ["build/**"]
 '''
 
+_NO_DOT_ROOT = b'''top = ["layout.toml", "README.md", "src", "build"]
+
+[[root]]
+path = "src"
+sources = ["*.py", "**/*.py"]
+'''
+
 
 @pytest.mark.parametrize(
     ("declared", "tracked", "untracked", "all_files", "manifest", "exit_code", "expected", "tokens"),
     [
-        pytest.param(False, None, None, False, {}, 0, "layout: no layout declared", (), id="no-layout"),
-        pytest.param(True, None, None, False, {}, 0, "layout: no drift", (), id="clean"),
-        pytest.param(True, "src/notes.txt", None, False, {}, 1, "drift: src/notes.txt: ", ("rule root", "*.py"),
-                     id="tracked-outside"),
-        pytest.param(True, "build/result.o", None, False, {}, 1, "drift: build/result.o: ", ("is under an output glob",),
+        pytest.param(None, None, None, False, {}, 0, "layout: no layout declared", (), id="no-layout"),
+        pytest.param(_LAYOUT, None, None, False, {}, 0, "layout: no drift", (), id="clean"),
+        pytest.param(_LAYOUT, "src/notes.txt", None, False, {}, 1, "drift: src/notes.txt ",
+                     ("is outside the layout (rule root)", "*.py"), id="tracked-outside"),
+        pytest.param(_LAYOUT, "build/result.o", None, False, {}, 1, "drift: build/result.o ", ("is under an output glob",),
                      id="tracked-output"),
-        pytest.param(True, None, "src/notes.txt", True, {}, 1, "drift: land: src/notes.txt: ", ("rule root", "*.py"),
-                     id="untracked-all"),
-        pytest.param(True, None, "src/notes.txt", False, {}, 0, "layout: no drift", (), id="untracked-without-all"),
-        pytest.param(True, None, None, False, {"lanes": [{"name": "land", "owns": ["src/app.py"]}]},
+        pytest.param(_LAYOUT, None, "src/notes.txt", True, {}, 1, "drift: land: src/notes.txt ",
+                     ("is outside the layout (rule root)", "*.py"), id="untracked-all"),
+        pytest.param(_LAYOUT, None, "src/notes.txt", False, {}, 0, "layout: no drift", (), id="untracked-without-all"),
+        pytest.param(_LAYOUT, None, None, False, {"lanes": [{"name": "land", "owns": ["src/app.py"]}]},
                      0, "layout: no drift", (), id="owns-place"),
-        pytest.param(True, None, None, False, {"lanes": [{"name": "land", "owns": ["lib"]}]},
+        pytest.param(_LAYOUT, None, None, False, {"lanes": [{"name": "land", "owns": ["lib"]}]},
                      1, "drift: land: lib: no place in the layout", (), id="owns-no-place"),
-        pytest.param(True, None, None, False, {"lanes": [{"name": "land", "owns": ["lib/*.py"]}]},
+        pytest.param(_LAYOUT, None, None, False, {"lanes": [{"name": "land", "owns": ["lib/*.py"]}]},
                      1, "drift: land: lib/*.py: no place in the layout", (), id="owns-glob-no-place"),
-        pytest.param(True, None, None, False, {"lanes": [{"name": "land", "owns": ["src/*.py"]}]},
+        pytest.param(_NO_DOT_ROOT, None, None, False, {"lanes": [{"name": "land", "owns": ["build/*.py"]}]},
+                     1, "drift: land: build/*.py: no place in the layout", (), id="owns-glob-top-no-root"),
+        pytest.param(_LAYOUT, None, None, False, {"lanes": [{"name": "land", "owns": ["src/*.py"]}]},
                      0, "layout: no drift", (), id="owns-glob-place"),
-        pytest.param(True, None, None, False, {"lanes": [{"name": "land", "owns": ["/lib/"]}]},
+        pytest.param(_LAYOUT, None, None, False, {"lanes": [{"name": "land", "owns": ["/lib/"]}]},
                      1, "drift: land: lib: no place in the layout", (), id="owns-strip-slashes"),
-        pytest.param(True, None, None, False, {"orchestrator_owns": ["docs/x.md"]},
+        pytest.param(_LAYOUT, None, None, False, {"lanes": [{"name": "land", "owns": ["/"]}]},
+                     1, "drift: land: .: no place in the layout", (), id="owns-whole-repo"),
+        pytest.param(_LAYOUT, None, None, False, {"orchestrator_owns": ["docs/x.md"]},
                      1, "drift: orchestrator: docs/x.md: no place in the layout", (), id="orchestrator-no-place"),
-        pytest.param(True, None, None, False, {"lane_shared": ["lib"]},
+        pytest.param(_LAYOUT, None, None, False, {"lane_shared": ["lib"]},
                      1, "drift: lane_shared: lib: no place in the layout", (), id="lane-shared-no-place"),
-        pytest.param(True, None, None, True, {"lanes": [{"name": "land", "owns": ["lib"]}]},
+        pytest.param(_LAYOUT, None, None, True, {"lanes": [{"name": "land", "owns": ["lib"]}]},
                      1, "drift: land: lib: no place in the layout", (), id="owns-no-place-all"),
-        pytest.param(False, None, None, False, {"lanes": [{"name": "land", "owns": ["lib"]}]},
+        pytest.param(None, None, None, False, {"lanes": [{"name": "land", "owns": ["lib"]}]},
                      0, "layout: no layout declared", (), id="no-layout-ignores-owns"),
     ],
 )
@@ -62,8 +73,8 @@ def test_cmd_layout(declared, tracked, untracked, all_files, manifest, exit_code
     working = git.working(repo)
     working.files["README.md"] = b"readme\n"
     working.files["src/app.py"] = b"pass\n"
-    if declared:
-        working.files["layout.toml"] = _LAYOUT
+    if declared is not None:
+        working.files["layout.toml"] = declared
     if tracked:
         working.files[tracked] = b"file\n"
     git.stage(repo)

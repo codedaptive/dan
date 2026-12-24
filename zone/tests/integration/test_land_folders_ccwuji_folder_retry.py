@@ -11,11 +11,13 @@ import pytest
 from dan.landing.folders import zit, zones
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
 from dan.model.errors import JjError
+from dan.paths.fault_log import fault_log_path
 from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
 
 
-def test_restore_zone_folder_real_ccwuji(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("deadline", [1800, 0], ids=["waits-then-restores", "past-deadline"])
+def test_restore_zone_folder_real_ccwuji(tmp_path, monkeypatch, capsys, deadline):
     binary = shutil.which(ccwuji_binary(os.path.expanduser))
     if binary is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
@@ -39,7 +41,7 @@ def test_restore_zone_folder_real_ccwuji(tmp_path, monkeypatch, capsys):
         subprocess.run(["git", *args], cwd=repo, check=True)
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        '[land]\nenabled = true\nv55 = true\n'
+                        f'[land]\nenabled = true\nv55 = true\nlock_wait_deadline_s = {deadline}\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     team = ports.team(manifest)
@@ -68,6 +70,13 @@ def test_restore_zone_folder_real_ccwuji(tmp_path, monkeypatch, capsys):
                  if line.startswith("zit app: waiting for ccwuji's lock:")]
         assert len(lines) == 1
         assert "folders.lock" in lines[0] and f"pid {holder.pid}" in lines[0]
+        log = fault_log_path(home)
+        if deadline == 1800:
+            assert not log.exists()
+        else:
+            lines = log.read_text().splitlines() if log.exists() else []
+            assert len(lines) == 1
+            assert f"folders.lock is held by pid {holder.pid}" in lines[0]
     finally:
         if holder.poll() is None:
             holder.kill()

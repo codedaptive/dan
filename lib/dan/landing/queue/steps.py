@@ -54,6 +54,10 @@ def stage2_steps(team, rec: dict, steps: list[tuple[str, str]], group: str, *, c
         stopped = [result["name"] for result in results if result.get("stopped_by") == stopper]
         if stopped:
             print(notice.format(steps=", ".join(stopped)), flush=True)
+    faults = [result["name"] for result in results if result["outcome"] == "QUEUE FAULT"]
+    if faults:
+        print(f"QUEUE: {', '.join(faults)} could not run because of the build queue, not the work order. "
+              "This is not a test failure. Run land again once the queue is back.", flush=True)
     stale = made_stale(team, rec, restore_build_changes(rec, before, ports=ports), ports=ports)
     if stale:
         rec["stage2"].append({"step": "committed lock files current", "result": "fail", "seconds": 0.0,

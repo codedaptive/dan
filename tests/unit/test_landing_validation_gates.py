@@ -2,6 +2,7 @@
 """Evidence, promotion and runner boundaries use one in-memory checkout and clock."""
 import json
 import time
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -68,6 +69,35 @@ def test_build_queue_restart_precedes_runner_restart_and_poll(ports, team, monke
     monkeypatch.setattr(runner, "due_validation", lambda *_: calls.append("due"))
     assert runner.cmd_validate_run(ports, team, SimpleNamespace(once=True)) is None
     assert calls == (["buildq", "runner"] if restart else ["buildq", "runner", "due", "runner"])
+
+
+@pytest.mark.parametrize('stdout,stderr,rc,expected', [
+    ('{"result":"error","detail":"not run"}\n',
+     'ccdan land slot: submitted 100\nccdan land slot: started 103\nccdan land slot: finished 108\n', 0,
+     'validation 0123456789 error (queued 3 s, ran 5 s)'),
+    ('{"result":"error","detail":"not run"}\n', '', 0, 'validation 0123456789 error'),
+    ('', 'ccdan slot: unavailable\n', 7, 'validation 0123456789 queue fault'),
+], ids=['timed', 'untimed', 'queue-fault'])
+def test_cmd_validate_run_reports_result(ports, team, stdout, stderr, rc, expected):
+    from dan.landing.validation.remote_check import REMOTE_CHECK
+    from dan.model.process import Result
+
+    ports.here, ports.env, ports.stdout = Path('/checkout/bin'), {}, Mock()
+    ports.buildq_dir = lambda: ports.root / 'run/queue'
+    team.root, team.v55, team.zones = ports.root, True, {}
+    team.m = {'env': {'TMPDIR': '/checkout/tmp'}}
+    team.c = lambda key, default: 'true' if key == 'bob_notify' else default
+    clone = ports.root / 'clone'
+    team.cfg = {'validate': {'local': True, 'path': str(clone), 'suite': 'test'}}
+    ports.files.ensure_folder(clone / '.git')
+    ports.files.write_text(clone / '.git/land-check', REMOTE_CHECK)
+    ports.proc.programs['git'] = lambda invocation: (0, Result(
+        0, b'0123456789abcdef\n' if invocation.argv[1] == 'rev-parse' else b''))
+    ports.proc.programs['sh'] = lambda invocation: (0, Result(0, b'fingerprint'))
+    ports.proc.programs['/bin/sh'] = lambda invocation: (0, Result(rc, stdout.encode(), stderr.encode()))
+    row = runner.cmd_validate_run(ports, team, SimpleNamespace(once=True))
+    assert row is not None
+    ports.stdout.assert_called_once_with(expected)
 
 
 def test_pending_restart_does_not_block_admission(ports, monkeypatch):

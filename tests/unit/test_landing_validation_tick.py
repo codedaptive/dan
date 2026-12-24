@@ -1,6 +1,7 @@
 # codechi:test rit
 """Stage 7 skips, load-failure sorting, and rerun inputs."""
 import json
+import shlex
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -82,11 +83,18 @@ def test_run_land_check_overrides_suite_and_sets_log_only_when_given():
         default_cmd = ssh.call_args.args[2]
         check.run_land_check(ports, team, tier, 'C', 'validation', suite='only this', log='a log')
         override_cmd = ssh.call_args.args[2]
-    assert "CARGO_INCREMENTAL=0" in default_cmd and "CARGO_INCREMENTAL=0" in override_cmd
-    assert 'LAND_LOG=' not in default_cmd
-    assert "LAND_LOG='a log'" in override_cmd
-    assert "'only this'" in override_cmd
-    assert "'default suite'" not in override_cmd
+    default_words = shlex.split(default_cmd)
+    override_words = shlex.split(override_cmd)
+    assert default_words.count('codeteam-slot') == override_words.count('codeteam-slot') == 1
+    assert default_words[default_words.index('codeteam-slot') - 1] == 'CODETEAM_SLOT_CLASS=full'
+    assert override_words[override_words.index('codeteam-slot') - 1] == 'CODETEAM_SLOT_CLASS=full'
+    default_child = shlex.split(default_words[default_words.index('codeteam-slot') + 5])
+    override_child = shlex.split(override_words[override_words.index('codeteam-slot') + 5])
+    assert 'CARGO_INCREMENTAL=0' in default_child and 'CARGO_INCREMENTAL=0' in override_child
+    assert not any(word.startswith('LAND_LOG=') for word in default_child)
+    assert 'LAND_LOG=a log' in override_child
+    assert 'only this' in override_child
+    assert 'default suite' not in override_child
 
 
 def test_check_at_forwards_suite_log_and_positional_group():

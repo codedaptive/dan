@@ -7,6 +7,7 @@ from pathlib import Path
 from dan.failures.failing_test_names import failing_test_names
 from dan.failures.integration import step_failed
 from dan.landing.checks.proof import failures, live_tests, gate, result_ids
+from dan.landing.checks.unproven import unproven
 from dan.landing.landing.checks import TEST_TEMPLATE, zone_tests
 from dan.landing.landing.roots import lane_rec, test_folders
 from dan.landing.landing.steps import no_check_judge, step_results
@@ -48,7 +49,6 @@ def itest_checkout(team, M: str, *, ports: LandingPorts) -> Path:
 
 def recheck_steps(team, tree: Path, zones: Iterable[str], files: Iterable[str]=(), step_zones: dict[str, str] | None=None, *, ports: LandingPorts) -> tuple[list, list]:
     if jin2(team.m):
-        # queue_batch calls this while holding the integration checkout lock.
         commit = out(ports, tree, "rev-parse", "HEAD")
         answer = gate(ports, team, tree, level="rit")
         row = {"time": now(ports), "M": commit, "result_ids": result_ids(answer)}
@@ -127,7 +127,7 @@ def recheck_result(team, tree: Path, row: dict, *, ports: LandingPorts) -> dict:
         result = integration_result(row, [], now(ports))
         result["result_ids"] = result_ids(answer)
         names = failures(answer)
-        if answer["exit"] not in (0, 1) or (answer["exit"] and (answer["remaining"] or not names)):
+        if unproven(answer, names):
             result["result"] = "unproven"
             result["detail"] = f"Jin exit {answer['exit']}, {answer['remaining']} remaining"
             result["tests"] = []

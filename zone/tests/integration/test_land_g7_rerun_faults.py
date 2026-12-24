@@ -42,6 +42,10 @@ def land_case():
     pytest.param("launch", "could not start", 0, None, id="step-launch-error"),
     pytest.param("broken", "zone-test: BROKEN", 3, None, id="last-verdict-broken"),
     pytest.param("no-record", "named no record", 1, None, id="test-fails-without-record"),
+    pytest.param("queue-fault", ": queue fault: ccdan slot: queue down; ARGV did not start$", 7, None,
+                 id="queue-fault-names-the-slot-line"),
+    pytest.param("queue-stopped", ": queue fault, started and stopped: ccdan slot: ARGV started and was stopped", 7,
+                 None, id="queue-fault-after-start"),
     pytest.param("missing-record", "cannot be read", 1, None, id="failed-missing-record"),
     pytest.param("invalid-record", "cannot be read", 1, None, id="failed-invalid-record"),
     pytest.param("record", None, 1, [{"step": STEP, "check": None, "tests": []}], id="failure-whole-step"),
@@ -65,12 +69,17 @@ def test_rerun_g7_steps(land_case, scenario, reason, code, expected):
         if scenario == "launch":
             raise ProcessError("step unavailable")
         record = folder / "test-record.json"
-        if scenario not in ("missing-record", "broken", "no-record"):
+        if scenario not in ("missing-record", "broken", "no-record", "queue-fault", "queue-stopped"):
             ports.files.write_text(record, "not-json" if scenario == "invalid-record" else "{}")
         if scenario == "broken":
             text = "zone-test: PASS (exit 0)\nzone-test: BROKEN (exit 3)\n"
         elif scenario == "no-record":
             text = "test command failed\n"
+        elif scenario == "queue-fault":
+            text = "ccdan slot: queue down; ARGV did not start\n"
+        elif scenario == "queue-stopped":
+            text = ("ccdan land slot: submitted 100\nccdan land slot: started 103\n"
+                    "ccdan slot: ARGV started and was stopped by the queue (job broken)\n")
         else:
             text = f"zone-test: {'FAIL' if code else 'PASS'} (exit {code}); record {record}\n"
         return 0, Result(code, text.encode())

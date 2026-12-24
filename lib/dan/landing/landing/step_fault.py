@@ -4,12 +4,15 @@ from pathlib import Path
 from dan.failures.integration import step_failed
 from dan.landing.landing.zone_verdict import ZONE_VERDICT
 from dan.landing.queue.timing import is_test_step
+from dan.landing.shared.slot_run import SlotRun
 from dan.ports.landing import LandingPorts
 
 
 def step_fault(ports: LandingPorts, folder: Path, result: dict) -> str | None:
     if not step_failed(result["outcome"]):
         return None
+    if result["outcome"] == "QUEUE FAULT":
+        return SlotRun.label(SlotRun.said(result["text"]), bool(result.get("slot_stopped")))
     for line in reversed(result["text"].splitlines()):
         if verdict := ZONE_VERDICT.match(line.strip()):
             if verdict[1] == "BROKEN":

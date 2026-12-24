@@ -20,9 +20,10 @@ def kit_crates(ports: LandingPorts, tree, root):
     ]
     if not on_disk:
         return []
+    prefix = "" if top == "." else f"{top}/"
     tracked = {
         parts[0]
         for f in ports.git_index.files(str(tree), paths=(top,))
-        if len(parts := f[len(top) + 1 :].split("/")) == 2 and parts[1] in MANIFESTS
+        if len(parts := f[len(prefix) :].split("/")) == 2 and parts[1] in MANIFESTS
     }
-    return [f"{top}/{name}" for name in sorted(on_disk) if name in tracked]
+    return [f"{prefix}{name}" for name in sorted(on_disk) if name in tracked]

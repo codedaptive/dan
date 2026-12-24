@@ -8,6 +8,8 @@ from pathlib import Path
 from dan.landing.comment_only.entries import hang_settings
 from dan.landing.landing.workspace import team_env
 from dan.landing.shared.commands import git, now
+from dan.landing.shared.slot_run import SlotRun
+from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.testsel.kinds import kinds_by_name
@@ -25,16 +27,11 @@ from .tier import (
 
 
 def run_land_check(ports: LandingPorts, team: Team, a: dict, h: str, group: str, suite: str | None = None, log: str | None = None) -> dict:
-    """Run the installed land-check and decode its final result line. suite, when given, runs instead of the tier's;
-    log, when given, names land-check's log instead of h (LAND_LOG), so a rerun at h keeps h's log."""
+    """Queue land-check on the tier and return a queue fault or its final result with available slot timings.
+    suite overrides the tier's suite; log overrides h (LAND_LOG), so a rerun at h keeps h's log."""
     suite = (suite or a["suite"]).replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
     keep = " ".join(a.get("keep", []))
-    # ssh does not inherit the local team environment: pass the hang rule and selected group explicitly.
     settings = " ".join(f"{key}={shlex.quote(value)}" for key, value in hang_settings(team.cfg).items())
-    # GROUP as well as CODETEAM_TEST_GROUP, as Stage 2 sets both: a repo Makefile's test-one reads GROUP (moot's
-    # scripts/moot-test: TEST_GROUP=${GROUP:-unit}), so without it Stage 6 ran moot's unit tests (Bob, Q-57, D360).
-    # CARGO_INCREMENTAL=0 as team_env sets it, which ssh does not carry; for the same reason a remote tier also gets
-    # CODETEAM_KINDS_BY_NAME=1 when the team's switch is on (D495), and nothing added when it is off.
     kinds = "CODETEAM_KINDS_BY_NAME=1 " if not a.get("local") and kinds_by_name(getattr(team, "m", {}).get("env", {})) else ""
     land_log = f"LAND_LOG={shlex.quote(log)} " if log else ""
     cmd = (f"cd {clone_shell_path(a['path'])} && LAND_KEEP={shlex.quote(keep)} GROUP={shlex.quote(group)} "
@@ -43,16 +40,29 @@ def run_land_check(ports: LandingPorts, team: Team, a: dict, h: str, group: str,
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(ports, a)}")
     if a.get("local"):
         cmd = cmd.replace("~/bin/land-check", "sh .git/land-check", 1)
-        # No machine-wide lock: each repo's local suite starts when it has a commit to validate (Bob, 2026-11-20, D614;
-        # a test proves an outcome, never how fast, rule 11, so suites of different repos need not wait on each other).
-        r = text_run(ports.proc, ["/bin/sh", "-c", cmd],
-                           env=dict(team_env(ports, team, group=None), **a.get("remote_env", {})))
+        r = text_run(ports.proc,
+                     ["/bin/sh", "-c", SlotRun.command(str(ports.here / SlotToolUntilBuildq.TOOL), cmd, SlotToolUntilBuildq.FULL)],
+                     env=dict(team_env(ports, team, group=None), **a.get("remote_env", {})))
     else:
-        r = ssh(ports, a, cmd)
-    line = (r.stdout.strip().splitlines() or [""])[-1]
-    return json.loads(line, strict=False) if line.startswith("{") else {"hash": h, "result": "error",
-                                                              "detail": (r.stdout + r.stderr)[-300:]
-                                                              or ("ssh timed out" if r.returncode == 124 else "")}
+        r = ssh(ports, a, SlotRun.command(SlotToolUntilBuildq.TOOL, cmd, SlotToolUntilBuildq.FULL))
+    return _land_check_result(h, r.returncode, r.stdout, r.stderr)
+
+
+def _land_check_result(h: str, rc: int, stdout: str, stderr: str) -> dict:
+    text = stdout + stderr
+    if fault := SlotRun.fault(rc, text):
+        result: dict = {"hash": h, "result": "queue fault", "detail": fault}
+        if SlotRun.stopped(rc, text):
+            result["slot_stopped"] = True
+        return result
+    line = (stdout.strip().splitlines() or [""])[-1]
+    if line.startswith("{"):
+        result = json.loads(line, strict=False)
+    else:
+        result = {"hash": h, "result": "error", "detail": text[-300:] or ("ssh timed out" if rc == 124 else "")}
+    if isinstance(result, dict):
+        result.update(SlotRun.times(stderr))
+    return result
 
 
 def check_at(ports: LandingPorts, team: Team, a: dict, h: str, group: str, before: Callable | None = None, suite: str | None = None,

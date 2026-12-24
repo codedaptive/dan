@@ -8,7 +8,7 @@ import pytest
 from dan.landing.landing import checks, roots
 from dan.landing.landing.checks import zone_tests
 from dan.landing.reach.dependencies import reach
-from landing_cases import memory, scope_team
+from landing_cases import assert_slot_command, memory, scope_team
 
 
 class TeamStub:
@@ -172,12 +172,12 @@ def test_zone_tests_roots_in_order_without_consulting_test_folders(monkeypatch):
     team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} zone={zone} class={cls}")
     folders = Mock(side_effect=AssertionError("test_folders must not be consulted"))
     monkeypatch.setattr(checks, "test_folders", folders)
-    assert checks.zone_tests(
+    steps = checks.zone_tests(
         ports, team, Path("/tree"), "orc", "post", group="integration", roots=["crates/z", "crates/a"]
-    ) == [
-        ("tests orc (crates/z)", "run crates/z zone=orc class=post"),
-        ("tests orc (crates/a)", "run crates/a zone=orc class=post"),
-    ]
+    )
+    assert [name for name, _ in steps] == ["tests orc (crates/z)", "tests orc (crates/a)"]
+    for (_, command), folder in zip(steps, ("crates/z", "crates/a")):
+        assert_slot_command(command, ports.here / "codeteam-slot", f"run {folder} zone=orc class=post", "post")
     folders.assert_not_called()
 
 
@@ -203,30 +203,28 @@ def test_zone_tests_none_roots_retains_test_folders(monkeypatch):
     team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} {zone} {cls}")
     folders = Mock(return_value=["crates/land"])
     monkeypatch.setattr(checks, "test_folders", folders)
-    assert checks.zone_tests(ports, team, Path("/tree"), "land", "post", group="integration", roots=None) == [
-        ("tests land (crates/land)", "run crates/land land post")
-    ]
+    (name, command), = checks.zone_tests(ports, team, Path("/tree"), "land", "post", group="integration", roots=None)
+    assert name == "tests land (crates/land)"
+    assert_slot_command(command, ports.here / "codeteam-slot", "run crates/land land post", "post")
     folders.assert_called_once_with(ports, team, Path("/tree"), "land", "integration", ())
 
 
-def test_zone_tests_lane_command_wins_over_roots(monkeypatch):
+@pytest.mark.parametrize("lane,template,name,original", [
+    pytest.param({"name": "land", "test": "run own tests"}, "unused {dir}",
+                 "tests land (its lane's test)",
+                 "/tools/zone-tool job submit --class post --wait 0 --key 'lane land test-group=integration' -- sh -c 'run own tests'", id="lane"),
+    pytest.param({"name": "land"}, "run {dir} zone={zone} class={cls}",
+                 "tests land (crates/other)", "run crates/other zone=land class=post", id="template"),
+])
+def test_zone_tests_lane_command_wins_over_roots(lane, template, name, original):
     ports = memory()
-    team = SimpleNamespace(
-        m={"lanes": [{"name": "land", "test": "run own tests"}]}, c=lambda key, default=None: default
-    )
+    team = SimpleNamespace(m={"lanes": [lane]}, c=lambda key, default=None: template)
     ports.here = Path("/tools")
-    monkeypatch.setattr(checks, "lane_test_key", Mock(return_value="lane-key"))
-    folders = Mock(side_effect=AssertionError("test_folders must not be consulted"))
-    monkeypatch.setattr(checks, "test_folders", folders)
-    assert checks.zone_tests(
+    (actual_name, command), = checks.zone_tests(
         ports, team, Path("/tree"), "land", "post", group="integration", roots=["crates/other"]
-    ) == [
-        (
-            "tests land (its lane's test)",
-            "/tools/zone-tool job submit --class post --wait 0 --key lane-key -- sh -c 'run own tests'",
-        )
-    ]
-    folders.assert_not_called()
+    )
+    assert actual_name == name
+    assert_slot_command(command, ports.here / "codeteam-slot", original, "post")
 
 
 def test_owned_folders_select_outer_packages_and_honor_unit_skips():
@@ -255,4 +253,10 @@ def test_whole_tree_lane_uses_only_requested_command():
     team = TeamStub(ports.here, lanes, {lane["name"]: ["."] for lane in lanes}, {})
     step, = zone_tests(ports, team, ports.here, "data", "post", group="integration")
     assert step[0] == "tests data (its lane's test)"
-    assert step[1].endswith(" -- sh -c 'run data'")
+    assert_slot_command(
+        step[1], ports.here / "codeteam-slot",
+        "/repo/bin/zone-tool job submit --class post --wait 0 --key 'lane data test-group=integration' -- sh -c 'run data'",
+        "post",
+    )
+    assert "run training" not in step[1]
+    assert "run testing" not in step[1]

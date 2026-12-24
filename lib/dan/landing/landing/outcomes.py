@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.failures.integration import step_failed
 from dan.landing.landing.zone_verdict import ZONE_VERDICT
+from dan.landing.shared.slot_run import SlotRun
 from dan.ports.landing import LandingPorts
 
 _PASSING = ("PASS", "NO TESTS")
@@ -79,6 +80,8 @@ def stopped_by(outcome: str, text: str) -> str | None:
 
 
 def step_outcome(ports: LandingPorts, rc: int, text: str) -> str:
+    if SlotRun.fault(rc, text):
+        return "QUEUE FAULT"
     last_verdict = None
     for line in text.splitlines():
         verdict = ZONE_VERDICT.match(line.strip())
@@ -86,13 +89,18 @@ def step_outcome(ports: LandingPorts, rc: int, text: str) -> str:
             last_verdict = verdict[1]
     if rc == 124 or last_verdict == "HUNG":
         return "HUNG"
-    if rc == 8 or (rc != 0 and last_verdict == "SKIPPED"):
+    if rc == 0:
+        return "PASS"
+    if rc == 8 or last_verdict == "SKIPPED":
         return "SKIPPED"
-    return "PASS" if rc == 0 or records_pass(ports, text) else "FAIL"
+    return "PASS" if records_pass(ports, SlotRun.STAMP.sub("", text)) else "FAIL"
 
 
 def step_lines(result: dict) -> list[str]:
     lines = [f"{result.get('verdict', result['outcome'])} {result['name']} ({result['seconds']:.0f} s)"]
+    timing = [f"{key} {result[key]:.0f} s" for key in ("queued", "ran") if result.get(key) is not None]
+    if timing:
+        lines.append("  " + ", ".join(timing))
     if step_failed(result["outcome"]):
         lines.extend(f"  | {line}" for line in result["tail"])
     return lines

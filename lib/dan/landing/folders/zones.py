@@ -34,33 +34,39 @@ def folder_lock_path(ports: LandingPorts, team: Team) -> Path:
     return state / LOCK_NAME
 
 
-# A held-lock refusal runs nothing, so a retry costs one ccwuji start; ccwuji holds each of its locks (the folders lock
-# for its folder ops, the op-log lock for an op, a join lock for a join) for seconds, so 2 s takes a lock soon after
-# it frees without starting ccwuji many times a second.
 _POLL_SECONDS = 2
 
 
-def ccwuji_folder_retry(ports: LandingPorts, attempt: Callable[[], object], what: str) -> object:
-    """attempt's value, calling it again every _POLL_SECONDS while it raises a ccwuji refusal naming any held Wuji lock
-    (a line with ".lock is held by", shared's codeteam_jj._lock_held): such a refusal ran nothing, so it is tried
-    again (SPEC v5.5 §11 "A held Wuji lock"). ccwuji refuses a held folders lock at once (outcome "busy", exit 4) and a
-    held op-log lock after its own ~10 s wait (outcome "failed", exit 5, or "busy", exit 4, as ccwuji 0.9.3 and 0.9.4
-    have answered); the outcome does not matter, only the line, which also names the holder. Any other refusal is
-    raised at once: exit 4 "ref moved", which names no lock, or a failed answer with no held-lock line. So a caller
-    that passed wait False still waits out a held lock with its own locks released. No deadline: the wait fails
-    nothing (SPEC-time-limits §3.2), and ccwuji frees the lock when its op ends. The first such refusal prints one
-    line to stderr naming `what` and ccwuji's answer lines; any other exception propagates at once."""
-    told = False
+def ccwuji_folder_retry(
+    ports: LandingPorts, attempt: Callable[[], object], what: str, *,
+    deadline: float | None = None, overdue: Callable[[JjError, float], None] | None = None,
+) -> object:
+    """Retry held Wuji locks indefinitely, printing the first refusal to stderr.
+    Report the last holder once at the deadline, including on success or a different Wuji refusal.
+    """
+    started = ports.clock.monotonic() if deadline is not None else 0.0
+    refused: JjError | None = None
     while True:
+        failure = None
+        done = False
         try:
-            return attempt()
+            value, done = attempt(), True
         except JjError as e:
-            # answer is None when ccwuji's answer was not JSON, and _lock_held reads it as a dict.
             if not isinstance(e.answer, dict) or not lock_held(e.answer):
-                raise
-            if not told:
-                print(f"{what}: waiting for ccwuji's lock: {'; '.join(e.answer['lines'])}", file=sys.stderr)
-                told = True
+                failure = e
+            else:
+                if refused is None:
+                    print(f"{what}: waiting for ccwuji's lock: {'; '.join(e.answer['lines'])}", file=sys.stderr)
+                refused = e
+        if deadline is not None and overdue is not None and refused is not None:
+            elapsed = ports.clock.monotonic() - started
+            if elapsed >= deadline:
+                overdue(refused, elapsed)
+                overdue = None
+        if failure is not None:
+            raise failure
+        if done:
+            return value
         ports.clock.sleep(_POLL_SECONDS)
 
 

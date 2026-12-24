@@ -1,9 +1,10 @@
 from collections.abc import Callable
 
 from dan.landing.checks.layout_read import LAYOUT_FILE, read_layout
-from dan.landing.checks.layout_reason import layout_reason
 from dan.layout.layout_error import LayoutError
 from dan.layout.place import place
+from dan.layout.refusal import refusal
+from dan.layout.refused import refused
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 
@@ -40,6 +41,6 @@ def layout_refusals(
     lines = []
     for path in _additions(ports, repo, base, head, own):
         placement = place(layout, path)
-        if placement.output or not placement.inside:
-            lines.append(f"layout: {path} {layout_reason(layout, path, placement)}")
+        if refused(placement):
+            lines.append(f"layout: {refusal(layout, path, placement)}")
     return lines

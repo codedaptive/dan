@@ -9,7 +9,7 @@ from dan.landing.land_files import LANDING_FILE
 from dan.landing.positions.guard import record_positions
 from dan.landing.publication.reset import reset_onto
 from dan.landing.shared.commands import REFUSED, die
-from dan.landing.validation.tool_fault_notice import tool_fault_notice
+from dan.landing.shared.tool_fault_notice import tool_fault_notice
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file

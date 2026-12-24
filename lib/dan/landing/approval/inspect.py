@@ -8,18 +8,33 @@ import dan.landing.landing.integration as landing_integration
 from dan.landing.approval.records import approval_files
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.paths import zone_folder_paths
+from dan.landing.landing.holds import NO_SQUASH
+from dan.landing.review.published_landed import published_landed
 from dan.landing.review.verdicts import guard_ledger
 from dan.landing.shared.commands import die
+from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
 def cmd_show(ports: LandingPorts, team, a):
     """The diff of the commit a.change resolves to, or with --since-approval only what changed since Kong last
-    reviewed it (SPEC v5.5 §7.3-7.4, _reviewed). a.change is resolved once; the lines printed name it as given."""
+    reviewed it (SPEC v5.5 §7.3-7.4, _reviewed). a.change is resolved once; the lines printed name it as given.
+    When a.change names no squash at refs/wuji/squash/ (it was published), the diff of the one landed commit its
+    published rows name (published_landed, which exits 5 when they name none or several) against its first parent;
+    with --since-approval, a published change is refused instead (exit 5)."""
     require_v55(ports, "show", team)
     with jj_failures(ports, f"show {a.change}"):
-        change_id, commit = ports.history.resolve_revision(team.repo, a.change)
+        try:
+            change_id, commit = ports.history.resolve_revision(team.repo, a.change)
+        except JjError as e:
+            if NO_SQUASH not in str(e):
+                raise
+            landed = published_landed(ports, team, a.change)
+            if a.since_approval:
+                die(ports, f"{a.change}: published; no approval diff")
+            ports.emit(ports.history_git(["diff", f"{landed}^", landed], team.repo).stdout, end="")
+            return
         reviewed = _reviewed(ports, team, a.change, change_id, commit) if a.since_approval else None
         ports.emit(ports.history.show(team.repo, commit, approved=reviewed), end="")
 

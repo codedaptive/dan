@@ -17,8 +17,8 @@ from dan.landing.landing.workspace import Lock, team_env
 from dan.landing.publication.gate import prove_landing
 from dan.landing.shared.commands import die, now
 from dan.landing.shared.records import save_record
+from dan.landing.shared.tool_fault_notice import tool_fault_notice
 from dan.landing.shared.without_dead_g7 import without_dead_g7
-from dan.landing.validation.tool_fault_notice import tool_fault_notice
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -133,6 +133,7 @@ def _print_result(ports: LandingPorts, result: dict) -> None:
     whole output (result["text"], kept by keep_text), not step_lines' last 30 lines."""
     lines = step_lines(result)
     if step_failed(result["outcome"]):
-        lines = lines[:1] + [f"  | {line}" for line in result["text"].splitlines()]
+        lines = [line for line in lines if not line.startswith("  | ")]
+        lines += [f"  | {line}" for line in result["text"].splitlines()]
     for line in lines:
         ports.emit(line, flush=True)

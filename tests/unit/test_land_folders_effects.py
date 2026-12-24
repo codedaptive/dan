@@ -10,7 +10,8 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import changes, cut, guards, reviews
 from dan.model.process import Result
-from dan.testing.landing_folders import folder_case, g7_marker
+from dan.testing.check_marker import check_marker
+from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
 
@@ -91,7 +92,7 @@ def test_orchestrator_batch_requires_pending_g7(state, exit_code):
     ports = folder_case(zone_coordinator=lambda team, zone: "orc")
     team = RequestTeam(ports)
     ports.env["CODETEAM_SESSION"] = "orc"
-    marker = {} if state == "none" else g7_marker(ports, "live" if state == "reused" else state)
+    marker = {} if state == "none" else check_marker(ports, "live" if state == "reused" else state)
     if state == "reused":
         marker["g7_birth"] = "other-birth"
     ports.files.write(team.dir / guards.LANDING_FILE, json.dumps(marker))

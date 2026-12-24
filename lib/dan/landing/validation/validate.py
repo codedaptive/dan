@@ -5,6 +5,7 @@ from functools import partial
 
 from dan.landing.bisect.search import bisect_blame
 from dan.landing.checks.proof import failures, live_tests, prove_commit, result_ids
+from dan.landing.checks.unproven import unproven
 from dan.landing.review.reports import tell_bob
 from dan.landing.shared.commands import now
 from dan.landing.shared.seat_recipient import seat_recipient
@@ -30,7 +31,8 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     bisected, changes no finding, and never counts as passed. A failed run's tests are sorted first (sort_failures; SPEC v5.5 Stage 7 step 5,
     creator #7311): load failures are recorded as "load", never filed, and a run whose every failure is one counts as
     passed; only the other tests go to the findings, and an open finding of a load-failed test is left as it is. The
-    row is written on every run; the broken or unproven NOTE, and the could-not-run NOTE and tell_bob, go out only when the last
+    row records queue and run times when available. A queue fault, error or toolchain result means validation
+    could not run. The broken or unproven NOTE, and the could-not-run NOTE and tell_bob, go out only when the last
     row for C differs in result or detail, so a repeat of that row is recorded without them."""
     if jin2(team.m):
         answer = prove_commit(ports, team, C)
@@ -38,10 +40,9 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
         row = {"time": now(ports), "commit": C, "result_ids": result_ids(answer), "exit": answer["exit"]}
         if not team.lab:
             row["v54"] = True
-        if answer["exit"] not in (0, 1):
-            return row | {"result": "unproven", "tests": []}
-        ports.files.append(team.dir / "validation-results.jsonl", json.dumps(row) + "\n")
-        if answer["exit"] and (answer["remaining"] or not names):
+        if answer["exit"] in (0, 1):
+            ports.files.append(team.dir / "validation-results.jsonl", json.dumps(row) + "\n")
+        if unproven(answer, names):
             return row | {"result": "unproven", "tests": []}
         tests = live_tests(answer, names)
         live = row | {"result": "fail" if answer["exit"] else "pass", "tests": tests}
@@ -62,7 +63,7 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
             team.notify("creator", "NOTE", f"codeteam {team.manifest.stem}: validation of {C[:10]} left checks "
                                            f"unproven ({row['detail']}); it was rerun once, is not filed and does "
                                            f"not count as passed; both runs' output is in ~/land-check-logs/{C}.log")
-    elif row["result"] in ("error", "toolchain"):
+    elif row["result"] in ("error", "toolchain", "queue fault"):
         if not repeat:
             msg = f"validation could not run on {C[:10]}: {row.get('detail', row['result'])}"
             team.notify(seat_recipient(team.m, "orc"), "NOTE", msg)
@@ -86,10 +87,11 @@ def _validate_one_row(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     if not a.get("local") and int(a.get("slow_ms", 0)) and res["result"] in ("pass", "fail"):
         try:
             slow_report(ports, team, a, C)
-        except Exception as ex:  # A survey must not lose the validation result.
+        except Exception as ex:
             res["slow_report_error"] = f"{type(ex).__name__}: {ex}"
     row = {"time": res["time"], "commit": C, "result": res["result"], "seconds": res.get("seconds"), "tests": tests}
-    row.update({key: res[key] for key in ("detail", "disk", "slow_report_error") if key in res})
+    row.update({key: res[key] for key in ("detail", "disk", "slow_report_error", "queued", "ran", "slot_stopped")
+                if key in res})
     if broken:
         detail = res.get("detail", "the run ended broken")
         row |= {"result": "broken", "detail": detail}

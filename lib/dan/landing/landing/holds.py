@@ -21,9 +21,8 @@ def squash_holds(ports: LandingPorts, team: Team) -> dict:
     return json.loads(ports.files.read_text(path)) if ports.files.exists(path) else {}
 
 
-# The texts resolve_revision's errors carry when the name names no one change (_ccwuji_commit): `change <prefix> names
-# 0 squashes at refs/wuji/squash/`, and git rev-parse's `Needed a single revision` for a name that is not a change.
-_UNKNOWN = (" names 0 squashes at refs/wuji/squash/", "Needed a single revision")
+NO_SQUASH = " names 0 squashes at refs/wuji/squash/"
+_UNKNOWN = (NO_SQUASH, "Needed a single revision")
 
 
 def unknown_revision(error: Exception) -> bool:

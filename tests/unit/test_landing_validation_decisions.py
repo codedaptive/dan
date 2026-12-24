@@ -52,6 +52,44 @@ def test_repeated_incomplete_results_recorded_without_duplicate_notices(team, po
     assert history.last_validated([{"commit": "previous", "result": "pass"}, row]) == "previous"
 
 
+@pytest.mark.parametrize('stdout,stderr,rc,expected,timing', [
+    ('', 'ccdan slot: unavailable\n', 7, 'queue fault', {}),
+    ('', 'ccdan land slot: started 103\nccdan slot: ARGV started and was stopped by the runner\'s reap\n',
+     7, 'queue fault', {'slot_stopped': True}),
+    ('{"result":"error","detail":"not run"}\n',
+     'ccdan land slot: submitted 100\nccdan land slot: started 103\nccdan land slot: finished 108\n',
+     0, 'error', {'queued': 3, 'ran': 5}),
+], ids=['queue-fault', 'stopped', 'timing'])
+def test_validate_one_records_slot_result(team, ports, stdout, stderr, rc, expected, timing):
+    from dan.landing.validation.remote_check import REMOTE_CHECK
+    from dan.model.process import Result
+
+    ports.here, ports.env = Path('/checkout/bin'), {}
+    team.root, team.cfg, team.zones = ports.root, {}, {}
+    team.m = {'env': {'TMPDIR': '/checkout/tmp'}}
+    team.c = lambda key, default: 'true' if key == 'bob_notify' else default
+    clone = ports.root / 'clone'
+    ports.files.ensure_folder(clone / '.git')
+    ports.files.write_text(clone / '.git/land-check', REMOTE_CHECK)
+    ports.proc.programs['git'] = lambda invocation: (0, Result(0))
+    ports.proc.programs['sh'] = lambda invocation: (0, Result(0, b'fingerprint'))
+    ports.proc.programs['/bin/sh'] = lambda invocation: (0, Result(rc, stdout.encode(), stderr.encode()))
+    tier = {'local': True, 'path': str(clone), 'suite': 'test'}
+    result = validate.validate_one(ports, team, tier, 'C')
+    row = json.loads(ports.files.read_text(team.dir / 'validation-results.jsonl'))
+    assert row == result
+    assert row['result'] == expected
+    assert row['detail'] == (stderr.strip().splitlines()[-1] if expected == 'queue fault' else 'not run')
+    if 'slot_stopped' not in timing:
+        assert 'slot_stopped' not in row
+    for key, value in timing.items():
+        assert row[key] == value
+    team.notify.assert_called_once()
+    assert team.notify.call_args.args[:2] == ('Orchestrator', 'NOTE')
+    assert row['detail'] in team.notify.call_args.args[2]
+    assert not ports.files.exists(team.dir / 'findings')
+
+
 @pytest.mark.parametrize("result,names,confirm,bad,reason", [
     ("pass", set(), False, False, None), ("fail", {"a", "b"}, False, True, None),
     ("hung", {"a"}, True, True, None), ("fail", {"b"}, False, False, None),

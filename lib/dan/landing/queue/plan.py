@@ -5,6 +5,8 @@ from pathlib import Path
 
 from dan.landing.landing.workspace import default_check
 from dan.landing.shared.commands import run
+from dan.landing.shared.slot_run import SlotRun
+from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
 from dan.paths.moves import folder_kind
 from dan.ports.landing import LandingPorts
 from dan.zone.plan import REPO_TEST_NOT_SCRIPTS, TEST_ONE_SKIP_DIRS
@@ -99,8 +101,9 @@ def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_to
     commands = _repo_commands(folder, chosen, all_pytest)
     inner = "rc=0; " + "; ".join(f"{command} || rc=1" for command in commands) + "; exit $rc"
     key = f"repo {folder} test-group={group}" + (f" only={','.join(chosen)}" if narrowed else "")
-    return [(f"{group} tests ({folder})", f"{shlex.quote(zone_tool)} job submit --class {cls} --wait 0 --key "
-             f"{shlex.quote(key)} -- sh -c {shlex.quote(inner)}")]
+    cmd = (f"{shlex.quote(zone_tool)} job submit --class {cls} --wait 0 --key "
+           f"{shlex.quote(key)} -- sh -c {shlex.quote(inner)}")
+    return [(f"{group} tests ({folder})", SlotRun.command(str(ports.here / SlotToolUntilBuildq.TOOL), cmd, cls))]
 
 
 def repo_integration_steps(tree: str | Path, folder: str, cls: str, zone_tool: str, files: list[str] | None=None, docs: tuple[str, ...]=('.md',), *, ports: LandingPorts) -> list[tuple[str, str]]:

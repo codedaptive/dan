@@ -1,17 +1,21 @@
 # codechi:test zit
 import json
+import os
+from types import SimpleNamespace
 
 import pytest
+from dan.fakes.clock import FakeClock
 from dan.landing.checks import g7
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.publication import gate
-from dan.testing.landing_folders import g7_marker
+from dan.program.landing import landing_ports
+from dan.testing.check_marker import check_marker
 from landing_cases import case  # noqa: F401
 
 
 def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
     ports, team = case
-    marker = g7_marker(ports, "live")
+    marker = check_marker(ports, "live")
     ports.pid = marker["g7_pid"]
     tip = "tip"
     monkeypatch.setattr(gate, "integration_tip", lambda *_: tip)
@@ -30,10 +34,10 @@ def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
 @pytest.mark.parametrize("state", ["live", "dead"])
 def test_g7_run_respects_existing_marker(case, monkeypatch, capsys, state: str) -> None:
     ports, team = case
-    ports.pid = g7_marker(ports, "live")["g7_pid"]
+    ports.pid = check_marker(ports, "live")["g7_pid"]
     monkeypatch.setattr(gate, "integration_tip", lambda *_: "tip")
     path = team.dir / LANDING_FILE
-    rec = {"time": "t", "base": "origin", "position": "tip", **g7_marker(ports, state)}
+    rec = {"time": "t", "base": "origin", "position": "tip", **check_marker(ports, state)}
     team.save_record(path, rec)
     with pytest.raises(SystemExit) as stop:
         g7.cmd_g7_run(ports, team, None)
@@ -51,6 +55,25 @@ def test_g7_run_respects_existing_marker(case, monkeypatch, capsys, state: str) 
     assert stop.value.code == 0
     assert [call[:4] for call in ports.jin.calls] == [("prove", team.root / INTEGRATION_FOLDER, "rit", "origin")]
     assert saved["g7_pid"] == ports.pid != rec["g7_pid"]
+def test_g7_run_prints_failure_timing_before_full_output(tmp_path):
+    ports = landing_ports(tmp_path)
+    ports.clock = FakeClock(100)
+    ports.pid = os.getpid()
+    lines = []
+    ports.emit = lambda line, **kwargs: lines.append(line)
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path / "land", manifest=tmp_path / "team.toml",
+                           m={"env": {"TMPDIR": str(tmp_path)}}, v55=True)
+    team.dir.mkdir()
+    (team.root / INTEGRATION_FOLDER).mkdir()
+    command = ("printf '%s\\n' 'zone-tool: queued 3 s, ran 5 s (job a)' "
+               "'zone-test: FAIL (exit 1); record /r.json'; exit 1")
+    (team.dir / LANDING_FILE).write_text(json.dumps({"time": "t", "g7": [{"step": "unit", "command": command}]}))
+    with pytest.raises(SystemExit) as stop:
+        g7.cmd_g7_run(ports, team, None)
+    assert stop.value.code == 3
+    assert lines == ["FAIL unit (0 s)", "  queued 3 s, ran 5 s",
+                     "  | zone-tool: queued 3 s, ran 5 s (job a)",
+                     "  | zone-test: FAIL (exit 1); record /r.json", "g7-run: 0 of 1 steps passed"]
 
 
 @pytest.mark.parametrize("comments", [True, False])

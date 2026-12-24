@@ -65,8 +65,15 @@ def due_validation(ports: LandingPorts, team: Team) -> tuple[dict, str] | None:
     return None
 
 
+def _validation_summary(row: dict) -> str:
+    summary = f"validation {row['commit'][:10]} {row['result']}"
+    parts = ", ".join(f"{key} {row[key]:.0f} s" for key in ("queued", "ran") if key in row)
+    return f"{summary} ({parts})" if parts else summary
+
+
 def cmd_validate_run(ports: LandingPorts, team: Team, a) -> dict | None:
-    """Run due validations, one runner per team (validate-run.lock); return the last run's row.
+    """Run due validations, one runner per team (validate-run.lock); return the last tick's row.
+    Print each row's commit, result and available queue and run times.
 
     Each run holds validate_lock, so the clone stays on its commit until the run ends; the poll sleep does not hold
     it, so another command may move the clone between runs."""
@@ -88,6 +95,8 @@ def cmd_validate_run(ports: LandingPorts, team: Team, a) -> dict | None:
                     return None
                 with validate_lock(ports, team):
                     row, job = run_validation_tick(ports, team, *due)
+                if row is not None:
+                    ports.stdout(_validation_summary(row))
             if runner_restart(ports, team, "validate-run", job):
                 return row
             if a.once:
