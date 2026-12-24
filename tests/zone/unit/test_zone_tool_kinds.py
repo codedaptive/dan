@@ -116,30 +116,30 @@ def test_cmd_test_records_only_enabled_kind(zone_ports, tmp_path, patch_zt, swit
         assert record.get('kinds') == expected
 
 
-@pytest.mark.parametrize("group,owns,target,targets,ignored,skipped", [
+@pytest.mark.parametrize("group,owns,target,targets,ignored,skipped,sources", [
     pytest.param("unit", None, "pkg", ["pkg"], ["pkg/tests/integration", "pkg/tests/validation"], [
         "skipped 1 test file(s) in pkg/tests/integration: the integration group's",
         "skipped 1 test file(s) in pkg/tests/validation: the validation group's",
-    ], id="folder-kinds-unset"),
-    pytest.param("unit", None, "pkg/tests/validation/test_v.py", ["pkg/tests/validation/test_v.py"], [], [],
+    ], None, id="folder-kinds-unset"),
+    pytest.param("unit", None, "pkg/tests/validation/test_v.py", ["pkg/tests/validation/test_v.py"], [], [], None,
                  id="file-kinds-unset"),
     pytest.param("integration", None, "pkg", ["pkg"], ["pkg/tests/unit", "pkg/tests/validation"], [
         "skipped 1 test file(s) in pkg/tests/unit: the unit group's",
         "skipped 1 test file(s) in pkg/tests/validation: the validation group's",
-    ], id="integration-folder-kinds-unset"),
+    ], None, id="integration-folder-kinds-unset"),
     pytest.param("unit", "pkg", ".", ["pkg"], ["pkg/tests/integration", "pkg/tests/validation"], [
         "skipped 1 test file(s) in pkg/tests/integration: the integration group's",
         "skipped 1 test file(s) in pkg/tests/validation: the validation group's",
-    ], id="owned-folder-kinds-unset"),
-    pytest.param("unit", None, ".", ["."], [], [], id="root-test-only"),
+    ], None, id="owned-folder-kinds-unset"),
+    pytest.param("unit", None, ".", ["."], [], [], {"test_root.py": "def test_x(): pass\n"}, id="root-test-only"),
 ])
-def test_folder_run_leaves_out_other_kinds(zone_ports, group, owns, target, targets, ignored, skipped):
+def test_folder_run_leaves_out_other_kinds(zone_ports, group, owns, target, targets, ignored, skipped, sources):
     from dan.model.process import Result
     from dan.testing.zone import Checkout, sample_checkout
     from dan.zone.cmd_test_one import cmd_test_one
 
-    if target == "." and owns is None:
-        checkout = Checkout(zone_ports, {"test_root.py": "def test_x(): pass\n"})
+    if sources is not None:
+        checkout = Checkout(zone_ports, sources)
     else:
         checkout = sample_checkout(zone_ports)
         for kind, name in (("unit", "u"), ("integration", "i"), ("validation", "v")):
