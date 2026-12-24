@@ -49,7 +49,7 @@ _NPX_LONGS = {
     **dict.fromkeys(("--silent", "--prefer-offline", "--prefer-online", "--offline"), "!"),
 }
 _MISE_LONGS = {
-    "--quiet": "q", "--verbose": "v", "--yes": "y",
+    "--quiet": "q", "--verbose": "v", "--yes": "y", "--help": "h", "--version": "V",
     "--cd": "C", "--env": "E", "--jobs": "j", "--log-level": "#",
     **dict.fromkeys(("--no-config", "--raw", "--locked", "--silent", "--debug", "--trace"), "!"),
 }
@@ -60,7 +60,7 @@ def _npx(args):
     i, opts = wrapper_options(args, 0, "pcw#", longs=_NPX_LONGS)
     line = runner_command(args[i:], opts, list)
     if line == RUNNER_COMMAND:
-        return None
+        return "npx"
     if "c" in opts:
         return ["sh", "-c", opts["c"]]
     return line
@@ -68,7 +68,9 @@ def _npx(args):
 
 def _mise(args):
     i, opts = wrapper_options(args, 0, "CEj#", longs=_MISE_LONGS)
-    if None in opts or i == len(args) or args[i] not in ("exec", "x"):
+    if None in opts:
+        return "mise exec"
+    if i == len(args) or args[i] not in ("exec", "x"):
         return None
     return args[args.index("--", i) + 1:] if "--" in args[i:] else None
 
@@ -113,7 +115,9 @@ def launcher_command(cmd: str, args: list[str]) -> str | list[str] | None:
     options and then run's options are read through wrapper_options with a table per tool: the command words after
     run's options (a list, empty when none); `<cmd> run` (a str, a test run to refuse) when an option the table does
     not name comes before the first operand or among run's options, or the command word starts with `-`
-    (runner_command), since the guard cannot tell what runs; None when the first operand is not run. For hatch
+    (runner_command), since the guard cannot tell what runs; None when the first operand is not run. For npx, the
+    command words after its options, or its -c line under sh -c; for mise, the words after the `--` of exec or x, None
+    without one; `npx` or `mise exec` (a str, refused as uv's is) for an option the table does not name. For hatch
     `test`, hatch `run test` or `run test:<x>`, and tox or nox with any arguments but --version and --help alone, the
     label of the test run (a str). None when cmd is no launcher or launches nothing to judge."""
     if cmd in _RUN_TABLES:

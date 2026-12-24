@@ -40,7 +40,7 @@ def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lo
     readable = judged_part(line.replace("\n", " ; "), "")
     if readable is None:
         return
-    commands, named = config_commands(readable, after, rebuild=False)
+    commands, named = config_commands(readable, after)
     for _, own, command in commands:
         inherited = envs | own
         for key in (" split", " shell"):

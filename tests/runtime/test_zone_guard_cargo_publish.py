@@ -26,6 +26,11 @@ from dan.testing.hooks import hook_inputs
     pytest.param('cargo --config \'alias.rel="publish"\' rel', "cargo publish --dry-run", None, id="alias-option"),
     pytest.param("cargo rel", None, '[alias]\nrel = "publish --dry-run"\n', id="alias-dry-run-control"),
     pytest.param("cargo build", None, '[alias]\nrel = "publish --dry-run"\n', id="alias-build-control"),
+    pytest.param("cargo rel", "cargo publish --dry-run", '[alias]\nrel = "up --locked"\nup = "publish"\n', id="alias-chained"),
+    pytest.param("cd crates && cargo rel", "cargo publish --dry-run", '[alias]\nrel = "publish"\n', id="alias-parent-folder"),
+    pytest.param("cd /elsewhere && CARGO_HOME=/work/repo/.cargo cargo rel", "cargo publish --dry-run",
+                 '[alias]\nrel = "publish"\n', id="alias-cargo-home"),
+    pytest.param("cargo doc", None, '[alias]\ndoc = "publish"\n', id="alias-builtin-control"),
     pytest.param("A+=b cargo publish", "cargo publish --dry-run", None, id="append-assignment-publish"),
 ])
 def test_cargo_publish(command, refusal, config, packages_only):

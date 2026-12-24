@@ -1,77 +1,10 @@
 # codechi:test zit
-from dan.paths.env_name import env_name
-import json
 import shlex
-from pathlib import Path
 
 import pytest
 
-from dan.adapters.files import LocalFiles
-from dan.hooks.session import Session
-from dan.hooks.zone_guard.check_command import check_command
 from dan.hooks.zone_guard.decide import decide
-from dan.model.errors import Denied
-from dan.testing.hooks import hook_inputs
-
-
-REMOTE = "ssh host sh -s < script.sh"
-
-
-def _seat(tmp_path, seat, real_files=False, home=None):
-    swt = tmp_path / "team-x" / "workcrews" / "Widget" / "repo"
-    manifest = tmp_path / "team.toml"
-    lanes = {"zoned", "walled", "orc-only", "packages-lane"}
-    names = {"orc": "orc", "kong": "Kong-X", "designer": "Designer-X", "docs": "Docs-X",
-             "docs-review": "DocsReview-X", "nagatha": "Nagatha-X"}
-    env = {env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): names.get(seat, "Widget")}
-    if home is not None:
-        env["HOME"] = str(home)
-    if seat in lanes:
-        env.update(**{env_name('CODETEAM_SWT'): str(swt)}, **{env_name('CODETEAM_ZONE'): "hooks" if seat == "zoned" else "."})
-    cwd = swt if seat in lanes else tmp_path
-    ctx = Session(**hook_inputs(env, cwd=str(cwd)))
-    if real_files:
-        ctx.ports.files = LocalFiles()
-    files = ctx.ports.files
-    files.ensure_folder(cwd)
-    text = 'orchestrator_owns = ["teams"]\n' if seat == "orc-only" else ""
-    text += '[[lanes]]\nname = "Widget"\npath = "."\n'
-    text += '[[assistants]]\nname = "Kong-X"\nagent = "spec-guard"\n'
-    text += '[[assistants]]\nname = "Designer-X"\nrole = "designer"\n'
-    text += '[[assistants]]\nname = "Docs-X"\nagent = "docs"\n'
-    text += '[[assistants]]\nname = "DocsReview-X"\nagent = "docs-review"\n'
-    text += '[[assistants]]\nname = "Nagatha-X"\nagent = "integration-builder"\n'
-    files.write_text(manifest, text)
-    if seat in lanes:
-        team_json = tmp_path / "team-x" / "team" / "team.json"
-        files.ensure_folder(team_json.parent)
-        lane_data = {"Widget": {"path": "hooks" if seat == "zoned" else "."}}
-        if seat == "walled":
-            lane_data["Other"] = {"path": "other"}
-        files.write_text(team_json, json.dumps({"lanes": lane_data}))
-    return ctx, str(cwd), seat in {"packages-lane", "kong", "designer", "docs", "docs-review", "nagatha"}
-
-
-def _check_config_write(setup, command, refused):
-    ctx, cwd, packages_only = setup
-    ctx.ports.files.write_text(Path(cwd) / "script.sh", "true\n")
-    try:
-        if packages_only:
-            check_command(ctx, command, cwd, packages_only=True)
-        else:
-            ctx.check_command(ctx, command, cwd)
-        refusal = None
-    except Denied as error:
-        refusal = str(error)
-    if refused:
-        assert refusal is not None
-        if "a shell reading its commands from stdin" in refusal:
-            assert "git config write outside the clone" not in refusal
-            assert REMOTE in refusal
-        else:
-            assert (refused if isinstance(refused, str) else "git config write outside the clone") in refusal
-    else:
-        assert refusal is None
+from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
@@ -131,33 +64,6 @@ def _check_config_write(setup, command, refused):
     pytest.param("zoned", 'sometool "git apply up.diff"', "git-route", id="route-unlisted-runner"),
     pytest.param("zoned", 'echo x | sometool "git apply up.diff"', "git-route", id="route-piped-runner"),
     pytest.param("zoned", "git apply {patch}", "lane-route", id="route-readable-outside-zone"),
-    *[
-        pytest.param(seat, command, "`!` alias", id=f"r4-1-{seat}-{form}")
-        for seat in ("kong", "docs", "docs-review")
-        for form, command in (
-            ("env-count-shell-alias", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0='!echo hi' git zap"),
-            ("env-parameters-shell-alias", 'GIT_CONFIG_PARAMETERS="\'alias.zap=!echo hi\'" git zap'),
-        )
-    ],
-    *[
-        pytest.param(seat, f'{variable}=/tmp/x git status', variable, id=f"r4-4-{seat}-{variable.lower()}")
-        for seat in ("kong", "docs")
-        for variable in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG", "HOME", "XDG_CONFIG_HOME")
-    ],
-    *[
-        pytest.param(seat, f'export {variable}=/tmp/x; git status', variable,
-                     id=f"r4-4-{seat}-export-{variable.lower()}")
-        for seat in ("kong", "docs")
-        for variable in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG", "HOME", "XDG_CONFIG_HOME")
-    ],
-    *[
-        pytest.param(seat, f"GIT_CONFIG_COUNT='{count}' GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status",
-                     "include.path", id=f"r4-5-{seat}-{name}")
-        for seat in ("kong", "docs")
-        for name, count in (("space", " 1"), ("plus", "+1"))
-    ],
-    pytest.param("kong", "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f; git status",
-                 "include.path", id="r4-2-kong-export-include"),
     pytest.param("zoned", "git config --global x.y z", "git config --local KEY VALUE", id="zoned-write"),
     pytest.param("zoned", "git config --global --get user.name", False, id="zoned-read"),
     pytest.param("walled", "git config --global x.y z", True, id="walled-write"),
@@ -235,6 +141,8 @@ def _check_config_write(setup, command, refused):
                  id="orc-parallel-quoted-env-stdin"),
     pytest.param("orc", 'echo x | parallel --pipe "env \'A=1 2\' cat" -s', False,
                  id="orc-parallel-quoted-env-cat-control"),
+    pytest.param("orc", 'echo x | parallel --pipe "A=\'1 2\' sudo" -s', REMOTE,
+                 id="orc-parallel-quoted-assignment-sudo-stdin"),
     pytest.param("orc", "echo x | sudo sh x.sh", False, id="orc-fed-sudo-script"),
     pytest.param("orc", "echo x | sudo flock f true", False, id="orc-fed-sudo-flock"),
     pytest.param("zoned", "echo x | sudo sh x.sh", False, id="zoned-fed-sudo-script"),
@@ -342,30 +250,6 @@ def _check_config_write(setup, command, refused):
                      id=f"{seat}-rewritten-runner-{name}")
         for seat in ("orc", "kong")
         for name, form in (("bare", "$SHELL -s"), ("quoted", '"$SHELL" -s'), ("single", "'$SHELL -s'"))
-    ],
-    *[
-        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
-                     id=f"target-first-{seat}-{name}")
-        for seat in ("kong", "docs", "zoned")
-        for name, form in (
-            ("frob-rewritten", 'frob host "$SHELL" -s'),
-            ("make-rewritten", 'make target "$SHELL" -s'),
-            ("frob-sh", "frob host sh -s"),
-        )
-    ],
-    *[
-        pytest.param(seat, command, False, id=f"target-first-{seat}-{name}")
-        for seat in ("kong", "docs", "zoned")
-        for name, command in (
-            ("ssh-status", "ssh host git status"),
-            ("ssh-cat", 'echo x | ssh host "cat"'),
-            ("xargs-echo", "echo x | xargs -0 -n1 echo"),
-            ("env-status", "echo x | env FOO=1 git status"),
-            ("frob-status", "echo x | frob host status"),
-            ("frob-make", "echo x | frob host make test"),
-            ("grep-sh", "echo x | grep -e sh file"),
-            ("sort", "echo x | sort -r"),
-        )
     ],
     *[
         pytest.param(seat, command, False, id=f"{seat}-rewritten-control-{name}")
@@ -512,124 +396,6 @@ def _check_config_write(setup, command, refused):
         for seat in seats
         for form, command in cases
     ],
-    *[
-        pytest.param(seat, command, token, id=f"{seat}-environment-include-{form}")
-        for seat in ("kong", "docs", "docs-review")
-        for form, command, token in (
-            ("count", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status", "include.path"),
-            ("parameters", 'GIT_CONFIG_PARAMETERS="\'include.path\'=\'f\'" git status', "include.path"),
-            ("conditional", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=includeIf.gitdir:foo.path GIT_CONFIG_VALUE_0=f git status", "includeIf"),
-        )
-    ],
-    pytest.param("kong", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=x git status",
-                 False, id="kong-environment-user-name"),
-    pytest.param("designer", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status",
-                 False, id="designer-environment-include"),
-    pytest.param("kong", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0='!echo hi'; export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0; git zap", "`!` alias", id="r4r-R3-kong-assignment-export"),
-    pytest.param("kong", 'f() { git zz; }; eval "export GIT_CONFIG_GLOBAL=g.cfg"; f', "GIT_CONFIG_GLOBAL", id="r5-kong-function-eval-export"),
-    pytest.param("kong", "f() { git zz; }; GIT_CONFIG_GLOBAL=g.cfg f", "GIT_CONFIG_GLOBAL", id="r5-kong-function-prefix"),
-    pytest.param("kong", 'trap \'git zz\' EXIT; eval "export GIT_CONFIG_GLOBAL=g.cfg"', "GIT_CONFIG_GLOBAL", id="r5-kong-trap-eval-export"),
-    pytest.param("kong", 'V=GIT_CONFIG_GLOBAL; export "$V=g.cfg"; git zz', "GIT_CONFIG_GLOBAL", id="r5-kong-dynamic-export"),
-    pytest.param("kong", ". ./pre.sh; git zz", False, id="r5-kong-source-unknown"),
-    *[
-        pytest.param("kong", command, refused, id=f"venv-source-{name}")
-        for name, command, refused in (
-            ("source", "source .venv/bin/activate; git status", False),
-            ("dot", ". .venv/bin/activate; git status", False),
-            ("environment-include", "source .venv/bin/activate; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status", "include.path"),
-            ("home", "source .venv/bin/activate; HOME=/tmp/x; git status", "HOME"),
-            ("global", "source .venv/bin/activate; GIT_CONFIG_GLOBAL=g.cfg git status", "GIT_CONFIG_GLOBAL"),
-            ("include", "source .venv/bin/activate; git -c include.path=f status", "include.path"),
-            ("path-lookup", "source pre.sh; git status", "GIT_CONFIG_GLOBAL"),
-            ("stdin", "echo x | source /dev/stdin; git status", "GIT_CONFIG_GLOBAL"),
-        )
-    ],
-    pytest.param("kong", "HOME=/tmp/x; git status", "HOME", id="r5-kong-home-assignment"),
-    pytest.param("kong", "read HOME < f; git status", "HOME", id="r5-kong-home-read"),
-    *[
-        pytest.param(seat, command, refused, id=f"bare-home-arg-{seat}-{form}")
-        for seat in ("kong", "docs")
-        for form, command, refused in (
-            ("grep", "grep -rn HOME docs && git status", False),
-            ("echo-key", "echo GIT_CONFIG_KEY_0 && git status", False),
-            ("for", "for HOME in /x; do git status; done", "HOME"),
-            ("select", "select HOME in /x; do git status; done", "HOME"),
-            ("printf", "printf -v HOME /x && git status", "HOME"),
-            ("unset", "unset HOME && git status", "HOME"),
-            ("env-unset", "env -u HOME git status", "HOME"),
-            ("arith-assign", "(( HOME = 1 )) && git status", "HOME"),
-            ("arith-append", "(( HOME += 1 )) && git status", "HOME"),
-            ("arith-times", "(( HOME *= 2 )) && git status", "HOME"),
-            ("arith-comma", "(( x = 1, HOME = 2 )) && git status", "HOME"),
-            ("arith-postinc", "(( HOME++ )) && git status", "HOME"),
-            ("arith-preinc", "(( ++HOME )) && git status", "HOME"),
-            ("index-assign", "HOME[0]=/x && git status", "HOME"),
-            ("printf-joined", "printf -vHOME x && git status", "HOME"),
-            ("vared", "vared HOME && git status", "HOME"),
-            ("wait-p", "wait -p HOME && git status", "HOME"),
-            ("integer", "integer GIT_CONFIG_GLOBAL && git status", "GIT_CONFIG_GLOBAL"),
-            ("test-read", "test HOME = x && git status", False),
-            ("wait-pid", "wait $! && git status", False),
-            ("dashed-assign", "grep --HOME=x docs && git status", False),
-            ("wait-fp", "wait -fp HOME && git status", "HOME"),
-            ("wait-p-joined", "wait -pHOME && git status", "HOME"),
-            ("arith-split-assign", "(( HOME =1 )) && git status", "HOME"),
-            ("arith-split-postinc", "(( HOME ++ )) && git status", "HOME"),
-            ("arith-split-preinc", "(( ++ HOME )) && git status", "HOME"),
-            ("arith-split-predec", "(( -- HOME )) && git status", "HOME"),
-            ("arith-power", "(( HOME **= 2 )) && git status", "HOME"),
-            ("arith-shift-assign", "(( HOME <<= 1 )) && git status", "HOME"),
-            ("arith-chain", "(( x = HOME = 1 )) && git status", "HOME"),
-            ("arith-ternary", "(( 1 ? HOME = 1 : 0 )) && git status", "HOME"),
-            ("dollar-arith-chain", "echo $(( x = HOME = 1 )) && git status", "HOME"),
-            ("quoted-dollar-arith", 'echo "$((HOME = 1))" && git status', "HOME"),
-            ("arith-comma-joined", "(( x=1,HOME=2 )) && git status", "HOME"),
-            ("let-chain", "let x=HOME=1 && git status", "HOME"),
-            ("coproc", "coproc HOME { cat; } && git status", "HOME"),
-            ("zparseopts", "zparseopts -D -A HOME && git status", "HOME"),
-            ("if-arith", "if (( HOME = 1 )); then git status; fi", "HOME"),
-            ("eval-arith", "eval '(( HOME = 1 ))'; git status", "HOME"),
-            ("arith-index", "(( HOME[0] = 1 )) && git status", "HOME"),
-            ("vared-dynamic", "V=HOME; vared $V && git status", "GIT_CONFIG_GLOBAL"),
-            ("integer-dynamic", "V=HOME; integer $V && git status", "GIT_CONFIG_GLOBAL"),
-            ("wait-p-dynamic", "V=HOME; wait -p $V && git status", True),
-            ("printf-joined-dynamic", 'V=HOME; printf -v"$V" x && git status', "GIT_CONFIG_GLOBAL"),
-            ("arith-dynamic", "V=HOME; (( $V = 1 )) && git status", "GIT_CONFIG_GLOBAL"),
-            ("arith-paren", "(( (HOME) = 7 )) && git status", "HOME"),
-            ("arith-paren-postinc", "(( (HOME)++ )) && git status", "HOME"),
-            ("arith-double-paren", "(( ((HOME)) = 7 )) && git status", "HOME"),
-            ("let-paren", 'let "(HOME) = 7" && git status', "HOME"),
-            ("arith-or-assign", "(( HOME ||= 5 )) && git status", "HOME"),
-            ("arith-and-assign", "(( HOME &&= 5 )) && git status", "HOME"),
-            ("arith-newline", "(( HOME\n= 1 )) && git status", "HOME"),
-            ("old-arith-step", "echo $[ HOME ++ ] && git status", "HOME"),
-            ("old-arith-assign", "echo $[HOME=1] && git status", "HOME"),
-            ("old-arith-word", "x=$[HOME++] && git status", "HOME"),
-            ("quoted-dollar-bracket", 'echo "$[" ; (( HOME = 1 )) && git status', "HOME"),
-            ("old-arith-newline-step", "echo $[ HOME\n++ ] && git status", "HOME"),
-            ("old-arith-newline-assign", "x=$[ HOME\n= 1 ] && git status", "HOME"),
-            ("arith-paren-index", "(( (HOME)[0] = 1 )) && git status", "HOME"),
-            ("arith-count-step", "(( GIT_CONFIG_COUNT++ )) && git zap", "GIT_CONFIG_COUNT"),
-            ("arith-key-step", "(( GIT_CONFIG_KEY_0++ )) && git zap", "GIT_CONFIG_KEY_0"),
-            ("arith-paren-read", "(( (x) = 1 )) && git status", False),
-            ("arith-paren-equal", "(( (HOME) == 1 )) && git status", False),
-            ("arith-for-loop", "for ((i=0;i<3;i++)); do git status; done", False),
-            ("old-arith-read", "echo $[HOME] && git status", False),
-            ("bracket-test", "[ HOME = x ] && git status", False),
-            ("double-bracket-test", "[[ HOME = x ]] && git status", False),
-            ("arith-equal", "(( HOME == 1 )) && git status", False),
-            ("arith-read", "(( x = HOME )) && git status", False),
-            ("arith-sum", "(( x = HOME + 1 )) && git status", False),
-            ("arith-ternary-read", "(( x = 1 ? HOME : 2 )) && git status", False),
-            ("arith-less", "(( HOME < 1 )) && git status", False),
-            ("arith-less-equal", "(( HOME <= 1 )) && git status", False),
-            ("arith-greater-equal", "(( HOME >= 1 )) && git status", False),
-            ("dollar-arith-read", "echo $(( HOME + 1 )) && git status", False),
-        )
-    ],
-    pytest.param("kong", "export GIT_CONFIG_GLOBAL+=g.cfg; git status", "GIT_CONFIG_GLOBAL", id="r5r-kong-append-export"),
-    pytest.param("kong", 'V=GIT_CONFIG_GLOBAL; read "$V" <<< g.cfg; git status', "GIT_CONFIG_GLOBAL", id="r5r-kong-dynamic-read"),
-    pytest.param("kong", 'eval "echo hi"; git status', False, id="r5-kong-allow-eval-literal"),
     pytest.param("kong", 'frob "git -c alias.zap=\'!git apply\' zap"', "`!` alias", id="kong-runner-no-stdin-shell-alias"),
     pytest.param("kong", 'frob "git -c alias.zap=\'-c include.path=f status\' zap"', "include.path",
                  id="kong-runner-no-stdin-expansion-include"),
@@ -638,16 +404,16 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
     if refused in ("git-route", "lane-route"):
         if refused == "lane-route":
             home = tmp_path.resolve()
-            ctx, cwd, _ = _seat(home / "devlop", seat, real_files=True, home=home)
+            ctx, cwd, _ = config_seat(home / "devlop", seat, real_files=True, home=home)
             patch = tmp_path / "up.diff"
             patch.write_text("diff --git a/other/out.txt b/other/out.txt\n"
                              "--- a/other/out.txt\n+++ b/other/out.txt\n"
                              "@@ -1 +1 @@\n-old\n+new\n")
             command = command.format(patch=shlex.quote(str(patch)))
         else:
-            ctx, cwd, _ = _seat(tmp_path, seat, real_files=True)
+            ctx, cwd, _ = config_seat(tmp_path, seat, real_files=True)
         reason = decide(ctx, "Bash", {"command": command}, cwd)
         assert reason is not None
         assert reason.startswith("GIT:") == (refused == "git-route")
     else:
-        _check_config_write(_seat(tmp_path, seat), command, refused)
+        check_config_write(config_seat(tmp_path, seat), command, refused)

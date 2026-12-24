@@ -59,7 +59,7 @@ def _refeed(ctx, line, raw, cwd):
 def judge_arguments(ctx, arguments: list[tuple[str, list[str]]], cwd: str | None, envs: dict) -> None:
     for word, after in arguments:
         commands, inside = argument_commands(word)
-        if len(commands) == 1 and len(commands[0][0].split()) == 1:
+        if len(commands) == 1 and len(" ".join(commands[0][0]).split()) == 1:
             _judge(ctx, commands[0][2][0] if commands[0][2] else "", after, cwd, envs)
             if _line_runs(ctx, inside, cwd, envs):
                 for inner in substitutions(word):

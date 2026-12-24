@@ -1,6 +1,7 @@
 import re
 from os.path import basename
 
+from dan.hooks.words.declared_pairs import declared_pairs
 from dan.hooks.words.shell_lines import SHELL_STDIN
 from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.words.tokens import tokens
@@ -12,7 +13,6 @@ from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 
 _CONFIG = (*CONFIG_POINTERS, "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS")
-_DECLARATIONS = ("export", "declare", "typeset", "local", "readonly", "vared", "integer", "float")
 _GLOBAL = "GIT_CONFIG_GLOBAL"
 _SETTERS = ("read", "mapfile", "readarray", "getopts", "let")
 _READ_VALUES = ("-p", "-d", "-t", "-n", "-N", "-u", "-i")
@@ -37,8 +37,9 @@ def _names(command: str, args: list[str]) -> list[str]:
     if command in _NAME_OPTIONS:
         return [flag[found.end():] or arg for flag, arg in zip(args, [*args[1:], ""])
                 if (found := _NAME_OPTIONS[command].match(flag))]
-    if command in _DECLARATIONS:
-        return [arg.partition("=")[0] for arg in args]
+    declared = declared_pairs([command, *args])
+    if declared is not None:
+        return [name for name, _, _ in declared]
     return args if command in _SETTERS else []
 
 
@@ -63,7 +64,7 @@ def _env_unsets(raw: list[str]) -> bool:
 
 def _sets_names(raw: list[str], words: list[str]) -> bool:
     command = basename(words[0]) if words else ""
-    if command in (*_DECLARATIONS, *_SETTERS, "for", "select", "unset", "zparseopts"):
+    if declared_pairs([command]) is not None or command in (*_SETTERS, "for", "select", "unset", "zparseopts"):
         return True
     if command in _NAME_OPTIONS:
         return any(_NAME_OPTIONS[command].match(word) for word in words[1:])

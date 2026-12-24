@@ -1,7 +1,7 @@
 # codechi:test zit
 import pytest
 
-from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
+from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
@@ -211,9 +211,33 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
     ],
     pytest.param("zoned", 'echo \'git config --global x.y z\' | find . -exec "$SHELL" -s {} +',
                  "`$SHELL` is rewritten by the shell", id="zoned-round2-shell-find"),
+    *[
+        pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
+                     id=f"target-first-{seat}-{name}")
+        for seat in ("kong", "docs", "zoned")
+        for name, form in (
+            ("frob-rewritten", 'frob host "$SHELL" -s'),
+            ("make-rewritten", 'make target "$SHELL" -s'),
+            ("frob-sh", "frob host sh -s"),
+        )
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"target-first-{seat}-{name}")
+        for seat in ("kong", "docs", "zoned")
+        for name, command in (
+            ("ssh-status", "ssh host git status"),
+            ("ssh-cat", 'echo x | ssh host "cat"'),
+            ("xargs-echo", "echo x | xargs -0 -n1 echo"),
+            ("env-status", "echo x | env FOO=1 git status"),
+            ("frob-status", "echo x | frob host status"),
+            ("frob-make", "echo x | frob host make test"),
+            ("grep-sh", "echo x | grep -e sh file"),
+            ("sort", "echo x | sort -r"),
+        )
+    ],
 ])
 def test_config_write_round2(tmp_path, seat, command, refused):
-    _check_config_write(_seat(tmp_path, seat), command, refused)
+    check_config_write(config_seat(tmp_path, seat), command, refused)
 
 
 @pytest.mark.parametrize("seat,command,refused", [
@@ -243,4 +267,4 @@ def test_config_write_round2(tmp_path, seat, command, refused):
     ],
 ])
 def test_program_text_argument(tmp_path, seat, command, refused):
-    _check_config_write(_seat(tmp_path, seat), command, refused)
+    check_config_write(config_seat(tmp_path, seat), command, refused)
