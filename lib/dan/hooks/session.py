@@ -21,7 +21,7 @@ class Session:
         self.ports, self.env = ports, env
         self.root, self.cwd, self.python, self.parent_pid = root, cwd, python, parent_pid
         self.stdin, self.stdout, self.stderr = stdin, stdout, stderr
-        self.state = SimpleNamespace(_WALLS=None, _MANIFEST=None, AGENT_ID="", ASK=None, REFEED=0,
+        self.state = SimpleNamespace(_WALLS=None, _MANIFEST=None, AGENT_ID="", AGENT_TYPE="", ASK=None, REFEED=0,
                                      TOP_LEVEL_COMMAND="", SUBSTITUTIONS_JUDGED=0, _depth=0, _judged=0,
                                      _judging=0, _SET_ON_LINE={}, _UNSET_USES={})
         self.place = place = TeamPlace.of(env, ports.files)

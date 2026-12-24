@@ -47,7 +47,8 @@ def _undo(ctx, root: Path, base: str, rel: str, quarantine: Path) -> str:
     return done
 
 
-def shell_write_undo(ctx, root: Path, base: str, rel: str, changed_before: bool, quarantine: Path) -> str:
+def shell_write_undo(ctx, root: Path, base: str, rel: str, changed_before: bool, quarantine: Path,
+                     *, layout_reason: str | None = None) -> str:
     """The sentence naming rel and what was done with it: left as it is when it was changed before this call, is a
     folder (a nested repository included) or is a special file (a FIFO, socket or device: never opened or copied);
     else undone by _undo."""
@@ -64,5 +65,7 @@ def shell_write_undo(ctx, root: Path, base: str, rel: str, changed_before: bool,
                   f"it was put in {quarantine})")
     else:
         action = _undo(ctx, root, base, rel, quarantine)
+    if layout_reason is not None:
+        return f"Zone guard: this Bash call added `{rel}`, but {layout_reason}; it was {action}."
     return (f"Zone guard: this Bash call changed `{rel}`, outside the {ctx.LANE} lane's walls; it was {action}, and the "
             f"change belongs to another lane (send {ctx.ORC} a NOTE naming the file and what it needs).")

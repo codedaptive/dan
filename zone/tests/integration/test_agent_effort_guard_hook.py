@@ -77,20 +77,20 @@ def dropped_row(result, tmp_path):
 
 
 @pytest.mark.parametrize("tool, fields, updated, logged_model, logged_effort, action", [
-    ("Agent", {"model": "fable", "effort": "medium"}, None, "fable", "medium", "kept"),
-    ("Agent", {"model": "fable", "effort": "high"}, None, "fable", "high", "kept"),
-    ("Agent", {"model": "fable", "effort": "xhigh"}, None, "fable", "xhigh", "kept"),
-    ("Agent", {"model": "fable", "effort": "low"}, {"model": "fable"}, "fable", "low", "dropped"),
-    ("Agent", {"model": "fable", "effort": "max"}, {"model": "fable"}, "fable", "max", "dropped"),
-    ("Agent", {"model": "fable", "effort": "High"}, {"model": "fable"}, "fable", "High", "dropped"),
-    ("Agent", {"model": "fable", "effort": "minimal"}, {"model": "fable"}, "fable", "minimal", "dropped"),
+    ("Agent", {"model": "claude-opus-5-5", "effort": "medium"}, None, "claude-opus-5-5", "medium", "kept"),
+    ("Agent", {"model": "claude-opus-5-5", "effort": "high"}, None, "claude-opus-5-5", "high", "kept"),
+    ("Agent", {"model": "claude-opus-5-5", "effort": "xhigh"}, None, "claude-opus-5-5", "xhigh", "kept"),
+    ("Agent", {"model": "claude-opus-5-5", "effort": "low"}, {"model": "claude-opus-5-5"}, "claude-opus-5-5", "low", "dropped"),
+    ("Agent", {"model": "claude-opus-5-5", "effort": "max"}, {"model": "claude-opus-5-5"}, "claude-opus-5-5", "max", "dropped"),
+    ("Agent", {"model": "claude-opus-5-5", "effort": "High"}, {"model": "claude-opus-5-5"}, "claude-opus-5-5", "High", "dropped"),
+    ("Agent", {"model": "claude-opus-5-5", "effort": "minimal"}, {"model": "claude-opus-5-5"}, "claude-opus-5-5", "minimal", "dropped"),
     ("Agent", {"effort": "low"}, {}, "no model given", "low", "dropped"),
-    ("Agent", {"model": "fable", "effort": ""}, None, "fable", "no effort given", "none"),
-    ("Agent", {"model": "fable"}, None, "fable", "no effort given", "none"),
+    ("Agent", {"model": "claude-opus-5-5", "effort": ""}, None, "claude-opus-5-5", "no effort given", "none"),
+    ("Agent", {"model": "claude-opus-5-5"}, None, "claude-opus-5-5", "no effort given", "none"),
     ("Agent", {}, None, "no model given", "no effort given", "none"),
     ("Agent", {"effort": "high"}, None, "no model given", "high", "kept"),
     ("Agent", {"model": ""}, None, "no model given", "no effort given", "none"),
-    ("Task", {"model": "fable", "effort": "high"}, None, "fable", "high", "kept"),
+    ("Task", {"model": "claude-opus-5-5", "effort": "high"}, None, "claude-opus-5-5", "high", "kept"),
 ])
 def test_bakeoff_start(tmp_path, tool, fields, updated, logged_model, logged_effort, action):
     data = payload("bakeoff-worker", **fields)
@@ -104,7 +104,7 @@ def test_bakeoff_start(tmp_path, tool, fields, updated, logged_model, logged_eff
             "prompt": "Do the task", **updated,
         })
         reason = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
-        started = "model 'fable'" if logged_model == "fable" else "no model given"
+        started = "model 'claude-opus-5-5'" if logged_model == "claude-opus-5-5" else "no model given"
         assert f"bakeoff-worker started with {started};" in reason
         assert f"the effort '{logged_effort}' was dropped" in reason
         assert "may set only medium, high or xhigh" in reason
@@ -136,20 +136,20 @@ def test_other_agent_without_fields_is_silent(tmp_path):
 
 
 def test_log_uses_codeteam_home_and_creates_folders(tmp_path):
-    result = run_hook(tmp_path, payload("bakeoff-worker", model="fable"))
+    result = run_hook(tmp_path, payload("bakeoff-worker", model="claude-opus-5-5"))
     assert result.returncode == 0
-    assert_kept_row(result, tmp_path / "ct" / LOG_SUFFIX, "fable", "no effort given", "none")
+    assert_kept_row(result, tmp_path / "ct" / LOG_SUFFIX, "claude-opus-5-5", "no effort given", "none")
     assert not any("agent-effort-guard.log" in names for _, _, names in result.files.walk(tmp_path / "home"))
 
 
 def test_unset_codeteam_home_logs_in_hook_repo(tmp_path):
     copied_hooks = tmp_path / "repo" / "share" / "claude-hooks"
     result = run_hook(
-        tmp_path, payload("bakeoff-worker", model="fable"),
+        tmp_path, payload("bakeoff-worker", model="claude-opus-5-5"),
         hook=copied_hooks / HOOK.name, codeteam_home=False,
     )
     assert result.returncode == 0
-    assert_kept_row(result, tmp_path / "repo" / LOG_SUFFIX, "fable", "no effort given", "none")
+    assert_kept_row(result, tmp_path / "repo" / LOG_SUFFIX, "claude-opus-5-5", "no effort given", "none")
     assert not any("agent-effort-guard.log" in names for _, _, names in result.files.walk(tmp_path / "home"))
 
 

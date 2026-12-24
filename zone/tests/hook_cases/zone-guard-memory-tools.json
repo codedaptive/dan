@@ -1,0 +1,135 @@
+[
+  {
+    "setup": {
+      "env": {"HOME": "/home", "CODETEAM_HOME": "/dan", "CODETEAM_MANIFEST": "/home/devlop/team-x/team/manifest.toml", "CODETEAM_SESSION": "skippy"},
+      "memory_grants": ["repo decision read", "repo decision read-write", "central decision read-write"],
+      "folders": [],
+      "files": {"/home/devlop/team-x/team/manifest.toml": "product = \"x\"\nworktree_root = \"/home/devlop/team-x\"\n"},
+      "tracked": {}, "links": {}
+    },
+    "cases": [
+      {"mode": "pretool", "event": {"tool_name": "mcp__moot_repo__moot_file_memory", "tool_input": {}, "cwd": "/home"}, "exit": 0, "stdout": "", "stderr": ""},
+      {"mode": "pretool", "event": {"tool_name": "mcp__moot_central__moot_write_journal", "tool_input": {}, "cwd": "/home"}, "exit": 0, "stdout": "", "stderr": ""},
+      {"mode": "pretool", "event": {"agent_id": "agent-9", "agent_type": "test-runner", "tool_name": "mcp__moot_central__moot_memory_search", "tool_input": {}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: `mcp__moot_central__moot_memory_search` is a MOOT central tool (read-write): no read-write for decision in central as test-runner (herdr-core §10.8.3)\n"}
+    ]
+  },
+  {
+    "setup": {
+      "env": {"HOME": "/home", "CODETEAM_HOME": "/dan", "CODETEAM_MANIFEST": "/home/devlop/team-x/team/manifest.toml", "CODETEAM_SESSION": "skippy"},
+      "memory_grants": ["repo decision read", "repo decision read-write"],
+      "folders": [],
+      "files": {"/home/devlop/team-x/team/manifest.toml": "product = \"x\"\nworktree_root = \"/home/devlop/team-x\"\n"},
+      "tracked": {}, "links": {}
+    },
+    "cases": [
+      {"mode": "pretool", "event": {"tool_name": "mcp__moot_repo__moot_memory_search", "tool_input": {}, "cwd": "/home"}, "exit": 0, "stdout": "", "stderr": ""},
+      {"mode": "pretool", "event": {"tool_name": "Read", "tool_input": ["x"], "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: the guard cannot read the input (ValueError: tool_input is not an object), such as a path holding a NUL byte or a command nested too deep to judge; refused\n"},
+      {"mode": "pretool", "event": {"tool_name": "mcp__moot_central__moot_fact_search", "tool_input": {}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: `mcp__moot_central__moot_fact_search` is a MOOT central tool (read-write): no read-write for decision in central (herdr-core §10.8.3)\n"},
+      {"mode": "pretool", "event": {"tool_name": "mcp__moot_central__moot_write_journal", "tool_input": {}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: `mcp__moot_central__moot_write_journal` is a MOOT central tool (read-write): no read-write for decision in central (herdr-core §10.8.3)\n"}
+    ]
+  },
+  {
+    "setup": {
+      "env": {"HOME": "/home", "CODETEAM_HOME": "/dan", "CODETEAM_MANIFEST": "/home/devlop/team-x/team/manifest.toml", "CODETEAM_SESSION": "skippy", "CLAUDE_CODE_TMPDIR": "/home/devlop/team-x/design/Skippy/scratchpad"},
+      "memory_grants": [],
+      "folders": [],
+      "files": {
+        "/home/devlop/team-x/team/manifest.toml": "product = \"x\"\nworktree_root = \"/home/devlop/team-x\"\n",
+        "/home/devlop/team-x/team/ledger/handoffs/skippy.md": "own\n",
+        "/home/devlop/team-x/team/ledger/handoffs/simms.md": "other\n",
+        "/home/devlop/team-y/team/ledger/decisions.md": "other team\n"
+      },
+      "tracked": {}, "links": {}
+    },
+    "cases": [
+      {"mode": "pretool", "event": {"tool_name": "mcp__moot_repo__moot_memory_search", "tool_input": {}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: `mcp__moot_repo__moot_memory_search` is a MOOT repo tool (read): no read for decision in repo (herdr-core §10.8.3)\n"},
+      {"mode": "pretool", "event": {"tool_name": "mcp__moot_central__moot_file_memory", "tool_input": {}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: `mcp__moot_central__moot_file_memory` is a MOOT central tool (read-write): no read-write for decision in central (herdr-core §10.8.3)\n"},
+      {"mode": "pretool", "event": {"tool_name": "mcp__ccting__explore", "tool_input": {}, "cwd": "/home"}, "exit": 0, "stdout": "", "stderr": ""},
+      {"mode": "pretool", "event": {"tool_name": "Read", "tool_input": {"file_path": "/home/devlop/team-x/team/ledger/handoffs/skippy.md"}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: Read of `/home/devlop/team-x/team/ledger/handoffs/skippy.md` is this seat's handoff: no read for handoff in repo (herdr-core §10.8.3)\n"},
+      {"mode": "pretool", "event": {"tool_name": "Read", "tool_input": {"file_path": "/home/devlop/team-x/team/ledger/handoffs/simms.md"}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: Read of `/home/devlop/team-x/team/ledger/handoffs/simms.md` is another seat's handoff (simms): no read for handoff in repo for simms (herdr-core §10.8.3)\n"},
+      {"mode": "pretool", "event": {"tool_name": "Read", "tool_input": {"file_path": "/home/devlop/team-y/team/ledger/decisions.md"}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: Read of `/home/devlop/team-y/team/ledger/decisions.md` is another team's ledger (team-y): no role reads or writes it (herdr-core §10.8.3)\n"}
+    ]
+  },
+  {
+    "setup": {
+      "env": {"HOME": "/home", "CODETEAM_HOME": "/dan", "CODETEAM_MANIFEST": "/home/devlop/team-x/team/manifest.toml", "CODETEAM_SESSION": "skippy"},
+      "memory_grants": ["repo decision read"],
+      "folders": [],
+      "files": {"/home/devlop/team-x/team/manifest.toml": "product = \"x\"\nworktree_root = \"/home/devlop/team-x\"\n"},
+      "tracked": {}, "links": {}
+    },
+    "cases": [
+      {"mode": "pretool", "event": {"tool_name": "mcp__plugin_mootx01_memory__moot_read_journal", "tool_input": {}, "cwd": "/home"}, "exit": 0, "stdout": "", "stderr": ""},
+      {"mode": "pretool", "event": {"tool_name": "mcp__plugin_mootx01_memory__moot_file_memory", "tool_input": {}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: `mcp__plugin_mootx01_memory__moot_file_memory` is a MOOT repo tool (read-write): no read-write for decision in repo (herdr-core §10.8.3)\n"}
+    ]
+  },
+  {
+    "setup": {
+      "env": {"HOME": "/home", "CODETEAM_HOME": "/dan", "CODETEAM_MANIFEST": "/home/devlop/team-x/team/manifest.toml", "CODETEAM_SESSION": "skippy"},
+      "memory_grants": ["repo decision read-write", "repo decision read agent=request-lead", "repo handoff read target=simms agent=request-lead"],
+      "folders": [],
+      "files": {
+        "/home/devlop/team-x/team/manifest.toml": "product = \"x\"\nworktree_root = \"/home/devlop/team-x\"\n",
+        "/home/devlop/team-x/team/ledger/handoffs/simms.md": "other\n"
+      },
+      "tracked": {}, "links": {}
+    },
+    "cases": [
+      {"mode": "pretool", "event": {"agent_id": "agent-1", "agent_type": "request-lead", "tool_name": "mcp__moot_repo__moot_memory_search", "tool_input": {}, "cwd": "/home"}, "exit": 0, "stdout": "", "stderr": ""},
+      {"mode": "pretool", "event": {"agent_id": "agent-1", "agent_type": "request-lead", "tool_name": "mcp__moot_repo__moot_file_memory", "tool_input": {}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: `mcp__moot_repo__moot_file_memory` is a MOOT repo tool (read-write): no read-write for decision in repo as request-lead (herdr-core §10.8.3)\n"},
+      {"mode": "pretool", "event": {"agent_id": "agent-1", "tool_name": "mcp__moot_repo__moot_memory_search", "tool_input": {}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: `mcp__moot_repo__moot_memory_search` is a MOOT repo tool (read): the payload names no agent type, so the memory check cannot narrow this subagent (herdr-core §10.8.3)\n"},
+      {"mode": "pretool", "event": {"agent_id": "agent-1", "agent_type": "request-lead", "tool_name": "Read", "tool_input": {"file_path": "/home/devlop/team-x/team/ledger/handoffs/simms.md"}, "cwd": "/home"}, "exit": 0, "stdout": "", "stderr": ""},
+      {"mode": "pretool", "event": {"agent_id": "agent-1", "tool_name": "Read", "tool_input": {"file_path": "/home/devlop/team-x/team/ledger/handoffs/simms.md"}, "cwd": "/home"}, "exit": 2, "stdout": "", "stderr": "Zone guard: Read of `/home/devlop/team-x/team/ledger/handoffs/simms.md` is another seat's handoff (simms): the payload names no agent type, so the memory check cannot narrow this subagent (herdr-core §10.8.3)\n"}
+    ]
+  },
+  {
+    "setup": {
+      "env": {"HOME": "/home", "CODETEAM_HOME": "/dan", "CODETEAM_MANIFEST": "/home/devlop/team-x/team/manifest.toml", "CODETEAM_SWT": "/home/devlop/team-x/workcrews/hooks/repo-hooks", "CODETEAM_ZONE": "packages/hooks", "CODETEAM_SESSION": "hooks"},
+      "memory_grants": ["repo decision read"],
+      "folders": ["/home/devlop/team-x/workcrews/hooks/repo-hooks/.git"],
+      "files": {
+        "/home/devlop/team-x/team/manifest.toml": "product = \"x\"\nworktree_root = \"/home/devlop/team-x\"\n",
+        "/home/devlop/team-x/team/team.json": "{\"lanes\":{\"hooks\":{\"path\":\"packages/hooks\"}}}\n",
+        "/home/devlop/team-x/team/ledger/handoffs/simms.md": "other\n",
+        "/home/devlop/team-y/team/ledger/decisions.md": "other team\n"
+      },
+      "tracked": {}, "links": {}
+    },
+    "cases": [
+      {"mode": "pretool", "event": {"tool_name": "mcp__moot_repo__moot_memory_search", "tool_input": {}, "cwd": "/home/devlop/team-x/workcrews/hooks/repo-hooks"}, "exit": 0, "stdout": "", "stderr": ""},
+      {"mode": "pretool", "event": {"tool_name": "mcp__moot_repo__moot_file_memory", "tool_input": {}, "cwd": "/home/devlop/team-x/workcrews/hooks/repo-hooks"}, "exit": 2, "stdout": "", "stderr": "Zone guard: `mcp__moot_repo__moot_file_memory` is a MOOT repo tool (read-write): no read-write for decision in repo (herdr-core §10.8.3)\n"},
+      {"mode": "pretool", "event": {"tool_name": "Read", "tool_input": {"file_path": "/home/devlop/team-x/team/ledger/handoffs/simms.md"}, "cwd": "/home/devlop/team-x/workcrews/hooks/repo-hooks"}, "exit": 2, "stdout": "", "stderr": "Zone guard: Read of `/home/devlop/team-x/team/ledger/handoffs/simms.md` is another seat's handoff (simms): no read for handoff in repo for simms (herdr-core §10.8.3)\n"},
+      {"mode": "pretool", "event": {"tool_name": "Read", "tool_input": {"file_path": "/home/devlop/team-y/team/ledger/decisions.md"}, "cwd": "/home/devlop/team-x/workcrews/hooks/repo-hooks"}, "exit": 2, "stdout": "", "stderr": "Zone guard: Read of `/home/devlop/team-y/team/ledger/decisions.md` is another team's ledger (team-y): no role reads or writes it (herdr-core §10.8.3)\n"}
+    ]
+  },
+  {
+    "setup": {
+      "env": {"HOME": "/home", "CODETEAM_HOME": "/dan", "CODETEAM_MANIFEST": "/home/devlop/team-x/team/manifest.toml", "CODETEAM_SESSION": "skippy", "CLAUDE_CODE_TMPDIR": "/home/devlop/team-x/design/Skippy/scratchpad"},
+      "memory_grants": ["repo handoff read"],
+      "folders": [],
+      "files": {
+        "/home/devlop/team-x/team/manifest.toml": "product = \"x\"\nworktree_root = \"/home/devlop/team-x\"\n",
+        "/home/devlop/team-x/team/ledger/handoffs/skippy.md": "own\n"
+      },
+      "tracked": {}, "links": {}
+    },
+    "cases": [
+      {"mode": "pretool", "event": {"tool_name": "Read", "tool_input": {"file_path": "/home/devlop/team-x/team/ledger/handoffs/skippy.md"}, "cwd": "/home"}, "exit": 0, "stdout": "", "stderr": ""}
+    ]
+  },
+  {
+    "setup": {
+      "env": {"HOME": "/home", "CODETEAM_HOME": "/dan", "CODETEAM_MANIFEST": "/home/devlop/team-x/team/manifest.toml", "CODETEAM_SESSION": "skippy", "CLAUDE_CODE_TMPDIR": "/home/devlop/team-x/design/Skippy/scratchpad"},
+      "memory_grants": ["repo handoff read target=simms"],
+      "folders": [],
+      "files": {
+        "/home/devlop/team-x/team/manifest.toml": "product = \"x\"\nworktree_root = \"/home/devlop/team-x\"\n",
+        "/home/devlop/team-x/team/ledger/handoffs/simms.md": "other\n"
+      },
+      "tracked": {}, "links": {}
+    },
+    "cases": [
+      {"mode": "pretool", "event": {"tool_name": "Read", "tool_input": {"file_path": "/home/devlop/team-x/team/ledger/handoffs/simms.md"}, "cwd": "/home"}, "exit": 0, "stdout": "", "stderr": ""}
+    ]
+  }
+]

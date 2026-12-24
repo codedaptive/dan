@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from dan.hooks.session import Session
+from dan.hooks.zone_guard.active import active
 from dan.hooks.zone_guard.mode_start import mode_start
 from dan.hooks.zone_guard.seat_key import seat_key
 from dan.model.decision import Decision
@@ -33,9 +34,9 @@ def test_seat_key(env):
 
 
 @pytest.mark.parametrize("case", [
-    "handoff", "absent", "questions", "decisions", "zero", "ordered", "seat", "no-seat", "team-unbuilt", "team-unread",
+    "handoff", "absent", "questions", "questions-no-access", "decisions", "zero", "ordered", "seat", "no-seat", "team-unbuilt", "team-unread",
     "memory-pick", "memory-read", "jj-pick", "jj-read", "os-pick", "os-read",
-    "compact-active", "compact-inactive",
+    "compact-active", "compact-unzoned", "whole-repo", "compact-whole-repo",
 ])
 def test_mode_start_memory(case):
     env = {
@@ -45,9 +46,11 @@ def test_mode_start_memory(case):
     }
     if case in ("seat", "no-seat", "team-unbuilt", "team-unread"):
         env["CODETEAM_SESSION"] = "Coord-widget"
-    if case == "compact-inactive":
+    if case == "compact-unzoned":
+        env["CODETEAM_ZONE"] = ""
+    if case in ("whole-repo", "compact-whole-repo"):
         env["CODETEAM_ZONE"] = "."
-    inputs = hook_inputs(env)
+    inputs = hook_inputs(env, memory_grants=["repo questions read"] if case in ("questions", "ordered") else [])
     files = inputs["ports"].files
     if case in ("seat", "no-seat"):
         inputs["ports"].team = SimpleNamespace(
@@ -60,11 +63,11 @@ def test_mode_start_memory(case):
     files.ensure_folder("/config")
     files.write_text("/config/example.toml", 'product = "named-team"\n')
     memory = inputs["ports"].team_memory
-    if case in ("handoff", "seat", "ordered"):
+    if case in ("handoff", "seat", "ordered", "whole-repo"):
         memory.write_handoff(Handoff("widget", "2026-12-15", "private handoff text"))
     if case in ("no-seat", "team-unbuilt", "team-unread"):
         memory.write_handoff(Handoff("Coord-widget", "2026-12-15", "private handoff text"))
-    if case in ("questions", "ordered"):
+    if case in ("questions", "questions-no-access", "ordered"):
         memory.ask(QuestionRecord("q1", "2026-12-01", "widget", "first"))
         memory.ask(QuestionRecord("q2", "2026-12-02", "widget", "second"))
     if case in ("decisions", "ordered"):
@@ -79,12 +82,16 @@ def test_mode_start_memory(case):
                 raise error
             memory.open_questions = fail_read
     ctx = Session(**inputs)
+    if case == "whole-repo":
+        assert active(ctx) is False
     result = mode_start(ctx, {"source": "compact" if case.startswith("compact") else "startup"})
     text = inputs["stdout"].getvalue()
     handoff = "codeteam2 handoff /config/example.toml --read"
     assert result is None
     assert "reports/handoff.md" not in text
-    if case in ("handoff", "seat", "ordered", "no-seat", "team-unbuilt", "team-unread"):
+    if case in ("whole-repo", "compact-whole-repo"):
+        assert "make zone-test-one" in text
+    if case in ("handoff", "seat", "ordered", "no-seat", "team-unbuilt", "team-unread", "whole-repo"):
         assert "Your handoff (2026-12-15)" in text
         assert handoff in text
     elif case.startswith("compact"):
@@ -100,6 +107,9 @@ def test_mode_start_memory(case):
     if case in ("questions", "ordered"):
         assert "Open questions for Bob: 2" in text
         assert "codeteam-question /config/example.toml list" in text
+    if case == "questions-no-access":
+        assert "Open questions for Bob:" not in text
+        assert "codeteam-question" not in text
     if case in ("decisions", "ordered"):
         assert "Team decisions: 1" in text
         assert "codeteam2 decisions /config/example.toml" in text

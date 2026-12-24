@@ -4,6 +4,13 @@ from dan.model.errors import JjError
 from dan.model.team_memory_error import TeamMemoryError
 
 
+def _can_read_questions(ctx: Session) -> bool:
+    try:
+        return ctx.ports.memory_check("repo", "questions", "read") is None
+    except Exception:
+        return False
+
+
 def start_memory(ctx: Session) -> list[str]:
     read = f"`codeteam2 handoff {ctx.manifest} --read`"
     try:
@@ -14,7 +21,7 @@ def start_memory(ctx: Session) -> list[str]:
     except (TeamMemoryError, JjError, OSError) as error:
         return [f"Could not read the team's memory ({error}); read your handoff with {read}."]
     lines = [f"Your handoff ({handoff.date}): read it with {read}." if handoff else "No handoff yet."]
-    if questions:
+    if questions and _can_read_questions(ctx):
         lines.append(f"Open questions for Bob: {questions}; list them with `codeteam-question {ctx.manifest} list`.")
     if decisions:
         lines.append(f"Team decisions: {decisions}; read them with `codeteam2 decisions {ctx.manifest}`.")

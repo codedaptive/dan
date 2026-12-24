@@ -43,7 +43,7 @@ def _run_hook(case, home):
         env["CODETEAM_HOME"] = "~/ct"
         hook = "agent-effort-guard.py"
         data = {"session_id": "test", "tool_name": "Agent", "tool_input": {
-            "subagent_type": "bakeoff-worker", "model": "fable", "description": "A task", "prompt": "Do it"}}
+            "subagent_type": "bakeoff-worker", "model": "claude-opus-5-5", "description": "A task", "prompt": "Do it"}}
     elif case == "effort-state":
         ladders = home / ".claude/hooks/effort-ladders.json"
         ladders.parent.mkdir(parents=True)

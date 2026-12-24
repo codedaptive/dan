@@ -10,7 +10,6 @@ from dan.hooks.zone_guard.staff_refusal import staff_refusal
 
 
 def _why(ctx, name, inp, cwd):
-    """The refusal for this tool call, or None."""
     if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         path, how = inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or "", f"{name} of"
         jin = jin_write(ctx, path, cwd, how)
@@ -20,7 +19,8 @@ def _why(ctx, name, inp, cwd):
         why = staff_refusal(ctx, p)
         return f"{how} {why}" if why else None
     if name != "Bash":
-        return None
+        from dan.hooks.zone_guard.memory_call_refusal import memory_call_refusal
+        return memory_call_refusal(ctx, name, inp, cwd)
     try:
         check_command(ctx, inp.get("command", ""), cwd, packages_only=True)
     except Denied as e:
@@ -36,6 +36,7 @@ def mode_packages(ctx, d):
     record first and exit 2 with the reason on refusal or unreadable input."""
     lead_beat(ctx, d)
     ctx.state.AGENT_ID = d.get("agent_id") or ""
+    ctx.state.AGENT_TYPE = d.get("agent_type") or ""
     try:
         why = _why(ctx, d.get("tool_name"), d.get("tool_input") or {}, d.get("cwd") or ctx.cwd)
     except (ValueError, RecursionError) as e:

@@ -5,6 +5,7 @@ import re
 from dan.hooks.words.joined_line import joined_line
 from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.zone_guard.cd_folder import cd_folder
+from dan.hooks.zone_guard.check_memory_reads import check_memory_reads
 from dan.hooks.zone_guard.check_program import check_program
 from dan.hooks.zone_guard.check_staff_write import check_staff_write
 from dan.hooks.zone_guard.check_write import check_write
@@ -32,6 +33,7 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, stdin=None, process=Fals
     raw, redirs = split_redirects(seg)
     for r in redirs:
         (partial(check_staff_write, ctx) if packages_only else partial(check_write, ctx))(r, cwd, "writing")
+    check_memory_reads(ctx, [seg[i + 1] for i in range(len(seg) - 1) if seg[i] == "<"], cwd)
     own, words = strip_prefix(raw)
     prefix = raw[:len(raw) - len(words)]
     envs, passed = {**outer, **own}, {**(handed or {}), **handed_prefix(own)}

@@ -6,13 +6,14 @@ from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.generated_write import generated_write
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.is_allow_file import is_allow_file
+from dan.hooks.zone_guard.link_path import link_path
 from dan.hooks.zone_guard.refuses_write import refuses_write
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
 from dan.hooks.zone_guard.write_target import write_target
 
 
-def check_write(ctx, path, cwd, how, literal=False, destructive=False):
+def check_write(ctx, path, cwd, how, literal=False, destructive=False, link_itself=False):
     """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. A `literal` path (a tool's
     file_path, which no shell expands) is judged as written. For a shell word, write_target gives the paths to
     judge: each word its braces expand to, HOME and CODETEAM_* expanded, a pattern read as the files it matches, and
@@ -33,13 +34,13 @@ def check_write(ctx, path, cwd, how, literal=False, destructive=False):
     v5.5 §18) and a path the team's allow list lists for its writes (guard_allow)."""
     if literal:
         if path:
-            _check_one(ctx, path, cwd, how, destructive)
+            _check_one(ctx, path, cwd, how, destructive, link_itself)
         return
     for p in write_target(ctx, path, cwd, how):
-        _check_one(ctx, p, cwd, how, destructive)
+        _check_one(ctx, p, cwd, how, destructive, link_itself)
 
 
-def _check_one(ctx, path, cwd, how, destructive):
+def _check_one(ctx, path, cwd, how, destructive, link_itself):
     """check_write's rules for one known path, whose braces, if any, are literal characters."""
     if cwd is None and not os.path.isabs(ctx.expand(path)):
         if ctx.ORC_ZONE:
@@ -48,7 +49,7 @@ def _check_one(ctx, path, cwd, how, destructive):
             return
         deny(f"{how} `{path}`: a relative path in a folder the guard cannot know (after a cd it cannot read, or under "
              f"sudo -i or sudo -R); write the path out, or make the change with the Edit tool")
-    p = resolve(ctx, path, cwd)
+    p = link_path(ctx, path, cwd) if link_itself else resolve(ctx, path, cwd)
     why = staff_refusal(ctx, p, destructive)
     if why:
         deny(f"{PKG_ROUTE}{how} {why}")

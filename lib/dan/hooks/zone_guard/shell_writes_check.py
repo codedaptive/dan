@@ -37,6 +37,7 @@ from dan.hooks.zone_guard.request_base import request_base
 from dan.hooks.zone_guard.shell_write_undo import shell_write_undo
 from dan.hooks.zone_guard.shell_writes_folder import shell_writes_folder
 from dan.hooks.zone_guard.shell_writes_outside import shell_writes_outside
+from dan.hooks.zone_guard.shell_writes_unplaced import shell_writes_unplaced
 
 
 def _take_record(ctx, folder: Path, tool_use_id: str) -> dict | None:
@@ -86,9 +87,11 @@ def shell_writes_check(ctx, d) -> str | None:
         return None
     changed = sorted(rel for rel in set(after) | set(before) if path_stamp(ctx, root / rel) != before.get(rel))
     outside = shell_writes_outside(ctx, root, changed)
-    if not outside:
+    unplaced = shell_writes_unplaced(ctx, root, base, changed, excluded=set(outside).union(before))
+    if not outside and not unplaced:
         return None
     quarantine = folder / "quarantine" / d["tool_use_id"]
-    reason = " ".join(shell_write_undo(ctx, root, base, rel, rel in before, quarantine) for rel in outside)
+    reason = " ".join(shell_write_undo(ctx, root, base, rel, rel in before, quarantine,
+                                       layout_reason=unplaced.get(rel)) for rel in (*outside, *unplaced))
     log(ctx, "block", reason)
     return reason
