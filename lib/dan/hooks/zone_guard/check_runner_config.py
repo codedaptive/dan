@@ -16,6 +16,7 @@ from dan.hooks.zone_guard.runner_positions import runner_positions
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.ssh_file_fed import ssh_file_fed
 from dan.hooks.zone_guard.ssh_local_command import ssh_local_command
+from dan.hooks.zone_guard.ssh_local_refusal import SSH_LOCAL_REFUSAL
 from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 
@@ -52,8 +53,8 @@ def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lo
 def check_runner_config(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, awk: bool,
                         stdin: object = None) -> None:
     _check_program(ctx, words, cwd, envs, stdin)
-    if stdin is not None and ssh_local_command(ctx, cmd, words):
-        deny(STDIN_SHELL_REFUSAL)
+    if ssh_local_command(ctx, cmd, words, fed=stdin is not None):
+        deny(STDIN_SHELL_REFUSAL if stdin is not None else SSH_LOCAL_REFUSAL)
     if awk:
         awk_program(ctx, words, cwd, config_judge=partial(_judge_config, envs=envs, stdin=stdin))
         return

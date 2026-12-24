@@ -16,6 +16,7 @@ from dan.hooks.zone_guard.runner_arguments import runner_arguments
 from dan.hooks.zone_guard.runner_positions import runner_positions
 from dan.hooks.zone_guard.ssh_file_fed import ssh_file_fed
 from dan.hooks.zone_guard.ssh_local_command import ssh_local_command
+from dan.hooks.zone_guard.ssh_local_refusal import SSH_LOCAL_REFUSAL
 from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.model.errors import Denied
@@ -38,6 +39,8 @@ def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, w
     if cmd in _AWKS:
         awk_program(ctx, words, cwd)
         return
+    if ssh_local_command(ctx, cmd, words, fed=stdin is not None):
+        deny(STDIN_SHELL_REFUSAL if stdin is not None else SSH_LOCAL_REFUSAL)
     arguments = runner_arguments(cmd, words)
     if stdin is not None:
         _check_stdin(ctx, cmd, words, stdin, arguments)
@@ -52,8 +55,6 @@ def _takes_message(cmd, words):
 
 
 def _check_stdin(ctx, cmd, words, stdin, arguments):
-    if ssh_local_command(ctx, cmd, words):
-        deny(STDIN_SHELL_REFUSAL)
     if ssh_file_fed(ctx, cmd, stdin):
         return
     for word, after, program, lone in runner_positions(cmd, arguments):

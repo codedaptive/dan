@@ -393,8 +393,25 @@ def _check_config_write(setup, command, refused):
     *[
         pytest.param(seat, command, False, id=f"{seat}-ssh-option-control-{name}")
         for seat in ("zoned", "orc", "kong")
-        for name, command in (("proxy", "ssh -o 'ProxyCommand=nc %h %p' host true"),
-                              ("batch", "ssh -o BatchMode=yes host sh -s < script.sh"))
+        for name, command in (("batch", "ssh -o BatchMode=yes host sh -s < script.sh"),)
+    ],
+    *[
+        pytest.param(seat, command, "ssh -F file", id=f"{seat}-ssh-unfed-{name}")
+        for seat in ("zoned", "orc", "kong", "docs")
+        for name, command in (("config-file", "ssh -F cfg host true"),
+                              ("include", "ssh -o Include=cfg host true"),
+                              ("include-attached", "ssh -oInclude=cfg host true"),
+                              ("proxy-sh", "ssh -o ProxyCommand=sh host true"),
+                              ("local-sh", "ssh -o LocalCommand=sh host true"),
+                              ("proxy-nc", "ssh -o 'ProxyCommand=nc %h %p' host true"))
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"{seat}-ssh-unfed-control-{name}")
+        for seat in ("zoned", "orc", "kong", "docs")
+        for name, command in (("plain", "ssh host true"), ("bare", "ssh host"),
+                              ("port", "ssh -p 22 host true"),
+                              ("strict", "ssh -o StrictHostKeyChecking=no host true"),
+                              ("jump", "ssh -o ProxyJump=bastion host true"))
     ],
     *[
         pytest.param(seat, "echo 'git config --global x.y z' | parallel --pipe $(which sh) -s ::: a", token,
