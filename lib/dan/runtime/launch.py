@@ -3,9 +3,9 @@ from __future__ import annotations
 import sys
 
 from dan.manifest.seat_display import seat_display
+from dan.model.model_refused import ModelRefused
 
 from .resources import Resources
-from .launch_refused import LaunchRefused
 from .team import Team
 
 
@@ -59,7 +59,7 @@ class Launch(Resources):
                 script = self.write_launch_script(
                     t, n, cwd, display, agent, role, mode, model, launch_sid, resume, recover=recover
                 )
-            except LaunchRefused as error:
+            except ModelRefused as error:
                 self.say_line(str(error))
                 refused.append(n)
                 continue
