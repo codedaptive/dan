@@ -20,11 +20,12 @@ doesn't own it.
 
 - **Where:** `layout.toml` at the repository's root. One file, one source of truth. It travels with the branch, so
   every folder checks against its own working tree's `layout.toml` (hooks #3196). For a lane's folder that is the
-  layout of the commit it was cut from, since no lane can change the file. For an orc request that changes it, it is
-  the request's new layout (§3).
+  layout of the commit it was cut from, or of the commit a rebase moved it onto, since no lane can change the file
+  (hooks #4796). For an orc request that changes it, it is the request's new layout (§3).
 - **Who changes it:** only the orc zone, as a workshop file. Dan treats `layout.toml` as a workshop file on every
-  team, as it treats the manifest's `workshop_files`, so the guard refuses it to every floor seat. Nobody needs to
-  list it in `workshop_files`. A layout change is the designer's, or Bob's, and reaches the repository in an orc
+  team, as it treats the manifest's `workshop_files`, so the guard refuses it to every floor seat, the orchestrator
+  included, and only the designer writes it, in an orc request (hooks #4796). Listing it in `orchestrator_owns`
+  keeps lanes out of it; it does not let the orchestrator write it. Nobody needs to list it in `workshop_files`. A layout change is the designer's, or Bob's, and reaches the repository in an orc
   squash that Kong reviews. A lane never changes the layout as a side effect of its work. A lane that needs a new
   place asks the orchestrator, who brings it to the designer.
   - **The docs seat may not write it either.** Its leave to write other workshop files (the spec files it brings in
@@ -88,7 +89,7 @@ ignores is never checked at these steps.
 
 | Step | Who checks | What is refused |
 |---|---|---|
-| A write in a folder | the zone guard, before Write, Edit or MultiEdit creates a file, and after each Bash call (the after-call write check that already enforces the walls) | A new file outside the layout. Before a tool call: refused. After a Bash call: a new file is quarantined and removed, as for a path outside the walls. |
+| A write in a folder | the zone guard, before Write, Edit, MultiEdit or NotebookEdit creates a file, and after each Bash call (the after-call write check that already enforces the walls) | A new file outside the layout. Before a tool call: refused. After a Bash call: a new file is quarantined and removed, as for a path outside the walls. |
 | Before the join (G1, G3) | `tool-check` in the request folder; the join refuses a request without a passing record, as today | A file the request adds outside the layout, and any file committed under an `output` glob. |
 | The squash (G4) | the zone coordinator's checks on the zone's squash | The same, on the squash. |
 | Land (G6) | the landing gates, on each squash in the batch | The same, against integration's `layout.toml`, so a squash cut before a layout change is checked against the layout it lands into. |
@@ -97,6 +98,9 @@ ignores is never checked at these steps.
   and its kinds with their globs. For a new top-level entry, that is the `top` list.
 - **Generated files and receipts** (SPEC v5.5 §18) get no exception: a generated file must lie inside the layout
   too. Crossing the walls is one question; existing in the tree is another.
+- **Staff sessions** (the designer, the docs seat and the guard) get no write-time layout check, since the zone
+  guard gives them only staff checks. Their requests are checked at `tool-check` before the join, like any other, so
+  nothing they add outside the layout enters the repository (hooks #4796).
 - **A request that changes `layout.toml`** is checked against its own new layout. Only an orc request can change it
   (§2), and Kong reviews it.
 - **Ccwuji's own `save`** is Wuji's tool and is not changed. Dan checks at the write, before the join and at the

@@ -733,20 +733,30 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     recorded, as the base run does, and a failure that G7's record does not hold is not one G7 found. Case 1 must not
     take it either: an empty list is a subset of any base's failures, so it would publish with no proof. The landing
     script refuses it, exit 2, before any send-back, base run or back-out, and moves nothing. The landing waits until
-    G7 runs again and records its failures by test, and the verdict is given again. Like the rest of this list, this
+    G7 runs again and records its failures by step, and the verdict is given again. Like the rest of this list, this
     holds on a ccwuji team; jj's path is unchanged and goes with jj (step 7 of moving every team).
+
+    **A comparison rerun that is a tool fault** (Dan 1.x ADR 0221, ported by land's jin-25897-fault-verdict; ADR
+    2023). A rerun of a recorded G7 step is evidence only if it ran. It is a tool fault, not a result, when it does
+    not parse (`sh -n` runs first), does not start, ends as a `BROKEN` step, or leaves its record missing or
+    unreadable. A tool fault is blamed on no squash: `land-verdict` gives no fail and no pass, exits 5 with one fault
+    line (§29), and holds nothing, backs nothing out and sends nothing back. The landing waits, and creator gets one
+    NOTE. 2.x reruns each failed step whole, as recorded, and asks for no test IDs, so the faults are only these: 1.x's
+    requested-ID and skipped-ID checks have nothing to read here and are not ported. The same holds for a Jin recheck. A Jin refusal or an unfinished
+    run is unproven. It gives no rows, no findings and no passes, and a row it did not run is never counted as a pass.
+    It runs at most twice per batch. Missing evidence never counts as a pass, and a broken tool never charges a zone.
 
     **Where these runs happen** (Coord-land #26569). In the integration folder, where G7 ran:
     - **The base run.** Where ccjin's receipts for the base commit answer every failing check, nothing runs and
       nothing is backed out. Only a `proven` receipt answers here (§8 step 3, rule 2). Otherwise the script backs the batch out (`ccwuji back-out`), which leaves integration
-      and its folder on the base, and runs there each G7 step that failed. The failures compare by test: a G7 failure
-      fails on the base too when the same test fails in the base's run.
+      and its folder on the base, and runs there each G7 step that failed. The failures compare by step: a G7 failure
+      fails on the base too when the same recorded step fails in the base's run.
     - **Case 1.** A batch that was backed out lands again whole, in the same order, and its receipts are committed
       again. Its tree is the one G7 tested, so G7's record stands with no second run, as G1's does on an identical diff
       (§5 step 2). If the tree differs, G7 runs again. The script then records `g7-no-new-failure` for the commit
       `ccwuji publish` would push.
     - **Case 2, the one-out runs.** In landing order, the script lands the batch again less one squash (a set taken
-      out whole, §17), reruns the steps that hold the tests that passed on the base, and backs out before the next. It
+      out whole, §17), reruns the steps that passed on the base, and backs out before the next. It
       stops at the first squash whose removal makes them pass. The rest is then already landed, and G7 runs there in
       full, as the first bullet says.
     - **Case 3.** The batch stays backed out. The script holds each member (`codeteam-land <manifest> land-hold

@@ -340,8 +340,9 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   show that number (Bob, 2026-11-09). The count must not depend on a network call or on moot being up.
 - **A closed question names who closed it.** Its line in `questions-closed.md` ends `| <date> answered by <who>:
   <answer>` or `| <date> withdrawn by <who>: <reason>`, where `<who>` is the caller's `CODETEAM_SESSION`, as for
-  every verb. A caller with no `CODETEAM_SESSION` is a person at a terminal, and is recorded as `Bob`, as an asker
-  with no session is today. A line closed before this has no `by <who>`, and is read with who unknown.
+  every verb. A caller with no `CODETEAM_SESSION` has no seat and is refused before anything is written (§10.8.3),
+  so no line is ever recorded under a name the caller did not prove. A line closed before this has no `by <who>`, and
+  is read with who unknown.
 - **The moot subjects are the interim agent file's.** Facts filed during the interim are read as they are.
 - **`<team>` in the moot subjects** is the manifest's `product` when it is set and not empty, else the manifest
   file's name without `.toml` (`lib/dan/program/team_memory.py`). dan-2x's is `dan-2x`, its `product`.
@@ -530,7 +531,13 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   refuses a call to a server the agent's access does not allow, as it refuses a write outside the walls. An agent
   with no access gets no MOOT tool. The seats' tool setup is the harness's, which creator owns.
 - **Direct file access.** The zone guard refuses a read or write of another seat's handoff file and of another team's
-  ledger, unless the table allows it to the agent.
+  ledger, unless the table allows it to the agent. A seat's handoff files are both `<team home>/ledger/handoffs/<seat>.md`
+  and its old `<seat home>/ledger/reports/handoff.md` (§10.5's import source), since both hold the same handoff and a
+  read of the old one would get around `handoff`'s `own` and `team` settings. A seat's own files stay its own.
+  - **Whose file it is.** An old `ledger/reports/handoff.md` belongs to the seat whose home is the folder above
+    `ledger/`. One in a folder that is no seat's home is refused, so the guard fails closed.
+  - **Every seat counts.** Each `[[assistants]]` seat of the manifest is a seat of its team, external assistants
+    included. A `team` role reads their handoffs as it reads any other seat's.
 - **Idle clear** reads only the seat's own handoff, in `repo`. Today's idle clear stays until the scoped verbs and
   these tests are verified (creator #3052).
 
@@ -608,6 +615,32 @@ address, a folder or a path for itself.
   checks access, so no role reaches a store (§10.8.2). Each refusal names the file and the key.
 - **Tests inject them.** A test passes the program a `machine.toml`, a catalog copy and store folders under the
   team's scratchpad, and never reads `~/.codeteam`, the pilot catalog or a live address.
+
+#### 10.8.7 Before access checks go live
+
+Access checks refuse everything when the settings are missing (§10.8.6), so a publish that turns them on before the
+settings are right stops every seat's memory. Before the first publish of code that checks access, and again
+whenever `machine.toml` or the policy file changes, the orchestrator runs this preflight. It is read-only: no verb in
+it writes, and it starts no new service. It runs from the tree to be published, with the live settings
+(creator #4847).
+
+1. **The settings are in place.** Creator has set them (§10.8.6, "Who writes what"):
+   - `~/.codeteam/machine.toml` parses;
+   - its `[memory.policy] catalog` names the live catalog root;
+   - `<catalog>/products/dan-2x/memory-access.toml` parses and has a table for every role key in §10.8.2's table;
+   - the manifest's `[memory] repo_url` is set.
+2. **One granted access.** `CODETEAM_SESSION=<the orchestrator's seat> codeteam2 decisions <manifest>` exits 0 and
+   lists decisions, because the orchestrator has `repo` `read-write`.
+3. **The refusals.** Each exits non-zero, names its rule, and reads nothing:
+   - `codeteam2 decisions <manifest>` with `CODETEAM_SESSION` unset: no seat (§10.8.3);
+   - `CODETEAM_SESSION=<a zone coordinator's seat> codeteam2 decisions <manifest> --scope central`: `central` is
+     `none` for that role;
+   - when `machine.toml` has no `[memory.central]` yet, the same call for the orchestrator's seat: refused, naming
+     `machine.toml` and `[memory.central]`. Once central is set, that call is allowed and is checked as a second
+     grant.
+4. **The record.** The orchestrator writes the commit it ran from, then each command, its exit and its first line,
+   into `ledger/reports/memory-preflight.md`, replaced whole, and sends creator the result (creator #4862). Any result other than the one above holds the publish. A
+   missing setting goes to creator, and a wrong verdict goes to the zone that owns the check, as a finding.
 
 ## 11. One seat end to end (step 2)
 
