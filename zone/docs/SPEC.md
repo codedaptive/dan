@@ -43,6 +43,14 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 
 What each call guarantees, what it refuses, and what other zones may rely on.
 
+### Build queue `SlotAlways` contract
+
+`dan.buildq.slot.slot_always.SlotAlways` supplies the `codeteam-slot --always`
+contract used by landing: `VERB` is `--always`, `DEADLINE_FLAG` is `--deadline`,
+`REFUSED` is 2, `QUEUE_FAULT` is 7, `DEADLINE` is 4, and `PREFIX` is
+`ccdan slot:`. The invocation and exit behavior are described under
+`bin/codeteam-slot` below.
+
 ### Lane edit rules in `dan.paths.walls`
 
 The one rule for "what may this lane edit", with one exception, SPEC v5.5 §18 item 2: a generated file the lane's v5.5
@@ -1554,6 +1562,15 @@ There is no feature record, no round and no feature wait. The tool findings, `fi
 apply on v5.4 and v5.5 alike; the rest applies when the team is on v5.5, and every v5.4 path is unchanged. `<m>` is the manifest; `<change>` is a published squash's full change ID or a unique prefix
 of one (two different published change IDs matching a prefix: refused as ambiguous). Two records in the tool's
 `land/` folder hold its state: `v55-fixes.json` and `v55-reviewed.jsonl`.
+
+When `codeteam-land <m> show <change>` finds no squash ref for a change, it
+looks for an exact full change ID in the published rows. If those rows name one
+distinct landed commit, it prints that commit's diff against its first parent;
+the row's commit is used when `landed` is absent. No match or more than one
+landed commit is refused with exit 5. For a published change,
+`show <change> --since-approval` is refused with exit 5 and
+`<change>: published; no approval diff`. Other revision-resolution errors do not
+use the published fallback.
 
 - **The ask.** After the publish is recorded, `bin/land_v55/publish_landing.py` sends one REQUEST to each name in
   `owners(team)` (Nagatha when she is on the team), when `[review_after]` is enabled. It names the change ID, its
