@@ -2,7 +2,7 @@
 import os
 import re as _re
 
-from dan.zone.package_of import package_of
+from dan.zone.read_scope_root import read_scope_root
 from dan.zone.rust_reads import rust_reads
 from dan.zone.storage import children, is_dir, is_file, matches
 
@@ -85,7 +85,7 @@ def scope_dirs(root, d, depth=None, *, ports):
     d = os.path.normpath(d or ".").strip("/")
     if d in ("", "."):
         return None
-    p = package_of(root, d, ports=ports)
+    p = read_scope_root(root, d, ports=ports)
     if p is None:
         return None
     seen, reads, excl = _walk(p, ports.files.resolve(root), depth, ports.files.exists(p / "Package.swift"), ports=ports)
