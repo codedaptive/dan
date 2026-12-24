@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.landing.folders.ting_index import forget_folder
 from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
@@ -111,6 +112,7 @@ def _save_and_discard(ports: LandingPorts, team: Team, tree: Path, rec: dict) ->
 
 
 def _remove_folder(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, force: bool, drop: bool) -> str:
+    forget_folder(ports, tree)
     checked = force and ports.files.is_dir(tree) and own_work_tree(ports, tree)
     saved = _save_and_discard(ports, team, tree, rec) if checked else None
     if not drop:

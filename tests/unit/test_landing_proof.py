@@ -461,7 +461,7 @@ def test_historical_proof_removes_worktree(case, recorded):
     assert str(tree) not in git.repositories and not ports.files.exists(tree.parent)
 
 
-@pytest.mark.parametrize("failure", ["discard-raises", "add-partial"])
+@pytest.mark.parametrize("failure", ["forget-raises", "discard-raises", "add-partial"])
 def test_prove_at_cleans_on_every_exit(case, monkeypatch, failure):
     ports, team = case
     ports.pid = os.getpid()
@@ -471,6 +471,13 @@ def test_prove_at_cleans_on_every_exit(case, monkeypatch, failure):
     git.stage(repo)
     commit = git.commit(repo, "candidate")
     original_add = git.add_worktree
+    scratch = []
+    original_temp = ports.files.temporary_folder
+
+    def temporary_folder(*args, **kwargs):
+        path = original_temp(*args, **kwargs)
+        scratch.append(Path(path))
+        return path
 
     def fail(*args, **kwargs):
         raise RuntimeError("cleanup failed")
@@ -479,7 +486,26 @@ def test_prove_at_cleans_on_every_exit(case, monkeypatch, failure):
         original_add(*args, **kwargs)
         raise GitError("partial add")
 
-    if failure == "discard-raises":
+    monkeypatch.setattr(ports.files, "temporary_folder", temporary_folder)
+    if failure == "forget-raises":
+        original_prove = ports.jin.prove
+        original_is_dir = ports.files.is_dir
+        proved, forget_attempted = [], []
+
+        def prove(*args, **kwargs):
+            answer = original_prove(*args, **kwargs)
+            proved.append(True)
+            return answer
+
+        def is_dir(path):
+            if proved and path == scratch[0] / "tree":
+                forget_attempted.append(True)
+                raise RuntimeError("cleanup failed")
+            return original_is_dir(path)
+
+        monkeypatch.setattr(ports.jin, "prove", prove)
+        monkeypatch.setattr(ports.files, "is_dir", is_dir)
+    elif failure == "discard-raises":
         monkeypatch.setattr(ports.files, "discard_folder", fail)
     else:
         monkeypatch.setattr(git, "add_worktree", partial_add)
@@ -494,3 +520,6 @@ def test_prove_at_cleans_on_every_exit(case, monkeypatch, failure):
         assert error is None
         assert answer["exit"] == 0
     assert not [tree.path for tree in git.worktrees(repo) if "dan-proof-" in tree.path]
+    if failure == "forget-raises":
+        assert forget_attempted == [True]
+        assert not ports.files.exists(scratch[0])

@@ -2,6 +2,7 @@
 import json
 import os
 import pwd
+import shlex
 import shutil
 import subprocess
 from contextlib import contextmanager, nullcontext
@@ -231,17 +232,28 @@ def isolate_jobs(monkeypatch):
 @pytest.mark.parametrize("scenario", ["joined", "indexed-ancestor", "dirty", "already-gone"])
 def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
     repo, ports, team, wuji, request, git = real_join_case(tmp_path, monkeypatch)
-    if scenario == "indexed-ancestor":
-        index = request.parent / ".ccting" / "ccting.db"
-        index.parent.mkdir()
-        index.write_text("ancestor index")
-    assert not (request / ".ccting").exists()
+    if scenario in ("joined", "indexed-ancestor"):
+        root = request if scenario == "joined" else request.parent
+        index = root / ".ccting" / "ccting.db"
+        index.parent.mkdir(exist_ok=True)
+        index.write_text("own index" if scenario == "joined" else "ancestor index")
+        log = tmp_path / "ccting.log"
+        standin = tmp_path / "ccting"
+        listing = json.dumps({"projects": [{"root": str(root)}]})
+        standin.write_text(
+            "#!/bin/sh\n"
+            f"printf '%s\\n' \"$*\" >> {shlex.quote(str(log))}\n"
+            'if [ "$*" = "project list --json" ]; then\n'
+            f"  printf '%s\\n' {shlex.quote(listing)}\n"
+            "fi\n"
+        )
+        standin.chmod(0o755)
+        monkeypatch.setattr(ports, "find_tool", lambda name: (str(standin), []) if name == "ccting" else (None, []))
+    else:
+        monkeypatch.setattr(ports, "find_tool", lambda name: ("/usr/bin/true", []) if name == "ccting" else (None, []))
     tip = git(request, "rev-parse", "HEAD")
     live = team.wo_file("R")
     retired = live.with_suffix(".retired.json")
-    monkeypatch.setattr(ports, "find_tool", lambda name: ("/usr/bin/true", []) if name == "ccting" else (None, []))
-    run = Mock(wraps=ports.proc.run)
-    monkeypatch.setattr(ports.proc, "run", run)
     if scenario == "dirty":
         (request / "app/own.txt").write_text("unsaved edit\n")
         with pytest.raises(SystemExit) as stopped:
@@ -265,9 +277,13 @@ def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
     assert not live.exists()
     assert json.loads(retired.read_text())["removed_by"] == "join"
     if scenario in ("joined", "indexed-ancestor"):
+        calls = log.read_text().splitlines() if log.exists() else []
         if scenario == "indexed-ancestor":
             assert index.read_text() == "ancestor index"
-        assert not [call for call in run.call_args_list if call.args[0][0] == "/usr/bin/true"]
+            assert not any(call.startswith("project remove ") for call in calls)
+        else:
+            assert f"project remove {request}" in calls
+        assert not any(call == "uninit" or call.startswith("uninit ") for call in calls)
         assert git(repo, "rev-parse", "zone/app") == tip
         refs = git(repo, "for-each-ref", "--format=%(refname)", "refs/wuji/dropped/app/rwt-R/").splitlines()
         assert len(refs) == 1
