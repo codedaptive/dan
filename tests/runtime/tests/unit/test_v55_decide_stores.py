@@ -7,12 +7,49 @@ import pytest
 
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
-from dan.fakes.net import FakeNet
 from dan.runtime.doors.decide_entry import DecideEntry
 from dan.runtime.doors.decide_md_store import MdDecideStore
 from dan.runtime.doors.decide_moot_store import MootDecideStore
 from dan.runtime.doors.decide_store_for import decide_store_for
-from dan.scheduler.moot_call import moot_call
+
+
+EMPTY = b'{"result":{"structuredContent":{"data":{"facts":[]}}}}'
+OK = b'{"result":{"structuredContent":{"data":{}}}}'
+ACTIVE = b'{"result":{"structuredContent":{"data":{"facts":[{"fact_id":"1","subject":"lanes","predicate":"decided","object":"old","state":"active"}]}}}}'
+BOTH = b'{"result":{"structuredContent":{"data":{"facts":[{"fact_id":"1","subject":"lanes","predicate":"decided","object":"old","state":"active"},{"fact_id":"2","subject":"lanes","predicate":"decided","object":"cut","state":"active"}]}}}}'
+FILED = b'{"result":{"structuredContent":{"data":{"fact_id":"99999999-9999-4999-8999-999999999999","subject":"lanes","predicate":"decided","object":"cut"}}}}'
+NEW = b'{"result":{"structuredContent":{"data":{"facts":[{"fact_id":"99999999-9999-4999-8999-999999999999","subject":"lanes","predicate":"decided","object":"cut","state":"active"}]}}}}'
+SEARCH = ("moot_fact_search", {"subject": "lanes", "limit": 100})
+FILE = ("moot_file_fact", {"subject": "lanes", "predicate": "decided", "object": "cut"})
+RETIRE = ("moot_retire_fact", {"fact_id": "1", "reason": "superseded"})
+FULL_PAGE = json.dumps({"result": {"structuredContent": {"data": {"facts": [
+    {"fact_id": str(day), "subject": "lanes", "predicate": "decided", "object": f"day {day}", "state": "active",
+     "event_time": f"2026-{1 + day // 28:02d}-{1 + day % 28:02d}T00:00:00Z"}
+    for day in range(100)
+]}}}}).encode()
+MIXED = json.dumps({"result": {"structuredContent": {"data": {"facts": [
+    {"fact_id": "1", "subject": "lanes", "predicate": "decided", "object": "old", "state": "active"},
+    {"fact_id": "2", "subject": "lanes", "predicate": "milestone status codeteam-jj", "object": "M1 open",
+     "state": "active"},
+    {"fact_id": "3", "subject": "lanes-extra", "predicate": "decided", "object": "other", "state": "active"},
+]}}}}).encode()
+MIXED_MILESTONE_FILED = json.dumps({"result": {"structuredContent": {"data": {
+    "fact_id": "9", "subject": "lanes", "predicate": "milestone status codeteam-jj", "object": "M1 done"}}}}).encode()
+MIXED_MILESTONE_NEW = json.dumps({"result": {"structuredContent": {"data": {"facts": [
+    {"fact_id": "1", "subject": "lanes", "predicate": "decided", "object": "old", "state": "active"},
+    {"fact_id": "2", "subject": "lanes", "predicate": "milestone status codeteam-jj", "object": "M1 open",
+     "state": "active"},
+    {"fact_id": "9", "subject": "lanes", "predicate": "milestone status codeteam-jj", "object": "M1 done",
+     "state": "active"},
+]}}}}).encode()
+MIXED_DECISION_NEW = json.dumps({"result": {"structuredContent": {"data": {"facts": [
+    {"fact_id": "1", "subject": "lanes", "predicate": "decided", "object": "old", "state": "active"},
+    {"fact_id": "2", "subject": "lanes", "predicate": "milestone status codeteam-jj", "object": "M1 open",
+     "state": "active"},
+    {"fact_id": "3", "subject": "lanes-extra", "predicate": "decided", "object": "other", "state": "active"},
+    {"fact_id": "99999999-9999-4999-8999-999999999999", "subject": "lanes", "predicate": "decided",
+     "object": "cut", "state": "active"},
+]}}}}).encode()
 
 
 @pytest.mark.parametrize("entries, expected", [
@@ -80,7 +117,7 @@ def test_decide_store_for_selects_moot():
 
 @pytest.mark.parametrize("entry, response, expected, calls", [
     (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut runtime in two"),
-     b'{"result":{"structuredContent":{"data":{"facts":['
+     [(b'{"result":{"structuredContent":{"data":{"facts":['
      b'{"fact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","subject":"lanes",'
      b'"predicate":"decided","state":"active"},'
      b'{"fact_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","subject":"lanes",'
@@ -92,34 +129,77 @@ def test_decide_store_for_selects_moot():
      b'{"fact_id":"ffffffff-ffff-4fff-8fff-ffffffffffff","subject":"lanes",'
      b'"predicate":"milestone status other-team","state":"active"},'
      b'{"fact_id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","subject":"lanes",'
-     b'"predicate":"decision needed","state":"active"}]}}}}', True,
+     b'"predicate":"decision needed","state":"active"}]}}}}', 0),
+      (FILED.replace(b'"cut"', b'"cut runtime in two"'), 0),
+      (NEW.replace(b'"cut"', b'"cut runtime in two"'), 0), (OK, 0), (OK, 0)], True,
      [("moot_fact_search", {"subject": "lanes", "limit": 100}),
+      ("moot_file_fact", {"subject": "lanes", "predicate": "decided", "object": "cut runtime in two"}),
+      ("moot_fact_search", {"subject": "lanes", "limit": 100}),
       ("moot_retire_fact", {"fact_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "reason": "superseded"}),
-      ("moot_retire_fact", {"fact_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc", "reason": "superseded"}),
-      ("moot_file_fact", {"subject": "lanes", "predicate": "decided", "object": "cut runtime in two"})]),
+      ("moot_retire_fact", {"fact_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc", "reason": "superseded"})]),
     (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut runtime in two"),
-     b'{"result":{"structuredContent":{"data":{"facts":[]}}}}', True,
+     [(EMPTY, 0), (FILED.replace(b'"cut"', b'"cut runtime in two"'), 0),
+      (NEW.replace(b'"cut"', b'"cut runtime in two"'), 0)], True,
      [("moot_fact_search", {"subject": "lanes", "limit": 100}),
-      ("moot_file_fact", {"subject": "lanes", "predicate": "decided", "object": "cut runtime in two"})]),
+      ("moot_file_fact", {"subject": "lanes", "predicate": "decided", "object": "cut runtime in two"}),
+      ("moot_fact_search", {"subject": "lanes", "limit": 100})]),
     (DecideEntry("2026-12-17", "milestone status", "codeteam-jj", "M1", "done"),
-     b'{"result":{"structuredContent":{"data":{"facts":['
+     [(b'{"result":{"structuredContent":{"data":{"facts":['
      b'{"fact_id":"11111111-1111-4111-8111-111111111111","subject":"M1",'
-     b'"predicate":"milestone status codeteam-jj","state":"active"}]}}}}', True,
+     b'"predicate":"milestone status codeteam-jj","state":"active"}]}}}}', 0),
+      (FILED.replace(b'lanes', b'M1').replace(b'decided', b'milestone status codeteam-jj').replace(b'cut', b'done'), 0),
+      (NEW.replace(b'lanes', b'M1').replace(b'decided', b'milestone status codeteam-jj').replace(b'cut', b'done'), 0), (OK, 0)], True,
      [("moot_fact_search", {"subject": "M1", "limit": 100}),
-      ("moot_retire_fact", {"fact_id": "11111111-1111-4111-8111-111111111111", "reason": "superseded"}),
-      ("moot_file_fact", {"subject": "M1", "predicate": "milestone status codeteam-jj", "object": "done"})]),
+      ("moot_file_fact", {"subject": "M1", "predicate": "milestone status codeteam-jj", "object": "done"}),
+      ("moot_fact_search", {"subject": "M1", "limit": 100}),
+      ("moot_retire_fact", {"fact_id": "11111111-1111-4111-8111-111111111111", "reason": "superseded"})]),
     (DecideEntry("2026-12-17", "decision needed", "codeteam-jj", "lanes", "choose"),
-     b'{"result":{"isError":true}}', False,
+     b'{"result":{"isError":true}}', "search: no answer",
      [("moot_fact_search", {"subject": "lanes", "limit": 100})]),
-], ids=["retires-older", "new-subject", "milestone", "failure"])
-def test_moot_file(entry, response, expected, calls):
-    net = FakeNet(FakeClock())
-    net.route("POST", "http://127.0.0.1:4242", response)
-    assert MootDecideStore(net, "codeteam-jj", moot_call).file(entry) is expected
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(ACTIVE, 0), (FILED, 0), (NEW, 0), (OK, 61)], "retire: no answer",
+     [SEARCH, FILE, SEARCH, RETIRE]),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     FULL_PAGE, "search: full page; facts were not read in full", [SEARCH]),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(ACTIVE, 0), (OK, 61), (NEW, 0), (OK, 0)], True,
+     [SEARCH, FILE, SEARCH, RETIRE]),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(ACTIVE, 0), (OK, 61), (ACTIVE, 0)], "file: no answer",
+     [SEARCH, FILE, SEARCH]),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(ACTIVE, 0), (FILED, 0), (OK, 61)], "read-back: no answer",
+     [SEARCH, FILE, SEARCH]),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(ACTIVE, 0), (FILED, 0), (ACTIVE, 0)],
+     "read-back: filed fact 99999999-9999-4999-8999-999999999999 is not active",
+     [SEARCH, FILE, SEARCH]),
+    (DecideEntry("2026-12-17", "milestone status", "codeteam-jj", "lanes", "M1 done"),
+     [(MIXED, 0), (MIXED_MILESTONE_FILED, 0), (MIXED_MILESTONE_NEW, 0), (OK, 0), (OK, 0)], True,
+     [SEARCH,
+      ("moot_file_fact", {"subject": "lanes", "predicate": "milestone status codeteam-jj", "object": "M1 done"}),
+      SEARCH,
+      ("moot_retire_fact", {"fact_id": "2", "reason": "superseded"})]),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(MIXED, 0), (FILED, 0), (MIXED_DECISION_NEW, 0), (OK, 0), (OK, 0)], True,
+     [SEARCH, FILE, SEARCH, RETIRE]),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(BOTH, 0), (OK, 0), (OK, 0), (OK, 0)], True,
+     [SEARCH, RETIRE]),
+], ids=["retires-older", "new-subject", "milestone", "failure", "retire-no-answer", "full-page",
+        "slow-filing-landed", "filing-fails-keeps-old", "readback-timeout", "readback-missing",
+        "milestone-keeps-decision", "decision-keeps-others", "rerun-identical"])
+def test_moot_file(entry, response, expected, calls, moot_script):
+    net, call = moot_script(response)
+    result = MootDecideStore(net, "codeteam-jj", call).file(entry)
+    if expected is True:
+        assert result is True
+    else:
+        assert getattr(result, "text", None) == expected
     assert len(net.requests) == len(calls)
-    for (method, url, body, headers, timeout), (tool, arguments) in zip(net.requests, calls):
+    for (method, url, body, headers, timeout), call in zip(net.requests, calls):
         assert (method, url) == ("POST", "http://127.0.0.1:4242")
-        assert json.loads(body)["params"] == {"name": tool, "arguments": arguments}
+        assert json.loads(body)["params"] == {"name": call[0], "arguments": call[1]}
 
 
 @pytest.mark.parametrize("response, expected", [
@@ -138,12 +218,11 @@ def test_moot_file(entry, response, expected, calls):
       DecideEntry("2026-12-19", "decision needed", "codeteam-jj", "lanes", "choose")]),
     (b'{"result":{"isError":true}}', None),
     (None, None),
-], ids=["facts", "tool-error", "no-route"])
-def test_moot_entries(response, expected):
-    net = FakeNet(FakeClock())
-    if response is not None:
-        net.route("POST", "http://127.0.0.1:4242", response)
-    assert MootDecideStore(net, "codeteam-jj", moot_call).entries("lanes") == expected
+    (FULL_PAGE, None),
+], ids=["facts", "tool-error", "no-route", "full-page"])
+def test_moot_entries(response, expected, moot_script):
+    net, call = moot_script(response)
+    assert MootDecideStore(net, "codeteam-jj", call).entries("lanes") == expected
     assert len(net.requests) == 1
     method, url, body, headers, timeout = net.requests[0]
     assert (method, url) == ("POST", "http://127.0.0.1:4242")
