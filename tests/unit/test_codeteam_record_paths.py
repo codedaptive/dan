@@ -20,7 +20,8 @@ from dan.testsel.records import record_paths
      "(killed by SIGKILL, or its pid was reused)); record /p/.test-record-g.json", ["/p/.test-record-g.json"]),
     ("zone-test: REFUSED (exit 5); record /p/.test-record-h.json\n", ["/p/.test-record-h.json"]),
     ("zone-test: REFUSED: the type-check failed; fix it, then run again\n", []),
+    ("zone-test: NO TESTS (exit 0); record /p/.test-record-i.json\n", ["/p/.test-record-i.json"]),
 ], ids=["ordered-deduplicated", "not-summary", "killed-job", "adopted-job-unknown-exit", "slot-gone-parentheses",
-        "refused-record", "refused-guard-no-record"])
+        "refused-record", "refused-guard-no-record", "no-tests-record"])
 def test_record_paths(text, expected):
     assert record_paths(text) == expected
