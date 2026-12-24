@@ -91,6 +91,19 @@ event (argv[1]):
             refusals alone. Every lane
             session that reaches these checks is refused a command word the shell
             rewrites (check_command_word.py).
+            On a Jin team a live hand-step record can lift the direct-runner refusal.
+            The record is <worktree root>/team/hand-steps/<name>.toml, with string
+            folder, tool, reason and by fields and timezone-aware written and expires
+            datetimes; it is live when written <= now < expires and its interval is at
+            most four hours. The working folder and each absolute, ~ or .. path word,
+            including the program, must lie inside the record folder. The check reads
+            brace expansions, $HOME and CODETEAM_* expansions, attached short-option
+            paths, --option=value and pieces after comma, equals or colon. Relative
+            words without .. are not checked as paths, and short-option stripping only
+            removes leading letters, so not every attached path is recognized. A word it
+            cannot expand or one with a backtick cannot lift the refusal. An unreadable
+            parallel command is never lifted, nor may a subagent use the lift to run
+            make zone-test. Only the orchestrator seat may write these records.
             A lane session's `ccwuji` command is refused with --actor on a verb
             that writes (save, absorb, resolve), and when its verb is neither an agent verb
             (status, save, resolve, absorb) nor a read verb (log, stats, help); for zoned and walled lanes an agent verb is also refused in a folder that is
@@ -158,14 +171,50 @@ event (argv[1]):
             as filed (the pair parked while moot does not answer). First of
             all, a lane session starts `ccwuji snapshot` of its Wuji request or attempt folder,
             detached, and never waits for it (ccwuji_snapshot.py).
-  start     SessionStart (startup, resume, compact). The zone brief for a lane; for the
-            orchestrator and designer after a compaction, the product's charter.
+  start     SessionStart (startup, resume, compact). The zone brief, including the handoff
+            line, is also shown for a whole-repo lane. An unwalled whole-repo lane's
+            brief names the test route selected by route_for_tests and the main refusals;
+            its fence and subagent rule remain off. For the orchestrator and designer
+            after a compaction, show the product's charter.
   subagent  SubagentStart. The zone rule for every agent the lane starts.
   subagent-stop
             SubagentStop. For a lane session, starts `ccwuji snapshot` of the subagent's
             Wuji request or attempt folder, detached, as stop does; the folder is the cwd
             of the last record carrying one in agent_transcript_path (the hook's cwd is the
             parent session's). Prints nothing.
+
+The memory guard checks handoff files, other teams' ledgers, MOOT tool calls and editor
+Reads against seat memory access. An old `<home>/ledger/reports/handoff.md` is the
+caller's own when its home is the resolved parent of `CLAUDE_CODE_TMPDIR`. Another
+home belongs to a seat only when the team session named by the home folder has a
+matching resolved home; otherwise access is refused. The same own/team handoff table
+applies, with that seat as target: a team-role seat may read another seat's handoff,
+but may not write it. Subagents are narrowed by their agent type; a missing type or a
+raising access check refuses. Editor Read is checked; Grep is not. Shell read checks
+include redirects and option values, and refuse unresolved ledger words and patterns
+past the glob cap.
+
+MOOT names prefixed `mcp__moot_repo__` or `mcp__plugin_mootx01_memory__` use repo
+scope; `mcp__moot_central__` uses central scope. Recognized repo read tools ask for
+read; other repo tools and all central tools ask for read-write. Other MCP names pass.
+The start brief shows its questions line only when repo questions read is allowed.
+Hooks resolve the seat through `dan.ports.team_session_key`; the local team port uses
+`dan.team.team_hook.team_hook(files, manifest)`.
+
+The guard checks new files against the worktree's `layout.toml` before an editor
+creates them and after Bash, when new-against-base files outside the layout are
+quarantined and removed. Existing, base and ignored paths are skipped; a path outside
+both walls and layout gets the walls sentence. Tracked files are not restored for
+layout. Only the designer may write `layout.toml`, even when it does not yet exist;
+unresolved Bash words are refused to other seats when a layout exists. With no layout
+there is no layout check; invalid or unreadable layout and errors checking base or
+ignore rules fail open and are logged.
+
+A plain `rm` or `unlink` judges its final component without following it, resolving
+its parent as the kernel walks it. A link inside the walls may therefore be removed
+regardless of its target, except links to the guard allow-list file. Recursive removal,
+a trailing slash, a final `.` or `..`, other writes and packages-only checks retain
+their target-following judgment.
 
 Which paths a lane may edit (its zone, `owns`, other lanes' areas, the manifest's
 orchestrator_owns, reference docs in docs/reference, docs/_public/reference and
