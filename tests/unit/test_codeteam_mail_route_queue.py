@@ -77,6 +77,18 @@ def test_destination(env, old_hosts, expected):
     assert files.exists(old) == old_hosts
 
 
+@pytest.mark.parametrize('env, expected', [
+    pytest.param({'X_CODETEAM_MAIL_FORWARDED': '1'}, None, id='named-key-read'),
+    pytest.param({'CODETEAM_MAIL_FORWARDED': '1'}, 'omega', id='literal-key-unread'),
+])
+def test_forwarded_name(monkeypatch, env, expected):
+    monkeypatch.setattr('dan.team.mail_route.env_name', lambda key: f'X_{key}')
+    route, _, _, manifest, _ = _mail_route()
+    route.env = env
+    assert route.destination(manifest) == expected
+    assert remote_command({'program': 'p', 'args': []}).startswith('cd ~ && X_CODETEAM_MAIL_FORWARDED=1 ')
+
+
 _LINK_CASES = [
     pytest.param({'channel': 'general', 'sender': 'Orc-Moot', 'kind': 'NOTE',
                   'to': 'creator', 'text': 'hi'}, id='with-link'),
