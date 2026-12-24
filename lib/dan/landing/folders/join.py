@@ -131,11 +131,14 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                 rec["base"] = zone_before
             if cause := ports.not_joined(answer, tree, bookmark, zone_before, tip):
                 rec.pop("joined", None)
+                rec.pop("joined_tip", None)
                 team.save_wo(rec)
                 print(f"not-joined {wo}: {cause}; ccwuji status {answer.status}, conflicts {answer.conflicts}"
                       + (f", warning {answer.warning}" if answer.warning else "")
                       + f"; kept folder {tree}")
                 sys.exit(1)
+            if answer.status == "joined":
+                rec["joined_tip"] = git(ports, tree, "rev-parse", bookmark).stdout.strip()
             return answer
 
         try:
