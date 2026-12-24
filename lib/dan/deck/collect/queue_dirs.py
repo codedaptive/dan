@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 
+from dan.paths.env_name import env_name
 from dan.team.constants import CT_HOME
 
 
@@ -32,11 +33,11 @@ def _discovered(ports, manifests, home):
 
 def queue_dirs(ports, queue_dir, manifests, *, home=None):
     """[(label, folder)] of the build queue folders to read, in order. An explicit queue_dir (a path, or a list or
-    tuple of paths) gives exactly those; else $CODETEAM_QUEUE_DIR (one path, or several joined by os.pathsep) gives
+    tuple of paths) gives exactly those; else $CCDAN_QUEUE_DIR (one path, or several joined by os.pathsep) gives
     exactly those; else run/queue under home (default CT_HOME) comes first, then each manifest's (_discovered). The
     label is the checkout the folder sits in: <checkout>/run/queue gives <checkout>'s name. A leading ~ in a given or
-    $CODETEAM_QUEUE_DIR path is the user's home."""
-    env = ports.environ.get("CODETEAM_QUEUE_DIR")
+    $CCDAN_QUEUE_DIR path is the user's home."""
+    env = ports.environ.get(env_name("CODETEAM_QUEUE_DIR"))
     if queue_dir:
         given = queue_dir if isinstance(queue_dir, (list, tuple)) else [queue_dir]
         folders = [ports.expand(Path(p)) for p in given]

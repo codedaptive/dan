@@ -2,6 +2,8 @@
 from pathlib import Path
 
 from dan.paths.git import git_dir
+from dan.paths.new_stored_names import NEW_STORED
+from dan.paths.old_stored_names import OLD_STORED
 from .read_holder import read_holder
 
 
@@ -11,10 +13,14 @@ def read_warm(ports, worktree, alive_pids, now):
     gd = git_dir(ports.files, worktree)
     if not gd:
         return None
-    lock = Path(gd) / "codeteam-warm.lock"
-    try:
-        ports.files.info(lock)
-    except OSError:
+    for name in (NEW_STORED.warm_lock, OLD_STORED.warm_lock):
+        lock = Path(gd) / name
+        try:
+            ports.files.info(lock)
+            break
+        except OSError:
+            continue
+    else:
         return None
     holder = read_holder(ports, lock, alive_pids)
     if holder["state"] == "held":

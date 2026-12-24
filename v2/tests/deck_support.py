@@ -23,6 +23,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from dan.paths.env_name import env_name
+
 
 def write_jsonl(path, rows):
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -347,12 +349,8 @@ class CollectEndToEndCase(unittest.TestCase):
         return next(s for s in team["sessions"] if s["name"] == name)
 
 
-# The collect readers' fixtures: the build queue's files and environment, a table row's file, and assert_same.
-# The build queue's environment knobs; a queue test clears them (clear_queue_env) so the shell never leaks in.
-QUEUE_ENV = ("CODETEAM_QUEUE_DIR", "CODETEAM_QUEUE_CONF", "CODETEAM_BUILD_BUDGET", "CODETEAM_BUILDQ_STALE",
-             "CODETEAM_BUILDQ_LOAD_FILE")
-# queue.toml in the layout zone/docs/INTERFACE.md gives. budget, load_max and swap_max are top-level keys the deck
-# must ignore: the runner's state carries them, not the config.
+QUEUE_ENV = ("CODETEAM_QUEUE_DIR", "CODETEAM_QUEUE_CONF", env_name("CODETEAM_BUILD_BUDGET"), "CODETEAM_BUILDQ_STALE",
+             env_name("CODETEAM_BUILDQ_LOAD_FILE"))
 QUEUE_TOML = """budget = 6
 load_max = 36
 swap_max = 0.9
@@ -731,7 +729,8 @@ def home(tmp_path, monkeypatch):
     """HOME is tmp_path (so Path.home() is), with none of the deck's path variables set and the free-space probe
     answering 100 GiB."""
     monkeypatch.setenv("HOME", str(tmp_path))
-    for key in ("CODETEAM_QUEUE_DIR", "CODETEAM_QUEUE_CONF", "CLAUDE_METRICS_DIR", "CODETEAM_DECK_LOG"):
+    for key in ("CODETEAM_QUEUE_DIR", "CCDAN_QUEUE_DIR", "CODETEAM_QUEUE_CONF", "CCDAN_QUEUE_CONF", "CLAUDE_METRICS_DIR",
+                "CODETEAM_DECK_LOG", "CCDAN_DECK_LOG"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(loop_support, "volume_reading",
                         lambda *a, **k: 100.0)

@@ -41,6 +41,8 @@ class QueueRunnerTests(QueueReadCase):
             ("15 seconds is live by default", {"beat": NOW - 15}, {111}, {}, {**LIVE, "beat_age_s": 15}),
             ("CODETEAM_BUILDQ_STALE sets the age a beat may reach", {"beat": NOW - 15}, {111},
              {"CODETEAM_BUILDQ_STALE": "10"}, unread("stale", 15)),
+            ("the old stale setting is ignored", {"beat": NOW - 15}, {111},
+             {"CCDAN_BUILDQ_STALE": "10"}, {**LIVE, "beat_age_s": 15}),
             ("a pid not in alive_pids is stale even with a fresh beat", {}, {222}, {}, unread("stale", 5)),
             ("alive_pids None skips the pid test", {"pid": 4242}, None, {}, {**LIVE, "pid": 4242}),
             ("no runner file is none with nothing else", None, {111}, {},

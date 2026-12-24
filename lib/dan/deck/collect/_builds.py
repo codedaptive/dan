@@ -24,7 +24,7 @@ def _builds(ports, ctx, teams, ps):
 
 def _queues(ports, ctx):
     """Each folder of ctx.queue_dirs() that read_queue gives a row for (it holds a job or has a live runner), in
-    order, as {"label", **read_queue}. ctx.queue_conf (the caller's or $CODETEAM_QUEUE_CONF, ~ expanded)
+    order, as {"label", **read_queue}. ctx.queue_conf (the caller's or $CCDAN_QUEUE_CONF, ~ expanded)
     configures the first folder only; every other folder, and the first when no config is given, reads queue.toml
     in its own parent, since each runner reads its own."""
     queues = []
