@@ -14,12 +14,13 @@ from dan.landing.folders import join as joining, sets
 from dan.landing.land_files import SETS_FILE
 from dan.landing.shared.records import save_record
 from dan.model.errors import JjError, WujiRefused
+from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
 
 
 def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) -> tuple:
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_AUTHOR_NAME", "Test")
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")
