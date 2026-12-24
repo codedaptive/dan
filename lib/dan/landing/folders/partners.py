@@ -41,16 +41,21 @@ def join_base(ports: LandingPorts, base: str | None) -> dict:
     return {"base": base} if takes else {}
 
 
-def wuji_base(ports: LandingPorts, tree: Path | str) -> str | None:
-    """Return the base from Wuji status or warn once and leave the recorded values unchanged."""
+def wuji_base(ports: LandingPorts, tree: Path | str, *, settled: bool = False) -> str | None:
+    """Return the base from Wuji status or warn once and leave the recorded values unchanged.
+    With settled, a paused replay has no usable base."""
     try:
-        base = ports.history.codeteam_ccwuji(["status"], tree, actor=None).get("base")
+        answer = ports.history.codeteam_ccwuji(["status"], tree, actor=None)
     except ports.history.JjError as error:
         reason = " ".join(str(error).split()) or "ccwuji status failed"
     else:
-        if isinstance(base, str) and base.strip():
+        base = answer.get("base")
+        if settled and answer.get("outcome") == "paused":
+            reason = "ccwuji status reports a paused replay"
+        elif isinstance(base, str) and base.strip():
             return base.strip()
-        reason = "ccwuji status returned no base"
+        else:
+            reason = "ccwuji status returned no base"
     ports.emit(f"{tree}: base not recorded: {reason}", file=ports.stderr())
     return None
 

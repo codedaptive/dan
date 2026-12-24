@@ -13,7 +13,23 @@ from dan.fakes.files import FakeFiles
 from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.fakes.team import RequestTeam
+from dan.landing.documents.jobs import DocumentationJobs
 from dan.testing.landing_folders import folder_case
+
+
+ROOT = Path("/team")
+TIME = "1970-01-01T00:01:40Z"
+
+
+def documentation_jobs():
+    ports = folder_case()
+    ports.files.ensure_folder(ROOT)
+    ports.files.write_text(ROOT / "review.md", "FIX\n")
+    return DocumentationJobs(ports.files, ports.clock)
+
+
+def docs_landed_row(number, commit, squash, kind, job):
+    return {"id": number, "time": TIME, "commit": commit, "squash": squash, "kind": kind, "job": job}
 
 
 def assert_slot_command(command, slot, original, slot_class):

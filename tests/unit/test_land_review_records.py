@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 from dan.landing.approval.records import approval_record
 from dan.landing.bisect import probes, search
-from dan.landing.documents import names, queue, squash
+from dan.landing.documents import docs_land, names, queue, squash
 from dan.landing.folders.index import index_root, seed_folder
 from dan.landing.positions import guard
 from dan.model.process import Result
@@ -150,5 +150,5 @@ def isolate_jobs(monkeypatch):
     isolate(monkeypatch, probes, 'check_at', 'now', 'validation_rows')
     isolate(monkeypatch, search, 'validation_rows')
     isolate(monkeypatch, queue, 'git')
-    isolate(monkeypatch, squash, 'jj_failures', 'require_v55')
+    isolate(monkeypatch, docs_land, 'jj_failures', 'require_v55')
     isolate(monkeypatch, guard, 'git', 'now', 'save_record')

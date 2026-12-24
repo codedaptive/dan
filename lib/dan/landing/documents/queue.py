@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from dan.landing.documents.docs_seat_refusal import DOCS_SUBJECT
 from dan.landing.documents.squash import squash_source
 from dan.landing.shared.commands import GATE, REFUSED, die, git
 from dan.ports.landing import LandingPorts
@@ -22,16 +23,18 @@ def docs_seat_commit(ports: LandingPorts, folder: Path, commit: str) -> bool:
         ports.error(f"docs seat check of {commit[:12]} not read: {e}")
         return False
     subjects = log.splitlines()
-    return bool(subjects) and all(subject.startswith("docs: follow squash ") for subject in subjects)
+    return bool(subjects) and all(subject.startswith(DOCS_SUBJECT) for subject in subjects)
 
 
 def queue_docs_job(ports: LandingPorts, team: Team, rec: dict, target: str, row: dict, folder: Path) -> None:
     """Append the docs job of rec's squash, published at target, to the team's docs queue, unless the squash is the
-    docs seat's own commit (docs_seat_commit). A row with no wos means squash_wos could not read the squash's source
+    docs seat's own commit (docs_seat_commit), which is recorded as landed (record_docs_landed) at its review commit,
+    else target. A row with no wos means squash_wos could not read the squash's source
     commits and said so, so the job is queued without that check. The publish has moved base already, so it never
     raises: a failure is one stderr line."""
     try:
         if "wos" in row and docs_seat_commit(ports, folder, rec["commit"]):
+            ports.docs_queue().record_docs_landed(team.root, rec["change_id"], rec.get("review_commit", target))
             return
         ports.docs_queue().append_docs_job(team.root, rec["change_id"], target, row.get("wos", []), rec["changed"])
     except Exception as e:

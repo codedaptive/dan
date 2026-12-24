@@ -6,6 +6,7 @@ from contextlib import nullcontext
 import dan.landing.approval.storage as approval_storage
 import dan.landing.landing.membership as landing_membership
 import dan.landing.moves.paused as moves_paused
+from dan.landing.approval.refuse_rework_on_integration import refuse_rework_on_integration
 from dan.landing.checks.refuse_squash_layout import refuse_squash_layout
 from dan.landing.docs_pass.versions import DOC_LEVEL, LEVELS
 from dan.landing.folders.guards import jj_failures, require_v55
@@ -26,6 +27,8 @@ def cmd_squash(ports: LandingPorts, team, a):
     conflicted squash is made), or because the zone stays paused (exit_on_paused: after-publish left its replay onto
     origin conflicted, and a pause on receipt files only was not settled), naming its folder (and files, as status
     reads them); exit 1 for a layout violation or any other ccwuji refusal.
+    Exit 5 before rework while the squash is on integration and unpublished, naming the zone, change ID and landing
+    (SPEC v5.5 §7 step 1).
     A zone a landing set holds squashes its own changes as any zone does (SPEC v5.5 §17 step 5). The message a first
     squash writes carries the Doc-Level lines of
     the commits it replaces (origin..zone/<zone>, read once under the lock), one per document at its highest level
@@ -58,6 +61,7 @@ def cmd_squash(ports: LandingPorts, team, a):
         )
         try:
             if change := ports.history.squash_out(team.repo, folder, origin, key):
+                refuse_rework_on_integration(ports, team, a.zone, change)
                 approved = approval_storage.approved_commit(ports, team, a.zone)
                 relabel = {"message": with_doc_levels(a.message, members, changed)} if a.message else {}
                 made = ports.history.rework(team.repo, folder, origin, key, lock=lambda path: nullcontext(), **relabel)

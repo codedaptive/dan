@@ -23,6 +23,8 @@ from landing_cases import memory
     (["m", "squash", "z", "--fixes", "a", "--fixes", "b", "-m", "m"], "squash", "fixes", ["a", "b"]),
     (["m", "recheck-run"], "recheck-run", "once", False),
     (["m", "recheck-run", "--once"], "recheck-run", "once", True),
+    pytest.param(["m", "docs-land", "WO", "--job", "7"], "docs-land", "job", 7, id="docs-land-job"),
+    pytest.param(["m", "docs-land", "WO"], "docs-land", "job", None, id="docs-land-no-job"),
     (["<manifest>", "wo-cut", "tooling", "X", "--paths", "tools", "--paths", "tools/AGENTS.md",
       "--paths", "scripts/repo_sync"], "wo-cut", "paths", ["tools", "tools/AGENTS.md", "scripts/repo_sync"]),
     (["<manifest>", "migrate", "adopt", "--only", "lane", "--only", "exchange"],

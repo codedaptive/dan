@@ -5,9 +5,9 @@
 - A landing lock is released even on exceptions — tests/unit/test_landing_workspace.py::test_lock_closes
 - Nested package selection honors unit skips and leaves integration enabled — tests/unit/test_landing_roots.py::test_owned_folders_select_outer_packages_and_honor_unit_skips
 - A skipped check fails when its zone holds integration tests — tests/unit/test_landing_stage_boundaries.py::test_skipped_check_fails_only_for_integration_tests
-- Integration selects both the Swift package and its Rust crate — tests/unit/test_landing_roots.py::test_kit_integration_selects_swift_and_rust
+- Integration selects both the Swift package and its Rust crate — zone/tests/integration/test_land_kit_roots.py::test_lattice_roots_per_landing_path
 - Only the requested whole-tree lane supplies the test command — tests/unit/test_landing_roots.py::test_whole_tree_lane_uses_only_requested_command
-- Configured Jin checks take precedence over lane commands — tests/unit/test_landing_jin_selection.py::test_check_ids_supersede_lane_commands
+- Configured Jin checks take precedence over lane commands
 - The checked-out lab base advances by fast-forward only — tests/unit/test_landing_review_boundaries.py::test_checked_out_lab_base_moves_by_fast_forward_only
 - A skipped step leaves the other step’s verdict in force — tests/unit/test_landing_jobs.py::test_skipped_step_leaves_other_verdict_in_force
 - Read both single and batch landing members — tests/unit/test_landing_membership.py::test_landing_members
@@ -16,4 +16,4 @@
 - Distinguish a reworked approval from an already published one — tests/unit/test_landing_publish_moves.py::test_unapproved_members
 - Conflicting batch arguments stop the request — tests/unit/test_landing_batch_decisions.py::test_conflicting_batch_arguments
 - A move during admission restores the prior landing record — tests/unit/test_landing_transitions.py::test_move_during_admission_restores_record
-- Names removed from generated receipts cannot implicate a squash — tests/unit/test_g7_attribution.py::test_removed_name_in_a_receipt_is_not_a_source_removal
+- Names removed from generated receipts cannot implicate a squash

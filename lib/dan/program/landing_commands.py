@@ -13,12 +13,12 @@ from dan.landing.checks.command import cmd_tool_check
 from dan.landing.checks.g7 import cmd_g7_run
 from dan.landing.checks.layout_drift import cmd_layout
 from dan.landing.checks.slots import cmd_g7_check
+from dan.landing.documents.docs_land import cmd_docs_land
 from dan.landing.documents.queue import (
     cmd_docs_done,
     cmd_docs_next,
     cmd_docs_review_count,
 )
-from dan.landing.documents.squash import cmd_docs_land
 from dan.landing.findings.counts import cmd_findings_count
 from dan.landing.findings.store import rekind_finding
 from dan.landing.folders.command import cmd_folder_widen

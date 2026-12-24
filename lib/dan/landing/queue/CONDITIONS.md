@@ -1,5 +1,5 @@
 - Work orders respect lane walls, reference document ownership, shared locks and package boundaries — tests/unit/test_land_queue_walls.py::test_check_work_order_lockfiles
-- G1 permits only eligible committed receipt removals and accepted receipt lists — tests/unit/test_land_queue_walls.py::test_g1_outside_walls_receipt_removal
+- G1 permits only eligible committed receipt removals and accepted receipt lists
 - The carried-commit check precedes any member check — tests/unit/test_land_queue_carried.py::test_a_set_that_carries_commits_is_refused_before_any_member_is_checked
 - A base merge reruns units only for relevant non-document changes — tests/unit/test_land_queue_merge.py::test_merge_checked_base
 - Unit evidence uses every requested key at the current commit — tests/unit/test_land_queue_evidence.py::test_current_units_passes_each_key_at_head
@@ -30,8 +30,8 @@
 - The stamp exemption requires every recorded marker — tests/unit/test_land_queue_walls.py::test_stamp_cut_requires_all_three_marks
 - The stamp exemption covers only the named documents — tests/unit/test_land_queue_walls.py::test_stamp_exemption_stops_at_recorded_documents
 - Generated output needs its input and must respect ownership — tests/unit/test_land_queue_walls.py::test_generated_output_requires_input_and_respects_owner
-- Only accepted receipts and named lists cross the lane boundary — tests/unit/test_land_queue_walls.py::test_receipt_crossing_uses_only_the_accepted_record_and_named_lists
-- Stage 2 uses the reached zone’s unit checks — tests/unit/test_landing_jin_selection.py::test_record_and_stage_use_the_reached_zone_units
+- Only accepted receipts and named lists cross the lane boundary
+- Stage 2 uses the reached zone’s unit checks
 - Affected zones receive one interface notice per change — tests/unit/test_landing_review_boundaries.py::test_api_notices_go_once_to_affected_zone_and_replace_fixes
 - Git-only actions reject v5.5 request folders before doing work — tests/unit/test_landing_request_guards.py::test_git_operations_refuse_workspaces_before_work
 - Retiring a Git order saves its reason before removing the live record — tests/unit/test_landing_interrupted_work.py::test_retirement_saves_before_removing_live_record

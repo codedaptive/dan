@@ -57,11 +57,14 @@ def test_docs_publish_skips_own_work_and_preserves_request_order(monkeypatch):
     monkeypatch.setattr(queue, "docs_seat_commit", own)
     for name, row in [("first", {"wos": ["b", "a"]}), ("docs", {"wos": ["d"]}), ("last", {})]:
         rec = dict(change_id=name, commit=name, changed=[name + ".py"])
+        if name == "docs":
+            rec["review_commit"] = "review"
         queue.queue_docs_job(ports, team, rec, "target", row, team.root)
     assert docs.append_docs_job.call_args_list == [
         call(team.root, "first", "target", ["b", "a"], ["first.py"]),
         call(team.root, "last", "target", [], ["last.py"]),
     ]
+    assert docs.record_docs_landed.call_args_list == [call(team.root, "docs", "review")]
     assert own.call_count == 2
 
 

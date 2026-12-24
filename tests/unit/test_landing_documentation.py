@@ -1,9 +1,15 @@
 # codechi:test zit
 """Document policy and squash trailers, independent of the landing entry."""
 
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import Mock, call
+
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.approval.squash import with_doc_levels
+from dan.landing.documents import docs_land
+from dan.landing.documents.docs_land import cmd_docs_land
 from dan.landing.landing.documentation import code_read_docs, doc_fix_crew_docs, doc_fix_crew_refusal
 from dan.testing.landing_folders import folder_case
 
@@ -238,3 +244,38 @@ def test_review_job(landing_case, verdict):
         assert jobs.record_docs_review(team.root, "tip", path) == (1 if verdict == "FIX" else None)
         item = jobs.docs_next(team.root)
         assert (item["kind"] == "fix" and item["report"] == str(path)) if verdict == "FIX" else item is None
+
+
+@pytest.mark.parametrize("note_fails", [False, True], ids=["noted-before-approval", "note-fails"])
+def test_cmd_docs_land_notes_job(landing_case, monkeypatch, note_fails):
+    ports, team = landing_case
+    team.save_wo({"wo": "docs-follow-107", "zone": "orc"})
+    ports.workflow = SimpleNamespace(
+        zit_lock=Mock(return_value=nullcontext()),
+        codeteam_ccwuji=Mock(return_value={"change_id": "change-1", "commit": "commit-1"}),
+    )
+    ports.commit_header = Mock(return_value=(["base", "source"], []))
+    ports.history_git = Mock(side_effect=[SimpleNamespace(stdout=""), SimpleNamespace(stdout="docs: follow squash x\n")])
+    ports.output, ports.error = Mock(), Mock()
+    docs = Mock()
+    ports.docs_queue = Mock(return_value=docs)
+    approve = Mock()
+    monkeypatch.setattr(docs_land, "docs_seat_refusal", Mock(return_value=None))
+    monkeypatch.setattr(docs_land, "approve_docs_seat", approve)
+    events = Mock()
+    events.attach_mock(docs.note_docs_land, "note")
+    events.attach_mock(approve, "approve")
+    if note_fails:
+        docs.note_docs_land.side_effect = RuntimeError("note failed")
+
+    cmd_docs_land(ports, team, SimpleNamespace(wo="docs-follow-107", job=7))
+
+    assert docs.note_docs_land.call_args_list == [call(team.root, "change-1", 7)]
+    assert [entry[0] for entry in events.mock_calls] == ["note", "approve"]
+    approve.assert_called_once()
+    if note_fails:
+        ports.error.assert_called_once()
+        assert "note failed" in ports.error.call_args.args[0]
+        assert len(ports.error.call_args.args[0].splitlines()) == 1
+    else:
+        ports.error.assert_not_called()

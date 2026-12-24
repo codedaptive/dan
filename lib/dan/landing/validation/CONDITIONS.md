@@ -8,7 +8,7 @@
 - Installation and a validation run hold the clone lock and release it on failure — tests/unit/test_landing_validation_replay.py::test_clone_lock_covers_work_and_releases_on_error
 - The remote disk floor respects the tier and its keep list — tests/unit/test_landing_validation_replay.py::test_disk_floor_preserves_keep_list
 - Slow-site history survives a survey that did not rebuild the site — tests/unit/test_landing_validation_survey.py::test_seen_sites_carry_from_survey_to_survey
-- An unreadable level prevents both Jin runs and each run uses its own group — tests/unit/test_landing_validation_ccjin.py::test_both_status_reads_precede_any_run_and_each_level_has_its_group
+- An unreadable level prevents both Jin runs and each run uses its own group
 - A hung local suite retains its suite row and keeps its log on failed files — tests/unit/test_landing_validation_failures.py::test_local_hung_log_adds_log_to_suite_and_files_not_passes
 - Failure sorting precedes recording and load failures are excluded from findings — tests/unit/test_landing_validation_tick.py::test_validate_one_sorts_before_recording_and_excludes_load_findings
 - A validation request names its recipient and version-specific fix command — tests/unit/test_landing_validation_requests.py::test_validation_request_tokens
@@ -28,8 +28,8 @@
 - Loop restart waits for the old lock and continues past a stuck team — tests/unit/test_landing_validation_loops.py::test_restart_loops_lock_timeout_logs_note_and_continues
 - A dirty live checkout reports the restarts it owes — tests/unit/test_landing_recovery.py::test_dirty_checkout_reports_owed_restarts
 - A manual bisect confirms the culprit without writing validation rows — tests/unit/test_landing_validation_replay.py::test_bisect_confirms_without_recording_validation
-- Jin checks only the levels that ran and rejects unreadable status — tests/unit/test_landing_validation_gates.py::test_status_reads_only_run_levels_and_rejects_bad_evidence
-- Only selected runs hold a changed receipt set under the landing lock — tests/unit/test_landing_validation_gates.py::test_only_selected_runs_hold_changed_receipts_under_lock
+- Jin checks only the levels that ran and rejects unreadable status
+- Only selected runs hold a changed receipt set under the landing lock
 - Unsafe promotions fail before recording intent — tests/unit/test_landing_validation_gates.py::test_promotion_refuses_before_writing_intent
 - An already promoted commit leaves no new intent — tests/unit/test_landing_validation_gates.py::test_already_promoted_has_no_side_effects
 - Stamp failure reports the debt without blocking promotion — tests/unit/test_landing_validation_gates.py::test_stamp_failure_leaves_documents_owed
@@ -37,7 +37,7 @@
 - Pending restarts allow stage admission — tests/unit/test_landing_validation_gates.py::test_pending_restart_does_not_block_admission
 - Host reservations use the manifest owner and current time — tests/unit/test_landing_validation_gates.py::test_reservation_uses_manifest_owner_and_fake_clock
 - Incomplete validations retry once — tests/unit/test_landing_validation_decisions.py::test_unfinished_run_retries_once_and_keeps_final_verdict
-- Remote validation uses the configured suite without local receipts — tests/unit/test_landing_validation_decisions.py::test_remote_jin_uses_tier_suite_without_local_receipts
+- Remote validation uses the configured suite without local receipts
 - The local fingerprint hashes a merged stream of tool output and diagnostics — tests/unit/test_landing_validation_tier.py::test_local_toolchain_hash_includes_merged_diagnostics
 - A new local clone receives the check script atomically — tests/unit/test_landing_validation_install.py::test_missing_local_clone_installs_check_atomically
 - The installed script removes bytecode and preserves configured inputs and build outputs — tests/unit/test_landing_validation_install.py::test_installed_check_cleans_bytecode_but_keeps_inputs_and_builds

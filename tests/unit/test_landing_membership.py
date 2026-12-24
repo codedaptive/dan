@@ -5,7 +5,7 @@ import pytest
 from dan.fakes.index_backup import MemoryBackup
 from dan.fakes.team import RequestTeam
 from dan.landing.landing.attribution import function_ranges, missing_name, squash_hunks
-from dan.landing.landing.membership import landing_members
+from dan.landing.landing.membership import landed_member, landing_members
 from dan.landing.moves.publish import folderless_failures
 from dan.testing.landing_folders import folder_case
 
@@ -23,6 +23,24 @@ from dan.testing.landing_folders import folder_case
 )
 def test_landing_members(record, expected):
     assert landing_members(record) == expected
+
+
+@pytest.mark.parametrize(
+    "record, change_id, published, expected",
+    [
+        pytest.param({"change_id": "A", "zone": "app"}, "A", set(),
+                     {"change_id": "A", "zone": "app"}, id="single-unpublished"),
+        pytest.param({"batch": [{"change_id": "A"}, {"change_id": "B", "zone": "web"}]},
+                     "B", set(), {"change_id": "B", "zone": "web"}, id="batch-second"),
+        pytest.param({"change_id": "A"}, "A", {"A"}, None, id="single-published"),
+        pytest.param({"batch": [{"change_id": "A"}, {"change_id": "B"}]},
+                     "B", {"B"}, None, id="batch-published"),
+        pytest.param({"batch": [{"change_id": "A"}, {"change_id": "B"}]},
+                     "C", set(), None, id="absent"),
+    ],
+)
+def test_landed_member(record, change_id, published, expected):
+    assert landed_member(record, change_id, published) == expected
 
 
 @pytest.mark.parametrize(

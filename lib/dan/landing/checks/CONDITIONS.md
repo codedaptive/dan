@@ -8,16 +8,16 @@
 - Continue a partial Jin 2 proof at most once — tests/unit/test_landing_proof.py::test_gate_repeats_exit_5
 - Send an unreadable proof to creator and stop — tests/unit/test_landing_proof.py::test_gate_exit_4_notifies_creator_with_readable_refusal
 - Bind G7 result IDs to the tested integration tip — tests/unit/test_landing_publication_proof.py::test_g7_saves_only_the_tested_tip_and_ids
-- Match legacy covers at the path boundary — tests/unit/test_landing_membership.py::test_in_cover
+- Match legacy covers at the path boundary
 - A failed proof leaves result IDs without a passing marker — tests/unit/test_landing_publication_proof.py::test_failed_g7_keeps_ids_without_a_passing_marker
-- Jin 1 combines resolved covers with working directories and declared inputs — tests/unit/test_jin_request_inputs.py::test_declaration_adds_run_paths_to_resolved_covers
-- A nested cover intersects a sparse zone folder even on a narrower cut — tests/unit/test_jin_request_inputs.py::test_sparse_inputs_follow_the_checked_revision
-- Named checks retain their declared inputs when the inventory is unavailable — tests/unit/test_jin_request_inputs.py::test_lane_ids_and_toml_work_without_inventory
-- A missing nested check file is read from the checked commit — tests/unit/test_jin_request_inputs.py::test_checkout_recovers_omitted_nested_declaration
-- Restore only the integration tip’s tracked and untracked Jin output — tests/unit/test_g7_attribution.py::test_restore_only_root_receipts
-- Each trial starts and ends with its committed receipts even on interruption — tests/unit/test_g7_attribution.py::test_trial_restores_its_own_tip_even_on_interruption
-- The base comparison leaves a clean tree for the next landing — tests/unit/test_g7_attribution.py::test_base_run_cleans_before_the_batch_is_reassembled
-- A receipt written by one trial cannot block later remove-one comparisons — tests/unit/test_g7_attribution.py::test_one_out_reports_every_squash_after_jin_writes
-- A receipt-only remainder is backed out without a G7 trial — tests/unit/test_g7_attribution.py::test_receipt_only_remainder_is_backed_out_without_a_trial
-- Root receipts alone never select a squash for attribution — tests/unit/test_g7_attribution.py::test_receipts_never_put_a_squash_in_cover
+- Jin 1 combines resolved covers with working directories and declared inputs
+- A nested cover intersects a sparse zone folder even on a narrower cut
+- Named checks retain their declared inputs when the inventory is unavailable
+- A missing nested check file is read from the checked commit
+- Restore only the integration tip’s tracked and untracked Jin output
+- Each trial starts and ends with its committed receipts even on interruption
+- The base comparison leaves a clean tree for the next landing
+- A receipt written by one trial cannot block later remove-one comparisons
+- A receipt-only remainder is backed out without a G7 trial
+- Root receipts alone never select a squash for attribution
 - A relanding must match member order and all files outside the receipt directories — tests/unit/test_g7_attribution.py::test_reland_compares_work_only

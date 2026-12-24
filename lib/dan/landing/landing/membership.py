@@ -9,9 +9,8 @@ import dan.landing.landing.documentation as landing_documentation
 import dan.landing.moves.locks as moves_locks
 from dan.landing.approval.records import approval_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
-from dan.landing.land_files import (
-    INTEGRATION_FOLDER,
-)
+from dan.landing.documents.docs_seat_refusal import docs_seat_refusal
+from dan.landing.land_files import INTEGRATION_FOLDER
 from dan.landing.reach.dependencies import reach
 from dan.landing.reach.paths import changed_files
 from dan.landing.records.notices import ready_to_builder
@@ -26,27 +25,22 @@ def squash_member_subjects(ports: LandingPorts, team: Team, origin: str, key: st
     return ports.history_git(["log", "--format=%s", f"{origin}..{key}"], team.repo).stdout.splitlines()
 
 
-DOCS_SUBJECT = "docs: follow squash "
-
-
 def docs_seat_squash(ports: LandingPorts, team: Team, zone: str, subjects: list[str], made) -> bool:
-    """Approve the zone's squash made (SPEC v5.5 §26 step 3) when its members' subjects are all docs-seat commits, it
-    is comment-only and it would merge onto integration cleanly: save the approval as "docs-seat" under the approvals
-    lock, print it and send the builder READY to land it now. True when it approved."""
+    """Approve an eligible docs squash and send the builder READY (SPEC v5.5 §26 step 3)."""
+    if docs_seat_refusal(ports, team, subjects, made) is not None:
+        return False
+    approve_docs_seat(ports, team, zone, made)
+    return True
+
+
+def approve_docs_seat(ports: LandingPorts, team: Team, zone: str, made) -> None:
     commit = made.commit_id
-    if not subjects or not all(subject.startswith(DOCS_SUBJECT) for subject in subjects):
-        return False
-    if not landing_documentation.comment_only_squash(ports, team, commit):
-        return False
-    if not ports.history.would_merge(team.repo, team.integration, commit, f"would-merge check {made.change_id}").clean:
-        return False
     with moves_locks.approvals_lock(ports, team):
         approval_storage.save_approval(
             ports, team, zone, commit, "docs-seat", approval_storage.approved_commit(ports, team, zone)
         )
     ports.emit(f"approved {made.change_id} {commit} by the landing tool (docs, no review)")
     ready_to_builder(team, zone, made.change_id, commit, "it crosses no zone: land it now")
-    return True
 
 
 def carry_squash_approval(ports: LandingPorts, team: Team, zone: str, made, approved: str | None) -> None:
@@ -123,3 +117,10 @@ def landing_members(rec: dict) -> list[dict]:
     """The landings a waiting record holds, in approval order: a batch record's "batch" members (SPEC v5.5 §8), or
     the record itself when one squash landed."""
     return rec["batch"] if "batch" in rec else [rec]
+
+
+def landed_member(rec: dict, change_id: str, published: set[str] | frozenset[str] = frozenset()) -> dict | None:
+    """The waiting member with this change ID, unless it has already published."""
+    if change_id in published:
+        return None
+    return next((m for m in landing_members(rec) if m["change_id"] == change_id), None)

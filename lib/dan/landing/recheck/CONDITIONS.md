@@ -17,7 +17,7 @@
 - Idle and halted runs preserve the recheck journal — tests/unit/test_land_queue_journal.py::test_halted_and_empty_runners_leave_pending_rows_untouched
 - Retain failing logs with the test names — tests/unit/test_land_recheck_logs.py::test_failed_recheck_keeps_only_failing_output_and_named_tests
 - A single refusal shared by several zones opens one finding for the orchestrator — tests/unit/test_landing_batch_refusals.py::test_recheck_refusals
-- Recheck selects only covered integration steps — tests/unit/test_landing_jin_selection.py::test_recheck_uses_only_covered_integration_steps
-- Keep the outcome reported by Jin — tests/unit/test_landing_jin_selection.py::test_recheck_keeps_jin_outcome_without_second_judge
+- Recheck selects only covered integration steps
+- Keep the outcome reported by Jin
 - Prove a queued integration before returning an empty step list — tests/unit/test_landing_recheck_proof.py::test_queue_requires_proof_before_returning_empty_steps
 - Route live recheck failures without writing per-test logs — tests/unit/test_landing_recheck_proof.py::test_recheck_routes_live_failures_without_a_run_log

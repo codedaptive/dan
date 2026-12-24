@@ -5,6 +5,7 @@ import dan.landing.approval.verify as approval_verify
 import dan.landing.landing.integration as landing_integration
 import dan.landing.landing.membership as landing_membership
 import dan.landing.moves.locks as moves_locks
+from dan.landing.approval.landed_rerecord import landed_rerecord
 from dan.landing.approval.records import approval_record, fix_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
 from dan.landing.folders.guards import jj_failures, require_v55
@@ -16,8 +17,10 @@ from dan.ports.team import LandingTeam as Team
 
 def cmd_approve(ports: LandingPorts, team, a):
     """Record the approval of a zone's squash out at the commit its reviewer read (SPEC v5.5 §7.3-7.4). a.change (a
-    change ID or a commit) is resolved once, to its change ID, which only the printed lines use, and its current
-    commit, whose zone (zone_at_commit) the approval is saved under. With --with-fix REQUEST, run before the fold of
+    change ID or a commit) is resolved once to its change ID and current commit, whose zone (zone_at_commit) the
+    approval is saved under. While on integration, exit 5 on any path for a different patch. An explicit approval
+    at another commit with the same patch keeps the landed approval for G8's re-read (SPEC v5.5 §7 step 1,
+    §8 step 4). With --with-fix REQUEST, run before the fold of
     Kong's fix request REQUEST into the squash: the approval sits at the reviewed commit and records the request's
     name, tip and diff from its start commit (_approve_with_fix). Without a commit, re-record the approval at the current commit when rerecord_approval keeps
     it; exit 3 when it changed, or when the current commit was made before the approval or their order cannot be shown.
@@ -28,6 +31,7 @@ def cmd_approve(ports: LandingPorts, team, a):
         change_id, current = ports.history.resolve_revision(team.repo, a.change)
         zone = landing_integration.zone_at_commit(ports, team, current, f"approve {a.change}")
         previous = approval_storage.approved_commit(ports, team, zone, current)
+        landed_commit = landed_rerecord(ports, team, a.change, change_id, current)
         if getattr(a, "with_fix", None):
             _approve_with_fix(ports, team, a, change_id, zone, current, previous)
             return
@@ -37,7 +41,10 @@ def cmd_approve(ports: LandingPorts, team, a):
         if a.commit != current:
             die(ports, f"approve {a.change}: it is at {current}, not {a.commit}; review it again")
         with moves_locks.approvals_lock(ports, team):
-            approval_storage.save_approval(ports, team, zone, current, "review", previous)
+            if landed_commit is not None:
+                save_kept_approval(ports, team, zone, change_id, current, ("re-record", landed_commit), previous)
+            else:
+                approval_storage.save_approval(ports, team, zone, current, "review", previous)
         ports.emit(f"approved {change_id} {current}")
         ready_to_builder(team, zone, change_id, current, landing_membership.landing_when(ports, team, zone, current))
 

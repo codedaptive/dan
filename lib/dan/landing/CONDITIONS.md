@@ -2,7 +2,7 @@
 - A plan dispatches without creating a team directory — tests/unit/test_landing_jobs.py::test_plan_dispatch_is_read_only
 
 - The command table matches every verb in the landing parser — tests/program/test_land_namespace.py::test_land_namespace
-- A G4 receipts-only commit writes the exact bytes and passes its paths to Wuji — tests/program/test_land_folders.py::test_g4_replay_and_commit
+- A G4 receipts-only commit writes the exact bytes and passes its paths to Wuji
 - A paused join names the folder and conflicted paths and exits 2 — tests/program/test_land_folders.py::test_join_paused_output
 - Resolve every workflow operation used by the landing modules — tests/program/test_land_history.py::test_land_history_names
 - Tool checks preserve exit codes, universal newlines and strict decoding — tests/unit/test_land_review_records.py::test_command_text_preserves_newlines_exit_and_decoding_errors

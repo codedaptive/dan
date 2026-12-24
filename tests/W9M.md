@@ -21,7 +21,7 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 - `tests/unit/land-v55-doc_fix_crew_docs.py` → `tests/unit/test_landing_documentation.py::test_doc_fix_crew_docs`
 - `tests/unit/land-v55-doc_fix_crew_refusal.py` → `tests/unit/test_landing_documentation.py::test_crew_refusal_gives_fix_forward_instructions_and_lists_paths`
 - `tests/unit/land-v55-drain-check.py` → `tests/unit/test_landing_batch_decisions.py::test_drain_json`
-- `tests/unit/land-v55-fail_batch.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_set_cover`, `tests/unit/test_landing_transitions.py::test_base_run_preserves_sets`
+- `tests/unit/land-v55-fail_batch.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_includes_set_partners`, `tests/unit/test_landing_transitions.py::test_base_run_preserves_sets`
 - `tests/unit/land-v55-failing_test_callees.py` → `tests/unit/test_landing_batch_decisions.py::test_callee_completeness`
 - `tests/unit/land-v55-folder-tm-unit.py` → `tests/unit/test_landing_batch_decisions.py::test_integration_folder`
 - `tests/unit/land-v55-g7_commands.py` → `tests/unit/test_landing_transitions.py::test_printed_integration_block`, `tests/unit/test_landing_transitions.py::test_check_includes_dependent_zones`
@@ -59,9 +59,9 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 - `zone/tests/integration/land-v55-approved-squash-kept-on-move-real.py` → `tests/unit/test_landing_transitions.py::test_moved_squash_review`
 - `zone/tests/integration/land-v55-batch-publish-moves-real.py` → `tests/unit/test_landing_transitions.py::test_published_batch_moves_once`
 - `zone/tests/integration/land-v55-carry-approval.py` → `tests/unit/test_landing_transitions.py::test_approval_rechecked_under_lock`, `tests/unit/test_landing_transitions.py::test_docs_seat_approval`
-- `zone/tests/integration/land-v55-ccwuji-back-out-real.py` → `tests/unit/test_landing_transitions.py::test_started_batch_cannot_back_out`, `tests/unit/test_landing_transitions.py::test_back_out_requires_one_reason_per_hold`
+- `zone/tests/integration/land-v55-ccwuji-back-out-real.py` → `tests/unit/test_landing_backout.py::test_back_out_refused_only_by_live_g7`, `tests/unit/test_landing_transitions.py::test_back_out_requires_one_reason_per_hold`
 - `zone/tests/integration/land-v55-ccwuji-finish-published-real.py` → `tests/unit/test_landing_publish_moves.py::test_resumed_publication_is_idempotent`, `tests/unit/test_landing_publish_moves.py::test_unfinished_member_keeps_exact_proof`
-- `zone/tests/integration/land-v55-ccwuji-g6-receipts-real.py` → `tests/unit/test_landing_batch_decisions.py::test_receipt_conflicts`
+- `zone/tests/integration/land-v55-ccwuji-g6-receipts-real.py` →
 - `zone/tests/integration/land-v55-ccwuji-integration-move-real.py` → `tests/unit/test_landing_transitions.py::test_move_during_admission_restores_record`
 - `zone/tests/integration/land-v55-ccwuji-kong-fold-real.py` → `tests/unit/test_landing_review_commands.py::test_fix_requires_current_review`, `tests/unit/test_landing_review_commands.py::test_fold_refusal`
 - `zone/tests/integration/land-v55-ccwuji-rework-after-land-real.py` → `tests/unit/test_landing_publish_moves.py::test_unapproved_members`
@@ -69,7 +69,7 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 - `zone/tests/integration/land-v55-ccwuji-sets-landing-real.py` → `tests/unit/test_landing_batch_decisions.py::test_queue_set_at_last_approval`
 - `zone/tests/integration/land-v55-ccwuji-sets-real.py` → `tests/unit/test_landing_transitions.py::test_set_zone_guards`
 - `zone/tests/integration/land-v55-ccwuji-squash-wos-real.py` → `tests/unit/test_landing_publish_moves.py::test_squash_wos`
-- `zone/tests/integration/land-v55-ccwuji-verdict-fail-real.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_set_cover`, `tests/unit/test_landing_batch_decisions.py::test_reset_waiting_landing`
+- `zone/tests/integration/land-v55-ccwuji-verdict-fail-real.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_includes_set_partners`, `tests/unit/test_landing_batch_decisions.py::test_reset_waiting_landing`
 - `zone/tests/integration/land-v55-ccwuji-withdraw-real.py` → `tests/unit/test_landing_transitions.py::test_withdraw_guard`, `tests/unit/test_landing_publish_moves.py::test_waiting_and_withdrawal`
 - `zone/tests/integration/land-v55-change-naming.py` → `tests/unit/test_landing_transitions.py::test_refused_publish_resets_to_new_origin`
 - `zone/tests/integration/land-v55-close-fixes-leftover.py` → `tests/unit/test_landing_transitions.py::test_close_leftovers_only_after_publish`
@@ -79,7 +79,7 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 - `zone/tests/integration/land-v55-comment-only.py` → `tests/unit/test_landing_transitions.py::test_stamp_before_verdict`
 - `zone/tests/integration/land-v55-comment-send-back.py` → `tests/unit/test_landing_review_commands.py::test_comments_never_send_back`
 - `zone/tests/integration/land-v55-docs-queue.py` → `tests/unit/test_landing_external_publication.py::test_docs_publish_skips_own_work_and_preserves_request_order`, `tests/unit/test_landing_documentation.py::test_next_and_done`
-- `zone/tests/integration/land-v55-fail_batch-off-path.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_set_cover`, `tests/unit/test_landing_batch_decisions.py::test_frame_fallback`
+- `zone/tests/integration/land-v55-fail_batch-off-path.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_includes_set_partners`, `tests/unit/test_landing_batch_decisions.py::test_frame_fallback`
 - `zone/tests/integration/land-v55-fixes-on-main-real.py` → `tests/unit/test_landing_transitions.py::test_close_leftovers_only_after_publish`, `tests/unit/test_land_review_drop_fixes.py::test_withdrawn_fixes_close_on_next_squash_publish`
 - `zone/tests/integration/land-v55-fixes-on-main-setup.py` Deleted. Shared Git fixture for the retired publication scripts.
 - `zone/tests/integration/land-v55-g4-ccjin-setup.py` Deleted. External Jin sandbox and receipt probes.
@@ -95,7 +95,7 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 - `zone/tests/integration/land-v55-moved-review-names-real.py` → `tests/unit/test_landing_transitions.py::test_moved_review_names`
 - `zone/tests/integration/land-v55-moves-record-under-lock.py` → `tests/unit/test_landing_publish_moves.py::test_concurrent_publish_mark_survives_retry`
 - `zone/tests/integration/land-v55-moves-record-writers.py` → `tests/unit/test_landing_publish_moves.py::test_concurrent_publish_mark_survives_retry`, `tests/unit/test_landing_transitions.py::test_failed_move_records_each_transition`
-- `zone/tests/integration/land-v55-off_path_failure-cover.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_set_cover`
+- `zone/tests/integration/land-v55-off_path_failure-cover.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_includes_set_partners`
 - `zone/tests/integration/land-v55-off_path_failure.py` → `tests/unit/test_landing_transitions.py::test_base_run_preserves_sets`
 - `zone/tests/integration/land-v55-paused-zone-report.py` → `tests/unit/test_landing_transitions.py::test_paused_move_notifies_once`
 - `zone/tests/integration/land-v55-placeless-owed.py` → `tests/unit/test_landing_batch_decisions.py::test_owed_before_waiting_record_cleared`
@@ -115,7 +115,7 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 - `zone/tests/integration/land-v55-zone_for_squash.py` → `tests/unit/test_landing_batch_decisions.py::test_first_zone_and_no_match`
 - `zone/tests/integration/test_land_v55_findings_real_records.py` → `tests/unit/test_landing_transitions.py::test_damaged_finding_does_not_hide_good_round`
 - `zone/tests/integration/test_land_v55_function_ranges_index.py` → `tests/unit/test_landing_batch_decisions.py::test_folder_index_precedes_repository`, `tests/unit/test_landing_membership.py::test_innermost_symbol`
-- `zone/tests/integration/test_land_v55_g7_ccjin.py` → `tests/unit/test_landing_transitions.py::test_g7_receipts_win_over_held`
+- `zone/tests/integration/test_land_v55_g7_ccjin.py` →
 - `zone/tests/integration/test_land_v55_g7_check_folders.py` → `tests/unit/test_landing_transitions.py::test_check_includes_dependent_zones`
 - `zone/tests/integration/test_land_v55_g7_code_read_docs.py` → `tests/unit/test_landing_batch_decisions.py::test_code_read_view`
 - `zone/tests/integration/test_land_v55_g7_dependent_compile.py` → `tests/unit/test_landing_transitions.py::test_check_includes_dependent_zones`
@@ -144,7 +144,7 @@ W9B had already converted 24 scripts from the W9M base. Its earlier branch point
 - `tests/unit/land-v55-drop-squash-review.py` → `tests/unit/test_landing_publish_moves.py::test_drop_review_clears_zone_and_legacy_records`
 - `tests/unit/land-v55-folderless_failures.py` → `tests/unit/test_landing_membership.py::test_folderless_failures`
 - `tests/unit/land-v55-function_ranges.py` → `tests/unit/test_landing_membership.py::test_innermost_symbol`
-- `tests/unit/land-v55-in_cover.py` → `tests/unit/test_landing_membership.py::test_in_cover`
+- `tests/unit/land-v55-in_cover.py` →
 - `tests/unit/land-v55-landing_hold_lock.py` → `tests/unit/test_landing_publish_moves.py::test_landing_hold_releases_on_exit`
 - `tests/unit/land-v55-landing_members.py` → `tests/unit/test_landing_membership.py::test_landing_members`
 - `tests/unit/land-v55-made_after_approval.py` → `tests/unit/test_landing_publish_moves.py::test_made_after_approval`

@@ -9,3 +9,4 @@
 - Read review rounds in file order with earlier rounds first — tests/unit/test_landing_publish_moves.py::test_rounds_keep_file_and_review_order
 - Clear the withdrawn squash’s review and zone approvals together — tests/unit/test_landing_publish_moves.py::test_drop_review_clears_zone_and_legacy_records
 - Only a matching approval is eligible for publication — tests/unit/test_landing_review_commands.py::test_publish_only_matching_approval
+- show <change> on a published change prints the diff of its one landed commit against that commit's first parent; the change ID must match whole; none or several landed commits exit 5 with one line naming each; --since-approval on a published change is refused, exit 5, '<change>: published; no approval diff' — tests/unit/test_land_review_published_squash.py::test_published_landed, zone/tests/integration/test_land_show_published.py::test_cmd_show_published

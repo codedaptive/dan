@@ -14,6 +14,7 @@ import dan.landing.moves.report as moves_report
 import dan.landing.moves.review as moves_review
 import dan.landing.moves.worktree as moves_worktree
 from dan.landing.approval.retention import unkept_approval
+from dan.landing.folders.follow_moved_folders import follow_moved_folders
 from dan.landing.land_files import (
     MOVES_FILE,
     PUBLISHED_MARK,
@@ -72,7 +73,8 @@ def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str]
     `published` or marked (_save_pending), so a command that dies mid-moves leaves them for retry_zone_moves; the final
     save counts those values as its own. What the call tells is gathered in one notes dict (outcome -> zone names,
     note_move) and sent to the orchestrator as one NOTE (send_move_note) when the work ends, also when the moves raise;
-    a call with nothing to tell sends nothing."""
+    a call with nothing to tell sends nothing. After the moves each live request record of a zone in a call follows
+    its folder's verified new ccwuji base (follow_moved_folders)."""
     path = team.dir / MOVES_FILE
     previous = moves_records.moves_record(ports, path)
     folders = {z: team.root / "zwt" / z for z in zones if ports.files.is_dir(team.root / "zwt" / z)}
@@ -103,6 +105,7 @@ def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str]
     ]
     held = moves_records.held_zones(ports, team) & set(movers)
     notes = {}
+    called_zones: set[str] = set()
     try:
         for zone in held:
             kept[zone] = (PUBLISHED_MARK if zone == published or zone in unmoved else "") + "later"
@@ -148,6 +151,7 @@ def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str]
         stopped = set()
         for call_folders, named in calls:
             named_key = f"zone/{named}" if named else None
+            called_zones.update(key.removeprefix("zone/") for key in call_folders)
             moves = ports.history.move_zones(
                 team.repo,
                 base,
@@ -184,6 +188,7 @@ def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str]
                     notes.setdefault(f"moved onto {base}", []).append(zone)
         moves_records.save_moves_record(ports, path, kept, previous, ours=ours)
     finally:
+        follow_moved_folders(ports, team, called_zones)
         moves_records.send_move_note(team, notes)
 
 

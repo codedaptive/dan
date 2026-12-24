@@ -7,27 +7,28 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from dan.landing.documents.docs_landed import DocsLanded
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 
 
-def _path(team_root: Path | str) -> Path:
-    return Path(team_root) / "land" / "docs-queue.jsonl"
+def _path(team_root: Path | str, name: str = "docs-queue.jsonl") -> Path:
+    return Path(team_root) / "land" / name
 
 
 @dataclass(frozen=True)
-class DocumentationJobs:
+class DocumentationJobs(DocsLanded):
     files: Files
     clock: Clock
 
-    def _rows(self, team_root: Path | str) -> list[dict]:
-        path = _path(team_root)
+    def _rows(self, team_root: Path | str, name: str = "docs-queue.jsonl") -> list[dict]:
+        path = _path(team_root, name)
         if not self.files.exists(path):
             return []
         return [json.loads(line) for line in self.files.read_text(path).splitlines() if line.strip()]
 
-    def _append(self, team_root: Path | str, row: dict) -> None:
-        path = _path(team_root)
+    def _append(self, team_root: Path | str, row: dict, name: str = "docs-queue.jsonl") -> None:
+        path = _path(team_root, name)
         self.files.ensure_folder(path.parent)
         self.files.append(path, json.dumps(row) + "\n")
 
