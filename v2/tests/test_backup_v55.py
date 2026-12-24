@@ -1,5 +1,6 @@
 # codechi:test rit
 """Branch selection and push destinations for v5.5 and v5.4 backups."""
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -7,7 +8,6 @@ from unittest.mock import patch
 import pytest
 from dan.manifest.landing import land_v55
 from dan.model.git import Worktree
-from dan.program.mirror import PUSH_THEN_SWEEP
 from dan.testing import scheduler as loop
 
 from loop_support import make_runtime
@@ -65,16 +65,15 @@ def test_backup_v55_selection(manifest, options, expected, calls_mode):
 def push_args(tmp_path, monkeypatch, manifest):
     team = SimpleNamespace(mirror_min=60, dir=tmp_path, manifest=tmp_path / "teams" / "t.toml",
                            mirror=SimpleNamespace(repo=Path("/repo"), m=manifest))
+    team.backup_remote = lambda: ("/mirror", "")
     rt = make_runtime(team, log=lambda *args: None)
     rt.backup_branches = lambda: ["lane/v2", "zone/v2", "integration", "landing"]
     calls = []
     git = loop.repository("/repo")
     git.set_config("/repo", "remote.origin.url", "/mirror")
-    loop.capture_job(rt.ports.proc, "/bin/sh", calls)
-    with patch.object(git, "has_remote", wraps=git.has_remote) as query:
-        rt.backup({}, 7200)
-        query.assert_called_once_with("/repo", "origin")
-    return [list(job.argv) for job in calls]
+    loop.capture_job(rt.ports.proc, sys.executable, calls)
+    rt.backup({}, 7200)
+    return [(list(job.argv), job.env["CT_REMOTE"]) for job in calls]
 
 
 @pytest.mark.parametrize("manifest, refs", [
@@ -88,7 +87,6 @@ def push_args(tmp_path, monkeypatch, manifest):
     ], id=f"legacy-{i}") for i, manifest in enumerate(LEGACY_MANIFESTS)],
 ])
 def test_backup_v55_push_refs(tmp_path, monkeypatch, manifest, refs):
-    argv_matches = push_args(tmp_path, monkeypatch, manifest) == [[
-        "/bin/sh", "-c", PUSH_THEN_SWEEP, "backup", *refs,
-    ]]
-    assert argv_matches
+    assert push_args(tmp_path, monkeypatch, manifest) == [([
+        sys.executable, "-m", "dan.program.mirror", *refs,
+    ], "/mirror")]

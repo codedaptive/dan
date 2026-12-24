@@ -1,0 +1,21 @@
+model = "gpt-6.3-astra"
+model_reasoning_effort = "low"
+
+[features.multi_agent_v2]
+enabled = true
+
+[agents]
+max_depth = 2
+
+[projects."/WORKSPACE/toy-repo"]
+trust_level = "trusted"
+
+[marketplaces.dan-toy]
+source_type = "local"
+source = "/WORKSPACE/dan-toy-market"
+
+[plugins."ccdan@dan-toy"]
+enabled = false
+
+[tui]
+screen_reader_detection_done = true

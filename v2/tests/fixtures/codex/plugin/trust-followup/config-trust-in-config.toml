@@ -1,0 +1,67 @@
+model = "gpt-6.3-astra"
+model_reasoning_effort = "low"
+
+[features.multi_agent_v2]
+enabled = true
+
+[agents]
+max_depth = 2
+
+[projects."/WORKSPACE/toy-repo"]
+trust_level = "trusted"
+
+[marketplaces.dan-toy]
+source_type = "local"
+source = "/WORKSPACE/dan-toy-market"
+
+[plugins."ccdan@dan-toy"]
+enabled = false
+
+[tui]
+screen_reader_detection_done = true
+
+[hooks.state]
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:pre_tool_use:0:0"]
+trusted_hash = "sha256:fde6625c233f419e3ed3a3794b2b4242c3b5cf044bf9eab339d1104f072578bc"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:permission_request:0:0"]
+trusted_hash = "sha256:6217ffa3ce30c3cbc8a992506f9a25eac6c47398bb8a1c92d6bf6cbde57ff197"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:post_tool_use:0:0"]
+trusted_hash = "sha256:8210861695b90f1cd01f5fe2ac15c09ee00e43226e8888d8080b006b24826d2e"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:pre_compact:0:0"]
+trusted_hash = "sha256:66b501d4f1e0384475affbadfd5d16666ee234c7e44a6cce6a211aa760968b4d"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:post_compact:0:0"]
+trusted_hash = "sha256:a8a113fb71584c90e8b2785478b5da3e7b7185dd617d6503a0ce693c72d00e5b"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:session_start:0:0"]
+trusted_hash = "sha256:fb62381618ab7a30e4fd3b362d73953767c86fcda88fb32cbe365eced60d2f9a"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:session_end:0:0"]
+trusted_hash = "sha256:a5f250bed53893059266eb1cf3b62f300b09028254e2a1721c15a95d39982bbf"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:user_prompt_submit:0:0"]
+trusted_hash = "sha256:eda4b386d0054c86c99200cdc58cf4430f4392977067f4b136fc33383e3f6c2b"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:subagent_start:0:0"]
+trusted_hash = "sha256:a9267754858eeb825bf9c111bc7e54a0d800b4897b3fe73377da3eb17049eae3"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:subagent_stop:0:0"]
+trusted_hash = "sha256:76ce8652510c6f07a22384174ceb63aa6dbf4b8cb49395586d5ff60ae5111e53"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"
+
+[hooks.state."ccdan@dan-toy:hooks/hooks.json:stop:0:0"]
+trusted_hash = "sha256:a61cabf1a3d21c50f98eed36d3b078b77f99f2a6599cf71dd717de6b1ac506d7"
+trusted_content_hash = "sha256:ea9a6fb6b6c9d25e781d15610d3ff8d6fa8a214e860360f495e188229e296ae8"

@@ -21,7 +21,6 @@ def patrol_ports(files, clock):
 
 
 def wait_evidence(records, texts, rows, now, activity, commits=None):
-    """Seed independent lane ledgers, review requests and worktree histories."""
     import json
     from pathlib import Path
     from types import SimpleNamespace
@@ -41,4 +40,4 @@ def wait_evidence(records, texts, rows, now, activity, commits=None):
         when = commits[tree] if commits is not None else now - 12 * 3600
         if when is not None:
             work_tree(ports, tree, when)
-    return ports, SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}})
+    return ports, SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": True}})

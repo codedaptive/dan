@@ -239,7 +239,7 @@ def test_agent_check_logs_native_read_error(team_inputs, tmp_path, invalid, erro
     ports.files.write_atomic(folder / "seat.md", b"\xff" if invalid else b"---\ntools: Agent(request-lead)\n---\n")
     ports.files.write_text(folder / "request-lead.md", "")
     logs = []
-    team = SimpleNamespace(ports=ports, cfg={}, team_json=lambda: {})
+    team = SimpleNamespace(ports=ports, cfg={}, team_json=lambda: {}, data=SimpleNamespace(manifest={}))
     rt = SimpleNamespace(team=team, transcript=lambda _: tmp_path / "missing.jsonl", log=logs.append)
     session = SimpleNamespace(key="a", kind="staff", display="A")
     state = {"a": {"starting_at": 100, "first_turn_seen": True}}

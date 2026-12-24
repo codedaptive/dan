@@ -3,12 +3,12 @@
 from pathlib import Path
 
 from dan.model.records import Scan
-from dan.team._helper_end import _before, _interrupted, _stopped, _what
+from dan.team._helper_end import _before, _stopped, _what
 from dan.team._helper_waits import _running, _waits_on
 from dan.team.helper_meta import helper_meta
 from dan.timefmt.epoch import epoch
 from dan.transcripts.helper_scan import scan_helper
-from dan.transcripts.record_text import blocks
+from dan.transcripts.record_text import blocks, interrupted
 from dan.team.read_tail import read_tail
 
 # A lead's transcript runs to a few MB; the tail bounds a read the loop repeats each minute while the helper lives.
@@ -42,7 +42,7 @@ def helper_state(files, folder, agent, started_at=None, _seen=frozenset()) -> di
         return {**out, "state": "handed back"}
     if _stopped(files, folder, agent, meta.get("parentAgentId")):
         return {**out, "state": "dead", "stopped": True}
-    if _interrupted(s.last) or closed or _before(files, path, started_at):
+    if interrupted(s.last) or closed or _before(files, path, started_at):
         return {**out, "state": "dead"}
     if last_at is not None and s.last.get("type") == "api-request" and all(tool in s.results for tool in s.calls):
         return {**out, "state": "retry wait", "since": last_at}

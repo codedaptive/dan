@@ -17,11 +17,13 @@ from . import (
     runtime_ensure_daemon_pane,
     runtime_ensure_lane_rendered,
     runtime_ensure_pane,
+    runtime_forward_retry,
     runtime_hung_helpers,
     runtime_idle_clear,
     runtime_ingest_v1_inboxes,
     runtime_init,
     runtime_leave_view,
+    runtime_legacy_pane,
     runtime_loop_alive,
     runtime_manifest_mtime,
     runtime_message_text,
@@ -35,6 +37,7 @@ from . import (
     runtime_redeliver,
     runtime_refresh_at_point,
     runtime_refresh_idle,
+    runtime_regroup,
     runtime_reload,
     runtime_run,
     runtime_screen,
@@ -56,11 +59,12 @@ from . import (
 class Runtime:
     __init__ = runtime_init.__init__
 
-    # layout
     workspace = runtime_workspace.workspace
+    regroup = runtime_regroup.regroup
     tab_of = runtime_tab_of.tab_of
     tab_id = runtime_tab_id.tab_id
     panes_by_label = runtime_panes_by_label.panes_by_label
+    legacy_pane = runtime_legacy_pane.legacy_pane
     ensure_pane = runtime_ensure_pane.ensure_pane
     ensure_daemon_pane = runtime_ensure_daemon_pane.ensure_daemon_pane
 
@@ -104,6 +108,7 @@ class Runtime:
     docs = runtime_docs.docs
     docs_review = runtime_docs_review.docs_review
     timed_wake = runtime_timed_wake.timed_wake
+    forward_retry = runtime_forward_retry.forward_retry
     patrol = runtime_patrol.patrol
     disk_watch = runtime_disk_watch.disk_watch
     show_in_herdr = runtime_show_in_herdr.show_in_herdr

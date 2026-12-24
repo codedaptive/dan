@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 from dan.model.errors import ProcessError
+from dan.paths.new_stored_names import NEW_STORED
 from dan.policy import disk_warning as patrol_mod
 from dan.policy.disk_alarm import disk_alarm
 
@@ -28,7 +29,7 @@ def disk_watch(self, st: dict, now: float) -> None:
         self.log(text)
         self.herdr.notify(f"codeteam {self.team.product}: disk low", text)
         if self.creator_sender is not None:
-            self.creator_sender(self.team, SimpleNamespace(sender="codeteam"), "NOTE", "creator", text)
+            self.creator_sender(self.team, SimpleNamespace(sender=NEW_STORED.sender), "NOTE", "creator", text)
     if free >= patrol_mod.DISK_REARM_GIB:
         meta.setdefault("above_since", now)
     else:

@@ -1,8 +1,11 @@
 """Shared loop, screen, team and deck test inputs."""
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
+from dan.model.scheduler import START_GRACE_S
+from dan.paths.fault_log import fault_log_path
 from dan.testing.stagger import Clock as Clock
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
@@ -186,6 +189,28 @@ class DiskTeam(Team, FakeTeam):
     def keep_awake(self):
         return set()
 
+class ObservationFreshnessFixture:
+    def setUp(self):
+        from itertools import count
+        from unittest.mock import patch
+        self.team = DiskTeam(loop.root, ["a", "b"])
+        self.team.halted = lambda: False
+        self.team.render_roles = lambda: None
+        self.herdr = FakeHerdr({"a": "idle", "b": "idle", "other-team": "working"})
+        seed_owned(self.herdr, self.team)
+        self.store = loop.FakeStore()
+        self.rt = make_runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
+        self.rt.workspace = lambda create=True: "w1"
+        clock = count(2000000000)
+        self.now = lambda: float(next(clock))
+        self.clock_patch = patch.object(loop.clock, "now", self.now)
+        self.clock_patch.start()
+        self.addCleanup(self.clock_patch.stop)
+        self.monotonic_patch = patch.object(loop.clock, "monotonic", self.now)
+        self.monotonic_patch.start()
+        self.addCleanup(self.monotonic_patch.stop)
+
+
 class KilledStartSetup:
     def setUp(self):
         self.team = DiskTeam(loop.root, ["a", "b"])
@@ -200,6 +225,24 @@ class KilledStartSetup:
         self.logs = []
         self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
         self.rt.workspace = lambda create=True: "w1"
+
+
+class UnstaffedSetup(KilledStartSetup):
+    def setUp(self):
+        super().setUp()
+        self.team.session("a").kind = "lane"
+        loop.machine.proc.env["HOME"] = str(loop.files.home)
+        self.rt.ports = replace(self.rt.ports, child_env=lambda: dict(loop.machine.proc.env))
+
+    def _mail(self):
+        return self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "do the work")
+
+    def _faults(self):
+        path = fault_log_path(loop.machine.proc.env["HOME"])
+        return loop.files.read_text(path).splitlines() if loop.files.exists(path) else []
+
+    def _advance(self):
+        loop.clock.wall_ns += (START_GRACE_S + 1) * 1_000_000_000
 
 
 def review_patrol_team(tmp_path):
@@ -233,6 +276,15 @@ SCREEN_PERMISSION_FITTED = SCREEN_PERMISSION.replace("Bash command", "Run comman
 SCREEN_PERMISSION_NO_COMMAND = (SCREEN_PERMISSION.replace("Bash command", "Tool permission")
                                 .replace("│  \x1b[2mRemove the scratch folder\x1b[0m\r\n", "")
                                 .replace(f"│  {PERMISSION_COMMAND}  \r\n", ""))
+SCREEN_PERMISSION_EDIT = (
+    "Edit file\nDo you want to make this edit to app.py?\n"
+    "❯ 1. Yes\n2. Yes, allow all edits during this session (shift+tab)\n"
+    "3. No, and tell Claude what to do differently (esc)\n"
+)
+SCREEN_PERMISSION_HIDDEN = (
+    "Bash command\nDo you want to proceed?\n"
+    "❯ Yes\nNo, and tell Claude what to do differently (esc)\n"
+)
 SCREEN_PERMISSION_QUOTED = "Earlier this dialog appeared:\r\n" + SCREEN_PERMISSION + "\r\n" + SCREEN_EMPTY
 
 
@@ -269,7 +321,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
     from dataclasses import replace
     from dan.fakes.panes import FakePanes
     from dan.scheduler.runtime import Runtime
-    from dan.program.mirror import PUSH_THEN_SWEEP
+    from dan.program.mirror import MIRROR_PROGRAM
     from codeteam2.transport import PromptTransport
     from dan.fakes.net import FakeNet
 
@@ -279,12 +331,39 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
         readings=loop_screen(), docs_queue=lambda: SimpleNamespace(docs_next=lambda _: None, docs_review_on=lambda _: False),
         disk_free_gib=lambda _: 100.0, net=FakeNet(clock or loop.clock),
         open_team=lambda _: team, model_turns=lambda: loop.model_turns,
-        resume_turn=lambda: loop.root / "resume-turn.json", context=loop.context.get, child_env=dict, mirror_script=PUSH_THEN_SWEEP)
+        resume_turn=lambda: loop.root / "resume-turn.json", context=loop.context.get, child_env=dict, mirror_script=MIRROR_PROGRAM)
     if clock is not None:
         ports = replace(ports, clock=clock)
     if isinstance(getattr(team, "dir", None), Path):
         ports.files.ensure_folder(team.dir)
     return Runtime(team, ports, log)
+
+def tab_runtime():
+    from functools import partial
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.panes import FakePanes
+    from dan.model.team import Session
+    from dan.scheduler.runtime import Runtime
+    from dan.team.team_session import session as team_session
+
+    root = Path('/team')
+    rt = Runtime.__new__(Runtime)
+    seats = [Session('orc', 'Orc-Moot', 'staff', 'orc', root)]
+    rt.team = SimpleNamespace(
+        product='Moot',
+        data=SimpleNamespace(
+            root=root,
+            manifest={},
+            assistants={'Director': {'agent': 'director'}, 'Designer-Moot': {'role': 'designer'},
+                        'Kong': {'agent': 'spec-guard'}, 'Nagatha': {}},
+        ),
+        seats=seats,
+        sessions=lambda: seats,
+    )
+    rt.team.session = partial(team_session, rt.team)
+    rt.herdr = FakePanes(FakeClock())
+    return rt
+
 
 def deck_inputs():
     """Fixture trees use the program readers with process, volume and clock inputs under test control."""

@@ -4,6 +4,7 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING
 
+from dan.manifest.checkpoint_remote import checkpoint_remote
 from dan.manifest.launch import expand_value
 from dan.manifest.runtime import runtime_settings
 from dan.model.team import TeamSettings
@@ -27,7 +28,8 @@ class Team:
         self.home = self.data.home
         self.dir = self.home / "v2"
         ports.files.ensure_folder(self.dir / "launch")
-        vars(self).update(runtime_settings(self.cfg, m.get("session_cache_ttl", "1h")))
+        vars(self).update(runtime_settings(self.cfg, m.get("session_cache_ttl", "1h"),
+                                           checkpoint_remote=checkpoint_remote(m)))
 
     # ------------------------------------------------------------------ sessions
     from .team_sessions import sessions

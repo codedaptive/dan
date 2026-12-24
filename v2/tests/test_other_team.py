@@ -29,6 +29,10 @@ def teams(tmp_path):
 
 @pytest.mark.parametrize("source, recipient, kind, expected", [
     pytest.param("tessera", "codeteam", "REQUEST", "codeteam.toml", id="request-codeteam"),
+    pytest.param("tessera", "ccdan", "REQUEST", "codeteam.toml", id="request-ccdan"),
+    pytest.param("tessera", "CCDan", "REQUEST", "codeteam.toml", id="request-ccdan-case"),
+    pytest.param("tessera", "ccdan", "ANSWER", None, id="answer-ccdan"),
+    pytest.param("tessera", "CCDan", "NOTE", None, id="note-ccdan"),
     pytest.param("tessera", "Orc-Codeteam", "NOTE", "codeteam.toml", id="note-codeteam-orc"),
     pytest.param("tessera", "codeteam", "ANSWER", None, id="answer-codeteam"),
     pytest.param("tessera", "Orc-Moot", "ANSWER", "moot.toml", id="answer-moot-orc"),

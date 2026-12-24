@@ -1,6 +1,7 @@
 """Drive a docs review through idle, active, and settled ticks."""
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import Mock, create_autospec
 
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
@@ -9,9 +10,16 @@ from dan.testing.scheduler_team import FakeTeam
 from dan.testing.stagger import Clock
 
 
-def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
-    from unittest.mock import Mock
+def _queue(jobs, rows, reader_missing):
+    queue = create_autospec(jobs, instance=True)
+    queue.docs_review_on.side_effect = lambda manifest: jobs.docs_review_on(queue, manifest)
+    if reader_missing:
+        return SimpleNamespace(docs_review_on=queue.docs_review_on, record_docs_review=queue.record_docs_review)
+    queue.docs_landed.return_value = rows
+    return queue
 
+
+def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen, jobs):
     def scenario(case, land):
         key = "reviewer-b" if case == "custom-seat" else "docs-review"
         names = ["docs-review", "reviewer-b"] if case == "custom-seat" else ["docs-review"]
@@ -32,13 +40,9 @@ def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
             rows.append({"id": 1, "commit": "c0ffee1", "squash": "sq1", "time": "2026-12-01T00:00:00Z"})
         if case == "history-skipped":
             rows.append({"id": 2, "commit": "c0ffee2", "squash": "sq2", "time": "2026-12-02T00:00:00Z"})
-        record = Mock()
-        queue = SimpleNamespace(docs_review_on=lambda m: (m.get("land") or {}).get("docs_review") is True,
-                                record_docs_review=record)
-        if case not in ("reader-missing", "reader-missing-off"):
-            queue.docs_landed = Mock(return_value=rows)
+        queue = _queue(jobs, rows, case in ("reader-missing", "reader-missing-off"))
         rt.ports = replace(rt.ports, docs_queue=Mock(return_value=queue))
-        ctx = SimpleNamespace(key=key, herdr=herdr, store=store, logs=logs, st=st, record=record)
+        ctx = SimpleNamespace(key=key, herdr=herdr, store=store, logs=logs, st=st, record=queue.record_docs_review)
 
         def tick(count=1):
             for _ in range(count):

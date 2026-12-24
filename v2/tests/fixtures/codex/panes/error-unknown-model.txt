@@ -1,0 +1,45 @@
+╭───────────────────────────────────────────────────────────────╮
+│ ✨ Update available! 0.179.0 -> 0.180.0                       │
+│ See https://github.com/openai/codex for installation options. │
+│                                                               │
+│ See full release notes:                                       │
+│ https://github.com/openai/codex/releases/latest               │
+╰───────────────────────────────────────────────────────────────╯
+
+
+  >_ OpenAI Codex (v0.179.0)
+     /WORKSPACE/toy-repo
+  permissions: YOLO mode
+
+
+› Reply with the single word KITE.
+
+
+■ unknown provider for model no-such-model-toy
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  no-such-model-toy low · /WORKSPACE/toy-repo · Reply with the single word KITE.
+  ← for agents · ? for shortcuts                                                                                  ⚠ 3 warnings · f2 to view

@@ -1,7 +1,10 @@
 import copy
 import datetime as dt
 
+from dan.paths.env_name import env_name
 from dan.scheduler.identity_refused import identity_refused
+from dan.scheduler.screen_for_seat import screen_for_seat
+from dan.scheduler.trust_prompt_held import trust_prompt_held
 from dan.team.constants import CT_HOME
 from dan.team.own_work_tree import own_work_tree
 
@@ -23,7 +26,7 @@ def cmd_halt(ports, team, rt, a):
                       "Remove this file, or run codeteam2 unhalt, to let the team start again.\n")
     ports.out(f"{team.product}: HALTED ({halted})")
     cmd_down(ports, team, rt, SimpleNamespace(close=False))
-    start, nudged = ports.clock.now(), set()
+    start, nudged, reported = ports.clock.now(), set(), set()
     while True:
         ws = rt.workspace(create=False)
         obs = rt.observe(ws) if ws else {}
@@ -38,19 +41,39 @@ def cmd_halt(ports, team, rt, a):
             _clean_build_output(ports, team)
             raise SystemExit(1)
         for s in left:
-            try:
-                screen = rt.herdr.agent_read(s.agent, lines=15)
-            except Exception:
-                screen = ""
-            if "Exit and stop tasks" in screen:
-                if _owned(ports, team, rt, s, "not answered"):
-                    rt.herdr.agent_send_keys(s.agent, "enter")
-                    ports.out(f"{s.display}: background work stopped, exiting")
-            elif obs[s.key][0] == "working" and ports.clock.now() - start > a.grace and s.key not in nudged:
-                nudged.add(s.key)
-                if _owned(ports, team, rt, s, "not interrupted"):
-                    _interrupt(ports, rt, s)
+            if not _trust_held(ports, team, rt, s, reported):
+                _nudge(ports, team, rt, s, obs[s.key][0] == "working" and ports.clock.now() - start > a.grace, nudged)
         ports.clock.sleep(5)
+
+
+def _trust_held(ports, team, rt, s, reported):
+    if getattr(screen_for_seat(rt, s), "trust_prompt", None) is None:
+        return False
+    st = team.load_state()
+    base = copy.deepcopy(st)
+    rec = st.setdefault(s.key, {})
+    held = trust_prompt_held(rt, s, rec, lambda: rt.screen(s))
+    if rec != base.get(s.key, {}):
+        team.save_state(st, base)
+    if held and s.key not in reported:
+        reported.add(s.key)
+        ports.out(f"{s.display}: Codex trust prompt on its screen; no key sent, not halted")
+    return held
+
+
+def _nudge(ports, team, rt, s, overdue, nudged):
+    try:
+        screen = rt.herdr.agent_read(s.agent, lines=15)
+    except Exception:
+        screen = ""
+    if "Exit and stop tasks" in screen:
+        if _owned(ports, team, rt, s, "not answered"):
+            rt.herdr.agent_send_keys(s.agent, "enter")
+            ports.out(f"{s.display}: background work stopped, exiting")
+    elif overdue and s.key not in nudged:
+        nudged.add(s.key)
+        if _owned(ports, team, rt, s, "not interrupted"):
+            _interrupt(ports, rt, s)
 
 
 def _owned(ports, team, rt, s, refused):
@@ -84,7 +107,8 @@ def _clean_build_output(ports, team):
     no list. A folder that is not its own git work tree is skipped, and so is one a process is working in (the
     sweep's check), since the timeout exit gets here with sessions still running."""
     folders = ports.zone_folders(team, team.team_json()["lanes"])
-    env = dict(ports.env, MAKEFILES=str(CT_HOME / "zone" / "zone.mk"), CODETEAM_HOME=str(CT_HOME))
+    env = dict(ports.env, MAKEFILES=str(CT_HOME / "zone" / "zone.mk"))
+    env[env_name("CODETEAM_HOME")] = str(CT_HOME)
     for folder in folders:
         if not own_work_tree(ports.git, ports.files, folder):
             continue

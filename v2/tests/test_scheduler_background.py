@@ -6,37 +6,17 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
-from dan.scheduler.background_tasks import _apply  # noqa: E402
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
 
 from loop_support import (
-    BG_BLOB_CALL,
-    BG_BLOB_ERROR,
-    BG_CALL,
-    BG_ERROR,
-    BG_STARTED,
     NOW,
     loop_screen,
     make_runtime,
     P,
     S,
 )
-
-
-@pytest.mark.parametrize("lines, expected", [
-    pytest.param((BG_CALL, BG_ERROR, BG_BLOB_CALL, BG_BLOB_ERROR), {}, id="error-sequence"),
-    pytest.param((BG_BLOB_CALL,), {}, id="blob-call-does-not-start"),
-    pytest.param((BG_CALL, BG_STARTED),
-                 {"toolu_01XYN4DX2qMzXJ3yUvuGH1zj": "Preflight flagged-lane filter"}, id="ordinary-result"),
-])
-def test_apply_background_records(lines, expected):
-    running = {}
-    for raw in lines:
-        _apply(raw, None, running)
-    assert running == expected
 
 
 def test_idle_stop_spares_moved_background_work(tmp_path):
@@ -120,6 +100,6 @@ class BackgroundWorkTests(unittest.TestCase):
         self.assertTrue(st["c"]["starve_alerted"])
         self.assertEqual(len(notes), 1)
         channel, sender, kind, to, key, text = (notes[0][k] for k in ("channel", "sender", "kind", "recipient", "target", "body"))
-        self.assertEqual((channel, sender, kind, to, key), ("general", "codeteam", "NOTE", "Orc-Test", "orc"))
+        self.assertEqual((channel, sender, kind, to, key), ("general", "ccdan", "NOTE", "Orc-Test", "orc"))
         self.assertIn("Coord-c has waited 61 min for one of the 4 lane slots", text)
         self.assertIn("each /exit of Coord-a, Coord-b was cancelled or withheld for background work", text)

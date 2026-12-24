@@ -100,7 +100,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
 @pytest.mark.parametrize("mail, expected", [("none", True), ("no-wake", True), ("ride", True), ("waking", False)])
 def test_findings_work_lines_with_non_waking_mail(token, mail, expected):
     root = Path("/team")
-    team = SimpleNamespace(t=SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}}),
+    team = SimpleNamespace(t=SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": True}}),
                            dir=root, manifest="demo.toml", team_json=lambda: {"lanes": {"core": {}}},
                            held=lambda key: False)
     wo = root / "land/wo"

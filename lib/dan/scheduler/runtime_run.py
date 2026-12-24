@@ -19,15 +19,16 @@ def run(self, once=False):
 
 def _loop(self, once):
     self.herdr.ensure_server(str(self.team.dir / "herdr-server.log"))
+    try:
+        self.regroup()
+    except Exception as e:
+        self.log(f"regroup: {type(e).__name__}: {e}")
     last = None
     seen_mtime = self.manifest_mtime()
     quick = 0
     while True:
         try:
             self.waited = 0
-            # The manifest changed (an agent, a model, a window): read it again and re-render the role
-            # files, so the next session started gets it. The loop read it once before (2026-10-27:
-            # moot's new agents sat unused in a loop started three hours earlier).
             m = self.manifest_mtime()
             if m != seen_mtime:
                 seen_mtime = m

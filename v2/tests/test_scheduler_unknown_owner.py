@@ -42,7 +42,7 @@ def test_tick_unknown_owner(exit_dialog_setup, monkeypatch, tmp_path, case, argv
     loop.write(inbox, "")
 
     def creator(team, args, kind, recipient, text):
-        assert team is setup.team and args.sender == "codeteam"
+        assert team is setup.team and args.sender == "ccdan"
         assert (kind, recipient) == ("NOTE", "creator")
         loop.files.append(inbox, text + "\n")
         return True

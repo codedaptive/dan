@@ -27,14 +27,49 @@ MOVED_RESULT = (b'{"type":"user","timestamp":"2026-12-02T15:36:51.668Z",'
                 b'"noOutputExpected":false,"backgroundTaskId":"bjkxiqkkt","timedOutAfterMs":3000000}}')
 
 
+AGENT_CALL = (b'{"type":"assistant","message":{"content":[{"type":"tool_use","id":"agent-use",'
+              b'"name":"Agent","input":{"description":"Run agent tests","prompt":"run tests",'
+              b'"run_in_background":true}}]}}')
+AGENT_RESULT = (b'{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"agent-use",'
+                b'"content":"Async agent launched successfully.\\nagentId: agent123"}]},'
+                b'"toolUseResult":{"status":"async_launched","agentId":"agent123"}}')
+BASH_CALL = (b'{"type":"assistant","message":{"content":[{"type":"tool_use","id":"bash-use",'
+             b'"name":"Bash","input":{"command":"run tests","description":"Run shell tests",'
+             b'"run_in_background":true}}]}}')
+BASH_RESULT = (b'{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"bash-use",'
+               b'"content":"Command running in background with ID: bash123. Output is being written to: /tmp/output"}]},'
+               b'"toolUseResult":{"backgroundTaskId":"bash123"}}')
+TASK_ID_NOTIFICATION = (b'{"type":"user","message":{"content":"<task-notification><task-id>agent123</task-id>'
+                        b'<status>completed</status></task-notification>"}}')
+TASKSTOP_CALL = (b'{"type":"assistant","message":{"content":[{"type":"tool_use","id":"stop-use",'
+                 b'"name":"TaskStop","input":{"task_id":"TASK_ID"}}]}}')
+TASKSTOP_RESULT = (b'{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"stop-use",'
+                   b'"content":"Successfully stopped task: TASK_ID (run tests)"}]},'
+                   b'"toolUseResult":{"message":"Successfully stopped task: TASK_ID (run tests)",'
+                   b'"task_id":"TASK_ID","task_type":"TASK_TYPE"}}')
+
+
 @pytest.mark.parametrize("lines, expected", [
     pytest.param((BG_CALL, BG_ERROR, BG_BLOB_CALL, BG_BLOB_ERROR), [], id="compact-error"),
     pytest.param((BG_CALL, BG_ERROR.replace(b'"is_error":true', b'"is_error": true'), BG_BLOB_CALL,
                   BG_BLOB_ERROR.replace(b'"is_error":true', b'"is_error": true')), [], id="spaced-error"),
     pytest.param((BG_CALL, BG_STARTED), ["Preflight flagged-lane filter"], id="ordinary-result"),
+    pytest.param((BG_BLOB_CALL,), [], id="blob-call-does-not-start"),
     pytest.param((BG_CALL, BG_STARTED, BG_NOTIFICATION), [], id="notification"),
     pytest.param((MOVED_CALL, MOVED_RESULT), ["shell bjkxiqkkt"], id="moved-to-background"),
+    pytest.param((MOVED_CALL, MOVED_RESULT.replace(b'"backgroundTaskId":"bjkxiqkkt",', b'')),
+                 [], id="moved-text-without-task-id"),
     pytest.param((MOVED_CALL, MOVED_RESULT, BG_NOTIFICATION), [], id="moved-then-notified"),
+    pytest.param((AGENT_CALL, AGENT_RESULT, BASH_CALL, BASH_RESULT, TASK_ID_NOTIFICATION),
+                 ["Run shell tests"], id="completed-task-id-only"),
+    pytest.param((BASH_CALL, BASH_RESULT, AGENT_CALL, AGENT_RESULT,
+                  TASKSTOP_CALL.replace(b"TASK_ID", b"bash123"),
+                  TASKSTOP_RESULT.replace(b"TASK_ID", b"bash123").replace(b"TASK_TYPE", b"local_bash")),
+                 ["Run agent tests"], id="bash-taskstop"),
+    pytest.param((AGENT_CALL, AGENT_RESULT, TASKSTOP_CALL.replace(b"TASK_ID", b"agent123"),
+                  TASKSTOP_RESULT.replace(b"TASK_ID", b"agent123").replace(b"TASK_TYPE", b"local_agent")),
+                 [], id="agent-taskstop"),
+    pytest.param((AGENT_CALL, AGENT_RESULT), ["Run agent tests"], id="still-running"),
 ])
 def test_background_tasks(tmp_path, lines, expected):
     path = tmp_path / "session.jsonl"

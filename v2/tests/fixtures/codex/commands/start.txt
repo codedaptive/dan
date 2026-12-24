@@ -1,0 +1,1 @@
+/HOME/.local/bin/codex -C /WORKSPACE/toy-repo -p dan-toy-seat -m gpt-6.3-astra -s danger-full-access -a never

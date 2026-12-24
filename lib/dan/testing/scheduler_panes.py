@@ -25,8 +25,8 @@ class FakeHerdr(FakePanes):
         self.workspace_closes = []
         self.closed = []
         self.pane = None                    # a pane model: keys change self.screen as it answers
-        self.reads = []                     # texts agent_read returns, one per call, before self.screen
-        self.fail_after_1 = None            # "read" or "enter": that herdr call raises once "1" was sent
+        self.reads = []
+        self.fail_after_1 = None
 
     def _fails(self, call):
         if self.fail_after_1 == call and any(k == "1" for _, k in self.keys):
@@ -75,6 +75,14 @@ class FakeHerdr(FakePanes):
             raise HerdrError(self.refuse)
         self.prompts.append((target, text))
 
+    def agent_type(self, target, text):
+        if self.refuse:
+            raise HerdrError(self.refuse)
+        if not any(target in (row["name"], row["pane_id"]) for row in self._agent_rows()):
+            raise HerdrError("agent_not_found")
+        self.typed.append((target, text))
+        self.screen = (self.screen or "") + text
+
     def pane_metadata(self, *a, **k):
         # Every sidebar update, as (args, kwargs): tests read the tokens sent for a pane.
         self.metadata.append((a, k))
@@ -83,14 +91,17 @@ class FakeHerdr(FakePanes):
     def agent_rename(self, *a):
         return {}
 
-    screen = None                           # agent_screen returns None when nothing is readable
+    screen = None
+
+    def _next_read(self):
+        self._fails("read")
+        return self.reads.pop(0) if self.reads else self.screen
 
     def agent_screen(self, target, lines=40):
-        return self.screen
+        return self._next_read()
 
     def agent_read(self, target, lines=60):
-        self._fails("read")
-        return self.reads.pop(0) if self.reads else self.screen or ""
+        return self._next_read() or ""
 
     def pane_run(self, pane, command):
         self.runs.append((pane, command))

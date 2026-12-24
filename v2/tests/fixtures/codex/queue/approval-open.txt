@@ -1,0 +1,3 @@
+WARNING: proceeding, even though we could not create PATH aliases: Cannot create Codex helper binaries because CODEX_HOME resolves to "/WORKSPACE/codex-home" under the system temporary directory "/WORKSPACE/". Set CODEX_HOME to an existing writable directory outside the system temporary directory.
+Queued message 01a2a4b7-362f-7ad2-a483-019b8ccac3bb for thread 01a2a4b0-a168-7641-93fe-78e8b4a3e35d.
+exit=0

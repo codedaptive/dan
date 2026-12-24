@@ -13,7 +13,7 @@ from dan.testing.patrol_records import work_tree
 def staged_team(patrol_inputs, tmp_path):
     root = tmp_path / "team"
     ports = patrol_inputs(root / "land/wo")
-    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}})
+    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": True}})
     def build(zone, wo, ledgers, age):
         for lane, text in ledgers.items():
             directory = root / "workcrews" / lane

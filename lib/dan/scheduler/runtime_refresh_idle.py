@@ -1,20 +1,12 @@
 """Runtime.refresh_idle: an idle session with a big context refreshed while its cache is warm."""
 from dan.model.scheduler import READY
 
-from .constants import REFRESH_COMMANDS
 from .queue_refresh import queue_refresh
+from .team_refresh_commands import team_refresh_commands
 from .transcript_usage import transcript_usage
 
 
 def refresh_idle(self, status, pending, st, now, held, sessions):
-    """An idle session with a big context is refreshed while its 1-hour cache is still warm (Bob, 2026-11-09):
-    /refocus, /prepare-for-compact, /compact, /recover-from-compact, queued as runtime commands that the loop
-    types one per turn. Only when: idle (herdr idle or done) and its transcript's last record is between
-    refresh_idle_min (50) and refresh_cold_min (58) old, so the cache is warm for all four; its last turn's
-    context is at least refresh_min_tokens (150,000); no mail queued or held for it; no subagent view, unsent
-    text or awaited turn; not held; not in refresh_skip; and, after an earlier refresh, a [codeteam] prompt has
-    run since (one refresh per stretch of work). A refresh is queued only when every command has a file the
-    session can see (queue_refresh). Returns the sessions it queued."""
     cfg = self.team.cfg
     idle_s = float(cfg.get("refresh_idle_min", 50)) * 60
     if idle_s <= 0:
@@ -22,7 +14,7 @@ def refresh_idle(self, status, pending, st, now, held, sessions):
     cold_s = float(cfg.get("refresh_cold_min", 58)) * 60
     min_tok = int(cfg.get("refresh_min_tokens", 150_000))
     skip = set(cfg.get("refresh_skip", []))
-    cmds = cfg.get("refresh_commands") or REFRESH_COMMANDS
+    cmds = team_refresh_commands(self)
     queued = []
     for k, s in sessions.items():
         rec = st.get(k, {})

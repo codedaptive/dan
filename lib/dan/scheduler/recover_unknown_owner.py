@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from dan.manifest.seats import loop_seat_name as seat_name
 from dan.model.errors import HerdrError
 from dan.model.team import Session
+from dan.paths.new_stored_names import NEW_STORED
 
 # Identity refusals lasting 10 minutes are not a start still settling (capture_identity reads a start's process
 # within START_GRACE_S), so the process in the pane is looked at once, by its command line.
@@ -65,6 +66,6 @@ def _tell(rt, s: Session, rec: dict, mins: int) -> None:
             f"so the loop leaves it alone. Look at it with: herdr agent read {s.agent} "
             f"(HERDR_SESSION={rt.team.herdr_session}).")
     if s.key != "orc":
-        rt.store.add("general", "codeteam", "NOTE", seat_name(rt.team.data.manifest, "orchestrator"), "orc", text)
-    rt.creator_sender(rt.team, SimpleNamespace(sender="codeteam"), "NOTE", "creator", text)
+        rt.store.add("general", NEW_STORED.sender, "NOTE", seat_name(rt.team.data.manifest, "orchestrator"), "orc", text)
+    rt.creator_sender(rt.team, SimpleNamespace(sender=NEW_STORED.sender), "NOTE", "creator", text)
     rt.log(f"unknown owner: {text}")

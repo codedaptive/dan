@@ -1,12 +1,15 @@
 from dan.manifest.seats import loop_seat_name as seat_name
 from dan.model.mail import FLAG_NO_WAKE, RUNTIME
+from dan.paths.new_stored_names import NEW_STORED
 from dan.team.append_channel_line import append_channel_line
 from dan.team.say_unknown import unknown_names
 from dan.team.sender_refusal import sender_refusal
+from dan.team.tool_senders import TOOL_SENDERS
 from dan.timefmt.stamp import Stamp, stamp
 
 from .for_creator import for_creator
 from .forward import forward
+from .link_log import link_log
 from .link_target import link_target
 from .other_team import other_team
 from .say_hint import say_hint
@@ -73,15 +76,15 @@ def cmd_say(ports, team, rt, a):
     for n in names:
         if for_creator(ports, team, a, kind, n, text):
             taken.append(n)
-            mid = rt.store.add(a.channel, a.sender, kind, n, "codeteam", text)
+            mid = rt.store.add(a.channel, a.sender, kind, n, NEW_STORED.sender, text)
             rt.store.mark(mid, "delivered", f"for the creator: {ports.inbox}")
             team.mirror_to_channel_log(a.channel, a.sender, kind, n, text)
             rt.herdr.notify(f"codeteam {team.product}: {kind} for the creator from {a.sender}", text[:300])
             ports.out(f"{stamp(ports.clock.now(), Stamp.MESSAGE)} | #{mid} | {a.sender} | {kind} {n} -> the creator's "
                   f"inbox ({ports.inbox}) | {text}")
             continue
-        if n.lower() == "codeteam":
-            continue            # an answer to codeteam itself (an idle check): recorded, delivered to no session
+        if n.lower() in TOOL_SENDERS:
+            continue
         s = team.resolve_recipient(n, a.channel)
         if sender and s.key == sender.key:
             continue            # never the sender (v1's rule): Designer-Moot's "idle" came back to it (2026-10-27)
@@ -90,7 +93,7 @@ def cmd_say(ports, team, rt, a):
     if not targets:
         if len(taken) == len(names):
             return              # each name was the creator's: recorded once there (it was twice before 2026-11-12)
-        mid = rt.store.add(a.channel, a.sender, kind, a.to, "codeteam", text)
+        mid = rt.store.add(a.channel, a.sender, kind, a.to, NEW_STORED.sender, text)
         rt.store.mark(mid, "delivered", "for codeteam; no session")
         team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)
         ports.out(f"{stamp(ports.clock.now(), Stamp.MESSAGE)} | #{mid} | {a.sender} | {kind} {a.to} (recorded) | {text}")
@@ -105,10 +108,6 @@ def cmd_say(ports, team, rt, a):
 
 
 def _say_link(ports, team, rt, a, kind, text, ext, no_wake):
-    """A `link:<name>` or external assistant channel. A linked team, a linked assistant session of another team, and
-    a sender's own assistant link get the message through the other team's own say (forward), and after a successful
-    forward that link's log gets v1 post's line for it. Only this team's external assistant channels go through v1's
-    post, which logs the channel and drops it in the recipient's inbox."""
     t = ports.channels(team)
     if ext:
         if no_wake:
@@ -118,19 +117,13 @@ def _say_link(ports, team, rt, a, kind, text, ext, no_wake):
         return
     other = a.channel[5:]
     target = link_target(ports, team, other)
-    s = team.session(a.sender)
-    name = s.display if s else a.sender
-    if other in t.assistant_links(name):
-        log = t.assistant_link_channel(name, other)
-    elif other in t.links:
-        log = t.link_channel(other)
-    else:
+    log = link_log(t, team, a.sender, other)
+    if log is None:
         raise SystemExit(f"{a.channel}: no such link for {a.sender} (links: {', '.join(t.links) or 'none'}). "
                  f"For another team, send it with: {say_hint(ports, target, a.sender, kind, text)}")
     if not target:
         raise SystemExit(f"{a.channel}: no manifest beside {team.manifest} or in the checkout's teams/ folder holds "
                  f"team or assistant {other}; nothing was sent. Send it to that team with: "
                  f"{say_hint(ports, target, a.sender, kind, text)}")
-    if not forward(ports, team, rt, a, kind, a.to, target[0], text, to=target[1]):
-        raise SystemExit(1)
-    append_channel_line(ports.files, ports.clock, log, a.sender, kind, a.to, text)
+    if forward(ports, team, rt, a, kind, a.to, target[0], text, to=target[1]):
+        append_channel_line(ports.files, ports.clock, log, a.sender, kind, a.to, text)

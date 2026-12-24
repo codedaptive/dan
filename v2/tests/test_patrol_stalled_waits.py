@@ -123,7 +123,7 @@ def test_evidence_findings_includes_real_stalled_wait():
 
 
 def test_findings_logs_stalled_wait_failure(patrol_inputs):
-    t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True, "v55": False}})
+    t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True, "v55": True}})
     team = SimpleNamespace(t=t, dir=Path("/team/v2"), manifest="fake.toml",
                            team_json=lambda: {"lanes": {}}, halted=lambda: False)
     store = SimpleNamespace(pending=lambda held=True: [])

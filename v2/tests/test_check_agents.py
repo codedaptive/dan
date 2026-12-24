@@ -142,7 +142,6 @@ class CheckAgentsTests(unittest.TestCase):
     def test_still_missing_after_the_resume_alerts_once_and_never_resumes_again(self):
         rec = self.started("a", ["request-lead"], starting_at=S1, stamp="2026-11-19T19:45:04.200Z",
                            agents_checked=S0, agents_resumed=S0, agents_resume=True)
-        # the first start's complete listing is earlier in the same file and does not count
         self.records["/t/a.jsonl"].insert(0, listing("2026-11-19T19:42:05.892Z", ALLOWED))
         st = {"a": rec}
         for _ in range(4):
@@ -150,7 +149,7 @@ class CheckAgentsTests(unittest.TestCase):
         self.assertEqual(self.rt.stops, [])
         self.assertEqual(len(self.rt.notes), 1)
         channel, sender, kind, recipient, target, text = self.rt.notes[0]
-        self.assertEqual((channel, sender, kind, recipient, target), ("general", "codeteam", "NOTE", "Orc-Fake", "orc"))
+        self.assertEqual((channel, sender, kind, recipient, target), ("general", "ccdan", "NOTE", "Orc-Fake", "orc"))
         self.assertIn("change-reviewer", text)
         self.assertIn("test-runner", text)
         self.assertEqual(len(self.rt.notified), 1)
@@ -212,7 +211,7 @@ class CheckAgentsTests(unittest.TestCase):
         self.assertEqual(self.rt.stops, [])
         self.assertEqual(len(self.rt.notes), 1)
         channel, sender, kind, recipient, target, text = self.rt.notes[0]
-        self.assertEqual((channel, sender, kind, recipient, target), ("general", "codeteam", "NOTE", "Orc-Fake", "orc"))
+        self.assertEqual((channel, sender, kind, recipient, target), ("general", "ccdan", "NOTE", "Orc-Fake", "orc"))
         self.assertIn("change-reviewer", text)
         self.assertIn("test-runner", text)
         self.assertIn("background work", text)

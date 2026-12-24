@@ -30,6 +30,7 @@ def no_other_team(_name):
     pytest.param(["Orc-Codeteam-jj"], ORC, "general", no_other_team, ["Orc-Codeteam-jj"], id="fallback-to-sender"),
     pytest.param(["Kong", "Designer-Codeteam", "Orc-Codeteam-jj"], ORC, "general", no_other_team,
                  ["Designer-Codeteam", "Orc-Codeteam-jj"], id="unknown-in-order"),
+    pytest.param(["ccdan", "CCDan"], ORC, "general", no_other_team, [], id="ccdan-recipients"),
     pytest.param(["codeteam", "creator", "Creator", "Bob", "Orc-Moot"], ORC, "general",
                  lambda n: n == "Orc-Moot", [], id="special-recipients"),
     pytest.param(["Orc-Codeteam-jj"], KONG, "general", no_other_team, [], id="fallback-to-orc"),

@@ -27,9 +27,10 @@ def peer_manifest(ports, team, product: str) -> Path | None:
             data = peer_data(ports, path)
             if data is not None and str(data.get("product", "")).lower() == prod:
                 return path
-            if (data is None and not ports.files.exists(path)
-                    and MailRoute.team_of(ports.files.resolve(path)).lower() == prod):
-                return path
+            if data is None and not ports.files.exists(path):
+                where = ports.files.resolve(path)
+                if ports.destination(str(where)) is not None and MailRoute.team_of(where).lower() == prod:
+                    return path
     return None
 
 

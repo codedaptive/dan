@@ -72,6 +72,6 @@ def test_timed_wake(setting, present, steps, log_count):
         if reload:
             state, rt = deepcopy(state), runtime()
         timed_wake(rt, state, now)
-        assert mails == [("director", "codeteam", "REQUEST", "Director", "director",
+        assert mails == [("director", "ccdan", "REQUEST", "Director", "director",
                           "Timed check (every 30 min): do your full check.")] * count
     assert len(logs) == log_count

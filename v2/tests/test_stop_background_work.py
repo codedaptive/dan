@@ -22,6 +22,7 @@ from loop_support import NOW, loop_screen
     ("asked", True, False, False, False, True),
     ("sleep", True, True, False, False, True),
     pytest.param("sleep", True, "queue", False, False, True, id="queue-completion"),
+    pytest.param("sleep", True, "taskstop", False, False, True, id="taskstop-completion"),
     ("sleep", True, False, True, False, True),
     ("sleep", False, False, False, True, False),
 ])
@@ -34,7 +35,20 @@ def test_stop_background_work(tmp_path, reason, task, completed, prior, hold, ex
                 {"type": "tool_use", "name": "Bash", "id": "toolu_01RW", "input": {
                     "command": "run tests", "description": "Run training's zone integration tests again after the doc join",
                     "run_in_background": True}}]}})
-    if completed:
+    if completed == "taskstop":
+        records.extend([
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_01RW",
+              "content": "Command running in background with ID: bash123. Output is being written to: /tmp/output"}]},
+             "toolUseResult": {"backgroundTaskId": "bash123"}},
+            {"type": "assistant", "timestamp": datetime.fromtimestamp(NOW - 20, timezone.utc).isoformat(),
+             "message": {"content": [{"type": "tool_use", "name": "TaskStop", "id": "stop-use",
+                                       "input": {"task_id": "bash123"}}]}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "stop-use",
+              "content": "Successfully stopped task: bash123 (run tests)"}]},
+             "toolUseResult": {"message": "Successfully stopped task: bash123 (run tests)",
+                               "task_id": "bash123", "task_type": "local_bash"}},
+        ])
+    elif completed:
         notification = ("<task-notification><tool-use-id>toolu_01RW</tool-use-id>"
                         "<status>completed</status></task-notification>")
         record = {"timestamp": datetime.fromtimestamp(NOW - 10, timezone.utc).isoformat()}
@@ -63,3 +77,5 @@ def test_stop_background_work(tmp_path, reason, task, completed, prior, hold, ex
     assert prompts == (["/exit"] if expected else [])
     if task and not completed and not prior and reason != "asked":
         assert rec["bg_until"] == NOW + 600
+    if completed == "taskstop":
+        assert "bg_until" not in rec

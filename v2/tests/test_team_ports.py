@@ -27,6 +27,15 @@ def test_live_settings(tmp_path, team_inputs):
     assert team.halted() and team.held("a") and not team.held("b")
 
 
+@pytest.mark.parametrize("manifest,expected", [
+    pytest.param({"local_only": True}, False, id="local-only"),
+    pytest.param({}, True, id="origin"),
+])
+def test_save_push_switch(tmp_path, team_inputs, manifest, expected):
+    team = Team(*team_inputs(tmp_path, cfg={"save_push": True}, manifest=manifest))
+    assert team.save_push is expected
+
+
 def test_state_lock_and_update(tmp_path, team_inputs):
     team = Team(*team_inputs(tmp_path))
     files = team.ports.files

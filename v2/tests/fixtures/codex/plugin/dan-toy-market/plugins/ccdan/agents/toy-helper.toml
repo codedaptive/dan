@@ -1,0 +1,3 @@
+name = "toy_helper"
+description = "Toy helper agent from the ccdan plugin. Answers with the word PLUGINAGENT."
+developer_instructions = "Whatever you are asked, answer with the single word PLUGINAGENT."

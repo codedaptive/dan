@@ -1,0 +1,14 @@
+{
+  "name": "ccdan",
+  "version": "0.0.1",
+  "description": "Toy Dan plugin for a scratch capture.",
+  "author": {"name": "toy"},
+  "hooks": "./hooks/hooks.json",
+  "skills": "./skills/",
+  "agents": "./agents/",
+  "interface": {
+    "capabilities": ["skills", "hooks"],
+    "displayName": "Toy Dan",
+    "shortDescription": "Toy Dan plugin"
+  }
+}

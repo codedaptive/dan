@@ -80,7 +80,7 @@ def test_cmd_say_link(tmp_path, no_live_teams, name, links, filename, contents, 
     args = SimpleNamespace(type="NOTE", text=["hello"], channel=f"link:{name}",
                            sender=sender, to="Kong", no_wake=no_wake)
     result = Result(returncode, stderr=b"boom" if returncode else b"")
-    ports = commands()
+    ports = commands(env={"HOME": str(tmp_path)})
     with patch.object(loop.machine.proc, "run", return_value=result) as run:
         error = None
         try:
@@ -97,22 +97,21 @@ def test_cmd_say_link(tmp_path, no_live_teams, name, links, filename, contents, 
         if assistant:
             assert not loop.files.exists(tmp_path / "links" / "Kong--other.log")
     else:
-        assert (error is None) == (outcome == "sent")
-        if error is not None:
-            assert error.code not in (None, 0)
+        assert error is None
         expected_path = target if filename == "jin-team.toml" else tmp_path / filename
         argv = [str(CODETEAM2), "say", str(expected_path)]
         argv += ["--no-wake"] if no_wake else []
         argv += ["general", sender, "NOTE", recipient, "[from team codeteam] hello"]
         assert run.call_count == 1
         assert run.call_args.args[0] == argv
-        assert store.deliveries == [("Kong", "codeteam", "hello")]
+        assert store.deliveries == [("Kong", "ccdan", "hello")]
         assert len(store.marks) == 1
         mid, state, note, _ = store.marks[0]
-        assert (mid, state) == (1, "delivered")
         if outcome == "failed":
-            assert note.startswith(f"forward to {expected_path.stem} failed")
+            assert (mid, state) == (1, "queued")
+            assert note.startswith("forward to other failed")
         else:
+            assert (mid, state) == (1, "delivered")
             assert note == f"forwarded to {expected_path.stem}"
             if assistant:
                 log = tmp_path / "links" / "Kong--other.log"

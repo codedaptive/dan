@@ -4,7 +4,7 @@ checked end to end. Never touches a real repo or team.
 
     python3 v2/smoke/run.py [--name smokerun] [--keep] [--timeout 1200]
 
-1. Makes ~/devlop/sandbox/<name>-project (two zones whose specs are ahead of the code) and a local
+1. Makes ~/.local/state/codeteam/sandbox/<name>-project (two zones whose specs are ahead of the code) and a local
    bare repo as its origin; writes v2/teams/<name>.toml (lab mode, lane cap 1, Haiku lanes).
 2. codeteam v1 `init` (worktrees, roles), then `codeteam2 up` (herdr workspace, Orc, the loop).
 3. Sends the orchestrator smoke task 1 as Bob, and waits for its DONE (or ANSWER) to Bob.

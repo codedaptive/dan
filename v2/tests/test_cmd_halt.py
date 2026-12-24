@@ -1,12 +1,20 @@
 # codechi:test rit
 """Halt cleans only the halted team's disposable zone folders."""
 
+from dataclasses import replace
+from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 
 from dan.cli.cmd_halt import cmd_halt
+from dan.failures.parse_fault_line import parse_fault_line
+from dan.paths.fault_log import fault_log_path
+from dan.testing import scheduler as loop
+from dan.testing.scheduler_codex import seat_harness_stand_in
+from loop_support import Clock, FakeHerdr
 
 
 
@@ -47,3 +55,29 @@ def test_cmd_halt(halt_teams, capsys, case, v55):
     else:
         assert [setup.teams[1].ports.files.read_bytes(zone / output / "artifact") for zone in zones[1]
                 for output in ("cargo-target", "target", ".build")] == [b"build output\n"] * 6
+
+
+def test_cmd_halt_codex_trust(halt_teams, tmp_path, monkeypatch, capsys):
+    setup = halt_teams("source-and-ledger", False)
+    team, rt = setup.teams[0], setup.rt
+    session = team.sessions()[0]
+    rt.herdr = FakeHerdr({session.agent: "working"})
+    rt.herdr.births[session.agent] = 1000.0
+    rt.herdr.screen = (Path(__file__).parent / "fixtures" / "codex" / "panes" / "hook-trust-prompt.txt").read_text()
+    rt.seat_harness = seat_harness_stand_in({session.key: "codex"})
+    rt.ports = replace(rt.ports, child_env=partial(dict, HOME=str(tmp_path / "home")))
+    team.save_state({session.key: {"starting_at": 1000.0, "identity": rt.herdr.agent_identity(session.agent)}})
+    clock = Clock()
+    monkeypatch.setattr(loop.clock, "now", clock.now)
+    with pytest.raises(SystemExit):
+        cmd_halt(replace(setup.commands, clock=clock), team, rt, SimpleNamespace(reason="test", wait=6, grace=0))
+    assert rt.herdr.keys == []
+    assert rt.herdr.prompts == []
+    path = fault_log_path(rt.ports.child_env()["HOME"])
+    assert rt.files.exists(path)
+    lines = rt.files.read_text(path).splitlines()
+    assert len(lines) == 1
+    fault = parse_fault_line(lines[0])
+    assert fault is not None
+    assert (fault.reason, fault.tool, fault.folder) == ("codex-trust-prompt", "codeteam2", str(session.cwd))
+    assert any(session.display in line and "not halted" in line for line in capsys.readouterr().out.splitlines())

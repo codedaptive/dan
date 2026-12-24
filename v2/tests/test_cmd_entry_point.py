@@ -11,7 +11,7 @@ def test_plugin_startup_reports_failed_team(tmp_path):
     cfg = tmp_path / "cfg"
     ports = plugin_inputs(environ={"HERDR_PLUGIN_CONFIG_DIR": str(cfg),
                                    "HERDR_PLUGIN_STATE_DIR": str(tmp_path / "state"),
-                                   "HERDR_SOCKET_PATH": str(tmp_path / "sessions/codeteam/herdr.sock")})
+                                   "HERDR_SOCKET_PATH": str(tmp_path / "sessions/ccdan/herdr.sock")})
     ports.files.ensure_folder(cfg)
     ports.files.write_text(manifest, 'product = "alpha"\n')
     ports.files.write_text(cfg / "teams.toml", f'[[team]]\nmanifest = "{manifest}"\nautostart = true\n')

@@ -21,6 +21,8 @@ LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55":
     ("HANDED BACK LEAD", ("lead finished", "lane takes up its hand-back")),
     ("LEAD NOT FOUND", ("ask the lane", "lead still runs")),
     ("SERIAL", ("tell the lane to start a lead now for every queued request",)),
+    ("REBASED", ("a request the join moved 3 or more times", "ask its lane why it keeps moving", "whether to land it now")),
+    ("OLD LEAD", ("a lead started over 4 h ago", "ask its lane whether it is stuck", "whether to split its request")),
     ("BRANCHES", ("find whose they are; finished work's branches go (here and on GitHub)",)),
 ])
 def test_patrol_text_finding_routing_tokens(manifest, label, action):
@@ -54,7 +56,7 @@ def test_patrol_text_runtime_rides_with_backup_instructions(tmp_path, monkeypatc
     assert len(sent) == 1
     args, kwargs = sent[0]
     assert len(args) == 6
-    assert args[:5] == ('general', 'codeteam', 'REQUEST', 'Orc-Test', 'orc')
+    assert args[:5] == ('general', 'ccdan', 'REQUEST', 'Orc-Test', 'orc')
     assert kwargs == {'ride': True}
     assert "refs/backup/*" in args[5]
     assert "get pushed" not in args[5]

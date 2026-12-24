@@ -44,6 +44,7 @@ def stop(self, s: Session, st, reason="asked"):
     STOP_RETRY_MAX_S); until then "sleep", "idle", "swap" and "agents" return False at once, with no herdr call
     and no log line. A forced stop ("asked") always runs the check."""
     rec = st.setdefault(s.key, {})
+    rec.pop("stop_screen_hold", None)
     if reason in ("sleep", "idle", "swap", "agents") and (rec.get("stop_retry_at") or 0) > self.clock.now():
         return False
     if identity_refused(self, s, rec):
@@ -61,12 +62,15 @@ def stop(self, s: Session, st, reason="asked"):
         raise
     if hold == "exit dialog" and saved is not None:
         rec = st[s.key]
-        if rec.get("stopping_at") and not rec.get("exit_confirmed"):
+        if rec.get("stopping_at") and rec.get("exit_confirmed"):
+            return True
+        rec["stop_screen_hold"] = hold
+        if rec.get("stopping_at"):
             _restore(st, s, saved)
             self.log(f"stop {s.display}: its exit question went before it was answered; left for a person")
-            return False
-        return bool(rec.get("stopping_at"))
+        return False
     if hold:
+        rec["stop_screen_hold"] = hold
         _restore(st, s, saved)
         return False
     try:
@@ -74,7 +78,7 @@ def stop(self, s: Session, st, reason="asked"):
         rec = st.setdefault(s.key, {})
         rec.update({"stopping_at": self.clock.now(), "exit_confirmed": False, "stop_reason": reason})
         if reason == "idle" and s.kind == "lane":
-            rec["clean_on_exit"] = True       # the tick cleans its zone folder once it has exited
+            rec["clean_on_exit"] = True
         self.log(f"stop {s.display} (/exit, {reason})")
         return True
     except HerdrError as e:

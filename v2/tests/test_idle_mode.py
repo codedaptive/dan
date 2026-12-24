@@ -7,7 +7,7 @@ import json
 
 import pytest
 from dan.model.mail import RUNTIME
-from dan.scheduler.moot_call import MOOT_URL
+from dan.ports.moot_call import MOOT_URL
 from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import COMPACT
@@ -146,7 +146,7 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
     write_transcript(path, ctx, connected=guard != "disconnected", background=guard == "background",
                      idle_min=1 if hook else 51)
     herdr.births["a"] = NOW - 3600
-    owned(herdr, team.state, "a")           # the process in its pane is the one its start recorded
+    owned(herdr, team.state, "a")
     sessions = {s.key: s for s in team.sessions()}
     args = ({"a": "idle", "other": "working"}, {}, team.state, NOW, set(), sessions)
     stopped = []

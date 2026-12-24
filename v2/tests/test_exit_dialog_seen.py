@@ -37,6 +37,8 @@ def test_plan_blocked_exit_dialog(record, expected):
 class FakeTeam:
     def __init__(self, state):
         self.state = copy.deepcopy(state)
+        self.home = loop.root / "home"
+        self.dir = self.home / "v2"
 
     def state_lock(self):
         return nullcontext()

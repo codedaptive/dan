@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dan.manifest.seat_harness import seat_harness
 from dan.model.errors import FileError, TextError
 from dan.model.records import TranscriptRecord
 from dan.model.scheduler import READY, START_GRACE_S
@@ -25,6 +26,7 @@ from dan.policy.resume_cancelled import resume_cancelled
 from dan.team.agent_check_alert import agent_check_alert
 from dan.team.agent_check_resume import agent_check_resume
 from dan.team.clear_wake import clear_wake
+from dan.team.codex_crew_agents import codex_crew_agents
 from dan.team.resume_turn import end_resume_turn, waits_resume_turn
 from dan.team.session_agent_file import session_agent_file
 from dan.timefmt.epoch import epoch
@@ -43,8 +45,7 @@ def _read_records(files, path) -> list[TranscriptRecord]:
     return [row for row in decoded(files.lines(path, errors="replace")) if isinstance(row, dict)]
 
 
-def _expected(files, rt, s) -> list[str]:
-    """The allowed agents that have an agent file beside the session's own; [] when it has no readable agent file."""
+def _expected(files, rt, s, codex: bool) -> list[str]:
     path = session_agent_file(rt.team, s)
     if path is None:
         return []
@@ -52,6 +53,8 @@ def _expected(files, rt, s) -> list[str]:
         text = files.read_text(path)
     except OSError:
         return []
+    if codex:
+        return allowed_agents(text)
     return [n for n in allowed_agents(text) if files.exists(path.parent / f"{n}.md")]
 
 
@@ -84,19 +87,23 @@ def _listed(files, rt, s, rec: dict, now: float, grace_s: float) -> set[str] | N
 
 def _check(files, turn, rt, s, st: dict, now: float, grace_s: float) -> None:
     rec = st[s.key]
-    expected = _expected(files, rt, s)
+    codex = seat_harness(rt.team.data.manifest, s.key) == "codex"
+    if codex and not rt.team.data.manifest.get("claude_source"):
+        rec["agents_unchecked"] = rec["starting_at"]
+    expected = _expected(files, rt, s, codex)
     if not expected:
         _settle(rec)
         return
-    listed = _listed(files, rt, s, rec, now, grace_s)
+    listed = codex_crew_agents(files, rt.team, s) if codex else _listed(files, rt, s, rec, now, grace_s)
     if listed is None:
         return
+    if codex:
+        rt.log(f"agent check {s.display}: has {', '.join(sorted(listed))}")
     missing = [n for n in expected if n not in listed]
     action = agent_check_action(rec, missing)
     if action == "ok":
         _settle(rec)
     elif action == "resume" and "request-lead" in listed:
-        # A resume can lose request-lead itself (SPEC-agent-check §2.2), so the seat is reported, not resumed.
         rt.log(f"agent check {s.display}: missing {', '.join(missing)}; not resumed, it has request-lead")
         agent_check_alert(rt, s, missing, "It was not resumed because it has request-lead")
         _settle(rec)
