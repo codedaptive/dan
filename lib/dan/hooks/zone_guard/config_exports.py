@@ -74,7 +74,7 @@ def _arith_target(raw: list[str], i: int) -> bool:
 
 
 def _parts(word: str, printf: bool) -> tuple[str, str, str, bool, bool]:
-    stepped = _unstep(word)
+    stepped = "" if "=" in word else _unstep(word)
     name, eq, value = (stepped or word).partition("=")
     if printf:
         name = name.removeprefix("-v")

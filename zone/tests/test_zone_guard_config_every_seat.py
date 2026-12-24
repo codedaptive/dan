@@ -376,6 +376,7 @@ def _check_config_write(setup, command, refused):
             ("integer", "integer GIT_CONFIG_GLOBAL && git status", "GIT_CONFIG_GLOBAL"),
             ("test-read", "test HOME = x && git status", False),
             ("wait-pid", "wait $! && git status", False),
+            ("dashed-assign", "grep --HOME=x docs && git status", False),
         )
     ],
     pytest.param("kong", "export GIT_CONFIG_GLOBAL+=g.cfg; git status", "GIT_CONFIG_GLOBAL", id="r5r-kong-append-export"),
