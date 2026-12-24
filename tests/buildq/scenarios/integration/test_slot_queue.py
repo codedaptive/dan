@@ -113,10 +113,20 @@ def test_cctao_queue_budget(ports, world, runner, count, expected):
 
 
 @pytest.mark.parametrize("name,args,env", [
-    ("cargo", ["build"], {"CODETEAM_SLOT_HELD":"1"}), ("cargo", ["build"], {"CODETEAM_BUILDQ_TICKET":"x"}),
-    ("cargo", ["clippy", "--version"], {}), ("cargo", ["build", "--help"], {}), ("cargo", ["check", "-V"], {}),
-    ("ccjin", ["prove"], {"CODETEAM_SLOT_HELD":"1"})])
+    pytest.param("cargo", ["build"], {"CODETEAM_SLOT_TICKET": "parent"}, id="cargo-verified-ticket"),
+    pytest.param("cargo", ["build"], {"CODETEAM_BUILDQ_TICKET": "x"}, id="cargo-ticket"),
+    pytest.param("cargo", ["clippy", "--version"], {}, id="cargo-clippy-version"),
+    pytest.param("cargo", ["build", "--help"], {}, id="cargo-build-help"),
+    pytest.param("cargo", ["check", "-V"], {}, id="cargo-check-version"),
+    pytest.param("ccjin", ["prove"], {"CODETEAM_SLOT_TICKET": "parent"}, id="ccjin-verified-ticket")])
 def test_direct(ports, cargo, name, args, env):
+    from dan.testing.buildq import held_slot
+
+    queue = ports.root / "run/queue"
+    if env:
+        held_slot(ports, queue, env.get("CODETEAM_BUILDQ_TICKET", "parent"))
+        if "CODETEAM_BUILDQ_TICKET" in env:
+            del ports.env["CODETEAM_SLOT_TICKET"]
     tool = cargo if name == "cargo" else str(Path(cargo).parent / name)
     if name == "ccjin":
         ports.files.write_atomic(Path(tool), "ccjin", mode=0o700)
@@ -124,7 +134,7 @@ def test_direct(ports, cargo, name, args, env):
     assert command(ports, name, args) == [tool, *args]
     assert ports.env.items() >= env.items()
     assert execute(ports, tool, args, 7) == 7
-    assert not ports.files.glob(ports.root / "run/queue", "*.json")
+    assert ports.files.glob(queue, "*.json") == ([queue / f"{env.get('CODETEAM_BUILDQ_TICKET', 'parent')}.json"] if env else [])
 
 
 @pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator"])

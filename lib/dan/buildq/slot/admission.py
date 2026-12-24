@@ -5,7 +5,10 @@ from pathlib import Path
 from dan.buildq.launch import start_runner
 from dan.buildq.pid_started import pid_started
 from dan.buildq.queue import queue_lock, store_job
+from dan.buildq.slot.always_refused import AlwaysRefused
+from dan.buildq.slot.fault_reason import fault_reason
 from dan.buildq.slot.heartbeat_age import heartbeat_age
+from dan.buildq.slot.is_always import is_always
 from dan.buildq.slot.queued_twin import queued_twin
 from dan.buildq.slot.runner_alive import runner_alive
 from dan.buildq.slot.served import Served
@@ -44,7 +47,7 @@ def slot_class(ports):
 
 
 def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=stamp, front=False,
-              estimate: float | None = None) -> Path:
+              estimate: float | None = None, always=False) -> Path:
     worktree = build_worktree(ports)
     ticket = format_stamp(ports.clock.now(), Stamp.TICKET) + "-" + ports.ticket_suffix()
     job = {"ticket": ticket, "kind": "slot", "class": slot_class(ports), "key": f"slot {name}", "command": [name, *args],
@@ -56,10 +59,7 @@ def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=s
            "position": None}
     if name == "ccjin":
         job["jin_estimate_min"] = estimate
-    if binary:
-        job["binary"] = binary
-    if front:
-        job["front"] = True
+    job |= {key: value for key, value in (("binary", binary), ("front", front), ("always", always)) if value}
     ports.files.ensure_folder(q, private=not ports.files.exists(q))
     with queue_lock(ports, q):
         if twin := queued_twin(ports, q, job):
@@ -84,7 +84,7 @@ def ensure_runner(ports, q):
     raise QueueUnavailable(f"the runner did not come alive within {wait:g} s")
 
 
-def wait_in_queue(ports, q, jf, quiet_until):
+def wait_in_queue(ports, q, jf, quiet_until, deadline: float | None = None):
     """Polls the job file until the runner marks it running. The runner writes the job's place among the queued
     jobs of its class (a place of 1 is next in line and says nothing) and a hold of "warm" while the worktree's warm runs."""
     tick = env_seconds("CODETEAM_BUILDQ_TICK", 1.0, env=ports.env)
@@ -107,6 +107,8 @@ def wait_in_queue(ports, q, jf, quiet_until):
             told = place
         if ports.clock.now() > quiet_until and heartbeat_age(ports, q) > stale:
             raise QueueUnavailable(f"the runner has been quiet for over {stale:g} s")
+        if deadline is not None and ports.clock.now() > deadline:
+            raise AlwaysRefused(4, "no ticket before the deadline")
         ports.clock.sleep(tick)
     if told is not None or warned:
         ports.report("A build share is free. Starting.")
@@ -145,7 +147,8 @@ def same_build_running(ports, q, name, args):
             j = json.loads(ports.files.read_text(f))
         except (OSError, ValueError):
             continue
-        if (j.get("kind"), j.get("state"), j.get("worktree"), j.get("command")) != ("slot", "running", worktree, cmd):
+        if is_always(j) or (j.get("kind"), j.get("state"), j.get("worktree"), j.get("command")) != (
+                "slot", "running", worktree, cmd):
             continue
         pid = j.get("pid")
         if pid and pid != ports.pid and ports.proc.pid_alive(pid, started=pid_started(j)):
@@ -179,7 +182,7 @@ def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False,
     except Served:
         raise
     except Exception as e:
-        why = str(e) if isinstance(e, QueueUnavailable) else f"{type(e).__name__}: {e}"
+        why = fault_reason(e)
         if jf:
             try:
                 if claim_fallback(ports, q, jf, why) == "running":

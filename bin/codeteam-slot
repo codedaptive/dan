@@ -11,10 +11,13 @@ in the job file and ends the way the tool did.
 On a team whose manifest (CODETEAM_MANIFEST) sets [land] jin = 0, a ccjin prove, run or tests-for is refused
 before anything else, held ticket or not: exit 2 with one `ccdan slot: ` line, no job file, no ticket.
 A command that is not gated or that already holds a turn execs the real tool at once and writes nothing.
-For ccjin, CODETEAM_BUILDQ_TICKET or CODETEAM_SLOT_TICKET must name a running queue job whose process is this
-one or one of its ancestors. For other tools, CODETEAM_SLOT_HELD or CODETEAM_BUILDQ_TICKET is enough.
+For every gated tool, a held turn is CODETEAM_BUILDQ_TICKET or CODETEAM_SLOT_TICKET naming a running queue job
+whose process is this one or one of its ancestors, with a matching start time; CODETEAM_SLOT_HELD alone is not enough.
 If the queue folder is unwritable, a runner start fails or the runner goes quiet, the client falls back to
-running the build directly and says why on stderr; a job file it wrote still gets the tool's exit."""
+running the build directly and says why on stderr; a job file it wrote still gets the tool's exit.
+`codeteam-slot --always [--deadline S] -- ARGV` takes a ticket for any command with no twin, join or fallback, and
+exits 7 on a queue fault, 2 on a refused call or 4 when the deadline passes first, with one line on stderr
+naming why."""
 import os
 import sys
 from pathlib import Path
@@ -25,13 +28,28 @@ from dan.buildq.slot.client import command
 from dan.buildq.slot.served import Served
 from dan.model.errors import QueueUnavailable, ToolNotFound
 
+
+def _always(ports, args):
+    from dan.buildq.slot.always_args import always_args
+    from dan.buildq.slot.always_command import always_command
+    from dan.buildq.slot.always_refused import AlwaysRefused
+    try:
+        return always_command(ports, *always_args(args))
+    except AlwaysRefused as error:
+        print(error, file=sys.stderr)
+        sys.exit(error.code)
+
+
 if __name__ == "__main__":
     name, args = sys.argv[1], sys.argv[2:]
     ports = LocalSlot(ROOT)
-    try:
-        argv = command(ports, name, args)
-    except Served as error:
-        exit_like_tool(ports, error.code)
-    except (ToolNotFound, QueueUnavailable) as error:
-        sys.exit(str(error))
+    if name == "--always":
+        argv = _always(ports, args)
+    else:
+        try:
+            argv = command(ports, name, args)
+        except Served as error:
+            exit_like_tool(ports, error.code)
+        except (ToolNotFound, QueueUnavailable) as error:
+            sys.exit(str(error))
     os.execve(argv[0], argv, ports.env)

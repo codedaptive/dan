@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
+from dan.buildq.pid_started import pid_started
 from dan.buildq.read_json import read_json
 from dan.model.errors import ProcessError
 from dan.paths.queue import queue_path
@@ -37,8 +38,8 @@ def held_ticket(ports: SlotPorts) -> bool:
         if not isinstance(job, dict) or job.get("state") != "running":
             continue
         pid = job.get("pid")
-        if pid in (None, ports.pid):
-            return True
-        if isinstance(pid, int):
+        if isinstance(pid, int) and ports.proc.pid_alive(pid, started=pid_started(job)):
+            if pid == ports.pid:
+                return True
             owners.add(pid)
     return bool(owners) and _ancestor_holds(ports, owners)

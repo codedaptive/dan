@@ -3,6 +3,7 @@ import signal
 from pathlib import Path
 
 from dan.buildq.pid_started import pid_started
+from dan.buildq.slot.is_always import is_always
 from dan.paths.queue import queue_path
 from dan.buildq.watchdog.cancel_job import cancel_job
 from dan.buildq.watchdog.runs import runs
@@ -25,7 +26,7 @@ def sweep_queue(ports, q=None):
             j = json.loads(ports.files.read_text(f))
         except (OSError, ValueError):
             continue
-        if j.get("kind") == "slot" and j.get("state") in ("queued", "running"):
+        if j.get("kind") == "slot" and j.get("state") in ("queued", "running") and not is_always(j):
             jobs.append(j)
     done = []
     for j in jobs:

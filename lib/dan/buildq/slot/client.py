@@ -98,15 +98,6 @@ def with_jobs(ports, name, args):
     return args
 
 
-def _holds_turn(ports, name):
-    if ports.env.get("CODETEAM_SLOT_HELD"):
-        return True
-    if name == "ccjin":
-        from dan.buildq.slot.held_ticket import held_ticket
-        return held_ticket(ports)
-    return bool(ports.env.get("CODETEAM_BUILDQ_TICKET"))
-
-
 def _estimate(ports, name: str, tool: str, args: list[str]) -> float | None:
     if name != "ccjin" or "--full" in _flags(args):
         return None
@@ -134,7 +125,10 @@ def command(ports, name, args):
     watch = name == "xcodebuild" and needs_turn
     if watch:
         argv = [ports.python, str((ports.root / "bin") / "buildq" / "slot" / "xcodebuild_watch.py"), *argv]
-    if not needs_turn or _holds_turn(ports, name):
+    if not needs_turn:
+        return argv
+    from dan.buildq.slot.held_ticket import held_ticket
+    if held_ticket(ports):
         return argv
     from dan.buildq.slot.admission import wait_for_turn
     jf = wait_for_turn(ports, name, args, binary=tool, estimate=_estimate(ports, name, tool, args))

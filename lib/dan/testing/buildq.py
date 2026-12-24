@@ -58,6 +58,15 @@ def child(proc, code, duration=0):
     return proc.start_job(["test-child"], stream=False)
 
 
+def held_slot(ports, queue, ticket="parent"):
+    ports.pid = child(ports.proc, 0, 60)
+    ports.files.ensure_folder(queue)
+    now = ports.clock.now()
+    ports.files.write_atomic(queue / f"{ticket}.json", json.dumps(
+        {"state": "running", "kind": "slot", "pid": ports.pid, "submitted": now, "started": now}))
+    ports.env.update(CODETEAM_QUEUE_DIR=str(queue), CODETEAM_SLOT_TICKET=ticket)
+
+
 def installation(ports, label, answers):
     from dan.model.jobs import old_label
     service = ports.launchd
