@@ -20,7 +20,7 @@ from tests.unit.landing_cases import landing_case
 
 @pytest.mark.parametrize("closed", [("X",), ("A",), ("A", "B")], ids=["unnamed", "partial", "last"])
 def test_release_closed_requests(landing_case, tmp_path, closed):
-    from dan.landing.folders.release_closed import release_closed_requests
+    from dan.landing.folders.release_closed_requests import release_closed_requests
 
     ports, _ = landing_case
     ports.files = LocalFiles()

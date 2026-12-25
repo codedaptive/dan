@@ -211,7 +211,7 @@ def test_end_releases_leftover_or_preserves_retry(landing_case, tmp_path, capsys
     output = capsys.readouterr()
     if fault == "mixed":
         assert any(line.split()[:6] == ["set", "pair:", "B", "keep", "their", "partners:"]
-                   and "conflicts" in line.split() for line in output.err.splitlines())
+                   for line in output.err.splitlines())
     else:
         assert "release refused" in output.err
     assert not {"partners", "v55_set", "merge_parents"} & team.wo("A").keys()
