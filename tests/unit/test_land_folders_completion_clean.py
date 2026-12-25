@@ -17,23 +17,24 @@ from dan.testing.landing_folders import disposal_case, folder_case
 
 
 @pytest.mark.parametrize("case,clean,ok,calls", [
-    ("pass", {"ran": True, "exit": 0, "bytes": 3, "command": ["make", "clean"]}, True,
-     [("make", "-n", "clean"), ("make", "clean")]),
-    ("clean-fails", {"ran": True, "exit": 2, "bytes": 3, "command": ["make", "clean"]}, False,
-     [("make", "-n", "clean"), ("make", "clean")]),
-    ("clean-absent", {"ran": False, "exit": None, "bytes": 0, "absent": True, "command": ["make", "clean"]}, False,
-     [("make", "-n", "clean")]),
-    ("no-make", {"ran": False, "exit": None, "bytes": 0, "error": "cannot start ['make', '-n', 'clean']",
-                 "command": ["make", "clean"]}, False, [("make", "-n", "clean")]),
+    ("pass", {"ran": True, "exit": 0, "bytes": 3, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}, True,
+     [("make", "-n", "--no-print-directory", "-C", "/team/wo/app/work", "clean"), ("make", "--no-print-directory", "-C", "/team/wo/app/work", "clean")]),
+    ("clean-fails", {"ran": True, "exit": 2, "bytes": 3, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}, False,
+     [("make", "-n", "--no-print-directory", "-C", "/team/wo/app/work", "clean"), ("make", "--no-print-directory", "-C", "/team/wo/app/work", "clean")]),
+    ("clean-absent", {"ran": False, "exit": None, "bytes": 0, "absent": True, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}, False,
+     [("make", "-n", "--no-print-directory", "-C", "/team/wo/app/work", "clean")]),
+    ("no-make", {"ran": False, "exit": None, "bytes": 0, "error": "cannot start ['make', '-n', '--no-print-directory', '-C', '/team/wo/app/work', 'clean']",
+                 "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}, False, [("make", "-n", "--no-print-directory", "-C", "/team/wo/app/work", "clean")]),
     ("zone-clean", {"ran": True, "exit": 0, "bytes": 3,
-                    "command": ["make", "-C", "/team/wo/app/work", "-f", "/tool/zone/zone.mk", "zone-clean"]},
-     True, [("make", "-n", "-C", "/team/wo/app/work", "-f", "/tool/zone/zone.mk", "zone-clean"),
-            ("make", "-C", "/team/wo/app/work", "-f", "/tool/zone/zone.mk", "zone-clean")]),
+                    "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "-f", "/tool/zone/zone.mk", "zone-clean"]},
+     True, [("make", "-n", "--no-print-directory", "-C", "/team/wo/app/work", "-f", "/tool/zone/zone.mk", "zone-clean"),
+            ("make", "--no-print-directory", "-C", "/team/wo/app/work", "-f", "/tool/zone/zone.mk", "zone-clean")]),
     ("missing-zone-mk", {"ran": False, "exit": None, "bytes": 0, "absent": True,
-                         "command": ["make", "-C", "/team/wo/app/work", "-f", "/tool/zone/zone.mk", "zone-clean"]},
+                         "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "-f", "/tool/zone/zone.mk", "zone-clean"]},
      False, []),
     ("not-own-top", {"ran": False, "exit": None, "bytes": 0,
-                     "refused": "/team/wo/app/work is not its own work tree top", "command": ["make", "clean"]},
+                     "refused": "/team/wo/app/work is not its own work tree top",
+                     "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]},
      False, []),
 ], ids=["pass", "clean-fails", "clean-absent", "no-make", "zone-clean", "missing-zone-mk", "not-own-top"])
 @pytest.mark.parametrize("record", ["live", "retired"])
@@ -77,7 +78,8 @@ def test_completion_clean(case, clean, ok, calls, record, capsys):
                 "clean-fails": ["kept work: make clean exited 2; folder-remove work removes it"],
                 "clean-absent": ["kept work: make clean absent; folder-remove work removes it"],
                 "missing-zone-mk": ["kept work: make clean absent; folder-remove work removes it"],
-                "no-make": ["kept work: make clean could not run: cannot start ['make', '-n', 'clean']; folder-remove work removes it"],
+                "no-make": ["kept work: make clean could not run: cannot start ['make', '-n', '--no-print-directory', '-C', "
+                            "'/team/wo/app/work', 'clean']; folder-remove work removes it"],
                 "not-own-top": ["kept work: make clean refused: /team/wo/app/work is not its own work tree top; folder-remove work removes it"]}
     assert output.err.splitlines() == expected[case]
 
@@ -90,16 +92,16 @@ def disposal_fixture():
 
 
 @pytest.mark.parametrize("drop,rc,clean", [
-    (False, 0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "clean"]}),
-    (False, 2, {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "clean"]}),
-    (True, 0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "clean"]}),
-    (True, 2, {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "clean"]}),
+    (False, 0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}),
+    (False, 2, {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}),
+    (True, 0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}),
+    (True, 2, {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}),
 ], ids=["pass", "clean-fails", "drop-pass", "drop-clean-fails"])
 def test_folder_remove(disposal_case, drop, rc, clean, capsys):
     ports, team, tree, events = disposal_case
     team.save_wo({"wo": "work", "zone": "app", "tree": str(tree), "workspace": "work"})
     ports.proc.programs["make"] = lambda inv: (events.append((inv.argv, inv.cwd)) or 0,
-                                               Result(rc if inv.argv == ("make", "clean") else 0))
+                                               Result(rc if inv.argv == ("make", "--no-print-directory", "-C", str(tree), "clean") else 0))
 
     def wuji_drop(repo, folder, *, drop):
         events.append(("drop", str(folder)))
@@ -112,7 +114,8 @@ def test_folder_remove(disposal_case, drop, rc, clean, capsys):
     except SystemExit as exc:
         exit_code = exc.code
     assert (exit_code is None) == (rc == 0)
-    assert events == [(('make', '-n', 'clean'), str(tree)), (('make', 'clean'), str(tree))] + (
+    assert events == [(('make', '-n', '--no-print-directory', '-C', str(tree), 'clean'), str(tree)),
+                      (('make', '--no-print-directory', '-C', str(tree), 'clean'), str(tree))] + (
         [("drop" if drop else "remove", str(tree))] if rc == 0 else [])
     assert ports.files.is_dir(tree) == (rc != 0)
     assert ports.history.remove_folder.called == (rc == 0 and not drop)
@@ -134,9 +137,9 @@ def test_folder_remove(disposal_case, drop, rc, clean, capsys):
 
 
 @pytest.mark.parametrize("rc,clean,tracked", [
-    (0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "clean"]}, False),
-    (2, {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "clean"]}, False),
-    (0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "clean"]}, True),
+    (0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}, False),
+    (2, {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}, False),
+    (0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}, True),
 ], ids=["pass", "clean-fails", "tracked"])
 def test_finish_joined_folder(disposal_case, rc, clean, tracked, capsys):
     ports, team, tree, events = disposal_case
@@ -150,13 +153,14 @@ def test_finish_joined_folder(disposal_case, rc, clean, tracked, capsys):
 
     def make(inv):
         events.append((inv.argv, inv.cwd, ports.files.is_dir(tree / "cargo-target")))
-        return 0, Result(rc if inv.argv == ("make", "clean") else 0)
+        return 0, Result(rc if inv.argv == ("make", "--no-print-directory", "-C", str(tree), "clean") else 0)
 
     ports.proc.programs["make"] = make
     result = finish_joined_folder(ports, team, rec)
     assert result is (rc == 0)
     assert ((tree / "cargo-target",) in [call.args for call in ports.files.remove_tree.call_args_list]) == (rc == 0 and not tracked)
-    assert events == [(('make', '-n', 'clean'), str(tree), True), (('make', 'clean'), str(tree), True)] + (
+    assert events == [(('make', '-n', '--no-print-directory', '-C', str(tree), 'clean'), str(tree), True),
+                      (('make', '--no-print-directory', '-C', str(tree), 'clean'), str(tree), True)] + (
         [("remove", str(tree))] if rc == 0 else [])
     assert ports.files.is_dir(tree) == (rc != 0)
     live = team.wo_file("work")
@@ -172,20 +176,21 @@ def test_finish_joined_folder(disposal_case, rc, clean, tracked, capsys):
 
 
 @pytest.mark.parametrize("rc,clean", [
-    (0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "clean"]}),
-    (2, {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "clean"]}),
+    (0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}),
+    (2, {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}),
 ], ids=["pass", "clean-fails"])
 def test_fold(disposal_case, rc, clean, capsys):
     ports, team, tree, events = disposal_case
     team.save_wo({"wo": "work", "zone": "app", "tree": str(tree), "workspace": "work"})
     ports.proc.programs["make"] = lambda inv: (events.append((inv.argv, inv.cwd)) or 0,
-                                               Result(rc if inv.argv == ("make", "clean") else 0))
+                                               Result(rc if inv.argv == ("make", "--no-print-directory", "-C", str(tree), "clean") else 0))
     cmd_fold(ports, team, SimpleNamespace(zone="app", fix="work"))
     output = capsys.readouterr()
     assert "fold app change new" in output.out
     if rc:
         assert output.err.splitlines() == ["kept work: make clean exited 2; folder-remove work removes it"]
-    assert events == [(('make', '-n', 'clean'), str(tree)), (('make', 'clean'), str(tree))] + (
+    assert events == [(('make', '-n', '--no-print-directory', '-C', str(tree), 'clean'), str(tree)),
+                      (('make', '--no-print-directory', '-C', str(tree), 'clean'), str(tree))] + (
         [("remove", str(tree))] if rc == 0 else [])
     assert ports.files.is_dir(tree) == (rc != 0)
     assert ports.history.remove_folder.called == (rc == 0)
@@ -217,13 +222,15 @@ def test_ended_sweep(disposal_case, mode, capsys):
         ports.join_base = lambda base: {}
         ports.not_joined = lambda *args: False
     ports.proc.programs["make"] = lambda inv: (events.append((inv.argv, inv.cwd)) or 0,
-                                               Result(2 if inv.argv == ("make", "clean") else 0))
+                                               Result(2 if inv.argv == ("make", "--no-print-directory", "-C", str(tree), "clean") else 0))
     finish_ended_folders(team, ports=ports)
-    assert events == [(('make', '-n', 'clean'), str(tree)), (('make', 'clean'), str(tree))]
+    assert events == [(('make', '-n', '--no-print-directory', '-C', str(tree), 'clean'), str(tree)),
+                      (('make', '--no-print-directory', '-C', str(tree), 'clean'), str(tree))]
     assert ports.files.is_dir(tree)
     assert ports.files.exists(team.wo_file("work"))
     assert not ports.files.exists(team.wo_file("work").with_suffix(".retired.json"))
-    assert team.wo("work")["make_clean"] == {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "clean"]}
+    assert team.wo("work")["make_clean"] == {"ran": True, "exit": 2, "bytes": 0,
+                                             "command": ["make", "--no-print-directory", "-C", str(tree), "clean"]}
     output = capsys.readouterr()
     lines = (output.out + output.err).splitlines()
     assert [line for line in lines if line.startswith("kept ")] == [

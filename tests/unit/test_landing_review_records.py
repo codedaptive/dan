@@ -118,7 +118,7 @@ def test_non_git_tree_is_reported_once(shared_files):
 def test_clean_only_past_idle_limit(shared_files, tracked):
     team, ports = review_case(shared_files)
     ports.clean_dirs = lambda: ['target']
-    ports.bin_dir = team.root / "bin"
+    ports.here = team.root / "bin"
     ports.child_env = dict
     shared_files.ensure_folder(team.repo / "target")
     shared_files.write_text(team.repo / "target/source", "source")
@@ -131,9 +131,10 @@ def test_clean_only_past_idle_limit(shared_files, tracked):
     assert idle._clean_idle_make(team.repo, 0, 60, ports=ports) is not tracked
     assert len(jobs) == (0 if tracked else 1)
     if jobs:
-        assert jobs[0].argv == ("make", "--no-print-directory", "zone-clean")
+        assert jobs[0].argv == ("make", "--no-print-directory", "-C", str(team.repo),
+                                "-f", str(team.root / "zone/zone.mk"), "zone-clean")
         assert jobs[0].cwd == str(team.repo)
-        assert jobs[0].env == {"CODETEAM_HOME": str(team.root), "MAKEFILES": str(team.root / "zone/zone.mk")}
+        assert jobs[0].env == {}
 
 
 @pytest.fixture(autouse=True)
