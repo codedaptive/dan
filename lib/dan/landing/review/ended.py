@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from dan.landing.checks.command import tool_check
 from dan.landing.findings.counts import aware_time
 from dan.landing.folders.changes import live_cwd_pid, uncommitted
-from dan.landing.folders.clean_folder import CLEAN_FAILED
 from dan.landing.folders.join import cmd_join
 from dan.landing.folders.join_conflict import JoinConflict
 from dan.landing.folders.remove import remove_request_tree
@@ -134,8 +133,6 @@ def _finish_ended_folders_join(team, rec, *, ports: LandingPorts):
 
 def _join_exit(ports, team, rec, ex, before, inputs):
     code, wo = ex.code, rec["wo"]
-    if code == CLEAN_FAILED:
-        return
     text = f"kept {wo}: join exit {code}"
     if code == GATE and _head(ports, rec) == before:
         print(f"{text}: tool fault")
