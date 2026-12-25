@@ -57,7 +57,7 @@ from dan.contracts.program.test_team_memory import (
 from dan.contracts.program.test_team_memory_scopes import (
     central_memory, other_team_access, other_team_central, other_team_repo, repo_memory, scope_stores,
 )
-from dan.contracts.program.hc_terminals import hc_core, hc_floor, hc_live, hc_lost, hc_memory, hc_spawn
+from dan.contracts.program.hc_terminals import hc_core, hc_floor, hc_live, hc_lost, hc_memory, hc_restart, hc_spawn
 from dan.contracts.program.test_tool_command import tool_command
 from dan.contracts.program.test_transport import seat_transport
 from dan.contracts.program.test_wuji import (

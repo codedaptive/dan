@@ -78,6 +78,24 @@ def hc_core(request, hc_memory):
 
 
 @pytest.fixture
+def hc_restart(hc_core, request):
+    if isinstance(hc_core, FakeTerminals):
+        return hc_core.restart
+    _, binary, env = request.getfixturevalue("hc_live")
+    def restart():
+        assert env["HC_SESSION"].startswith("dan-")
+        subprocess.run([binary, "server", "stop"], env=env, check=True, capture_output=True, timeout=30)
+        subprocess.run([binary, "server", "start"], env=env, check=True, capture_output=True, timeout=30)
+        path = request.getfixturevalue("hc_live")[0]
+        for _ in range(200):
+            if path.exists():
+                break
+            time.sleep(0.05)
+        assert path.exists(), f"hc socket not created: {path}"
+    return restart
+
+
+@pytest.fixture
 def hc_spawn(hc_core, tmp_path):
     (scratch := tmp_path / "tmp").mkdir()
     def spawn(name="script", labels=None, env=None, task=None, args=(), seat=None):
