@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+from dan.landing.documents.docs_cut import docs_cut
+from dan.landing.documents.request_squashes import request_squashes
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.shared.commands import REFUSED, die
 from dan.ports.landing import LandingPorts
@@ -20,20 +22,6 @@ def squash_source(parents: list[str], message: list[str]) -> str:
     if source is None:
         raise ValueError("it has no Wuji-Squash-Of trailer and is not a merge")
     return source
-
-
-def request_squashes(ports: LandingPorts, team: Team) -> list[tuple[str, str, str]]:
-    """Each request squash at refs/wuji/request-squash/<zone>/rwt-<request> (the name wo-cut registers the request
-    under with Wuji) as (its `docs:<request>` key, its zone, its commit), in ref order, read with git in team.repo."""
-    refs = ports.history_git(
-        ["for-each-ref", "--format=%(refname) %(objectname)", "refs/wuji/request-squash/"], team.repo
-    ).stdout
-    found = []
-    for line in refs.splitlines():
-        ref, commit = line.split()
-        zone, _, request = ref.removeprefix("refs/wuji/request-squash/").rpartition("/")
-        found.append((f"docs:{request.removeprefix('rwt-')}", zone, commit))
-    return found
 
 
 def request_squash_ref(ports: LandingPorts, team: Team, key: str) -> tuple[str, str, str] | None:
@@ -72,7 +60,7 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
 
     require_v55(ports, "docs-land", team)
     rec = team.wo(a.wo)
-    if rec.get("zone") != "orc" or rec.get("goal") or rec.get("done"):
+    if not docs_cut(rec):
         die(ports, f"docs-land {a.wo}: not a staff-as-orc cut (zone orc with no goal and no done)", REFUSED)
     what = f"docs-land {a.wo}"
     with jj_failures(ports, what):

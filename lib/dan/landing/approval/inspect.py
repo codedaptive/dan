@@ -57,7 +57,8 @@ def _reviewed(ports: LandingPorts, team: Team, change: str, change_id: str, comm
 def cmd_fix_folder(ports: LandingPorts, team, a):
     """Cut Kong's fix folder on the current commit of the change a.change names (a change ID or a commit ID of it),
     holding the paths of the zone whose squash out is at that commit (zone_at_commit), beside the guard's ledger (else in
-    exchange/<guard>), and print it with the next steps. The parent folder is made only once the
+    exchange/<guard>), and print it with the next steps. A docs request's squash is no zone's: die (exit 5) with
+    `no zone's squash out is at <commit>`. The parent folder is made only once the
     change, its zone and the zone's paths are found. A refusal before the workspace is added leaves no fix folder; a
     failure after it (a failed sparse set, or the read of the folder's commit) leaves the folder and its workspace;
     and fix_folder can leave a parent folder this made empty. When a.change is neither a
@@ -69,6 +70,8 @@ def cmd_fix_folder(ports: LandingPorts, team, a):
     with jj_failures(ports, what):
         change, current = ports.history.current_commit(team.repo, a.change)
         zone = landing_integration.zone_at_commit(ports, team, current, what)
+        if zone.startswith("docs:"):
+            die(ports, f"{what}: no zone's squash out is at {current}")
         paths = zone_folder_paths(ports, team, zone)
         ledger = guard_ledger(team, ports=ports)
         parent = (
