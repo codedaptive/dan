@@ -94,18 +94,19 @@ def test_pretool_director_seat(tmp_path, tool, tool_input, expected):
         assert "a Director seat is read-only" in result.stderr
 
 
-@pytest.mark.parametrize("session,tool,tool_input,memory", [
-    pytest.param("Kong-X", "Agent", {"prompt": "x", "description": "x"}, False, id="staff-agent"),
-    pytest.param("Kong-X", "Task", {"prompt": "x", "description": "x"}, False, id="staff-task"),
-    pytest.param("Kong-X", "mcp__plugin_mootx01_memory__moot_file_memory", {}, True, id="staff-memory"),
-    pytest.param("Widget", "Agent", {"prompt": "x", "description": "x"}, False, id="lane-agent"),
+@pytest.mark.parametrize("session,tool,tool_input,expected,text", [
+    pytest.param("Kong-X", "Agent", {"prompt": "x", "description": "x"}, 0, None, id="staff-agent"),
+    pytest.param("Kong-X", "Task", {"prompt": "x", "description": "x"}, 0, None, id="staff-task"),
+    pytest.param("Kong-X", "mcp__plugin_mootx01_memory__moot_file_memory", {}, 2, "is a MOOT repo tool", id="staff-memory"),
+    pytest.param("Widget", "Agent", {"prompt": "x", "description": "x"}, 0, None, id="lane-agent"),
 ])
-def test_pretool_other_seats(tmp_path, session, tool, tool_input, memory):
+def test_pretool_other_seats(tmp_path, session, tool, tool_input, expected, text):
     repo, _, env = _session(tmp_path, session)
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
     result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=_configure)
-    if memory:
-        assert "a Director seat is read-only" not in result.stderr
-    else:
-        assert result.returncode == 0
+    assert result.returncode == expected
+    assert "a Director seat is read-only" not in result.stderr
+    if text is None:
         assert result.stderr == ""
+    else:
+        assert text in result.stderr

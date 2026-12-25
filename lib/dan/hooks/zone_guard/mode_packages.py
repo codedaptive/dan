@@ -1,11 +1,12 @@
 from dan.hooks.zone_guard.check_command import check_command
 from dan.hooks.words.config import CCWUJI_ROUTE, PKG_ROUTE
 from dan.model.errors import Denied
-from dan.hooks.zone_guard.director_refusal import director_refusal, moot_allowed
+from dan.hooks.zone_guard.director_refusal import director_refusal
 from dan.hooks.zone_guard.director_seat import director_seat
 from dan.hooks.zone_guard.jin_write import jin_write
 from dan.hooks.zone_guard.lead_beat import lead_beat
 from dan.hooks.zone_guard.log import log
+from dan.hooks.zone_guard.moot_allowed import moot_allowed
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.unreadable_input import unreadable_input
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
