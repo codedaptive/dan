@@ -30,8 +30,11 @@ names. It is a documented limit. The line is not refused because it mentions `ap
   ruling (creator #50151). This differs from hooks' pick.
 - **What changed in the spec:** zone/docs/SPEC.md, the same paragraph. Take an `env -C` or `sudo -D` folder ahead of a
   `$( )` command that is a quoted `~` or a `~+`, `~-` or `~N`. The guard cannot place it, because strip_prefix
-  collapses the `env -C` chain. A lane is refused the line. In the package-managers-only check (Kong and the docs
-  seat) and on the orchestrator's seat, the line passes unjudged. That is a documented limit beside `cd $VAR`.
+  collapses the `env -C` chain. A lane is refused the line. Every other seat (Kong, the docs and docs-review
+  seats, the integrator, the designer and the orchestrator) leaves the folder unplaced, a documented limit beside
+  `cd $VAR`, and judges the rest of the line by its own checks: a config write in it is still refused on Kong and
+  the orchestrator. The seat list was widened from three seats to every seat but a lane on hooks #52001, as built in
+  ff-tilde-staff-pass (zone/hooks 5294ec538), because the refusal is a lane rule.
 - **Why:**
   - **The guard SPEC gives those seats a short list.** The designer and guard sessions get the package-manager
     checks alone, and the orchestrator gets only package-folder writes (zone_guard SPEC.md:118-125), as Kong read it.
