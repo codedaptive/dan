@@ -8,6 +8,17 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    *(pytest.param(seat, "git -c core.pager=X status", "`-c core.pager=X`", id=f"program-key-core-{seat}")
+      for seat in ("kong", "docs", "docs-review", "zoned", "walled")),
+    pytest.param("kong", "git -c pager.log=X log", "`-c pager.log=X`", id="program-key-pager-log-kong"),
+    pytest.param("kong", "git --config-env=core.pager=V status", "`--config-env=core.pager=V`",
+                 id="program-key-config-env-kong"),
+    *(pytest.param(seat, 'git -c "alias.st=-c core.pager=X status" st', "`-c core.pager=X`",
+                   id=f"program-key-alias-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "git -c core.pager=X status", False, id=f"program-key-unrestricted-{seat}")
+      for seat in ("designer", "orc")),
+    *(pytest.param(seat, "git status", False, id=f"program-key-status-{seat}")
+      for seat in ("kong", "zoned")),
     pytest.param("kong", 'env -C~/z env -C "~/y" ls $(echo x)', False,
                  id="sec-tilde-kong-chained-quoted-substitution"),
     pytest.param("docs", 'env -C~/z env -C "~/y" ls $(echo x)', False,
