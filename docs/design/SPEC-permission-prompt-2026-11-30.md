@@ -15,12 +15,17 @@ The loop's code is in `v2/codeteam2/`.
    - The duration counts from when the loop first saw the question. Its Nos and their retries (point 3) do not
      restart it, so status shows how long the session has really stood there. Only a read that shows no question
      ends it, or the session going absent: it then shows no question, and once started again it begins a new
-     sighting.
+     sighting. A read that cannot see the pane shows neither, so the sighting and its duration go on through it
+     (Coord-loop #51318, Kong; ADR 0254).
 3. **The answer.** Once the question has stood 2 minutes from when the loop first saw it, the loop answers No: the
    choice labelled No, whatever its number. That is option 2 when the question offers Yes and No. Claude Code 2.1.328
    can also offer 1 Yes, 2 "Yes, and don't ask again", 3 No, and there it is option 3. The loop never answers Yes, in
    either form. No makes the agent's command fail, and the agent redoes the step safely. Yes could run an `rm` nobody
    checked.
+   - **A read that cannot see the pane.** The 2 minutes before a No start again at the next read that shows the
+     question, so the loop types a No only into a question it has seen stand for 2 minutes. The sighting's duration
+     is not reset (point 2). A No sent up to 2 minutes later costs nothing, while a No typed into a pane the loop could
+     not see might answer something else (Coord-loop #51318, Kong; ADR 0254).
    - **A No the loop cannot confirm.** The lines in points 4 and 5 go only once the loop has seen its No take: the
      question gone, or the cursor on the No row, which it then confirms with Enter. When it cannot see that, it sends no line and tries the No again
      after another 2 minutes, for as long as the question stands. Status shows `permission prompt` all that time.
