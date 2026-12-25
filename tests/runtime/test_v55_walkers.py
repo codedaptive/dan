@@ -205,9 +205,12 @@ def fake_sweep_git(runtime_session, monkeypatch):
         if args == ["for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"]:
             return SimpleNamespace(returncode=0, stdout=(
                 "a main\nb exchange\nc integration\nd lane/cli\ne zone/cli\nf worktree-x\n"
+                "g zone/1.x/cli\nh zone-replay/gitio/bc8e7d632\ni checkpoint/a\n"
             ))
         if args == ["for-each-ref", "--merged=zone/cli", "--format=%(refname:short)", "refs/heads"]:
-            return SimpleNamespace(returncode=0, stdout="worktree-x\n")
+            return SimpleNamespace(returncode=0, stdout=(
+                "worktree-x\nzone/1.x/cli\nzone-replay/gitio/bc8e7d632\ncheckpoint/a\n"
+            ))
         if args == ["cat-file", "-e", "f^{commit}"]:
             return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
         if args == ["merge-base", "--is-ancestor", "f", "zone/cli"]:
