@@ -19,6 +19,7 @@ class FakeTeam:
         self.product = "product"
         self.m = manifest
         self.repo = Path("/fake/repo")
+        self.home = Path("/fake/team")
         self.mirror_remote = "/mirror"
 
 
@@ -102,6 +103,47 @@ def test_branch_leftovers_excludes_zone_heads(runtime_session, tmp_path, v55, br
     assert github == ["scratch/x"]
     assert unmirrored == []
     assert behind == []
+
+
+@pytest.mark.parametrize("v55,branch,copy,record,unmirrored,behind", [
+    pytest.param(True, "zone/cli", None, True, ["zone/cli"], [], id="zone-no-copy"),
+    pytest.param(True, "zone/1.x/cli", None, True, ["zone/1.x/cli"], [], id="versioned-zone-no-copy"),
+    pytest.param(True, "zone/cli", "bbb", True, [], [], id="zone-copy"),
+    pytest.param(True, "zone/cli", "ccc", True, [], [], id="zone-rewritten-copy"),
+    pytest.param(True, "zone/cli", None, False, [], [], id="zone-no-record"),
+    pytest.param(True, "zone-replay/1.x/cli/base", None, True, [], [], id="zone-replay-silent"),
+    pytest.param(True, "checkpoint/a", None, True, [], [], id="checkpoint-silent"),
+    pytest.param(False, "zone/cli", None, True, [], [], id="v54-silent"),
+])
+def test_branch_leftovers_lists_unmirrored_zone_heads(
+    runtime_session, tmp_path, v55, branch, copy, record, unmirrored, behind
+):
+    team = FakeTeam({"land": {"v55": v55}})
+    team.repo = tmp_path
+    if record:
+        path = team.home / "v2" / "mirror-success.json"
+        runtime_session.ports.files.ensure_folder(path.parent)
+        runtime_session.ports.files.write_text(path, '{"started": 1.0, "succeeded": 2.0}')
+
+    def fake_run(args, *, capture_output, text):
+        outputs = {
+            ("worktree", "list", "--porcelain"): f"worktree {tmp_path}\n",
+            ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"):
+                f"aaa main\nddd scratch/x\nbbb {branch}\n",
+            ("ls-remote", "--heads", "origin"):
+                "aaa\trefs/heads/main\nddd\trefs/heads/scratch/x\n",
+            ("remote", "get-url", "origin"): "url\n",
+            ("ls-remote", "/mirror", "refs/backup/*"):
+                f"{copy}\trefs/backup/{branch}\n" if copy else "",
+            ("merge-base", "ccc", "bbb"): "ccc\n",
+        }
+        return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
+
+    runtime_session.ports.proc.programs["git"] = git_program(fake_run)
+
+    result = runtime_session.branch_leftovers(team, LANES)
+    assert result[2] == unmirrored
+    assert result[6] == behind
 
 
 
