@@ -92,7 +92,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
     mail = store or SqliteMailStore(team.dir / "messages.db", team.dir / "messages.log", files=files, clock=clock)
     ports = SchedulerPorts(
         files=files, clock=clock, git=machine.git, session_git=session_git, proc=proc, ledger=SessionLedger(loop_session()),
-        panes=panes, store=mail, transport=transport or pick_transport(panes, TeamSeatRecord(team), terminals),
+        panes=panes, open_terminals=lambda environ: terminals, store=mail, transport=transport or pick_transport(panes, TeamSeatRecord(team), terminals),
         screen=screen, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
