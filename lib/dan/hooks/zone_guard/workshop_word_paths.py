@@ -32,7 +32,7 @@ def workshop_word_paths(ctx, word: str, cwd: str | None, *, git: bool, destructi
                         line: str | None = None) -> list[str]:
     parts = brace_words(word)
     if parts is None:
-        _refuse_interface(ctx, word, None)
+        _refuse_interface(ctx, word, None, cwd)
         _refuse_unresolved(ctx, word)
         return []
     paths = []
@@ -42,14 +42,14 @@ def workshop_word_paths(ctx, word: str, cwd: str | None, *, git: bool, destructi
         if isinstance(result, list):
             paths.extend(result)
             continue
-        _refuse_interface(ctx, part, known or part)
+        _refuse_interface(ctx, part, known or part, cwd)
         if destructive or isinstance(result, str):
             _refuse_unresolved(ctx, part)
     return paths
 
 
-def _refuse_interface(ctx, word, known):
-    if docs_seat(ctx) and (known is None or may_name_interface(known)):
+def _refuse_interface(ctx, word, known, cwd):
+    if cwd is None and docs_seat(ctx) and (known is None or may_name_interface(known)):
         deny(f"{PKG_ROUTE}cannot resolve {word!r} to rule out INTERFACE files; send the change to the designer")
 
 
