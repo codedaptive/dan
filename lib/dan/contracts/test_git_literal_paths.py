@@ -1,0 +1,37 @@
+# codechi:test zit
+import pytest
+
+
+@pytest.mark.parametrize("literal_env", [None, "1"], ids=["env-absent", "env-on"])
+@pytest.mark.parametrize(
+    "operation, target, paths, expected",
+    [
+        pytest.param("clean", ":req", (":req/file", ":req/nested/file", ":reqx/file", "req/file", "other/file"),
+                     {":reqx/file": "??", "req/file": "??", "other/file": "??"}, id="clean-colon"),
+        pytest.param("clean", "[slug]", ("[slug]/file", "[slug]x/file", "s/file", "l/file", "u/file", "g/file"),
+                     {"[slug]x/file": "??", "s/file": "??", "l/file": "??", "u/file": "??", "g/file": "??"},
+                     id="clean-brackets"),
+        pytest.param("restore", ":req/file", (":req/file", ":req/filex", "req/file", "other/file"),
+                     {":req/filex": " M", "req/file": " M", "other/file": " M"}, id="restore-colon"),
+        pytest.param("restore", "[slug]/file", ("[slug]/file", "[slug]/filex", "s/file", "l/file", "u/file", "g/file"),
+                     {"[slug]/filex": " M", "s/file": " M", "l/file": " M", "u/file": " M", "g/file": " M"},
+                     id="restore-brackets"),
+        pytest.param("clean", ".", (":req/file", "[slug]/file", "other/file"), {}, id="clean-whole-tree"),
+    ],
+)
+def test_clean_restore_literal_paths(repository, literal_env, operation, target, paths, expected):
+    g, r = repository.git, repository.repo
+    for path in paths:
+        repository.write(path, b"original")
+    if operation == "restore":
+        g.stage(r)
+        g.commit(r, "track paths")
+        for path in paths:
+            repository.write(path, b"edited")
+    if hasattr(g, "env"):
+        if literal_env is None:
+            g.env.pop("GIT_LITERAL_PATHSPECS", None)
+        else:
+            g.env["GIT_LITERAL_PATHSPECS"] = literal_env
+    getattr(g, operation)(r, (target,))
+    assert g.status(r) == expected
