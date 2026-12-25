@@ -1631,17 +1631,18 @@ creator: "backup" is the wrong word for the hourly copy of live zone and request
 name that says what it does, apart from the develop, candidate and main flow.
 
 So item (1) of the first quotation no longer holds. Its backup target, with `candidate` as the default, is the "(a)"
-that Bob replaced with the three branches of step 2. The hourly copy is now the mirror of step 3, where a blank answer
-gives `origin`, so no running team's copy changes (ADR 0131). Where this preamble and the steps below differ, the
-steps hold (Orc-Dan #32599, runtime #32597).
+that Bob replaced with the three branches of step 2. The hourly copy became the mirror of step 3 (ADR 0131), and Bob
+has since retired it (creator #8969; ADR 2045). Where this preamble and the steps below differ, the steps hold
+(Orc-Dan #32599, runtime #32597).
 
 1. **The installer.** Dan has an installer, `codeteam install` (`ccdan install` once the program is renamed), run
    once per machine before the first `init`. It asks the questions in steps 2 to 4 and records the answers in a file
    of its own, outside every team folder: `~/.codeteam/install.toml` (shared's choice, cab7be0b; Kong via Orc-Dan
-   #31465). The file has three tables:
+   #31465). The file has two tables:
    - `[harness]`: one key per harness, holding that harness's answer. Today the one key is `claude_code`.
    - `[branches]`: `develop`, `candidate` and `main` (step 2).
-   - `[mirror]`: `remote` (step 3).
+
+   A `[mirror]` table left by an older installer is read no more (step 3).
 
    Run again, it asks again and replaces the record. `init` and
    `codeteam2 up` read the record. With no record, they say that `codeteam install` has not been run, change no
@@ -1666,27 +1667,26 @@ steps hold (Orc-Dan #32599, runtime #32597).
        pre-release the release.
    - **Running teams.** They keep their base. Creator gives each one `[branches]` when it switches it to the flow;
      until then `promote` and `publish` refuse on that team (§12 step 7).
-3. **The mirror.** Every `mirror_min` minutes (60), the loop copies the team's live zone and request branches to the
-   remote named by `mirror_remote`, under `refs/backup/<branch>`.
-   - **What it is not.** It is a copy for recovery, kept apart from the develop, candidate and main flow. It never
-     writes `refs/heads`, and never `develop`, `candidate` or `main`. Restore from it with `git fetch <remote>
-     'refs/backup/*:refs/heads/restored/*'`.
-   - **The remote.** `mirror_remote` is a remote name or a URL. The installer asks for its default, and a blank
-     answer gives `origin`. `init` offers the default for each team (step 1). `mirror_remote = ""` or
-     `local_only = true` turns the mirror off.
-   - **The sweep.** The same job deletes landed branches here and on the mirror's remote, as before.
-   - **The audit** (`branch-audit` and the patrol; runtime fb5237d9a). It lists only real gaps in the mirror:
-     - a zone branch whose `refs/backup` copy a landing has rewritten lists as `backup behind, next push due`, since
-       the next hourly push is forced, and it is not reported as unmirrored;
-     - `main` and `candidate` are never listed as not mirrored, since the mirror never copies them;
-     - a finished request's backup is not listed as a leftover on the remote; `sweep due` still shows the last
-       hour's;
-     - a git read that fails ends `branch-audit` with exit 2, naming the git command, and is never read as an empty
-       answer.
-   - **Old keys.** `backup` and `backup_min` are replaced by `mirror_remote` and `mirror_min` and are read no more.
-     Creator renames them in every running team's manifest in the same batch as the code. A team with
-     `backup = false` gets `mirror_remote = ""`, and every other team gets `mirror_remote = "origin"`, so no team's
-     copying changes.
+3. **No hourly copy** (Bob retired the hourly git backups, creator #8969; ADR 2045). The loop no longer copies any
+   branch to a remote, and nothing writes `refs/backup/*`. A zone's copy on GitHub is the one §30 makes: each landing
+   is pushed to the ref §30 step 2 names on `[land] zone_remote` and read back, and a request's unique work is
+   checkpointed there before its folder goes.
+   - **The sweep stays.** Once an hour the loop runs the sweep of landed branches. It pushes nothing. It never
+     deletes §30's `zone/2.x/<zone>`, `zone-replay/2.x/<zone>/*` or `checkpoint/2.x/<zone>/*` refs (creator #7989).
+     It deletes a landed branch's GitHub copy too, as before, unless the team has `local_only = true`, which is now
+     the one switch that keeps Dan from changing anything on `origin`.
+   - **The audit** (`branch-audit` and the patrol) checks the zone's GitHub copy against §30's refs: the last landing
+     §30 read back must be in the ref it names. A local zone tip ahead of that is normal, since joins the ZIT has not
+     yet passed are not pushed, and it is not listed. It never reads `refs/backup`, and never takes
+     `origin refs/heads/zone/*` as a zone's copy: a `zone/<lane>` or `zone/orc` branch there is neither required nor
+     listed. A `zone/<name>` branch there for a zone that is neither a lane nor orc is a stray copy, and it is listed
+     under "on GitHub, not allowed", as any branch on GitHub that Bob's rule (2026-10-23) does not allow. With no
+     `zone_remote` set it says so once, as §30 does. A git read that fails ends `branch-audit` with exit 2, naming
+     the git command, and is never read as an empty answer.
+   - **Old keys and commands.** `mirror_remote`, `mirror_min`, `backup` and `backup_min` are read no more, and the
+     installer asks no mirror question. `mirror_remote = ""` no longer turns off the sweep's GitHub deletions; a team
+     that set it to keep Dan off `origin` gets `local_only = true` from creator instead. `codeteam backup` and teardown's backup warning are gone, the v1
+     `refs/heads` path included. `refs/backup/*` refs already on a remote stay where they are; nothing deletes them.
 4. **Harness by harness.** The installer lists each agent harness on the machine that Dan would change: today,
    Claude Code, whose `~/.claude.json` trust entries `init` and `codeteam2 up` write. For each one it says what Dan
    would write there and asks yes or no. Both writers obey the answer.

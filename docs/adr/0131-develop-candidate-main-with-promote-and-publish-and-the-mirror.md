@@ -1,6 +1,7 @@
 # 0131: develop, candidate and main, moved by integrate, promote and publish; the hourly copy is the mirror
 
 - **Date:** 2026-12-11
+- **Superseded in part:** step 3's mirror is retired by ADR 2045 (2026-12-25). The rest stands.
 - **Who decided:** Bob, 2026-12-11, through creator #31212, answering the four calls in ADR 0130 (#31203): "(a)
   replaced: the installer asks the user to name the team's develop, candidate and main branches; any the user leaves
   blank get those names, and the installer makes the branches. Integrate pushes to develop; a new promote command
