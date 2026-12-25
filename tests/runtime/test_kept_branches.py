@@ -114,6 +114,9 @@ def test_branch_leftovers_excludes_zone_heads(runtime_session, tmp_path, v55, br
     pytest.param(True, "zone-replay/1.x/cli/base", None, True, ["zone-replay/1.x/cli/base"], [], id="zone-replay-no-copy"),
     pytest.param(True, "checkpoint/a", None, True, ["checkpoint/a"], [], id="checkpoint-no-copy"),
     pytest.param(False, "zone/cli", None, True, [], [], id="v54-silent"),
+    pytest.param(True, "integration", "ccc", True, [], [], id="integration-ancestor"),
+    pytest.param(True, "integration", None, True, ["integration"], [], id="integration-no-copy"),
+    pytest.param(True, "integration", None, False, [], [], id="integration-no-record"),
 ])
 def test_branch_leftovers_lists_unmirrored_zone_heads(
     runtime_session, tmp_path, v55, branch, copy, record, unmirrored, behind
