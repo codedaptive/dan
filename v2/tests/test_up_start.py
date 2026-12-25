@@ -2,8 +2,10 @@
 """Staggered starts with a scripted terminal list and concurrent changes to team state."""
 import copy
 import unittest
+from functools import partial
 
 import pytest
+from dan.scheduler.listed_seats import listed_seats
 from dan.scheduler.run_record import record_start
 from dan.team.up_start import up_start
 from dan.testing.stagger import A_NO_TURN as IDLE_A, A_TURNED as TURNED_A, Clock, FakeRuntime, FakeTeam
@@ -30,7 +32,8 @@ def _holder(address, at):
 
 
 def up(rt, clock, st, keys, resume=False):
-    return [up_start(clock, rt, rt.team.session(k), st, resume) for k in keys]
+    seats = partial(listed_seats, rt.terminals, rt.team)
+    return [up_start(clock, rt, rt.team.session(k), st, resume, seats) for k in keys]
 
 
 class UpStartTests(unittest.TestCase):
@@ -68,7 +71,7 @@ def test_up_start_halted(views, halted_before, st, sleeps, observations, log_cou
     clock = Clock()
     rt = FakeRuntime(_Team(None), clock, views)
     rt.team.halted = lambda: halted_before or clock.t > T0
-    assert not up_start(clock, rt, rt.team.session("b"), st, False)
+    assert not up_start(clock, rt, rt.team.session("b"), st, False, partial(listed_seats, rt.terminals, rt.team))
     assert rt.starts == []
     if sleeps is not None:
         assert clock.sleeps == sleeps

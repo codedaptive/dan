@@ -1,9 +1,9 @@
 """own_paste_enter: send the loop's own unsent paste with Enter, so it holds no mail and no stop."""
 from dan.model.errors import HerdrError
 from dan.model.team import Session
-from dan.screen.own_paste import own_paste
 
 from .identity_refused import identity_refused
+from .own_paste import own_paste
 from .typing_refused import typing_refused
 
 

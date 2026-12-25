@@ -1,3 +1,5 @@
+from functools import partial
+
 from dan.policy.start_resumes import start_resumes
 from dan.scheduler.listed_seats import listed_seats
 from dan.team.constants import CODETEAM2
@@ -22,13 +24,14 @@ def cmd_up(ports, team, rt, a):
     ws = rt.workspace()
     log(f"workspace {team.product}: {ws}")
     st = team.load_state()
-    obs = listed_seats(rt.terminals, team, st)
+    seats = partial(listed_seats, rt.terminals, team)
+    obs = seats(st)
     for name in _targets(team, a, log):
         s = team.managed(name)
         if not s:
             raise SystemExit(f"unknown session {name}")
         if obs[s.key][0] == "absent":
-            up_start(ports.clock, rt, s, st, resume=start_resumes(st.get(s.key, {}), {"resume": a.resume}))
+            up_start(ports.clock, rt, s, st, start_resumes(st.get(s.key, {}), {"resume": a.resume}), seats)
         else:
             log(f"{s.display}: already running ({obs[s.key][0]})")
     if not a.no_loop:

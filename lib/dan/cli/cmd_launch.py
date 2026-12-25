@@ -1,3 +1,5 @@
+from functools import partial
+
 from dan.policy.start_resumes import start_resumes
 from dan.scheduler.listed_seats import listed_seats
 from dan.team.up_start import up_start
@@ -12,7 +14,8 @@ def cmd_launch(ports, team, rt, a):
         raise SystemExit(f"{team.product} is HALTED ({team.home / 'HALTED'}): remove that file to start sessions")
     ports.files.remove(team.dir / "down", missing_ok=True)
     st = team.load_state()
-    obs = listed_seats(rt.terminals, team, st)
+    seats = partial(listed_seats, rt.terminals, team)
+    obs = seats(st)
     for name in _targets(team, a.targets):
         s = team.managed(name)
         if not s:
@@ -24,7 +27,7 @@ def cmd_launch(ports, team, rt, a):
             team.update_state(s.key, {"wake_requested": ports.clock.now()})
             ports.out(f"{s.display}: asked for; the loop starts it within the lane cap ({team.cap})")
             continue
-        up_start(ports.clock, rt, s, st, resume=start_resumes(st.get(s.key, {}), {"resume": a.resume}))
+        up_start(ports.clock, rt, s, st, start_resumes(st.get(s.key, {}), {"resume": a.resume}), seats)
 
 
 def _targets(team, targets):

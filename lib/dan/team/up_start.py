@@ -1,10 +1,10 @@
 """Start one session for up or launch, waiting while another start holds it."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from dan.policy.start_held import start_held
-from dan.scheduler.listed_seats import listed_seats
 
 UP_POLL_S = 1
 
@@ -12,7 +12,8 @@ if TYPE_CHECKING:
     from dan.ports.clock import Clock
 
 
-def up_start(clock: Clock, rt, s, st: dict, resume: bool) -> bool:
+def up_start(clock: Clock, rt, s, st: dict, resume: bool,
+             seats: Callable[[dict], dict[str, tuple[str, str | None, int]]]) -> bool:
     """Poll the team's recorded runs until each holder has turned or its stagger has elapsed.
     A halt or a concurrent start of this seat cancels the start."""
     obs = None
@@ -22,7 +23,7 @@ def up_start(clock: Clock, rt, s, st: dict, resume: bool) -> bool:
             rt.log(f"start {s.display} waits: {holder} started {ago}s ago and has not shown its first turn")
         clock.sleep(UP_POLL_S)
         _reload(rt, st)
-        obs = listed_seats(rt.terminals, rt.team, st)
+        obs = seats(st)
         for key, (_, _, turn) in obs.items():
             if turn > 0:
                 st[key]["first_turn_seen"] = True
